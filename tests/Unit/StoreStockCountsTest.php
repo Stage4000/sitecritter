@@ -242,4 +242,38 @@ return [
         });
     },
 
+
+    'Edited filtered counts preserve their complete captured set and refuse a stale next review' => static function():void {
+        with_store_stock_count_fixture(static function($send,PDO $db,$fixture,$app):void {
+            stock_count_seed($db);$base='/services/10/store/products/1/stock-count';
+            $db->exec('UPDATE website_store_variants SET stock_quantity=0 WHERE id IN (1,2)');
+            $input=stock_count_input([1=>'2',2=>'4'])+['_csrf'=>'store-fixture-token','stock'=>'out'];
+            $input['rows'][1]['recorded']='0';$input['rows'][2]['recorded']='0';
+            test_assert_same(200,$send('POST',$base,$input)['status']);
+            $db->exec('UPDATE website_store_variants SET stock_quantity=6,revision=2 WHERE id=1');$before=count_test_state($db);
+            $model=new StoreStockCounts($app);$captured=$model->capturedWorkspace(1,10,1,1,$input);
+            test_assert_same([1,2],array_map('intval',array_column($captured['variants'],'id')));
+            test_assert_same(false,$captured['capturedRowsUnavailable']);
+            test_assert_same(6,(int)$captured['variants'][0]['stock_quantity']);
+            $reply=$send('POST',$base,$input+['action'=>'edit']);test_assert_same(200,$reply['status']);
+            foreach([1=>'2',2=>'4'] as $id=>$count) {
+                test_assert_true(preg_match('/name="rows\['.$id.'\]\[count\]"[^>]*value="'.$count.'"/',$reply['body'])===1);
+                test_assert_true(str_contains($reply['body'],'name="rows['.$id.'][recorded]" value="0"'));
+                test_assert_true(str_contains($reply['body'],'name="rows['.$id.'][revision]" value="1"'));
+            }
+            test_assert_true(!str_contains($reply['body'],'name="rows[3][count]"'));
+            test_assert_true(str_contains($reply['body'],'Currently saved 6'));test_assert_true(str_contains($reply['body'],'Physical count'));
+            $stale=$send('POST',$base,$input);test_assert_same(409,$stale['status']);
+            test_assert_true(str_contains($stale['body'],'Entered count: <strong>2</strong>'));
+            test_assert_true(str_contains($stale['body'],'Entered count: <strong>4</strong>'));test_assert_same($before,count_test_state($db));
+            $missing=$input;$missing['rows'][99999]=['revision'=>'1','recorded'=>'0','count'=>'8'];
+            $blocked=$model->capturedWorkspace(1,10,1,1,$missing);test_assert_same(true,$blocked['capturedRowsUnavailable']);
+            test_assert_same([1,2],array_map('intval',array_column($blocked['variants'],'id')));
+            $reply=$send('POST',$base,$missing+['action'=>'edit']);test_assert_same(200,$reply['status']);
+            test_assert_true(str_contains($reply['body'],'Review is blocked'));test_assert_true(str_contains($reply['body'],'Option #99999'));
+            test_assert_true(str_contains($reply['body'],'Entered count: <strong>8</strong>'));
+            test_assert_true(str_contains($reply['body'],'type="submit" disabled>Review counts'));test_assert_same($before,count_test_state($db));
+        });
+    },
+
 ];

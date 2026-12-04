@@ -10,7 +10,7 @@ From a saved product, open **Variants and stock → Enter and review stock count
 
 ## Changed stock and uncertain outcomes
 
-The review captures the website, product revision and each selected option's revision and quantity. Any stale selected option rejects the entire new count. Retained inputs are never silently rebased onto current stock; compare a fresh saved view and deliberately start a new review when appropriate.
+The review captures the website, product revision and each selected option's revision and quantity. Any stale selected option rejects the entire new count. Retained inputs are never silently rebased onto current stock. Editing a reviewed count keeps its captured option set even when an option no longer matches the current filter; newly matching options are not silently added. If a captured option cannot be verified within the owned product, keep the human-readable retained counts and compare a fresh saved view before starting a new review.
 
 After an uncertain response, keep the retained form and use **Check this request’s receipt** before deciding whether to retry. The explicit retry preserves the same operation key and exact reviewed payload. An already completed request returns the original receipt without repeating edits or audit records, even if stock changed later. A different payload on the same operation is refused. Opening a receipt performs no stock mutation.
 

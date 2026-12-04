@@ -250,6 +250,47 @@ try {
     $unicode['note']=str_repeat('📝',501);
     test_assert_throws(fn()=>StoreStockCounts::intent($unicode),App\Services\StoreStockCountValidation::class);
     $pass('500-character Unicode notes and scoped saved-receipt discovery retain exact historical data');
+
+    $pdo->exec("INSERT INTO website_store_products(id,website_id,revision,name,sku,description,price_usd,available,created_at,updated_at)
+        VALUES(102,20,1,'Captured filter item','CAPTURED-FILTER','Synthetic retained count',5.00,1,NOW(),NOW());
+        INSERT INTO website_store_variants(id,website_id,product_id,revision,name,sku,stock_quantity,available,created_at,updated_at) VALUES
+        (300,20,102,1,'Captured first','CAPTURED-FIRST',0,1,NOW(),NOW()),
+        (301,20,102,1,'Captured second','CAPTURED-SECOND',0,1,NOW(),NOW()),
+        (302,20,102,1,'Newly matching','CAPTURED-NEW',4,1,NOW(),NOW())");
+    $ids=static function(array $rows):array {$ids=array_map('intval',array_column($rows,'id'));sort($ids);return $ids;};
+    test_assert_same([300,301],$ids($service->workspace(1,10,102,1,stock:'out')['variants']));
+    $entry=['website_id'=>'20','product_revision'=>'1','operation_key'=>hash('sha256','retained-out-filter'),
+        'note'=>'Keep this captured request','rows'=>[
+            300=>['revision'=>'1','recorded'=>'0','count'=>'4'],
+            301=>['revision'=>'1','recorded'=>'0','count'=>'8'],
+        ]];
+    $service->review(1,10,102,1,$entry);
+    $pdo->exec('UPDATE website_store_variants SET stock_quantity=5,revision=2 WHERE id=300;
+        UPDATE website_store_variants SET stock_quantity=0,revision=2 WHERE id=302');
+    $before=$state();
+    test_assert_same([301,302],$ids($peer->workspace(1,10,102,1,stock:'out')['variants']));
+    $retained=$peer->capturedWorkspace(1,10,102,1,$entry);
+    test_assert_same(false,$retained['capturedRowsUnavailable']);
+    test_assert_same([300,301],$ids($retained['variants']));
+    $current=array_column($retained['variants'],null,'id');
+    test_assert_same('5',(string)$current[300]['stock_quantity']);
+    test_assert_same('2',(string)$current[300]['revision']);
+    test_assert_same('0',$entry['rows'][300]['recorded']);
+    test_assert_same('1',$entry['rows'][300]['revision']);
+    test_assert_same(['4','8'],array_column($entry['rows'],'count'));
+    $blank=$entry;$blank['rows'][301]['count']='';
+    test_assert_same([300,301],$ids($peer->capturedWorkspace(1,10,102,1,$blank)['variants']), 'Blank captured controls must remain available on Edit.');
+    test_assert_throws(fn()=>$peer->review(1,10,102,1,$entry),StoreProductConflict::class);
+    foreach ([203,999999] as $unavailableId) {
+        $unavailable=$entry;$unavailable['rows'][$unavailableId]=['revision'=>'1','recorded'=>'9','count'=>'10'];
+        $limited=$peer->capturedWorkspace(1,10,102,1,$unavailable);
+        test_assert_same(true,$limited['capturedRowsUnavailable']);
+        test_assert_true(!in_array($unavailableId,$ids($limited['variants']),true));
+        test_assert_true(!in_array('Foreign',array_column($limited['variants'],'name'),true));
+    }
+    test_assert_throws(fn()=>$peer->capturedWorkspace(1,11,102,1,$entry),DomainException::class);
+    test_assert_same($before,$state());
+    $pass('captured counts survive filter drift without rebase or new rows; unavailable identities are scoped and reads make no writes');
     echo 'Cases: ' . $passed . "\n";
 } finally {
     unset($service,$peer,$app,$pdo,$peerPdo);

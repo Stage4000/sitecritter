@@ -1,5 +1,6 @@
 <?php
 $entry=$entry??[];$variants=$variants??[];
+$capturedRowsUnavailable=$capturedRowsUnavailable??false;
 $storePageTitle=match($countMode){'review'=>'Review stock counts','receipt'=>'Recorded stock count','paused'=>'Check your stock count',default=>'Enter stock counts'};
 $storePageDescription='Count saved options, review every difference, then explicitly apply the counts together. Prices and availability stay unchanged.';
 $storeNavigationSection='products';$workspaceSection='products';
@@ -29,6 +30,7 @@ $hiddenIntent=static function(array $value)use($countSearch,$countStock):void {
     <?php require __DIR__.'/partials/store-workspace.php'; ?>
     <p><a class="site-link" href="<?= e($variantsPath) ?>">Back to variants and stock</a></p>
     <?php if($notice!==''): ?><section class="alert alert-warning" role="alert" tabindex="-1" autofocus><h2 class="h5">Keep these counts</h2><p><?= e($notice) ?></p><a class="site-link" href="<?= e($countBase) ?>" target="_blank" rel="noopener noreferrer">Compare fresh saved stock in another tab</a></section><?php endif; ?>
+    <?php if($capturedRowsUnavailable): ?><section class="alert alert-warning" role="alert"><h2 class="h5">Keep the complete captured count</h2><p>One or more captured options could not be verified in this product. Review is blocked so an option cannot silently disappear. Keep the retained counts below and compare saved stock before starting a separate count.</p><a class="site-link" href="<?= e($countBase) ?>" target="_blank" rel="noopener noreferrer">Compare fresh saved stock in another tab</a></section><?php endif; ?>
     <?php if(!empty($entry['omitted'])): ?><p role="alert">Some submitted values were too large or malformed to retain safely. They were not shortened or applied. Keep your original copy before opening a new count.</p><?php endif; ?>
     <?php if($receipt!==null): ?>
         <?php if(isset($receiptId)): ?><p><strong>Stock count #<?= e($receiptId) ?></strong></p><?php endif; ?>
@@ -71,10 +73,10 @@ $hiddenIntent=static function(array $value)use($countSearch,$countStock):void {
             <?= csrf_input() ?><input type="hidden" name="operation_key" value="<?= e($key) ?>"><input type="hidden" name="website_id" value="<?= e((string)($entry['website_id']??$website['id'])) ?>"><input type="hidden" name="product_revision" value="<?= e((string)($entry['product_revision']??$product['revision'])) ?>"><input type="hidden" name="q" value="<?= e($countSearch) ?>"><input type="hidden" name="stock" value="<?= e($countStock) ?>">
             <div class="vstack gap-3 mb-3"><?php foreach($variants as $v): $typed=$entry['rows'][$v['id']]??[]; ?><section class="card"><div class="card-body"><h2 class="h5"><?= e($v['name']) ?></h2><p class="text-break">SKU <?= e($v['sku']) ?> · Captured stock <?= e((string)($typed['recorded']??$v['stock_quantity'])) ?><?php if(isset($typed['recorded']) && (string)$typed['recorded']!==(string)$v['stock_quantity']): ?> · Currently saved <?= e((string)$v['stock_quantity']) ?><?php endif; ?><?= (int)$v['available']===0?' · Unavailable (counting does not enable it)':'' ?></p><input type="hidden" name="rows[<?= (int)$v['id'] ?>][revision]" value="<?= e((string)($typed['revision']??$v['revision'])) ?>"><input type="hidden" name="rows[<?= (int)$v['id'] ?>][recorded]" value="<?= e((string)($typed['recorded']??$v['stock_quantity'])) ?>"><label for="count-option-<?= (int)$v['id'] ?>">Counted units for <?= e($v['name']) ?></label><input class="form-control" id="count-option-<?= (int)$v['id'] ?>" name="rows[<?= (int)$v['id'] ?>][count]" type="text" inputmode="numeric" pattern="(?:0|[1-9][0-9]*)" maxlength="10" value="<?= e((string)($typed['count']??'')) ?>" aria-describedby="count-units-help"></div></section><?php endforeach; ?></div>
             <p id="count-units-help">Whole units from 0 to 2,147,483,647. Blank options are not changed.</p>
-            <label for="count-note">Private count note (optional, up to 500 characters)</label><textarea class="form-control mb-3" id="count-note" name="note" rows="3"><?= e($note) ?></textarea><button class="btn btn-primary" type="submit"<?= !empty($entry['omitted'])?' disabled':'' ?>>Review counts</button>
+            <label for="count-note">Private count note (optional, up to 500 characters)</label><textarea class="form-control mb-3" id="count-note" name="note" rows="3"><?= e($note) ?></textarea><button class="btn btn-primary" type="submit"<?= !empty($entry['omitted']) || $capturedRowsUnavailable?' disabled':'' ?>>Review counts</button>
         </form>
-        <?php elseif($notice===''): ?><p>No options match. Change the filters or add options from Variants and stock.</p><?php endif; ?>
-        <?php if($notice!=='' && !empty($entry)): ?><?php $renderRetained($entry,$variants); ?><?php endif; ?>
+        <?php elseif($notice==='' && !$capturedRowsUnavailable): ?><p>No options match. Change the filters or add options from Variants and stock.</p><?php endif; ?>
+        <?php if(($notice!=='' || $capturedRowsUnavailable) && !empty($entry)): ?><?php $renderRetained($entry,$variants); ?><?php endif; ?>
     <?php endif; ?>
 </div>
 <script>

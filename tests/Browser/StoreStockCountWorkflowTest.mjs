@@ -158,3 +158,35 @@ test('enhanced entry keeps unsaved counts after canceled leaving and native inva
     await count.fill('0');await keyboard(e.page,e.page.getByRole('button',{name:'Review counts',exact:true}));await e.page.getByRole('heading',{name:'Review stock counts',exact:true}).waitFor();
     assert.equal(e.posts.length,1);assert.deepEqual(e.responses.at(-1).response.state,before);assert.ok((await e.page.locator('main').innerText()).includes(note));await fits(e.page);await capture(e,'enhanced-review');
 });
+
+test('native filtered Edit keeps both reviewed counts and original baselines when saved stock leaves the filter',async t=>{
+    const e=await environment(t);await enter(e);
+    await e.fixture({control:'drift',id:1,quantity:0});await e.fixture({control:'drift',id:2,quantity:0});
+    await e.page.getByLabel('Stock status',{exact:true}).selectOption('out');
+    await keyboard(e.page,e.page.getByRole('button',{name:'Find options',exact:true}));
+    await e.page.getByRole('heading',{name:'Enter stock counts',exact:true}).waitFor();
+    assert.equal(new URL(e.page.url()).searchParams.get('stock'),'out');
+    await review(e,{1:'2',2:'4'});
+    const reviewed=e.posts.at(-1),original=new URLSearchParams(reviewed.formEncoded);
+    for(const id of [1,2]){assert.equal(original.get(`rows[${id}][recorded]`),'0');assert.equal(original.get(`rows[${id}][revision]`),'2');}
+    const changed=await e.fixture({control:'drift',id:1,quantity:6});
+    await keyboard(e.page,e.page.getByRole('button',{name:'Edit these counts',exact:true}));
+    await e.page.getByRole('heading',{name:'Enter stock counts',exact:true}).waitFor();
+    await capture(e,'filtered-retained-edit');
+    const form=e.page.locator('form[data-stock-count-entry]');
+    assert.equal(await form.locator('[name="rows[1][count]"]').count(),1,'the reviewed option leaving the current out-of-stock filter remains in the editable request');
+    for(const[id,value]of[[1,'2'],[2,'4']]){
+        const count=form.locator(`[name="rows[${id}][count]"]`);assert.equal(await count.inputValue(),value);assert.equal(await count.isVisible(),true);
+        assert.equal(await form.locator(`[name="rows[${id}][recorded]"]`).inputValue(),'0','fresh comparison never rebases the captured stock');
+        assert.equal(await form.locator(`[name="rows[${id}][revision]"]`).inputValue(),'2','fresh comparison never rebases the captured revision');
+    }
+    assert.equal(await form.locator('#count-note').inputValue(),note);
+    for(const id of [1,2]){const row=form.locator('section').filter({has:e.page.locator(`[name="rows[${id}][count]"]`)});assert.match(await row.innerText(),/Captured stock 0/,'the original stock baseline is human-readable for both retained counts');if(id===1)assert.match(await row.innerText(),/Currently saved 6/);}
+    assert.deepEqual(e.responses.at(-1).response.state,changed.state,'editing writes no stock, receipt or audit');
+    await keyboard(e.page,e.page.getByRole('button',{name:'Review counts',exact:true}));
+    await e.page.getByRole('alert').waitFor();
+    const retried=e.posts.at(-1),submitted=new URLSearchParams(retried.formEncoded);assert.equal(retried.response.status,409,'stale retained row prevents a smaller replacement review');
+    for(const id of [1,2])for(const field of ['count','recorded','revision'])assert.equal(submitted.get(`rows[${id}][${field}]`),original.get(`rows[${id}][${field}]`),'the next native POST keeps every reviewed row and its baseline');
+    assert.equal(submitted.get('note').replaceAll('\r\n','\n'),note);assert.deepEqual(retried.response.state,changed.state);
+    assert.equal(e.posts.filter(record=>record.path===base+'/apply').length,0,'neither editing nor stale review confirms stock');await fits(e.page);await capture(e,'filtered-retained-stale');
+});

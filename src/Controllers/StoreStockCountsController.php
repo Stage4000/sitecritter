@@ -68,7 +68,9 @@ final class StoreStockCountsController
             }
             if($mode==='entry' || ($mode==='review' && $request->bodyInput('action')==='edit')) {
                 $receiptBefore=$request->method()==='GET' && $request->input('receipt_before')!==null?$this->id($request->input('receipt_before')):null;
-                $context=$model->workspace($customer,$service,$product,$actor,$search,$stock,$authorize,$receiptBefore);
+                $context=$mode==='entry'
+                    ?$model->workspace($customer,$service,$product,$actor,$search,$stock,$authorize,$receiptBefore)
+                    :$model->capturedWorkspace($customer,$service,$product,$actor,$this->retained($input),$authorize);
                 return $this->page($context,$service,$product,'entry',$this->retained($input),[],'',$search,$stock)->withHeaders($headers);
             }
             if($mode==='review') {
@@ -88,7 +90,9 @@ final class StoreStockCountsController
         try {
             $model=new StoreStockCounts($this->app);
             $safeSearch=is_string($search)?$search:'';$safeStock=is_string($stock)&&in_array($stock,['','low','out','unavailable'],true)?$stock:'';
-            try { $context=$model->workspace($identity[0],$service,$product,$identity[1],$safeSearch,$safeStock,$authorize); }
+            try { $context=$input!==[]
+                ?$model->capturedWorkspace($identity[0],$service,$product,$identity[1],$retained,$authorize)
+                :$model->workspace($identity[0],$service,$product,$identity[1],$safeSearch,$safeStock,$authorize); }
             catch(StoreStockCountValidation) { $context=$model->recoveryContext($identity[0],$service,$product,$identity[1],$authorize); }
         } catch(StoreWritePermissionChanged) { return $this->unavailable($service,$product,403)->withHeaders($headers); }
         catch(DomainException) { return $this->unavailable($service,$product,404)->withHeaders($headers); }

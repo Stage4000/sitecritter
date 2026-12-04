@@ -52,6 +52,45 @@ final class StoreStockCounts
             $this->productContext($pdo,$website,$customer,$service,$product)+$this->historyRows($pdo,$website,$customer,$service,$product,null));
     }
 
+    /** Fresh owned labels for exactly the captured rows, independent of current filters.
+     * The submitted baseline/counts remain in $entry; this never refreshes them.
+     * @param array<mixed> $entry
+     * @return array<mixed>
+     */
+    public function capturedWorkspace(int $customer,int $service,int $product,int $actor,array $entry,?callable $authorize=null):array
+    {
+        return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,int $website)use($customer,$service,$product,$entry):array {
+            $context=$this->productContext($pdo,$website,$customer,$service,$product);
+            $variants=[];$unavailable=!empty($entry['omitted']);$rows=$entry['rows']??null;
+            if(!is_array($rows) || $rows===[] || count($rows)>self::MAX_ROWS) {
+                $unavailable=true;
+            } else {
+                $query=$pdo->prepare('SELECT id,revision,name,sku,stock_quantity,available FROM website_store_variants
+                    WHERE website_id=:website AND product_id=:product AND id=:id'
+                    .($pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?' FOR UPDATE':''));
+                foreach($rows as $id=>$fields) {
+                    try {
+                        $id=self::whole((string)$id,1,PHP_INT_MAX);
+                        if(!is_array($fields) || !is_string($fields['count']??null) || strlen($fields['count'])>64) {
+                            throw new StoreStockCountValidation('Captured option fields unavailable.');
+                        }
+                        self::whole($fields['revision']??null,1,PHP_INT_MAX-1);
+                        self::whole($fields['recorded']??null,0,StoreProducts::MAX_STOCK_QUANTITY);
+                        $query->execute(['website'=>$website,'product'=>$product,'id'=>$id]);$saved=$query->fetch(PDO::FETCH_ASSOC);
+                        if(!is_array($saved)) { $unavailable=true;continue; }
+                        if(!is_string($saved['name']) || !is_string($saved['sku'])) { $unavailable=true;continue; }
+                        self::receiptText($saved['name'],150);self::receiptText($saved['sku'],64);
+                        self::whole((string)$saved['revision'],1,PHP_INT_MAX-1);
+                        self::whole((string)$saved['stock_quantity'],0,StoreProducts::MAX_STOCK_QUANTITY);
+                        $variants[]=$saved;
+                    } catch(StoreStockCountValidation) { $unavailable=true; }
+                }
+            }
+            return $context+$this->historyRows($pdo,$website,$customer,$service,$product,null)
+                +['variants'=>$variants,'capturedRowsUnavailable'=>$unavailable];
+        });
+    }
+
     /** Read-only review; no receipt or source mutation.
      * @param array<mixed> $input
      * @return array<mixed> */
