@@ -43,10 +43,10 @@ final class BuilderContentExport
                 'builder_enabled' => $website['builder_enabled'], 'website' => $website])) {
             throw new DomainException('Saved content is unavailable.', 404);
         }
-        $name = $this->text($website['name'], 300);
+        $name = $this->text($website['name']);
         $rawTheme = $website['theme_json'];
         if ($rawTheme !== null && $rawTheme !== '') {
-            if (!is_string($rawTheme) || strlen($rawTheme) > BuilderPageSubmission::MAX_BYTES
+            if (!is_string($rawTheme) || strlen($rawTheme) > self::MAX_BYTES
                 || !$this->object($rawTheme) instanceof stdClass) { throw new RuntimeException('Saved settings could not be read.'); }
         }
         $settings = new BuilderSiteSettings();
@@ -62,9 +62,9 @@ final class BuilderContentExport
             if ($page['page_id'] === null) { continue; }
             if (count($pages) === self::MAX_PAGES) { throw new RuntimeException('Too many saved pages.'); }
             if (!in_array($page['is_homepage'], [0, 1, '0', '1'], true)) { throw new RuntimeException('Invalid page metadata.'); }
-            $record = ['title' => $this->text($page['title'], 300), 'slug' => $this->text($page['slug'], 2048),
-                'seo_title' => $page['seo_title'] === null ? null : $this->text($page['seo_title'], 1000),
-                'seo_description' => $page['seo_description'] === null ? null : $this->text($page['seo_description'], 4000),
+            $record = ['title' => $this->text($page['title']), 'slug' => $this->text($page['slug']),
+                'seo_title' => $page['seo_title'] === null ? null : $this->text($page['seo_title']),
+                'seo_description' => $page['seo_description'] === null ? null : $this->text($page['seo_description']),
                 'is_homepage' => (bool) $page['is_homepage'], 'content' => $this->schema($page['content_json'])];
             $bytes += strlen($this->encode($record));
             if ($bytes > self::MAX_BYTES) { throw new RuntimeException('Saved content exceeds the download limit.'); }
@@ -81,7 +81,9 @@ final class BuilderContentExport
 
     private function schema(mixed $raw): stdClass
     {
-        if (!is_string($raw) || strlen($raw) > BuilderPageSubmission::MAX_BYTES) { throw new RuntimeException('Saved page could not be read.'); }
+        // Stored JSON may expand Unicode accepted within the editor POST
+        // budget. Bound stored and encoded content by the download ceiling.
+        if (!is_string($raw) || strlen($raw) > self::MAX_BYTES) { throw new RuntimeException('Saved page could not be read.'); }
         $schema = $this->object($raw);
         if (!$schema instanceof stdClass || (property_exists($schema, 'version') && !in_array($schema->version, [1, 2], true))
             || !is_array($schema->sections ?? null) || !array_is_list($schema->sections)) {
@@ -154,9 +156,12 @@ final class BuilderContentExport
         return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION, 64);
     }
 
-    private function text(mixed $value, int $limit): string
+    private function text(mixed $value): string
     {
-        if (!is_string($value) || strlen($value) > $limit || !mb_check_encoding($value, 'UTF-8')) {
+        // Authoring and storage own field limits. Export must not impose a
+        // second byte/character policy on legitimate saved metadata. The
+        // complete JSON response still obeys the advertised byte ceiling.
+        if (!is_string($value) || strlen($value) > self::MAX_BYTES || !mb_check_encoding($value, 'UTF-8')) {
             throw new RuntimeException('Saved text could not be read.');
         }
         return $value;

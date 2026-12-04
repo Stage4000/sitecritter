@@ -67,6 +67,57 @@ REGEX;
 }
 
 return [
+    'Builder content download accepts stored Unicode JSON expanded beyond the editor request budget' => static function (): void {
+        content_export_fixture(static function ($app, $fixture, $send, $set): void {
+            $raw = json_encode(array_fill(0, 15, ['type' => 'content', 'heading' => 'Saved multilingual copy',
+                'body' => str_repeat('界', 5000)]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+            $submission = (new \App\Services\BuilderPageSubmission())->read([
+                'title' => 'Multilingual page', 'slug' => '/', 'content_mode' => 'blocks', 'block_stack_json' => $raw,
+            ]);
+            test_assert_same([], $submission['errors']);
+            $blocks = \App\Services\BuilderBlockStack::parse($raw, [], 'https://platform.example.test');
+            $stored = json_encode(['version' => 2, 'sections' => $blocks], JSON_THROW_ON_ERROR);
+            test_assert_true(strlen($stored) > \App\Services\BuilderPageSubmission::MAX_BYTES);
+            test_assert_true(strlen($stored) < BuilderContentExport::MAX_BYTES);
+            $set($stored);
+            $db = $app->db()->pdo();
+            $before = $db->query('SELECT total_changes()')->fetchColumn();
+            $db->exec('PRAGMA query_only = ON');
+            $response = $send();
+            test_assert_same(200, $response['status']);
+            $download = json_decode($response['body'], true, 64, JSON_THROW_ON_ERROR);
+            test_assert_same($blocks, $download['pages'][0]['content']['sections']);
+            test_assert_same($before, $db->query('SELECT total_changes()')->fetchColumn());
+        });
+    },
+
+    'Builder content download preserves multibyte metadata accepted by authoring and storage' => static function (): void {
+        content_export_fixture(static function ($app, $fixture, $send): void {
+            $name = str_repeat('界', 255);
+            $title = str_repeat('頁', 255);
+            $seo = str_repeat('🌱', 255);
+            $description = str_repeat('説明', 3000);
+            test_assert_same([], (new \App\Services\BuilderSettingsSubmission())->read(['website_name' => $name])['errors']);
+            test_assert_same([], (new \App\Services\BuilderPageSubmission())->read([
+                'title' => $title, 'slug' => '/', 'seo_title' => $seo, 'seo_description' => $description,
+            ])['errors']);
+            $db = $app->db()->pdo();
+            $db->prepare('UPDATE websites SET name = ?')->execute([$name]);
+            $db->prepare('UPDATE website_pages SET title = ?, seo_title = ?, seo_description = ? WHERE id = ?')
+                ->execute([$title, $seo, $description, $fixture->source->homePageId]);
+            $before = $db->query('SELECT total_changes()')->fetchColumn();
+            $db->exec('PRAGMA query_only = ON');
+            $response = $send();
+            test_assert_same(200, $response['status']);
+            $download = json_decode($response['body'], true, 64, JSON_THROW_ON_ERROR);
+            test_assert_same($name, $download['website']['name']);
+            test_assert_same($title, $download['pages'][0]['title']);
+            test_assert_same($seo, $download['pages'][0]['seo_title']);
+            test_assert_same($description, $download['pages'][0]['seo_description']);
+            test_assert_same($before, $db->query('SELECT total_changes()')->fetchColumn());
+        });
+    },
+
     'Builder content download exports current protected authored values and declares exclusions without changing publication' => static function (): void {
         content_export_fixture(static function ($app, $fixture, $send, $set): void {
             $db = $app->db()->pdo();
@@ -133,7 +184,7 @@ return [
                 '{"sections":[],"theme":{"integer":9223372036854775808}}', '{"sections":[],"theme":{"integer":100000000000000000000}}',
                 '{"sections":[],"theme":{"decimal":0.123456789012345678901}}', '{"sections":[],"theme":{"tiny":1e-999}}',
                 '{"sections":[],"theme":{"huge":1e999}}', '{"sections":[],"theme":{"bad":"' . "\xff" . '"}}',
-                '{"sections":[{"body":"' . str_repeat('x', 262144) . '"}]}', '{"sections":[],"theme":' . str_repeat('[', 65) . '0' . str_repeat(']', 65) . '}'] as $raw) {
+                '{"sections":[{"body":"' . str_repeat('x', BuilderContentExport::MAX_BYTES) . '"}]}', '{"sections":[],"theme":' . str_repeat('[', 65) . '0' . str_repeat(']', 65) . '}'] as $raw) {
                 $query = $app->db()->pdo()->prepare('UPDATE website_page_revisions SET content_json = ? WHERE id = (SELECT current_revision_id FROM website_pages WHERE id = ?)');
                 $query->execute([$raw, $fixture->source->homePageId]);
                 $before = $app->db()->pdo()->query('SELECT total_changes()')->fetchColumn();

@@ -111,6 +111,14 @@ for(const failure of [
 
 test('native mobile Site tools downloads current authored content after a metadata save without changing the website',{timeout:45000},async t=>{
  const e=await environment(t,390,'light',false),{page,fixture,posts,exports}=e;
+ const unicodeTitle='頁'.repeat(255),unicodeSeo='🌱'.repeat(255),unicodeDescription='説明'.repeat(3000);
+ const unicodeStack=JSON.stringify(Array.from({length:15},()=>({type:'content',heading:'保存された本文',body:'界'.repeat(5000),image_url:''})));
+ assert.ok(Buffer.byteLength(unicodeStack,'utf8')<262144,'submitted authored stack fits the existing POST budget');
+ const unicodeSave=await fixture({method:'POST',path:base+'/pages',form:{_csrf:'authoring-release-token',title:unicodeTitle,slug:'/unicode-reference',seo_title:unicodeSeo,seo_description:unicodeDescription,content_mode:'blocks',block_stack_json:unicodeStack}});
+ assert.ok([302,303].includes(unicodeSave.status),'real authoring accepts the CJK/emoji metadata and block content');
+ const unicodeSource=unicodeSave.pages.find(item=>item.slug==='/unicode-reference');assert.ok(unicodeSource);
+ assert.ok(Buffer.byteLength(unicodeSource.current_content_json,'utf8')>262144,'canonical saved Unicode JSON legitimately exceeds the POST byte budget');
+ const unicodeContent=JSON.parse(unicodeSource.current_content_json);
  const created=await fixture({method:'POST',path:base+'/pages',form:{_csrf:'authoring-release-token',title:'Saved content reference',slug:'/content-reference',content_mode:'blocks',block_stack_json:JSON.stringify(fallbackStack)}});
  assert.ok([302,303].includes(created.status));const editor=created.headers.Location;
  await page.goto(origin+editor);const canonical=JSON.parse(await page.locator('[data-stack-input]').inputValue());
@@ -150,6 +158,9 @@ test('native mobile Site tools downloads current authored content after a metada
  assert.equal(saved.title,'Latest saved content reference');assert.equal(saved.seo_title,'Latest saved search title');
  assert.deepEqual(saved.content.sections,canonical,'export preserves authored nested images, alt, actions, quotations, process and styles');
  assert.equal(saved.content.theme.accent,'#3a6b42');
+ const unicodeExport=payload.pages.find(item=>item.slug==='/unicode-reference');assert.ok(unicodeExport);
+ assert.equal(unicodeExport.title,unicodeTitle);assert.equal(unicodeExport.seo_title,unicodeSeo);assert.equal(unicodeExport.seo_description,unicodeDescription);
+ assert.deepEqual(unicodeExport.content,unicodeContent,'actual attachment preserves the complete authoring-valid Unicode schema, not just its first256KiB');
  assert.deepEqual(Object.keys(saved.content).sort(),['sections','theme','version']);
  assert.deepEqual(Object.keys(saved).sort(),['content','is_homepage','seo_description','seo_title','slug','title']);
  assert.doesNotMatch(bytes.toString(),/authoring-release-token|Private library metadata/);
