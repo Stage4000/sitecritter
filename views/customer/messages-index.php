@@ -16,8 +16,9 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
     <header class="site-module-header">
         <div>
             <p class="site-module-eyebrow"><?= e($website['name']) ?></p>
+            <a class="site-inbox-home" href="/services/<?= (int) $service['id'] ?>#site-content-hub-heading">Back to website tools</a>
             <h1>Website messages</h1>
-            <p class="site-module-description">Read and organize the messages sent through your website.</p>
+            <p class="site-module-description">Read and organize saved form submissions. Email alerts are separate from this inbox.</p>
         </div>
         <?php if (!empty($canChangeInbox) || !empty($canEdit)): ?>
         <details class="site-module-tools">
@@ -69,7 +70,8 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         <section class="site-empty-state" aria-labelledby="messages-empty-heading">
             <h2 id="messages-empty-heading"><?= ($messageSearch !== '' || $messageSourcePage !== null) ? 'No matching messages' : ($messageAttention ? ($before !== null ? 'No older matching messages' : 'No failed or unconfirmed alerts in this folder') : ($before !== null ? 'No older messages' : ($messageArchiveView ? 'No archived messages' : 'No messages yet'))) ?></h2>
             <?php if ($messageSearch !== '' || $messageSourcePage !== null): ?>
-                <p>Try a shorter search or clear a filter to see messages in this folder.</p>
+                <p>No saved messages in this view match the current search or page filter. Clear those filters to start again in this folder.</p>
+                <a class="btn btn-outline-primary" href="<?= e($messageListUrl($messageFolder, $messageAttention, null, true, true)) ?>"><?= $messageSearch !== '' && $messageSourcePage !== null ? 'Clear search and page filter' : ($messageSearch !== '' ? 'Clear message search' : 'Clear page filter') ?></a>
             <?php elseif ($before !== null): ?>
                 <p>You’ve reached the end of this folder. Go back to see its newest messages.</p>
                 <a class="site-link" href="<?= e($messageFolderStart) ?>">Newest messages</a>

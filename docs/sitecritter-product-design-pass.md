@@ -20,6 +20,7 @@ This is a living checklist for the draft PR. Do not mark it ready just because t
 
 - Use the website dashboard to manage products, blog articles, form submissions, discussions and paid access. An eligible owner should not have to launch the editor to complete these everyday tasks.
 - Use Builder to design pages, place content blocks and review the layout before publishing. Put operational shortcuts on the website overview rather than hiding them in an editor menu.
+- The Form Inbox returns to the website tools by keyboard and distinguishes saved messages from alerts. Empty filtered views can clear the search and page filter without changing the current folder or alert scope.
 - Verify each module opens directly with its existing role, plan and enrollment rules. Do not imply that a custom hosting site has modules it does not have or that editing content publishes it.
 
 ## Review and delivery gates

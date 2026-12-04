@@ -768,3 +768,29 @@ for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'd
     assert.deepEqual(after.state,seeded.state,'Reading and revealing delivery guidance does not write or send');
     assert.deepEqual(unexpected,[]);
 });
+
+test('dashboard opens the real form inbox, and filter recovery preserves archive and alert scope', {timeout:30000}, async t=>{
+    const {page,fixture,unexpected,controls}=await environment(t,{width:320,javascript:false});
+    await page.emulateMedia({colorScheme:'dark'});
+    const website=platformOrigin+'/services/10';
+    const seeded=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedAlertAttention:true});
+    await page.goto(website);
+    const hub=page.getByRole('region',{name:'Manage website content'});
+    await hub.getByRole('link',{name:'Form inbox',exact:true}).press('Enter');
+    await page.waitForURL(inbox);
+    await page.getByRole('heading',{name:'Website messages',exact:true}).waitFor();
+    await page.goto(inbox+'?view=archived&alerts=attention&q=not-in-this-fixture');
+    const empty=page.getByRole('region',{name:'No matching messages',exact:true});
+    const clear=empty.getByRole('link',{name:'Clear message search',exact:true});
+    await clear.press('Enter');
+    await page.waitForURL(inbox+'?view=archived&alerts=attention');
+    assert.equal(await page.getByRole('searchbox',{name:'Search sender or message',exact:true}).inputValue(),'');
+    await page.getByRole('link',{name:'Back to website tools',exact:true}).press('Enter');
+    await page.waitForURL(website+'#site-content-hub-heading');
+    assert.equal(await page.locator(':focus').getAttribute('id'),'site-content-hub-heading');
+    controls.enlargeText=true;
+    await page.reload();await checkWidth(page);
+    assert.deepEqual(unexpected,[]);
+    const final=await fixture({method:'GET',path:'/services/10/forms',customer:1});
+    assert.equal(final.state.jobs,seeded.state.jobs);
+});

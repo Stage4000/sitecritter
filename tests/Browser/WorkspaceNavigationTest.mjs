@@ -421,7 +421,7 @@ for (const width of [390, 1440]) {
         const header = () => page.getByRole('navigation', { name: 'Main navigation', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor);
         assert.equal(await header(), 'rgb(17, 35, 46)');
         assert.equal(await page.getByRole('navigation', { name: 'Customer management', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(17, 35, 46)');
-        const contrast = await page.locator('a.btn-outline-secondary').first().evaluate(el => {
+        const secondaryContrast = () => page.getByRole('link',{name:'Back to builder',exact:true}).evaluate(el => {
             const rgb = text => text.match(/[\d.]+/g).slice(0, 3).map(Number);
             const luminance = values => values.map(v => { const s = v / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
             let parent = el;
@@ -429,7 +429,7 @@ for (const width of [390, 1440]) {
             const ink = luminance(rgb(getComputedStyle(el).color)), paper = luminance(rgb(getComputedStyle(parent).backgroundColor));
             return (Math.max(ink, paper) + .05) / (Math.min(ink, paper) + .05);
         });
-        assert.ok(contrast >= 4.5, 'Secondary navigation remains readable on the dark panel');
+        assert.ok(await secondaryContrast() >= 4.5, 'Editor navigation remains readable on the dark panel');
         if (process.env.PANEL_APPEARANCE_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PANEL_APPEARANCE_SCREENSHOT_DIR, `panel-dark-${width}.png`) });
         await choice.focus();
         assert.equal(await choice.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
@@ -440,7 +440,7 @@ for (const width of [390, 1440]) {
         assert.equal(await theme(), 'light');
         assert.equal(await header(), 'rgb(255, 255, 255)');
         assert.equal(await page.getByRole('navigation', { name: 'Customer management', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
-        await page.waitForFunction(() => getComputedStyle(document.querySelector('a.btn-outline-secondary')).color === 'rgb(108, 117, 125)');
+        assert.ok(await secondaryContrast() >= 4.5, 'Editor navigation remains readable on the light panel');
         if (process.env.PANEL_APPEARANCE_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PANEL_APPEARANCE_SCREENSHOT_DIR, `panel-light-${width}.png`) });
         await page.reload();
         assert.equal(await theme(), 'light');

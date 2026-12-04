@@ -9,7 +9,7 @@ $siteContentTools = [
 ];
 ?>
 <section class="site-content-hub" aria-labelledby="site-content-hub-heading">
-    <h2 class="h5 mb-1" id="site-content-hub-heading">Manage website content</h2>
+    <h2 class="h5 mb-1" id="site-content-hub-heading" tabindex="-1">Manage website content</h2>
     <p class="site-content-hub-intro mb-3">Open a workspace to manage its content without opening the page editor.</p>
     <ul class="site-content-hub-tools">
         <?php foreach ($siteContentTools as $tool => [$label, $description]): ?>
