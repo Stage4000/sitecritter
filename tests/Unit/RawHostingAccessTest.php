@@ -10,6 +10,25 @@ use App\Services\AuthService;
 use App\Services\RawHostingAccess;
 
 return [
+    'raw hosting customer details separate approval, offer configuration and account status' => static function (): void {
+        $render = static function (?bool $rawHostingAccess, string $rawHostingOfferState, string $status): string {
+            $customer = ['id' => 101, 'name' => 'Pilot fixture', 'billing_email' => 'pilot@example.invalid', 'status' => $status,
+                'services' => [], 'invoices' => [], 'subscriptions' => [], 'domains' => []];
+            ob_start();
+            require dirname(__DIR__, 2) . '/views/admin/customer-detail.php';
+            return (string) ob_get_clean();
+        };
+        $paused = $render(false, 'paused', 'active');
+        test_assert_true(str_contains($paused, 'Pilot sales are paused.') && str_contains($paused, 'Record raw hosting approval'));
+        $configured = $render(true, 'configured', 'active');
+        test_assert_true(str_contains($configured, 'This does not verify that hosting is ready.'));
+        test_assert_true(str_contains($configured, 'action="/admin/customers/101/raw-hosting-access"') && str_contains($configured, 'value="revoke"'));
+        $suspended = $render(true, 'configured', 'suspended');
+        test_assert_true(str_contains($suspended, 'This account is not active and cannot place new orders'));
+        test_assert_true(!str_contains($render(false, 'paused', 'suspended'), 'raw-hosting-access-heading'));
+        test_assert_true(!str_contains($render(null, 'configured', 'active'), 'raw-hosting-access-heading'));
+        test_assert_true(str_contains($render(true, 'unknown', 'active'), 'Offer availability could not be verified.'));
+    },
     'Raw hosting approvals default off, commute with retries, respect direct admin scope and do not affect services' => static function (): void {
         $savedSession = $_SESSION ?? [];
         $_SESSION = ['_csrf_token' => 'raw-test-token'];

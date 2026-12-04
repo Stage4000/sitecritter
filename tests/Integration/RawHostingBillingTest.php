@@ -10,6 +10,8 @@ use App\Hosting\HostingRuntimeAdapter;
 use App\Hosting\RuntimeCapabilities;
 use App\Hosting\RuntimeReceipt;
 use App\Hosting\RuntimeTarget;
+use App\Services\AuthService;
+use App\Services\RawHostingPurchasePolicy;
 
 $dsn = getenv('MIGRATION_TEST_DSN');
 if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn) || $dsn === '' || preg_match('/(?:^|;)dbname\s*=/i', $dsn)) {
@@ -61,6 +63,41 @@ try {
     $unavailable = new Application($config);
     $removed = new Application(array_replace($config, ['billing' => ['raw_hosting_pilot_sales_enabled' => true]]), $adapter);
     $changed = new Application(array_replace($config, ['billing' => ['raw_hosting_pilot_plan_id' => 999, 'raw_hosting_pilot_sales_enabled' => true]]), $adapter);
+    $staffState = static function (array $settings, ?HostingRuntimeAdapter $runtime = null, string $role = 'admin'): string {
+        $staffApp = new class($settings, $runtime, $role) extends Application {
+            /** @param array<mixed> $settings */
+            public function __construct(array $settings, ?HostingRuntimeAdapter $runtime, private readonly string $fixtureRole)
+            {
+                parent::__construct($settings, $runtime);
+            }
+            public function auth(): AuthService
+            {
+                return new class($this, $this->fixtureRole) extends AuthService {
+                    public function __construct(Application $app, private readonly string $fixtureRole) { parent::__construct($app); }
+                    public function user(): ?array { return ['id' => 9, 'roles' => [$this->fixtureRole]]; }
+                };
+            }
+        };
+        return (new RawHostingPurchasePolicy($staffApp))->staffOfferState();
+    };
+    test_assert_same('paused', $staffState(array_replace($config, ['billing' => ['raw_hosting_pilot_plan_id' => 2]]), $adapter));
+    test_assert_same('plan_unavailable', $staffState(array_replace($config, ['billing' => ['raw_hosting_pilot_sales_enabled' => true]]), $adapter));
+    test_assert_same('configuration_incomplete', $staffState($config));
+    test_assert_same('unknown', $staffState($config, $adapter, 'customer'));
+    $_SESSION['admin_customer_preview'] = ['id' => 1];
+    test_assert_same('unknown', $staffState($config, $adapter));
+    unset($_SESSION['admin_customer_preview']);
+    test_assert_same('configured', $staffState($config, $adapter));
+    foreach (['plans' => 2, 'products' => 1] as $table => $record) {
+        $pdo->exec("UPDATE $table SET is_active=0 WHERE id=$record");
+        test_assert_same('configuration_incomplete', $staffState($config, $adapter));
+        test_assert_true(!in_array(2, $ids($app, 1), true));
+        $pdo->exec("UPDATE $table SET is_active=1 WHERE id=$record");
+    }
+    $pdo->exec('UPDATE plans SET raw_hosting_pilot=0 WHERE id=2');
+    test_assert_same('configuration_incomplete', $staffState($config, $adapter));
+    test_assert_true(!in_array(2, $ids($app, 1), true));
+    $pdo->exec('UPDATE plans SET raw_hosting_pilot=1 WHERE id=2');
     test_assert_same([1], $ids($disabled, 1));
     test_assert_same([1], $ids($unavailable, 1));
     test_assert_same([1], $ids($removed, 1));

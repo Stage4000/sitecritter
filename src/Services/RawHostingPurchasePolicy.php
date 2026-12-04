@@ -34,6 +34,35 @@ final class RawHostingPurchasePolicy
         return PlatformSuperAdmin::id($this->app->config('billing.raw_hosting_pilot_plan_id'));
     }
 
+    /**
+     * Read-only offer configuration for the direct staff customer screen.
+     * A configured offer is not proof of activation or native runtime acceptance.
+     */
+    public function staffOfferState(): string
+    {
+        $actor = $this->app->auth()->user();
+        if (!PlatformSuperAdmin::isDirectSession() || !in_array('admin', $actor['roles'] ?? [], true)) {
+            return 'unknown';
+        }
+        if ($this->app->config('billing.raw_hosting_pilot_sales_enabled', false) !== true) {
+            return 'paused';
+        }
+        $planId = $this->configuredPlanId();
+        if ($planId === null) {
+            return 'plan_unavailable';
+        }
+        try {
+            $query = $this->app->db()->pdo()->prepare('SELECT pl.*, p.service_type
+                FROM plans pl JOIN products p ON p.id = pl.product_id
+                WHERE pl.id = ? AND pl.is_active = 1 AND p.is_active = 1');
+            $query->execute([$planId]);
+            $plan = $query->fetch(PDO::FETCH_ASSOC);
+            return is_array($plan) && $this->offerReady($plan) ? 'configured' : 'configuration_incomplete';
+        } catch (\PDOException) {
+            return 'unknown';
+        }
+    }
+
     /** @param array<mixed> $plan */
     public function visible(array $plan, ?int $customerId): bool
     {
