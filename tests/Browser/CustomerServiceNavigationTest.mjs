@@ -645,3 +645,25 @@ test('domain tasks show saved state first and keep DNS and HTTPS tools directly 
     await page.locator('html').evaluate(el=>el.style.fontSize='200%');
     await fits(page);
 });
+
+test('mailbox shortcuts guide a first setup and bypass setup for experienced customers',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/12#business-email');
+    await follow(page,page.getByRole('link',{name:'Set up your first mailbox'}),origin+'/services/12#mailbox-create-heading');
+    assert.equal(await page.locator(':focus').getAttribute('id'),'mailbox-create-heading');
+    const help=page.locator('summary').filter({hasText:'Help choosing an email address'});
+    assert.equal(await help.evaluate(el=>el.parentElement.open),false);
+    await help.press('Enter');
+    assert.equal(await help.evaluate(el=>el.parentElement.open),true);
+    await follow(page,page.getByRole('link',{name:'set up a forwarder instead'}),origin+'/services/12#forwarders');
+    assert.equal(await page.locator(':focus').getAttribute('id'),'forwarders');
+    await page.goto(origin+'/services/11#business-email');
+    assert.equal(await page.getByRole('link',{name:'Set up your first mailbox'}).count(),0);
+    await follow(page,page.getByRole('link',{name:'Manage saved mailboxes'}),origin+'/services/11#saved-mailboxes');
+    assert.equal(await page.locator(':focus').getAttribute('id'),'saved-mailboxes');
+    assert.equal(await page.getByRole('region',{name:'billing@first.example.invalid'}).count(),1);
+    await follow(page,page.getByRole('link',{name:'Mail app settings',exact:true}),origin+'/services/11#mail-connection');
+    assert.match(await page.locator('#mail-connection').innerText(),/do not verify sign-in or delivery/);
+    await page.locator('html').evaluate(el=>el.style.fontSize='200%');
+    await fits(page);
+});

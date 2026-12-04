@@ -449,6 +449,15 @@
                         <?php if ($parentId > 0): ?>
                             <p><a href="/services/<?= $parentId ?>#business-email">View linked email on the hosting site</a></p>
                         <?php endif; ?>
+                        <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Mailbox shortcuts">
+                            <?php if ($service['mailboxes']): ?>
+                                <a class="btn btn-outline-primary d-inline-flex align-items-center" href="#saved-mailboxes">Manage saved mailboxes</a>
+                            <?php endif; ?>
+                            <?php if ($emailActive && count($service['mailboxes']) < (int) $service['email_accounts'] && $service['domains']): ?>
+                                <a class="btn btn-outline-<?= $service['mailboxes'] ? 'secondary' : 'primary' ?> d-inline-flex align-items-center" href="#mailbox-create-heading"><?= $service['mailboxes'] ? 'Add a mailbox' : 'Set up your first mailbox' ?></a>
+                            <?php endif; ?>
+                            <a class="btn btn-outline-secondary d-inline-flex align-items-center" href="#mail-connection">Mail app settings</a>
+                        </div>
                         <?php require __DIR__ . '/partials/mailbox-directory.php'; ?>
                         <?php if (!$emailActive): ?>
                             <p class="text-muted mb-3">This email service must be active before you can create mailboxes. <a href="#email-setup">Review setup and billing steps</a>.</p>
@@ -463,6 +472,12 @@
                         <?php else: ?>
                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes" class="border rounded p-3 bg-white mb-4">
                                 <?= csrf_input() ?>
+                                <h3 class="h6 mb-2" id="mailbox-create-heading" tabindex="-1">Create a mailbox</h3>
+                                <details class="mb-3">
+                                    <summary class="fw-semibold py-2">Help choosing an email address</summary>
+                                    <p class="small mb-2">Enter the part before <strong>@</strong> as the mailbox name, then choose the domain. The display name is optional. Use a unique password for this mailbox, not your SiteCritter password.</p>
+                                    <p class="small mb-0">After you submit, wait until the mailbox is active before trying to connect a mail app. If you only want to send incoming messages to an existing address, <a href="#forwarders">set up a forwarder instead</a>.</p>
+                                </details>
                                 <div class="site-service-fields">
                                     <div class="col-md-4">
                                         <label class="form-label" for="new-mailbox-name">Mailbox name</label>
@@ -492,7 +507,7 @@
 
                         <section class="border rounded p-3 bg-white mb-4" id="mail-connection" tabindex="-1" aria-labelledby="mail-connection-heading">
                             <h3 class="h6 mb-2" id="mail-connection-heading">Connect a mail app</h3>
-                            <p class="small mb-2">In your mail app, use your full mailbox email address and its password. These are the saved server settings.</p>
+                            <p class="small mb-2">Once your mailbox is active, use its full email address and mailbox password in your mail app. These saved settings do not verify sign-in or delivery.</p>
                             <div class="small text-muted">Incoming IMAP: <code><?= e($service['mail_settings']['hostname']) ?>:<?= e((string) $service['mail_settings']['imap_port']) ?></code></div>
                             <div class="small text-muted">POP: <code><?= e($service['mail_settings']['hostname']) ?>:<?= e((string) $service['mail_settings']['pop_port']) ?></code></div>
                             <div class="small text-muted">Outgoing SMTP: <code><?= e($service['mail_settings']['hostname']) ?>:<?= e((string) $service['mail_settings']['smtp_port']) ?></code></div>
@@ -501,6 +516,7 @@
                         </section>
 
                         <div class="vstack gap-3">
+                            <h3 class="h6 mb-0" id="saved-mailboxes" tabindex="-1">Saved mailboxes</h3>
                             <?php if (!$service['mailboxes']): ?>
                                 <p class="text-muted mb-0">No mailboxes created yet.</p>
                             <?php elseif (!$emailDirectory['mailboxes']): ?>
