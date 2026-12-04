@@ -1,4 +1,4 @@
-<div class="container py-3 text-break site-trial-page" style="max-width:48rem">
+<div class="container py-3 text-break site-trial-page site-workspace" style="max-width:48rem">
     <?php if (isset($accepted)): ?>
         <header class="site-trial-heading">
             <p class="site-catalog-kicker">Your plan</p>

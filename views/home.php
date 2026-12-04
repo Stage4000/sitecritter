@@ -3,14 +3,14 @@
     <div class="container">
         <section class="site-home-hero" aria-labelledby="home-heading">
             <div class="site-home-intro">
-                <p class="site-home-eyebrow">A little less juggling. A lot more possibility.</p>
+                <p class="site-home-eyebrow">Hosting, domains, and business email</p>
                 <h1 id="home-heading">Your website.<br><span>Everything in reach.</span></h1>
                 <p class="site-home-lead">Find a hosting plan, add business email, and keep your website’s setup and billing together in one workspace.</p>
                 <div class="site-home-actions">
                     <a class="site-home-button" href="#website-plans">Explore website plans <span aria-hidden="true">↗</span></a>
                     <a class="site-home-text-link" href="/register">Create an account</a>
                 </div>
-                <p class="site-home-note">Account first. Review your plan before you order.</p>
+                <p class="site-home-note">Account first. Review your plan before you order. <a href="#home-start-heading">See how setup works</a>.</p>
             </div>
             <div class="site-home-illustration" aria-hidden="true">
                 <div class="site-home-orbit"></div>
@@ -58,7 +58,7 @@
         </section>
 
         <section class="site-home-start" aria-labelledby="home-start-heading">
-            <div><p class="site-home-eyebrow">Know what comes next</p><h2 id="home-start-heading">A clear path to your workspace.</h2><p>Creating an account does not place an order, charge you, or activate hosting.</p></div>
+            <div><p class="site-home-eyebrow">Know what comes next</p><h2 id="home-start-heading" tabindex="-1">A clear path to your workspace.</h2><p>Creating an account does not place an order, charge you, or activate hosting.</p></div>
             <ol><li><strong>Create your account.</strong><span>Use your name, business name, and email.</span></li><li><strong>Review your plan.</strong><span>Check the current price and details before continuing.</span></li><li><strong>Follow your setup.</strong><span>Track service setup and any invoice in the dashboard.</span></li></ol>
         </section>
         <footer class="site-home-footer"><span>SiteCritter · A workspace for your website.</span><a href="/login">Already have an account? Sign in</a></footer>

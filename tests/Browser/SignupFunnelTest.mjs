@@ -188,3 +188,23 @@ test('plan categories go to the intended plan, with order and payment explained 
  await noOverflow(page);
  assert.ok(!requests.some(x=>x.method==='POST' && /\/orders|\/billing/.test(x.url??x.path??'')));
 });
+
+test('public setup guidance and account steps remain usable at phone width without JavaScript',async t=>{
+ const {page,requests}=await environment(t,{width:320,theme:'dark',javascript:false});
+ await page.goto(origin);
+ const how=page.getByRole('link',{name:'See how setup works',exact:true});
+ assert.ok((await how.boundingBox()).height>=44);
+ await how.press('Enter');
+ await page.waitForURL(origin+'/#home-start-heading');
+ assert.equal(await page.locator('#home-start-heading').evaluate(el=>el===document.activeElement),true);
+ await page.getByRole('link',{name:'Choose Starter',exact:true}).press('Enter');
+ await page.waitForURL(origin+'/register?plan=22');
+ const steps=page.getByRole('list',{name:'Account setup steps'});
+ assert.match(await steps.innerText(),/Create account[\s\S]*Current step[\s\S]*Review plans[\s\S]*Next, no order yet/);
+ assert.equal(await steps.locator('[aria-current=step]').count(),1);
+ assert.equal(await page.getByRole('group',{name:'About you'}).getByLabel('Full name',{exact:true}).count(),1);
+ assert.equal(await page.getByRole('group',{name:'Sign-in details'}).getByLabel('Password',{exact:true}).getAttribute('autocomplete'),'new-password');
+ await page.locator('html').evaluate(el=>el.style.fontSize='200%');
+ await noOverflow(page);
+ assert.equal(requests.filter(r=>r.method==='POST').length,0);
+});
