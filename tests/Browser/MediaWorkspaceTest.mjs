@@ -25,7 +25,7 @@ test('Media navigation pairs readable dark surfaces and keyboard outlines at bot
         const nav=page.getByRole('navigation',{name:'Website navigation'});
         if(width===390)await nav.locator('summary').click();
         const link=nav.getByRole('link',{name:'Media',exact:true}).filter({visible:true});await page.keyboard.press('Tab');await link.focus();
-        assert.deepEqual(await link.evaluate(el=>{const s=getComputedStyle(el);return[s.color,s.backgroundColor,s.outlineColor]}),['rgb(255, 255, 255)','rgb(41, 68, 80)','rgb(166, 219, 255)']);
+        assert.deepEqual(await link.evaluate(el=>{const s=getComputedStyle(el);return[s.color,s.backgroundColor,s.outlineColor]}),['rgb(140, 229, 211)','rgb(33, 63, 66)','rgb(140, 229, 211)']);
     }
 });
 

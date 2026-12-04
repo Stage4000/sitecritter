@@ -561,8 +561,8 @@
                                 <div class="text-muted">No assets uploaded yet.</div>
                             <?php endif; ?>
                             <?php foreach ($website['assets'] as $asset): ?>
-                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border rounded p-2 mb-2 bg-white">
-                                    <code><?= e($asset['public_path']) ?></code>
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border rounded p-2 mb-2 bg-body-tertiary">
+                                    <code class="text-body"><?= e($asset['public_path']) ?></code>
                                     <div class="btn-group btn-group-sm" role="group" aria-label="Asset quick actions">
                                         <button type="button" class="btn btn-outline-secondary builder-asset-btn" data-asset-action="hero" data-asset-path="<?= e($asset['public_path']) ?>">Use as hero</button>
                                         <button type="button" class="btn btn-outline-secondary builder-asset-btn" data-asset-action="gallery" data-asset-path="<?= e($asset['public_path']) ?>">Add to gallery</button>
@@ -572,7 +572,7 @@
                             <?php endforeach; ?>
                         </div>
 
-                        <div class="border rounded p-3 bg-white">
+                        <div class="builder-image-search-panel border rounded p-3 bg-body-tertiary">
                             <h3 class="h6 mb-2">Pixabay image search</h3>
                             <div class="row g-2 align-items-end mb-3">
                                 <div class="col-md-9">
@@ -587,7 +587,10 @@
 
                             <?php if (!$pixabayEnabled): ?>
                                 <div class="small text-muted mb-0">
-                                    Pixabay search is disabled. Set <code>PIXABAY_API_KEY</code> in your environment to enable third-party image discovery.
+                                    Image search is unavailable. You can keep editing your page.
+                                    <?php if (!isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?>
+                                        <a class="site-link mt-2" href="/services/<?= (int) $service['id'] ?>/media" target="_blank" rel="noopener noreferrer">Choose or upload an image in Media (new tab)</a>
+                                    <?php endif; ?>
                                 </div>
                             <?php endif; ?>
 
