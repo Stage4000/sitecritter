@@ -349,6 +349,26 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ]);
     $save('state-mail-connection-setup', $render('customer/service-detail', $mailSetup, 'customer'),
         ['kind' => 'error', 'view' => 'customer/service-detail', 'role' => 'customer']);
+    // Preserve the first-time setup screen and separately render an owned mailbox
+    // match with the actual return fields and its in-place save confirmation.
+    $mailManage = $mailSetup;
+    $mailManage['service']['mailboxes'] = [[
+        'id' => 31, 'email_address' => 'billing@primary-mail.example.invalid', 'display_name' => 'Billing',
+        'status' => 'active', 'quota_mb' => 1024, 'provisioned_at' => '2026-12-01 08:00:00',
+        'mailbox_path' => '/synthetic/no-live-mailbox', 'last_error' => null, 'responder_enabled' => 0,
+        'responder_subject' => '', 'responder_message' => '',
+    ]];
+    $mailManage['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($mailManage['service'], 'Billing', 'orders');
+    $mailManage['mail_action_feedback'] = ['section' => 'business-email', 'type' => 'success',
+        'message' => 'Autoresponder settings updated.', 'mailbox_id' => 31];
+    $mailManageHtml = $render('customer/service-detail', $mailManage, 'customer');
+    if (!str_contains($mailManageHtml, 'type="hidden" name="mailbox_search" value="Billing"')
+        || !str_contains($mailManageHtml, 'type="hidden" name="forwarder_search" value="orders"')
+        || !str_contains($mailManageHtml, 'Autoresponder settings updated.')) {
+        throw new RuntimeException('Synthetic mailbox management state lacks return filters or confirmation.');
+    }
+    $save('state-mailbox-saved-feedback', $mailManageHtml,
+        ['kind' => 'state', 'view' => 'customer/service-detail', 'role' => 'customer']);
     // Keep the standalone custom-site fixture and also cover the enrolled website's operations hub.
     $siteOperations = $base;
     $siteOperations['service'] = array_replace($service, [
