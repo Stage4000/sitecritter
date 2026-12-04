@@ -191,6 +191,8 @@ async function activateEnrollment(receipt){
 if($('enrollment-section')){
  $('enrollment-options').onclick=async()=>{
   if(factorBusy||pending||olderRecoveryPending()||enrollmentPending()||!saved?.conversation)return;
+  // A prepared code belongs to the previously reviewed state, never to a refresh.
+  enrollmentInfo=null;enrollmentCandidate=null;enrollmentDownloaded=false;$('enrollment-replace-confirm').checked=false;
   const access=saved,g=generation;factorBusy='status';syncFactors();enrollmentSay('Checking recovery options for this ticket…');
   try{
    const value=await api('visitor-recovery-status');if(!enrollmentOwns(access,g))return;

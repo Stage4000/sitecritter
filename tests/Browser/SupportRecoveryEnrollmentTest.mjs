@@ -100,3 +100,18 @@ for(const mode of ['retry','discard'])test(`old recovery envelope after reload b
  else{visitor.once('dialog',dialog=>dialog.accept());await visitor.getByRole('button',{name:'Discard pending recovery retry',exact:true}).click();await visitor.locator('#status').filter({hasText:'Pending recovery retry discarded.'}).waitFor();}
  assert.equal(await visitor.getByRole('button',{name:'Check recovery options',exact:true}).isDisabled(),false);await prepare(visitor,true);await activate(visitor,true);assert.equal(JSON.parse(fixture('stats')).conversations,1);assert.equal(JSON.parse(fixture('stats')).enrollments,2);await capture(e,'old-envelope-'+mode);
 });
+
+
+test('refresh discards the prepared code and requires a fresh download before activation',{timeout:30000},async t=>{
+ const {visitor}=await environment(t);
+ await create(visitor);
+ const savedCode=await prepare(visitor);
+ assert.equal(await visitor.locator('#enrollment-activate').isDisabled(),false);
+ await options(visitor);
+ assert.equal(await visitor.locator('#enrollment-code-panel').isHidden(),true);
+ assert.equal(await visitor.locator('#enrollment-activate').isDisabled(),true);
+ assert.equal(await visitor.locator('#enrollment-code').inputValue(),'');
+ const freshCode=await prepare(visitor);
+ assert.notEqual(freshCode.proof,savedCode.proof);
+ await activate(visitor);
+});

@@ -80,13 +80,27 @@ class Server(http.server.ThreadingHTTPServer):
     daemon_threads=True
 class Server6(Server): address_family=socket.AF_INET6
 
-def inside():
-    run('mount','--make-rprivate','/');run('ip','link','set','lo','up')
-    run('ip','addr','add',PUBLIC+'/32','dev','lo');run('ip','-6','addr','add',V6+'/128','dev','lo')
-    assert run('ip','route','show','default').stdout=='' and run('ip','-6','route','show','default').stdout==''
+def assert_no_external_route():
+    assert {name for _, name in socket.if_nameindex()} == {'lo'}
+    assert run('ip','route','show','default').stdout == ''
+    assert run('ip','-6','route','show','default').stdout == ''
+
+def assert_ci_namespace(parent_net, parent_mnt):
+    assert os.readlink('/proc/self/ns/net') != parent_net
+    assert os.readlink('/proc/self/ns/mnt') != parent_mnt
+    assert_no_external_route()
+    nameservers = [line.split() for line in Path('/etc/resolv.conf').read_text().splitlines()
+                   if line.split()[:1] == ['nameserver']]
+    assert nameservers == [['nameserver', '127.0.0.1']]
+
+def inside(preconfigured=False):
+    if not preconfigured:
+        run('mount','--make-rprivate','/');run('ip','link','set','lo','up')
+        run('ip','addr','add',PUBLIC+'/32','dev','lo');run('ip','-6','addr','add',V6+'/128','dev','lo')
+    assert_no_external_route()
     with tempfile.TemporaryDirectory(prefix='sc-connection-transport-') as folder:
         folder=Path(folder);resolv=folder/'resolv.conf';resolv.write_text('nameserver 127.0.0.1\noptions timeout:5 attempts:1\n')
-        run('mount','--bind',str(resolv),'/etc/resolv.conf')
+        if not preconfigured: run('mount','--bind',str(resolv),'/etc/resolv.conf')
         run('openssl','req','-x509','-newkey','rsa:2048','-nodes','-keyout',str(folder/'ca.key'),'-out',str(folder/'ca.crt'),'-days','1','-subj','/CN=SiteCritter disposable transport CA')
         run('openssl','req','-newkey','rsa:2048','-nodes','-keyout',str(folder/'server.key'),'-out',str(folder/'server.csr'),'-subj','/CN=fixture.connection.invalid')
         (folder/'extensions').write_text('subjectAltName=DNS:*.connection.invalid\nextendedKeyUsage=serverAuth\n')
@@ -126,10 +140,12 @@ def inside():
         finally:
             dns.close()
             for server in servers:server.shutdown();server.server_close()
-            run('umount','/etc/resolv.conf')
+            if not preconfigured: run('umount','/etc/resolv.conf')
 
 if __name__=='__main__':
     if sys.argv[1:]==['--inside']:inside()
+    elif len(sys.argv) == 4 and sys.argv[1] == '--ci-namespace':
+        assert_ci_namespace(*sys.argv[2:]); inside(preconfigured=True)
     else:
         process=subprocess.run(['unshare','--user','--map-root-user','--net','--mount','--fork',sys.executable,str(Path(__file__).resolve()),'--inside'],text=True,capture_output=True,timeout=90)
         sys.stdout.write(process.stdout);sys.stderr.write(process.stderr);sys.exit(process.returncode)

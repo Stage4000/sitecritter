@@ -188,8 +188,31 @@ jobs:
       - name: Verify website connection DNS and HTTPS in an isolated namespace
         if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: |
-          python3 tests/Integration/SiteConnectionTransportTest.py
-          python3 tests/Integration/SiteConnectionEndToEndTest.py
+          # The hosted image denies unprivileged UID mapping. Bootstrap only the
+          # disposable namespaces as root; all repository code still runs as
+          # the runner without capabilities, an external route, or extra workers.
+          net_ns=$(readlink /proc/self/ns/net)
+          mount_ns=$(readlink /proc/self/ns/mnt)
+          for test in SiteConnectionTransportTest.py SiteConnectionEndToEndTest.py; do
+            timeout 90s sudo -n /usr/bin/unshare --net --mount --propagation private --fork \
+              /bin/bash --noprofile --norc -euc '
+                /usr/sbin/ip link set lo up
+                /usr/sbin/ip addr add 93.184.216.34/32 dev lo
+                /usr/sbin/ip -6 addr add 2606:4700:4700::1111/128 dev lo
+                /usr/sbin/sysctl -qw net.ipv4.ip_unprivileged_port_start=0
+                resolver=$(/usr/bin/mktemp)
+                trap "rm -f -- \"$resolver\"" EXIT
+                printf "nameserver 127.0.0.1\noptions timeout:5 attempts:1\n" >"$resolver"
+                /usr/bin/chmod 0644 "$resolver"
+                /usr/bin/mount --bind "$resolver" /etc/resolv.conf
+                /usr/bin/mount -o remount,bind,ro /etc/resolv.conf
+                /usr/bin/rm -f -- "$resolver"
+                trap - EXIT
+                exec /usr/bin/setpriv --reuid="$1" --regid="$2" --clear-groups \
+                  --bounding-set=-all --no-new-privs -- /usr/bin/python3 "$3" \
+                  --ci-namespace "$4" "$5"
+              ' -- "$(id -u)" "$(id -g)" "tests/Integration/$test" "$net_ns" "$mount_ns"
+          done
 
       - name: Run primary MariaDB preparation authority regressions
         if: inputs.lane == 'Backend'

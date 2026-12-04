@@ -37,17 +37,17 @@ class Forms(HTMLParser):
         assert len(matches) == 1, 'Expected one native owner action'
         return dict(matches[0])
 
-def inside():
+def inside(preconfigured=False):
     run = TRANSPORT.run
-    run('mount', '--make-rprivate', '/')
-    run('ip', 'link', 'set', 'lo', 'up')
-    run('ip', 'addr', 'add', TRANSPORT.PUBLIC + '/32', 'dev', 'lo')
-    assert run('ip', 'route', 'show', 'default').stdout == ''
-    assert run('ip', '-6', 'route', 'show', 'default').stdout == ''
+    if not preconfigured:
+        run('mount', '--make-rprivate', '/')
+        run('ip', 'link', 'set', 'lo', 'up')
+        run('ip', 'addr', 'add', TRANSPORT.PUBLIC + '/32', 'dev', 'lo')
+    TRANSPORT.assert_no_external_route()
     with tempfile.TemporaryDirectory(prefix='sc-connection-owner-') as directory:
         directory = Path(directory); webroot = directory / 'public'; webroot.mkdir()
         resolver = directory / 'resolv.conf'; resolver.write_text('nameserver 127.0.0.1\noptions timeout:5 attempts:1\n')
-        run('mount', '--bind', str(resolver), '/etc/resolv.conf')
+        if not preconfigured: run('mount', '--bind', str(resolver), '/etc/resolv.conf')
         run('openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(directory / 'ca.key'), '-out', str(directory / 'ca.crt'), '-days', '1', '-subj', '/CN=Disposable owner acceptance CA')
         run('openssl', 'req', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(directory / 'server.key'), '-out', str(directory / 'server.csr'), '-subj', '/CN=valid.connection.invalid')
         (directory / 'extensions').write_text('subjectAltName=DNS:valid.connection.invalid,DNS:changed.connection.invalid\nextendedKeyUsage=serverAuth\n')
@@ -127,10 +127,13 @@ def inside():
         finally:
             process.stdin.close(); process.wait(timeout=10)
             errors = process.stderr.read(); assert process.returncode == 0 and errors == '', 'Owner fixture must end cleanly'
-            dns.close(); server.shutdown(); server.server_close(); run('umount', '/etc/resolv.conf')
+            dns.close(); server.shutdown(); server.server_close()
+            if not preconfigured: run('umount', '/etc/resolv.conf')
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['--inside']: inside()
+    elif len(sys.argv) == 4 and sys.argv[1] == '--ci-namespace':
+        TRANSPORT.assert_ci_namespace(*sys.argv[2:]); inside(preconfigured=True)
     else:
         result = subprocess.run(['unshare', '--user', '--map-root-user', '--net', '--mount', '--fork', sys.executable, str(Path(__file__).resolve()), '--inside'], capture_output=True, text=True, timeout=90)
         sys.stdout.write(result.stdout); sys.stderr.write(result.stderr); sys.exit(result.returncode)
