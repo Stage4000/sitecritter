@@ -160,7 +160,13 @@ try {
     $pay('paid', 1250);
     $pay('paid', 1250);
     test_assert_same('paid', $pdo->query('SELECT status FROM invoices WHERE id=' . $invoice)->fetchColumn());
-    test_assert_same('queued', $pdo->query('SELECT status FROM services WHERE plan_id=2')->fetchColumn());
+    $rawService = $pdo->query('SELECT * FROM services WHERE plan_id=2')->fetch(PDO::FETCH_ASSOC);
+    test_assert_true(is_array($rawService));
+    test_assert_same('queued', $rawService['status']);
+    test_assert_same('current', $rawService['billing_status']);
+    $setup = (new App\Services\OnboardingService())->serviceChecklist($rawService + ['builder_enabled' => 0]);
+    test_assert_same('Website setup is in progress', $setup['next_step']['title']);
+    test_assert_same('/services/' . $rawService['id'] . '#website', $setup['next_step']['action_url']);
     test_assert_same('We received your payment and queued setup. Your service is not ready yet.',
         $pdo->query("SELECT message FROM notifications WHERE customer_id=1 AND event_type='billing.invoice_paid'")->fetchColumn());
     test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM notifications WHERE customer_id=1 AND event_type='billing.invoice_paid'")->fetchColumn());
@@ -172,6 +178,9 @@ try {
     $changed->billing()->handleRenewalSweep([]);
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
     $pdo->exec("UPDATE services SET status='runtime_ready' WHERE plan_id=2");
+    $held = (new App\Services\OnboardingService())->serviceChecklist(array_replace($rawService, ['status' => 'runtime_ready']));
+    test_assert_same('Public delivery is still on hold', $held['next_step']['title']);
+    test_assert_same('waiting', $held['next_step']['status']);
     $app->billing()->handleRenewalSweep([]);
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
     $pdo->exec("UPDATE services SET status='suspended' WHERE plan_id=2");
