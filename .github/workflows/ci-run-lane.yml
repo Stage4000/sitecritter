@@ -194,6 +194,8 @@ jobs:
           net_ns=$(readlink /proc/self/ns/net)
           mount_ns=$(readlink /proc/self/ns/mnt)
           for test in SiteConnectionTransportTest.py SiteConnectionEndToEndTest.py; do
+            # Variables in the bootstrap are expanded by the child shell, not here.
+            # shellcheck disable=SC2016
             timeout 90s sudo -n /usr/bin/unshare --net --mount --propagation private --fork \
               /bin/bash --noprofile --norc -euc '
                 /usr/sbin/ip link set lo up
