@@ -105,8 +105,13 @@ final class RawHostingPurchasePolicy
             || !PlatformSuperAdmin::isDirectSession()
             || ($plan['service_type'] ?? null) !== 'website_hosting'
             || !in_array($plan['builder_enabled'] ?? null, [0, '0', false], true)
-            || !in_array($plan['free_website_signup'] ?? null, [0, '0', false], true)
-            || !is_numeric($plan['price_monthly'] ?? null) || (float) $plan['price_monthly'] <= 0) {
+            || !in_array($plan['free_website_signup'] ?? null, [0, '0', false], true)) {
+            return false;
+        }
+        // Do not advertise an offer the existing invoice rules cannot price.
+        try {
+            RecurringPrice::forOrder($plan, null);
+        } catch (RuntimeException) {
             return false;
         }
         $runtime = $this->app->hostingRuntime()->capabilities();

@@ -98,6 +98,25 @@ try {
     test_assert_same('configuration_incomplete', $staffState($config, $adapter));
     test_assert_true(!in_array(2, $ids($app, 1), true));
     $pdo->exec('UPDATE plans SET raw_hosting_pilot=1 WHERE id=2');
+    foreach ([
+        "currency='EUR'",
+        "price_monthly=0.00",
+        "price_monthly=1000000.00",
+        "billing_model='domain_annual', billing_unit_amount=12.50",
+    ] as $unsupported) {
+        $pdo->exec("UPDATE plans SET $unsupported WHERE id=2");
+        test_assert_same('configuration_incomplete', $staffState($config, $adapter));
+        test_assert_same([1], $ids($app, 1));
+        try {
+            $app->billing()->createOrderFromPlan(1, 2, null);
+            throw new LogicException('An unpayable private plan must not create an invoice.');
+        } catch (RuntimeException) {
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM orders')->fetchColumn());
+        }
+        $pdo->exec("UPDATE plans SET currency='USD', price_monthly=12.50, billing_model=NULL, billing_unit_amount=NULL WHERE id=2");
+    }
+    test_assert_same('configured', $staffState($config, $adapter));
+    test_assert_same([2, 1], $ids($app, 1));
     test_assert_same([1], $ids($disabled, 1));
     test_assert_same([1], $ids($unavailable, 1));
     test_assert_same([1], $ids($removed, 1));
