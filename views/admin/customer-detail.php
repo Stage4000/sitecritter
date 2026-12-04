@@ -47,10 +47,10 @@
             <div class="card-body">
                 <h2 class="h5" id="raw-hosting-access-heading">Raw hosting eligibility</h2>
                 <p><strong><?= $rawHostingAccess ? 'Approved' : 'Not approved' ?></strong></p>
-                <p>Record approval for selected customers who manage their own website files without Builder. This does not provision, convert or suspend an existing site.</p>
+                <p>Record approval for selected customers who manage their own website files without Builder. Approval applies to new orders. Removing it does not cancel existing orders or invoices, and does not change existing sites.</p>
                 <form method="post" action="/admin/customers/<?= (int) $customer['id'] ?>/raw-hosting-access">
                     <?= csrf_input() ?>
-                    <button class="btn btn-outline-primary" type="submit" name="access" value="<?= $rawHostingAccess ? 'revoke' : 'grant' ?>"><?= $rawHostingAccess ? 'Remove raw hosting approval' : 'Approve raw hosting' ?></button>
+                    <button class="btn btn-outline-primary" type="submit" name="access" value="<?= $rawHostingAccess ? 'revoke' : 'grant' ?>"><?= $rawHostingAccess ? 'Block new raw hosting orders' : 'Allow new raw hosting orders' ?></button>
                 </form>
             </div>
         </section>

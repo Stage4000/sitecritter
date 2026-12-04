@@ -53,3 +53,12 @@ Code supports a single explicitly designated paid raw plan. The trusted applicat
 The order path rechecks approval under the customer lock before creating an unpaid invoice. Raw offers cannot use the free signup, trial enrollment or initial invoice waiver route. Test payments are signed local fixtures, not provider activity. Successful payment queues hosting; it does not claim the website is deployed, restored, or available publicly. No pricing, setup or public routing is enabled by this code.
 
 An initial paid raw pilot service still in setup or held before serving does not generate a renewal. Once active, renewal keeps the saved subscription amount even if the offer price changes or the admin removes eligibility for new raw orders.
+
+
+Pilot classification is stored on the offer's `plans.raw_hosting_pilot` row;
+changing or clearing the selected plan ID cannot expose an old marked plan to
+ordinary orders or remove its pre-serving renewal guard. No existing plan is
+marked by the new migration. Pause sales with the sales flag off; retire an old
+marked plan rather than clearing its classification. The marker and matching
+configuration are both required to accept a new order. Removing a customer
+approval blocks new orders only; it does not cancel an already-issued invoice.

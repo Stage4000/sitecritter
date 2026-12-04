@@ -13,12 +13,23 @@ final class RawHostingPurchasePolicy
 {
     public function __construct(private readonly Application $app) {}
 
-    public function isPilotPlan(int $planId): bool
+    /**
+     * Existing pilot plans remain private if the selected configuration changes.
+     * @param array<mixed> $plan
+     */
+    public function restricted(array $plan): bool
     {
-        return $planId > 0 && $this->pilotPlanId() === $planId;
+        $configured = $this->configuredPlanId();
+        return self::marked($plan) || ($configured !== null && (int) ($plan['id'] ?? 0) === $configured);
     }
 
-    public function pilotPlanId(): ?int
+    /** @param array<mixed> $plan */
+    private static function marked(array $plan): bool
+    {
+        return in_array($plan['raw_hosting_pilot'] ?? null, [1, '1', true], true);
+    }
+
+    private function configuredPlanId(): ?int
     {
         return PlatformSuperAdmin::id($this->app->config('billing.raw_hosting_pilot_plan_id'));
     }
@@ -26,7 +37,7 @@ final class RawHostingPurchasePolicy
     /** @param array<mixed> $plan */
     public function visible(array $plan, ?int $customerId): bool
     {
-        if (!$this->isPilotPlan((int) ($plan['id'] ?? 0))) {
+        if (!$this->restricted($plan)) {
             return true;
         }
         if ($customerId === null || !$this->offerReady($plan)) {
@@ -60,7 +71,8 @@ final class RawHostingPurchasePolicy
     /** @param array<mixed> $plan */
     private function offerReady(array $plan): bool
     {
-        if ($this->app->config('billing.raw_hosting_pilot_sales_enabled', false) !== true
+        if (!self::marked($plan) || (int) ($plan['id'] ?? 0) !== $this->configuredPlanId()
+            || $this->app->config('billing.raw_hosting_pilot_sales_enabled', false) !== true
             || !PlatformSuperAdmin::isDirectSession()
             || ($plan['service_type'] ?? null) !== 'website_hosting'
             || !in_array($plan['builder_enabled'] ?? null, [0, '0', false], true)

@@ -41,6 +41,7 @@ INSERT INTO services VALUES(701,1,22,'Existing site','active','website_hosting')
 $freePlanMigration = file_get_contents(dirname(__DIR__, 2).'/migrations/062_free_website_signup.sql');
 if (!is_string($freePlanMigration)) { throw new RuntimeException('Free plan fixture migration is missing'); }
 $pdo->exec($freePlanMigration);
+$pdo->exec('ALTER TABLE plans ADD COLUMN raw_hosting_pilot INTEGER NOT NULL DEFAULT 0');
 $q=$pdo->prepare('INSERT INTO users VALUES(1,1,?,?,?,1,NOW(),NOW())');
 $q->execute(['Existing Owner','existing@example.invalid',password_hash('SYNTHETIC-FUNNEL-PASSWORD',PASSWORD_DEFAULT)]);
 $app->router()->get('/',[App\Controllers\HomeController::class,'index']);

@@ -164,13 +164,13 @@ final class FreeWebsiteSignup
     private function lockOffer(PDO $pdo, int $planId): array
     {
         // Serialize admission with other claims and removal from sale.
-        $offer = $pdo->prepare('SELECT pl.price_monthly, pl.currency, pl.billing_model, pl.billing_unit_amount,
-                pl.free_website_signup, pl.name AS plan_name, p.name AS product_name, p.service_type
+        $offer = $pdo->prepare('SELECT pl.id, pl.price_monthly, pl.currency, pl.billing_model, pl.billing_unit_amount,
+                pl.free_website_signup, pl.raw_hosting_pilot, pl.name AS plan_name, p.name AS product_name, p.service_type
             FROM plans pl JOIN products p ON p.id = pl.product_id
             WHERE pl.id = ? AND pl.is_active = 1 AND p.is_active = 1 FOR UPDATE');
         $offer->execute([$planId]);
         $plan = $offer->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($plan) || (new RawHostingPurchasePolicy($this->app))->isPilotPlan($planId) || !self::eligible($plan)) {
+        if (!is_array($plan) || (new RawHostingPurchasePolicy($this->app))->restricted($plan) || !self::eligible($plan)) {
             throw new RuntimeException('That free website plan is no longer available.');
         }
         return $plan;

@@ -37,7 +37,7 @@ class CatalogService
     {
         $statement = $this->app->db()->query(
             'SELECT p.id AS product_id, p.name AS product_name, p.description AS product_description, p.service_type, p.is_active,
-                    pl.id, pl.name, pl.price_monthly, pl.billing_model, pl.billing_unit_amount, pl.currency, pl.storage_gb, pl.email_accounts, pl.builder_enabled, pl.free_website_signup
+                    pl.id, pl.name, pl.price_monthly, pl.billing_model, pl.billing_unit_amount, pl.currency, pl.storage_gb, pl.email_accounts, pl.builder_enabled, pl.free_website_signup, pl.raw_hosting_pilot
              FROM plans pl
              INNER JOIN products p ON p.id = pl.product_id
              WHERE p.is_active = 1 AND pl.is_active = 1

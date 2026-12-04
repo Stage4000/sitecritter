@@ -51,6 +51,7 @@ try {
         INSERT INTO products(id,name,service_type,created_at,updated_at) VALUES(1,'Synthetic hosting','website_hosting',NOW(),NOW());
         INSERT INTO plans(id,product_id,name,price_monthly,currency,builder_enabled,free_website_signup,created_at,updated_at)
         VALUES(1,1,'Ordinary plan',90,'USD',1,0,NOW(),NOW()),(2,1,'Raw hosting fixture',12.50,'USD',0,0,NOW(),NOW());
+        UPDATE plans SET raw_hosting_pilot=1 WHERE id=2;
         INSERT INTO customer_raw_hosting_access(customer_id,approved_at) VALUES(1,NOW())");
     $ids = static fn (Application $candidate, ?int $customerId): array => array_map('intval', array_column($candidate->catalog()->listPlans($customerId), 'id'));
     test_assert_same([1], $ids($app, null));
@@ -58,9 +59,13 @@ try {
     test_assert_same([2, 1], $ids($app, 1));
     $disabled = new Application(array_replace($config, ['billing' => ['raw_hosting_pilot_plan_id' => 2]]), $adapter);
     $unavailable = new Application($config);
+    $removed = new Application(array_replace($config, ['billing' => ['raw_hosting_pilot_sales_enabled' => true]]), $adapter);
+    $changed = new Application(array_replace($config, ['billing' => ['raw_hosting_pilot_plan_id' => 999, 'raw_hosting_pilot_sales_enabled' => true]]), $adapter);
     test_assert_same([1], $ids($disabled, 1));
     test_assert_same([1], $ids($unavailable, 1));
-    foreach ([[$app, 2], [$disabled, 1], [$unavailable, 1]] as [$candidate, $customerId]) {
+    test_assert_same([1], $ids($removed, 1));
+    test_assert_same([1], $ids($changed, 1));
+    foreach ([[$app, 2], [$disabled, 1], [$unavailable, 1], [$removed, 1], [$changed, 1]] as [$candidate, $customerId]) {
         try {
             $candidate->billing()->createOrderFromPlan($customerId, 2, null);
             throw new LogicException('Restricted purchase should have failed.');
@@ -107,7 +112,8 @@ try {
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM websites')->fetchColumn());
     $pdo->exec("UPDATE subscriptions SET next_invoice_at=DATE_SUB(NOW(), INTERVAL 1 DAY)");
-    $app->billing()->handleRenewalSweep([]);
+    $removed->billing()->handleRenewalSweep([]);
+    $changed->billing()->handleRenewalSweep([]);
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
     $pdo->exec("UPDATE services SET status='runtime_ready' WHERE plan_id=2");
     $app->billing()->handleRenewalSweep([]);

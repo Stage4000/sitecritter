@@ -30,7 +30,6 @@ class BillingService
     {
         $pdo = $this->app->db()->pdo();
         $rawPilot = new RawHostingPurchasePolicy($this->app);
-        $rawOnly = $rawPilot->isPilotPlan($planId);
 
         $planStatement = $pdo->prepare(
             'SELECT pl.*, p.name AS product_name, p.service_type
@@ -65,19 +64,21 @@ class BillingService
             // Serialize final admission with product retirement. An order that has
             // not reserved the active offer cannot proceed after it leaves sale.
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-            $available = $pdo->prepare(($rawOnly ? 'SELECT pl.*, p.service_type' : 'SELECT p.id')
-                . ' FROM products p INNER JOIN plans pl ON pl.product_id = p.id
+            $available = $pdo->prepare('SELECT pl.*, p.service_type
+                FROM products p INNER JOIN plans pl ON pl.product_id = p.id
                 WHERE pl.id = ? AND p.is_active = 1 AND pl.is_active = 1' . $lock);
             $available->execute([$planId]);
+            $lockedPlan = $available->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($lockedPlan)) {
+                throw new RuntimeException('The selected plan is not available.');
+            }
+            $rawOnly = $rawPilot->restricted($lockedPlan);
             if ($rawOnly) {
-                $lockedPlan = $available->fetch(PDO::FETCH_ASSOC);
-                if (!is_array($lockedPlan) || $quantity !== null || $parentServiceId !== null
+                if ($quantity !== null || $parentServiceId !== null
                     || RecurringPrice::forOrder($lockedPlan, null) !== $price || $lockedPlan['currency'] !== $plan['currency']) {
                     throw new RuntimeException('The selected hosting plan changed or is not available.');
                 }
                 $rawPilot->assertMayOrder($pdo, $lockedPlan, $customerId, $lock);
-            } elseif ($available->fetchColumn() === false) {
-                throw new RuntimeException('The selected plan is not available.');
             }
             $orderStatement = $pdo->prepare(
                 'INSERT INTO orders (customer_id, order_type, status, total_amount, currency, created_at, updated_at)
@@ -543,12 +544,6 @@ class BillingService
                 }
             } catch (\Throwable $error) { $trialFailure = $error; $trialFailureCount++; }
         }
-        $rawPlanId = (new RawHostingPurchasePolicy($this->app))->pilotPlanId();
-        // Never invoice a second period before a raw pilot first serves.
-        // Retain renewal for a suspended service only if it was previously recorded active.
-        $rawServingClause = $rawPlanId === null ? '' : " AND (s.plan_id <> " . $rawPlanId . " OR s.status = 'active'
-            OR (s.status = 'suspended' AND EXISTS (SELECT 1 FROM service_events flag
-                WHERE flag.service_id = s.id AND flag.event_type = 'active')))";
         $statement = $this->app->db()->query(
             "SELECT sub.*, s.name AS service_name, s.status AS service_status,
                     p.name AS product_name, pl.name AS plan_name
@@ -559,7 +554,10 @@ class BillingService
              WHERE sub.status = 'active'
                AND sub.next_invoice_at IS NOT NULL
                AND sub.next_invoice_at <= NOW()
-               AND s.status <> 'terminated'" . $rawServingClause . "
+               AND s.status <> 'terminated'
+               AND (pl.raw_hosting_pilot = 0 OR s.status = 'active'
+                    OR (s.status = 'suspended' AND EXISTS (
+                        SELECT 1 FROM service_events flag WHERE flag.service_id = s.id AND flag.event_type = 'active')))
                AND NOT EXISTS (
                     SELECT 1
                     FROM order_items oi
