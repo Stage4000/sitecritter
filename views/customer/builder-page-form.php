@@ -1,17 +1,19 @@
-<div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+<div class="container py-4 site-builder-editor-page">
+    <header class="site-module-header site-builder-editor-header">
         <div>
-            <p class="text-muted small mb-1"><?= e($website['name']) ?></p>
-            <h1 class="h3 mb-1"><?= $mode === 'create' ? 'Create page' : 'Edit page' ?></h1>
-            <p class="text-muted mb-0"><?= $mode === 'create' ? 'Add a new page to the site.' : 'Edit draft content and metadata.' ?></p>
+            <p class="site-module-eyebrow">Builder · <?= e($website['name']) ?></p>
+            <h1><?= $mode === 'create' ? 'Create page' : 'Edit page' ?></h1>
+            <p class="site-module-description" id="builder-editor-stage-note"><?= $mode === 'create'
+                ? 'Create a draft first. This does not publish a page.'
+                : 'Save edits as a draft. Preview opens the last saved version in a new tab; saving here does not publish it.' ?></p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="site-module-actions">
             <a class="btn btn-outline-secondary" href="/services/<?= e((string) $service['id']) ?>/builder">Back to builder</a>
             <?php if ($mode === 'edit'): ?>
-                <a class="btn btn-outline-primary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>/preview" target="_blank" rel="noreferrer">Preview</a>
+                <a class="btn btn-outline-primary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>/preview" target="_blank" rel="noreferrer" aria-describedby="builder-editor-stage-note">Preview</a>
             <?php endif; ?>
         </div>
-    </div>
+    </header>
 
     <?php
         $canEdit = true;
@@ -180,11 +182,11 @@
 
         <div class="card table-card mb-4 builder-action-bar">
             <div class="card-body py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <div class="d-flex align-items-center gap-2 small">
+                <div class="builder-save-context d-flex flex-wrap align-items-center gap-2 small">
                     <span class="badge <?= !empty($draft_unsaved) ? 'text-bg-warning' : 'text-bg-secondary' ?>"
                           id="builder-save-status" role="status" aria-atomic="true"
                           data-saving-label="<?= $mode === 'create' ? 'Creating page…' : 'Saving draft…' ?>"><?= !empty($draft_unsaved) ? 'Unsaved changes' : ($mode === 'create' ? 'Page not created yet' : 'All changes saved') ?></span>
-                    <span class="text-muted">Tip: Press Ctrl/Cmd+S to save quickly.</span>
+                    <span class="text-muted">Ctrl/Cmd+S saves your draft.</span>
                 </div>
                 <div class="d-flex align-items-center gap-2">
                     <?php if ($mode === 'edit'): ?>
