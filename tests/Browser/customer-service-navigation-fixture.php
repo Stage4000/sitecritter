@@ -143,7 +143,7 @@ while (($line = fgets(STDIN)) !== false) {
                 ['id' => 72, 'source_address' => 'orders@first.example.invalid', 'destination_address' => 'second-destination@example.invalid'],
             ];
         }
-        $data['emailDirectory'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null);
+        $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null);
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
             'domainSearch' => $domainSearch, 'connectedDomains' => $connectedDomains,
             'onboarding' => (new App\Services\OnboardingService())->serviceChecklist($service)]);

@@ -19,7 +19,7 @@
     <?php endif; ?>
     <?php
         $isEmailService = $service['service_type'] === 'email_service';
-        $emailDirectory ??= \App\Services\EmailDirectorySearch::apply($service, null, null);
+        $emailDirectory = $emailDirectoryFilters ?? \App\Services\EmailDirectorySearch::apply($service, null, null);
         $isWebsiteService = $service['service_type'] === 'website_hosting';
         $primaryTlsDomain = null;
         $certificateRequests = [];
