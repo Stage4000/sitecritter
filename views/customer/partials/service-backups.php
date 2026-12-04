@@ -1,4 +1,8 @@
             <?php
+            // The manual snapshot includes Builder data only when a Builder website is saved.
+            $manualIncludesBuilder = is_array($service['website'] ?? null);
+            $manualCoverage = $manualIncludesBuilder ? \App\Services\BackupRecoveryScope::DESCRIPTION
+                : \App\Services\BackupRecoveryScope::SERVICE_ONLY_DESCRIPTION;
             $manualBackupPending = !empty($manual_backup_pending);
             // The service query returns backup history newest first.
             $latestBackupEntry = $service['backups'][0] ?? null;
@@ -47,9 +51,10 @@
                         <h2 class="h5 mb-0">Backups</h2>
                         <form method="post" action="/services/<?= e((string) $service['id']) ?>/backups" class="m-0 d-grid d-sm-block">
                             <?= csrf_input() ?>
-                            <button class="btn btn-primary btn-sm" style="min-height:44px" type="submit"<?= $manualBackupPending ? ' disabled aria-describedby="backup-request-status"' : '' ?>>Back up builder content and settings</button>
+                            <button class="btn btn-primary btn-sm" style="min-height:44px" type="submit" aria-describedby="backup-request-coverage<?= $manualBackupPending ? ' backup-request-status' : '' ?>"<?= $manualBackupPending ? ' disabled' : '' ?>><?= $manualIncludesBuilder ? 'Back up builder content and settings' : 'Back up service information' ?></button>
                         </form>
                     </div>
+                    <p id="backup-request-coverage" class="small site-backup-muted mb-3"><strong>What a new backup includes:</strong> <?= e($manualCoverage) ?></p>
                     <?php if ($manualBackupPending): ?><p id="backup-request-status" role="status">A manual backup is queued or running. No new request is needed. Refresh this page to check its status.</p><?php endif; ?>
                     <?php if ($latestBackupEntry !== null): ?>
                         <section class="site-backup-record rounded p-3 mb-3" aria-labelledby="backup-summary-heading">
@@ -123,7 +128,6 @@
                         <?php if (!$service['backups']): ?>
                             <p class="site-backup-muted mb-0">No backups yet.</p>
                         <?php endif; ?>
-                        <p class="small site-backup-muted"><?= e(\App\Services\BackupRecoveryScope::DESCRIPTION) ?></p>
                         <?php foreach ($service['backups'] as $backup): ?>
                             <?php $reference = $backupReference($backup['id'] ?? null); ?>
                             <div class="rounded p-3 site-backup-record"<?= $reference === false ? '' : ' id="backup-record-' . $reference . '" tabindex="-1"' ?>>
@@ -144,7 +148,7 @@
                                     $scope = is_array($coverage) ? ($coverage['scope'] ?? null) : null;
                                     $coverageLabel = match ($scope) {
                                         \App\Services\BackupRecoveryScope::BUILDER_METADATA => ($coverage['builder_metadata'] ?? null) === false
-                                            ? 'Service information only. Builder content and settings, custom website files, application databases, uploaded assets and mail are not included.'
+                                            ? \App\Services\BackupRecoveryScope::SERVICE_ONLY_DESCRIPTION
                                             : \App\Services\BackupRecoveryScope::DESCRIPTION,
                                         \App\Services\CheckedBuilderReleaseBackup::SCOPE => \App\Services\BackupRecoveryScope::CHECKED_DESCRIPTION,
                                         default => 'Coverage for this backup is not recorded. Ask support before relying on it for recovery.',

@@ -24,7 +24,7 @@ This is a living checklist for the draft PR. Do not mark it ready just because t
 - Blog drafts keep the website-tools return and make older drafts reachable before the list. Recover from a failed title search without clearing the chosen topic; drafting and preview still do not publish.
 - Store product drafts distinguish private editing from public catalog review. Recover from a dead-end search without losing the saved availability filter, or keep the query while widening availability.
 - Forum moderation keeps the return to the originating report queue above the decision, explains report resolution separately from thread visibility, and links the queue back to website tools.
-- Existing custom sites have a separate hosting path: connect a domain or check saved launch evidence, then review what backups cover. Do not imply an upload, database, or live recovery tool is available when it is not.
+- Backup requests show current scope before submission: where no Builder website record exists, the request covers service information only. Past entries keep their recorded coverage. Existing custom sites have a separate hosting path: connect a domain or check saved launch evidence, then review what backups cover. Do not imply an upload, database, or live recovery tool is available when it is not.
 - Verify each module opens directly with its existing role, plan and enrollment rules. Do not imply that a custom hosting site has modules it does not have or that editing content publishes it.
 
 ## Review and delivery gates

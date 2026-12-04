@@ -4,7 +4,7 @@ if (PHP_SAPI !== 'cli') { exit(1); }
 require dirname(__DIR__) . '/bootstrap.php';
 
 $scenario = $argv[1] ?? '';
-if (!in_array($scenario, ['failure', 'pending', 'completed'], true)) { exit(1); }
+if (!in_array($scenario, ['failure', 'pending', 'completed', 'custom', 'email'], true)) { exit(1); }
 
 $_SESSION = ['_csrf_token' => 'synthetic-backup-summary'];
 $base = ['backup_type' => 'manual', 'storage_path' => null, 'size_bytes' => null, 'last_error' => null];
@@ -17,8 +17,10 @@ $older['content_summary'] = ['coverage' => \App\Services\BackupRecoveryScope::co
 $serviceOnly = ['id' => 40, 'content_summary' => ['coverage' => \App\Services\BackupRecoveryScope::coverage(false)]] + $older;
 $unknown = ['id' => 39, 'content_summary' => []] + $older;
 $checked = ['id' => 38, 'content_summary' => ['coverage' => ['scope' => \App\Services\CheckedBuilderReleaseBackup::SCOPE]]] + $older;
-$service = ['id' => 10, 'backups' => $manual_backup_pending ? [$queued] : [$failed, $older, $serviceOnly, $unknown, $checked],
-    'backup_restores' => $manual_backup_pending ? [] : [
+$recordOnly = in_array($scenario, ['custom', 'email'], true);
+$service = ['id' => 10, 'website' => $recordOnly ? null : ['id' => 11],
+    'service_type' => $scenario === 'email' ? 'email_service' : 'website_hosting', 'backups' => $manual_backup_pending ? [$queued] : ($recordOnly ? [] : [$failed, $older, $serviceOnly, $unknown, $checked]),
+    'backup_restores' => ($manual_backup_pending || $recordOnly) ? [] : [
         ['id' => 7, 'backup_id' => 41, 'status' => $scenario === 'completed' ? 'completed' : 'failed', 'created_at' => '2026-12-01 06:00:00',
          'last_error' => 'SQL error: /private/fixture/site.backup', 'notes' => 'private operator notes'],
         ['id' => 8, 'backup_id' => 999, 'status' => 'completed', 'created_at' => '2026-12-01 08:00:00'],
