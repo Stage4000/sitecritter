@@ -96,7 +96,7 @@ final class ForumThreadService
         try {
             $params = $content + ['service' => $serviceId, 'customer' => $customerId, 'category' => $categoryId,
                 'category_revision' => $categoryRevision, 'create_key' => $createKey];
-            return ForumWriteAuthority::run($pdo, $customerId, $actorId, function () use ($pdo, $params): int {
+            return ForumWriteAuthority::run($pdo, $customerId, $actorId, function () use ($pdo, $params, $customerId, $serviceId, $actorId): int {
                 $changed = $this->query(
                     'INSERT INTO forum_threads (category_id, title, body_text, create_key)
                      SELECT c.id, :title, :body, :create_key' . ForumWorkspaceRules::SITE_JOINS . '
@@ -105,8 +105,13 @@ final class ForumThreadService
                     $params
                 )->rowCount();
                 $this->checkChanged($changed);
-                return (int) $pdo->lastInsertId();
-            }, withThread: true);
+                $id=(int)$pdo->lastInsertId();
+                $history=new ForumThreadHistory($this->app);
+                $state=$history->current($customerId,$serviceId,$id,true);
+                if($state['category_revision']!==$params['category_revision']) {throw new ForumThreadConflict('The category changed. Open a fresh copy.');}
+                $history->capture($state,$actorId,'created');
+                return $id;
+            }, withThread: true, withHistory: true);
         } catch (PDOException $error) {
             $code = (int) ($error->errorInfo[1] ?? 0);
             if ($code === 1062 || ($code === 19 && str_contains($error->getMessage(), 'UNIQUE constraint failed: forum_threads.create_key'))) {
@@ -143,7 +148,9 @@ final class ForumThreadService
             throw new ForumThreadConflict('Open the thread again before making a change.');
         }
         $params = $extra + ['service' => $serviceId, 'customer' => $customerId, 'thread' => $threadId, 'revision' => $revision, 'category_revision' => $categoryRevision];
-        ForumWriteAuthority::run($this->app->db()->pdo(), $customerId, $actorId, function () use ($fields, $categoryCondition, $params): void {
+        ForumWriteAuthority::run($this->app->db()->pdo(), $customerId, $actorId, function () use ($fields, $categoryCondition, $params, $customerId, $serviceId, $threadId, $actorId): void {
+            $history=new ForumThreadHistory($this->app);
+            $history->capture($history->current($customerId,$serviceId,$threadId,true),$actorId,'baseline');
             $changed = $this->query(
                 'UPDATE forum_threads SET ' . $fields . ', revision = revision + 1
                  WHERE id = :thread AND revision = :revision AND EXISTS (SELECT 1' . ForumWorkspaceRules::SITE_JOINS . '
@@ -152,7 +159,9 @@ final class ForumThreadService
                 $params
             )->rowCount();
             $this->checkChanged($changed);
-        }, withThread: true);
+            $kind=isset($params['destination'])?'moved':(isset($params['locked'])?($params['locked']?'locked':'unlocked'):'edited');
+            $history->capture($history->current($customerId,$serviceId,$threadId,true),$actorId,$kind);
+        }, withThread: true, withHistory: true);
     }
 
     private function checkChanged(int $changed): void

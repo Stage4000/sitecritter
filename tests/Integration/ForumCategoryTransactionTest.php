@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Application;
 use App\Services\ForumCategoryConflict;
 use App\Services\ForumWritePermissionChanged;
+use App\Services\ForumThreadVersions;
+use App\Services\ForumThreadConflict;
 
 require dirname(__DIR__) . '/bootstrap.php';
 $dsn = getenv('MIGRATION_TEST_DSN');
@@ -12,6 +14,18 @@ if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn) || $dsn ==
     fwrite(STDERR, "Explicit disposable MariaDB server fixture configuration is required.\n"); exit(1);
 }
 $user = (string) getenv('MIGRATION_TEST_USER'); $password = (string) getenv('MIGRATION_TEST_PASSWORD');
+if (($argv[1]??'')==='opening-restore-worker') {
+    $database=$argv[2]??'';
+    if(!preg_match('/\Asitecritter_forum_category_test_[a-f0-9]{16}\z/D',$database)) {exit(2);}
+    $app=new Application(['db'=>['dsn'=>$dsn.';dbname='.$database,'user'=>$user,'pass'=>$password,
+        'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]]]);
+    echo "READY\n";fflush(STDOUT);if(trim((string)fgets(STDIN))!=='GO') {exit(2);}
+    try {
+        (new ForumThreadVersions($app))->restore(1,10,1,(int)$argv[3],1,(int)$argv[4],(int)$argv[5],$argv[6],true);
+        echo "SAVED\n";
+    } catch(ForumThreadConflict) {echo "CONFLICT\n";}
+    exit(0);
+}
 $server = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $database = 'sitecritter_forum_category_test_' . bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE `' . $database . '`'); $passed = 0;
@@ -78,6 +92,87 @@ try {
     foreach (['forum_threads', 'jobs'] as $table) { test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn()); }
     test_assert_same('draft', $pdo->query('SELECT publish_status FROM websites WHERE id=20')->fetchColumn());
     echo "[PASS] MariaDB category saves do not create threads jobs or publication\n"; ++$passed;
+
+    // Opening history is tested only after the existing category-only no-effects assertions.
+    $threads=$app->forumThreads();$versionModel=new ForumThreadVersions($app);$categoryRevision=5;
+    $thread=$threads->create(1,10,1,$id,$categoryRevision,'Original opening','Original private message',str_repeat('a',32));
+    $app->forumReports()->flag(1,10,1,$thread,1,$categoryRevision,'Opening report',str_repeat('b',32));
+    $threads->save(1,10,1,$thread,1,$categoryRevision,'Later opening','Later private message');
+    $threads->setLocked(1,10,1,$thread,2,$categoryRevision,true);
+    $destination=$categories->save(1,10,1,null,null,'Destination','');
+    $threads->move(1,10,1,$thread,3,$categoryRevision,$destination['id'],1);
+    $review=$versionModel->reviewRestore(1,10,1,$thread,1,4,1);
+    $state=static function()use($pdo):array {
+        $result=[];foreach(['forum_threads','forum_thread_versions','forum_thread_reports','forum_report_decisions','audit_logs'] as $table) {
+            $order=$table==='forum_thread_versions'?'website_id,customer_id,service_id,thread_id,revision':'1,2';
+            $result[$table]=$pdo->query('SELECT * FROM '.$table.' ORDER BY '.$order)->fetchAll(PDO::FETCH_ASSOC);
+        }return $result;
+    };
+    $before=$state();$saved=$versionModel->restore(1,10,1,$thread,1,4,1,$review['restoreFingerprint'],true);
+    test_assert_same(['threadId'=>$thread,'revision'=>5,'sourceRevision'=>1],$saved);
+    $after=$state();test_assert_same($before['forum_thread_reports'],$after['forum_thread_reports']);
+    test_assert_same($before['forum_report_decisions'],$after['forum_report_decisions']);
+    test_assert_same($before['forum_thread_versions'],array_slice($after['forum_thread_versions'],0,4));
+    $current=$versionModel->workspace(1,10,1,$thread)['currentVersion'];
+    test_assert_same('Original opening',$current['title']);test_assert_same($destination['id'],$current['category_id']);test_assert_same(1,$current['is_locked']);
+    test_assert_same(1,(int)$pdo->query('SELECT thread_revision FROM forum_thread_reports LIMIT 1')->fetchColumn());
+    test_assert_true(!str_contains(json_encode($after['audit_logs']),'Original private message'));
+    echo "[PASS] MariaDB immutable opening versions and content-only restore preserve lock category reports and private text boundaries\n";++$passed;
+
+    test_assert_throws(fn()=>$versionModel->restore(1,10,1,$thread,1,4,1,$review['restoreFingerprint'],true),ForumThreadConflict::class);
+    test_assert_same($after,$state());
+    $review=$versionModel->reviewRestore(1,10,1,$thread,1,5,1);
+    foreach(['forum_thread_versions','audit_logs'] as $table) {
+        $pdo->exec("CREATE TRIGGER deny_opening_history BEFORE INSERT ON $table FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic version failure'");
+        try {test_assert_throws(fn()=>$versionModel->restore(1,10,1,$thread,1,5,1,$review['restoreFingerprint'],true),PDOException::class);}
+        finally {$pdo->exec('DROP TRIGGER deny_opening_history');}
+        test_assert_same($after,$state());test_assert_true(!$pdo->inTransaction());
+    }
+    echo "[PASS] MariaDB stale restore and history or audit failure leave no new version content or receipt\n";++$passed;
+
+    foreach(['SELECT id FROM users WHERE id=1 FOR UPDATE','SELECT user_id FROM user_roles WHERE user_id=1 FOR UPDATE',
+        'SELECT id FROM services WHERE id=10 FOR UPDATE','SELECT id FROM websites WHERE id=20 FOR UPDATE',
+        'SELECT id FROM forum_categories WHERE id='.$destination['id'].' FOR UPDATE','SELECT id FROM forum_threads WHERE id='.$thread.' FOR UPDATE',
+        'SELECT revision FROM forum_thread_versions WHERE thread_id='.$thread.' AND revision=1 FOR UPDATE'] as $lock) {
+        $pdo->beginTransaction();
+        try {$pdo->query($lock)->fetchAll();test_assert_throws(fn()=>(new ForumThreadVersions($second))->restore(1,10,1,$thread,1,5,1,$review['restoreFingerprint'],true),PDOException::class);}
+        finally {$pdo->rollBack();}test_assert_same($after,$state());
+    }
+    echo "[PASS] MariaDB current actor tenant website category thread and saved source contention all refuse an unconfirmed restore\n";++$passed;
+
+    // Both independent PHP processes receive the same reviewed current/source binding.
+    $children=[];$pipes=[];
+    try {
+        for($worker=0;$worker<2;$worker++) {
+            $childPipes=[];$child=proc_open([PHP_BINARY,__FILE__,'opening-restore-worker',$database,(string)$thread,'5','1',$review['restoreFingerprint']],
+                [['pipe','r'],['pipe','w'],['pipe','w']],$childPipes);
+            if(!is_resource($child)) {throw new RuntimeException('Disposable native restore worker failed to start.');}
+            $children[]=$child;$pipes[]=$childPipes;stream_set_timeout($childPipes[1],20);
+            test_assert_same("READY\n",fgets($childPipes[1]));
+        }
+        $pdo->beginTransaction();$pdo->query('SELECT id FROM forum_threads WHERE id='.$thread.' FOR UPDATE')->fetchAll();
+        foreach($pipes as $workerPipes) {fwrite($workerPipes[0],"GO\n");fflush($workerPipes[0]);}
+        $pdo->commit();$results=[];
+        foreach($pipes as $workerPipes) {$results[]=trim((string)fgets($workerPipes[1]));fclose($workerPipes[0]);fclose($workerPipes[1]);test_assert_same('',stream_get_contents($workerPipes[2]));fclose($workerPipes[2]);}
+        foreach($children as $child) {test_assert_same(0,proc_close($child));}$children=[];
+        sort($results);test_assert_same(['CONFLICT','SAVED'],$results);
+    } finally {
+        if($pdo->inTransaction()) {$pdo->rollBack();}
+        foreach($children as $child) {if(is_resource($child)) {proc_terminate($child);proc_close($child);}}
+        foreach($pipes as $workerPipes) {foreach($workerPipes as $pipe) {if(is_resource($pipe)) {fclose($pipe);}}}
+    }
+    test_assert_same(6,(int)$pdo->query('SELECT revision FROM forum_threads WHERE id='.$thread)->fetchColumn());
+    test_assert_same(6,(int)$pdo->query('SELECT COUNT(*) FROM forum_thread_versions WHERE thread_id='.$thread)->fetchColumn());
+    test_assert_same(2,(int)$pdo->query("SELECT COUNT(*) FROM forum_thread_versions WHERE thread_id=$thread AND mutation='restored'")->fetchColumn());
+    echo "[PASS] Two real MariaDB PHP processes compete for one reviewed restore and append exactly one new version\n";++$passed;
+
+    $pdo->exec('ALTER TABLE forum_thread_versions DROP FOREIGN KEY fk_forum_version_website, DROP FOREIGN KEY fk_forum_version_thread, DROP FOREIGN KEY fk_forum_version_actor');
+    $pdo->exec('ALTER TABLE forum_thread_versions ENGINE=MyISAM');$before=$state();
+    try {test_assert_throws(fn()=>$threads->save(1,10,1,$thread,6,1,'Not transactional','Refused'),RuntimeException::class);test_assert_same($before,$state());}
+    finally {$pdo->exec('ALTER TABLE forum_thread_versions ENGINE=InnoDB');}
+    test_assert_same('draft',$pdo->query('SELECT publish_status FROM websites WHERE id=20')->fetchColumn());
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+    echo "[PASS] MariaDB nontransactional opening history fails closed without jobs or publishing\n";++$passed;
     echo 'Passed: ' . $passed . "; Failed: 0\n";
 } finally {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }

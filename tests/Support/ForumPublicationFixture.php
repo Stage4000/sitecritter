@@ -173,6 +173,8 @@ final class ForumPublicationFixture
         $sql = preg_replace('/\) ENGINE=InnoDB[^;]*;/i', ');', $sql ?? '');
         $sql = preg_replace('/,\s*\)/', ')', $sql ?? '');
         $this->pdo->exec($sql ?? '');
+        require_once __DIR__.'/ForumThreadHistorySchema.php';
+        \forum_thread_history_fixture_schema($this->pdo);
     }
 
     private function seed(): void
