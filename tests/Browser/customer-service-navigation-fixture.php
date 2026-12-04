@@ -137,6 +137,13 @@ while (($line = fgets(STDIN)) !== false) {
             ];
             $connectedDomains = $service['domains'];
         }
+        if ($path === '/services/11') {
+            $service['mail_forwarders'] = [
+                ['id' => 71, 'source_address' => 'sales@first.example.invalid', 'destination_address' => 'first-destination@example.invalid'],
+                ['id' => 72, 'source_address' => 'orders@first.example.invalid', 'destination_address' => 'second-destination@example.invalid'],
+            ];
+        }
+        $data['emailDirectory'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null);
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
             'domainSearch' => $domainSearch, 'connectedDomains' => $connectedDomains,
             'onboarding' => (new App\Services\OnboardingService())->serviceChecklist($service)]);

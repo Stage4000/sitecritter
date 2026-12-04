@@ -554,3 +554,37 @@ test('active custom hosting links to recorded health without implying a live sit
     assert.match(await page.locator('#site-health').textContent(),/does not test your live site/);
     await fits(page);
 });
+
+test('email owner finds a saved mailbox and forwarder independently without JavaScript',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11#business-email');
+    const mail=page.getByRole('search',{name:'Find a mailbox'});
+    await mail.getByRole('searchbox').fill('BiLLiNg');
+    await mail.getByRole('button',{name:'Find'}).press('Enter');
+    await page.waitForURL(/\?mailbox_search=BiLLiNg#business-email$/);
+    assert.equal(await page.getByText('Showing 1 of 2 saved mailboxes.',{exact:true}).count(),1);
+    assert.equal(await page.getByText('2 of 2 mailbox slots used',{exact:true}).count(),1);
+    assert.equal(await page.getByRole('region',{name:'info@first.example.invalid',exact:true}).count(),0);
+    const selected=page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
+    assert.equal(await selected.locator('form[action="/services/11/mailboxes/32/status"]').count(),1);
+    const forward=page.getByRole('search',{name:'Find a forwarder'});
+    await forward.getByRole('searchbox').fill('orders@');
+    await forward.getByRole('button',{name:'Find'}).press('Enter');
+    await page.waitForURL(/#forwarders$/);
+    assert.equal(await page.getByText('Showing 1 of 2 saved forwarders.',{exact:true}).count(),1);
+    assert.equal(await page.locator('#forwarder-address-71').count(),0);
+    assert.equal(await page.locator('#forwarder-address-72').count(),1);
+    assert.equal(await mail.getByRole('searchbox').inputValue(),'BiLLiNg');
+    await page.getByRole('link',{name:'Show all mailboxes',exact:true}).press('Enter');
+    await page.waitForURL(/#business-email$/);
+    assert.equal(await page.getByRole('region',{name:'info@first.example.invalid',exact:true}).count(),1);
+    assert.equal(await forward.getByRole('searchbox').inputValue(),'orders@');
+    await forward.getByRole('searchbox').fill('first-destination');
+    await forward.getByRole('button',{name:'Find'}).press('Enter');
+    await page.waitForURL(/forwarder_search=first-destination#forwarders$/);
+    assert.equal(await page.getByText('No forwarders match this source address.',{exact:false}).count(),1);
+    await page.locator('html').evaluate(el=>el.style.fontSize='200%');
+    await fits(page);
+    await page.goto(origin+'/services/10?mailbox_search=billing');
+    assert.equal(await page.getByRole('search',{name:'Find a mailbox'}).count(),0);
+});

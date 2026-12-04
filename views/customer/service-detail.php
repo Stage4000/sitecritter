@@ -19,6 +19,7 @@
     <?php endif; ?>
     <?php
         $isEmailService = $service['service_type'] === 'email_service';
+        $emailDirectory ??= \App\Services\EmailDirectorySearch::apply($service, null, null);
         $isWebsiteService = $service['service_type'] === 'website_hosting';
         $primaryTlsDomain = null;
         $certificateRequests = [];
@@ -500,9 +501,11 @@
                         <div class="vstack gap-3">
                             <?php if (!$service['mailboxes']): ?>
                                 <p class="text-muted mb-0">No mailboxes created yet.</p>
+                            <?php elseif (!$emailDirectory['mailboxes']): ?>
+                                <p class="text-muted mb-0">No mailboxes match this search. Try another address or name, or show all.</p>
                             <?php endif; ?>
                             <?php $mailboxStatusPolicy = new \App\Services\MailboxStatusPolicy(); ?>
-                            <?php foreach ($service['mailboxes'] as $mailbox): ?>
+                            <?php foreach ($emailDirectory['mailboxes'] as $mailbox): ?>
                                 <?php
                                 $mailboxTarget = $mailbox['status'] === 'suspended' ? 'active' : 'suspended';
                                 $mailboxBlockReason = $mailboxStatusPolicy->recordedBlockReason($service, $mailbox, $mailboxTarget);

@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\EmailDirectorySearch;
+
+return [
+    'Email directory filters the two saved lists independently without changing the service' => static function (): void {
+        $service = [
+            'service_type' => 'email_service',
+            'email_accounts' => 2,
+            'mailboxes' => [
+                ['id' => 31, 'email_address' => 'info@example.invalid', 'display_name' => 'Équipe', 'status' => 'active'],
+                ['id' => 32, 'email_address' => 'billing@example.invalid', 'display_name' => null, 'status' => 'suspended'],
+            ],
+            'mail_forwarders' => [
+                ['id' => 71, 'source_address' => 'sales@example.invalid', 'destination_address' => 'one@example.invalid'],
+                ['id' => 72, 'source_address' => 'orders@example.invalid', 'destination_address' => 'two@example.invalid'],
+            ],
+        ];
+        $savedService = $service;
+        $result = EmailDirectorySearch::apply($service, '  équipe  ', 'ORDERS@');
+        test_assert_same([31], array_column($result['mailboxes'], 'id'));
+        test_assert_same([72], array_column($result['forwarders'], 'id'));
+        test_assert_same('équipe', $result['mailboxQuery']);
+        test_assert_same($savedService, $service);
+        test_assert_same([32], array_column(EmailDirectorySearch::apply($service, 'BILLING@', null)['mailboxes'], 'id'));
+        test_assert_same([], EmailDirectorySearch::apply($service, null, 'two@')['forwarders']);
+    },
+    'Email directory rejects non-text filters and never searches a website record' => static function (): void {
+        $service = [
+            'service_type' => 'email_service',
+            'mailboxes' => [['id' => 31, 'email_address' => 'info@example.invalid']],
+            'mail_forwarders' => [['id' => 71, 'source_address' => 'sales@example.invalid']],
+        ];
+        $result = EmailDirectorySearch::apply($service, ['info'], str_repeat('a', 121));
+        test_assert_same('', $result['mailboxQuery']);
+        test_assert_same('', $result['forwarderQuery']);
+        test_assert_same([31], array_column($result['mailboxes'], 'id'));
+        test_assert_same([71], array_column($result['forwarders'], 'id'));
+        $result = EmailDirectorySearch::apply(array_replace($service, ['service_type' => 'website_hosting']), 'info', 'sales');
+        test_assert_same(['mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxes' => [], 'forwarders' => []], $result);
+    },
+];
