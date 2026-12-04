@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdirSync,readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {createInterface} from 'node:readline';
+import {before,after,test} from 'node:test';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
+const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
+const root=fileURLToPath(new URL('../../',import.meta.url)),origin='https://stock-count.example.test';
+const base='/services/10/store/products/1/stock-count',variants='/services/10/store/products/1/variants';
+const note='棚卸し — café ✅\nCounted by the fixture owner.';
+let browser;
+before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium',headless:true});});
+after(async()=>{await browser?.close();});
+
+async function environment(t,width=390,dark=false,javascript=false){
+    const child=spawn(process.env.PHP_BINARY||'php',[resolve(root,'tests/Browser/store-stock-count-fixture.php')],{stdio:['pipe','pipe','pipe']});
+    const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='',pending=Promise.resolve();
+    child.stderr.setEncoding('utf8').on('data',value=>stderr+=value);const complete=once(child,'exit');
+    assert.equal(JSON.parse((await lines.next()).value).ready,true,stderr);
+    const fixture=input=>{const result=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);const value=JSON.parse(line.value);return{...value,body:Buffer.from(value.bodyBase64,'base64').toString('utf8')};});pending=result.catch(()=>{});return result;};
+    const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:javascript,colorScheme:dark?'dark':'light'});
+    const responses=[],posts=[],unexpected=[],controls={commitFault:null};
+    t.after(async()=>{await context.close();await pending;child.stdin.end();const[code]=await complete;assert.equal(code,0,stderr);assert.equal(stderr,'');assert.deepEqual(unexpected,[]);});
+    await context.route('**/*',async route=>{
+        const request=route.request(),url=new URL(request.url());
+        if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
+        if(url.origin!==origin){unexpected.push(url.href);return route.abort();}
+        if(/^\/assets\/(app\.css|panel-product\.css|sitecritter-guide-mascot\.webp)$/.test(url.pathname))return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'image/webp',body:readFileSync(resolve(root,'public','.'+url.pathname))});
+        if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+        if(!/^\/services\/(10|11|12)\/store\/products\/1\/(?:stock-count(?:\/apply|\/receipts\/[a-f0-9]{64})?|variants(?:\/[1-3]\/stock-history)?)$/.test(url.pathname)){unexpected.push(url.href);return route.abort();}
+        const input={method:request.method(),path:url.pathname+url.search,formEncoded:request.postData()||''};
+        if(input.method==='POST'&&url.pathname===base+'/apply'&&controls.commitFault){input.commitFault=controls.commitFault;controls.commitFault=null;}
+        const response=await fixture(input),record={...input,response};responses.push(record);if(input.method==='POST')posts.push(record);
+        // Preserve the actual 302/Location in records. Refresh transports a redirected
+        // routed fixture document without route.fulfill redirect interception gaps.
+        if(response.headers.Location){const target=new URL(response.headers.Location,url);assert.equal(target.origin,origin);return route.fulfill({status:200,contentType:'text/html',headers:{refresh:'0; url='+target.href},body:''});}
+        return route.fulfill({status:response.status,headers:response.headers,body:response.body});
+    });
+    const page=await context.newPage();page.setDefaultTimeout(7000);
+    return{page,context,fixture,responses,posts,controls,width,dark};
+}
+async function tabTo(page,target,large=true){
+    await target.scrollIntoViewIfNeeded();for(let i=0;i<180&&!await target.evaluate(element=>element===document.activeElement);i++)await page.keyboard.press('Tab');
+    assert.equal(await target.evaluate(element=>element===document.activeElement),true,'native Tab reaches the actual control');
+    if(large){const box=await target.boundingBox();assert.ok(box.height>=44,`new task target is at least44px tall: ${await target.innerText()} has height ${box.height}`);}
+}
+async function keyboard(page,target){await tabTo(page,target);await page.keyboard.press('Enter');}
+async function fits(page){assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'native count workflow has no horizontal page overflow');}
+async function capture(e,name,page=e.page){if(process.env.STORE_STOCK_COUNT_SCREENSHOTS){mkdirSync(process.env.STORE_STOCK_COUNT_SCREENSHOTS,{recursive:true});await page.screenshot({path:resolve(process.env.STORE_STOCK_COUNT_SCREENSHOTS,`${name}-${e.width}-${e.dark?'dark':'light'}.png`),fullPage:true});}}
+function unchangedSideEffects(before,after){for(const key of ['products','publication','jobs','checkoutDrafts'])assert.deepEqual(after[key],before[key],key+' stays unchanged');}
+function stock(state){return state.variants.map(row=>[Number(row.id),Number(row.stock_quantity),Number(row.revision),Number(row.available)]);}
+async function enter(e){await e.page.goto(origin+base);await e.page.getByRole('heading',{name:'Enter stock counts',exact:true}).waitFor();assert.match(await e.page.locator('.site-navigation-compact>summary').textContent(),/Products/,'Website navigation keeps the current Store context');return e.responses.at(-1).response.state;}
+async function review(e,values={1:'0',2:'5'},privateNote=note){
+    for(const[id,value]of Object.entries(values))await e.page.getByLabel('Counted units for Option '+id,{exact:true}).fill(value);
+    await e.page.locator('#count-note').fill(privateNote);
+    await keyboard(e.page,e.page.getByRole('button',{name:'Review counts',exact:true}));
+    await e.page.getByRole('heading',{name:'Review stock counts',exact:true}).waitFor();
+}
+async function retainedCounts(e){
+    const region=e.page.getByRole('region',{name:'Retained count entries',exact:true});await region.waitFor();
+    assert.ok((await region.innerText()).includes(note));
+    const items=region.getByRole('listitem');assert.equal(await items.count(),2);
+    assert.match(await items.nth(0).innerText(),/Option 1[\s\S]*Captured stock: 7[\s\S]*Entered count: 0/);
+    assert.match(await items.nth(1).innerText(),/Option 2[\s\S]*Captured stock: 3[\s\S]*Entered count: 5/);
+    const form=e.page.locator('form[action="'+base+'/apply"]');
+    assert.equal(await form.locator('input[name="rows[1][count]"]').inputValue(),'0');
+    assert.equal(await form.locator('input[name="rows[2][count]"]').inputValue(),'5');
+    assert.equal(await form.locator('input[name="rows[1][recorded]"]').inputValue(),'7');
+    assert.equal(await form.locator('input[name="rows[2][recorded]"]').inputValue(),'3');
+    assert.equal((await form.locator('input[name=note]').inputValue()).replaceAll('\r\n','\n'),note);
+    assert.doesNotMatch(await e.page.locator('main').innerText(),/operation_key|fingerprint|product_revision/,'retained entries have human labels instead of raw request JSON');
+}
+async function apply(e){
+    const checkbox=e.page.getByRole('checkbox',{name:'I approve applying these reviewed stock counts.'});
+    await tabTo(e.page,checkbox,false);await e.page.keyboard.press('Space');assert.equal(await checkbox.isChecked(),true);
+    await keyboard(e.page,e.page.getByRole('button',{name:'Apply reviewed counts',exact:true}));
+}
+
+for(const[width,dark]of[[390,false],[1440,true]])test(`native count review confirmation receipt and history ${width}px ${dark?'dark':'light'}`,async t=>{
+    const e=await environment(t,width,dark),before=await enter(e);assert.deepEqual(stock(before),[[1,7,1,1],[2,3,1,1],[3,0,1,0]]);
+    assert.equal(await e.page.getByLabel('Counted units for Option 3',{exact:true}).inputValue(),'');
+    await review(e);assert.deepEqual(e.responses.at(-1).response.state,before,'review saves no quantities, audits or receipt');
+    assert.match(await e.page.locator('main').innerText(),/Saved 7\s*→\s*Counted 0\s*·\s*Difference -7/);
+    assert.equal(await e.page.getByRole('heading',{name:'Option 3',exact:true}).count(),0,'blank option is absent from the reviewed change list');
+    assert.ok((await e.page.locator('main').innerText()).includes(note));
+    const postCount=e.posts.length;await keyboard(e.page,e.page.getByRole('button',{name:'Apply reviewed counts',exact:true}));
+    assert.equal(e.posts.length,postCount,'native required confirmation prevents an apply POST');
+    assert.equal(await e.page.getByRole('checkbox',{name:'I approve applying these reviewed stock counts.'}).evaluate(element=>element.validity.valueMissing),true);
+    if(dark)await e.page.evaluate(()=>document.documentElement.style.fontSize='200%');await fits(e.page);await capture(e,'review');
+    await apply(e);await e.page.getByRole('heading',{name:'Recorded stock count',exact:true}).waitFor();
+    const operation=e.posts.at(-1);assert.equal(operation.response.status,302);assert.match(operation.response.headers.Location,/\/receipts\/[a-f0-9]{64}$/);
+    const after=e.responses.at(-1).response.state;assert.deepEqual(stock(after),[[1,0,2,1],[2,5,2,1],[3,0,1,0]]);
+    assert.equal(after.operations,1);assert.equal(after.stockAudits.length-before.stockAudits.length,2);unchangedSideEffects(before,after);
+    assert.ok((await e.page.locator('main').innerText()).includes(note));assert.equal(await e.page.getByRole('button',{name:'Apply reviewed counts',exact:true}).count(),0);
+    if(dark)await e.page.evaluate(()=>document.documentElement.style.fontSize='200%');await fits(e.page);await capture(e,'receipt');
+    const history=e.page.getByRole('link',{name:'View this option’s saved stock history',exact:true}).first();assert.equal(await history.getAttribute('href'),variants+'/1/stock-history');
+    await keyboard(e.page,history);await e.page.getByRole('heading',{name:'Saved stock history',exact:true}).waitFor();assert.equal(e.responses.at(-1).response.status,200);
+    const afterHistory=e.responses.at(-1).response.state;assert.deepEqual(afterHistory,after,'history is read-only');await fits(e.page);
+    await e.page.goto(origin+base);const saved=e.page.locator('#saved-stock-counts');assert.equal(await saved.evaluate(element=>element.open),false,'saved history is a native secondary task');
+    await keyboard(e.page,saved.locator(':scope>summary'));assert.equal(await saved.evaluate(element=>element.open),true);
+    const savedLink=saved.getByRole('link',{name:'Open saved stock count #1',exact:true});assert.equal(await savedLink.getAttribute('href'),base+'?receipt=1');
+    await keyboard(e.page,savedLink);await e.page.getByRole('heading',{name:'Recorded stock count',exact:true}).waitFor();
+    assert.ok((await e.page.locator('main').innerText()).includes(note));assert.deepEqual(e.responses.at(-1).response.state,after,'rediscovering a stored receipt is read-only');
+    await fits(e.page);await capture(e,'rediscovered');
+    for(const scope of [{customer:2,path:base+'?receipt=1'},{customer:1,path:base.replace('/services/10/','/services/11/')+'?receipt=1'}]){const denied=await e.fixture(scope);assert.equal(denied.status,404);assert.equal(denied.body.includes(note),false);assert.deepEqual(denied.state,after);}
+});
+
+test('native blank-count validation retains the note and explicit unchanged zero count records no stock edit',async t=>{
+    const e=await environment(t),before=await enter(e);
+    await e.page.locator('#count-note').fill(note);await keyboard(e.page,e.page.getByRole('button',{name:'Review counts',exact:true}));await e.page.getByRole('alert').waitFor();
+    assert.equal(e.responses.at(-1).response.status,422);assert.deepEqual(e.responses.at(-1).response.state,before);
+    assert.equal(await e.page.locator('#count-note').inputValue(),note);assert.match(await e.page.getByRole('alert').innerText(),/Zero is a valid count/);
+    const boundaryNote='界'.repeat(500);await review(e,{3:'0'},boundaryNote);assert.ok((await e.page.locator('main').innerText()).includes(boundaryNote));await keyboard(e.page,e.page.getByRole('button',{name:'Edit these counts',exact:true}));
+    await e.page.getByRole('heading',{name:'Enter stock counts',exact:true}).waitFor();assert.equal(await e.page.getByLabel('Counted units for Option 3',{exact:true}).inputValue(),'0');assert.equal(await e.page.locator('#count-note').inputValue(),boundaryNote);
+    await keyboard(e.page,e.page.getByRole('button',{name:'Review counts',exact:true}));await apply(e);await e.page.getByRole('heading',{name:'Recorded stock count',exact:true}).waitFor();
+    const after=e.responses.at(-1).response.state;assert.deepEqual(stock(after),stock(before));assert.equal(after.stockAudits.length,before.stockAudits.length);assert.equal(after.operations,1);unchangedSideEffects(before,after);
+    assert.match(await e.page.locator('main').innerText(),/Unchanged; no stock edit was needed/);assert.ok((await e.page.locator('main').innerText()).includes(boundaryNote),'all500 Unicode note characters survive the native entry, review and receipt');await fits(e.page);
+});
+
+test('stale stock refuses the complete apply while retaining entered quantities and private Unicode note',async t=>{
+    const e=await environment(t);await enter(e);await review(e);
+    const changed=await e.fixture({control:'drift',id:2,quantity:9});await apply(e);await e.page.getByRole('heading',{name:'Check your stock count',exact:true}).waitFor();
+    assert.equal(e.responses.at(-1).response.status,409);assert.deepEqual(e.responses.at(-1).response.state,changed.state);
+    await retainedCounts(e);
+    assert.equal(await e.page.getByRole('button',{name:'Apply reviewed counts',exact:true}).count(),0);assert.equal(e.posts.filter(record=>record.path===base+'/apply').length,1);await fits(e.page);await capture(e,'stale');
+});
+
+test('post-commit uncertainty recovers through the original receipt and explicit exact replay never reapplies stock',async t=>{
+    const e=await environment(t);const before=await enter(e);await review(e);e.controls.commitFault='after';await apply(e);
+    await e.page.getByRole('heading',{name:'Check your stock count',exact:true}).waitFor();assert.equal(e.responses.at(-1).response.status,503);
+    const original=e.posts.at(-1),committed=original.response.state;assert.deepEqual(stock(committed),[[1,0,2,1],[2,5,2,1],[3,0,1,0]]);assert.equal(committed.operations,1);unchangedSideEffects(before,committed);
+    await retainedCounts(e);assert.equal(e.posts.filter(record=>record.path===base+'/apply').length,1);
+    const recovery=e.page.getByRole('link',{name:'Check this request’s receipt',exact:true});const receiptUrl=await recovery.getAttribute('href');
+    const[popup]=await Promise.all([e.context.waitForEvent('page'),keyboard(e.page,recovery)]);await popup.getByRole('heading',{name:'Recorded stock count',exact:true}).waitFor();assert.equal(await popup.evaluate(()=>window.opener),null);assert.ok((await popup.locator('main').innerText()).includes(note));await fits(popup);
+    const checked=await e.fixture({path:receiptUrl});assert.deepEqual(checked.state,committed,'reading uncertain request receipt changes no stock');
+    const changed=await e.fixture({control:'drift',id:1,quantity:11});
+    const retry=e.page.getByRole('checkbox',{name:'I have checked the receipt and want to retry this exact request.'});await tabTo(e.page,retry,false);await e.page.keyboard.press('Space');
+    await keyboard(e.page,e.page.getByRole('button',{name:'Retry this exact reviewed request',exact:true}));await e.page.getByRole('heading',{name:'Recorded stock count',exact:true}).waitFor();
+    const replay=e.responses.at(-1).response;assert.deepEqual(replay.state,changed.state,'same-key replay returns its historical receipt without reverting a later count');assert.equal(e.posts.filter(record=>record.path===base+'/apply').length,2);
+    assert.match(await e.page.locator('main').innerText(),/Recorded before 7\s*→\s*Counted 0/);assert.match(await e.page.locator('main').innerText(),/Current stock may have changed/);await fits(e.page);await capture(e,'recovered');
+    for(const scope of [{customer:2,path:receiptUrl},{customer:1,path:receiptUrl.replace('/services/10/','/services/11/')},{roles:['admin'],path:receiptUrl}]){
+        const denied=await e.fixture(scope);assert.ok([403,404].includes(denied.status));assert.equal(denied.body.includes(note),false);assert.deepEqual(denied.state,changed.state);
+    }
+});
+
+
+test('enhanced entry keeps unsaved counts after canceled leaving and native invalid submission',async t=>{
+    const e=await environment(t,390,false,true);const before=await enter(e);
+    const count=e.page.getByLabel('Counted units for Option 1',{exact:true});await count.fill('2');await e.page.locator('#count-note').fill(note);
+    const cancelLeaving=async()=>{const waiting=e.page.waitForEvent('dialog');const click=e.page.getByRole('link',{name:'Back to variants and stock',exact:true}).click();const dialog=await waiting;assert.equal(dialog.type(),'beforeunload');await dialog.dismiss();await click;assert.equal(new URL(e.page.url()).pathname,base);};
+    await cancelLeaving();assert.equal(await count.inputValue(),'2');assert.equal(await e.page.locator('#count-note').inputValue(),note);
+    await count.fill('-1');await keyboard(e.page,e.page.getByRole('button',{name:'Review counts',exact:true}));
+    assert.equal(e.posts.length,0,'native count pattern prevents a rejected value from posting');assert.equal(await count.evaluate(element=>element.validity.patternMismatch),true);
+    await cancelLeaving();assert.equal(await count.inputValue(),'-1');assert.equal(await e.page.locator('#count-note').inputValue(),note);
+    await count.fill('0');await keyboard(e.page,e.page.getByRole('button',{name:'Review counts',exact:true}));await e.page.getByRole('heading',{name:'Review stock counts',exact:true}).waitFor();
+    assert.equal(e.posts.length,1);assert.deepEqual(e.responses.at(-1).response.state,before);assert.ok((await e.page.locator('main').innerText()).includes(note));await fits(e.page);await capture(e,'enhanced-review');
+});
