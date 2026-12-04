@@ -90,7 +90,12 @@ return [
                 );
             }
             test_assert_same($enabled === 1 && $enrolled === 1, str_contains($output, '/services/10/builder'));
-            test_assert_same($enabled === 0 && $enrolled !== 1, str_contains($output, 'This plan hosts your custom website.'));
+            test_assert_same($enabled === 0 && $enrolled !== 1, str_contains($output, 'id="custom-website-operations-heading"'));
+            if ($enabled === 0 && $enrolled !== 1) {
+                test_assert_true(str_contains($output, 'Builder isn’t required for a custom website.'));
+                test_assert_true(str_contains($output, 'Review backup coverage'));
+                test_assert_true(str_contains($output, 'does not provide file uploads or a database editor.'));
+            }
             test_assert_same($enabled === 0 && $enrolled === 1, str_contains($output, 'Builder editing isn’t available on this plan.'));
             test_assert_same($enabled === 1 && $enrolled !== 1, str_contains($output, '/services/10/enroll-builder'));
             if ($enabled === 1 && $enrolled !== 1) {
