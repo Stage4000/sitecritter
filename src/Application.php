@@ -356,6 +356,11 @@ class Application
         return new \App\Services\PaidAccessPages($this);
     }
 
+    public function paidAccessMembers(): \App\Services\PaidAccessMemberWorkspace
+    {
+        return new \App\Services\PaidAccessMemberWorkspace($this);
+    }
+
     public function memberDownloadSession(): \App\Services\MemberDownloadSession
     {
         return new \App\Services\MemberDownloadSession();
@@ -485,6 +490,7 @@ class Application
             \App\Controllers\StoreEstimatesController::class => new \App\Controllers\StoreEstimatesController($this),
             \App\Controllers\StoreCheckoutController::class => new \App\Controllers\StoreCheckoutController($this),
             \App\Controllers\PaidAccessController::class => new \App\Controllers\PaidAccessController($this),
+            \App\Controllers\PaidAccessMembersController::class => new \App\Controllers\PaidAccessMembersController($this),
             \App\Controllers\MemberDownloadOwnerController::class => new \App\Controllers\MemberDownloadOwnerController($this),
             \App\Controllers\MemberDownloadController::class => new \App\Controllers\MemberDownloadController($this),
             \App\Controllers\PrivatePageController::class => new \App\Controllers\PrivatePageController($this),
