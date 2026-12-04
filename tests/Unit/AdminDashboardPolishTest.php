@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+function admin_dashboard_polish_render(array $records = []): string
+{
+    $keys = ['customers', 'services', 'unpaid_invoices', 'overdue_invoices', 'queued_jobs', 'mailboxes',
+        'subscriptions', 'pending_domains', 'expiring_registered_domains', 'failed_mailboxes', 'queued_notifications',
+        'failed_notifications', 'unconfirmed_notifications', 'expiring_certificates', 'open_operator_alerts'];
+    $metrics = array_combine($keys, range(1, count($keys)));
+    $jobs = $records['jobs'] ?? [];
+    $alerts = $records['alerts'] ?? [];
+    $paymentHistory = $records['paymentHistory'] ?? null;
+    $priorSession = $_SESSION ?? null;
+    $_SESSION ??= [];
+    ob_start();
+    try {
+        require dirname(__DIR__, 2) . '/views/admin/dashboard.php';
+        return (string) ob_get_contents();
+    } finally {
+        ob_end_clean();
+        if ($priorSession === null) {
+            unset($_SESSION);
+        } else {
+            $_SESSION = $priorSession;
+        }
+    }
+}
+
+return [
+    'admin overview has four actionable summaries while preserving every recorded metric' => static function (): void {
+        $html = admin_dashboard_polish_render();
+        test_assert_same(1, preg_match('/<section class="site-admin-metrics[^>]*>(.*?)<\/section>/s', $html, $summary));
+        test_assert_same(4, substr_count($summary[1], 'class="card metric-card"'));
+        foreach (['/admin/customers', '/admin/services', '/admin/jobs', '#admin-operator-alerts'] as $destination) {
+            test_assert_true(str_contains($summary[1], 'href="' . $destination . '"'));
+        }
+        test_assert_true(str_contains($summary[1], 'Active jobs'));
+        foreach (['Billing', 'Domains and HTTPS', 'Email and delivery', 'Unpaid invoices', 'Overdue invoices',
+            'Active subscriptions', 'Pending domains', 'Expiring domains (30d)', 'Expiring certificates',
+            'Mailboxes', 'Failed mailboxes', 'Queued notifications', 'Failed notifications', 'Unconfirmed notifications'] as $label) {
+            test_assert_true(str_contains($html, $label), $label);
+        }
+        test_assert_same(11, preg_match_all('/<dd class="fw-semibold mb-0">[0-9]+<\/dd>/', $html));
+        test_assert_true(!str_contains($html, 'Phase 1'));
+    },
+    'recorded attention and jobs precede platform details and all manual automation is collapsed' => static function (): void {
+        $html = admin_dashboard_polish_render();
+        $attention = strpos($html, 'id="admin-alerts-title"');
+        $jobs = strpos($html, 'id="admin-jobs-title"');
+        $secondary = strpos($html, 'id="admin-platform-details-title"');
+        $automation = strpos($html, '<details class="site-admin-automation card">');
+        test_assert_true(is_int($attention) && is_int($jobs) && is_int($secondary) && is_int($automation));
+        test_assert_true($attention < $secondary && $jobs < $secondary && $secondary < $automation);
+        test_assert_same(1, preg_match('/<details class="site-admin-automation card">(.*?)<\/details>/s', $html, $advanced));
+        $actions = ['/admin/billing/renewals/run', '/admin/billing/collections/run', '/admin/domains/delegation/run',
+            '/admin/domains/registrar-sync/run', '/admin/ssl/renewals/run', '/admin/dns/reconcile/run', '/admin/mail/reconcile/run'];
+        foreach ($actions as $action) {
+            test_assert_true(str_contains($advanced[1], 'method="post" action="' . $action . '"'), $action);
+            test_assert_true(!str_contains(substr($html, 0, $automation), 'action="' . $action . '"'));
+        }
+        test_assert_same(7, substr_count($advanced[1], 'name="_csrf"'));
+    },
+    'recorded alerts retain acknowledgement and job links without exposing unescaped titles' => static function (): void {
+        $base = ['source' => 'fixture', 'severity' => 'warning', 'message' => 'Review recorded setup',
+            'created_at' => '2026-12-03 09:00:00', 'job_id' => 71];
+        $html = admin_dashboard_polish_render(['alerts' => [
+            $base + ['id' => 21, 'title' => '<script>open</script>', 'status' => 'open'],
+            $base + ['id' => 22, 'title' => 'Checked alert', 'status' => 'acknowledged',
+                'acknowledged_at' => '2026-12-03 09:10:00', 'acknowledged_by_name' => 'Recorded operator'],
+        ]]);
+        test_assert_true(str_contains($html, '&lt;script&gt;open&lt;/script&gt;'));
+        test_assert_true(!str_contains($html, '<script>open</script>'));
+        test_assert_true(str_contains($html, 'href="/admin/alerts"'));
+        test_assert_true(str_contains($html, 'href="/admin/alerts/21"'));
+        test_assert_true(str_contains($html, 'href="/admin/alerts/22"'));
+        test_assert_true(!str_contains($html, 'action="/admin/alerts/21/acknowledge"'));
+        test_assert_true(!str_contains($html, 'action="/admin/alerts/22/acknowledge"'));
+        test_assert_true(str_contains($html, 'href="/admin/jobs/71"'));
+        test_assert_true(str_contains($html, 'Recorded operator'));
+    },
+    'recent jobs expose an explicit record link and empty work has a useful state' => static function (): void {
+        $empty = admin_dashboard_polish_render();
+        test_assert_true(str_contains($empty, 'No recent jobs to show'));
+        test_assert_true(str_contains($empty, 'No operator alerts are currently recorded.'));
+        test_assert_true(str_contains($empty, 'href="/admin/jobs">View all jobs'));
+        $html = admin_dashboard_polish_render(['jobs' => [[
+            'id' => 71, 'type' => 'service.provision', 'status' => 'queued', 'attempts' => 0, 'updated_at' => '2026-12-03 09:00:00',
+        ]]]);
+        test_assert_true(str_contains($html, 'href="/admin/jobs/71">Job #71</a>'));
+        test_assert_true(str_contains($html, 'Service provision'));
+        test_assert_true(!str_contains($html, 'No recent jobs to show'));
+    },
+];

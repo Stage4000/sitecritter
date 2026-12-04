@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { after, before, test } from 'node:test';
@@ -72,6 +72,7 @@ async function environment(t, { width, javascript }) {
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
             return route.fulfill({ contentType: 'text/css', body: bootstrapCss });
         }
+        if (url.origin === platformOrigin && url.pathname === '/assets/panel-product.css') return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/panel-product.css',import.meta.url))});
         if (url.origin === platformOrigin && url.pathname === '/assets/app.css') {
             const css = controls.enlargeText ? appCss + '\nhtml { font-size: 200%; }' : appCss;
             return route.fulfill({ contentType: 'text/css', body: css });
@@ -126,6 +127,11 @@ async function submit(page, name, message) {
     return (await response).status();
 }
 
+async function openMessageNavigation(page) {
+    const menu = page.getByRole('navigation', {name:'Website navigation', exact:true}).locator('.site-navigation-compact');
+    if (await menu.isVisible() && !await menu.evaluate(el=>el.open)) await menu.locator('summary').press('Enter');
+}
+
 async function checkWidth(page) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 }
@@ -135,14 +141,21 @@ test('an owner finds the inbox from Overview and keeps the older page after read
     const overview = platformOrigin + '/services/10';
     const empty = await owner.goto(overview);
     assert.equal(empty.status(), 200);
-    const entry = owner.getByRole('link', { name: 'Open message inbox', exact: true });
+    await openMessageNavigation(owner);
+    const entry = owner.getByRole('navigation',{name:'Website navigation',exact:true}).getByRole('link', { name: 'Messages', exact: true }).filter({visible:true});
     assert.ok(await entry.evaluate(link => link.getBoundingClientRect().height >= 44));
+    await openMessageNavigation(owner);
     await entry.press('Enter');
     await owner.getByRole('heading', { name: 'No messages yet' }).waitFor();
+    await owner.locator('.site-module-tools > summary').press('Enter');
     const formEditor = owner.getByRole('link', { name: 'Edit website forms in Builder', exact: true });
+    if (!await owner.locator('.site-module-tools').evaluate(el=>el.open)) await owner.locator('.site-module-tools > summary').press('Enter');
     assert.equal(await formEditor.getAttribute('href'), '/services/10/builder');
     assert.ok(await formEditor.evaluate(link => link.getBoundingClientRect().height >= 44));
+    const inboxHelp=owner.locator('.site-module-help');
+    await inboxHelp.locator('summary').press('Enter');
     assert.match(await owner.getByText('Contact form messages are saved here', { exact: false }).innerText(), /email alert is delayed, turned off, or not sent/);
+    await inboxHelp.locator('summary').press('Enter');
     await owner.goto(inbox + '?alerts=attention');
     await owner.getByRole('heading', { name: 'No failed or unconfirmed alerts in this folder' }).waitFor();
     assert.equal(await owner.getByText('Other saved messages are still available.', { exact: true }).count(), 0);
@@ -172,8 +185,10 @@ test('an owner finds the inbox from Overview and keeps the older page after read
     await owner.getByRole('link', { name: /Sample visitor 27/ }).waitFor();
     assert.equal(await owner.getByText('Archived sample visitor', { exact: true }).count(), 0);
     await owner.goto(overview);
+    await openMessageNavigation(owner);
     await entry.press('Enter');
     await owner.waitForURL(inbox);
+    if (!await owner.locator('.site-module-tools').evaluate(el=>el.open)) await owner.locator('.site-module-tools > summary').press('Enter');
     assert.equal(await formEditor.getAttribute('href'), '/services/10/builder');
     assert.ok(await formEditor.evaluate(link => link.getBoundingClientRect().height >= 44));
     const older = owner.getByRole('link', { name: 'Older messages', exact: true });
@@ -210,7 +225,7 @@ test('an owner finds the inbox from Overview and keeps the older page after read
     await owner.setViewportSize({ width: 1440, height: 950 });
     controls.enlargeText = true;
     await owner.reload();
-    assert.equal(await owner.locator('.site-workspace').evaluate(element => getComputedStyle(element).fontSize), '36px');
+    assert.equal(await owner.locator('.site-workspace').evaluate(element => getComputedStyle(element).fontSize), '32px');
     await checkWidth(owner);
     const back = owner.getByRole('link', { name: 'Back to messages', exact: true });
     for (let index = 0; index < 25 && !(await back.evaluate(link => link === document.activeElement)); index++) {
@@ -228,6 +243,7 @@ test('an owner finds the inbox from Overview and keeps the older page after read
 
     await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, builderEnrolled: false });
     await owner.goto(overview);
+    await openMessageNavigation(owner);
     await entry.press('Enter');
     await owner.waitForURL(inbox);
     assert.equal(await owner.getByRole('link', { name: 'Edit website', exact: true }).count(), 0);
@@ -408,6 +424,8 @@ test('desktop keyboard journey saves once, explains validation or uncertainty, a
     assert.equal(await owner.locator('.message-body b').count(), 0);
     assert.equal(await owner.getByRole('link', { name: 'Reply by email', exact: true }).getAttribute('href'), 'mailto:sample-visitor%40example.test');
     assert.match(await owner.locator('main').innerText(), /This does not send an email automatically/);
+    assert.equal(await owner.locator('.site-message-delivery').evaluate(el=>el.open),false);
+    await owner.locator('.site-message-delivery > summary').press('Enter');
     assert.match(await owner.locator('main').innerText(), /Email notifications were off/);
     await owner.getByText('No alert was sent for this message because email alerts were off when it arrived. This message is still saved here.', { exact: true }).waitFor();
     const setup = owner.getByRole('link', { name: 'Set up email alerts for future messages', exact: true });
@@ -451,12 +469,17 @@ test('phone-sized no-JavaScript journey submits a message and distinguishes a he
     await owner.goto(inbox);
     const mainNavigation = owner.getByRole('navigation', { name: 'Main navigation' });
     await owner.emulateMedia({ colorScheme: 'dark' });
+    const panelMenu = mainNavigation.locator('[data-panel-menu]');
+    assert.equal(await panelMenu.evaluate(menu => menu.open), false);
+    await panelMenu.locator('summary').press('Enter');
     const menuItems = await mainNavigation.getByRole('link').evaluateAll(links => links
         .filter(link => ['Dashboard', 'Plans', 'Account'].includes(link.textContent.trim()))
         .map(link => ({ top: link.getBoundingClientRect().top, height: link.getBoundingClientRect().height })));
     assert.equal(menuItems.length, 3);
     assert.equal(new Set(menuItems.map(item => item.top)).size, 1);
     assert.ok(menuItems.every(item => item.height >= 44));
+    await panelMenu.locator('summary').press('Enter');
+    assert.equal(await panelMenu.evaluate(menu => menu.open), false);
     const messages = owner.getByRole('list', { name: 'Newest messages', exact: true });
     assert.equal(await messages.getByRole('listitem').count(), 1);
     const row = messages.getByRole('link', { name: /Phone sample sender.*Read message/s });
@@ -465,7 +488,8 @@ test('phone-sized no-JavaScript journey submits a message and distinguishes a he
     assert.deepEqual(await row.evaluate(el => {
         const [card, label, surface, current] = [el, el.querySelector('span'), el.closest('.site-messages'), document.querySelector('[aria-label="Message folders"] [aria-current]')].map(e => getComputedStyle(e));
         return [card.color,card.backgroundColor,label.color,surface.backgroundColor,current.backgroundColor,card.outlineColor];
-    }), ['rgb(140, 229, 211)','rgb(25, 47, 58)','rgb(189, 208, 220)','rgba(0, 0, 0, 0)','rgb(33, 63, 66)','rgb(140, 229, 211)']);
+    }), ['rgb(140, 229, 211)','rgb(25, 47, 58)','rgb(189, 208, 220)','rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)','rgb(140, 229, 211)']);
+    assert.deepEqual(await owner.locator('[aria-label="Message folders"] [aria-current]').evaluate(el=>[getComputedStyle(el).borderBottomColor,getComputedStyle(el).borderBottomWidth,getComputedStyle(el).fontWeight]),['rgb(140, 229, 211)','2px','700']);
     const siteMenu=owner.getByRole('navigation',{name:'Website navigation'}).locator('summary');
     await siteMenu.focus();
     assert.equal(await siteMenu.evaluate(el=>getComputedStyle(el).outlineColor),'rgb(140, 229, 211)');
@@ -479,9 +503,9 @@ test('phone-sized no-JavaScript journey submits a message and distinguishes a he
     assert.match(await owner.locator('main').innerText(), /Saved; email sending is paused/);
     await owner.getByText('This alert was held while sending was paused. You can read the saved message and reply directly if the visitor needs an answer now.', { exact: true }).waitFor();
     assert.equal(await owner.getByRole('link', { name: 'Set up email alerts for future messages', exact: true }).count(), 0);
-    assert.deepEqual(await owner.locator('.message-body').evaluate(el => [getComputedStyle(el).color,getComputedStyle(el).backgroundColor]), ['rgb(240, 247, 251)','rgb(33, 58, 71)']);
+    assert.deepEqual(await owner.locator('.message-body').evaluate(el => [getComputedStyle(el).color,getComputedStyle(el).backgroundColor,getComputedStyle(el.closest('.site-message-reader')).backgroundColor]), ['rgb(240, 247, 251)','rgba(0, 0, 0, 0)','rgb(25, 47, 58)']);
     await owner.emulateMedia({ colorScheme: 'light' });
-    assert.deepEqual(await owner.locator('.message-body').evaluate(el => [getComputedStyle(el).color,getComputedStyle(el).backgroundColor]), ['rgb(23, 44, 58)','rgb(229, 237, 243)']);
+    assert.deepEqual(await owner.locator('.message-body').evaluate(el => [getComputedStyle(el).color,getComputedStyle(el).backgroundColor,getComputedStyle(el.closest('.site-message-reader')).backgroundColor]), ['rgb(23, 44, 58)','rgba(0, 0, 0, 0)','rgb(255, 255, 255)']);
     assert.equal(await owner.getByRole('button', { name: 'Try this email alert' }).count(), 0);
     await checkWidth(owner);
     if (process.env.FORMS_TEST_SCREENSHOT) {
@@ -711,4 +735,36 @@ for(const [width,javascript] of [[390,false],[1280,true]])test('message source-p
     assert.deepEqual(unexpected,[]);
     const final=await fixture({method:'GET',path:'/services/10/forms',customer:1});
     assert.equal(final.state.jobs,seeded.state.jobs);
+});
+
+for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'dark']]) test(`inbox hierarchy keeps messages and explicit actions ahead of delivery details at ${width}px`, {timeout:30000}, async t => {
+    const {page,fixture,unexpected}=await environment(t,{width,javascript});
+    await page.emulateMedia({colorScheme:theme});
+    const seeded=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedAlertAttention:true});
+    await page.goto(inbox+'?alerts=attention');
+    const menu=page.getByRole('navigation',{name:'Main navigation',exact:true}).locator('[data-panel-menu]');
+    if(width<1024 && await menu.evaluate(el=>el.open)) await menu.locator('summary').press('Enter');
+    assert.equal(await page.getByRole('form',{name:'Search website messages',exact:true}).count(),1);
+    assert.ok((await page.locator('.site-inbox-toolbar').boundingBox()).height<480,'Folders, filters and search remain one compact toolbar');
+    assert.equal(await page.locator('.site-module-help').evaluate(el=>el.open),false,'Reference help does not push saved messages down');
+    const rows=page.getByRole('list',{name:'Newest messages',exact:true});
+    assert.ok(await rows.getByRole('listitem').count()>0);
+    const first=rows.getByRole('link').first();
+    assert.ok((await first.boundingBox()).height>=44);
+    if(width===390)assert.ok((await first.boundingBox()).y<900,'A saved message is visible in the first phone reading position');
+    const firstPath=await first.getAttribute('href');
+    if(process.env.FORMS_POLISH_SCREENSHOTS){mkdirSync(process.env.FORMS_POLISH_SCREENSHOTS,{recursive:true});await page.screenshot({path:resolve(process.env.FORMS_POLISH_SCREENSHOTS,`inbox-${width}-${theme}.png`)});}
+    await first.press('Enter');await page.waitForURL(platformOrigin+firstPath);
+    const reader=page.locator('.site-message-reader'),delivery=page.locator('.site-message-delivery');
+    assert.ok((await reader.boundingBox()).y<(await delivery.boundingBox()).y,'The actual message, contacts and reply/archive actions lead the page');
+    assert.equal(await reader.locator('.message-body').count(),1);
+    assert.equal(await reader.getByRole('link',{name:'Reply by email',exact:true}).count(),1);
+    assert.equal(await reader.getByRole('button',{name:'Archive message',exact:true}).count(),1);
+    assert.equal(await delivery.evaluate(el=>el.open),true,'An unconfirmed or failed alert exposes its safety guidance');
+    assert.equal(await delivery.getByRole('button',{name:'Try this email alert',exact:true}).count(),0,'Viewing an unknown outcome never offers resend');
+    await checkWidth(page);
+    if(process.env.FORMS_POLISH_SCREENSHOTS)await page.screenshot({path:resolve(process.env.FORMS_POLISH_SCREENSHOTS,`message-${width}-${theme}.png`),fullPage:true});
+    const after=await fixture({method:'GET',path:'/services/10/forms',customer:1});
+    assert.deepEqual(after.state,seeded.state,'Reading and revealing delivery guidance does not write or send');
+    assert.deepEqual(unexpected,[]);
 });

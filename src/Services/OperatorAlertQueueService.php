@@ -1,0 +1,192 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Application;
+use DomainException;
+use InvalidArgumentException;
+use PDO;
+use PDOStatement;
+
+/** Recorded-alert review only: it never starts collection, dispatches mail, retries jobs or claims repair. */
+final class OperatorAlertQueueService
+{
+    private const PAGE_SIZE = 25;
+    private const MAX_REVISION = 4294967295;
+    private const ROWS = 'SELECT oa.id,oa.status AS legacy_status,oa.source,oa.severity,oa.job_id,oa.created_at,
+        oa.acknowledged_at,oa.acknowledged_by_user_id,
+        SHA2(COALESCE(oa.title,\'\'),256) AS title_digest,
+        SHA2(COALESCE(oa.message,\'\'),256) AS message_digest,
+        SHA2(COALESCE(oa.context_json,\'\'),256) AS context_digest,
+        EXISTS(SELECT 1 FROM jobs j WHERE j.id=oa.job_id) AS job_available,
+        h.revision AS head_revision,h.state AS head_state,h.first_acknowledged_at,h.first_acknowledged_by_user_id,
+        h.resolution_code,h.last_action,h.last_reason,h.last_actor_user_id,h.last_expected_revision,
+        h.last_request_fingerprint,h.last_source_fingerprint,h.last_receipt_fingerprint
+        FROM operator_alerts oa LEFT JOIN operator_alert_triage_heads h ON h.alert_id=oa.id';
+
+    public function __construct(private readonly Application $app)
+    {
+    }
+
+    /** @param array<mixed> $filters
+     * @return array<mixed>
+     */
+    public function listing(int $actor, array $filters = [], ?int $before = null): array
+    {
+        $this->authority($actor);
+        $filters = OperatorAlertFilters::normalize($filters);
+        if ($before !== null && $before < 1) { throw new InvalidArgumentException('Choose a valid recorded alert page.'); }
+        $where = [];
+        $params = [];
+        $mysql = $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        // Historical and new tables can have different collations. State codes compare byte-exactly.
+        $state = $mysql ? 'CAST(COALESCE(h.state,oa.status) AS BINARY)' : 'COALESCE(h.state,oa.status) COLLATE BINARY';
+        if ($filters['state'] === 'unresolved') { $where[] = $state . " IN ('open','acknowledged')"; }
+        elseif ($filters['state'] !== 'all') { $where[] = $state . '=:state'; $params['state'] = $filters['state']; }
+        if ($filters['severity'] !== 'all') {
+            $where[] = ($mysql ? 'BINARY oa.severity' : 'oa.severity COLLATE BINARY') . '=:severity';
+            $params['severity'] = $filters['severity'];
+        }
+        if ($filters['source'] !== 'all') {
+            $source = ($mysql ? 'BINARY oa.source' : 'oa.source COLLATE BINARY') . '=:source';
+            $where[] = $filters['source'] === 'job_queue' ? $source : '(oa.source IS NULL OR NOT (' . $source . '))';
+            $params['source'] = 'job_queue';
+        }
+        if ($filters['number'] !== '') {
+            $where[] = '(oa.id=:alert_number OR oa.job_id=:job_number)';
+            $params['alert_number'] = (int) $filters['number'];
+            $params['job_number'] = (int) $filters['number'];
+        }
+        if ($filters['since'] !== 'all') {
+            $where[] = 'oa.created_at >= :since AND oa.created_at <= :now';
+            $params['since'] = gmdate('Y-m-d H:i:s', time() - ($filters['since'] === '7d' ? 7 : 30) * 86400);
+            $params['now'] = gmdate('Y-m-d H:i:s');
+        }
+        if ($before !== null) { $where[] = 'oa.id < :before'; $params['before'] = $before; }
+        $rows = $this->query(self::ROWS . ($where === [] ? '' : ' WHERE ' . implode(' AND ', $where))
+            . ' ORDER BY oa.id DESC LIMIT ' . (self::PAGE_SIZE + 1), $params)->fetchAll(PDO::FETCH_ASSOC);
+        $hasOlder = count($rows) > self::PAGE_SIZE;
+        $alerts = array_map(OperatorAlertProjection::alert(...), array_slice($rows, 0, self::PAGE_SIZE));
+        return ['filters' => $filters, 'alerts' => $alerts, 'before' => $before,
+            'nextBefore' => $hasOlder ? $alerts[self::PAGE_SIZE - 1]['id'] : null];
+    }
+
+    /** @return array<mixed> */
+    public function detail(int $actor, int $alertId): array
+    {
+        $this->authority($actor);
+        $alert = OperatorAlertProjection::alert($this->row($alertId));
+        $rows = $this->query('SELECT id,action,from_state,to_state,reason,actor_user_id,created_at
+            FROM operator_alert_triage_events WHERE alert_id=:alert ORDER BY id DESC LIMIT ' . (self::PAGE_SIZE + 1),
+            ['alert' => $alertId])->fetchAll(PDO::FETCH_ASSOC);
+        return ['alert' => $alert, 'history' => array_map(OperatorAlertProjection::history(...), array_slice($rows, 0, self::PAGE_SIZE)),
+            'historyHasMore' => count($rows) > self::PAGE_SIZE];
+    }
+
+    /** @return array<mixed> */
+    public function act(int $actor, int $alertId, string $action, int $expectedRevision, string $fingerprint, ?string $reason, bool $confirmed): array
+    {
+        if (!in_array($action, ['acknowledge', 'resolve', 'reopen'], true)
+            || $expectedRevision < 0 || $expectedRevision >= self::MAX_REVISION
+            || preg_match('/^[a-f0-9]{64}$/D', $fingerprint) !== 1) { throw new InvalidArgumentException('Open a fresh recorded alert detail before choosing an action.'); }
+        if (($action === 'acknowledge' && $reason !== null)
+            || ($action === 'resolve' && !in_array($reason, ['fixed', 'no_action', 'superseded'], true))
+            || ($action === 'reopen' && $reason !== 'needs_review')
+            || ($action !== 'acknowledge' && !$confirmed)) { throw new InvalidArgumentException('Choose the listed decision and explicitly confirm it.'); }
+        return OperatorAlertTransaction::run($this->app->db()->pdo(), function (string $lock) use ($actor, $alertId, $action, $expectedRevision, $fingerprint, $reason): array {
+            $this->authority($actor, $lock);
+            $row = $this->row($alertId, $lock);
+            $current = OperatorAlertProjection::alert($row);
+            $source = OperatorAlertProjection::sourceFingerprint($row);
+            $target = match ($action) { 'acknowledge' => 'acknowledged', 'resolve' => 'resolved', 'reopen' => 'open' };
+            if ($current['revision'] === $expectedRevision + 1 && $current['status'] === $target
+                && $row['last_action'] === $action && $row['last_reason'] === $reason
+                && (int) $row['last_actor_user_id'] === $actor && (int) $row['last_expected_revision'] === $expectedRevision
+                && $row['last_request_fingerprint'] === $fingerprint && $row['last_source_fingerprint'] === $source
+                && $row['last_receipt_fingerprint'] === $current['fingerprint']) { return $current; }
+            if ($current['revision'] !== $expectedRevision || !hash_equals($current['fingerprint'], $fingerprint)) {
+                throw new OperatorAlertConflict('This recorded alert changed. Open a fresh detail and review it before acting.');
+            }
+            $allowed = match ($action) {
+                'acknowledge' => $current['status'] === 'open',
+                'resolve' => in_array($current['status'], ['open', 'acknowledged'], true),
+                'reopen' => $current['status'] === 'resolved',
+            };
+            if (!$allowed) { throw new InvalidArgumentException('Choose a decision available for the current recorded alert state.'); }
+            $now = gmdate('Y-m-d H:i:s');
+            $ack = $current['acknowledgedAt'];
+            $ackActor = OperatorAlertProjection::utc($row['first_acknowledged_at']) !== null
+                ? OperatorAlertProjection::positive($row['first_acknowledged_by_user_id']) : OperatorAlertProjection::positive($row['acknowledged_by_user_id']);
+            if (in_array($action, ['acknowledge', 'resolve'], true) && $ack === null) { $ack = $now; $ackActor = $actor; }
+            $this->query('UPDATE operator_alerts SET status=:status,acknowledged_at=:at,acknowledged_by_user_id=:actor WHERE id=:id',
+                ['status' => $target === 'open' ? 'open' : 'acknowledged', 'at' => $ack, 'actor' => $ackActor, 'id' => $alertId]);
+            $updatedSource = OperatorAlertProjection::sourceFingerprint($this->row($alertId, $lock));
+            $revision = $expectedRevision + 1;
+            $params = ['alert' => $alertId, 'revision' => $revision, 'state' => $target, 'ack_at' => $ack, 'ack_actor' => $ackActor,
+                'resolution' => $action === 'resolve' ? $reason : null, 'action' => $action, 'reason' => $reason, 'actor' => $actor,
+                'expected' => $expectedRevision, 'request' => $fingerprint, 'source' => $updatedSource, 'updated' => $now];
+            if ($row['head_revision'] === null) {
+                $this->query('INSERT INTO operator_alert_triage_heads (alert_id,revision,state,first_acknowledged_at,
+                    first_acknowledged_by_user_id,resolution_code,last_action,last_reason,last_actor_user_id,last_expected_revision,
+                    last_request_fingerprint,last_source_fingerprint,created_at,updated_at)
+                    VALUES (:alert,:revision,:state,:ack_at,:ack_actor,:resolution,:action,:reason,:actor,:expected,:request,:source,:created,:updated)',
+                    $params + ['created' => $now]);
+            } else {
+                $this->changed($this->query('UPDATE operator_alert_triage_heads SET revision=:revision,state=:state,
+                    first_acknowledged_at=:ack_at,first_acknowledged_by_user_id=:ack_actor,resolution_code=:resolution,
+                    last_action=:action,last_reason=:reason,last_actor_user_id=:actor,last_expected_revision=:expected,
+                    last_request_fingerprint=:request,last_source_fingerprint=:source,last_receipt_fingerprint=NULL,updated_at=:updated
+                    WHERE alert_id=:alert AND revision=:previous', $params + ['previous' => $expectedRevision]));
+            }
+            $this->query('INSERT INTO operator_alert_triage_events
+                (alert_id,revision,action,from_state,to_state,reason,actor_user_id,request_fingerprint,created_at)
+                VALUES (:alert,:revision,:action,:from,:to,:reason,:actor,:fingerprint,:created)',
+                ['alert' => $alertId, 'revision' => $revision, 'action' => $action, 'from' => $current['status'], 'to' => $target,
+                    'reason' => $reason, 'actor' => $actor, 'fingerprint' => $fingerprint, 'created' => $now]);
+            $this->app->audit()->log($actor, 'operator_alert.triaged', 'operator_alert', $alertId,
+                ['revision' => $revision, 'action' => $action, 'from_state' => $current['status'], 'to_state' => $target, 'reason' => $reason]);
+            $receipt = OperatorAlertProjection::alert($this->row($alertId, $lock));
+            $this->changed($this->query('UPDATE operator_alert_triage_heads SET last_receipt_fingerprint=:fingerprint
+                WHERE alert_id=:alert AND revision=:revision', ['fingerprint' => $receipt['fingerprint'], 'alert' => $alertId, 'revision' => $revision]));
+            return $receipt;
+        });
+    }
+
+    private function authority(int $actor, string $lock = ''): void
+    {
+        if ($actor < 1 || !PlatformSuperAdmin::isDirectSession()) { throw new DomainException('Direct full-panel administrator access is required.', 403); }
+        $pdo = $this->app->db()->pdo();
+        $owner = PlatformSuperAdmin::ownerId($pdo, $lock !== '');
+        $user = $this->query('SELECT id FROM users WHERE id=:actor AND is_active=1' . $lock, ['actor' => $actor])->fetchColumn();
+        $role = $this->query('SELECT r.name FROM user_roles ur INNER JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=:actor'
+            . ($lock === '' ? '' : ' LOCK IN SHARE MODE'), ['actor' => $actor])->fetchAll(PDO::FETCH_COLUMN);
+        if ($owner === null || $user === false || !in_array('admin', $role, true)) { throw new DomainException('Current full-panel administrator access is required.', 403); }
+        if ($owner !== $actor && $this->query('SELECT user_id FROM platform_super_admin_grants WHERE user_id=:actor' . $lock,
+            ['actor' => $actor])->fetchColumn() === false) { throw new DomainException('Current full-panel administrator access is required.', 403); }
+    }
+
+    /** @return array<mixed> */
+    private function row(int $alertId, string $lock = ''): array
+    {
+        if ($alertId < 1) { throw new DomainException('Recorded alert not found.', 404); }
+        $row = $this->query(self::ROWS . ' WHERE oa.id=:id' . $lock, ['id' => $alertId])->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) { throw new DomainException('Recorded alert not found.', 404); }
+        return $row;
+    }
+
+    private function changed(PDOStatement $statement): void
+    {
+        if ($statement->rowCount() !== 1) { throw new OperatorAlertConflict('The recorded alert decision could not be confirmed.'); }
+    }
+
+    /** @param array<string,int|string|null> $params */
+    private function query(string $sql, array $params): PDOStatement
+    {
+        $query = $this->app->db()->prepare($sql);
+        foreach ($params as $name => $value) { $query->bindValue($name, $value, $value === null ? PDO::PARAM_NULL : (is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR)); }
+        $query->execute();
+        return $query;
+    }
+}

@@ -20,16 +20,33 @@ final class ForumCategoryService
     }
 
     /** @return array<mixed> */
-    public function workspace(int $customerId, int $serviceId, ?int $categoryId = null, ?int $before = null): array
+    public function workspace(int $customerId, int $serviceId, ?int $categoryId = null, ?int $before = null, ?ForumCategoryFilters $filters = null): array
     {
+        $filters ??= ForumCategoryFilters::fromInput(null, null, $before);
+        $before = $filters->before;
         $params = ['service' => $serviceId, 'customer' => $customerId];
         $join = ' LEFT JOIN forum_categories c ON c.website_id = w.id';
         if ($categoryId !== null) {
             $join .= ' AND c.id = :category';
             $params['category'] = $categoryId;
-        } elseif ($before !== null) {
-            $join .= ' AND c.id < :before';
-            $params['before'] = $before;
+        } else {
+            if ($filters->errors !== []) {
+                // Still verify the real site scope without retrieving an unfiltered directory.
+                $join .= ' AND 1 = 0';
+            } else {
+                if ($before !== null) {
+                    $join .= ' AND c.id < :before';
+                    $params['before'] = $before;
+                }
+                if ($filters->search !== '') {
+                    $join .= " AND c.name LIKE :category_search ESCAPE '!'";
+                    $params['category_search'] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $filters->search) . '%';
+                }
+                if ($filters->status !== 'all') {
+                    $join .= ' AND c.is_archived = :category_status';
+                    $params['category_status'] = $filters->status === 'archived' ? 1 : 0;
+                }
+            }
         }
 
         $rows = $this->query(
@@ -64,6 +81,7 @@ final class ForumCategoryService
             'categories' => $categories,
             'category' => $categoryId === null ? null : $categories[0],
             'before' => $before,
+            'categoryFilters' => $filters,
             'nextBefore' => count($rows) > self::PAGE_SIZE ? $categories[self::PAGE_SIZE - 1]['id'] : null,
         ];
     }

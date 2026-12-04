@@ -8,6 +8,7 @@ return [
             $service = ['id' => 23, 'service_type' => 'website_hosting'];
             $website = ['name' => 'Synthetic website'];
             $canEdit = true;
+            $authUser = ['id'=>1, 'roles'=>['customer']];
             $workspaceSection = 'forum';
             $threads = [];
             $nextBefore = null;
@@ -25,7 +26,7 @@ return [
         test_assert_true(str_contains($html, 'href="/services/23/forum/categories/8/threads/new">Start in Ideas &lt;and&gt; feedback'));
         test_assert_true(!str_contains($html, '/categories/9/threads/new'));
         test_assert_true(str_contains($html, 'href="/services/23/forum">Manage categories'));
-        test_assert_true(str_contains($html, 'Threads in this workspace are private.'));
+        test_assert_true(str_contains($html, 'Read and organize private discussions for this website.'));
 
         $none = $render(null, null, [$archived]);
         test_assert_true(str_contains($none, 'Open Categories to find an active category'));
@@ -46,6 +47,7 @@ return [
         $service = ['id' => 23, 'service_type' => 'website_hosting'];
         $website = ['name' => 'Synthetic website'];
         $canEdit = true;
+        $authUser = ['id'=>1, 'roles'=>['customer']];
         $workspaceSection = 'forum';
         $category = null;
         $threads = [];

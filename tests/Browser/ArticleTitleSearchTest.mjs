@@ -16,7 +16,7 @@ for(const width of [390,1280])test('search saved article titles while keeping to
     });
     await page.goto(origin+'/services/10/articles?topic=Tips%20%26%20Tools');
     const search=page.getByRole('searchbox',{name:'Search saved titles',exact:true});
-    await search.fill('Tip');await page.getByRole('button',{name:'Search drafts',exact:true}).press('Enter');
+    await search.fill('Tip');await page.getByRole('button',{name:'Filter drafts',exact:true}).press('Enter');
     await page.waitForURL(url=>url.searchParams.get('q')==='Tip');
     assert.equal(new URL(page.url()).searchParams.get('topic'),'Tips & Tools');
     await page.getByRole('link',{name:'Older articles',exact:true}).press('Enter');
@@ -27,10 +27,10 @@ for(const width of [390,1280])test('search saved article titles while keeping to
     await back.press('Enter');await search.waitFor();assert.equal(await search.inputValue(),'Tip');
     await page.getByRole('link',{name:'Clear topic',exact:true}).press('Enter');
     assert.equal(new URL(page.url()).searchParams.get('q'),'Tip');assert.equal(new URL(page.url()).searchParams.has('topic'),false);
-    await search.fill('%_!');await page.getByRole('button',{name:'Search drafts',exact:true}).press('Enter');
+    await search.fill('%_!');await page.getByRole('button',{name:'Filter drafts',exact:true}).press('Enter');
     await page.getByRole('heading',{name:'100%_! <saved title>',exact:true}).waitFor();
     assert.equal(await page.locator('article.message-card').count(),1);
-    await search.fill('No matching title');await page.getByRole('button',{name:'Search drafts',exact:true}).press('Enter');
+    await search.fill('No matching title');await page.getByRole('button',{name:'Filter drafts',exact:true}).press('Enter');
     await page.getByRole('heading',{name:'No matching saved titles',exact:true}).waitFor();
     await page.getByRole('link',{name:'Clear title search',exact:true}).press('Enter');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

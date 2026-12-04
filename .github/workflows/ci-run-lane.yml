@@ -229,7 +229,7 @@ jobs:
           SCREENSHOT_FIXTURE_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
           SCREENSHOT_SOURCE_REVISION: ${{ github.sha }}
         run: |
-          node --test tests/Browser/ScreenshotInventoryTest.mjs tests/Browser/ScreenshotCoverageCheckTest.mjs tests/Browser/ScreenshotHeadRoutesTest.mjs
+          node --test tests/Browser/ScreenshotInventoryTest.mjs tests/Browser/ScreenshotCoverageCheckTest.mjs tests/Browser/ScreenshotHeadRoutesTest.mjs tests/Browser/ScreenshotFixtureImagesTest.mjs
           mkdir "$SCREENSHOT_FIXTURE_DIR"
           php tests/Browser/render-screenshot-fixtures.php "$SCREENSHOT_FIXTURE_DIR"
           node tests/Browser/ScreenshotCoverageCheck.mjs
@@ -298,6 +298,8 @@ jobs:
           node --test tests/Browser/PanelFieldLabelsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
           node --test tests/Browser/CustomerServiceNavigationTest.mjs
+          node --test tests/Browser/CustomerProductPolishTest.mjs tests/Browser/AdminDashboardPolishTest.mjs
+          node --test tests/Browser/BlogWorkspacePolishTest.mjs tests/Browser/StoreWorkspacePolishTest.mjs tests/Browser/AdminCatalogPolishTest.mjs
 
       - name: Run browser suites in shard B
         if: inputs.profile == 'standard' && (inputs.lane == 'Browser B')
@@ -325,6 +327,9 @@ jobs:
           node --test tests/Browser/ForumCategoryTest.mjs
           node --test tests/Browser/ForumThreadTest.mjs
           node --test tests/Browser/ForumModerationTest.mjs
+          node --test tests/Browser/ForumPublicationTest.mjs
+          node --test tests/Browser/OperatorAlertTriageTest.mjs
+          node --test tests/Browser/StoreCatalogPublicationTest.mjs
           node --test tests/Browser/WorkspaceNavigationTest.mjs
           node --test tests/Browser/SupportSetupScopeTest.mjs
           node --test tests/Browser/SupportBuilderTest.mjs
@@ -364,6 +369,7 @@ jobs:
           node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test --test-concurrency=2 tests/Browser/StoreWorkflowTest.mjs tests/Browser/BlogReleaseReviewTest.mjs tests/Browser/ForumReplyTest.mjs
+          node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
           node --test tests/Browser/StoreEstimatesTest.mjs
 
       - name: Retain synthetic panel field label evidence
@@ -437,6 +443,8 @@ jobs:
           node --test tests/Browser/ModuleRecoveryTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
           node --test tests/Browser/CustomerServiceNavigationTest.mjs
+          node --test tests/Browser/CustomerProductPolishTest.mjs tests/Browser/AdminDashboardPolishTest.mjs
+          node --test tests/Browser/BlogWorkspacePolishTest.mjs tests/Browser/StoreWorkspacePolishTest.mjs tests/Browser/AdminCatalogPolishTest.mjs
 
       - name: Run browser suites in shard B
         if: inputs.profile == 'compatibility' && (inputs.lane == 'Browser B')
@@ -461,6 +469,9 @@ jobs:
           node --test tests/Browser/SupportSetupScopeTest.mjs
           node --test tests/Browser/SupportBuilderTest.mjs
           SUPPORT_BROWSER_SHARD=1 node --test tests/Browser/SupportDeskTest.mjs
+          node --test tests/Browser/ForumPublicationTest.mjs
+          node --test tests/Browser/OperatorAlertTriageTest.mjs
+          node --test tests/Browser/StoreCatalogPublicationTest.mjs
 
       - name: Run browser suites in shard C
         if: inputs.profile == 'compatibility' && (inputs.lane == 'Browser C')
@@ -482,6 +493,7 @@ jobs:
           node --test tests/Browser/SignupFunnelTest.mjs
           node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
+          node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
 
       - name: Retain synthetic panel field label evidence
         if: inputs.profile == 'compatibility' && (always() && inputs.lane == 'Browser A')
@@ -670,6 +682,9 @@ jobs:
           php tests/Integration/StoreStockHistoryTest.php
           php tests/Integration/StoreEstimatesTransactionTest.php
           php tests/Integration/ForumCategoryTransactionTest.php
+          php tests/Integration/ForumPublicationTransactionTest.php
+          php tests/Integration/OperatorAlertQueueTransactionTest.php
+          php tests/Integration/StoreCatalogPublicationTransactionTest.php
 
       - name: Run atomic contact receipt transaction regressions
         if: inputs.profile == 'standard' && (inputs.lane == 'Backend')

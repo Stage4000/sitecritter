@@ -101,7 +101,10 @@ $app->router()->post('/admin/domains/registrar-sync/run', [App\Controllers\Admin
 $app->router()->post('/admin/ssl/renewals/run', [App\Controllers\AdminController::class, 'runSslRenewalSweep']);
 $app->router()->post('/admin/dns/reconcile/run', [App\Controllers\AdminController::class, 'runDnsReconciliationSweep']);
 $app->router()->post('/admin/mail/reconcile/run', [App\Controllers\AdminController::class, 'runMailboxReconciliationSweep']);
-$app->router()->post('/admin/alerts/{id}/acknowledge', [App\Controllers\AdminController::class, 'acknowledgeAlert']);
+$app->router()->get('/admin/alerts', [App\Controllers\AdminOperatorAlertsController::class, 'index']);
+$app->router()->get('/admin/alerts/{id}', [App\Controllers\AdminOperatorAlertsController::class, 'show']);
+$app->router()->post('/admin/alerts/{id}/triage', [App\Controllers\AdminOperatorAlertsController::class, 'update']);
+$app->router()->post('/admin/alerts/{id}/acknowledge', [App\Controllers\AdminOperatorAlertsController::class, 'legacyAcknowledge']);
 $app->router()->get('/admin/customers', [App\Controllers\AdminController::class, 'customers']);
 $app->router()->get('/admin/support', static function (App\Http\Request $request, App\Application $app): App\Http\Response {
     return (new App\Controllers\AdminSupportInboxController($app))->index();
@@ -166,6 +169,15 @@ $app->router()->get('/services/{id}/articles/{articleId}', [App\Controllers\Blog
 $app->router()->post('/services/{id}/articles/{articleId}', [App\Controllers\BlogController::class, 'save']);
 $app->router()->get('/services/{id}/forum', [App\Controllers\ForumController::class, 'index']);
 $app->router()->get('/services/{id}/forum/appearance-preview', [App\Controllers\ForumController::class, 'appearancePreview']);
+$app->router()->get('/services/{id}/forum/publication', [App\Controllers\ForumPublicationController::class, 'workspace']);
+$app->router()->post('/services/{id}/forum/publication', [App\Controllers\ForumPublicationController::class, 'workspace']);
+$app->router()->get('/services/{id}/forum/publication/preview', [App\Controllers\ForumPublicationController::class, 'preview']);
+$app->router()->get('/community/{publicationKey}', [App\Controllers\PublicForumController::class, 'index']);
+$app->router()->get('/community/{publicationKey}/categories/{categoryId}', [App\Controllers\PublicForumController::class, 'category']);
+$app->router()->get('/community/{publicationKey}/threads/{threadId}', [App\Controllers\PublicForumController::class, 'thread']);
+$app->router()->add('HEAD', '/community/{publicationKey}', [App\Controllers\PublicForumController::class, 'index']);
+$app->router()->add('HEAD', '/community/{publicationKey}/categories/{categoryId}', [App\Controllers\PublicForumController::class, 'category']);
+$app->router()->add('HEAD', '/community/{publicationKey}/threads/{threadId}', [App\Controllers\PublicForumController::class, 'thread']);
 $app->router()->get('/services/{id}/forum/categories/new', [App\Controllers\ForumController::class, 'category']);
 $app->router()->post('/services/{id}/forum/categories/new', [App\Controllers\ForumController::class, 'category']);
 $app->router()->get('/services/{id}/forum/categories/{categoryId}', [App\Controllers\ForumController::class, 'category']);
@@ -187,6 +199,17 @@ $app->router()->post('/services/{id}/forum/threads/{threadId}/report', [App\Cont
 $app->router()->get('/services/{id}/forum/reports/{reportId}', [App\Controllers\ForumReportController::class, 'report']);
 $app->router()->post('/services/{id}/forum/reports/{reportId}', [App\Controllers\ForumReportController::class, 'report']);
 $app->router()->get('/services/{id}/store/products', [App\Controllers\StoreProductsController::class, 'index']);
+$app->router()->get('/services/{id}/store/publication', [App\Controllers\StoreCatalogPublicationController::class, 'workspace']);
+$app->router()->post('/services/{id}/store/publication', [App\Controllers\StoreCatalogPublicationController::class, 'workspace']);
+$app->router()->get('/services/{id}/store/publication/preview', [App\Controllers\StoreCatalogPublicationController::class, 'preview']);
+$app->router()->get('/services/{id}/store/publication/preview/media/{mediaFilename}', [App\Controllers\StoreCatalogPublicationController::class, 'previewMedia']);
+$app->router()->add('HEAD', '/services/{id}/store/publication/preview/media/{mediaFilename}', [App\Controllers\StoreCatalogPublicationController::class, 'previewMedia']);
+$app->router()->get('/store/{publicationKey}', [App\Controllers\PublicStoreCatalogController::class, 'index']);
+$app->router()->get('/store/{publicationKey}/products/{productId}', [App\Controllers\PublicStoreCatalogController::class, 'product']);
+$app->router()->get('/store/{publicationKey}/media/{mediaFilename}', [App\Controllers\PublicStoreCatalogController::class, 'media']);
+$app->router()->add('HEAD', '/store/{publicationKey}', [App\Controllers\PublicStoreCatalogController::class, 'index']);
+$app->router()->add('HEAD', '/store/{publicationKey}/products/{productId}', [App\Controllers\PublicStoreCatalogController::class, 'product']);
+$app->router()->add('HEAD', '/store/{publicationKey}/media/{mediaFilename}', [App\Controllers\PublicStoreCatalogController::class, 'media']);
 $app->router()->get('/services/{id}/store/products/new', [App\Controllers\StoreProductsController::class, 'create']);
 $app->router()->post('/services/{id}/store/products/new', [App\Controllers\StoreProductsController::class, 'store']);
 $app->router()->get('/services/{id}/store/products/{productId}/preview', [App\Controllers\StoreProductsController::class, 'preview']);

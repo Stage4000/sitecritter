@@ -26,13 +26,21 @@ final class BlogCheckedPublicationFixture
     public readonly string $image;
     public int $actor = 1;
 
-    public function __construct(bool $enrolled = true)
+    public function __construct(bool $enrolled = true, bool $managedUploads = false)
     {
         [$this->source, $base, $oldPdo] = \blog_fixture();
         try {
             $config = $base->config();
             $config['name'] = 'SiteCritter';
             $config['paths']['views'] = dirname(__DIR__, 2) . '/views';
+            if ($managedUploads) {
+                $shared = $this->source->root . '/shared/uploads';
+                $managed = $this->source->root . '/releases/managed/public/uploads';
+                mkdir($shared, 0700, true);
+                mkdir(dirname($managed), 0700, true);
+                symlink($shared, $managed);
+                $config['paths']['uploads'] = $managed;
+            }
             $config['builder']['release_bindings'][10] = ['website_id' => 20, 'customer_id' => 1, 'origin' => 'https://' . self::HOST];
             $registry = $enrolled ? new class implements ManagedPathRegistry {
                 public function rootsForService(int $serviceId, int $customerId): array
@@ -88,8 +96,9 @@ final class BlogCheckedPublicationFixture
                 ['title' => 'Contact', 'slug' => '/contact', 'hero_heading' => 'Public contact', 'hero_body' => 'Original contact contents.'], 1);
             $this->builder->save(1, 10, 1, 0, '/old -> /contact', []);
             $this->publishBuilder();
-            mkdir($this->source->root . '/uploads/service-10', 0700, true);
-            $this->image = $this->source->root . '/uploads/service-10/photo.png';
+            $uploads = (string) $this->app->config('paths.uploads');
+            mkdir($uploads . '/service-10', 0700, true);
+            $this->image = $uploads . '/service-10/photo.png';
             $this->pdo->exec("UPDATE website_assets SET public_path='/uploads/service-10/photo.png' WHERE id=1");
             $this->setImage(base64_decode(self::PNG, true));
         } catch (\Throwable $error) {

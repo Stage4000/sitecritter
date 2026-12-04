@@ -6,9 +6,12 @@ $historyUrl = static function (?int $cursor = null) use ($historyPath, $historyQ
 };
 ?>
 <div class="site-workspace">
-    <p class="text-muted mb-1"><?= e($website['name']) ?></p>
-    <h1>Saved stock history</h1>
-    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <?php
+    $storePageTitle = 'Saved stock history';
+    $storePageAction = null;
+    $storeNavigationSection = 'products';
+    require __DIR__ . '/partials/store-workspace.php';
+    ?>
     <div class="d-flex flex-wrap gap-2 mb-3">
         <a class="site-link" href="<?= e($variantPath . $variantListSuffix) ?>">Back to saved variant</a>
         <a class="site-link" href="<?= e($variantsPath . $variantListSuffix) ?>">Back to variants and stock</a>
@@ -19,7 +22,7 @@ $historyUrl = static function (?int $cursor = null) use ($historyPath, $historyQ
     <p><strong>Currently saved stock on hand: <?= e((string) $variant['stock_quantity']) ?></strong></p>
     <p>Review earlier saved counts before editing the current variant. This page does not change or reserve stock. Some older saves may not have a history record.</p>
     <?php if ($history === []): ?>
-        <div class="card card-body p-4"><h3 class="h5">No <?= $historyBefore === null ? '' : 'older ' ?>stock records to show</h3><p class="mb-0">The current saved count remains available in the variant editor.</p></div>
+        <div class="card card-body p-4 site-empty-state"><h3 class="h5">No <?= $historyBefore === null ? '' : 'older ' ?>stock records to show</h3><p class="mb-0">The current saved count remains available in the variant editor.</p></div>
     <?php else: ?>
         <ol class="list-unstyled vstack gap-3" aria-label="Saved stock records">
             <?php foreach ($history as $entry): ?>

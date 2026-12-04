@@ -26,94 +26,64 @@ $domainCount = array_sum(array_map(static fn (array $service): int => count($ser
 $activeWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => ($service['status'] ?? '') === 'active'));
 $attentionWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => in_array($service['status'] ?? '', ['failed', 'suspended'], true)));
 $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => in_array($service['status'] ?? '', ['pending', 'awaiting_payment', 'queued', 'provisioning', 'runtime_ready'], true)));
+$isNewWorkspace = !$inCustomerSupport && $services === [] && $invoices === [] && empty($subscriptions) && empty($notifications);
+$fallbackService = null;
+foreach ($services as $candidateService) {
+    if ($fallbackService === null || !empty($candidateService['onboarding']['next_step'])) $fallbackService = $candidateService;
+    if (!empty($candidateService['onboarding']['next_step'])) break;
+}
+$fallbackStep = $fallbackService['onboarding']['next_step'] ?? [];
+$nextAction = $dashboard_onboarding ?? [];
+$nextAction += [
+    'title' => $fallbackStep['title'] ?? ($services ? 'Manage your services' : 'A home for your next website'),
+    'description' => $fallbackStep['description'] ?? ($services ? 'Open a service to manage its website, domains and settings.' : 'Choose your hosting plan, then follow a few clear steps to connect your website.'),
+    'action_url' => $fallbackStep['action_url'] ?? ($fallbackService !== null ? '/services/' . (int) $fallbackService['id'] : '/catalog'),
+    'action_label' => $fallbackStep['action_label'] ?? ($services ? 'Open service' : 'Add a service'),
+];
 ?>
-<div class="container site-dashboard py-3">
-    <header class="site-dashboard-intro">
-        <p class="site-dashboard-kicker">Your SiteCritter workspace</p>
-        <h1>Dashboard</h1>
-        <?php if ($inCustomerSupport): ?>
-            <p>You’re acting in this customer’s workspace. Your actions are recorded under your admin account.</p>
-            <?php if ($canOrder): ?>
-                <div class="d-flex flex-wrap gap-2 mb-3">
-                    <a class="btn btn-primary d-inline-flex align-items-center" style="min-height:44px" href="/catalog">Add a service</a>
-                    <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#invoices">View invoices</a>
-                </div>
-            <?php endif; ?>
-        <?php else: ?>
-            <p>Manage your websites, domains, email and billing from one place.</p>
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-                <a class="btn btn-primary d-inline-flex align-items-center" style="min-height:44px" href="/catalog">Add a service</a>
-                <span class="small text-muted">Choose a plan, then pay its invoice to start setup.</span>
-            </div>
-            <nav class="site-dashboard-links" aria-label="Dashboard shortcuts">
-                <a href="#services">Services</a>
-                <a href="#subscriptions">Subscriptions</a>
-                <a href="#invoices">Invoices</a>
-                <a href="#updates">Recent updates</a>
-                <a href="/account">Account settings</a>
-            </nav>
+<div class="container site-dashboard py-3<?= $isNewWorkspace ? ' site-dashboard-is-new' : '' ?>">
+    <header class="site-dashboard-intro site-page-header">
+        <div>
+            <p class="site-dashboard-kicker">Your workspace</p>
+            <h1>Dashboard</h1>
+            <p><?= $inCustomerSupport ? 'You’re acting in this customer’s workspace. Actions are recorded under your admin account.' : 'Your websites, email and everyday work, together.' ?></p>
+        </div>
+        <?php if ($canOrder && ($services || $inCustomerSupport)): ?>
+            <a class="btn btn-primary" href="/catalog">Add a service</a>
         <?php endif; ?>
     </header>
-    <?php if ($canNavigate): ?>
-        <nav class="site-dashboard-management" aria-label="Manage your services">
-            <a href="#websites"><strong>Websites</strong><span><?= count($websiteServices) ?> hosting <?= count($websiteServices) === 1 ? 'service' : 'services' ?> · Setup, content and backups</span></a>
-            <a href="#domains"><strong>Domains</strong><span><?= $inCustomerSupport ? 'By website' : $domainCount . ' connected ' . ($domainCount === 1 ? 'domain' : 'domains') ?> · DNS and certificates</span></a>
-            <a href="#email"><strong>Email</strong><span><?= count($emailServices) ?> email <?= count($emailServices) === 1 ? 'service' : 'services' ?> · Mailboxes and forwarders</span></a>
+    <?php if (!$inCustomerSupport): ?>
+        <nav class="site-dashboard-tabs" aria-label="Dashboard shortcuts">
+            <a href="#services">Services</a><?php if (!$isNewWorkspace): ?><a href="#subscriptions">Subscriptions</a><a href="#invoices">Invoices</a><a href="#updates">Recent updates</a><?php endif; ?><a href="/account">Account settings</a>
         </nav>
     <?php endif; ?>
+    <?php if ($canNavigate && !$isNewWorkspace): ?>
+        <dl class="site-dashboard-snapshot" aria-label="Workspace summary">
+            <div><dt><a href="#websites">Websites</a></dt><dd><?= count($websiteServices) ?><span><?= $activeWebsiteCount ?> active · <?= $settingUpWebsiteCount ?> in setup · <?= $attentionWebsiteCount ?> need attention</span></dd></div>
+            <div><dt><a href="#domains">Connected domains</a></dt><dd><?= $domainCount ?><span>Across your websites</span></dd></div>
+            <div><dt><a href="#email">Email services</a></dt><dd><?= count($emailServices) ?><span><?= e((string) ($mailbox_metrics['active_mailboxes'] ?? 0)) ?> active mailboxes</span></dd></div>
+        </dl>
+    <?php endif; ?>
     <?php if (!$inCustomerSupport): ?>
-    <div class="row g-4 mb-4">
-        <div class="col-md-4">
-            <div class="card metric-card site-dashboard-next h-100">
-                <div class="card-body">
-                    <p class="text-muted small mb-1">Next action</p>
-                    <h2 class="h5 mb-2"><?= e((string) ($dashboard_onboarding['title'] ?? 'Choose or pay for a plan')) ?></h2>
-                    <?php if (!empty($dashboard_onboarding['service_name'])): ?>
-                        <p class="small text-muted mb-2"><?= e((string) $dashboard_onboarding['service_name']) ?></p>
-                    <?php endif; ?>
-                    <p class="mb-3 text-muted"><?= e((string) ($dashboard_onboarding['description'] ?? 'Start with a plan, then follow the guided launch steps.')) ?></p>
-                    <a class="btn btn-primary btn-sm" href="<?= e((string) ($dashboard_onboarding['action_url'] ?? '/catalog')) ?>"><?= e((string) ($dashboard_onboarding['action_label'] ?? 'Browse plans')) ?></a>
-                </div>
+        <section class="site-dashboard-focus" aria-labelledby="dashboard-next-heading">
+            <span class="site-dashboard-focus-mark" aria-hidden="true">↗</span>
+            <div>
+                <p class="site-dashboard-kicker"><?= $services ? 'Your next step' : 'Let’s get you started' ?></p>
+                <h2 id="dashboard-next-heading"><?= e((string) ($nextAction['title'])) ?></h2>
+                <?php if (!empty($dashboard_onboarding['service_name'])): ?><p class="fw-semibold mb-1"><?= e((string) $dashboard_onboarding['service_name']) ?></p><?php endif; ?>
+                <p><?= e((string) ($nextAction['description'])) ?></p>
             </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card metric-card h-100">
-                <div class="card-body">
-                    <p class="text-muted small mb-1">Website hosting</p>
-                    <h2 class="h5 mb-2"><?= count($websiteServices) ?> hosting <?= count($websiteServices) === 1 ? 'service' : 'services' ?></h2>
-                    <?php if (!$websiteServices): ?>
-                        <p class="mb-3 text-muted">Choose a plan to start your first website.</p>
-                        <a class="btn btn-outline-primary btn-sm" href="/catalog">Explore website plans</a>
-                    <?php else: ?>
-                        <p class="mb-3 text-muted"><?= $activeWebsiteCount ?> active &middot; <?= $settingUpWebsiteCount ?> in setup &middot; <?= $attentionWebsiteCount ?> need attention</p>
-                        <a class="btn btn-outline-primary btn-sm" href="#websites">Manage websites</a>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card metric-card h-100">
-                <div class="card-body">
-                    <p class="text-muted small mb-1">Business email</p>
-                    <h2 class="h5 mb-2"><?= e((string) ($mailbox_metrics['active_mailboxes'] ?? 0)) ?> active mailboxes</h2>
-                    <p class="mb-0 text-muted"><?= e((string) ($mailbox_metrics['total_mailboxes'] ?? 0)) ?> mailboxes across your email services.</p>
-                    <a class="btn btn-outline-primary btn-sm mt-2" href="#email">Manage email services</a>
-                </div>
-            </div>
-        </div>
-    </div>
-
+            <a class="btn btn-primary" href="<?= e((string) ($nextAction['action_url'])) ?>"><?= e((string) ($nextAction['action_label'])) ?></a>
+        </section>
     <?php endif; ?>
 
     <div class="row g-4">
-        <div class="<?= $canOrder ? 'col-lg-7' : 'col-12' ?>">
-            <div class="card table-card">
+        <div class="<?= $canOrder && !$isNewWorkspace ? 'col-xl-8' : 'col-12' ?>">
+            <div class="card table-card site-dashboard-services-card">
                 <div class="card-body">
                     <div class="site-dashboard-service-head mb-3">
                         <h2 class="h5 mb-0" id="services" tabindex="-1">Your services</h2>
-                        <?php if (!$inCustomerSupport): ?>
-                            <a class="btn btn-sm btn-primary" href="/catalog"><?= $services ? 'Add service' : 'Choose a plan' ?></a>
-                        <?php endif; ?>
+                        <span class="site-section-count"><?= count($services) ?> <?= count($services) === 1 ? 'service' : 'services' ?></span>
                     </div>
                     <?php if (!$inCustomerSupport && $services): ?>
                         <form method="get" action="/dashboard#services" role="search" aria-label="Find a service" class="mb-3">
@@ -164,7 +134,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                         <p class="text-muted small mb-1"><?= e($service['product_name']) ?> · <?= e($service['plan_name']) ?></p>
                                         <h4 class="h6 mb-1" id="dashboard-service-<?= $serviceId ?>"><?= e((string) ($service['name'] ?? $service['product_name'])) ?></h4>
                                     </div>
-                                    <span class="<?= e(status_class($status)) ?>"><?= e($status) ?></span>
+                                    <span class="<?= e(status_class($status)) ?>"><?= e(ucfirst(str_replace('_', ' ', $status))) ?></span>
                                 </div>
                                 <?php if ($inCustomerSupport): ?>
                                     <div class="site-dashboard-links">
@@ -180,25 +150,19 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                     </div>
                                 <?php else: ?>
                                     <div class="small text-muted">Billing: <?= e((string) $service['billing_status']) ?></div>
-                                    <div class="site-dashboard-links" role="group" aria-label="Service tools">
-                                        <a href="<?= e($serviceBase) ?>"><?= $type === 'email_service' ? 'Connection and service details' : 'View details' ?></a>
-                                        <?php foreach ($primaryLinks as $fragment => $label): ?>
-                                            <a href="<?= e($serviceBase . $fragment) ?>"><?= e($label) ?></a>
-                                        <?php endforeach; ?>
-                                        <?php if ($builderAvailable): ?>
-                                            <a href="<?= e($serviceBase . '/builder') ?>">Open builder</a>
-                                            <?php if ($hasWebsite && !isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?>
-                                                <a href="<?= e($serviceBase . '/media') ?>">Media library</a>
-                                            <?php endif; ?>
-                                        <?php endif; ?>
+                                    <div class="site-dashboard-service-actions">
+                                        <a class="btn btn-outline-secondary" href="<?= e($serviceBase) ?>"><?= $type === 'email_service' ? 'Connection and service details' : 'View details' ?></a>
+                                        <?php if ($builderAvailable): ?><a class="btn btn-primary" href="<?= e($serviceBase . '/builder') ?>">Open builder</a><?php endif; ?>
                                     </div>
-                                    <?php if ($builderAvailable): ?>
+                                    <?php if ($primaryLinks): ?>
                                         <details class="site-dashboard-more">
-                                            <summary>More website tools</summary>
-                                            <div class="site-dashboard-links">
-                                                <?php foreach (['/articles' => 'Articles', '/forum' => 'Forum', '/store/products' => 'Products', '/paid-access' => 'Paid access', '/builder/releases' => 'Redirects and releases'] as $path => $label): ?>
-                                                    <a href="<?= e($serviceBase . $path) ?>"><?= e($label) ?></a>
-                                                <?php endforeach; ?>
+                                            <summary><?= $type === 'email_service' ? 'Email tools' : 'Website tools' ?></summary>
+                                            <div class="site-dashboard-links" role="group" aria-label="Service tools">
+                                                <?php foreach ($primaryLinks as $fragment => $label): ?><a href="<?= e($serviceBase . $fragment) ?>"><?= e($label) ?></a><?php endforeach; ?>
+                                                <?php if ($builderAvailable): ?>
+                                                    <?php if ($hasWebsite && !isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?><a href="<?= e($serviceBase . '/media') ?>">Media library</a><?php endif; ?>
+                                                    <?php foreach (['/articles'=>'Articles','/forum'=>'Forum','/store/products'=>'Products','/paid-access'=>'Paid access','/builder/releases'=>'Redirects and releases'] as $path=>$label): ?><a href="<?= e($serviceBase . $path) ?>"><?= e($label) ?></a><?php endforeach; ?>
+                                                <?php endif; ?>
                                             </div>
                                         </details>
                                     <?php endif; ?>
@@ -252,7 +216,8 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
             </div>
         </div>
         <?php if ($canOrder): ?>
-        <div class="col-lg-5">
+        <div class="<?= $isNewWorkspace ? 'col-12' : 'col-xl-4' ?> site-dashboard-billing">
+            <?php if ($isNewWorkspace): ?><details class="site-dashboard-account-records"><summary>Billing and account activity</summary><?php endif; ?>
             <div class="card table-card">
                 <div class="card-body">
                     <?php if (!$inCustomerSupport): ?>
@@ -388,6 +353,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                 </div>
             </div>
             <?php endif; ?>
+            <?php if ($isNewWorkspace): ?></details><?php endif; ?>
         </div>
         <?php endif; ?>
     </div>

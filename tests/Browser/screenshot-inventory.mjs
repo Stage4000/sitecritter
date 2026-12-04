@@ -17,6 +17,8 @@ const jsonHandlers = new Map([
 ]);
 const imageHandlers = new Map([
     ['/services/{id}/media/{assetId}/image', ['MediaController', 'image']],
+    ['/services/{id}/store/publication/preview/media/{mediaFilename}', ['StoreCatalogPublicationController', 'previewMedia']],
+    ['/store/{publicationKey}/media/{mediaFilename}', ['PublicStoreCatalogController', 'media']],
 ]);
 
 export function isHtmlRoute({ method, route }) {
@@ -80,7 +82,7 @@ export function routeInventory(source) {
             assert.deepEqual(handler && [handler[1], handler[3]], jsonHandler, 'JSON route handler changed; review exclusion');
         }
         const imageHandler = imageHandlers.get(route);
-        if (imageHandler && /^GET$/i.test(method)) {
+        if (imageHandler && /^(GET|HEAD)$/i.test(method)) {
             const handler = remainder.slice((added ?? declaration)[0].length).match(
                 /^\s*\[\s*App\\Controllers\\(\w+)\s*::\s*class\s*,\s*(['"])(\w+)\2\s*,?\s*\]\s*,?\s*\)/,
             );
@@ -102,7 +104,7 @@ export function validateCoverage(inventory, manifest) {
     assert.equal(new Set(manifest.templates.map(t => t.name)).size, manifest.templates.length, 'Duplicate template name');
     const ids = new Set(), files = new Set();
     for (const entry of manifest.entries) {
-        assert.ok(['route', 'error', 'template'].includes(entry.kind), 'Unknown screen kind');
+        assert.ok(['route', 'error', 'state', 'template'].includes(entry.kind), 'Unknown screen kind');
         assert.equal(typeof entry.id, 'string');
         assert.match(entry.id, /^[a-z0-9-]+$/);
         assert.equal(entry.file, `${entry.id}.html`);
@@ -128,7 +130,7 @@ export function validateCoverage(inventory, manifest) {
     assert.ok(manifest.entries.every(e => e.kind !== 'template' || manifest.templates.some(t => t.id === e.template_id)), 'Unknown template');
     return inventory.routes.filter(r => !isHtmlRoute(r)).map(r => ({ ...r,
         status: r.method === 'GET' ? (textDownloadHandlers.has(r.route) ? 'excluded-text-download' : jsonHandlers.has(r.route) ? 'excluded-json-api' : imageHandlers.has(r.route) ? 'excluded-image-preview' : 'excluded-binary-download') : r.method === 'HEAD' ? 'excluded-head-no-body' : 'excluded-action-not-page',
-        reason: r.method === 'GET' ? (textDownloadHandlers.has(r.route) ? 'Private saved article text; actual response bytes and authorization are tested by BlogTextDownloadTest and ArticleTextDownloadTest.' : jsonHandlers.has(r.route) ? 'JSON configuration API; real controller/browser authorization is covered separately by SupportBuilderTest.' : imageHandlers.has(r.route) ? 'Private image bytes; actual HTTP admission, MIME and body are tested by MediaWorkspaceTest.' : 'Private PDF byte response, not an HTML page; admission and bytes require separate download tests.') : r.method === 'HEAD' ? 'HEAD has no response body to screenshot; authorization and headers require separate tests.' : 'No form submission, provider call or state mutation in screenshot capture.' }));
+        reason: r.method === 'GET' ? (textDownloadHandlers.has(r.route) ? 'Private saved article text; actual response bytes and authorization are tested by BlogTextDownloadTest and ArticleTextDownloadTest.' : jsonHandlers.has(r.route) ? 'JSON configuration API; real controller/browser authorization is covered separately by SupportBuilderTest.' : imageHandlers.has(r.route) ? 'Image bytes are not HTML; media and Store catalog tests verify route admission, exact bytes, MIME and bodyless HEAD.' : 'Private PDF byte response, not an HTML page; admission and bytes require separate download tests.') : r.method === 'HEAD' ? 'HEAD has no response body to screenshot; authorization and headers require separate tests.' : 'No form submission, provider call or state mutation in screenshot capture.' }));
 }
 
 export function sha256(bytes) { return createHash('sha256').update(bytes).digest('hex'); }

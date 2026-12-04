@@ -1,6 +1,3 @@
-<?php if (($service['status'] ?? '') === 'runtime_ready'): ?>
-<div class="alert alert-warning">Runtime ready. Public delivery is held pending frontend acceptance.</div>
-<?php endif; ?>
 <div class="container site-service-overview py-4">
     <?php
     [$backPath, $backLabel] = match ($service['service_type']) {
@@ -9,14 +6,17 @@
         default => ['/dashboard', 'Back to dashboard'],
     };
     ?>
-    <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
+    <header class="site-service-header d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
         <div>
             <p class="text-muted small mb-1"><?= e($service['product_name']) ?></p>
             <h1 class="h3 mb-1"><?= e($service['name']) ?></h1>
-            <p class="text-muted mb-0"><?= $service['service_type'] === 'email_service' ? 'Manage mailboxes and forwarding for this email service.' : 'Manage hosting, domains, SSL and linked services.' ?></p>
+            <p class="text-muted mb-0"><?= $service['service_type'] === 'email_service' ? 'Manage mailboxes and forwarding for this email service.' : 'Manage your website, domains, backups and connected email.' ?></p>
         </div>
         <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($backPath) ?>"><?= e($backLabel) ?></a>
-    </div>
+    </header>
+    <?php if (($service['status'] ?? '') === 'runtime_ready'): ?>
+        <div class="alert alert-warning" role="status"><strong>Your website is not public yet.</strong> Hosting is prepared; public access still needs to be verified.</div>
+    <?php endif; ?>
     <?php
         $isEmailService = $service['service_type'] === 'email_service';
         $isWebsiteService = $service['service_type'] === 'website_hosting';
@@ -74,11 +74,13 @@
     <?php if ($isEmailService && (int) $service['email_accounts'] > 0): ?>
         <?php $sectionLinks['mail-connection'] = 'Connect a mail app'; ?>
     <?php endif; ?>
-    <nav class="site-service-jump d-flex flex-wrap gap-2 mb-4" aria-label="Service sections">
-        <?php foreach ($sectionLinks as $section => $label): ?>
-            <a class="btn btn-outline-secondary d-inline-flex align-items-center" href="#<?= e($section) ?>"><?= e($label) ?></a>
-        <?php endforeach; ?>
-    </nav>
+    <?php if (!$isWebsiteService): ?>
+        <nav class="site-service-jump d-flex flex-wrap gap-2 mb-4" aria-label="Service sections">
+            <?php foreach ($sectionLinks as $section => $label): ?>
+                <a class="btn btn-outline-secondary d-inline-flex align-items-center" href="#<?= e($section) ?>"><?= e($label) ?></a>
+            <?php endforeach; ?>
+        </nav>
+    <?php endif; ?>
     <?php if ($isWebsiteService): ?>
         <?php
             $canEdit = \App\Services\BuilderEnrollmentPolicy::allows($service);
@@ -86,18 +88,14 @@
             $workspaceHasSiteRecord = is_array($service['website'] ?? null);
             require __DIR__ . '/partials/site-navigation.php';
         ?>
-        <?php if (is_array($service['website'] ?? null)): ?>
-            <a class="btn btn-outline-primary mb-3" href="/services/<?= e($service['id']) ?>/statistics">View statistics</a>
-            <a class="btn btn-primary d-inline-flex align-items-center mb-4" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>/forms">Open message inbox</a>
-        <?php endif; ?>
     <?php endif; ?>
 
-    <div class="row g-4 mb-4">
-        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Status</div><div class="<?= e(status_class($service['status'])) ?> mt-2"><?= e($service['status']) ?></div></div></div></div>
-        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Billing</div><div class="<?= e(status_class($service['billing_status'])) ?> mt-2"><?= e($service['billing_status']) ?></div></div></div></div>
-        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Storage</div><div class="h4 mt-2 mb-0"><?= e((string) $service['storage_gb']) ?> GB</div></div></div></div>
-        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Email accounts</div><div class="h4 mt-2 mb-0"><?= e((string) $service['email_accounts']) ?></div></div></div></div>
-    </div>
+    <dl class="site-service-summary mb-4" aria-label="Service summary">
+        <div><dt>Status</dt><dd><span class="<?= e(status_class($service['status'])) ?>"><?= e(ucfirst(str_replace('_', ' ', (string) $service['status']))) ?></span></dd></div>
+        <div><dt>Billing</dt><dd><span class="<?= e(status_class($service['billing_status'])) ?>"><?= e(ucfirst(str_replace('_', ' ', (string) $service['billing_status']))) ?></span></dd></div>
+        <div><dt>Storage allowance</dt><dd><?= e((string) $service['storage_gb']) ?> GB</dd></div>
+        <div><dt>Included mailboxes</dt><dd><?= e((string) $service['email_accounts']) ?></dd></div>
+    </dl>
 
     <?php if ($service['suspension_reason']): ?>
         <div class="container px-0 mb-4" id="service-hold" tabindex="-1">
@@ -120,9 +118,26 @@
         </div>
     <?php endif; ?>
 
+    <?php if (is_array($onboarding['next_step'] ?? null)): ?>
+        <?php $serviceNextStep = $onboarding['next_step']; ?>
+        <aside class="site-service-next mb-4" aria-labelledby="service-next-step-heading">
+            <p class="small text-muted mb-1">Next step</p>
+            <h2 class="h5 mb-2" id="service-next-step-heading"><?= e((string) $serviceNextStep['title']) ?></h2>
+            <p class="mb-2"><?= e((string) $serviceNextStep['description']) ?></p>
+            <?php if (!empty($serviceNextStep['action_url']) && !empty($serviceNextStep['action_label'])): ?>
+                <a class="btn btn-primary" href="<?= e((string) $serviceNextStep['action_url']) ?>"><?= e((string) $serviceNextStep['action_label']) ?></a>
+            <?php endif; ?>
+        </aside>
+    <?php endif; ?>
+
     <?php if ($service['service_type'] === 'website_hosting'): ?>
-        <?php require __DIR__ . '/partials/site-health.php'; ?>
+        <details class="site-service-guidance mb-4">
+            <summary>Review the launch checklist <span class="d-block small text-muted fw-normal">Saved checks and guidance</span></summary>
+            <?php require __DIR__ . '/partials/site-health.php'; ?>
+        </details>
     <?php else: ?>
+    <details class="site-service-guidance mb-4">
+        <summary>Review email setup <span class="d-block small text-muted fw-normal"><?= e((string) $onboarding['completed']) ?> of <?= e((string) $onboarding['total']) ?> steps complete</span></summary>
     <div class="card table-card mb-4" id="email-setup" tabindex="-1">
         <div class="card-body">
             <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
@@ -159,18 +174,17 @@
             </div>
         </div>
     </div>
+    </details>
 
     <?php endif; ?>
 
-    <div class="row g-4">
-        <div class="col-lg-7">
+    <div class="site-service-tasks">
             <?php if (!$isEmailService): ?>
             <div class="card table-card mb-4" id="website" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Website</h2>
                     <?php if (\App\Services\BuilderEnrollmentPolicy::allows($service)): ?>
                         <p class="mb-2"><strong>Publish status:</strong> <?= e($service['website']['publish_status']) ?></p>
-                        <p class="mb-3"><strong>Site path:</strong> <code><?= e($service['website']['site_path']) ?></code></p>
                         <p class="mb-3"><a href="/services/<?= e((string) $service['id']) ?>/builder">Manage pages and publish settings</a></p>
                         <div class="table-responsive">
                             <table class="table align-middle mb-0">
@@ -187,6 +201,10 @@
                                 </tbody>
                             </table>
                         </div>
+                        <details class="site-service-advanced mt-3">
+                            <summary>Advanced website details</summary>
+                            <p class="mt-2 mb-0"><strong>Site path:</strong> <code><?= e($service['website']['site_path']) ?></code></p>
+                        </details>
                     <?php elseif ($isWebsiteService && in_array($service['website']['builder_enrolled'] ?? null, [1, '1', true], true)): ?>
                         <p>This website is enrolled in Builder, but Builder editing isn’t available on this plan.</p>
                         <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#site-health">Review the saved publication status</a>
@@ -216,48 +234,6 @@
             </div>
             <?php endif; ?>
 
-            <?php if (\App\Services\BuilderEnrollmentPolicy::allows($service)): ?>
-                <div class="card table-card mb-4">
-                    <div class="card-body">
-                        <h2 class="h5 mb-3">Recent inbox messages</h2>
-                        <div class="vstack gap-3">
-                            <?php if (empty($service['website']['recent_submissions'])): ?>
-                                <p class="text-muted mb-0">Your inbox is empty.</p>
-                            <?php endif; ?>
-                            <?php foreach (($service['website']['recent_submissions'] ?? []) as $submission): ?>
-                                <a class="border rounded p-3 bg-white d-block text-break" href="/services/<?= (int) $service['id'] ?>/forms/<?= (int) $submission['id'] ?>">
-                                    <strong class="d-block"><?= e($submission['submitted_name']) ?></strong>
-                                    <span class="small text-muted"><?= e((string) $submission['created_at']) ?> · <?= e($submission['page_title']) ?></span>
-                                </a>
-                            <?php endforeach; ?>
-                        </div>
-                    </div>
-                </div>
-            <?php endif; ?>
-
-            <?php require __DIR__ . '/partials/service-backups.php'; ?>
-
-            <div class="card table-card">
-                <div class="card-body">
-                    <h2 class="h5 mb-3">Lifecycle history</h2>
-                    <div class="vstack gap-3">
-                        <?php foreach ($service['events'] as $event): ?>
-                            <div class="border rounded p-3 bg-white">
-                                <div class="d-flex justify-content-between align-items-start">
-                                    <div>
-                                        <div class="fw-semibold"><?= e($event['event_type']) ?></div>
-                                        <div class="text-muted small"><?= e($event['message']) ?></div>
-                                    </div>
-                                    <div class="small text-muted"><?= e((string) $event['created_at']) ?></div>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-lg-5">
             <div class="card table-card mb-4" id="primary-domain" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Primary domain</h2>
@@ -274,8 +250,9 @@
                                 <button class="btn btn-outline-primary w-100" type="submit">Attach existing domain</button>
                             </form>
                         </div>
-                        <div class="border rounded p-3 bg-white">
-                            <div class="fw-semibold mb-2">Register through platform registrar</div>
+                        <details class="site-service-registration border rounded p-3 bg-white" id="domain-registration">
+                            <summary class="fw-semibold">Register through platform registrar<span class="d-block small text-muted fw-normal">Choose this only when you want to register a new domain for this website.</span></summary>
+                            <div class="mt-3">
                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/search" class="mb-3">
                                 <?= csrf_input() ?>
                                 <label class="form-label" for="check-domain-name">Domain to check</label>
@@ -302,7 +279,8 @@
                                 </div>
                                 <button class="btn btn-primary w-100 mt-3" type="submit">Queue domain registration</button>
                             </form>
-                        </div>
+                            </div>
+                        </details>
 
                         <?php if (!empty($service['dns_nameservers'])): ?>
                             <div class="border rounded p-3 bg-white mt-3">
@@ -422,55 +400,6 @@
                             </section>
                         <?php endforeach; ?>
                     </div>
-                </div>
-            </div>
-
-            <div class="card table-card mt-4" id="dns-records" tabindex="-1">
-                <div class="card-body">
-                    <h2 class="h5 mb-3">DNS records</h2>
-                    <?php if ($parentId > 0): ?>
-                        <p class="small text-muted">These DNS records come from the linked hosting service. Open it to review the domain’s DNS and setup options.</p>
-                        <a class="btn btn-outline-secondary d-inline-flex align-items-center mb-3" style="min-height:44px" href="/services/<?= $parentId ?>#dns-records">View DNS records on the hosting service</a>
-                    <?php endif; ?>
-                    <?php require __DIR__ . '/partials/saved-dns-records.php'; ?>
-                </div>
-            </div>
-
-            <div class="card table-card mt-4" id="ssl" tabindex="-1">
-                <div class="card-body">
-                    <h2 class="h5 mb-3">SSL certificates</h2>
-                    <?php if ($isWebsiteService): ?>
-                        <div class="mb-3">
-                            <?php if ($primaryTlsDomain === null): ?>
-                                <p class="small text-muted mb-2">Connect a primary domain before requesting a certificate.</p>
-                                <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#primary-domain">Connect a domain</a>
-                            <?php else: ?>
-                                <?php $primaryCertificateState = $certificateRequests[(int) $primaryTlsDomain['id']] ?? null; ?>
-                                <p class="small mb-2">Primary domain: <strong class="text-break"><?= e($primaryTlsDomain['domain_name']) ?></strong></p>
-                                <?php if ($primaryCertificateState === 'active'): ?>
-                                    <p class="small text-muted mb-0">A certificate is listed as active for this domain.</p>
-                                <?php elseif ($primaryCertificateState === 'pending'): ?>
-                                    <p class="small text-muted mb-0">A certificate request is already pending for this domain.</p>
-                                <?php elseif (!in_array($primaryTlsDomain['status'], ['dns_ready', 'ssl_active'], true)): ?>
-                                    <p class="small text-muted mb-2">Verify this domain’s DNS before requesting a certificate.</p>
-                                    <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>#connected-domain-<?= (int) $primaryTlsDomain['id'] ?>">Review this domain’s DNS</a>
-                                <?php else: ?>
-                                    <form method="post" action="/services/<?= e((string) $service['id']) ?>/ssl/request" class="m-0">
-                                        <?= csrf_input() ?>
-                                        <input type="hidden" name="domain_id" value="<?= (int) $primaryTlsDomain['id'] ?>">
-                                        <button class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" type="submit">Request for primary domain</button>
-                                    </form>
-                                <?php endif; ?>
-                            <?php endif; ?>
-                        </div>
-                    <?php endif; ?>
-                    <?php if ($parentId > 0): ?>
-                        <p class="small text-muted">These certificates come from the linked hosting service. Open it to review website HTTPS or request a certificate.</p>
-                        <a class="btn btn-outline-secondary d-inline-flex align-items-center mb-3" style="min-height:44px" href="/services/<?= $parentId ?>#ssl">View HTTPS certificates on the hosting service</a>
-                    <?php elseif ($isEmailService): ?>
-                        <p class="small text-muted">Website HTTPS is managed on a website hosting service. No linked hosting service is available from this page.</p>
-                    <?php endif; ?>
-                    <?php require __DIR__ . '/partials/service-certificates.php'; ?>
                 </div>
             </div>
 
@@ -677,6 +606,127 @@
                 </div>
             </div>
             <?php endif; ?>
-        </div>
+            <?php if (\App\Services\BuilderEnrollmentPolicy::allows($service)): ?>
+                <div class="card table-card mb-4">
+                    <div class="card-body">
+                        <h2 class="h5 mb-3">Recent inbox messages</h2>
+                        <div class="vstack gap-3">
+                            <?php if (empty($service['website']['recent_submissions'])): ?>
+                                <p class="text-muted mb-0">Your inbox is empty.</p>
+                            <?php endif; ?>
+                            <?php foreach (($service['website']['recent_submissions'] ?? []) as $submission): ?>
+                                <a class="border rounded p-3 bg-white d-block text-break" href="/services/<?= (int) $service['id'] ?>/forms/<?= (int) $submission['id'] ?>">
+                                    <strong class="d-block"><?= e($submission['submitted_name']) ?></strong>
+                                    <span class="small text-muted"><?= e((string) $submission['created_at']) ?> · <?= e($submission['page_title']) ?></span>
+                                </a>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                </div>
+            <?php endif; ?>
+
+        <details class="site-service-guidance site-service-task">
+            <summary>DNS records<span class="d-block small text-muted fw-normal">Review saved records and domain connection details.</span></summary>
+            <div class="card table-card mt-4" id="dns-records" tabindex="-1">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">DNS records</h2>
+                    <?php if ($parentId > 0): ?>
+                        <p class="small text-muted">These DNS records come from the linked hosting service. Open it to review the domain’s DNS and setup options.</p>
+                        <a class="btn btn-outline-secondary d-inline-flex align-items-center mb-3" style="min-height:44px" href="/services/<?= $parentId ?>#dns-records">View DNS records on the hosting service</a>
+                    <?php endif; ?>
+                    <?php require __DIR__ . '/partials/saved-dns-records.php'; ?>
+                </div>
+            </div>
+
+        </details>
+
+        <details class="site-service-guidance site-service-task">
+            <summary>HTTPS and certificates<span class="d-block small text-muted fw-normal">Review website security and saved certificate requests.</span></summary>
+            <div class="card table-card mt-4" id="ssl" tabindex="-1">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">SSL certificates</h2>
+                    <?php if ($isWebsiteService): ?>
+                        <div class="mb-3">
+                            <?php if ($primaryTlsDomain === null): ?>
+                                <p class="small text-muted mb-2">Connect a primary domain before requesting a certificate.</p>
+                                <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#primary-domain">Connect a domain</a>
+                            <?php else: ?>
+                                <?php $primaryCertificateState = $certificateRequests[(int) $primaryTlsDomain['id']] ?? null; ?>
+                                <p class="small mb-2">Primary domain: <strong class="text-break"><?= e($primaryTlsDomain['domain_name']) ?></strong></p>
+                                <?php if ($primaryCertificateState === 'active'): ?>
+                                    <p class="small text-muted mb-0">A certificate is listed as active for this domain.</p>
+                                <?php elseif ($primaryCertificateState === 'pending'): ?>
+                                    <p class="small text-muted mb-0">A certificate request is already pending for this domain.</p>
+                                <?php elseif (!in_array($primaryTlsDomain['status'], ['dns_ready', 'ssl_active'], true)): ?>
+                                    <p class="small text-muted mb-2">Verify this domain’s DNS before requesting a certificate.</p>
+                                    <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>#connected-domain-<?= (int) $primaryTlsDomain['id'] ?>">Review this domain’s DNS</a>
+                                <?php else: ?>
+                                    <form method="post" action="/services/<?= e((string) $service['id']) ?>/ssl/request" class="m-0">
+                                        <?= csrf_input() ?>
+                                        <input type="hidden" name="domain_id" value="<?= (int) $primaryTlsDomain['id'] ?>">
+                                        <button class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" type="submit">Request for primary domain</button>
+                                    </form>
+                                <?php endif; ?>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
+                    <?php if ($parentId > 0): ?>
+                        <p class="small text-muted">These certificates come from the linked hosting service. Open it to review website HTTPS or request a certificate.</p>
+                        <a class="btn btn-outline-secondary d-inline-flex align-items-center mb-3" style="min-height:44px" href="/services/<?= $parentId ?>#ssl">View HTTPS certificates on the hosting service</a>
+                    <?php elseif ($isEmailService): ?>
+                        <p class="small text-muted">Website HTTPS is managed on a website hosting service. No linked hosting service is available from this page.</p>
+                    <?php endif; ?>
+                    <?php require __DIR__ . '/partials/service-certificates.php'; ?>
+                </div>
+            </div>
+
+        </details>
+
+            <?php require __DIR__ . '/partials/service-backups.php'; ?>
+
+            <div class="card table-card">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Service activity</h2>
+                    <div class="vstack gap-3">
+                        <?php if (empty($service['events'])): ?>
+                            <p class="text-muted mb-0">No service updates recorded yet.</p>
+                        <?php endif; ?>
+                        <?php foreach ($service['events'] as $event): ?>
+                            <div class="border rounded p-3 bg-white">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <div class="fw-semibold"><?= e($event['event_type']) ?></div>
+                                        <div class="text-muted small"><?= e($event['message']) ?></div>
+                                    </div>
+                                    <div class="small text-muted"><?= e((string) $event['created_at']) ?></div>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
     </div>
 </div>
+<script data-service-guidance>
+(() => {
+    const revealLinkedGuidance = () => {
+        let id;
+        try { id = decodeURIComponent(window.location.hash.slice(1)); }
+        catch { return; }
+        if (!id) return;
+        const target = document.getElementById(id);
+        if (!target?.closest('.site-service-overview')) return;
+        let opened = false;
+        for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+            if (parent.tagName === 'DETAILS' && !parent.open) {
+                parent.open = true;
+                opened = true;
+            }
+        }
+        if (opened) target.scrollIntoView({ block: 'start' });
+    };
+    window.addEventListener('hashchange', revealLinkedGuidance);
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', revealLinkedGuidance, { once: true });
+    else revealLinkedGuidance();
+})();
+</script>

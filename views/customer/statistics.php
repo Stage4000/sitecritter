@@ -37,6 +37,7 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
 :root:not([data-bs-theme]) .stats{color:#e2eaf4;background:#101c2c}
 :root:not([data-bs-theme]) .stats-head a{color:#a4d8ff}
 :root:not([data-bs-theme]) .stats :is(a,input,select,button,summary):focus-visible{outline-color:#a4d8ff}
+:root:not([data-bs-theme]) .stats .site-navigation{--site-link-ink:#a4d8ff;--site-link-paper:#182637;--site-link-current:#203b50;--dash-muted:#bacbdd;--dash-subtle:#203b50}
 :root:not([data-bs-theme]) .stats .site-navigation :is(a,summary):focus-visible{outline-color:#a4d8ff}
 :root:not([data-bs-theme]) .stats :is(.stats-kicker,.stats-sub,.stats-dates,.stats-card p,.stats-range,.stats-note,caption){color:#bacbdd}
 :root:not([data-bs-theme]) .stats :is(.stats-state,.stats-filters,.stats-card,.stats-empty-chart){background:#182637;border-color:#486079}
@@ -54,6 +55,7 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
 :root[data-bs-theme="dark"] .stats{color:#e2eaf4;background:#101c2c}
 :root[data-bs-theme="dark"] .stats-head a{color:#a4d8ff}
 :root[data-bs-theme="dark"] .stats :is(a,input,select,button,summary):focus-visible{outline-color:#a4d8ff}
+:root[data-bs-theme="dark"] .stats .site-navigation{--site-link-ink:#a4d8ff;--site-link-paper:#182637;--site-link-current:#203b50;--dash-muted:#bacbdd;--dash-subtle:#203b50}
 :root[data-bs-theme="dark"] .stats .site-navigation :is(a,summary):focus-visible{outline-color:#a4d8ff}
 :root[data-bs-theme="dark"] .stats :is(.stats-kicker,.stats-sub,.stats-dates,.stats-card p,.stats-range,.stats-note,caption){color:#bacbdd}
 :root[data-bs-theme="dark"] .stats :is(.stats-state,.stats-filters,.stats-card,.stats-empty-chart){background:#182637;border-color:#486079}

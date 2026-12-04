@@ -50,6 +50,7 @@ async function environment(t, width, javaScriptEnabled = true) {
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: css });
         assert.equal(url.origin, origin, 'No external requests');
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
+        if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/forum-reply.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forum-reply.js', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/forum-thread.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forum-thread.js', import.meta.url), 'utf8') });
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
@@ -74,7 +75,8 @@ async function environment(t, width, javaScriptEnabled = true) {
 }
 
 async function keyboard(page, target) {
-    for (let i = 0; i < 45 && !(await target.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+    const budget = await page.locator('a[href],button,input,select,textarea,summary,[tabindex]').count() + 2;
+    for (let i = 0; i < budget && !(await target.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
     assert.ok(await target.evaluate(el => el === document.activeElement), 'Target reachable by Tab');
     assert.ok(await target.evaluate(el => {
         const css = getComputedStyle(el); return el.getBoundingClientRect().height >= 44

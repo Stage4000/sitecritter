@@ -7,17 +7,23 @@ $categoryRenderer = new \App\Services\ForumCategoryRenderer();
 $threadRenderer = new \App\Services\ForumThreadRenderer();
 ?>
 <div class="site-workspace forum-workspace forum-appearance-preview" style="--accent:<?= e($forumAccent) ?>">
-    <p><?= e($website['name']) ?></p>
-    <h1>Forum appearance preview</h1>
-    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
-    <p>This private preview uses sample discussions and your website's saved decorative accent. No actual categories, threads, replies, reports or members are shown.</p>
-    <p>Nothing is saved or published here. Font and reading colors follow the shared workspace styles. Broader site typography and background customization are not included.</p>
+    <?php
+    $forumWorkspaceTitle = 'Forum appearance preview';
+    $forumWorkspaceDescription = 'Preview sample discussion screens with the saved website accent. Nothing is saved or published here.';
+    $forumWorkspaceSection = 'appearance';
+    require __DIR__ . '/partials/forum-workspace.php';
+    ?>
+    <p class="forum-section-context">Sample discussions only. No actual categories, threads, replies, reports or members are shown.</p>
     <nav aria-label="Appearance preview actions">
         <a class="site-link" href="/services/<?= (int)$service['id'] ?>/builder" target="_blank" rel="noopener">Edit design in Builder (new tab)</a>
         <a class="site-link" href="<?= e($forumPath) ?>">Manage community</a>
         <a class="site-link" href="<?= e($forumPath) ?>">Close preview</a>
     </nav>
-    <p>Builder controls appearance and layout. Manage community handles saved discussion data. Sample links jump between component examples, not saved records.</p>
+    <details class="forum-opening-message">
+        <summary>About this preview</summary>
+        <p>Builder controls appearance and layout. Manage community handles saved discussion data. Sample links jump between component examples, not saved records.</p>
+        <p>Font and reading colors follow the shared workspace styles. Broader site typography and background customization are not included.</p>
+    </details>
     <nav aria-label="Sample screens">
         <a class="site-link" href="#sample-index">Sample index</a>
         <a class="site-link" href="#sample-category">Sample category</a>

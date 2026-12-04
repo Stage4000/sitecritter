@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+if(PHP_SAPI!=='cli') {exit(1);}
+require dirname(__DIR__).'/bootstrap.php';
+require dirname(__DIR__).'/Support/OperatorAlertQueueFixture.php';
+$fixture=new \Tests\Support\OperatorAlertQueueFixture();
+echo "{\"ready\":true}\n";
+try {
+    while(($line=fgets(STDIN))!==false) {
+        $input=json_decode($line,true,32,JSON_THROW_ON_ERROR);
+        $fixture->actor=array_key_exists('actor',$input)?$input['actor']:1;
+        if(!empty($input['seedMany'])) {for($id=200;$id<230;$id++) {$fixture->insertAlert($id);}}
+        if(isset($input['commitFault'])) {
+            if(!$fixture->pdo instanceof \Tests\Support\OperatorAlertQueuePdo) {throw new RuntimeException('Outcome-capable fixture required.');}
+            $fixture->pdo->commitFault=$input['commitFault'];
+        }
+        if(!empty($input['compete'])) {
+            $fixture->actor=2;$current=$fixture->service()->detail(2,100)['alert'];
+            $fixture->service()->act(2,100,'acknowledge',$current['revision'],$current['fingerprint'],null,false);
+            $fixture->actor=1;
+        }
+        $url=parse_url($input['path']??'/admin/alerts');parse_str($url['query']??'',$query);parse_str($input['formEncoded']??'',$body);
+        [$status,$headers,$html]=$fixture->dispatch($input['method']??'GET',$url['path'],$body,$query);
+        echo json_encode(['status'=>$status,'headers'=>$headers,'body'=>$html,
+            'heads'=>$fixture->rows('operator_alert_triage_heads'),'events'=>$fixture->rows('operator_alert_triage_events'),
+            'audits'=>$fixture->rows('audit_logs'),'source'=>$fixture->rows('operator_alerts')],JSON_THROW_ON_ERROR)."\n";
+    }
+} finally {$fixture->close();}

@@ -1,34 +1,10 @@
-<div class="container py-4 site-admin">
-    <div class="row g-4">
-        <div class="col-lg-5">
-            <div class="card table-card">
-                <div class="card-body">
-                    <h1 class="h4 mb-3">Create starter template</h1>
-                    <form method="post" action="/admin/templates">
-                        <?= csrf_input() ?>
-                        <div class="mb-3">
-                            <label class="form-label" for="staff-template-name">Template name</label>
-                            <input class="form-control" id="staff-template-name" type="text" name="name" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="staff-template-category">Category</label>
-                            <input class="form-control" id="staff-template-category" type="text" name="category" placeholder="local service businesses" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="staff-template-description">Description</label>
-                            <textarea class="form-control" id="staff-template-description" name="description" rows="3"></textarea>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="staff-template-accent">Accent color</label>
-                            <input class="form-control form-control-color" id="staff-template-accent" type="color" name="accent_color" value="#0d6efd">
-                        </div>
-                        <div class="form-check mb-3">
-                            <input class="form-check-input" type="checkbox" name="is_active" id="is_active" value="1" checked>
-                            <label class="form-check-label" for="is_active">Active</label>
-                        </div>
-                        <div class="mb-4">
-                            <label class="form-label" for="staff-template-pages">Template pages JSON</label>
-                            <textarea class="form-control font-monospace" id="staff-template-pages" name="template_pages_json" rows="14" required aria-describedby="staff-template-pages-help">[
+<?php
+$catalogDraft ??= [];
+$catalogUnavailable ??= false;
+$recovering = ($catalogDraft['kind'] ?? '') === 'create_template';
+$paused = $recovering && !empty($catalogDraft['paused']);
+$defaultTemplatePages = <<<'JSON'
+[
   {
     "title": "Home",
     "slug": "/",
@@ -57,22 +33,27 @@
       ]
     }
   }
-]</textarea>
-                            <div class="form-text" id="staff-template-pages-help">Each entry becomes a page when the template is applied.</div>
-                        </div>
-                        <button class="btn btn-primary w-100" type="submit">Create template</button>
-                    </form>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-lg-7">
-            <div class="card table-card">
-                <div class="card-body">
-                    <h2 class="h5 mb-3">Existing templates</h2>
+]
+JSON;
+$jsonValue = \App\Services\AdminCatalogDraft::value($catalogDraft, 'template_pages_json', $recovering ? '' : $defaultTemplatePages);
+$accentValue = \App\Services\AdminCatalogDraft::value($catalogDraft, 'accent_color', $recovering && in_array('accent_color', $catalogDraft['omitted'] ?? [], true) ? '' : '#0d6efd');
+$validAccent = preg_match('/\A#[a-fA-F0-9]{6}\z/D', $accentValue) === 1;
+?>
+<div class="container py-4 site-admin" data-admin-catalog>
+    <header class="site-module-header mb-4">
+        <div><h1 class="h3 mb-2">Starter templates</h1><p class="text-muted mb-0">Review the designs available when customers start a Builder website.</p></div>
+        <a class="btn btn-primary" href="#add-template">Add template</a>
+    </header>
+    <nav class="site-module-tabs mb-4" aria-label="Catalog sections"><a href="/admin/products">Products and plans</a><a href="/admin/templates" aria-current="page">Starter templates</a></nav>
+    <section class="card table-card mb-4" aria-labelledby="template-library-title">
+        <div class="card-body">
+            <h2 class="h5 mb-2" id="template-library-title">Existing templates</h2>
+            <?php if ($catalogUnavailable): ?><div class="site-empty-state" role="status"><h3 class="h6">Templates temporarily unavailable</h3><p class="mb-0">We could not load the saved templates. Open a fresh copy before creating another template.</p></div>
+            <?php elseif ($templates === []): ?><div class="site-empty-state"><h3 class="h6">No starter templates yet</h3><p>Add a template and its page definitions so customers can preview a starting point.</p><a href="#add-template">Add your first template</a></div>
+            <?php else: ?><p class="small text-muted mb-3"><?= count($templates) ?> <?= count($templates) === 1 ? 'template' : 'templates' ?> in your library. Preview a saved design before making it available to customers.</p>
                     <div class="table-responsive" tabindex="0" role="region" aria-label="Starter templates table">
                         <table class="table align-middle mb-0">
-                            <thead><tr><th>Name</th><th>Category</th><th>Pages</th><th>Status</th><th>Preview</th></tr></thead>
+                            <thead><tr><th scope="col">Name</th><th scope="col">Category</th><th scope="col">Pages</th><th scope="col">Status</th><th scope="col">Preview</th></tr></thead>
                             <tbody>
                                 <?php foreach ($templates as $template): ?>
                                     <tr>
@@ -95,8 +76,52 @@
                             </tbody>
                         </table>
                     </div>
-                </div>
-            </div>
+            <?php endif; ?>
         </div>
-    </div>
+    </section>
+    <details class="card table-card"<?= $recovering ? ' open' : '' ?>>
+        <summary class="p-4 fw-semibold">Add template</summary>
+        <div class="card-body pt-0">
+            <h2 class="h5" id="add-template" tabindex="-1">Create starter template</h2>
+            <p class="text-muted">Add its details and page definitions. Marking a template active makes it available for selection; it does not publish a customer website.</p>
+                    <?php if ($paused): ?><div role="group" aria-label="Retained template draft" data-catalog-draft data-catalog-rejected="true">
+                    <?php else: ?><form method="post" action="/admin/templates" data-catalog-draft data-catalog-rejected="<?= $recovering ? 'true' : 'false' ?>"><?php endif; ?>
+                        <?php if (!$paused): ?><?= csrf_input() ?><?php endif; ?>
+                        <?php if ($recovering): ?>
+                            <div class="alert alert-warning" role="alert" tabindex="-1" autofocus><strong>Your entered template is not confirmed saved.</strong>
+                                <p class="mb-1"><?= e((string) ($catalogDraft['message'] ?: 'Check the details below, then save deliberately.')) ?></p>
+                                <?php if ($catalogDraft['errors'] !== []): ?><ul><?php foreach ($catalogDraft['errors'] as $error): ?><li><?= e($error) ?></li><?php endforeach; ?></ul><?php endif; ?>
+                                <?php if ($paused): ?><a href="/admin/templates" target="_blank" rel="noopener noreferrer">Open latest saved templates (new tab)</a><?php endif; ?>
+                            </div>
+                        <?php endif; ?>
+                        <div class="mb-3">
+                            <label class="form-label" for="staff-template-name">Template name</label>
+                            <input class="form-control" id="staff-template-name" type="text" name="name" maxlength="255" value="<?= e(\App\Services\AdminCatalogDraft::value($catalogDraft, 'name')) ?>" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="staff-template-category">Category</label>
+                            <input class="form-control" id="staff-template-category" type="text" name="category" maxlength="255" value="<?= e(\App\Services\AdminCatalogDraft::value($catalogDraft, 'category')) ?>" placeholder="local service businesses" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="staff-template-description">Description</label>
+                            <textarea class="form-control" id="staff-template-description" name="description" rows="3" maxlength="2000"><?= e(\App\Services\AdminCatalogDraft::value($catalogDraft, 'description')) ?></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="staff-template-accent">Accent color</label>
+                            <input class="form-control<?= $validAccent ? ' form-control-color' : '' ?>" id="staff-template-accent" type="<?= $validAccent ? 'color' : 'text' ?>" name="accent_color" maxlength="7" value="<?= e($accentValue) ?>" required>
+                        </div>
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" name="is_active" id="is_active" value="1"<?= (!$recovering || \App\Services\AdminCatalogDraft::value($catalogDraft, 'is_active') === '1') ? ' checked' : '' ?>>
+                            <label class="form-check-label" for="is_active">Active</label>
+                        </div>
+                        <div class="mb-4">
+                            <label class="form-label" for="staff-template-pages">Template pages JSON</label>
+                            <textarea class="form-control font-monospace" id="staff-template-pages" name="template_pages_json" rows="14" maxlength="262144" required aria-describedby="staff-template-pages-help"><?= e($jsonValue) ?></textarea>
+                            <div class="form-text" id="staff-template-pages-help">Each entry becomes a page when the template is applied. The definition is limited to 256 KiB of UTF-8 text.</div>
+                        </div>
+                        <?php if (!$paused): ?><button class="btn btn-primary" type="submit">Create template</button><?php else: ?><p>Saving from this copy is paused. Keep these details while you compare the saved templates.</p><?php endif; ?>
+                    <?php if ($paused): ?></div><?php else: ?></form><?php endif; ?>
+        </div>
+    </details>
 </div>
+<script src="/assets/admin-catalog.js" defer></script>

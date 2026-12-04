@@ -12,7 +12,7 @@ $user=(string)getenv('MIGRATION_TEST_USER');$password=(string)getenv('MIGRATION_
 $options=[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false];
 $server=new PDO($dsn,$user,$password,$options);$name='sc_catalog_edit_'.bin2hex(random_bytes(8));$server->exec('CREATE DATABASE `'.$name.'`');$prior=$_SESSION??[];
 try{
-    $app=new Application(['url'=>'https://fixture.invalid','db'=>['dsn'=>$dsn.';dbname='.$name,'user'=>$user,'pass'=>$password,'options'=>$options]]);$db=$app->db()->pdo();
+    $app=new Application(['name'=>'Synthetic catalog','paths'=>['views'=>dirname(__DIR__,2).'/views'],'url'=>'https://fixture.invalid','db'=>['dsn'=>$dsn.';dbname='.$name,'user'=>$user,'pass'=>$password,'options'=>$options]]);$db=$app->db()->pdo();
     foreach(glob(dirname(__DIR__,2).'/migrations/*.sql')?:[]as$file){$sql=file_get_contents($file);test_assert_true(is_string($sql));$db->exec($sql);}
     $db->exec("INSERT INTO roles(id,name) VALUES(1,'admin');
         INSERT INTO users(id,name,email,password_hash,is_active,created_at,updated_at) VALUES(1,'Synthetic owner','owner@example.invalid','synthetic-unused-hash',1,NOW(),NOW());

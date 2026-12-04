@@ -77,6 +77,7 @@ for (const width of [390, 1440]) {
             assert.equal(url.origin, origin);
             if (url.pathname === '/assets/media-picker.js') return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')});
             if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appStyles });
+            if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
             if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
             if (url.pathname === '/uploads/service-10/photo.png') return route.fulfill({ status: 204 });
             if (url.pathname.startsWith('/blog/')) {

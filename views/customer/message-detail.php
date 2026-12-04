@@ -19,19 +19,20 @@ $messageMatchesList = $messageSearch === '' && $messageIsArchived === $messageAr
 $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message['id'] : '';
 ?>
 <div class="site-workspace site-messages">
-    <p><?= e($website['name']) ?></p>
-    <h1>Message from <?= e($message['submitted_name']) ?></h1>
+    <header class="site-module-header">
+        <div><p class="site-module-eyebrow"><?= e($website['name']) ?></p><h1>Message from <?= e($message['submitted_name']) ?></h1></div>
+        <a class="btn btn-outline-secondary" href="<?= e($messageWorkspacePath . $messageListSuffix . $messageReturnAnchor) ?>"><?= $messageArchiveView ? 'Back to archive' : 'Back to messages' ?></a>
+    </header>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
-    <a class="site-link" href="<?= e($messageWorkspacePath . $messageListSuffix . $messageReturnAnchor) ?>"><?= $messageArchiveView ? 'Back to archive' : 'Back to messages' ?></a>
-    <p><?= $messageIsArchived ? 'This message is saved in your archive.' : 'This message is saved in your inbox.' ?></p>
+    <article class="site-message-reader">
+        <p class="site-message-folder"><?= $messageIsArchived ? 'This message is saved in your archive.' : 'This message is saved in your inbox.' ?></p>
     <section class="mb-3" aria-labelledby="submitted-website-message">
         <h2 id="submitted-website-message">Message</h2>
         <div class="message-body"><?= e($message['submitted_message']) ?></div>
     </section>
     <?php if (!empty($messageNotice)): ?><p class="alert alert-warning" role="alert"><?= e($messageNotice) ?></p><?php endif; ?>
-    <p>Times are shown as recorded. This screen does not show a timezone.</p>
     <?php if (!empty($message['page_removed'])): ?><p>The original page has been removed or replaced. This message is still available.</p><?php endif; ?>
-    <dl>
+    <dl class="site-message-meta">
         <dt>Received</dt><dd><?= e($message['created_at']) ?></dd>
         <dt>From website page</dt><dd><?= e($message['page_title']) ?></dd>
         <dt>Email address</dt><dd><?= e($message['submitted_email']) ?></dd>
@@ -44,7 +45,7 @@ $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message
         <a class="site-link" href="<?= e($messageWorkspacePath . '?' . $samePageQuery) ?>">Messages from this page in this folder</a>
     <?php endif; ?>
     <?php if ($messageCanReplyByEmail): ?>
-        <p><a class="site-link" href="<?= e('mailto:' . rawurlencode($messageReplyAddress)) ?>">Reply by email</a> in your usual email app. This does not send an email automatically and is separate from a form alert.</p>
+        <p class="site-message-reply"><a class="btn btn-primary" href="<?= e('mailto:' . rawurlencode($messageReplyAddress)) ?>">Reply by email</a><span> in your usual email app. This does not send an email automatically and is separate from a form alert.</span></p>
     <?php else: ?>
         <p>To reply, copy a valid email address into your usual email app. Replying to the visitor is separate from a form alert.</p>
     <?php endif; ?>
@@ -57,6 +58,10 @@ $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message
         </button>
     </form>
     <?php endif; ?>
+    </article>
+    <details class="site-message-delivery"<?= in_array($messageEmailState, ['failed_preflight','unknown','sending','held'], true) || !empty($message['email_can_retry']) ? ' open' : '' ?>>
+        <summary>Email alert details <span class="site-message-alert-label"><?= in_array($messageEmailState, ['failed_preflight','unknown','sending','held'], true) || !empty($message['email_can_retry']) ? 'Review needed' : 'View status' ?></span></summary>
+        <div>
     <h2>Email alert status</h2>
     <p><strong><?= $emailAlertFailedBeforeSending ? 'Email alert wasn’t sent' : e(\App\Services\FormsDeliveryService::statusLabel($messageEmailState)) ?></strong></p>
     <?php if ($emailAlertFailedBeforeSending): ?>
@@ -84,4 +89,7 @@ $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message
             <button class="email-retry-button" type="submit">Try this email alert</button>
         </form>
     <?php endif; ?>
+        <p class="small text-muted">Times are shown as recorded. This screen does not show a timezone.</p>
+        </div>
+    </details>
 </div>

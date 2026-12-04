@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
-// No application bootstrap/environment/real database. Real PHP views and builder
-// renderer, explicit view-role contexts, disposable SQLite seed/apply/preview only.
+// Real PHP views and renderers on disposable SQLite. Publication fixtures dispatch
+// actual registered routes on an injected synthetic application; no live accounts or providers.
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
 require_once __DIR__ . '/screenshot-workspace-contexts.php';
+require_once __DIR__ . '/screenshot-forum-publication-contexts.php';
+require_once __DIR__ . '/screenshot-operator-alert-contexts.php';
+require_once __DIR__ . '/screenshot-store-catalog-contexts.php';
 
 set_error_handler(static function (int $severity, string $message, string $file, int $line): never {
     throw new ErrorException($message, 0, $severity, $file, $line);
@@ -156,7 +159,30 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/my-access/{portalKey}', 'member/downloads', 'public'],
         ['/my-access/{portalKey}/pages/{pageId}', 'member/private-page', 'public'],
     ];
+    $forumPublicationScreens = screenshot_forum_publication_screens();
+    $operatorAlertScreens = screenshot_operator_alert_screens();
+    $storeCatalogScreens = screenshot_store_catalog_screens();
+    $imageAssets = [];
+    foreach ($storeCatalogScreens['images'] as $image) {
+        $file = 'catalog-photo-' . $image['sha256'] . '.' . $image['extension'];
+        if (file_put_contents($directory . '/' . $file, $image['bytes'], LOCK_EX) === false) { throw new RuntimeException('Synthetic image write failed.'); }
+        $imageAssets[] = ['path' => $image['path'], 'file' => $file, 'mime' => $image['mime'], 'sha256' => $image['sha256'],
+            'status' => 'synthetic-approved-image-fixture'];
+    }
+    $controllerScreens = $forumPublicationScreens['routes'] + $operatorAlertScreens['routes'] + $storeCatalogScreens['routes'];
+    foreach ($controllerScreens as $controllerRoute => $controllerScreen) {
+        $routes[] = [$controllerRoute, $controllerScreen['view'] ?? '', $controllerScreen['role']];
+    }
     foreach ($routes as $i => [$route, $view, $role]) {
+        if (isset($controllerScreens[$route])) {
+            $screen = $controllerScreens[$route];
+            $metadata = ['kind' => 'route', 'route' => $route, 'role' => $role,
+                'renderer' => 'actual application controllers on disposable SQL',
+                'authentication' => 'synthetic injected identities; not live login acceptance'];
+            if (isset($screen['view'])) { $metadata['view'] = $screen['view']; }
+            $save('page-' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), $screen['html'], $metadata);
+            continue;
+        }
         $data = screenshot_workspace_context($view, $route, $base);
         if ($view === 'customer/article-topics') {
             // Render saved draft/topic context only; never dispatch review or confirmation.
@@ -293,6 +319,17 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         }
         $save('page-' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), $html, $metadata);
     }
+    $save('state-forum-publication-review', $forumPublicationScreens['review'],
+        ['kind' => 'state', 'view' => 'customer/forum-publication-review', 'role' => 'customer']);
+    foreach ($operatorAlertScreens['states'] as $state => $screen) {
+        $save('state-operator-alert-' . $state, $screen['html'],
+            ['kind' => 'state', 'view' => $screen['view'], 'role' => $screen['role']]);
+    }
+    foreach ($storeCatalogScreens['states'] as $state => $screen) {
+        $metadata = ['kind' => 'state', 'role' => $screen['role']];
+        if (isset($screen['view'])) { $metadata['view'] = $screen['view']; }
+        $save('state-store-catalog-' . $state, $screen['html'], $metadata);
+    }
     // The service page also renders a separate mailbox setup state. Include the real view
     // with saved synthetic settings so coverage observes its contextual help partial.
     $mailSetup = $base;
@@ -337,7 +374,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         array_filter($included, static fn (string $file): bool => str_starts_with($file, $viewRoot) && str_contains($file, '/partials/'))));
     file_put_contents($directory . '/manifest.json', json_encode(['version' => 1, 'scope' => 'synthetic views and disposable builder SQL, no live services',
         'routes' => array_column($routes, 0), 'rendered_partials' => $partials,
-        'templates' => $templateInventory, 'entries' => $entries], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+        'templates' => $templateInventory, 'entries' => $entries, 'image_assets' => $imageAssets], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
 };
 try {
     $generate($fixture, $directory, $root);

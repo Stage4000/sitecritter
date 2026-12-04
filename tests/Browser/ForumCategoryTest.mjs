@@ -1,13 +1,19 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdirSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 assert.ok(process.env.FORUM_TEST_HTML_DIR, 'Render render-forum-fixtures.php first.');
-const html = readFileSync(resolve(process.env.FORUM_TEST_HTML_DIR, 'forum.html'), 'utf8');
+const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8');
+const productCss = readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url), 'utf8');
+const html = readFileSync(resolve(process.env.FORUM_TEST_HTML_DIR, 'forum.html'), 'utf8')
+    .replace('<main>', '<style>' + bootstrap + '\n' + productCss + '</style><body class="site-product-panel"><main>');
 let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium', headless: true }); });
 after(async () => { await browser?.close(); });
@@ -63,7 +69,8 @@ test('keyboard users can focus every card action and repeatedly return to the sc
     const expected = ['/services/10/forum/threads?category=7', '/services/10/forum/categories/7', '/services/10/forum/threads?category=8', '/services/10/forum/categories/8'];
     for (let cycle = 0; cycle < 2; cycle++) {
         const seen = [];
-        for (let i = 0; i < 24 && seen.length < 4; i++) {
+        const focusable=await page.locator('a[href],button,input,select,textarea,summary,[tabindex]').evaluateAll(nodes=>nodes.filter(el=>el.tabIndex>=0&&!el.disabled&&el.checkVisibility()).length+1);
+        for (let i = 0; i < focusable && seen.length < 4; i++) {
             await page.keyboard.press('Tab');
             const action = await page.evaluate(() => {
                 const el = document.activeElement;
@@ -87,4 +94,139 @@ test('keyboard users can focus every card action and repeatedly return to the sc
         await page.reload();
     }
     assert.ok(requests.every(path => path.startsWith('/services/10/forum')));
+});
+
+async function directory(t,{width=390,javascript=false,theme='light'}={}){
+    const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./forum-category-directory-fixture.php',import.meta.url))]);
+    const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();
+    const completion=once(child,'exit');let stderr='',pending=Promise.resolve();
+    child.stderr.on('data',bytes=>stderr+=bytes);
+    assert.equal(JSON.parse((await lines.next()).value).ready,true,stderr);
+    const send=input=>{
+        const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path:'/services/10/forum',method:'GET',...input})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value);});
+        pending=next.catch(()=>{});return next;
+    };
+    const origin='https://forum-directory.example.test';
+    const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:javascript,colorScheme:theme});
+    await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
+    const results=[],dialogs=[];
+    context.on('page',page=>page.on('dialog',async dialog=>{dialogs.push(dialog.type());await dialog.dismiss();}));
+    t.after(async()=>{
+        try{await context.close();await pending;}finally{child.stdin.end();const [code]=await completion;assert.equal(code,0,stderr);assert.equal(stderr,'');}
+    });
+    await context.route('**/*',async route=>{
+        const req=route.request(),url=new URL(req.url());
+        if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
+        assert.equal(url.origin,origin,'Only isolated Forum fixture requests');
+        if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+        if(/^\/assets\/(?:app\.css|panel-product\.css|forum-editor\.js|forum-category-save\.js)$/.test(url.pathname))return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+        assert.match(url.pathname,/^\/services\/10\/forum(?:\/categories\/(?:new|[1-9][0-9]*))?$/);
+        const result=await send({method:req.method(),path:url.pathname+url.search,form:Object.fromEntries(new URLSearchParams(req.postData()||'')),headers:{HTTP_ACCEPT:req.headers().accept||''}});
+        results.push({method:req.method(),url:url.pathname+url.search,...result});
+        // Chromium's intercepted POST redirects use the same native refresh transport as the other Forum fixtures.
+        // Keep the actual controller status and Location above for the return-context assertions.
+        if(result.headers.Location)return route.fulfill({status:200,contentType:'text/html',headers:{refresh:'0; url='+new URL(result.headers.Location,origin).href},body:''});
+        return route.fulfill({status:result.status,headers:{'content-type':'text/html',...result.headers},body:result.body});
+    });
+    const page=await context.newPage();page.setDefaultTimeout(6000);
+    const screenshot=async name=>{if(process.env.FORUM_DIRECTORY_SCREENSHOT_DIR){mkdirSync(process.env.FORUM_DIRECTORY_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:resolve(process.env.FORUM_DIRECTORY_SCREENSHOT_DIR,name+'.png'),fullPage:true});}};
+    return {page,context,send,origin,results,dialogs,screenshot};
+}
+
+for(const options of [{width:390,javascript:false,theme:'light'},{width:1280,javascript:true,theme:'dark'}])test(`Category directory filters names and status before paging at ${options.width}px ${options.theme}`,{timeout:25000},async t=>{
+    const e=await directory(t,options);const {page}=e;
+    await page.goto(e.origin+'/services/10/forum?q=Guide&status=active');
+    assert.equal(await page.locator('.forum-category').count(),25);
+    assert.equal(await page.getByRole('heading',{name:'Guide 54',exact:true}).count(),1);
+    assert.equal(await page.getByRole('heading',{name:'Guide 55',exact:true}).count(),0);
+    const initial=e.results[0].changes;
+    await page.getByRole('link',{name:'Older categories',exact:true}).press('Enter');
+    await page.waitForURL('**/forum?q=Guide&status=active&before=6');
+    assert.deepEqual(await page.locator('.forum-category h3').allTextContents(),['Guide 4','Guide 2']);
+    assert.equal(await page.getByRole('link',{name:'Clear name search',exact:true}).getAttribute('href'),'/services/10/forum?status=active');
+    assert.equal(await page.getByRole('link',{name:'Clear status filter',exact:true}).getAttribute('href'),'/services/10/forum?q=Guide');
+    await e.screenshot('filtered-older-'+options.width+'-'+options.theme);
+    await page.getByLabel('Category name',{exact:true}).fill('東京');
+    await page.getByLabel('Category status',{exact:true}).selectOption('all');
+    await page.getByRole('button',{name:'Filter categories',exact:true}).press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('q')==='東京'&&!url.searchParams.has('before'));
+    assert.deepEqual(await page.locator('.forum-category h3').allTextContents(),['Été 東京']);
+    for(const [query,expected] of [['%','Savings 100% done'],['_','Topic_under'],['!','Bang! one'],['\\','Path\\part']]){
+        await page.getByLabel('Category name',{exact:true}).fill(query);await page.getByRole('button',{name:'Filter categories',exact:true}).press('Enter');
+        await page.waitForURL(url=>url.searchParams.get('q')===query);
+        assert.deepEqual(await page.locator('.forum-category h3').allTextContents(),[expected]);
+    }
+    const response=await page.goto(e.origin+'/services/10/forum?q=Guide&status=unknown');
+    assert.equal(response.status(),422);assert.equal(await page.getByLabel('Category name',{exact:true}).inputValue(),'Guide');
+    assert.equal(await page.locator('.forum-category').count(),0);
+    assert.equal(await page.getByRole('heading',{name:'Category results are hidden',exact:true}).isVisible(),true);
+    await page.getByLabel('Category status',{exact:true}).selectOption('archived');
+    await page.getByRole('button',{name:'Filter categories',exact:true}).press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('status')==='archived');
+    assert.equal(await page.locator('.forum-category').count(),25);assert.equal(await page.getByRole('heading',{name:'Guide 55',exact:true}).isVisible(),true);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await e.screenshot('archived-'+options.width+'-'+options.theme);
+    await page.getByRole('link',{name:'Clear name search',exact:true}).press('Enter');
+    await page.waitForURL(e.origin+'/services/10/forum?status=archived');
+    assert.equal(await page.getByLabel('Category status',{exact:true}).inputValue(),'archived');
+    await page.goto(e.origin+'/services/10/forum?q=Guide&status=archived&before=7');
+    await page.getByRole('link',{name:'Clear status filter',exact:true}).press('Enter');
+    await page.waitForURL(e.origin+'/services/10/forum?q=Guide');
+    assert.equal(await page.getByLabel('Category name',{exact:true}).inputValue(),'Guide');
+    assert.equal(await page.getByLabel('Category status',{exact:true}).inputValue(),'all');
+    assert.ok(e.results.every(result=>result.method==='GET'&&result.changes===initial),'Filtering, recovery and paging never write data');
+});
+
+test('Native create edit archive and restore return to the filtered older category page',{timeout:25000},async t=>{
+    const e=await directory(t);const {page}=e;const list='/services/10/forum?q=Guide&status=active&before=6';
+    await page.goto(e.origin+list);
+    await page.getByRole('link',{name:'Edit category: Guide 2',exact:true}).press('Enter');
+    await page.getByRole('heading',{name:'Edit category',exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Back to categories',exact:true}).getAttribute('href'),list);
+    const action='/services/10/forum/categories/2?q=Guide&status=active&before=6';
+    assert.equal(await page.locator('[data-forum-editor-fields]').getAttribute('action'),action);
+    await page.getByLabel('Description (optional)',{exact:true}).fill('Saved with the directory context');
+    await page.getByRole('button',{name:'Save category',exact:true}).press('Enter');await page.waitForURL(e.origin+list);
+    await page.getByRole('link',{name:'Edit category: Guide 2',exact:true}).press('Enter');
+    await page.getByRole('button',{name:'Archive category',exact:true}).press('Enter');await page.waitForURL(e.origin+list);
+    assert.equal(await page.getByRole('heading',{name:'Guide 2',exact:true}).count(),0);
+    const archived='/services/10/forum?q=Guide&status=archived&before=6';
+    await page.goto(e.origin+archived);await page.getByRole('link',{name:'Edit category: Guide 2',exact:true}).press('Enter');
+    await page.getByRole('button',{name:'Restore category',exact:true}).press('Enter');await page.waitForURL(e.origin+archived);
+    assert.equal(await page.getByRole('heading',{name:'Guide 2',exact:true}).count(),0);
+    await page.goto(e.origin+list);await page.getByRole('link',{name:'Add category',exact:true}).press('Enter');
+    await page.getByLabel('Category name',{exact:true}).fill('Guide newly added');await page.getByRole('button',{name:'Save category',exact:true}).press('Enter');
+    await page.waitForURL(e.origin+list);
+    assert.deepEqual(await page.locator('.forum-category h3').allTextContents(),['Guide 4','Guide 2']);
+    const posts=e.results.filter(result=>result.method==='POST');assert.equal(posts.length,4);
+    assert.ok(posts.every(result=>result.status===303));
+    assert.ok(posts.every(result=>result.headers.Location===list||result.headers.Location===archived));
+    assert.deepEqual(e.dialogs,[]);
+});
+
+test('Inline saved and stale category editors keep the original list context and protect drafts',{timeout:25000},async t=>{
+    const e=await directory(t,{width:390,javascript:true});const {page}=e;
+    const list='/services/10/forum?q=Guide&status=active&before=6',editor='/services/10/forum/categories/2?q=Guide&status=active&before=6';
+    await page.goto(e.origin+editor);await page.waitForSelector('form[data-inline-active=true]');
+    const token=await page.evaluate(()=>window.documentToken=crypto.randomUUID());
+    await page.getByLabel('Description (optional)',{exact:true}).fill('Confirmed inline');
+    await page.getByRole('button',{name:'Save category',exact:true}).press('Enter');
+    await page.waitForFunction(()=>document.querySelector('[data-forum-editor-fields] [name=revision]').value==='2');
+    assert.equal(await page.evaluate(()=>window.documentToken),token);assert.equal(page.url(),e.origin+editor);
+    assert.equal(await page.getByRole('link',{name:'Back to categories',exact:true}).getAttribute('href'),list);
+    await e.send({method:'POST',path:editor,form:{_csrf:'forum-directory-browser',action:'save',revision:'2',name:'Guide 2',description:'Saved in another tab'}});
+    await page.getByLabel('Description (optional)',{exact:true}).fill('Keep this stale draft');
+    await page.getByRole('button',{name:'Save category',exact:true}).press('Enter');
+    await page.waitForSelector('[data-forum-editor][data-paused=true]');
+    assert.equal(await page.getByLabel('Description (optional)',{exact:true}).inputValue(),'Keep this stale draft');
+    assert.equal(await page.locator('[data-category-recovery]').getAttribute('href'),editor);
+    assert.equal(await page.getByRole('button',{name:'Archive category',exact:true}).isDisabled(),true);
+    const popupPromise=page.waitForEvent('popup');await page.locator('[data-category-recovery]').press('Enter');const fresh=await popupPromise;
+    await fresh.getByRole('heading',{name:'Edit category',exact:true}).waitFor();
+    assert.equal(await fresh.getByLabel('Description (optional)',{exact:true}).inputValue(),'Saved in another tab');
+    assert.equal(await fresh.getByRole('link',{name:'Back to categories',exact:true}).getAttribute('href'),list);
+    assert.equal(await fresh.evaluate(()=>window.opener),null);
+    await page.getByRole('link',{name:'Back to categories',exact:true}).press('Enter');
+    assert.equal(page.url(),e.origin+editor,'Declining navigation retains the stale draft');assert.ok(e.dialogs.includes('beforeunload'));
+    await e.screenshot('stale-editor-mobile');
 });

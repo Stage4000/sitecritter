@@ -23,7 +23,7 @@ function catalog_request(Application $app, string $path, array $input): array
 {
     $response = $app->router()->dispatch(new Request('POST', $path, [], $input, '', ['REMOTE_ADDR' => '192.0.2.99']), $app);
     $field = static fn(string $name): mixed => (new ReflectionProperty(Response::class, $name))->getValue($response);
-    return ['headers' => $field('headers'), 'status' => $field('status')];
+    return ['headers' => $field('headers'), 'status' => $field('status'), 'body'=>$field('body')];
 }
 function catalog_counts(PDO $pdo): array
 {
@@ -41,7 +41,7 @@ function catalog_identity(Application $app, ?int $user): void
 }
 
 try {
-    $app = new Application(['url' => 'https://fixture.invalid', 'db' => ['dsn' => $dsn . ';dbname=' . $database,
+    $app = new Application(['name'=>'Synthetic catalog', 'paths'=>['views'=>dirname(__DIR__,2).'/views'], 'url' => 'https://fixture.invalid', 'db' => ['dsn' => $dsn . ';dbname=' . $database,
         'user' => (string) getenv('MIGRATION_TEST_USER'), 'pass' => (string) getenv('MIGRATION_TEST_PASSWORD'),
         'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
         'notifications' => ['email_transport' => 'log']]);
@@ -74,9 +74,21 @@ try {
     catalog_request($app, '/admin/products', array_replace($input, ['_csrf' => 'wrong']));
     test_assert_same($before, catalog_counts($pdo));
     foreach (['19.999', '-1', '1e2', 'NaN', 'INF', '100000000', '', ['19.99']] as $invalid) {
-        catalog_request($app, '/admin/products', array_replace($input, ['price_monthly' => $invalid]));
+        $rejected = catalog_request($app, '/admin/products', array_replace($input, ['price_monthly' => $invalid]));
+        test_assert_same(422, $rejected['status']);
+        test_assert_same('private, no-store, max-age=0', $rejected['headers']['Cache-Control']);
+        test_assert_true(str_contains($rejected['body'], 'Your entered product is not confirmed saved.'));
+        $dom = new DOMDocument(); @$dom->loadHTML('<?xml encoding="UTF-8">' . $rejected['body']);
+        $price = (new DOMXPath($dom))->query('//input[@id="product-website_hosting-price"]')->item(0);
+        test_assert_true($price instanceof DOMElement);
+        if (is_string($invalid)) {
+            test_assert_same($invalid, $price->getAttribute('value'), 'The rejected price is retained exactly.');
+            test_assert_true(str_contains($rejected['body'], 'Price must be'));
+        } else {
+            test_assert_same('', $price->getAttribute('value'));
+            test_assert_true(str_contains($rejected['body'], 'was not retained'));
+        }
         test_assert_same($before, catalog_counts($pdo));
-        test_assert_true(str_contains(serialize(consume_flashes()), 'Price must be'));
         test_assert_same(false, $pdo->inTransaction());
     }
     foreach ([['currency' => 'EUR'], ['currency' => null], ['price_monthly' => INF], ['price_monthly' => new stdClass()]] as $invalid) {

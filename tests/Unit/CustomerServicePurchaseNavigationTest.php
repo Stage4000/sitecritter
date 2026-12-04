@@ -21,15 +21,25 @@ return [
             require dirname(__DIR__, 2) . '/views/customer/dashboard.php';
             return (string) ob_get_clean();
         };
+        $catalogActions = static function (string $html): array {
+            $dom = new DOMDocument();
+            @$dom->loadHTML('<?xml encoding="UTF-8">' . $html);
+            $xpath = new DOMXPath($dom);
+            $labels = [];
+            foreach ($xpath->query('//a[@href="/catalog"]') as $link) {
+                $labels[] = trim((string) preg_replace('/\\s+/u', ' ', $link->textContent));
+            }
+            return $labels;
+        };
         $html = $render(false);
-        test_assert_true(str_contains($html, 'href="/catalog">Add a service</a>'));
+        test_assert_same(['Add a service'], $catalogActions($html), 'An empty customer workspace retains one actionable catalog CTA.');
         test_assert_true(str_contains($html, 'id="invoice-318" tabindex="-1"'));
         test_assert_true(!str_contains($html, '/billing/checkout'));
         $support = $render(true);
-        test_assert_true(!str_contains($support, 'href="/catalog"'));
+        test_assert_same([], $catalogActions($support), 'Read-only previews must not offer a purchase action.');
         test_assert_true(!str_contains($support, 'id="invoice-318"'));
         $direct = $render(true, true);
-        test_assert_true(str_contains($direct, 'href="/catalog">Add a service</a>'));
+        test_assert_same(['Add a service'], $catalogActions($direct), 'A direct-admin empty workspace retains its catalog purchase action.');
         test_assert_true(str_contains($direct, 'id="invoice-318"'));
         test_assert_true(!str_contains($direct, 'id="subscriptions"'));
         test_assert_true(!str_contains($direct, '/billing/checkout'));

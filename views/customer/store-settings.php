@@ -1,7 +1,11 @@
 <div class="site-workspace site-store-settings" data-store-settings data-store-draft data-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>" data-save-paused="<?= $recovery ? 'true' : 'false' ?>">
-    <p class="text-muted mb-1"><?= e($website['name']) ?></p>
-    <h1>Store settings</h1>
-    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <?php
+    $storePageTitle = 'Store settings';
+    $storePageDescription = 'Set the low-stock warning used in your private Store workspace.';
+    $storePageAction = null;
+    $storeNavigationSection = 'settings';
+    require __DIR__ . '/partials/store-workspace.php';
+    ?>
     <p class="mb-4">Choose when your store panel labels a variant as low stock. Saving this setting does not change stock, prices or checkout.</p>
     <div class="alert alert-warning" data-store-settings-feedback <?= $notice === '' ? 'hidden' : '' ?>>
         <p class="mb-0" id="store-settings-error" role="alert"><?= e($notice) ?></p>

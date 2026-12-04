@@ -14,35 +14,37 @@ $threadUrl = static function (?int $categoryId, string $search, ?int $cursor = n
 $activeCategoryId = $category === null ? null : (int) $category['id'];
 ?>
 <div class="site-workspace forum-workspace"<?= isset($forumAccent) ? ' style="--accent:' . e($forumAccent) . '"' : '' ?>>
-    <p class="text-body-secondary mb-1"><?= e($website['name']) ?></p>
-    <h1><?= $category === null ? 'All threads' : e($category['name']) ?></h1>
-    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <?php
+    $forumWorkspaceTitle = $category === null ? 'All threads' : $category['name'];
+    $forumWorkspaceDescription = $category !== null && $category['archived']
+        ? 'This category is archived. Existing threads can still be read.' : 'Read and organize private discussions for this website.';
+    $forumWorkspaceSection = 'threads';
+    $forumThreadsUrl = $threadUrl(null, $threadSearch);
+    $forumWorkspaceAction = $category !== null && !$category['archived']
+        ? ['href'=>$forumPath . '/categories/' . (int) $category['id'] . '/threads/new', 'label'=>'Start a thread'] : null;
+    require __DIR__ . '/partials/forum-workspace.php';
+    ?>
 
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-        <p class="mb-0"><?php if ($category !== null && $category['archived']): ?>This category is archived. Existing threads can still be read.<?php else: ?>Threads in this workspace are private.<?php endif; ?></p>
-        <div class="d-flex flex-wrap gap-2">
-            <a class="site-link" href="<?= e($forumPath) ?>">Categories</a>
-            <?php if ($category !== null): ?>
-                <a class="site-link" href="<?= e($threadUrl(null, $threadSearch)) ?>">All threads</a>
-                <?php if (!$category['archived']): ?><a class="site-link" href="<?= e($forumPath) ?>/categories/<?= (int) $category['id'] ?>/threads/new">Start a thread</a><?php endif; ?>
-            <?php endif; ?>
-        </div>
-    </div>
-
-    <form method="get" action="<?= e($forumPath) ?>/threads" class="card card-body bg-body-tertiary mb-4" role="search" aria-label="Forum threads">
+    <details class="forum-filter-panel"<?= $hasThreadFilters || $threadFilterInvalid ? ' open' : '' ?>>
+        <summary>Filter threads</summary>
+    <form method="get" action="<?= e($forumPath) ?>/threads" class="site-filter-toolbar" role="search" aria-label="Forum threads">
         <?php if ($activeCategoryId !== null): ?>
             <input type="hidden" name="category" value="<?= $activeCategoryId ?>">
         <?php endif; ?>
+        <div class="site-filter-field">
         <label class="form-label fw-semibold" for="forum-thread-lock">Thread lock status</label>
-        <select class="form-select w-auto mb-3" id="forum-thread-lock" name="lock" style="min-height:44px"<?= $threadLockFilterInvalid ? ' aria-invalid="true" aria-describedby="forum-lock-error"' : '' ?>>
+        <select class="form-select" id="forum-thread-lock" name="lock" style="min-height:44px"<?= $threadLockFilterInvalid ? ' aria-invalid="true" aria-describedby="forum-lock-error"' : '' ?>>
             <option value="">All lock states</option>
             <option value="unlocked"<?= $threadLockFilter === 'unlocked' ? ' selected' : '' ?>>Unlocked threads</option>
             <option value="locked"<?= $threadLockFilter === 'locked' ? ' selected' : '' ?>>Locked threads</option>
         </select>
+        </div>
+        <div class="site-filter-field">
         <label class="form-label fw-semibold" for="forum-thread-search">Search thread titles</label>
-        <div class="d-flex flex-wrap gap-2 align-items-center">
-            <input class="form-control w-auto mw-100" type="search" id="forum-thread-search" name="q"
+            <input class="form-control" type="search" id="forum-thread-search" name="q"
                    value="<?= e($threadSearch) ?>" maxlength="120" style="min-height:44px"<?= $threadSearchInvalid ? ' aria-invalid="true" aria-describedby="forum-search-error"' : '' ?>>
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
             <button type="submit" class="btn btn-outline-primary" style="min-height:44px">Search</button>
             <?php if ($threadSearch !== '' || $threadSearchInvalid): ?>
                 <a class="site-link" href="<?= e($threadUrl($activeCategoryId, '')) ?>">Clear search</a>
@@ -56,6 +58,7 @@ $activeCategoryId = $category === null ? null : (int) $category['id'];
             <p class="mb-0 mt-2" id="forum-search-error" role="alert">That search could not be run. Enter up to 120 characters or clear the search to see all threads in this view.</p>
         <?php endif; ?>
     </form>
+    </details>
 
     <?php if (!empty($threadCategoryLinks)): ?>
         <details class="border rounded p-3 mb-4">
@@ -72,7 +75,7 @@ $activeCategoryId = $category === null ? null : (int) $category['id'];
     <?php endif; ?>
 
     <?php if (!$threadFilterInvalid && $threads === []): ?>
-        <section class="card card-body bg-body-tertiary" aria-labelledby="forum-thread-empty">
+        <section class="site-empty-state" aria-labelledby="forum-thread-empty">
             <h2 class="h5" id="forum-thread-empty"><?= $hasThreadFilters ? ($before === null ? 'No matching threads' : 'No older matches') : ($before === null ? 'No threads yet' : 'No older threads') ?></h2>
             <?php if ($hasThreadFilters): ?>
                 <p class="mb-0">Try another title or lock status, or clear a filter.</p>

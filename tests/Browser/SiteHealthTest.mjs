@@ -10,6 +10,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
 assert.ok(process.env.FORMS_BOOTSTRAP_CSS, 'Provide the existing Bootstrap 5.3.3 stylesheet.');
 const css = readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8');
 const appCss = readFileSync(new URL('../../public/assets/app.css', import.meta.url), 'utf8');
+const panelCss = readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url), 'utf8');
 
 for (const width of [390, 1280]) {
     test(`Health overview preserves context and keyboard links at ${width}px`, async t => {
@@ -30,10 +31,19 @@ for (const width of [390, 1280]) {
             assert.equal(result.status, 0, result.stderr);
             assert.equal(result.stderr, '');
             assert.ok(!/Warning:|Fatal error:/.test(result.stdout));
-            await route.fulfill({ contentType: 'text/html', body: result.stdout.replace('</body>', `<style>${css}\n${appCss}</style></body>`) });
+            await route.fulfill({ contentType: 'text/html', body: result.stdout.replace('</body>', `<style>${css}\n${appCss}\n${panelCss}</style></body>`) });
         });
         await page.goto('https://health.example.test/services/10');
         const panel = page.locator('#site-health');
+        const checklist = page.locator('.site-service-guidance summary').filter({ hasText: 'Review the launch checklist' });
+        const openLaunchChecklist = async () => {
+            assert.equal(await panel.isVisible(), false, 'The launch checklist is collapsed on an unanchored page.');
+            const before = requests;
+            await checklist.press('Enter');
+            assert.equal(await panel.isVisible(), true);
+            assert.equal(requests, before, 'Expanding the checklist must not request another document.');
+        };
+        await openLaunchChecklist();
         assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Stale', 'Pending', 'Failed', 'Healthy']);
         assert.match(await panel.innerText(), /Custom website files, application databases, uploaded assets and mail are not included/);
         assert.match(await panel.innerText(), /Coverage also excludes checked releases and their redirect rules/);
@@ -116,6 +126,7 @@ for (const width of [390, 1280]) {
         assert.equal(new URL(page.url()).hash, '#domains');
         assert.equal(requests, 1, 'Anchor links must not dispatch checks or writes');
         await page.goto('https://health.example.test/services/21');
+        await openLaunchChecklist();
         assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Unknown', 'Unknown', 'Unknown', 'Unknown']);
         assert.equal(await panel.getByRole('heading',{name:/Review first/}).count(),0);
         assert.deepEqual(await panel.getByRole('navigation', { name: 'Jump to a recorded check' }).getByRole('link').allTextContents(), ['Domain and DNS: Unknown','HTTPS: Unknown','Publish state: Unknown','Backup record and coverage: Unknown']);
@@ -134,6 +145,7 @@ for (const width of [390, 1280]) {
         assert.equal(await page.getByLabel('Domain name', { exact: true }).evaluate(el => el === document.activeElement), true);
         assert.equal(requests, beforeConnect, 'Setup link only moves focus; it does not submit or dispatch a provider action');
         await page.goto('https://health.example.test/services/23#site-health');
+        assert.equal(await panel.isVisible(), true, 'A direct fragment opens the containing disclosure without JavaScript.');
         assert.equal(await panel.getByRole('heading', { name: /Review first|Publish state/ }).count(), 0);
         const delivery = panel.locator('li').filter({ has: page.getByRole('heading', { name: /^Website delivery/ }) });
         assert.equal(await delivery.locator('.badge').innerText(), 'Unknown');
@@ -169,6 +181,7 @@ for (const width of [390, 1280]) {
         // The same saved states remain readable in dark mode, including keyboard focus.
         await page.emulateMedia({ colorScheme: 'dark' });
         await page.goto('https://health.example.test/services/10');
+        await openLaunchChecklist();
         const dark = await panel.evaluate(root => {
             const parse = color => color.match(/[\d.]+/g).map(Number);
             const luminance = color => parse(color).slice(0, 3).map(c => {
@@ -199,6 +212,7 @@ for (const width of [390, 1280]) {
         await guideControl.press('Enter');
         assert.equal(await essential.isVisible(), true);
         await page.goto('https://health.example.test/services/22');
+        await openLaunchChecklist();
         const publication = panel.locator('li').filter({ has: page.getByRole('heading', { name: /Publish state/ }) });
         assert.equal(await publication.locator('.badge').innerText(), 'Withdrawn');
         assert.match(await publication.innerText(), /Last verification: Not verified here/);

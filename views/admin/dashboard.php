@@ -1,62 +1,149 @@
-<div class="container py-4 site-admin">
-    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
+<?php
+$primaryMetrics = [
+    ['customers', 'Customers', '/admin/customers', 'View customers'],
+    ['services', 'Services', '/admin/services', 'Manage services'],
+    ['queued_jobs', 'Active jobs', '/admin/jobs', 'Review jobs'],
+    ['open_operator_alerts', 'Open operator alerts', '#admin-operator-alerts', 'Review recorded alerts'],
+];
+$secondaryMetrics = [
+    'Billing' => [
+        'subscriptions' => 'Active subscriptions',
+        'unpaid_invoices' => 'Unpaid invoices',
+        'overdue_invoices' => 'Overdue invoices',
+    ],
+    'Domains and HTTPS' => [
+        'pending_domains' => 'Pending domains',
+        'expiring_registered_domains' => 'Expiring domains (30d)',
+        'expiring_certificates' => 'Expiring certificates',
+    ],
+    'Email and delivery' => [
+        'mailboxes' => 'Mailboxes',
+        'failed_mailboxes' => 'Failed mailboxes',
+        'queued_notifications' => 'Queued notifications',
+        'failed_notifications' => 'Failed notifications',
+        'unconfirmed_notifications' => 'Unconfirmed notifications',
+    ],
+];
+?>
+<div class="container py-4 site-admin site-admin-overview">
+    <header class="d-flex flex-wrap gap-3 justify-content-between align-items-start mb-4">
         <div>
-            <h1 class="h3 mb-1">Admin dashboard</h1>
-            <p class="text-muted mb-0">Operational overview for the Phase 1 foundation.</p>
+            <p class="small text-muted mb-1">Administration</p>
+            <h1 class="h3 mb-2">Admin dashboard</h1>
+            <p class="text-muted mb-0">Manage customer services and review the work that needs your attention.</p>
         </div>
-        <div class="d-flex flex-wrap gap-2">
+        <nav class="d-flex flex-wrap gap-2" aria-label="Admin quick actions">
             <a class="btn btn-outline-primary" href="/admin/support">Support inbox</a>
             <a class="btn btn-outline-secondary" href="/admin/staff">Admin staff</a>
-        </div>
+        </nav>
+    </header>
+
+    <section class="site-admin-metrics mb-4" aria-label="Platform summary">
+        <?php foreach ($primaryMetrics as [$key, $label, $destination, $action]): ?>
+            <a class="card metric-card" href="<?= e($destination) ?>">
+                <div class="card-body">
+                    <span class="d-block text-muted small mb-2"><?= e($label) ?></span>
+                    <strong class="d-block display-6 fw-bold mb-2"><?= e((string) $metrics[$key]) ?></strong>
+                    <span class="small fw-semibold"><?= e($action) ?> <span aria-hidden="true">→</span></span>
+                </div>
+            </a>
+        <?php endforeach; ?>
+    </section>
+
+    <div class="site-admin-attention mb-4">
+        <section class="card table-card" id="admin-operator-alerts" aria-labelledby="admin-alerts-title" tabindex="-1">
+            <div class="card-body">
+                <h2 class="h5 mb-2" id="admin-alerts-title">Recent operator alerts</h2>
+                <p class="small text-muted mb-3">Review recorded incidents, open the related job, and acknowledge an alert after checking it.</p>
+                <a class="btn btn-outline-secondary mb-3" href="/admin/alerts">Open the alert queue</a>
+                <div class="vstack gap-3">
+                    <?php if (empty($alerts)): ?>
+                        <div class="border rounded p-3">
+                            <h3 class="h6 mb-1">No operator alerts are currently recorded.</h3>
+                            <p class="small text-muted mb-0">New operational alerts appear here for review.</p>
+                        </div>
+                    <?php endif; ?>
+                    <?php foreach (($alerts ?? []) as $alert): ?>
+                        <article class="border rounded p-3 bg-white">
+                            <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-2">
+                                <div>
+                                    <h3 class="h6 mb-1"><?= e((string) $alert['title']) ?></h3>
+                                    <p class="small text-muted mb-0">Source <?= e((string) $alert['source']) ?> / severity <?= e((string) $alert['severity']) ?></p>
+                                </div>
+                                <span class="<?= e(status_class((string) $alert['status'])) ?>"><?= e((string) $alert['status']) ?></span>
+                            </div>
+                            <p class="small mb-2"><?= e((string) $alert['message']) ?></p>
+                            <p class="small text-muted mb-2">
+                                Created <?= e((string) $alert['created_at']) ?>
+                                <?php if (!empty($alert['job_id'])): ?>
+                                    / <a href="/admin/jobs/<?= e((string) $alert['job_id']) ?>">Job #<?= e((string) $alert['job_id']) ?></a>
+                                <?php endif; ?>
+                            </p>
+                            <?php if ((string) $alert['status'] === 'open'): ?>
+                                <a class="btn btn-outline-secondary btn-sm" href="/admin/alerts/<?= e((string) $alert['id']) ?>">Review alert #<?= e((string) $alert['id']) ?></a>
+                            <?php else: ?>
+                                <p class="small text-muted mb-0">Acknowledged <?= e((string) ($alert['acknowledged_at'] ?? '')) ?> by <?= e((string) ($alert['acknowledged_by_name'] ?? 'unknown')) ?></p>
+                                <a class="btn btn-outline-secondary btn-sm mt-2" href="/admin/alerts/<?= e((string) $alert['id']) ?>">View current triage</a>
+                            <?php endif; ?>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        </section>
+
+        <section class="card table-card" aria-labelledby="admin-jobs-title">
+            <div class="card-body">
+                <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-3">
+                    <h2 class="h5 mb-0" id="admin-jobs-title">Recent jobs</h2>
+                    <a href="/admin/jobs">View all jobs</a>
+                </div>
+                <?php if (empty($jobs)): ?>
+                    <div class="border rounded p-3">
+                        <h3 class="h6 mb-1">No recent jobs to show</h3>
+                        <p class="small text-muted mb-0">Queued setup and maintenance work will appear here. Open Jobs to review the full record.</p>
+                    </div>
+                <?php else: ?>
+                    <div class="table-responsive" tabindex="0" role="region" aria-label="Recent jobs table">
+                        <table class="table align-middle mb-0">
+                            <thead><tr><th scope="col">Job</th><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Updated</th></tr></thead>
+                            <tbody>
+                                <?php foreach ($jobs as $job): ?>
+                                    <tr>
+                                        <th scope="row"><a href="/admin/jobs/<?= e((string) $job['id']) ?>">Job #<?= e((string) $job['id']) ?></a></th>
+                                        <td><?= e(ucfirst(str_replace(['.', '_'], ' ', (string) $job['type']))) ?></td>
+                                        <td><span class="<?= e(status_class($job['status'])) ?>"><?= e($job['status']) ?></span></td>
+                                        <td><?= e((string) $job['attempts']) ?></td>
+                                        <td><?= e((string) $job['updated_at']) ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </section>
     </div>
 
-    <div class="row g-4 mb-4">
-        <div class="col-md-6 col-xl">
-            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Customers</div><div class="display-6 fw-bold"><?= e((string) $metrics['customers']) ?></div></div></div>
+    <section class="site-admin-secondary-metrics mb-4" aria-labelledby="admin-platform-details-title">
+        <h2 class="h5 mb-3" id="admin-platform-details-title">Platform details</h2>
+        <div class="row g-3">
+            <?php foreach ($secondaryMetrics as $group => $groupMetrics): ?>
+                <div class="col-lg-4">
+                    <div class="card h-100"><div class="card-body">
+                        <h3 class="h6 mb-3"><?= e($group) ?></h3>
+                        <dl class="mb-0">
+                            <?php foreach ($groupMetrics as $key => $label): ?>
+                                <div class="d-flex justify-content-between align-items-baseline gap-3 mb-2">
+                                    <dt class="small fw-normal text-muted"><?= e($label) ?></dt>
+                                    <dd class="fw-semibold mb-0"><?= e((string) $metrics[$key]) ?></dd>
+                                </div>
+                            <?php endforeach; ?>
+                        </dl>
+                    </div></div>
+                </div>
+            <?php endforeach; ?>
         </div>
-        <div class="col-md-6 col-xl">
-            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Services</div><div class="display-6 fw-bold"><?= e((string) $metrics['services']) ?></div></div></div>
-        </div>
-        <div class="col-md-6 col-xl">
-            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Unpaid invoices</div><div class="display-6 fw-bold"><?= e((string) $metrics['unpaid_invoices']) ?></div></div></div>
-        </div>
-        <div class="col-md-6 col-xl">
-            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Overdue invoices</div><div class="display-6 fw-bold"><?= e((string) $metrics['overdue_invoices']) ?></div></div></div>
-        </div>
-        <div class="col-md-6 col-xl">
-            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Queued jobs</div><div class="display-6 fw-bold"><?= e((string) $metrics['queued_jobs']) ?></div></div></div>
-        </div>
-        <div class="col-md-6 col-xl">
-            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Mailboxes</div><div class="display-6 fw-bold"><?= e((string) $metrics['mailboxes']) ?></div></div></div>
-        </div>
-        <div class="col-md-6 col-xl">
-            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Active subscriptions</div><div class="display-6 fw-bold"><?= e((string) $metrics['subscriptions']) ?></div></div></div>
-        </div>
-        <div class="col-md-6 col-xl">
-            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Pending domains</div><div class="display-6 fw-bold"><?= e((string) $metrics['pending_domains']) ?></div></div></div>
-        </div>
-        <div class="col-md-6 col-xl">
-            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Expiring domains (30d)</div><div class="display-6 fw-bold"><?= e((string) $metrics['expiring_registered_domains']) ?></div></div></div>
-        </div>
-        <div class="col-md-6 col-xl">
-            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Failed mailboxes</div><div class="display-6 fw-bold"><?= e((string) $metrics['failed_mailboxes']) ?></div></div></div>
-        </div>
-        <div class="col-md-6 col-xl">
-            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Queued notifications</div><div class="display-6 fw-bold"><?= e((string) $metrics['queued_notifications']) ?></div></div></div>
-        </div>
-        <div class="col-md-6 col-xl">
-            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Failed notifications</div><div class="display-6 fw-bold"><?= e((string) $metrics['failed_notifications']) ?></div></div></div>
-        </div>
-        <div class="col-md-6 col-xl">
-            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Unconfirmed notifications</div><div class="display-6 fw-bold"><?= e((string) $metrics['unconfirmed_notifications']) ?></div></div></div>
-        </div>
-        <div class="col-md-6 col-xl">
-            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Expiring certificates</div><div class="display-6 fw-bold"><?= e((string) $metrics['expiring_certificates']) ?></div></div></div>
-        </div>
-        <div class="col-md-6 col-xl">
-            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Open operator alerts</div><div class="display-6 fw-bold"><?= e((string) $metrics['open_operator_alerts']) ?></div></div></div>
-        </div>
-    </div>
+    </section>
 
     <?php if (($paymentHistory ?? null) !== null): ?>
         <section class="card table-card mb-4" aria-labelledby="admin-payment-history-title">
@@ -93,9 +180,16 @@
         </section>
     <?php endif; ?>
 
+    <details class="site-admin-automation card">
+        <summary class="p-4">
+            <span class="d-block fw-semibold">Advanced operations</span>
+            <span class="d-block small text-muted mt-1">Run automation or reconciliation manually</span>
+        </summary>
+        <div class="card-body pt-0">
+            <p class="text-muted">These controls queue billing, domain, certificate, or mailbox maintenance. Review the task before starting it, then check <a href="/admin/jobs">Jobs</a> for its result.</p>
     <div class="card table-card mb-4">
         <div class="card-body">
-            <h2 class="h5 mb-3">Billing automation</h2>
+            <h3 class="h5 mb-3">Billing automation</h3>
             <div class="row g-3">
                 <div class="col-md-6">
                     <form method="post" action="/admin/billing/renewals/run">
@@ -123,7 +217,7 @@
 
     <div class="card table-card mb-4">
         <div class="card-body">
-            <h2 class="h5 mb-3">Domain automation</h2>
+            <h3 class="h5 mb-3">Domain automation</h3>
             <div class="row g-3">
                 <div class="col-md-6">
                     <form method="post" action="/admin/domains/delegation/run">
@@ -151,7 +245,7 @@
 
     <div class="card table-card mb-4">
         <div class="card-body">
-            <h2 class="h5 mb-3">SSL automation</h2>
+            <h3 class="h5 mb-3">SSL automation</h3>
             <form method="post" action="/admin/ssl/renewals/run">
                 <?= csrf_input() ?>
                 <div class="border rounded p-3 bg-white">
@@ -165,7 +259,7 @@
 
     <div class="card table-card mb-4">
         <div class="card-body">
-            <h2 class="h5 mb-3">Platform reconciliation</h2>
+            <h3 class="h5 mb-3">Platform reconciliation</h3>
             <div class="row g-3">
                 <div class="col-md-6">
                     <form method="post" action="/admin/dns/reconcile/run">
@@ -191,62 +285,6 @@
         </div>
     </div>
 
-    <div class="card table-card">
-        <div class="card-body">
-            <h2 class="h5 mb-3">Recent jobs</h2>
-            <div class="table-responsive" tabindex="0" role="region" aria-label="Recent jobs table">
-                <table class="table align-middle mb-0">
-                    <thead><tr><th>ID</th><th>Type</th><th>Status</th><th>Attempts</th><th>Updated</th></tr></thead>
-                    <tbody>
-                        <?php foreach ($jobs as $job): ?>
-                            <tr>
-                                <td><?= e((string) $job['id']) ?></td>
-                                <td><?= e($job['type']) ?></td>
-                                <td><span class="<?= e(status_class($job['status'])) ?>"><?= e($job['status']) ?></span></td>
-                                <td><?= e((string) $job['attempts']) ?></td>
-                                <td><?= e((string) $job['updated_at']) ?></td>
-                            </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </div>
         </div>
-    </div>
-
-    <div class="card table-card mt-4">
-        <div class="card-body">
-            <h2 class="h5 mb-3">Recent operator alerts</h2>
-            <div class="vstack gap-3">
-                <?php if (empty($alerts)): ?>
-                    <p class="text-muted mb-0">No operator alerts are currently recorded.</p>
-                <?php endif; ?>
-                <?php foreach (($alerts ?? []) as $alert): ?>
-                    <div class="border rounded p-3 bg-white">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <div>
-                                <div class="fw-semibold"><?= e((string) $alert['title']) ?></div>
-                                <div class="small text-muted">Source <?= e((string) $alert['source']) ?> / severity <?= e((string) $alert['severity']) ?></div>
-                            </div>
-                            <span class="<?= e(status_class((string) $alert['status'])) ?>"><?= e((string) $alert['status']) ?></span>
-                        </div>
-                        <div class="small mb-2"><?= e((string) $alert['message']) ?></div>
-                        <div class="small text-muted mb-2">
-                            Created <?= e((string) $alert['created_at']) ?>
-                            <?php if (!empty($alert['job_id'])): ?>
-                                / <a href="/admin/jobs/<?= e((string) $alert['job_id']) ?>">Job #<?= e((string) $alert['job_id']) ?></a>
-                            <?php endif; ?>
-                        </div>
-                        <?php if ((string) $alert['status'] === 'open'): ?>
-                            <form method="post" action="/admin/alerts/<?= e((string) $alert['id']) ?>/acknowledge" class="m-0">
-                                <?= csrf_input() ?>
-                                <button class="btn btn-outline-secondary btn-sm" type="submit">Acknowledge</button>
-                            </form>
-                        <?php else: ?>
-                            <div class="small text-muted">Acknowledged <?= e((string) ($alert['acknowledged_at'] ?? '')) ?> by <?= e((string) ($alert['acknowledged_by_name'] ?? 'unknown')) ?></div>
-                        <?php endif; ?>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-        </div>
-    </div>
+    </details>
 </div>

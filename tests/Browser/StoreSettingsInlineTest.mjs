@@ -38,7 +38,7 @@ async function environment(t,{width=1200,theme='light',javascript=true,enhanceme
         assert.equal(url.origin,origin);
         if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
         if(url.pathname==='/assets/store-settings-save.js'&&!enhancement)return route.abort();
-        if(/^\/assets\/(app\.css|store-settings-save\.js|store-draft\.js|sitecritter-guide-mascot\.webp)$/.test(url.pathname))return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp',body:url.pathname.endsWith('.css')?readFileSync(new URL('../../public'+url.pathname,import.meta.url),'utf8')+'\nhtml {font-size:'+(textScale*100)+'%;}':readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+        if(/^\/assets\/(app\.css|panel-product\.css|store-settings-save\.js|store-draft\.js|sitecritter-guide-mascot\.webp)$/.test(url.pathname))return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp',body:url.pathname.endsWith('.css')?readFileSync(new URL('../../public'+url.pathname,import.meta.url),'utf8')+'\nhtml {font-size:'+(textScale*100)+'%;}':readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         assert.ok(url.pathname===path||/^\/services\/10\/store\/products(?:\/1\/variants)?$/.test(url.pathname),url.pathname);
         if(req.isNavigationRequest())controls.documents++;
         const isPost=req.method()==='POST',mode=controls.mode;
