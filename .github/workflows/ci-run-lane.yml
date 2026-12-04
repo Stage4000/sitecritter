@@ -377,6 +377,9 @@ jobs:
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           node --test tests/Browser/SupportDeskTest.mjs
+          if [[ "$SUPPORT_BROWSER_SHARD" == 1 ]]; then
+            node --test tests/Browser/StaffSupportHandoffTest.mjs
+          fi
 
       - name: Run existing-ticket Support recovery browsers
         if: (inputs.profile == 'standard' && inputs.lane == 'Browser Support') || (inputs.profile == 'compatibility' && inputs.lane == 'Browser B 2')
