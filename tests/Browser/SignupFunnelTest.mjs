@@ -136,6 +136,34 @@ test('expired CSRF returns to the chosen-plan signup without creating an account
  await page.getByRole('alert').filter({hasText:'Your session expired.'}).waitFor();assert.equal(await page.locator('[name=plan]').inputValue(),'22');assert.equal(await page.getByLabel('Password',{exact:true}).inputValue(),'');assert.equal(responses.at(-1).state.users,1);
 });
 
+test('approved raw hosting explains invoice and setup without Builder or public signup exposure',async t=>{
+ const {page,fixture,requests}=await environment(t,{width:320,theme:'dark',javascript:false});
+ await page.goto(origin);assert.equal(await page.getByText('Raw web hosting',{exact:true}).count(),0);
+ await page.goto(origin+'/register?plan=28');
+ assert.equal(await page.getByText('Raw web hosting',{exact:true}).count(),0);
+ await register(page);
+ await page.waitForURL(origin+'/catalog?plan=28#plan-28');
+ assert.equal(await page.getByText('Raw web hosting',{exact:true}).count(),0);
+ assert.equal(await page.getByText(/earlier plan choice is no longer available/).isVisible(),true);
+ await fixture({control:'approve-raw'});
+ await page.reload();
+ const card=page.locator('#plan-28');
+ assert.equal(await card.getByRole('heading',{name:'Raw web hosting'}).isVisible(),true);
+ assert.match(await card.innerText(),/Private hosting pilot/);
+ assert.match(await card.innerText(),/without converting it to Builder/);
+ assert.match(await card.innerText(),/Creating the invoice does not charge you or make your site public/);
+ assert.match(await card.innerText(),/Verified payment queues setup/);
+ const order=card.getByRole('button',{name:'Create raw hosting invoice',exact:true});
+ assert.equal(await order.getAttribute('aria-describedby'),'plan-28-order-help');
+ assert.equal(await order.evaluate(el=>el.form.getAttribute('action')),'/orders');
+ assert.equal(await card.locator('[name=plan_id]').inputValue(),'28');
+ await noOverflow(page);
+ await fixture({control:'revoke-raw'});
+ await page.reload();
+ assert.equal(await card.count(),0);
+ assert.ok(!requests.some(r=>r.method==='POST'&&r.path==='/orders'));
+});
+
 test('an empty website catalog offers account setup without advertising email as standalone hosting',async t=>{
  const {page,fixture}=await environment(t);await fixture({control:'remove-all-plans'});await page.goto(origin);await page.getByRole('heading',{name:'Website plans aren’t available right now.'}).waitFor();assert.equal(await page.locator('.site-home-plan').count(),0);assert.equal(await page.locator('.site-home-empty a').getAttribute('href'),'/register');await noOverflow(page);
 });
@@ -167,32 +195,4 @@ for (const javascript of [true,false]) test(`business-email price guidance at 39
  }
  assert.deepEqual(requests.filter(r=>r.method==='POST').map(r=>r.path),['/login']);
  await noOverflow(page);
-});
-
-test('approved raw hosting explains invoice and setup without Builder or public signup exposure',async t=>{
- const {page,fixture,requests}=await environment(t,{width:320,theme:'dark',javascript:false});
- await page.goto(origin);assert.equal(await page.getByText('Raw web hosting',{exact:true}).count(),0);
- await page.goto(origin+'/register?plan=28');
- assert.equal(await page.getByText('Raw web hosting',{exact:true}).count(),0);
- await register(page);
- await page.waitForURL(origin+'/catalog?plan=28#plan-28');
- assert.equal(await page.getByText('Raw web hosting',{exact:true}).count(),0);
- assert.equal(await page.getByText(/earlier plan choice is no longer available/).isVisible(),true);
- await fixture({control:'approve-raw'});
- await page.reload();
- const card=page.locator('#plan-28');
- assert.equal(await card.getByRole('heading',{name:'Raw web hosting'}).isVisible(),true);
- assert.match(await card.innerText(),/Private hosting pilot/);
- assert.match(await card.innerText(),/without converting it to Builder/);
- assert.match(await card.innerText(),/Creating the invoice does not charge you or make your site public/);
- assert.match(await card.innerText(),/Verified payment queues setup/);
- const order=card.getByRole('button',{name:'Create raw hosting invoice',exact:true});
- assert.equal(await order.getAttribute('aria-describedby'),'plan-28-order-help');
- assert.equal(await order.evaluate(el=>el.form.getAttribute('action')),'/orders');
- assert.equal(await card.locator('[name=plan_id]').inputValue(),'28');
- await noOverflow(page);
- await fixture({control:'revoke-raw'});
- await page.reload();
- assert.equal(await card.count(),0);
- assert.ok(!requests.some(r=>r.method==='POST'&&r.path==='/orders'));
 });
