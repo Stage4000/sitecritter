@@ -554,3 +554,22 @@ test('active custom hosting links to recorded health without implying a live sit
     assert.match(await page.locator('#site-health').textContent(),/does not test your live site/);
     await fits(page);
 });
+
+test('customer home puts the next action first and keeps all status details readable on a phone',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/dashboard');
+    const snapshot=page.getByRole('definition').filter({hasText:'need attention'});
+    assert.equal(await page.locator('.site-dashboard-focus').evaluate((el)=>Boolean(el.compareDocumentPosition(document.querySelector('.site-dashboard-snapshot'))&Node.DOCUMENT_POSITION_FOLLOWING)),true);
+    assert.equal(await snapshot.isVisible(),true);
+    const metrics=page.locator('.site-dashboard-snapshot');
+    for(const label of ['Websites','Connected domains','Email services']){
+        const link=metrics.getByRole('link',{name:label,exact:true});
+        assert.ok((await link.boundingBox()).height>=44);
+        await link.focus();assert.equal(await link.evaluate(el=>el===document.activeElement),true);
+    }
+    await metrics.getByRole('link',{name:'Email services',exact:true}).press('Enter');
+    await page.waitForURL(origin+'/dashboard#email');
+    assert.equal(await page.locator('#email').evaluate(el=>el===document.activeElement),true);
+    await page.locator('html').evaluate(el=>el.style.fontSize='200%');
+    await fits(page);
+});

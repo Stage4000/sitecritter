@@ -1,0 +1,25 @@
+# SiteCritter product design pass
+
+This is a living checklist for the draft PR. Do not mark it ready just because the first screen looks better or CI is green.
+
+## Standard for each surface
+
+- The heading tells someone where they are. The next useful action stands out without competing equally with another primary button.
+- Show the saved state in plain language. Make loading, empty, unavailable, failed, and confirmed states distinct. Never imply live verification, publication, or payment from a preview or a record.
+- Preserve ownership, roles, confirmations, URLs, and native form behavior. The redesign must not turn a read into a write or change the product's boundaries.
+- Inspect the flow on desktop and a 320px phone, in light and dark, at 200% text, with keyboard focus visible and reduced motion respected. Where native controls already work without JavaScript, keep that path.
+- Keep custom-site hosting independent of Builder. Use the existing mascot only where it helps orient people. Keep the public sites independent of the panel's visual styling.
+
+## Review and delivery gates
+
+| Surface | Expected design and behavior | Status in this draft |
+| --- | --- | --- |
+| Customer dashboard | Clear next step, readable status on phones, direct links to service sections, useful first-time setup | First implementation |
+| Website, Domains, DNS, HTTPS, Backups, Email | One task at a time, understandable authority and status, safe empty/failed paths | Shared heading rules only; focused passes pending |
+| Builder and content workspaces | Consistent task header, deliberate save, preview, publish and recovery states, predictable mobile tools | Shared heading rules only; focused passes pending |
+| Billing and onboarding | Clear terms, invoices and payment state, no misleading completion or repeated charges | Pending |
+| Staff workspace, support, monitoring | Clear role and ownership boundaries, queues and status, concise high-density layout | Pending |
+| Public onboarding, catalog, forum, and support flows | Steady brand, helpful waiting/empty/error states, independent styling for customer sites | Pending |
+| Cross-surface browser, human/device and assistive technology review | Visual review, keyboard and screen-reader review, narrow/zoom layout, permission and action regressions | Pending |
+
+Do not count fixture coverage as live customer acceptance. Do not promote or deploy merely because this draft is open.
