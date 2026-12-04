@@ -3,7 +3,7 @@ $primaryMetrics = [
     ['customers', 'Customers', '/admin/customers', 'View customers'],
     ['services', 'Services', '/admin/services', 'Manage services'],
     ['queued_jobs', 'Active jobs', '/admin/jobs', 'Review jobs'],
-    ['open_operator_alerts', 'Open operator alerts', '#admin-operator-alerts', 'Review recorded alerts'],
+    ['open_operator_alerts', 'Open operator alerts', '/admin/alerts?state=open', 'Review open alerts'],
 ];
 $secondaryMetrics = [
     'Billing' => [
@@ -26,13 +26,13 @@ $secondaryMetrics = [
 ];
 ?>
 <div class="container py-4 site-admin site-admin-overview">
-    <header class="d-flex flex-wrap gap-3 justify-content-between align-items-start mb-4">
+    <header class="site-module-header site-admin-overview-header">
         <div>
-            <p class="small text-muted mb-1">Administration</p>
-            <h1 class="h3 mb-2">Admin dashboard</h1>
-            <p class="text-muted mb-0">Manage customer services and review the work that needs your attention.</p>
+            <p class="site-module-eyebrow">Administration</p>
+            <h1>Admin dashboard</h1>
+            <p class="site-module-description">Manage customer services and review the work that needs your attention.</p>
         </div>
-        <nav class="d-flex flex-wrap gap-2" aria-label="Admin quick actions">
+        <nav class="site-module-actions" aria-label="Admin quick actions">
             <a class="btn btn-outline-primary" href="/admin/support">Support inbox</a>
             <a class="btn btn-outline-secondary" href="/admin/staff">Admin staff</a>
         </nav>
@@ -42,9 +42,9 @@ $secondaryMetrics = [
         <?php foreach ($primaryMetrics as [$key, $label, $destination, $action]): ?>
             <a class="card metric-card" href="<?= e($destination) ?>">
                 <div class="card-body">
-                    <span class="d-block text-muted small mb-2"><?= e($label) ?></span>
+                    <span class="site-admin-metric-label d-block small mb-2"><?= e($label) ?></span>
                     <strong class="d-block display-6 fw-bold mb-2"><?= e((string) $metrics[$key]) ?></strong>
-                    <span class="small fw-semibold"><?= e($action) ?> <span aria-hidden="true">→</span></span>
+                    <span class="site-admin-metric-action small fw-semibold"><?= e($action) ?> <span aria-hidden="true">→</span></span>
                 </div>
             </a>
         <?php endforeach; ?>

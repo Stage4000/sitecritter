@@ -351,6 +351,33 @@
     .site-product-panel .site-builder-overview-status dd { margin-block: 0; }
 }
 
+/* Staff home: clear shortcuts, open queues, and scannable saved counts. */
+.site-product-panel .site-admin-overview-header h1 { overflow-wrap: anywhere; }
+.site-product-panel .site-admin-overview-header .btn-outline-secondary {
+    color: var(--dash-action);
+    background: var(--dash-surface);
+    border-color: var(--dash-edge);
+}
+.site-product-panel .site-admin-overview .site-admin-metrics > a {
+    border-color: var(--dash-edge);
+    background: var(--dash-surface);
+}
+.site-product-panel .site-admin-overview .site-admin-metrics > a:is(:hover, :focus-visible) {
+    border-color: var(--dash-action);
+    background: var(--dash-next);
+}
+.site-product-panel .site-admin-overview .site-admin-metrics > a:focus-visible {
+    outline: 2px solid var(--dash-action);
+    outline-offset: 2px;
+}
+.site-product-panel .site-admin-overview .site-admin-metric-label { color: var(--dash-muted); font-weight: 650; }
+.site-product-panel .site-admin-overview .site-admin-metric-action { color: var(--dash-action); }
+.site-product-panel .site-admin-overview .site-admin-metrics strong { font-variant-numeric: tabular-nums; }
+.site-product-panel .site-admin-overview .site-admin-metrics .card-body { min-inline-size: 0; overflow-wrap: anywhere; }
+@media (forced-colors: active) {
+    .site-product-panel .site-admin-overview .site-admin-metrics > a:focus-visible { outline-color: Highlight; }
+}
+
 /* Common content-workspace structure: context, one primary action, then the task. */
 .site-module-header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.35rem; }
 .site-module-header > div:first-child { min-width: 0; flex: 1 1 20rem; }

@@ -32,7 +32,7 @@ return [
         $html = admin_dashboard_polish_render();
         test_assert_same(1, preg_match('/<section class="site-admin-metrics[^>]*>(.*?)<\/section>/s', $html, $summary));
         test_assert_same(4, substr_count($summary[1], 'class="card metric-card"'));
-        foreach (['/admin/customers', '/admin/services', '/admin/jobs', '#admin-operator-alerts'] as $destination) {
+        foreach (['/admin/customers', '/admin/services', '/admin/jobs', '/admin/alerts?state=open'] as $destination) {
             test_assert_true(str_contains($summary[1], 'href="' . $destination . '"'));
         }
         test_assert_true(str_contains($summary[1], 'Active jobs'));
