@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-04",
+  "mode": "built-in image_gen",
+  "reference": "public/assets/sitecritter-guide-mascot.webp",
+  "reference_sha256": "a80ef739e666d4b0da7081904045f684168392b682b95a7f311cfe81004e23a2",
+  "transparent_background": true,
+  "delivery_encoding": "PHP GD proportional resize to 640x427, WebP quality86, generated alpha retained; no creative pixel edits",
+  "assets": [
+    {
+      "scene": "builder",
+      "path": "public/assets/scenes/sitecritter-builder-scene-v1-640.webp",
+      "width": 640,
+      "height": 427,
+      "bytes": 50928,
+      "sha256": "01e27030ab7de36af9f0b22c1a14e8998e47dfbad61591ed023564983dff1c57",
+      "generated_original": "/home/ubuntu/.codex/generated_images/01a22df8-804b-7d62-9c6e-0c261ecad3f0/exec-35364002-8e91-4eeb-b652-66c6255ba6e2.png",
+      "original_sha256": "9ab23f0c784966843571ea335fdbad3190c3598b45a0269a6309d3b99185469c",
+      "prompt": "Use case: illustration-story. Asset type: a polished landscape illustration for SiteCritter's own website-builder welcome and setup UI. Input image 1 is the identity reference for the EXISTING mascot. Preserve that exact recognizable white fluffy horned critter: face, big dark navy eyes, ear and horn shapes, white fur, navy outlines, small paws, and the familiar teal-and-green globe. Create a new scene of this same character at a small website-design desk, holding the globe beside three tidy website-layout cards it is arranging with one paw. The cards use simple image rectangles and clean layout shapes, without text, logos, numbers or fake screenshots. Match the original crisp, gently shaded outlined illustration style; do not redesign the character, turn it into 3D, or substitute another animal. Calm, professional and friendly, with restrained teal, mint and navy supporting shapes. Landscape composition, entire scene visible with generous breathing room, designed to remain clear at a 320px display width. Genuinely transparent background with subtle grounded shadows only; no checkerboard, enclosing rectangular background, watermark, typography, extra characters or cropped horns/paws."
+    },
+    {
+      "scene": "media",
+      "path": "public/assets/scenes/sitecritter-media-scene-v1-640.webp",
+      "width": 640,
+      "height": 427,
+      "bytes": 41510,
+      "sha256": "3b68731494df861e5ffc204eb094e4ddcc96c55f4b640bce1207bf51e0f47cbc",
+      "generated_original": "/home/ubuntu/.codex/generated_images/01a22df8-804b-7d62-9c6e-0c261ecad3f0/exec-b7837c5c-6039-4038-a796-50a29f69d11a.png",
+      "original_sha256": "2a599040cc13ba58f26271475edd023bcb06a97fb9343955affa1b0bb8af85b3",
+      "prompt": "Use case: illustration-story. Asset type: landscape welcome illustration for SiteCritter's own media-library screen. Input image 1 is the identity reference for the EXISTING mascot. Preserve the exact recognizable white fluffy horned critter, its face, big dark navy eyes, ears, horns, navy outlines, little paws, and teal-and-green globe. Show this same character calmly organizing a small stack of photo cards in a tidy teal tray: a landscape with green hills and a sun, a simple plant photograph, and one portrait-shaped abstract silhouette. The mascot holds the familiar globe beside the cards. Add one small teal folder and a restrained plant to ground the composition. Match the original crisp gently shaded outlined illustration, never 3D or a different animal. Professional and friendly, restrained mint, teal, cream and navy colors. Entire scene visible, landscape 3:2 composition, generous breathing room, readable at 240px wide. Truly transparent background, no outer glow, no colored enclosing background, only small subtle contact shadows. No text, letters, logos, numbers, watermark, extra characters, fake screenshots, or cropped horns/paws."
+    },
+    {
+      "scene": "release",
+      "path": "public/assets/scenes/sitecritter-release-scene-v1-640.webp",
+      "width": 640,
+      "height": 427,
+      "bytes": 48486,
+      "sha256": "96aae5487516a2ab86dc34954d8c70e6cdedaa46338bf005545cb08fa6ff97d2",
+      "generated_original": "/home/ubuntu/.codex/generated_images/01a22df8-804b-7d62-9c6e-0c261ecad3f0/exec-936a25ff-e060-4df6-8dc9-76ce2dbb8854.png",
+      "original_sha256": "325e18567ce477a1a61c4487b8a2c8614fd3fd4b27e7f1e0fa9791c3c94596f5",
+      "prompt": "Use case: illustration-story. Asset type: a compact landscape illustration for SiteCritter's own website release-review screen. The provided image is the exact EXISTING character identity reference. Preserve the same white fluffy horned critter, big dark navy eyes, face, ears, horns, small paws, small flower, navy outlines and familiar teal-and-green globe. New scene: this mascot is beside a tidy upright website-layout board and a small clipboard with three simple teal check shapes, reviewing a finished design. One paw points at the board while the other steadies its globe. A small mint sprout and one teal pencil provide restrained supporting detail. The board shows only clean layout rectangles with a small landscape illustration, no words or letters. Friendly professional website workflow illustration in the original crisp gently shaded outlined style, no 3D or redesign. Landscape 3:2, whole scene visible with ample breathing room and readable at 240px. Transparent background with small contact shadows only; no outer glow or dark halo or enclosing rectangular background. No text, numbers, logos, watermark, confetti, rockets, extra characters, or cropped horns/paws. The composition communicates careful review before choosing a release, not an automatic successful launch."
+    }
+  ]
+}

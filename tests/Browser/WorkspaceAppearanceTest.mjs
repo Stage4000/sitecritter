@@ -9,8 +9,9 @@ const directory=process.env.WORKSPACE_APPEARANCE_HTML_DIR;
 assert.ok(directory,'Generate the screenshot HTML fixtures first.');
 const manifest=JSON.parse(readFileSync(resolve(directory,'manifest.json'),'utf8'));
 const fixtureImages=loadFixtureImages(manifest,directory);
-const entries=manifest.entries.filter(e=>e.role==='customer'&&/<(?:div|section|main)\b[^>]*\bclass="[^"]*\bsite-workspace\b/.test(readFileSync(resolve(directory,e.file),'utf8')));
+const entries=manifest.entries.filter(e=>e.role==='customer'&&/<(?:div|section|main)\b[^>]*\bclass="[^"]*\b(?:site-workspace|site-builder-overview)\b/.test(readFileSync(resolve(directory,e.file),'utf8')));
 assert.ok(entries.length>=48,'Retain coverage of every existing workspace fixture.');
+assert.ok(entries.some(entry=>entry.view==='customer/builder-index'),'Retain the Builder overview in the workspace appearance inventory.');
 const css=readFileSync(new URL('../../public/assets/app.css',import.meta.url));
 const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 const productCss=readFileSync(new URL('../../public/assets/panel-product.css',import.meta.url));
@@ -38,6 +39,8 @@ async function open(t,entry,{width,theme,javascript=true,textScale=1,forcedColor
         if(url.pathname==='/assets/store-catalog-publication.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-catalog-publication.css',import.meta.url))});
         if(url.pathname==='/assets/site-connection.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/site-connection.css',import.meta.url))});
         if(url.pathname==='/assets/paid-member-workspace.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/paid-member-workspace.css',import.meta.url))});
+        if(['/assets/block-studio.css','/assets/media-library.css'].includes(url.pathname))return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+        if(['/assets/scenes/sitecritter-builder-scene-v1-640.webp','/assets/scenes/sitecritter-media-scene-v1-640.webp','/assets/scenes/sitecritter-release-scene-v1-640.webp'].includes(url.pathname))return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         if(url.pathname==='/'+entry.file)return route.fulfill({contentType:'text/html',body:html});
         // Module scripts are deliberately unavailable in this appearance-only
         // suite. Routed interaction suites exercise the enhancements separately.
@@ -51,7 +54,7 @@ async function open(t,entry,{width,theme,javascript=true,textScale=1,forcedColor
 }
 async function audit(page,theme,{forcedColors=false}={}){
     return page.evaluate(({theme,forcedColors})=>{
-        const root=document.querySelector('#sitecritter-app-main > .site-workspace');
+        const root=document.querySelector('#sitecritter-app-main > :is(.site-workspace, .site-builder-overview)');
         const issues=[];if(!root)return ['Workspace is not a direct child of the app main'];
         const rgb=s=>{const n=s.match(/[\d.]+/g).map(Number);return [n[0],n[1],n[2],n[3]??1];};
         const blend=(a,b)=>a.slice(0,3).map((n,i)=>n*a[3]+b[i]*(1-a[3]));
@@ -123,7 +126,7 @@ for(const entry of entries)for(const options of variants)test(`${entry.id} ${ent
     if(process.env.WORKSPACE_APPEARANCE_SCREENSHOTS){mkdirSync(process.env.WORKSPACE_APPEARANCE_SCREENSHOTS,{recursive:true});await page.screenshot({path:resolve(process.env.WORKSPACE_APPEARANCE_SCREENSHOTS,entry.id+'-'+options.width+'-'+options.theme+'.png'),fullPage:true});}
     reports.push({id:entry.id,view:entry.view,...options,issues});assert.deepEqual([...new Set(issues)],[]);
 });
-const nativeViews=new Set(['customer/article-editor','customer/forum-category','customer/forum-thread','customer/store-product-editor','customer/store-variant-editor','customer/paid-access-editor','customer/messages-index','customer/media-index']);
+const nativeViews=new Set(['customer/builder-index','customer/article-editor','customer/forum-category','customer/forum-thread','customer/store-product-editor','customer/store-variant-editor','customer/paid-access-editor','customer/messages-index','customer/media-index']);
 for(const entry of entries.filter(e=>nativeViews.has(e.view)))test(`${entry.id} native 320px dark with 200% text`,{timeout:30000},async t=>{
     const options={width:320,theme:'dark',javascript:false,textScale:2};const page=await open(t,entry,options);const issues=await audit(page,options.theme);reports.push({id:entry.id,view:entry.view,...options,issues});assert.deepEqual([...new Set(issues)],[]);
 });

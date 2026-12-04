@@ -45,7 +45,7 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
         const form = Object.fromEntries(new URLSearchParams(req.postData() || ''));
         if (req.method() === 'POST') posts.push(form);
         else if (req.isNavigationRequest() && url.pathname === path) ++documents;
-        const r = await fixture({ method: req.method(), path: url.pathname, form, headers: { HTTP_ACCEPT: req.headers().accept || '' } }); responses.push({ ...r, browserUrl: url.href });
+        const r = await fixture({ method: req.method(), path: url.pathname, form, headers: { HTTP_ACCEPT: req.headers().accept || '' } }); responses.push({ ...r, browserUrl: url.href, requestMethod: req.method() });
         assert.deepEqual(r.state.published, initial.state.published, 'Draft saves never alter published file bytes');
         assert.equal(String(r.state.page.published_revision_id), String(initial.state.page.published_revision_id));
         assert.equal(r.state.page.is_published, initial.state.page.is_published);
@@ -58,9 +58,12 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
     });
     const page = await context.newPage(); page.setDefaultTimeout(5000); page.on('pageerror', error => errors.push(error.message));
     await page.goto(origin + path, { waitUntil: deferEnhancement ? 'commit' : 'load' });
+    await page.getByText('Search listing and page appearance',{exact:true}).click();
     return { page, context, fixture, posts, responses, releaseEnhancement, documents: () => documents };
 }
 const deliver = (route, result) => route.fulfill({ status: result.status, headers: result.headers, body: result.body });
+// Keep all reads for the response-order regression, but assert saves against their own receipts.
+const lastSave = responses => responses.filter(response => response.requestMethod === 'POST').at(-1);
 const save = page => page.locator('#builder-save-button').click();
 const title = page => page.getByRole('textbox', { name: 'Title', exact: true });
 const version = page => page.locator('#builder-editor-form [name=access_revision]');
@@ -84,7 +87,7 @@ test('Builder legacy fields save inline when the separate block enhancement is u
     const { page, responses, documents } = await environment(t, { blocks: false });
     await page.getByRole('textbox', { name: 'Hero body', exact: true }).fill('Legacy inline content');
     await save(page); await waitIdle(page); assert.equal(documents(), 1);
-    assert.equal(responses.at(-1).status, 200); assert.match(responses.at(-1).state.page.content_json, /Legacy inline content/);
+    assert.equal(lastSave(responses).status, 200); assert.match(lastSave(responses).state.page.content_json, /Legacy inline content/);
 });
 for (const width of [390, 1440]) for (const theme of ['light', 'dark']) test(`Builder saves the current draft in place at ${width}px ${theme}`, async t => {
     const { page, posts, responses, documents } = await environment(t, { width, theme });
@@ -92,15 +95,15 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) test(`Bu
     const initialVersion = await version(page).inputValue();
     await title(page).fill('Saved inline title'); await page.getByRole('textbox', { name: 'Body text', exact: true }).first().fill('Authored inline text');
     await save(page); await waitIdle(page);
-    assert.equal(documents(), 1); assert.equal(posts.length, 1); assert.equal(responses.at(-1).state.page.title, 'Saved inline title');
+    assert.equal(documents(), 1); assert.equal(posts.length, 1); assert.equal(lastSave(responses).state.page.title, 'Saved inline title');
     assert.notEqual(await version(page).inputValue(), initialVersion);
-    assert.match(responses.at(-1).state.page.content_json, /Authored inline text/);
+    assert.match(lastSave(responses).state.page.content_json, /Authored inline text/);
     assert.equal(await page.locator('#builder-save-status').textContent(), 'Draft saved');
     assert.match(await page.locator('#builder-draft-feedback').textContent(), /public site has not changed/);
     assert.equal(await page.locator('[data-draft-quality-report]').isVisible(), false);
     assert.equal(await page.locator('[data-draft-loaded-guidance]').isVisible(), true);
     assert.equal(await page.locator('[data-draft-recovery]').isVisible(), false);
-    assert.equal(responses.at(-1).state.events, 1); assert.equal(responses.at(-1).state.audits, 1);
+    assert.equal(lastSave(responses).state.events, 1); assert.equal(lastSave(responses).state.audits, 1);
     if (process.env.BUILDER_DRAFT_SCREENSHOTS) { await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); }); mkdirSync(process.env.BUILDER_DRAFT_SCREENSHOTS, { recursive: true }); await page.screenshot({ path: resolve(process.env.BUILDER_DRAFT_SCREENSHOTS, `draft-${width}-${theme}.png`), fullPage: true }); }
 });
 test('Builder preserves newer typing and requires a second explicit save', async t => {
@@ -109,18 +112,18 @@ test('Builder preserves newer typing and requires a second explicit save', async
     await title(page).fill('First sent draft'); await save(page); await page.waitForFunction(() => document.querySelector('#builder-editor-form').getAttribute('aria-busy') === 'true');
     await title(page).fill('Newer typing'); await title(page).press('Control+s'); assert.equal(posts.length, 1); release(); await waitIdle(page);
     assert.equal(await title(page).inputValue(), 'Newer typing'); assert.equal(await title(page).evaluate(el => el === document.activeElement), true);
-    assert.equal(responses.at(-1).state.page.title, 'First sent draft'); assert.match(await page.locator('#builder-draft-feedback').textContent(), /newer edits are still unsaved/);
-    await save(page); await waitIdle(page); assert.equal(posts.length, 2); assert.equal(responses.at(-1).state.page.title, 'Newer typing');
+    assert.equal(lastSave(responses).state.page.title, 'First sent draft'); assert.match(await page.locator('#builder-draft-feedback').textContent(), /newer edits are still unsaved/);
+    await save(page); await waitIdle(page); assert.equal(posts.length, 2); assert.equal(lastSave(responses).state.page.title, 'Newer typing');
 });
 test('Builder acknowledges canonical metadata rather than leaving an unsaved-looking title and address', async t => {
     const { page, responses } = await environment(t);
     await title(page).fill('  Canonical title  ');
-    await page.getByRole('textbox', { name: 'Slug', exact: true }).fill(' /My New Page// ');
+    await page.getByRole('textbox', { name: 'Page address', exact: true }).fill(' /My New Page// ');
     await page.getByRole('textbox', { name: 'SEO title', exact: true }).fill('');
     await page.getByRole('textbox', { name: 'SEO description', exact: true }).fill('  Canonical description  ');
     await save(page); await waitIdle(page);
-    assert.equal(responses.at(-1).status, 200); assert.equal(await title(page).inputValue(), 'Canonical title');
-    assert.equal(await page.getByRole('textbox', { name: 'Slug', exact: true }).inputValue(), '/my-new-page');
+    assert.equal(lastSave(responses).status, 200); assert.equal(await title(page).inputValue(), 'Canonical title');
+    assert.equal(await page.getByRole('textbox', { name: 'Page address', exact: true }).inputValue(), '/my-new-page');
     assert.equal(await page.getByRole('textbox', { name: 'SEO title', exact: true }).inputValue(), 'Canonical title');
     assert.equal(await page.getByRole('textbox', { name: 'SEO description', exact: true }).inputValue(), 'Canonical description');
     assert.equal(await page.locator('#builder-editor-form').getAttribute('data-unsaved'), 'false');
@@ -128,7 +131,7 @@ test('Builder acknowledges canonical metadata rather than leaving an unsaved-loo
 test('Builder canonical acknowledgement never replaces newer metadata typing', async t => {
     let release; const gate = new Promise(resolve => release = resolve); t.after(() => release());
     const { page, posts } = await environment(t, { intercept: async (route, r, form, count) => { if (count === 1) await gate; return deliver(route, r); } });
-    const slug = page.getByRole('textbox', { name: 'Slug', exact: true });
+    const slug = page.getByRole('textbox', { name: 'Page address', exact: true });
     await title(page).fill('  Earlier title  '); await slug.fill('/Earlier URL'); await save(page);
     await title(page).fill('  Newer title  '); await slug.fill('/Newer URL'); release(); await waitIdle(page);
     assert.equal(await title(page).inputValue(), '  Newer title  '); assert.equal(await slug.inputValue(), '/Newer URL');
@@ -146,15 +149,15 @@ test('Builder keeps newer block text and block order while an earlier save is pe
     const newer = await page.locator('[data-stack-input]').inputValue(); assert.equal(posts.length, 1);
     release(); await waitIdle(page); assert.equal(await page.locator('[data-stack-input]').inputValue(), newer);
     assert.match(await page.locator('#builder-draft-feedback').textContent(), /newer edits are still unsaved/);
-    await save(page); await waitIdle(page); assert.equal(posts.length, 2); assert.match(responses.at(-1).state.page.content_json, /Newer block content/);
+    await save(page); await waitIdle(page); assert.equal(posts.length, 2); assert.match(lastSave(responses).state.page.content_json, /Newer block content/);
 });
 test('Builder preserves oversized text so it can be shortened and explicitly saved', async t => {
     const { page, responses } = await environment(t); const old = await version(page).inputValue();
     const description = page.getByRole('textbox', { name: 'SEO description', exact: true });
     await description.fill('x'.repeat(262145)); await save(page); await waitIdle(page);
-    assert.equal(responses.at(-1).status, 413); assert.equal((await description.inputValue()).length, 262145);
+    assert.equal(lastSave(responses).status, 413); assert.equal((await description.inputValue()).length, 262145);
     assert.equal(await version(page).inputValue(), old); assert.equal(await page.locator('#builder-editor-form').getAttribute('data-draft-paused'), 'false');
-    await description.fill('Shortened description'); await save(page); await waitIdle(page); assert.equal(responses.at(-1).status, 200);
+    await description.fill('Shortened description'); await save(page); await waitIdle(page); assert.equal(lastSave(responses).status, 200);
 });
 test('Builder respects an earlier form handler that prevents submission', async t => {
     const { page, posts } = await environment(t); await title(page).fill('Retained by another handler');
@@ -174,7 +177,7 @@ test('Builder expired CSRF pauses the editor without adopting a revision', async
     const { page, posts, responses } = await environment(t); const old = await version(page).inputValue();
     await page.locator('#builder-editor-form [name=_csrf]').evaluate(input => input.value = 'expired');
     await title(page).fill('Keep expired-session text'); await save(page); await waitPaused(page);
-    assert.equal(responses.at(-1).status, 419); assert.equal(await version(page).inputValue(), old); assert.equal(posts.length, 1);
+    assert.equal(lastSave(responses).status, 419); assert.equal(await version(page).inputValue(), old); assert.equal(posts.length, 1);
 });
 test('Builder aborts an unconfirmed save after its actual timeout and never replays it', { timeout: 45000 }, async t => {
     let release; const gate = new Promise(resolve => release = resolve); t.after(() => release());
@@ -185,10 +188,10 @@ test('Builder aborts an unconfirmed save after its actual timeout and never repl
 });
 test('Builder validation preserves values and the slug help while allowing correction', async t => {
     const { page, responses, posts } = await environment(t); const revision = await version(page).inputValue();
-    await title(page).fill('Retained invalid draft'); await page.getByRole('textbox', { name: 'Slug', exact: true }).fill('/'); await save(page); await waitIdle(page);
-    assert.equal(responses.at(-1).status, 422); assert.equal(await version(page).inputValue(), revision);
+    await title(page).fill('Retained invalid draft'); await page.getByRole('textbox', { name: 'Page address', exact: true }).fill('/'); await save(page); await waitIdle(page);
+    assert.equal(lastSave(responses).status, 422); assert.equal(await version(page).inputValue(), revision);
     assert.equal(await title(page).inputValue(), 'Retained invalid draft');
-    const slug = page.getByRole('textbox', { name: 'Slug', exact: true }); assert.equal(await slug.getAttribute('aria-invalid'), 'true');
+    const slug = page.getByRole('textbox', { name: 'Page address', exact: true }); assert.equal(await slug.getAttribute('aria-invalid'), 'true');
     assert.match(await slug.getAttribute('aria-describedby'), /builder-page-slug-help.*builder-inline-error-slug/);
     await slug.fill('/corrected-inline'); await save(page); await waitIdle(page);
     assert.equal(posts.length, 2); assert.equal(await slug.getAttribute('aria-invalid'), null); assert.equal(await slug.getAttribute('aria-describedby'), 'builder-page-slug-help');
@@ -196,8 +199,8 @@ test('Builder validation preserves values and the slug help while allowing corre
 test('Builder stale revision pauses without adopting the peer revision or replaying', async t => {
     const { page, fixture, posts, responses } = await environment(t); const old = await version(page).inputValue();
     const peer = await fixture({ control: 'peer' }); await title(page).fill('Keep my stale draft'); await save(page); await waitPaused(page);
-    assert.equal(responses.at(-1).status, 409); assert.equal(await version(page).inputValue(), old);
-    assert.equal(responses.at(-1).state.page.title, 'Peer saved title'); assert.notEqual(String(peer.state.page.current_revision_id), old);
+    assert.equal(lastSave(responses).status, 409); assert.equal(await version(page).inputValue(), old);
+    assert.equal(lastSave(responses).state.page.title, 'Peer saved title'); assert.notEqual(String(peer.state.page.current_revision_id), old);
     await title(page).press('Control+s'); assert.equal(posts.length, 1); assert.equal(await title(page).inputValue(), 'Keep my stale draft');
 });
 test('Builder late failure keeps edits and permits comparison in a separate fresh tab', async t => {
@@ -252,7 +255,7 @@ for (const reply of ['html', 'invalid-json', 'network']) test(`Builder pauses af
     const { page, posts, responses } = await environment(t, { intercept: (route, r) => reply === 'network' ? route.abort() : route.fulfill({ status: 200,
         contentType: reply === 'html' ? 'text/html' : 'application/json', body: reply === 'html' ? '<p>Unverified</p>' : '{broken' }) });
     const old = await version(page).inputValue(); await title(page).fill('Possibly committed'); await save(page); await waitPaused(page);
-    assert.equal(responses.at(-1).state.page.title, 'Possibly committed'); assert.equal(await version(page).inputValue(), old); assert.equal(posts.length, 1);
+    assert.equal(lastSave(responses).state.page.title, 'Possibly committed'); assert.equal(await version(page).inputValue(), old); assert.equal(posts.length, 1);
 });
 test('Builder history restoration ignores a late acknowledgement and keeps the restored draft paused', async t => {
     let release; const gate = new Promise(resolve => release = resolve); t.after(() => release());
