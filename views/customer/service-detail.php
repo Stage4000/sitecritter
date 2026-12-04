@@ -631,7 +631,15 @@
             <?php endif; ?>
 
         <details class="site-service-guidance site-service-task">
-            <summary>DNS records<span class="d-block small text-muted fw-normal">Review saved records and domain connection details.</span></summary>
+            <?php
+            $savedDnsCount = count($service['dns_records'] ?? []);
+            $dnsSummary = !$isWebsiteService ? ($parentId > 0 ? 'Managed on the linked website' : 'Linked website unavailable')
+                : ($savedDnsCount === 0 ? 'No saved records' : $savedDnsCount . ($savedDnsCount === 1 ? ' saved record' : ' saved records'));
+            ?>
+            <summary class="site-task-summary">
+                <span class="site-task-summary-heading"><strong>DNS records</strong><span class="site-task-evidence"><?= e($dnsSummary) ?></span></span>
+                <span class="d-block small text-muted fw-normal">See where your domain, website and email are directed.</span>
+            </summary>
             <div class="card table-card mt-4" id="dns-records" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">DNS records</h2>
@@ -639,14 +647,38 @@
                         <p class="small text-muted">These DNS records come from the linked hosting service. Open it to review the domain’s DNS and setup options.</p>
                         <a class="btn btn-outline-secondary d-inline-flex align-items-center mb-3" style="min-height:44px" href="/services/<?= $parentId ?>#dns-records">View DNS records on the hosting service</a>
                     <?php endif; ?>
+                    <?php if ($isWebsiteService): ?>
+                        <details class="site-service-advanced site-dns-help mb-3">
+                            <summary>What DNS settings do</summary>
+                            <p>DNS points your domain to your website and directs email to the right mail server. The list below shows saved settings, not a live connection test.</p>
+                            <p class="mb-0">Start by connecting a domain that you own. After its DNS is verified, review HTTPS to make sure a certificate is on record.</p>
+                        </details>
+                    <?php endif; ?>
                     <?php require __DIR__ . '/partials/saved-dns-records.php'; ?>
+                    <?php if ($isWebsiteService): ?>
+                        <p class="small mb-0 mt-3"><a class="site-task-secondary" href="#ssl">Continue to HTTPS and certificates</a></p>
+                    <?php endif; ?>
                 </div>
             </div>
 
         </details>
 
         <details class="site-service-guidance site-service-task">
-            <summary>HTTPS and certificates<span class="d-block small text-muted fw-normal">Review website security and saved certificate requests.</span></summary>
+            <?php
+            $primaryCertificateState = $primaryTlsDomain === null ? null : ($certificateRequests[(int) $primaryTlsDomain['id']] ?? null);
+            $httpsSummary = !$isWebsiteService ? ($parentId > 0 ? 'Managed on the linked website' : 'Linked website unavailable')
+                : match (true) {
+                    $primaryTlsDomain === null => 'Primary domain needed',
+                    $primaryCertificateState === 'active' => 'Certificate on record',
+                    $primaryCertificateState === 'pending' => 'Certificate request pending',
+                    !in_array($primaryTlsDomain['status'], ['dns_ready', 'ssl_active'], true) => 'DNS verification needed',
+                    default => 'No active certificate on record',
+                };
+            ?>
+            <summary class="site-task-summary">
+                <span class="site-task-summary-heading"><strong>HTTPS and certificates</strong><span class="site-task-evidence"><?= e($httpsSummary) ?></span></span>
+                <span class="d-block small text-muted fw-normal">Review saved certificate evidence and find your next step.</span>
+            </summary>
             <div class="card table-card mt-4" id="ssl" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">SSL certificates</h2>
@@ -656,7 +688,6 @@
                                 <p class="small text-muted mb-2">Connect a primary domain before requesting a certificate.</p>
                                 <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#primary-domain">Connect a domain</a>
                             <?php else: ?>
-                                <?php $primaryCertificateState = $certificateRequests[(int) $primaryTlsDomain['id']] ?? null; ?>
                                 <p class="small mb-2">Primary domain: <strong class="text-break"><?= e($primaryTlsDomain['domain_name']) ?></strong></p>
                                 <?php if ($primaryCertificateState === 'active'): ?>
                                     <p class="small text-muted mb-0">A certificate is listed as active for this domain.</p>

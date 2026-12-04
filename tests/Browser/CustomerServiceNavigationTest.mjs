@@ -622,3 +622,26 @@ test('email owner finds a saved mailbox and forwarder independently without Java
     await page.goto(origin+'/services/10?mailbox_search=billing');
     assert.equal(await page.getByRole('search',{name:'Find a mailbox'}).count(),0);
 });
+
+test('domain tasks show saved state first and keep DNS and HTTPS tools directly reachable',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/10#dns-records');
+    const dns=page.locator('#dns-records');
+    const summary=dns.locator('..').locator(':scope > summary');
+    assert.match(await summary.innerText(),/2 saved records/);
+    assert.equal(await dns.locator('form[aria-label="Filter saved DNS records"]').count(),1);
+    const help=dns.getByText('What DNS settings do',{exact:true});
+    assert.equal(await help.evaluate(el=>el.parentElement.open),false);
+    await help.press('Enter');
+    assert.equal(await help.evaluate(el=>el.parentElement.open),true);
+    assert.match(await dns.innerText(),/not a live connection test/);
+    await dns.getByRole('link',{name:'Continue to HTTPS and certificates',exact:true}).press('Enter');
+    await page.waitForURL(origin+'/services/10#ssl');
+    assert.equal(await page.locator('#ssl').evaluate(el=>el===document.activeElement),true);
+    assert.match(await page.locator('#ssl').locator('..').locator(':scope > summary').innerText(),/DNS verification needed/);
+    await page.goto(origin+'/services/18#ssl');
+    assert.match(await page.locator('#ssl').locator('..').locator(':scope > summary').innerText(),/Certificate request pending/);
+    assert.equal(await page.locator('form[action$="/ssl/request"]').count(),0);
+    await page.locator('html').evaluate(el=>el.style.fontSize='200%');
+    await fits(page);
+});

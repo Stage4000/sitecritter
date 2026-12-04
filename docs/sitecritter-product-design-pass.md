@@ -10,12 +10,18 @@ This is a living checklist for the draft PR. Do not mark it ready just because t
 - Inspect the flow on desktop and a 320px phone, in light and dark, at 200% text, with keyboard focus visible and reduced motion respected. Where native controls already work without JavaScript, keep that path.
 - Keep custom-site hosting independent of Builder. Use the existing mascot only where it helps orient people. Keep the public sites independent of the panel's visual styling.
 
+## Beginner and power-user paths
+
+- Default to one recommended next step and clearly explain why it matters. Use short optional help where a beginner may need it.
+- Keep native deep links, action shortcuts, search, filters and full saved records available to experienced operators. No forced tour or extra confirmation for a read-only action.
+- An expert shortcut must land at the intended control. A beginner must be able to recover from a blocked step without guessing what to do next.
+
 ## Review and delivery gates
 
 | Surface | Expected design and behavior | Status in this draft |
 | --- | --- | --- |
 | Customer dashboard | Clear next step, readable status on phones, direct links to service sections, useful first-time setup | First implementation |
-| Website, Domains, DNS, HTTPS, Backups, Email | One task at a time, understandable authority and status, safe empty/failed paths | Top-level website and email summary, next action and setup disclosure implemented; deeper task sections pending |
+| Website, Domains, DNS, HTTPS, Backups, Email | One task at a time, understandable authority and status, safe empty/failed paths | Website and email overviews and the DNS-to-HTTPS flow have guided steps and direct task controls; remaining mailbox, backup and advanced website tasks pending |
 | Builder and content workspaces | Consistent task header, deliberate save, preview, publish and recovery states, predictable mobile tools | Builder landing: create is separate from review; saved status cards and native mobile tools implemented. Editor and release-review structure now separates draft/preview/publish; deeper editing controls and other modules pending |
 | Billing and onboarding | Clear terms, invoices and payment state, no misleading completion or repeated charges | Plans, saved invoice records and trial review summaries implemented; broader billing operations and human review pending |
 | Staff workspace, support, monitoring | Clear role and ownership boundaries, queues and status, concise high-density layout | Staff home header, count cards and exact open-alert queue link implemented; Support, billing operations and other staff workflows pending |

@@ -477,6 +477,26 @@
 .site-product-panel .publication-workspace :focus-visible { outline-color:var(--builder-stage-accent); }
 .publication-workspace :is(#redirect-draft,#saved-link-checks,#checked-release-confirmation) { scroll-margin-block-start:1rem; }
 
+/* Domain operations: teach when asked, preserve direct access to controls. */
+.site-product-panel .site-task-summary { overflow-wrap:anywhere; }
+.site-product-panel .site-task-summary-heading {
+    display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:.4rem .75rem;
+    max-inline-size:100%;vertical-align:middle;
+}
+.site-product-panel .site-task-evidence {
+    padding:.17rem .52rem;border:1px solid var(--dash-edge);border-radius:.5rem;
+    background:var(--dash-subtle);color:var(--dash-ink);font-size:.79rem;font-weight:650;
+    max-inline-size:100%;overflow-wrap:anywhere;
+}
+.site-product-panel .site-dns-help {
+    padding:0 .85rem .65rem;border-inline-start:3px solid var(--dash-action);border-radius:.4rem;
+    background:var(--dash-subtle);
+}
+.site-product-panel .site-dns-help:not([open]) { padding-block-end:0; }
+.site-product-panel .site-dns-help > summary { font-weight:650; }
+.site-product-panel .site-dns-help p { max-inline-size:65ch; }
+.site-product-panel .site-task-secondary { display:inline-flex;align-items:center;min-block-size:44px; }
+
 /* Common content-workspace structure: context, one primary action, then the task. */
 .site-module-header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.35rem; }
 .site-module-header > div:first-child { min-width: 0; flex: 1 1 20rem; }
