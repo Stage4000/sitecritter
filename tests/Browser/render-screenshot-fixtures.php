@@ -10,6 +10,7 @@ require_once __DIR__ . '/screenshot-workspace-contexts.php';
 require_once __DIR__ . '/screenshot-forum-publication-contexts.php';
 require_once __DIR__ . '/screenshot-operator-alert-contexts.php';
 require_once __DIR__ . '/screenshot-store-catalog-contexts.php';
+require_once __DIR__ . '/screenshot-site-connection-contexts.php';
 
 set_error_handler(static function (int $severity, string $message, string $file, int $line): never {
     throw new ErrorException($message, 0, $severity, $file, $line);
@@ -162,6 +163,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $forumPublicationScreens = screenshot_forum_publication_screens();
     $operatorAlertScreens = screenshot_operator_alert_screens();
     $storeCatalogScreens = screenshot_store_catalog_screens();
+    $connectionScreens = screenshot_site_connection_screens();
     $imageAssets = [];
     foreach ($storeCatalogScreens['images'] as $image) {
         $file = 'catalog-photo-' . $image['sha256'] . '.' . $image['extension'];
@@ -169,7 +171,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $imageAssets[] = ['path' => $image['path'], 'file' => $file, 'mime' => $image['mime'], 'sha256' => $image['sha256'],
             'status' => 'synthetic-approved-image-fixture'];
     }
-    $controllerScreens = $forumPublicationScreens['routes'] + $operatorAlertScreens['routes'] + $storeCatalogScreens['routes'];
+    $controllerScreens = $forumPublicationScreens['routes'] + $operatorAlertScreens['routes'] + $storeCatalogScreens['routes'] + $connectionScreens['routes'];
     foreach ($controllerScreens as $controllerRoute => $controllerScreen) {
         $routes[] = [$controllerRoute, $controllerScreen['view'] ?? '', $controllerScreen['role']];
     }
@@ -329,6 +331,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $metadata = ['kind' => 'state', 'role' => $screen['role']];
         if (isset($screen['view'])) { $metadata['view'] = $screen['view']; }
         $save('state-store-catalog-' . $state, $screen['html'], $metadata);
+    }
+    foreach ($connectionScreens['states'] as $state => $screen) {
+        $save('state-site-connection-' . $state, $screen['html'],
+            ['kind' => 'state', 'role' => $screen['role'], 'view' => $screen['view']]);
     }
     // The service page also renders a separate mailbox setup state. Include the real view
     // with saved synthetic settings so coverage observes its contextual help partial.

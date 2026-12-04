@@ -15,8 +15,12 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 111);
-    assert.equal(actual.routes.filter(isHtmlRoute).length, 102);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 113);
+    assert.equal(actual.routes.filter(isHtmlRoute).length, 103);
+    assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/connection' && isHtmlRoute(r)));
+    assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/connection/challenge/{challengeId}' && !isHtmlRoute(r)));
+    assert.ok(actual.views.includes('customer/site-connection'));
+    assert.ok(actual.views.includes('customer/site-connection-unavailable'));
     for (const route of ['/store/{publicationKey}', '/store/{publicationKey}/products/{productId}', '/services/{id}/store/publication', '/services/{id}/store/publication/preview']) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));
     }
@@ -63,7 +67,7 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.views.includes('customer/blog-release-review'));
     assert.ok(actual.views.includes('customer/statistics') && actual.views.includes('customer/statistics-error'));
     assert.ok(actual.views.includes('customer/service-detail') && actual.views.includes('errors/404'));
-    assert.equal(actual.routes.filter(r => r.method === 'HEAD').length, 10);
+    assert.equal(actual.routes.filter(r => r.method === 'HEAD').length, 11);
     assert.ok(actual.routes.some(r => r.route === '/services/{id}/paid-access/private-pages'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forum/threads/{threadId}/replies'));
     assert.ok(actual.views.includes('customer/forum-replies'));

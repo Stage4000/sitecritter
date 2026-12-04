@@ -35,6 +35,8 @@ class View
                 'customer/dashboard' => 'Dashboard',
                 'customer/catalog' => 'Plans',
                 'customer/service-detail' => 'Service overview',
+                'customer/site-connection' => 'Website connection',
+                'customer/site-connection-unavailable' => 'Website connection unavailable',
                 'customer/media-index' => 'Media',
                 'customer/media-unavailable' => 'Media unavailable',
                 'customer/articles-unavailable' => 'Articles unavailable',
