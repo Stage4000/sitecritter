@@ -78,6 +78,9 @@ return [
             public function email(): App\Services\EmailService {
                 return new class extends App\Services\EmailService {
                     public function __construct() {}
+                    public function updateAutoresponder(int $customerId, int $serviceId, int $mailboxId, array $input, ?int $actorUserId): void {
+                        test_assert_same([3, 10, 42, 7], [$customerId, $serviceId, $mailboxId, $actorUserId]);
+                    }
                     public function createForwarder(int $customerId, int $serviceId, array $input, ?int $actorUserId): int {
                         test_assert_same([3, 10, 7], [$customerId, $serviceId, $actorUserId]);
                         return 1;
@@ -118,6 +121,18 @@ return [
             test_assert_same(['section' => 'forwarders', 'type' => 'success', 'message' => 'Forwarder created.'], $app->viewData['mail_action_feedback']);
             $controller->serviceDetail($target);
             test_assert_same(null, $app->viewData['mail_action_feedback']);
+            $mailRoute = ['id' => '10', 'mailboxId' => '42'];
+            $mailPath = '/services/10/mailboxes/42/responder';
+            $mailFilters = ['mailbox_search' => 'Billing & accounts', 'forwarder_search' => 'orders@', 'return_to' => 'https://example.invalid'];
+            $controller->updateMailboxResponder(new App\Http\Request('POST', $mailPath, [], $mailFilters + ['_csrf' => csrf_token()], '', [], [], $mailRoute));
+            test_assert_same('/services/10?mailbox_search=Billing%20%26%20accounts&forwarder_search=orders%40#mailbox-address-42', $app->destination);
+            $controller->serviceDetail($other);
+            test_assert_same(null, $app->viewData['mail_action_feedback']);
+            $controller->serviceDetail($target);
+            test_assert_same(['section' => 'business-email', 'type' => 'success', 'message' => 'Autoresponder settings updated.', 'mailbox_id' => 42], $app->viewData['mail_action_feedback']);
+            $controller->updateMailboxResponder(new App\Http\Request('POST', $mailPath, [], $mailFilters + ['_csrf' => 'wrong'], '', [], [], $mailRoute));
+            test_assert_same('/services/10?mailbox_search=Billing%20%26%20accounts&forwarder_search=orders%40#business-email', $app->destination);
+            test_assert_true(!isset($_SESSION['customer_mail_feedback']['mailbox_id']));
         } finally {
             $_SESSION = $session;
         }

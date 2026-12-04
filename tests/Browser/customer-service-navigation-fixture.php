@@ -146,6 +146,10 @@ while (($line = fgets(STDIN)) !== false) {
             ];
             $connectedDomains = $service['domains'];
         }
+        if ($path === '/services/11' && ($query['feedback_fixture'] ?? null) === 'mailbox') {
+            $data['mail_action_feedback'] = ['section' => 'business-email', 'type' => 'success',
+                'message' => 'Autoresponder settings updated.', 'mailbox_id' => 32];
+        }
         if ($path === '/services/11') {
             $service['mail_forwarders'] = [
                 ['id' => 71, 'source_address' => 'sales@first.example.invalid', 'destination_address' => 'first-destination@example.invalid'],

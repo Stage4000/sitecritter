@@ -626,6 +626,25 @@ test('email owner finds a saved mailbox and forwarder independently without Java
     assert.equal(await page.getByRole('search',{name:'Find a mailbox'}).count(),0);
 });
 
+test('mailbox feedback stays beside the saved mailbox and preserves both search filters at 320px',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    const path=origin+'/services/11?mailbox_search=billing&forwarder_search=orders%40&feedback_fixture=mailbox';
+    await page.goto(path+'#mailbox-address-32');
+    const mailbox=page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
+    assert.equal(await mailbox.getByRole('status').getByText('Autoresponder settings updated.').isVisible(),true);
+    assert.equal(await page.getByRole('status').filter({hasText:'Autoresponder settings updated.'}).count(),1);
+    assert.equal(await mailbox.getByRole('heading').first().evaluate(el=>el===document.activeElement),true);
+    for (const suffix of ['password','status','responder']) {
+        const form=mailbox.locator('form[action$="/'+suffix+'"]');
+        assert.equal(await form.locator('[name=mailbox_search]').inputValue(),'billing');
+        assert.equal(await form.locator('[name=forwarder_search]').inputValue(),'orders@');
+    }
+    await fits(page);
+    await page.goto(path.replace('mailbox_search=billing','mailbox_search=none')+'#business-email');
+    assert.equal(await mailbox.count(),0);
+    assert.equal(await page.locator('#business-email').getByRole('status').getByText('Autoresponder settings updated.').isVisible(),true);
+});
+
 test('domain tasks show saved state first and keep DNS and HTTPS tools directly reachable',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/10#dns-records');

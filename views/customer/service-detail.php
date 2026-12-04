@@ -60,8 +60,14 @@
             $sectionLinks = ['site-health' => 'Launch checklist'] + $sectionLinks + ['business-email' => 'Linked email'];
         }
         $mail_action_feedback ??= null;
-        $mailNotice = static function (string $section) use ($service, $mail_action_feedback): void {
-            if ($service['service_type'] !== 'email_service' || ($mail_action_feedback['section'] ?? null) !== $section) {
+        $mailNoticeTarget = $mail_action_feedback['mailbox_id'] ?? null;
+        $visibleMailboxIds = array_map('intval', array_column($emailDirectory['mailboxes'], 'id'));
+        if ((int) $service['email_accounts'] < 1 || !in_array($mailNoticeTarget, $visibleMailboxIds, true)) {
+            $mailNoticeTarget = null;
+        }
+        $mailNotice = static function (string $section, ?int $mailboxId = null) use ($service, $mail_action_feedback, $mailNoticeTarget): void {
+            if ($service['service_type'] !== 'email_service' || ($mail_action_feedback['section'] ?? null) !== $section
+                || $mailNoticeTarget !== $mailboxId) {
                 return;
             }
             $success = ($mail_action_feedback['type'] ?? null) === 'success';
@@ -542,6 +548,7 @@
                                         </div>
                                         <span class="<?= e(status_class($mailbox['status'])) ?>"><?= e($mailbox['status']) ?></span>
                                     </div>
+                                    <?php $mailNotice('business-email', (int) $mailbox['id']); ?>
                                     <div class="small text-muted mb-3">Quota <?= e((string) $mailbox['quota_mb']) ?> MB<?php if ($mailbox['provisioned_at']): ?> / provisioned <?= e((string) $mailbox['provisioned_at']) ?><?php endif; ?></div>
                                     <?php if ($mailbox['status'] === 'failed' || !empty($mailbox['last_error'])): ?>
                                         <p class="small text-danger mb-1"><?= $mailbox['status'] === 'failed'
@@ -553,6 +560,7 @@
                                         <div>
                                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/password" class="border rounded p-3 h-100">
                                                 <?= csrf_input() ?>
+                                                <?php require __DIR__ . '/partials/mailbox-return-fields.php'; ?>
                                                 <label class="form-label" for="mailbox-password-<?= (int) $mailbox['id'] ?>">New password</label>
                                                 <input class="form-control mb-3" id="mailbox-password-<?= (int) $mailbox['id'] ?>" type="password" name="password" autocomplete="new-password" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?>" required>
                                                 <button class="btn btn-outline-primary btn-sm w-100" type="submit" aria-label="<?= e('Update password for ' . $mailbox['email_address']) ?>">Update password</button>
@@ -562,6 +570,7 @@
                                             <?php if ($mailboxBlockReason === null): ?>
                                                 <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/status" class="border rounded p-3 h-100">
                                                     <?= csrf_input() ?>
+                                                <?php require __DIR__ . '/partials/mailbox-return-fields.php'; ?>
                                                     <input type="hidden" name="status" value="<?= e($mailboxTarget) ?>">
                                                     <div class="small text-muted mb-3">Temporarily disable or restore mailbox access.</div>
                                                     <button class="btn btn-outline-secondary btn-sm w-100" type="submit" aria-label="<?= e(($mailboxTarget === 'active' ? 'Reactivate mailbox ' : 'Suspend mailbox ') . $mailbox['email_address']) ?>"><?= $mailboxTarget === 'active' ? 'Reactivate mailbox' : 'Suspend mailbox' ?></button>
@@ -578,6 +587,7 @@
                                         <div>
                                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/responder" class="border rounded p-3 h-100">
                                                 <?= csrf_input() ?>
+                                                <?php require __DIR__ . '/partials/mailbox-return-fields.php'; ?>
                                                 <div class="form-check mb-2">
                                                     <input class="form-check-input" type="checkbox" name="responder_enabled" id="responder_<?= e((string) $mailbox['id']) ?>" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?>" value="1" <?= (int) $mailbox['responder_enabled'] === 1 ? 'checked' : '' ?>>
                                                     <label class="form-check-label" for="responder_<?= e((string) $mailbox['id']) ?>">Enable autoresponder</label>
