@@ -543,6 +543,12 @@ class BillingService
                 }
             } catch (\Throwable $error) { $trialFailure = $error; $trialFailureCount++; }
         }
+        $rawPlanId = (new RawHostingPurchasePolicy($this->app))->pilotPlanId();
+        // Never invoice a second period before a raw pilot first serves.
+        // Retain renewal for a suspended service only if it was previously recorded active.
+        $rawServingClause = $rawPlanId === null ? '' : " AND (s.plan_id <> " . $rawPlanId . " OR s.status = 'active'
+            OR (s.status = 'suspended' AND EXISTS (SELECT 1 FROM service_events flag
+                WHERE flag.service_id = s.id AND flag.event_type = 'active')))";
         $statement = $this->app->db()->query(
             "SELECT sub.*, s.name AS service_name, s.status AS service_status,
                     p.name AS product_name, pl.name AS plan_name
@@ -553,7 +559,7 @@ class BillingService
              WHERE sub.status = 'active'
                AND sub.next_invoice_at IS NOT NULL
                AND sub.next_invoice_at <= NOW()
-               AND s.status <> 'terminated'
+               AND s.status <> 'terminated'" . $rawServingClause . "
                AND NOT EXISTS (
                     SELECT 1
                     FROM order_items oi

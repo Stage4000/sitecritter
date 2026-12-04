@@ -15,7 +15,12 @@ final class RawHostingPurchasePolicy
 
     public function isPilotPlan(int $planId): bool
     {
-        return $planId > 0 && PlatformSuperAdmin::id($this->app->config('billing.raw_hosting_pilot_plan_id')) === $planId;
+        return $planId > 0 && $this->pilotPlanId() === $planId;
+    }
+
+    public function pilotPlanId(): ?int
+    {
+        return PlatformSuperAdmin::id($this->app->config('billing.raw_hosting_pilot_plan_id'));
     }
 
     /** @param array<mixed> $plan */
