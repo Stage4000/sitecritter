@@ -249,8 +249,9 @@ test('reply visibility keeps the older private replies page through cancel and s
     await fits(page);
 });
 
-test('owner report returns to the originating queue page even after changing status', async t => {
-    const { page, fixture } = await environment(t, 390, false);
+for(const width of [320,1440])test(`owner report returns to the originating queue page even after changing status at ${width}px`, async t => {
+    const { page, fixture } = await environment(t, width, false);
+    await page.emulateMedia({colorScheme:width===320?'dark':'light'});
     const csrf = { _csrf: 'forum-browser-token' };
     const reports = origin + root + '/reports';
     const created = await fixture({ method: 'POST', path: root + '/categories/1/threads/new', form: {
@@ -263,11 +264,19 @@ test('owner report returns to the originating queue page even after changing sta
     } });
     assert.equal(flagged.status, 303);
     await page.goto(reports + '?state=open&before=30');
+    const help=page.locator('summary').filter({hasText:'What happens when I resolve a report?'});
+    assert.equal(await help.evaluate(el=>el.parentElement.open),false);
+    await help.press('Enter');
+    assert.match(await help.locator('..').innerText(),/does not lock the thread or change what visitors can see/);
+    const tools=page.getByRole('link',{name:'Back to website tools',exact:true});
+    assert.equal(await tools.getAttribute('href'),'/services/10#site-content-hub-heading');
+    assert.ok((await tools.boundingBox()).height>=44);
     await keyboard(page, page.getByRole('link', { name: 'Review report for Report cursor fixture' }));
     const detail = reports + '/1?queue_state=open&queue_before=30';
     await page.waitForURL(detail);
-    let back = page.getByRole('link', { name: 'Back to owner reports' });
+    const back = page.getByRole('link', { name: 'Back to owner reports' });
     assert.equal(await back.getAttribute('href'), root + '/reports?state=open&before=30');
+    assert.ok((await back.boundingBox()).y<(await page.getByLabel('Reason for this decision').boundingBox()).y);
     await page.getByLabel('Reason for this decision').fill('Reviewed the issue');
     await page.getByRole('button', { name: 'Resolve report', exact: true }).press('Enter');
     await page.getByRole('button', { name: 'Reopen report', exact: true }).waitFor();
@@ -281,5 +290,6 @@ test('owner report returns to the originating queue page even after changing sta
     assert.equal(await back.getAttribute('href'), root + '/reports?state=resolved&before=30');
     await page.goto(reports + '/1?queue_state=other&queue_before=https%3A%2F%2Finvalid.test');
     assert.equal(await back.getAttribute('href'), root + '/reports?state=resolved');
+    await page.locator('html').evaluate(el=>el.style.fontSize='200%');
     await fits(page);
 });
