@@ -37,8 +37,14 @@ function paid_member_browser_app(string $directory, string $origin = 'https://lo
     $app = new PaidMemberBrowserApplication(['name' => 'Synthetic member workspace', 'url' => $origin,
         'paths' => ['views' => dirname(__DIR__, 2) . '/views'],
         'db' => ['dsn' => 'sqlite:' . $directory . '/fixture.sqlite', 'user' => '', 'pass' => '', 'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]]]);
-    $app->db()->pdo()->exec('PRAGMA foreign_keys=ON');
-    $app->db()->pdo()->sqliteCreateFunction('NOW', static fn (): string => gmdate('Y-m-d H:i:s'));
+    $db = $app->db()->pdo();
+    $db->exec('PRAGMA foreign_keys=ON');
+    $clock = static fn (): string => gmdate('Y-m-d H:i:s');
+    if ($db instanceof \Pdo\Sqlite) {
+        $db->createFunction('NOW', $clock);
+    } else {
+        $db->sqliteCreateFunction('NOW', $clock);
+    }
     return $app;
 }
 
