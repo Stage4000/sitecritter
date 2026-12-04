@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 // Fixed child entry point: no app bootstrap, environment config, database or host writes.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
-$hostname = $argv[1] ?? '';
-if (count($argv) !== 2 || strlen($hostname) > 253
+$args = $argv ?? [];
+$hostname = $args[1] ?? '';
+if (count($args) !== 2 || strlen($hostname) > 253
     || preg_match('/\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/D', $hostname) !== 1) { exit(2); }
 $addresses = []; $seen = []; $queue = [[$hostname, []]]; $ok = true;
 while ($queue !== []) {
