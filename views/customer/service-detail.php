@@ -181,6 +181,10 @@
 
     <?php endif; ?>
 
+    <?php if ($isWebsiteService && !empty($siteNavigationGroupLinks['content'])): ?>
+        <?php require __DIR__ . '/partials/site-content-hub.php'; ?>
+    <?php endif; ?>
+
     <div class="site-service-tasks">
             <?php if (!$isEmailService): ?>
             <div class="card table-card mb-4" id="website" tabindex="-1">

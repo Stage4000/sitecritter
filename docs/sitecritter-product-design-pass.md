@@ -16,6 +16,12 @@ This is a living checklist for the draft PR. Do not mark it ready just because t
 - Keep native deep links, action shortcuts, search, filters and full saved records available to experienced operators. No forced tour or extra confirmation for a read-only action.
 - An expert shortcut must land at the intended control. A beginner must be able to recover from a blocked step without guessing what to do next.
 
+## Dashboard-first content management
+
+- Use the website dashboard to manage products, blog articles, form submissions, discussions and paid access. An eligible owner should not have to launch the editor to complete these everyday tasks.
+- Use Builder to design pages, place content blocks and review the layout before publishing. Put operational shortcuts on the website overview rather than hiding them in an editor menu.
+- Verify each module opens directly with its existing role, plan and enrollment rules. Do not imply that a custom hosting site has modules it does not have or that editing content publishes it.
+
 ## Review and delivery gates
 
 | Surface | Expected design and behavior | Status in this draft |

@@ -120,20 +120,23 @@ test('saved DNS values and priority fit a 320px screen without changing the copy
     assert.equal(await dns.getByRole('list',{name:'Saved DNS records'}).getByRole('listitem').count(),2);
     assert.equal(await dns.getByRole('link',{name:'View DNS records on the hosting service',exact:true}).getAttribute('href'),'/services/10#dns-records');
 });
-async function readable(page){
-    assert.equal(await page.locator('.site-service-overview .text-danger').count(),3,'Registrar, certificate and mailbox failure messages are present');
+async function assertContrast(page,selector,minimum){
     await page.mouse.move(0,0);
     await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))));
-    const values=await page.evaluate(()=>{
+    const values=await page.evaluate(selector=>{
         const rgb=value=>{const n=value.match(/[\d.]+/g).map(Number);return [n[0],n[1],n[2],n[3]??1];};
         const blend=(a,b)=>a.slice(0,3).map((n,i)=>n*a[3]+b[i]*(1-a[3]));
         const bg=el=>{if(!el)return [255,255,255];const c=rgb(getComputedStyle(el).backgroundColor);return c[3]===1?c.slice(0,3):blend(c,bg(el.parentElement));};
         const lum=c=>{const n=c.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return n[0]*.2126+n[1]*.7152+n[2]*.0722;};
-        return [...document.querySelectorAll('.site-mailbox h3,.site-mailbox label,.site-mailbox .text-muted,.site-mailbox button,#email-setup-heading,.site-service-overview .alert a,.site-service-overview .text-danger')].map(el=>{
+        return [...document.querySelectorAll(selector)].map(el=>{
             const background=bg(el),foreground=blend(rgb(getComputedStyle(el).color),background);const a=lum(background),b=lum(foreground);return {text:el.textContent.trim(),ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
         });
-    });
-    assert.ok(values.length>=15);for(const value of values)assert.ok(value.ratio>=4.5,'Text contrast >= 4.5:1 '+JSON.stringify(value));
+    },selector);
+    assert.ok(values.length>=minimum);for(const value of values)assert.ok(value.ratio>=4.5,'Text contrast >= 4.5:1 '+JSON.stringify(value));
+}
+async function readable(page){
+    assert.equal(await page.locator('.site-service-overview .text-danger').count(),3,'Registrar, certificate and mailbox failure messages are present');
+    await assertContrast(page,'.site-mailbox h3,.site-mailbox label,.site-mailbox .text-muted,.site-mailbox button,#email-setup-heading,.site-service-overview .alert a,.site-service-overview .text-danger',15);
 }
 for(const width of [390,1440])for(const theme of ['light','dark'])test(`website/domain/email keyboard navigation and mailbox identity at ${width}px ${theme}`,async t=>{
     const {page,context}=await environment(t,{width,theme});await page.goto(origin+'/dashboard');
@@ -666,4 +669,33 @@ test('mailbox shortcuts guide a first setup and bypass setup for experienced cus
     assert.match(await page.locator('#mail-connection').innerText(),/do not verify sign-in or delivery/);
     await page.locator('html').evaluate(el=>el.style.fontSize='200%');
     await fits(page);
+});
+
+for(const [width,theme,javascript] of [[320,'dark',false],[1440,'light',true]])test(`website overview exposes operational modules without opening Builder at ${width}px`,async t=>{
+    const {page}=await environment(t,{width,theme,javascript});
+    await page.goto(origin+'/services/22');
+    const hub=page.getByRole('region',{name:'Manage website content'});
+    assert.equal(await hub.count(),1);
+    const paths=[['Form inbox','/forms'],['Blog','/articles'],['Store','/store/products'],['Forum','/forum'],['Paid access','/paid-access']];
+    for(const [label,path] of paths){
+        const link=hub.getByRole('link',{name:label,exact:true});
+        assert.equal(await link.getAttribute('href'),'/services/22'+path);
+        assert.ok((await link.boundingBox()).height>=44);
+        await link.focus();
+        assert.equal(await link.evaluate(el=>document.activeElement===el),true);
+        assert.equal(await link.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
+    }
+    assert.equal(await hub.getByRole('link',{name:'Open Builder',exact:true}).getAttribute('href'),'/services/22/builder');
+    assert.equal(await hub.locator('form').count(),0);
+    // Verify the real keyboard navigation request without mutating an account.
+    await page.route(origin+'/services/22/forms',route=>route.fulfill({status:200,body:'Owned Forms destination'}));
+    await follow(page,hub.getByRole('link',{name:'Form inbox',exact:true}),origin+'/services/22/forms');
+    await page.goto(origin+'/services/22');
+    await page.locator('html').evaluate(el=>el.style.fontSize='200%');
+    await fits(page);
+    await assertContrast(page,'.site-content-hub h2,.site-content-hub p,.site-content-hub a,.site-content-hub a span',13);
+    await page.goto(origin+'/services/10');
+    assert.equal(await hub.count(),0,'Custom hosting should not advertise enrolled Builder modules');
+    await page.goto(origin+'/services/11');
+    assert.equal(await hub.count(),0,'Business email should not advertise website modules');
 });
