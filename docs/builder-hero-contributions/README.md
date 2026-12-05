@@ -1,6 +1,6 @@
 # Editable header and hero library
 
-Thirty-one original designs use existing typed hero fields and the shared Add block picker. The integrated verified catalog contains 209 distinct designs; see `../builder-section-contributions/verified-catalog.json` for the exact single-count inventory. 791 remain to reach 1,000.
+Thirty-one original designs use existing typed hero fields and the shared Add block picker. The integrated verified catalog contains 217 distinct designs; see `../builder-section-contributions/verified-catalog.json` for the exact single-count inventory. 783 remain to reach 1,000.
 
 The newest two are `hero-invitation-broadside` and `hero-picture-caption-opening`. The first pairs a modest service identity and direct enquiry action above a dominant invitation band; reference imagery and preparation share the lower stage. The second joins only the title and invitation in an opaque caption crossing the lower picture edge; practical body and action remain outside the picture. These differ from the body-led proposal statement, a complete cover-note overlay and a title-only plaque.
 

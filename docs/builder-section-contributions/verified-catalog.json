@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "verifiedDesigns": 209,
+  "verifiedDesigns": 217,
   "target": 1000,
-  "remaining": 791,
-  "verificationBase": "3e1fb9dab3a610c5f0ef819846dd757c4ad509b4",
+  "remaining": 783,
+  "verificationBase": "6d0e6f8cc94abfad224b12cec2d22c7520421870",
   "policy": "Each stable ID counts once after real parser/render/responsive/picker checks of this candidate. Excludes runtime variants, copied/reversed recipes, item-count-only changes, stress fixtures and unresolved curations. All use the same editable picker. No merge or deployment.",
   "designs": [
     {
@@ -730,6 +730,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-enquiry-reference-band",
+      "source": "config/builder-section-contributions/facts-features-coverage.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-nested-work-boundaries",
       "source": "config/builder-section-contributions/scope-relationships.json",
       "type": "facts",
@@ -760,6 +766,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-project-field-records",
+      "source": "config/builder-section-contributions/facts-features-coverage.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-responsibility-tree",
       "source": "config/builder-section-contributions/features-and-facts-expansion.json",
       "type": "facts",
@@ -786,6 +798,12 @@
     {
       "id": "section-faq-order-topic-folio",
       "source": "config/builder-media-contributions/service-decision-pages.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-question-chapters",
+      "source": "config/builder-section-contributions/answer-contact.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -850,6 +868,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-visit-position-statement",
+      "source": "config/builder-section-contributions/facts-features-coverage.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-delivery-brief-desk",
       "source": "config/builder-section-contributions/visitor-conversations.json",
       "type": "form",
@@ -864,6 +888,12 @@
     {
       "id": "section-form-handling-note-rail",
       "source": "config/builder-section-contributions/media-and-contact-expansion.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-handling-preface",
+      "source": "config/builder-section-contributions/answer-contact.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -901,6 +931,18 @@
       "id": "section-form-service-case-folio",
       "source": "config/builder-media-contributions/service-decision-pages.json",
       "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-title-reading-margin",
+      "source": "config/builder-section-contributions/answer-contact.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-central-reference-table",
+      "source": "config/builder-section-contributions/gallery-coverage.json",
+      "type": "gallery",
       "kind": "typed-section"
     },
     {
@@ -942,6 +984,12 @@
     {
       "id": "section-gallery-image-window",
       "source": "config/builder-media-contributions/gallery-stories.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-opening-title-plate",
+      "source": "config/builder-section-contributions/gallery-coverage.json",
       "type": "gallery",
       "kind": "typed-section"
     },

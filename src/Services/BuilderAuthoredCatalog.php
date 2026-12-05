@@ -48,6 +48,9 @@ use App\Services\BuilderSectionStyles\FaqQuestionOpening;
 use App\Services\BuilderSectionStyles\ReferenceSpineReading;
 use App\Services\BuilderSectionStyles\CoverageCards;
 use App\Services\BuilderSectionStyles\CoverageDecisions;
+use App\Services\BuilderSectionStyles\AnswerContact;
+use App\Services\BuilderSectionStyles\GalleryCoverage;
+use App\Services\BuilderSectionStyles\FactsFeaturesCoverage;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -77,6 +80,9 @@ final class BuilderAuthoredCatalog
         'reference-spine-reading' => ReferenceSpineReading::class,
         'coverage-cards' => CoverageCards::class,
         'coverage-decisions' => CoverageDecisions::class,
+        'facts-features-coverage' => FactsFeaturesCoverage::class,
+        'gallery-coverage' => GalleryCoverage::class,
+        'answer-contact' => AnswerContact::class,
         'handover-margins' => HandoverMargins::class,
         'reference-companion' => ReferenceCompanion::class,
         'context-reading' => ContextReading::class,

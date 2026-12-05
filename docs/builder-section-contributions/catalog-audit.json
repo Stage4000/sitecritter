@@ -1,10 +1,10 @@
 {
   "version": 2,
-  "verificationBase": "3e1fb9dab3a610c5f0ef819846dd757c4ad509b4",
-  "acceptedFloor": 209,
-  "remainingTo1000": 791,
-  "registryDefinitions": 206,
-  "verifiedOriginalSectionDesigns": 121,
+  "verificationBase": "6d0e6f8cc94abfad224b12cec2d22c7520421870",
+  "acceptedFloor": 217,
+  "remainingTo1000": 783,
+  "registryDefinitions": 214,
+  "verifiedOriginalSectionDesigns": 129,
   "verifiedHeroes": 31,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
@@ -14,11 +14,11 @@
     "cards": 32,
     "content": 19,
     "cta": 8,
-    "facts": 16,
-    "faq": 16,
-    "features": 15,
-    "form": 10,
-    "gallery": 10,
+    "facts": 18,
+    "faq": 17,
+    "features": 16,
+    "form": 12,
+    "gallery": 12,
     "hero": 31,
     "pricing": 18,
     "process": 25,
@@ -462,8 +462,31 @@
         "content": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/answer-contact.json": {
+      "entries": 3,
+      "types": {
+        "faq": 1,
+        "form": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/gallery-coverage.json": {
+      "entries": 2,
+      "types": {
+        "gallery": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/facts-features-coverage.json": {
+      "entries": 3,
+      "types": {
+        "facts": 2,
+        "features": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "Only the 209 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
+  "policy": "Only the 217 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
 }
