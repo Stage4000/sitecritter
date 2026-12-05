@@ -10,6 +10,7 @@ use App\Http\Response;
 use App\Services\PlatformSuperAdmin;
 use App\Services\SiteConnectionException;
 use App\Services\SiteConnectionService;
+use App\Services\SiteConnectionSummary;
 use DomainException;
 use InvalidArgumentException;
 use Throwable;
@@ -24,12 +25,30 @@ final class SiteConnectionController
     {
         try {
             $scope = $this->scope($request);
+            if ($request->input('summary') === '1') {
+                return $this->summaryResponse($this->service()->workspace(...$scope));
+            }
             $before = $request->input('before');
             $before = $before === null || $before === '' ? null : $this->number($before, 1);
             return $this->screen($this->service()->workspace(...[...$scope, $before]), historyOpen: $before !== null || $request->input('history') === '1');
         } catch (Throwable $error) {
             return $this->unavailable($this->status($error));
         }
+    }
+
+    /** @param array<string,mixed> $workspace */
+    private function summaryResponse(array $workspace): Response
+    {
+        $latest = $workspace['latest'];
+        if (!is_array($latest) || ($latest['completedAt'] ?? null) === null) {
+            return $this->unavailable(404);
+        }
+        $text = SiteConnectionSummary::text($latest);
+        return new Response($text, 200, self::HEADERS + [
+            'Content-Type' => 'text/plain; charset=utf-8', 'X-Content-Type-Options' => 'nosniff',
+            'Content-Disposition' => 'attachment; filename="sitecritter-connection-summary.txt"',
+            'Content-Length' => (string) strlen($text),
+        ]);
     }
 
     public function save(Request $request): Response

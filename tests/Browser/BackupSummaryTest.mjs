@@ -8,6 +8,8 @@ const {chromium}=await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 const assets=new Map([
+    ...[512,1024,1536].map(size=>['/assets/scenes/sitecritter-workshop-red-v2-'+size+'.webp', ['image/webp',readFileSync(new URL('../../public/assets/scenes/sitecritter-workshop-red-v2-'+size+'.webp',import.meta.url))]]),
+    ['/assets/panel-product.css', ['text/css', readFileSync(new URL('../../public/assets/panel-product.css',import.meta.url))]],
     ['/assets/app.css', ['text/css', readFileSync(new URL('../../public/assets/app.css',import.meta.url))]],
     ['/assets/sitecritter-guide-mascot.webp', ['image/webp', readFileSync(new URL('../../public/assets/sitecritter-guide-mascot.webp',import.meta.url))]],
     ['/test-bootstrap.css', ['text/css', bootstrap]],
@@ -17,7 +19,7 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>{await browser?.close();});
 
-for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'light'],['completed',390,'light']]) {
+for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'light'],['completed',390,'light'],['custom',320,'dark'],['email',390,'light']]) {
     test(`backup summary: ${scenario}, ${width}px, JavaScript off`,async t=>{
         const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),scenario],{encoding:'utf8'});
         assert.equal(php.status,0,php.stderr);assert.equal(php.stderr,'');
@@ -36,6 +38,20 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
         const page=await context.newPage();await page.goto(origin);page.setDefaultTimeout(5000);
         const summary=page.getByRole('region',{name:'Backup activity',exact:true});
         const button=page.getByRole('button',{name:'Back up builder content and settings',exact:true});
+        if (['custom','email'].includes(scenario)) {
+            const recordButton=page.getByRole('button',{name:'Back up service information',exact:true});
+            assert.equal(await recordButton.isEnabled(),true);
+            assert.equal(await recordButton.getAttribute('aria-describedby'),'backup-request-coverage');
+            assert.equal(await recordButton.evaluate(el=>el.form.getAttribute('action')),'/services/10/backups');
+            assert.match(await page.locator('#backup-request-coverage').innerText(),/Service information only/);
+            assert.match(await page.locator('#backup-request-coverage').innerText(),/custom website files, application databases, uploaded assets and mail are not included/);
+            assert.equal(await button.count(),0);
+            assert.equal(await page.getByText('No backups yet.',{exact:true}).isVisible(),true);
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+            assert.deepEqual(unexpected,[]);
+            return;
+        }
+        assert.match(await page.locator('#backup-request-coverage').innerText(),/Builder content and settings only/);
         assert.equal(await summary.isVisible(),true);
         assert.match(await summary.innerText(),/A completed entry does not verify that a restore will work/);
         if(scenario==='failure'){
@@ -91,6 +107,12 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
         }
         const disclosure=page.locator('#backups details summary');await disclosure.press('Enter');
         assert.equal(await page.locator('#backups details').evaluate(el=>el.open),true);
+        const art=page.locator('#backups details img.site-guide-scene');
+        assert.equal(await art.getAttribute('alt'),'');
+        await art.evaluate(el => el.scrollIntoView({behavior: 'instant', block: 'center'}));
+        await page.waitForFunction(()=>{const img=document.querySelector('#backups details img.site-guide-scene');return img.complete&&img.naturalWidth>0;});
+        assert.match(await art.evaluate(el=>el.currentSrc),/\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/);
+        const artBox=await art.boundingBox();assert.ok(artBox.width>=140&&artBox.width<=180);assert.ok(Math.abs(artBox.height/artBox.width-2/3)<.01);
         assert.equal(await summary.isVisible(),true);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
         assert.deepEqual(unexpected,[]);

@@ -22,8 +22,8 @@ for (const width of [390, 1280]) {
             const url = new URL(route.request().url());
             assert.equal(url.origin, 'https://health.example.test');
             assert.equal(route.request().method(), 'GET');
-            if (url.pathname === '/assets/sitecritter-guide-mascot.webp') {
-                return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public/assets/sitecritter-guide-mascot.webp', import.meta.url)) });
+            if (/^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) {
+                return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
             }
             assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25'].includes(url.pathname));
             requests++;
@@ -64,9 +64,14 @@ for (const width of [390, 1280]) {
         assert.match(await guide.innerText(), /doesn’t tell you whether they’re correct today/);
         const art = guide.locator('img');
         assert.equal(await art.getAttribute('alt'), '');
-        await page.waitForFunction(() => document.querySelector('.health-dns-guide img').naturalWidth === 138);
+        await art.evaluate(el => el.scrollIntoView({behavior: 'instant', block: 'center'}));
+        await page.waitForFunction(() => { const img = document.querySelector('.health-dns-guide img'); return img.complete && img.naturalWidth > 0; });
+        assert.match(await art.evaluate(el => el.currentSrc), /\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/);
+        assert.equal(await art.getAttribute('width'), '1536');
+        assert.equal(await art.getAttribute('height'), '1024');
         const artBox = await art.boundingBox();
-        assert.deepEqual([artBox.width, artBox.height], [48, 48]);
+        assert.ok(artBox.width >= 140 && artBox.width <= 180);
+        assert.ok(Math.abs(artBox.height / artBox.width - 2 / 3) < .01);
         if (process.env.HEALTH_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `dns-guide-light-${width}.jpg`), quality: 60 });
         assert.equal(await guideAction.getAttribute('href'), '/services/10#site-dns-nameservers');
         await page.keyboard.press('Tab');
@@ -212,12 +217,12 @@ for (const width of [390, 1280]) {
                 badge: contrast(badge.color, badge.backgroundColor), focus: contrast(link.outlineColor, surface),
                 outline: link.outlineStyle };
         });
-        assert.equal(dark.surface, 'rgb(25, 47, 58)');
+        assert.equal(dark.surface, 'rgb(36, 34, 39)');
         assert.ok(dark.heading >= 4.5 && dark.link >= 4.5 && dark.badge >= 4.5, JSON.stringify(dark));
         assert.ok(dark.focus >= 3 && dark.outline === 'solid', JSON.stringify(dark));
         await guideControl.press('Enter');
         assert.equal(await guideAction.isVisible(), true);
-        assert.equal(await guideAction.evaluate(el => getComputedStyle(el).color), 'rgb(140, 229, 211)');
+        assert.equal(await guideAction.evaluate(el => getComputedStyle(el).color), 'rgb(255, 155, 168)');
         if (process.env.HEALTH_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `dns-guide-dark-${width}.jpg`), quality: 60 });
         await guideControl.press('Enter');
         assert.equal(await essential.isVisible(), true);

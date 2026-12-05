@@ -428,6 +428,40 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ]);
     $save('state-mail-connection-setup', $render('customer/service-detail', $mailSetup, 'customer'),
         ['kind' => 'error', 'view' => 'customer/service-detail', 'role' => 'customer']);
+    // Preserve the first-time setup screen and separately render an owned mailbox
+    // match with the actual return fields and its in-place save confirmation.
+    $mailManage = $mailSetup;
+    $mailManage['service']['mailboxes'] = [[
+        'id' => 31, 'email_address' => 'billing@primary-mail.example.invalid', 'display_name' => 'Billing',
+        'status' => 'active', 'quota_mb' => 1024, 'provisioned_at' => '2026-12-01 08:00:00',
+        'mailbox_path' => '/synthetic/no-live-mailbox', 'last_error' => null, 'responder_enabled' => 0,
+        'responder_subject' => '', 'responder_message' => '',
+    ]];
+    $mailManage['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($mailManage['service'], 'Billing', 'orders');
+    $mailManage['mail_action_feedback'] = ['section' => 'business-email', 'type' => 'success',
+        'message' => 'Autoresponder settings updated.', 'mailbox_id' => 31];
+    $mailManageHtml = $render('customer/service-detail', $mailManage, 'customer');
+    if (!str_contains($mailManageHtml, 'type="hidden" name="mailbox_search" value="Billing"')
+        || !str_contains($mailManageHtml, 'type="hidden" name="forwarder_search" value="orders"')
+        || !str_contains($mailManageHtml, 'Autoresponder settings updated.')) {
+        throw new RuntimeException('Synthetic mailbox management state lacks return filters or confirmation.');
+    }
+    $save('state-mailbox-saved-feedback', $mailManageHtml,
+        ['kind' => 'state', 'view' => 'customer/service-detail', 'role' => 'customer']);
+    // Keep the standalone custom-site fixture and also cover the enrolled website's operations hub.
+    $siteOperations = $base;
+    $siteOperations['service'] = array_replace($service, [
+        'status' => 'active', 'builder_enabled' => 1,
+        'website' => array_replace($context['website'], [
+            'builder_enrolled' => 1, 'publish_status' => 'draft', 'pages' => [], 'recent_submissions' => [],
+        ]),
+    ]);
+    $save('state-website-content-hub', $render('customer/service-detail', $siteOperations, 'customer'),
+        ['kind' => 'error', 'view' => 'customer/service-detail', 'role' => 'customer']);
+    $customOperations = $base;
+    $customOperations['service'] = array_replace($service, ['status' => 'active', 'builder_enabled' => 0, 'website' => null]);
+    $save('state-custom-website-operations', $render('customer/service-detail', $customOperations, 'customer'),
+        ['kind' => 'error', 'view' => 'customer/service-detail', 'role' => 'customer']);
     $save('state-dormant-support-consent', $render('support/consent', ['grants'=>[],'now'=>1], 'customer'), ['kind'=>'error','view'=>'support/consent','role'=>'customer']);
     $save('state-support-code', $render('support/code', ['code'=>'synthetic-example-not-a-live-code','customerId'=>1], 'admin'), ['kind'=>'error','view'=>'support/code','role'=>'admin']);
     $save('state-support-unavailable', $render('support/unavailable', ['canEnd'=>true], 'admin'), ['kind'=>'error','view'=>'support/unavailable','role'=>'admin']);

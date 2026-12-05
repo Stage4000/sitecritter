@@ -32,6 +32,7 @@ async function open(t,entry,{width,theme,javascript=true,textScale=1,forcedColor
         if(fixtureImages.has(url.href))return route.fulfill(fixtureImages.get(url.href));
         assert.equal(url.origin,'https://appearance.example.test','No live or external module requests');
         if(fixtureImages.has(url.pathname + url.search))return route.fulfill(fixtureImages.get(url.pathname + url.search));
+        if (/^\/assets\/scenes\/sitecritter-(?:builder|guide|workshop)-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:Buffer.concat([css,Buffer.from('\nhtml{font-size:'+textScale*100+'%;}')])});
         if(url.pathname==='/assets/panel-product.css')return route.fulfill({contentType:'text/css',body:productCss});
         // Serve the real scoped estimate layout, including recovery link targets.
@@ -69,7 +70,7 @@ async function audit(page,theme,{forcedColors=false}={}){
         const visible=el=>{const r=el.getBoundingClientRect(),c=getComputedStyle(el);return r.width>0&&r.height>0&&c.visibility!=='hidden'&&c.display!=='none';};
         const name=el=>el.tagName.toLowerCase()+(el.id?'#'+el.id:'')+' '+(el.textContent||el.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ').slice(0,65);
         const same=(a,b)=>a.slice(0,3).join(',')===b.join(',');
-        const canvas=theme==='dark'?[17,35,46]:[246,248,250],ink=theme==='dark'?[240,247,251]:[23,44,58],surface=theme==='dark'?[25,47,58]:[255,255,255],action=theme==='dark'?[140,229,211]:[8,103,96];
+        const canvas=theme==='dark'?[24,23,26]:[247,247,248],ink=theme==='dark'?[246,243,245]:[36,33,38],surface=theme==='dark'?[36,34,39]:[255,255,255],action=theme==='dark'?[255,155,168]:[180,35,50];
         if(!forcedColors){
             if(!same(bg(document.body),canvas))issues.push('Canvas differs from Dashboard palette: '+bg(document.body));
             if(!same(rgb(getComputedStyle(root).color),ink))issues.push('Workspace text differs from Dashboard palette');
@@ -147,4 +148,25 @@ for(const view of ['home','admin/support-inbox'])for(const theme of ['light','da
     assert.equal(await page.locator('#sitecritter-app-main').count(),1);
     assert.equal(await page.locator('#sitecritter-app-main > .site-workspace').count(),0);
     assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).getPropertyValue('--dash-canvas').trim()),'');
+});
+
+test('Builder overview distinguishes creating a draft from reviewing publication', async t=>{
+    const entry=manifest.entries.find(e=>e.view==='customer/builder-index');
+    assert.ok(entry,'Builder overview fixture exists');
+    const page=await open(t,entry,{width:320,theme:'dark',javascript:false});
+    const header=page.locator('.site-builder-overview-header');
+    await header.getByRole('heading',{name:'Website Builder',exact:true}).waitFor();
+    assert.equal(await header.getByRole('link').count(),1);
+    const create=header.getByRole('link',{name:'Create page',exact:true});
+    assert.match(await create.getAttribute('href'),/\/builder\/pages\/create$/);
+    const tools=page.getByRole('navigation',{name:'Builder tools',exact:true});
+    assert.match(await tools.getByRole('link',{name:'Redirects and publish review',exact:true}).getAttribute('href'),/\/builder\/releases$/);
+    for (const link of [create,...await tools.getByRole('link').all()]){
+        assert.ok((await link.boundingBox()).height>=44);
+        await link.focus();
+        assert.equal(await link.evaluate(el=>el===document.activeElement),true);
+    }
+    const status=page.locator('.site-builder-overview-status');
+    assert.match(await status.innerText(),/Publish status[\s\S]*Pages[\s\S]*Last published/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });

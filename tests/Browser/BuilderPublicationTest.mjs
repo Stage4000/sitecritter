@@ -37,9 +37,17 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
   return route.fulfill({status:result.status,contentType:'text/html',body:result.body,headers:{'cache-control':'no-store'}});
  });
  const page=await ctx.newPage();page.setDefaultTimeout(8000);const base='https://platform.example.test/services/10/builder';
- const openRedirects=async()=>{if(await page.locator('#redirect-draft').getAttribute('open')===null)await page.getByText('Redirect draft and page exclusions',{exact:true}).click();};
+ const openRedirects=async()=>{if(await page.locator('#redirect-draft-options').getAttribute('open')===null)await page.getByText('Redirect draft and page exclusions',{exact:true}).click();};
  const submit=async(button,keyboard=false)=>{const response=page.waitForResponse(r=>r.url()===base+'/releases'&&r.request().method()==='POST');if(keyboard){await button.focus();await page.keyboard.press('Enter');}else{await button.click();}await response;await page.locator(`[data-redirect-revision="${results.at(-1).revision}"]`).waitFor();};
  await page.goto(base+'/releases');
+ const steps=page.getByRole('navigation',{name:'Publishing steps',exact:true});
+ for(const [label,id] of [['Edit redirect draft','redirect-draft'],['Jump to saved link checks','saved-link-checks'],['Review checked release','checked-release-confirmation']]){
+  const link=steps.getByRole('link',{name:label,exact:true});
+  assert.ok((await link.boundingBox()).height>=44);
+  await link.press('Enter');await page.waitForURL(url=>url.hash==='#'+id);
+  assert.equal(await page.locator('#'+id).evaluate(el=>el===document.activeElement),true);
+ }
+ assert.equal(results.at(-1).selected,null,'Navigating between review stages did not select a release.');
  await page.getByLabel('I approve selecting this reviewed release.').check();await submit(page.getByRole('button',{name:'Publish checked release'}),true);
  await page.getByRole('status').waitFor();const first=results.at(-1).selected;assert.ok(first);
  await page.goto(base+'/pages/2');await page.locator('[name=slug]').fill('/reach');
@@ -90,7 +98,7 @@ test('no selected release preserves the redirect draft and the link checks remai
  assert.equal(rejected.selected,null);
  assert.match(rejected.body,/saved redirect draft was not changed/);
  const page=await ctx.newPage();await page.goto(origin+release);
- assert.equal(await page.locator('#redirect-draft').getAttribute('open'),null);
+ assert.equal(await page.locator('#redirect-draft-options').getAttribute('open'),null);
  await page.getByText('Redirect draft and page exclusions',{exact:true}).press('Enter');
  assert.equal(await page.getByLabel('Same-site redirects',{exact:true}).inputValue(),rules);
  assert.equal(await page.getByRole('button',{name:'Restore selected redirect draft',exact:true}).count(),0);

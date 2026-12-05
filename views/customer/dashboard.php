@@ -49,7 +49,7 @@ $nextAction += [
             <p><?= $inCustomerSupport ? 'You’re acting in this customer’s workspace. Actions are recorded under your admin account.' : 'Your websites, email and everyday work, together.' ?></p>
         </div>
         <?php if ($canOrder && ($services || $inCustomerSupport)): ?>
-            <a class="btn btn-primary" href="/catalog">Add a service</a>
+            <a class="btn btn-outline-secondary" href="/catalog">Add a service</a>
         <?php endif; ?>
     </header>
     <?php if (!$inCustomerSupport): ?>
@@ -57,16 +57,15 @@ $nextAction += [
             <a href="#services">Services</a><?php if (!$isNewWorkspace): ?><a href="#subscriptions">Subscriptions</a><a href="#invoices">Invoices</a><a href="#updates">Recent updates</a><?php endif; ?><a href="/account">Account settings</a>
         </nav>
     <?php endif; ?>
-    <?php if ($canNavigate && !$isNewWorkspace): ?>
-        <dl class="site-dashboard-snapshot" aria-label="Workspace summary">
-            <div><dt><a href="#websites">Websites</a></dt><dd><?= count($websiteServices) ?><span><?= $activeWebsiteCount ?> active · <?= $settingUpWebsiteCount ?> in setup · <?= $attentionWebsiteCount ?> need attention</span></dd></div>
-            <div><dt><a href="#domains">Connected domains</a></dt><dd><?= $domainCount ?><span>Across your websites</span></dd></div>
-            <div><dt><a href="#email">Email services</a></dt><dd><?= count($emailServices) ?><span><?= e((string) ($mailbox_metrics['active_mailboxes'] ?? 0)) ?> active mailboxes</span></dd></div>
-        </dl>
-    <?php endif; ?>
     <?php if (!$inCustomerSupport): ?>
-        <section class="site-dashboard-focus" aria-labelledby="dashboard-next-heading">
-            <span class="site-dashboard-focus-mark" aria-hidden="true">↗</span>
+        <section class="site-dashboard-focus<?= $isNewWorkspace ? ' site-dashboard-welcome' : '' ?>" aria-labelledby="dashboard-next-heading">
+            <?php if (!$isNewWorkspace): ?>
+                <span class="site-dashboard-focus-mark" aria-hidden="true">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                        <circle cx="12" cy="12" r="8.5"/><path d="m15.6 8.4-2 5.2-5.2 2 2-5.2z"/>
+                    </svg>
+                </span>
+            <?php endif; ?>
             <div>
                 <p class="site-dashboard-kicker"><?= $services ? 'Your next step' : 'Let’s get you started' ?></p>
                 <h2 id="dashboard-next-heading"><?= e((string) ($nextAction['title'])) ?></h2>
@@ -74,7 +73,21 @@ $nextAction += [
                 <p><?= e((string) ($nextAction['description'])) ?></p>
             </div>
             <a class="btn btn-primary" href="<?= e((string) ($nextAction['action_url'])) ?>"><?= e((string) ($nextAction['action_label'])) ?></a>
+            <?php if ($isNewWorkspace): ?>
+                <figure class="site-dashboard-welcome-art" aria-hidden="true">
+                    <img class="site-dashboard-scene" src="/assets/scenes/sitecritter-guide-red-v2-512.webp"
+                         srcset="/assets/scenes/sitecritter-guide-red-v2-512.webp 512w, /assets/scenes/sitecritter-guide-red-v2-1024.webp 1024w, /assets/scenes/sitecritter-guide-red-v2-1536.webp 1536w"
+                         sizes="(min-width: 64rem) 24rem, calc(100vw - 4rem)" width="1536" height="1024" alt="" decoding="async">
+                </figure>
+            <?php endif; ?>
         </section>
+    <?php endif; ?>
+    <?php if ($canNavigate && !$isNewWorkspace): ?>
+        <dl class="site-dashboard-snapshot" aria-label="Workspace summary">
+            <div><dt><a href="#websites"><svg class="site-dashboard-metric-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M3 9h18m-14 4h4m-4 3h8"/></svg><span>Websites</span></a></dt><dd><?= count($websiteServices) ?><span><?= $activeWebsiteCount ?> active · <?= $settingUpWebsiteCount ?> in setup · <?= $attentionWebsiteCount ?> need attention</span></dd></div>
+            <div><dt><a href="#domains"><svg class="site-dashboard-metric-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="3.8" ry="8.5"/><path d="M4 12h16"/></svg><span>Connected domains</span></a></dt><dd><?= $domainCount ?><span>Across your websites</span></dd></div>
+            <div><dt><a href="#email"><svg class="site-dashboard-metric-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4.5 7 7.5 6 7.5-6"/></svg><span>Email services</span></a></dt><dd><?= count($emailServices) ?><span><?= e((string) ($mailbox_metrics['active_mailboxes'] ?? 0)) ?> active mailboxes</span></dd></div>
+        </dl>
     <?php endif; ?>
 
     <div class="row g-4">
@@ -126,6 +139,8 @@ $nextAction += [
                                     : ($type === 'email_service' ? ['#business-email' => 'Manage mailboxes', '#forwarders' => 'Email forwarders'] : []);
                                 if ($hasWebsite && $status === 'active') {
                                     $primaryLinks += ['/forms' => 'Messages', '/statistics' => 'Statistics'];
+                                } elseif (!$inCustomerSupport && $type === 'website_hosting' && $status === 'active') {
+                                    $primaryLinks += ['/statistics' => 'Statistics'];
                                 }
                             ?>
                             <article class="site-dashboard-service" aria-labelledby="dashboard-service-<?= $serviceId ?>">
@@ -243,7 +258,12 @@ $nextAction += [
                     </div>
 
                     <?php endif; ?>
-                    <h2 class="h5 mb-3" id="invoices" tabindex="-1">Invoices</h2>
+                    <div class="site-invoice-intro">
+                        <h2 class="h5 mb-1" id="invoices" tabindex="-1">Invoices</h2>
+                        <?php if (!$inCustomerSupport): ?>
+                            <p class="small text-muted mb-0">See what needs payment and find receipts or waived invoices in your history.</p>
+                        <?php endif; ?>
+                    </div>
                     <?php
                     $invoiceGroups = ['payment' => [], 'history' => []];
                     foreach ($invoiceFilter['rows'] as $invoice) {
@@ -293,7 +313,7 @@ $nextAction += [
                                 <div class="vstack gap-3">
                                     <?php foreach ($groupInvoices as $invoice): ?>
                                         <div class="border rounded p-3 site-dashboard-record" id="invoice-<?= (int) $invoice['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem">
-                                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                            <div class="site-invoice-heading">
                                                 <div>
                                                     <div class="fw-semibold">Invoice #<?= e((string) $invoice['id']) ?></div>
                                                     <div class="small text-muted"><?= e((string) ucfirst($invoice['order_type'])) ?> charge</div>
@@ -302,9 +322,11 @@ $nextAction += [
                                                         <div class="small text-break">Service: <a href="/services/<?= (int) $invoice['billed_service_id'] ?>"><?= e((string) $invoice['billed_service_name']) ?></a></div>
                                                     <?php endif; ?>
                                                 </div>
-                                                <span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status'] === 'waived' ? 'Payment waived' : $invoice['status']) ?></span>
+                                                <div class="site-invoice-amount">
+                                                    <span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status'] === 'waived' ? 'Payment waived' : $invoice['status']) ?></span>
+                                                    <div class="fw-bold"><?= format_money($invoice['total_amount']) ?></div>
+                                                </div>
                                             </div>
-                                            <div class="fw-bold mb-3"><?= format_money($invoice['total_amount']) ?></div>
                                             <?php if ($invoice['status'] === 'waived'): ?>
                                                 <p class="small mb-0">No payment was collected for this invoice. Future invoices follow your normal plan terms.</p>
                                             <?php elseif ($group === 'payment'): ?>

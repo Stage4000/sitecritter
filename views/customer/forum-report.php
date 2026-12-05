@@ -25,6 +25,9 @@ $submittedDecision = match ($submittedAction) {
     $forumWorkspaceDescription = $newReport ? 'Flag an issue for private owner review.' : 'Review the saved issue and record a decision.';
     $forumWorkspaceSection = 'reports';
     $forumReportsUrl = $queueReturnPath;
+    if (!$newReport) {
+        $forumWorkspaceBack = ['href' => $queueReturnPath, 'label' => 'Back to owner reports'];
+    }
     require __DIR__ . '/partials/forum-workspace.php';
     ?>
     <p>Thread <a href="<?= e($threadPath) ?>"><?= e($newReport ? $thread['title'] : $report['thread_title']) ?></a></p>
@@ -105,7 +108,7 @@ $submittedDecision = match ($submittedAction) {
     <?php endif; ?>
     <nav aria-label="Report navigation">
         <a class="site-link" href="<?= e($threadPath) ?>">Back to thread</a>
-        <a class="site-link" href="<?= e($queueReturnPath) ?>">Back to owner reports</a>
+        <?php if ($newReport): ?><a class="site-link" href="<?= e($queueReturnPath) ?>">Back to owner reports</a><?php endif; ?>
     </nav>
     <script src="/assets/forum-editor.js" defer></script>
 </div>
