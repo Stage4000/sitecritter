@@ -63,7 +63,8 @@ final class BuilderSectionLibrary
                     $hash=hash('sha256',self::json($block));
                     $blocks[]=['position'=>$index,'type'=>$block['type'],'heading'=>$block['heading'],'hash'=>$hash];
                     if($position===$index) { $block=$this->canonicalBlock($pdo,$context,$customer,$service,$actor,$raw,true);
-                        $candidate=['block'=>$block,'hash'=>$hash,'position'=>$index,'type'=>$block['type'],'heading'=>$block['heading']]; }
+                        $candidate=['block'=>$block,'hash'=>$hash,'position'=>$index,'type'=>$block['type'],'heading'=>$block['heading'],
+                            'suggestedName'=>self::suggestedName($block['heading'],$block['type'])]; }
                 }
                 if($position!==null && $candidate===null)throw new BuilderSectionConflict('This saved section changed. Choose it again from the saved page.');
             }
@@ -74,7 +75,7 @@ final class BuilderSectionLibrary
     /** @return array{receipt:array<mixed>,replayed:bool} */
     public function capture(int $customer,int $service,int $actor,int $page,int $sourceRevision,int $position,string $expectedHash,string $name,string $key,bool $confirmed,?callable $authorize=null):array
     {
-        $name=self::name($name);self::key($key);self::digest($expectedHash);
+        $name=self::validateName($name);self::key($key);self::digest($expectedHash);
         if(!$confirmed)throw new BuilderSectionValidationException('Confirm saving this reviewed section.');
         if($page<1 || $sourceRevision<1 || $position<0 || $position>=BuilderBlockStack::MAX_BLOCKS)throw new BuilderSectionValidationException('Choose a saved page section.');
         $intent=['capture',$page,$sourceRevision,$position,$expectedHash,$name];
@@ -120,7 +121,7 @@ final class BuilderSectionLibrary
     /** @return array{receipt:array<mixed>,replayed:bool} */
     public function rename(int $customer,int $service,int $actor,int $id,int $revision,string $name,string $key,?callable $authorize=null):array
     {
-        $name=self::name($name);self::key($key);
+        $name=self::validateName($name);self::key($key);
         return $this->mutate($customer,$service,$actor,$key,['rename',$id,$revision,$name],$authorize,function(PDO $pdo,array $context)use($customer,$service,$actor,$id,$revision,$name):array {
             $row=$this->row($pdo,(int)$context['website']['id'],$id);
             if($revision<1 || (string)$row['revision']!==(string)$revision || $revision>=PHP_INT_MAX-1)throw new BuilderSectionConflict('The library entry changed. Compare its current name before trying again.');
@@ -282,7 +283,7 @@ final class BuilderSectionLibrary
      * @return array<mixed> */
     private function summary(array $row):array
     {
-        $block=$this->storedBlock($row);self::name((string)$row['name']);
+        $block=$this->storedBlock($row);self::validateName((string)$row['name']);
         return ['id'=>(int)$row['id'],'revision'=>(string)$row['revision'],'name'=>(string)$row['name'],'type'=>$block['type'],'heading'=>$block['heading'],
             'sourcePageId'=>(int)$row['source_page_id'],'sourceRevisionId'=>(int)$row['source_revision_id'],'sourceRevisionNumber'=>(int)$row['source_revision_number'],
             'sourcePosition'=>(int)$row['source_position'],'sourceTitle'=>(string)$row['source_title'],'createdAt'=>(string)$row['created_at'],'updatedAt'=>(string)$row['updated_at'],'blockHash'=>(string)$row['block_sha256']];
@@ -315,7 +316,7 @@ final class BuilderSectionLibrary
             || !is_string($value['revision']) || !preg_match('/\A[1-9][0-9]*\z/D',$value['revision']) || !is_bool($value['unchanged']) || !is_string($value['name'])
             || $value['websiteId']!==$website || $value['customerId']!==$customer || $value['serviceId']!==$service || $value['actorId']!==$actor
             || (int)$row['service_id']!==$service || (int)$row['actor_user_id']!==$actor)throw new RuntimeException('Library receipt could not be verified.');
-        self::name($value['name']);$time=is_string($value['recordedAt'])?\DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$value['recordedAt'],new \DateTimeZone('UTC')):false;
+        self::validateName($value['name']);$time=is_string($value['recordedAt'])?\DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$value['recordedAt'],new \DateTimeZone('UTC')):false;
         if($time===false || $time->format('Y-m-d H:i:s')!==$value['recordedAt'])throw new RuntimeException('Library receipt could not be verified.');return $value;
     }
 
@@ -324,9 +325,16 @@ final class BuilderSectionLibrary
         $this->app->audit()->log($actor,'builder.section_'.$action,'website_builder_section',$id,['website_id'=>$website,'revision'=>$revision]);
     }
     private function lock(PDO $pdo):string { return $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?' FOR UPDATE':''; }
-    private static function name(string $name):string
+    /** Only the generated suggestion is shortened; authored block copy stays intact. */
+    private static function suggestedName(string $heading,string $type):string
     {
-        if(strlen($name)>400 || !mb_check_encoding($name,'UTF-8') || mb_strlen($name)>100 || preg_match('/[\x00-\x1F\x7F]/',$name) || trim($name)==='')throw new BuilderSectionValidationException('Give the section a name of 1 to 100 characters.');return trim($name);
+        $singleLine=trim((string)preg_replace('/[\x00-\x1F\x7F]+/u',' ',$heading));
+        if($singleLine==='')$singleLine=ucfirst($type).' section';
+        return self::validateName(trim(mb_substr($singleLine,0,100,'UTF-8')));
+    }
+    public static function validateName(string $name):string
+    {
+        if(strlen($name)>400 || !mb_check_encoding($name,'UTF-8') || mb_strlen($name,'UTF-8')>100 || preg_match('/[\x00-\x1F\x7F]/',$name) || trim($name)==='')throw new BuilderSectionValidationException('Give the section a name of 1 to 100 characters.');return trim($name);
     }
     private static function key(string $key):void { if(preg_match('/\A[a-f0-9]{64}\z/D',$key)!==1)throw new BuilderSectionValidationException('Keep the original form or open a fresh library action.'); }
     private static function digest(string $hash):void { if(preg_match('/\A[a-f0-9]{64}\z/D',$hash)!==1)throw new BuilderSectionValidationException('Choose the saved section again.'); }

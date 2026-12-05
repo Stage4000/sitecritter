@@ -50,6 +50,23 @@ function builder_sections_input(BuilderSectionLibraryFixture $fixture,string $na
         'source_revision'=>(string)$context['source']['currentRevisionId'],'position'=>(string)$position,
         'source_hash'=>$context['candidate']['hash'],'name'=>$name,'operation_key'=>$key,'confirm'=>'1'];
 }
+/** Read the actual native form, including only successful checked controls. */
+function builder_sections_native_form(string $html,string $action,string $purpose=''):array
+{
+    $previous=libxml_use_internal_errors(true);$document=new DOMDocument();$document->loadHTML($html);libxml_clear_errors();libxml_use_internal_errors($previous);
+    $xpath=new DOMXPath($document);$query='//form[@action="'.$action.'"]';
+    if($purpose!=='')$query.='[.//input[@name="action" and @value="'.$purpose.'"]]';
+    $form=$xpath->query($query)->item(0);test_assert_true($form instanceof DOMElement,'Original native form is present.');$values=[];$editable=false;
+    foreach($xpath->query('.//input[@name]',$form) as $input) {
+        $name=$input->getAttribute('name');$type=$input->getAttribute('type');
+        if($type==='checkbox'&&!$input->hasAttribute('checked'))continue;
+        $values[$name]=$input->getAttribute('value');
+        if($name==='name'&&$type!=='hidden'&&!$input->hasAttribute('disabled'))$editable=true;
+    }
+    return ['values'=>$values,'nameEditable'=>$editable];
+}
+
+
 trait BuilderSectionsUnitFaults
 {
     public string $commitFault='';
@@ -267,6 +284,43 @@ return [
             test_assert_throws(fn()=>$model->workspace(1,10,1),DomainException::class);test_assert_same($section,$model->load(2,10,2,$id)['section']);
             test_assert_throws(fn()=>$model->operation(2,10,2,$key),DomainException::class);test_assert_same(404,$f->dispatch('GET','/services/10/builder/sections/receipts/'.$key)['status']);
             test_assert_same(200,$f->dispatch('GET','/services/10/builder/sections/'.$id)['status']);
+        });
+    },
+    'Invalid capture and rename names remain correctable on their original native request without writes'=>static function():void {
+        builder_sections_unit(static function($f,$model):void {
+            $base='/services/10/builder/sections';$input=builder_sections_input($f,str_repeat('😀',101),builder_sections_key('invalid-editable'));$before=builder_sections_rows($f->pdo);
+            $response=$f->dispatch('POST',$base.'/capture',$input);test_assert_same(422,$response['status']);test_assert_same($before,builder_sections_rows($f->pdo));
+            $form=builder_sections_native_form($response['body'],$base.'/capture');test_assert_true($form['nameEditable'],'Rejected capture name must be editable.');test_assert_same($input['name'],$form['values']['name']);
+            foreach(['source_page','source_revision','position','source_hash','operation_key'] as $key)test_assert_same($input[$key],$form['values'][$key]);
+            $form['values']['name']='Corrected reusable section 界';test_assert_same(303,$f->dispatch('POST',$base.'/capture',$form['values'])['status']);$section=$model->operation(1,10,1,$input['operation_key']);$id=$section['sectionId'];test_assert_same($form['values']['name'],$section['name']);
+            $rename=['_csrf'=>'section-library-token','action'=>'rename','revision'=>'1','operation_key'=>builder_sections_key('invalid-rename'),'name'=>str_repeat('界',101)];$before=builder_sections_rows($f->pdo);
+            $response=$f->dispatch('POST',$base.'/'.$id,$rename);test_assert_same(422,$response['status']);test_assert_same($before,builder_sections_rows($f->pdo));
+            $form=builder_sections_native_form($response['body'],$base.'/'.$id,'rename');test_assert_true($form['nameEditable']);test_assert_same($rename['name'],$form['values']['name']);
+            foreach(['action','revision','operation_key'] as $key)test_assert_same($rename[$key],$form['values'][$key]);
+            $form['values']['name']='Corrected library name 😀';test_assert_same(303,$f->dispatch('POST',$base.'/'.$id,$form['values'])['status']);test_assert_same('2',$model->manage(1,10,1,$id)['section']['revision']);
+            test_assert_same($form['values']['name'],$model->operation(1,10,1,$rename['operation_key'])['name']);
+        });
+    },
+    'Name correction never substitutes a newer saved source or library revision'=>static function():void {
+        builder_sections_unit(static function($f,$model):void {
+            $base='/services/10/builder/sections';$input=builder_sections_input($f,str_repeat('x',101),builder_sections_key('invalid-stale-source'));
+            $raw=$f->pdo->query('SELECT content_json FROM website_page_revisions WHERE id='.(int)$input['source_revision'])->fetchColumn();$blocks=json_decode($raw,true,32,JSON_THROW_ON_ERROR)['sections'];$blocks[0]['heading']='New peer heading';
+            $f->app->builder()->saveDraft(1,10,1,['title'=>'Home','slug'=>'/','is_homepage'=>1,'content_mode'=>'blocks','block_stack_json'=>json_encode($blocks,JSON_THROW_ON_ERROR)],1);$before=builder_sections_rows($f->pdo);
+            $response=$f->dispatch('POST',$base.'/capture',$input);test_assert_same(409,$response['status']);test_assert_same($before,builder_sections_rows($f->pdo));$form=builder_sections_native_form($response['body'],$base.'/capture');test_assert_same(false,$form['nameEditable']);
+            foreach(['source_revision','source_hash','operation_key'] as $key)test_assert_same($input[$key],$form['values'][$key]);
+            $id=builder_sections_capture($f,'Current entry',builder_sections_key('invalid-stale-entry'))['receipt']['sectionId'];$rename=['_csrf'=>'section-library-token','action'=>'rename','revision'=>'1','operation_key'=>builder_sections_key('invalid-stale-rename'),'name'=>str_repeat('x',101)];
+            $model->rename(1,10,1,$id,1,'Peer renamed entry',builder_sections_key('invalid-peer-rename'));$before=builder_sections_rows($f->pdo);
+            $response=$f->dispatch('POST',$base.'/'.$id,$rename);test_assert_same(409,$response['status']);test_assert_same($before,builder_sections_rows($f->pdo));$form=builder_sections_native_form($response['body'],$base.'/'.$id);test_assert_same(false,$form['nameEditable']);test_assert_same('1',$form['values']['revision']);test_assert_same($rename['operation_key'],$form['values']['operation_key']);
+        });
+    },
+    'Long Unicode headings suggest a valid name without changing authored source content'=>static function():void {
+        builder_sections_unit(static function($f,$model):void {
+            $heading=str_repeat('😀',20).str_repeat('界',50).str_repeat('x',50);$context=$model->captureContext(1,10,1,1,0);$raw=$f->pdo->query('SELECT content_json FROM website_page_revisions WHERE id='.(int)$context['source']['currentRevisionId'])->fetchColumn();$blocks=json_decode($raw,true,32,JSON_THROW_ON_ERROR)['sections'];$blocks[0]['heading']=$heading;
+            $f->app->builder()->saveDraft(1,10,1,['title'=>'Home','slug'=>'/','is_homepage'=>1,'content_mode'=>'blocks','block_stack_json'=>json_encode($blocks,JSON_THROW_ON_ERROR)],1);$before=builder_sections_rows($f->pdo);
+            $response=$f->dispatch('GET','/services/10/builder/sections/capture',[],['page'=>'1','position'=>'0']);test_assert_same(200,$response['status']);$form=builder_sections_native_form($response['body'],'/services/10/builder/sections/capture');
+            test_assert_same(mb_substr($heading,0,100,'UTF-8'),$form['values']['name']);test_assert_same(100,mb_strlen($form['values']['name'],'UTF-8'));test_assert_same($before,builder_sections_rows($f->pdo));
+            $current=$model->captureContext(1,10,1,1,0);test_assert_same($heading,$current['candidate']['heading']);test_assert_same($heading,$current['candidate']['block']['heading']);
+            $form['values']['confirm']='1';test_assert_same(303,$f->dispatch('POST','/services/10/builder/sections/capture',$form['values'])['status']);
         });
     },
 ];

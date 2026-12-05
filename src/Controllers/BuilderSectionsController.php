@@ -95,6 +95,13 @@ final class BuilderSectionsController
                     ?$model->manage($identity[0],$service,$identity[1],$id,$authorize)
                     :$model->workspace($identity[0],$service,$identity[1],'',null,$authorize);
                 $view=$mode==='capture'?'builder-section-capture':'builder-section-detail';
+                if($status===422) {
+                    try {
+                        $editable=$this->nameCorrectionContext($model,$identity[0],$service,$identity[1],$id,$mode,$input,$retained,$authorize);
+                        if($editable!==null)return $this->page($view,$editable+['mode'=>'validation','retained'=>$retained,'notice'=>$notice],$base,422);
+                    } catch(BuilderSectionConflict $error) { $status=409;$notice=$error->getMessage(); }
+                    catch(DomainException) { /* An unverifiable original reference stays in same-request recovery. */ }
+                }
                 if($mode==='capture')$context+=['source'=>null,'candidate'=>null,'blocks'=>[],'sourcePages'=>[],'nextPageBefore'=>null,'pageBefore'=>null];
                 return $this->page($view,$context+['mode'=>'paused','retained'=>$retained,'notice'=>$notice],$base,$status);
             }catch(BuilderSectionAccessChanged) { return $this->unavailable($base,403,'Your current account cannot use this library.'); }
@@ -105,6 +112,33 @@ final class BuilderSectionsController
             }
         }
         return $this->unavailable($base,$status,$notice);
+    }
+
+    /** Definitive name errors may be edited only against their exact original review.
+     * @param array<mixed> $input
+     * @param array<string,string> $retained
+     * @return array<mixed>|null */
+    private function nameCorrectionContext(BuilderSectionLibrary $model,int $customer,int $service,int $actor,?int $id,string $mode,array $input,array $retained,?callable $authorize):?array
+    {
+        if(!isset($retained['name']) || ($input['name']??null)!==$retained['name'])return null;
+        try { BuilderSectionLibrary::validateName($retained['name']);return null; }
+        catch(BuilderSectionValidationException) { /* This submitted name cannot have been committed. */ }
+        $fields=$mode==='capture'?['source_page','source_revision','position','source_hash','operation_key']
+            :($mode==='detail' && ($input['action']??null)==='rename'?['action','revision','operation_key']:[]);
+        if($fields===[])return null;
+        foreach($fields as $field)if(!isset($retained[$field]) || ($input[$field]??null)!==$retained[$field])return null;
+        if(preg_match('/\A[a-f0-9]{64}\z/D',$retained['operation_key'])!==1)return null;
+        if($mode==='capture') {
+            if(preg_match('/\A[a-f0-9]{64}\z/D',$retained['source_hash'])!==1)return null;
+            $context=$model->captureContext($customer,$service,$actor,$this->id($retained['source_page']),$this->id($retained['position'],0),null,$authorize);
+            if($context['source']===null || $context['candidate']===null || (int)$context['source']['currentRevisionId']!==$this->id($retained['source_revision'])
+                || !hash_equals((string)$context['candidate']['hash'],$retained['source_hash']))throw new BuilderSectionConflict('The saved page changed. Keep the name and review its current section before saving.');
+            return $context;
+        }
+        if($id===null)return null;
+        $context=$model->manage($customer,$service,$actor,$id,$authorize);
+        if((string)$context['section']['revision']!==(string)$this->id($retained['revision']))throw new BuilderSectionConflict('The library entry changed. Compare its current name before trying again.');
+        return $context;
     }
 
     /** @param array<mixed> $user */

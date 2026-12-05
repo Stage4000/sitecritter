@@ -22,12 +22,18 @@ function screenshot_builder_section_screens():array
         };
         $fields=['_csrf'=>'section-library-token','name'=>'Our reusable service cards','confirm'=>'1'];
         foreach(['source_page','source_revision','position','source_hash','operation_key'] as $field)$fields[$field]=$hidden($review['body'],$field);
+        $before=$fixture->snapshot();$invalid=$fields;$invalid['name']=str_repeat('界',101);
+        $states['builder-section-name-correction']=$screen($fixture->dispatch('POST',$base.'/capture',$invalid),'builder-section-capture',422);
+        if($fixture->snapshot()!==$before)throw new RuntimeException('Synthetic name validation changed library state.');
         $saved=$fixture->dispatch('POST',$base.'/capture',$fields);
         if($saved['status']!==303)throw new RuntimeException('Builder section screenshot capture failed.');
         $routes['/services/{id}/builder/sections/receipts/{operationKey}']=$screen($fixture->dispatch('GET',$saved['headers']['Location']),'builder-section-receipt');
         $states['builder-sections-populated']=$screen($fixture->dispatch('GET',$base),'builder-sections');
         $row=$fixture->pdo->query('SELECT id FROM website_builder_sections ORDER BY id LIMIT 1')->fetchColumn();
         $routes['/services/{id}/builder/sections/{sectionId}']=$screen($fixture->dispatch('GET',$base.'/'.$row),'builder-section-detail');
+        $before=$fixture->snapshot();$rename=['_csrf'=>'section-library-token','action'=>'rename','revision'=>'1','operation_key'=>str_repeat('c',64),'name'=>str_repeat('😀',101)];
+        $states['builder-section-rename-correction']=$screen($fixture->dispatch('POST',$base.'/'.$row,$rename),'builder-section-detail',422);
+        if($fixture->snapshot()!==$before)throw new RuntimeException('Synthetic rename validation changed library state.');
         $preview=$fixture->dispatch('GET',$base.'/'.$row.'/preview',[],['revision'=>'1']);
         if($preview['status']!==200)throw new RuntimeException('Builder section actual preview screenshot failed.');
         $captureQuery=['page'=>$fields['source_page'],'position'=>$fields['position'],'source_revision'=>$fields['source_revision'],'source_hash'=>$fields['source_hash'],'format'=>'preview'];

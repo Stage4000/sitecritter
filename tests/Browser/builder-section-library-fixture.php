@@ -14,6 +14,10 @@ try {
                 $tone=$input['tone']??null;if(!in_array($tone,['light','tint'],true))throw new LogicException('Invalid synthetic card tone.');
                 $json=$fixture->pdo->query('SELECT r.content_json FROM website_pages p JOIN website_page_revisions r ON r.id=p.current_revision_id WHERE p.id=1')->fetchColumn();$schema=json_decode((string)$json,true,32,JSON_THROW_ON_ERROR);$schema['sections'][0]['style']['tone']=$tone;
                 $fixture->app->builder()->saveDraft(1,10,1,['title'=>'Home','slug'=>'/','is_homepage'=>1,'content_mode'=>'blocks','block_stack_json'=>json_encode($schema['sections'],JSON_THROW_ON_ERROR)],1);break;
+            case 'long_heading':
+                $heading=str_repeat('😀',20).str_repeat('界',50).str_repeat('x',50);
+                $raw=$fixture->pdo->query('SELECT r.content_json FROM website_pages p JOIN website_page_revisions r ON r.id=p.current_revision_id WHERE p.id=1')->fetchColumn();$schema=json_decode((string)$raw,true,32,JSON_THROW_ON_ERROR);$schema['sections'][0]['heading']=$heading;
+                $fixture->app->builder()->saveDraft(1,10,1,['title'=>'Home','slug'=>'/','is_homepage'=>1,'content_mode'=>'blocks','block_stack_json'=>json_encode($schema['sections'],JSON_THROW_ON_ERROR)],1);break;
             case 'delete_photo':unlink($fixture->photo);break;
             case 'restore_photo':file_put_contents($fixture->photo,$fixture::photoBytes());break;
             case 'support_null':$_SESSION[App\Services\CustomerSupportGrants::SESSION_KEY]=null;break;
