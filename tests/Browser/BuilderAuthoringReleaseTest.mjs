@@ -79,7 +79,11 @@ for(const options of [{width:390,js:false,dark:false},{width:1440,js:true,dark:t
  const original=await call({public:true,path:frozenPhoto});assert.equal(original.status,200);assert.equal(original.headers['Content-Type'],'image/png');
  for(const path of ['/',frozenPhoto]){const head=await call({public:true,path,method:'HEAD'});assert.equal(head.status,200);assert.equal(head.bytes.length,0);assert.equal(Number(head.headers['Content-Length']),(await call({public:true,path})).bytes.length);}
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
- await call({control:'delete_photo'});await page.reload();assert.equal(await page.getByRole('img',{name:'Synthetic project photo',exact:true}).evaluate(image=>image.complete&&image.naturalWidth>0),true);
+ await call({control:'delete_photo'});await page.reload();
+ const reloadedPhoto=page.getByRole('img',{name:'Synthetic project photo',exact:true});
+ assert.equal(await reloadedPhoto.getAttribute('src'),frozenPhoto);
+ await reloadedPhoto.evaluate(image=>image.decode());
+ assert.equal(await reloadedPhoto.evaluate(image=>image.complete&&image.naturalWidth>0),true);
  assert.deepEqual((await call({public:true,path:frozenPhoto})).bytes,original.bytes);
  await call({control:'restore_photo'});await save(call,'Updated studio','Second approved design');await page.goto(origin+base+'/releases');
  await page.getByRole('checkbox',{name:'I approve selecting this reviewed release.'}).check();await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'),page.getByRole('button',{name:'Publish checked release',exact:true}).click()]);
