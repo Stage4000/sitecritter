@@ -313,7 +313,7 @@ try {
         INSERT INTO support_workspaces VALUES(51,51,'Batch native workspace',1,0);
         INSERT INTO support_members VALUES(51,51,'manager',1),(51,52,'agent',1);
         INSERT INTO support_sites VALUES(51,51,'native-batch-site','Batch','https://batch.example.invalid',1)");
-    $batchIds=[];for($index=1;$index<=20;$index++)$batchIds[]=(int)$desk->start('native-batch-site','native-batch-'.str_pad((string)$index,8,'0'),str_repeat('d',64),'Batch '.$index,'Synthetic batch visitor message')['id'];
+    $batchIds=[];for($index=1;$index<=20;$index++)$batchIds[]=(int)$desk->start('native-batch-site','native-batch-'.str_pad((string)$index,8,'0',STR_PAD_LEFT),str_repeat('d',64),'Batch '.$index,'Synthetic batch visitor message')['id'];
     $batchSnapshot=static function()use($db):array {
         $state=[];foreach(['support_conversations','support_messages','support_events','support_reads'] as $table)$state[$table]=$db->query('SELECT * FROM '.$table.' WHERE workspace_id=51 ORDER BY 1,2')->fetchAll(PDO::FETCH_ASSOC);return $state;
     };

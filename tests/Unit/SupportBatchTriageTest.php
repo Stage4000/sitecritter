@@ -14,7 +14,7 @@ function support_batch_fixture(): array
         INSERT INTO support_members VALUES(1,1,'manager',1),(1,2,'agent',1),(2,3,'manager',1),(1,4,'agent',1),(3,5,'manager',1);
         INSERT INTO support_sites VALUES(1,1,'batch-site-a','A','https://a.example',1),(2,2,'batch-site-b','B','https://b.example',1),(3,3,'batch-staff','Staff','https://staff.example',1)");
     $desk=new Desk($db,static fn():int=>1000000);$ids=[];
-    for($index=1;$index<=22;$index++) $ids[]=(int)$desk->start('batch-site-a',str_pad((string)$index,20,'a'),str_repeat('a',64),'Ticket '.$index,'Saved visitor message '.$index)['id'];
+    for($index=1;$index<=22;$index++) $ids[]=(int)$desk->start('batch-site-a','native-batch-'.str_pad((string)$index,8,'0',STR_PAD_LEFT),str_repeat('a',64),'Ticket '.$index,'Saved visitor message '.$index)['id'];
     $foreign=(int)$desk->start('batch-site-b','batch-foreign-start1',str_repeat('b',64),'PRIVATE OTHER','Foreign evidence')['id'];
     $staff=(int)$desk->start('batch-staff','batch-staff-start001',str_repeat('c',64),'PRIVATE STAFF','Staff evidence')['id'];
     return [$db,$desk,$ids,$foreign,$staff];
