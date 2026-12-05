@@ -532,7 +532,7 @@
                             <?php if (!$service['mailboxes']): ?>
                                 <p class="text-muted mb-0">No mailboxes created yet.</p>
                             <?php elseif (!$emailDirectory['mailboxes']): ?>
-                                <p class="text-muted mb-0">No mailboxes match this search. Try another address or name, or show all.</p>
+                                <p class="text-muted mb-0">No mailboxes match these filters. Try another address or status, or show all.</p>
                             <?php endif; ?>
                             <?php $mailboxStatusPolicy = new \App\Services\MailboxStatusPolicy(); ?>
                             <?php foreach ($emailDirectory['mailboxes'] as $mailbox): ?>

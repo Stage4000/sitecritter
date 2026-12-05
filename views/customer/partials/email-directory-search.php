@@ -8,27 +8,44 @@ $directoryLabel = $isMailboxDirectory ? 'Find a mailbox' : 'Find a forwarder';
 $directoryPath = '/services/' . (int) $service['id'];
 $directoryAnchor = $isMailboxDirectory ? '#business-email' : '#forwarders';
 $directoryParam = $isMailboxDirectory ? 'mailbox_search' : 'forwarder_search';
+$mailboxState = $emailDirectory['mailboxState'] ?? '';
+$directoryFiltered = $directoryQuery !== '' || ($isMailboxDirectory && $mailboxState !== '');
 $otherDirectoryParam = $isMailboxDirectory ? 'forwarder_search' : 'mailbox_search';
 ?>
-<?php if ($directoryTotal > 1 || $directoryQuery !== ''): ?>
+<?php if ($directoryTotal > 1 || $directoryFiltered): ?>
     <form method="get" action="<?= e($directoryPath . $directoryAnchor) ?>" role="search" aria-label="<?= e($directoryLabel) ?>" class="mb-3">
         <?php if ($otherDirectoryQuery !== ''): ?>
             <input type="hidden" name="<?= e($otherDirectoryParam) ?>" value="<?= e($otherDirectoryQuery) ?>">
+        <?php endif; ?>
+        <?php if (!$isMailboxDirectory && $mailboxState !== ''): ?>
+            <input type="hidden" name="mailbox_state" value="<?= e($mailboxState) ?>">
         <?php endif; ?>
         <label class="form-label" for="<?= e($directoryParam) ?>"><?= e($directoryLabel) ?></label>
         <div class="d-flex flex-wrap gap-2">
             <input class="form-control" style="flex:1 1 12rem; min-width:0; min-height:44px" id="<?= e($directoryParam) ?>" type="search"
                    name="<?= e($directoryParam) ?>" value="<?= e($directoryQuery) ?>" maxlength="120"
                    placeholder="<?= $isMailboxDirectory ? 'Email address or display name' : 'Source email address' ?>">
+            <?php if ($isMailboxDirectory): ?>
+                <select class="form-select" style="flex:1 1 11rem; min-width:0; min-height:44px" name="mailbox_state" aria-label="Mailbox status">
+                    <option value="">All mailbox statuses</option>
+                    <?php foreach (\App\Services\EmailDirectorySearch::MAILBOX_STATES as $state => $label): ?>
+                        <option value="<?= e($state) ?>" <?= $mailboxState === $state ? 'selected' : '' ?>><?= e($label) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            <?php endif; ?>
             <button class="btn btn-outline-primary" style="min-height:44px" type="submit">Find</button>
-            <?php if ($directoryQuery !== ''): ?>
-                <?php $otherDirectoryFilter = $otherDirectoryQuery === '' ? '' : '?' . http_build_query([$otherDirectoryParam => $otherDirectoryQuery]); ?>
+            <?php if ($directoryFiltered): ?>
+                <?php
+                $retained = $otherDirectoryQuery === '' ? [] : [$otherDirectoryParam => $otherDirectoryQuery];
+                if (!$isMailboxDirectory && $mailboxState !== '') $retained['mailbox_state'] = $mailboxState;
+                $otherDirectoryFilter = $retained === [] ? '' : '?' . http_build_query($retained, '', '&', PHP_QUERY_RFC3986);
+                ?>
                 <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
                    href="<?= e($directoryPath . $otherDirectoryFilter . $directoryAnchor) ?>">Show all <?= e($directoryKey) ?></a>
             <?php endif; ?>
         </div>
     </form>
-    <?php if ($directoryQuery !== ''): ?>
+    <?php if ($directoryFiltered): ?>
         <p class="small text-muted" role="status">Showing <?= count($emailDirectory[$directoryKey]) ?> of <?= $directoryTotal ?> saved <?= e($directoryKey) ?>.</p>
     <?php endif; ?>
 <?php endif; ?>
