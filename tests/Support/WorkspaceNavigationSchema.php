@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 require_once __DIR__ . '/StoreProductMediaSchema.php';
+require_once __DIR__ . '/ForumThreadHistorySchema.php';
 
 /** Only a disposable SQLite fixture: no migration runner, providers or publication. */
 function workspace_navigation_schema(PDO $pdo, object $fixture): void
@@ -23,6 +24,7 @@ function workspace_navigation_schema(PDO $pdo, object $fixture): void
         $pdo->exec((string) $sql);
     }
     store_product_media_sqlite_schema($pdo);
+    forum_thread_history_fixture_schema($pdo);
     website_media_sqlite_columns($pdo);
     $pdo->exec("ALTER TABLE backups ADD COLUMN backup_type TEXT;
         ALTER TABLE services ADD COLUMN suspension_reason TEXT DEFAULT NULL;
