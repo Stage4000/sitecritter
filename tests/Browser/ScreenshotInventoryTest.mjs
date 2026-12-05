@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dirname, resolve, join } from 'node:path';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { isHtmlRoute, sourceInventory, validateCoverage } from './screenshot-inventory.mjs';
@@ -15,8 +15,12 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 119);
-    assert.equal(actual.routes.filter(isHtmlRoute).length, 108);
+    const addedHtmlGets = (existsSync(resolve(root, 'src/Controllers/MediaDescriptionsController.php')) ? 2 : 0)
+        + (existsSync(resolve(root, 'src/Controllers/StoreVariantBatchesController.php')) ? 2 : 0)
+        + (existsSync(resolve(root, 'src/Controllers/StoreStockCountsController.php')) ? 2 : 0)
+        + (existsSync(resolve(root, 'src/Controllers/BuilderSectionsController.php')) ? 5 : 0);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 119 + addedHtmlGets);
+    assert.equal(actual.routes.filter(isHtmlRoute).length, 108 + addedHtmlGets);
     for (const suffix of ['', '/{memberId}', '/{memberId}/access', '/{memberId}/code', '/{memberId}/remove']) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/paid-access/members' + suffix && isHtmlRoute(r)));
     }
@@ -75,6 +79,12 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.views.includes('customer/blog-release-review'));
     assert.ok(actual.views.includes('customer/statistics') && actual.views.includes('customer/statistics-error'));
     assert.ok(actual.views.includes('customer/service-detail') && actual.views.includes('errors/404'));
+    for (const suffix of ['', '/receipts/{operationKey}']) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/store/products/{productId}/stock-count' + suffix && isHtmlRoute(r)));
+    }
+    for (const view of ['customer/store-stock-count', 'customer/store-stock-count-unavailable']) {
+        assert.ok(actual.views.includes(view));
+    }
     assert.equal(actual.routes.filter(r => r.method === 'HEAD').length, 11);
     assert.ok(actual.routes.some(r => r.route === '/services/{id}/paid-access/private-pages'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forum/threads/{threadId}/replies'));
