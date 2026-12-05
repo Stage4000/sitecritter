@@ -16,7 +16,7 @@ final class BuilderReleaseSelectedFonts
      * @param array<string,string> $familiesByRole Installed family slugs, from a trusted caller.
      */
     public function __construct(
-        private readonly BuilderInstalledGoogleFonts $installed,
+        private readonly ?BuilderInstalledGoogleFonts $installed,
         private readonly array $familiesByRole,
     ) {}
 
@@ -24,12 +24,12 @@ final class BuilderReleaseSelectedFonts
      * @param array<string,string> $pages
      * @return array<string,string>
      */
-    public function apply(array $pages): array
+    public function apply(array $pages, string $previewQuery = ''): array
     {
         $cache = [];
         $files = [];
         foreach ($pages as $path => $html) {
-            $pages[$path] = $this->applyPage($html, $cache, $files);
+            $pages[$path] = $this->applyPage($html, $cache, $files, $previewQuery);
         }
         return $pages + $files;
     }
@@ -38,7 +38,7 @@ final class BuilderReleaseSelectedFonts
      * @param array<string, BuilderInstalledFont> $cache
      * @param array<string,string> $files
      */
-    private function applyPage(string $html, array &$cache, array &$files): string
+    private function applyPage(string $html, array &$cache, array &$files, string $previewQuery): string
     {
         // BuilderTextTypography::attribute emits this exact canonical attribute. Markup in customer
         // text is HTML-escaped; matching only start tags excludes text containing a role name.
@@ -50,7 +50,7 @@ final class BuilderReleaseSelectedFonts
             $familyId = $this->familiesByRole[$role] ?? '';
             if (!isset(BuilderTextTypography::ROLES[$role]) || $familyId === '') continue;
             if (!isset($families[$familyId])) {
-                $family = $cache[$familyId] ?? $this->installed->load($familyId);
+                $family = $cache[$familyId] ?? $this->installed?->load($familyId);
                 if ($family === null) throw new RuntimeException('A selected Builder font is not installed.');
                 $cache[$familyId] = $family;
                 $families[$familyId] = $family['alias'];
@@ -58,7 +58,8 @@ final class BuilderReleaseSelectedFonts
                 foreach ($family['faces'] as $face) {
                     $weight = self::weight($face['weight_min']);
                     if ($face['weight_min'] !== $face['weight_max']) $weight .= ' ' . self::weight($face['weight_max']);
-                    $faces .= '@font-face{font-family:' . $family['alias'] . ';src:url(/' . $face['path']
+                    $src = $previewQuery === '' ? '/' . $face['path'] : $previewQuery . basename($face['path']);
+                    $faces .= '@font-face{font-family:' . $family['alias'] . ';src:url(' . $src
                         . ') format("woff2");font-style:' . $face['style'] . ';font-weight:' . $weight . ';font-display:swap}';
                 }
             }

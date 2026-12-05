@@ -75,3 +75,25 @@ plus source variable axis triples (min/default/max). The checked release
 should accept only a supported manifest version and use verified WOFF2
 face metadata, not the upstream filename, to generate CSS. Uncompressed
 TTF staging remains supported, but lacks the optional CSS descriptors.
+
+## Applied typography pilot
+
+This default-off path is limited to one website with an existing checked-release
+binding. Use operator configuration only: `BUILDER_GOOGLE_FONTS_ROOT` is the
+canonical, non-web package directory and `BUILDER_GOOGLE_FONTS_WEBSITE` is the
+bound website ID. Leave both unset to disable new selections. Do not change
+production configuration just to test the pilot.
+
+When verified local Abel or Inter packages are present, the customer can assign
+them to any of the five reusable text styles. A heading and a paragraph can
+use different styles without changing the markup. The authenticated saved
+preview only serves content-addressed WOFF2 files referenced by that page and
+rechecks the same customer, site, page and preview-state access. Checked releases
+freeze font bytes and license notices. Removing an installed package cannot
+change an already published release; new publishing fails for any unavailable
+family actually used on a page. The private preview explains when it falls back
+to device fonts.
+
+This does not make the entire browsable catalog selectable. The release includes
+all verified faces of each used family, not just the exact face fetched by a
+browser. The existing checked-release size limits remain unchanged.

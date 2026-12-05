@@ -8,6 +8,7 @@ final class BuilderTextTypography
 {
     public const ROLES = ['display'=>'Display', 'heading'=>'Heading', 'subheading'=>'Subheading', 'body'=>'Body', 'small'=>'Small'];
     public const FAMILY_CHOICES = [''=>'Style default', 'system-sans'=>'System sans serif', 'georgia'=>'Georgia', 'system-mono'=>'System monospace'];
+    public const GOOGLE_PILOT = ['google-abel'=>'Abel', 'google-inter'=>'Inter'];
     public const SIZE_CHOICES = [''=>'Standard', 'compact'=>'Compact', 'generous'=>'Generous'];
     private const FAMILIES = [
         'system-sans' => 'system-ui, sans-serif',
@@ -22,12 +23,15 @@ final class BuilderTextTypography
         'small' => ['0.875rem', '0.925rem', '1rem'],
     ];
 
-    /** @return array<string, array<string,string>> */
-    public static function settingChoices(): array
+    /**
+     * @param array<string,string> $installed
+     * @return array<string, array<string,string>>
+     */
+    public static function settingChoices(array $installed = []): array
     {
         $fields = [];
         foreach (self::ROLES as $key => $label) {
-            $fields['text_' . $key . '_family'] = self::FAMILY_CHOICES;
+            $fields['text_' . $key . '_family'] = self::FAMILY_CHOICES + $installed;
             $fields['text_' . $key . '_size'] = self::SIZE_CHOICES;
         }
         return $fields;

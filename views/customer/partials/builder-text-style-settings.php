@@ -1,7 +1,7 @@
 <details class="border rounded p-3 mb-4"<?= array_intersect_key($settingsErrors, \App\Services\BuilderTextTypography::settingChoices()) !== [] ? ' open' : '' ?>>
     <summary class="fw-semibold">Reusable text styles</summary>
     <p class="form-text mt-2">Set the font and size for each style. In the editor, apply a style to a text area without changing whether it’s a heading or paragraph. Existing text that inherits page typography keeps its look.</p>
-    <?php $styleChoices = \App\Services\BuilderTextTypography::settingChoices(); ?>
+    <?php $styleChoices = $text_style_choices ?? \App\Services\BuilderTextTypography::settingChoices(); ?>
     <?php foreach (\App\Services\BuilderTextTypography::ROLES as $role => $label): ?>
         <fieldset class="mb-3">
             <legend class="fs-6 fw-semibold"><?= e($label) ?></legend>

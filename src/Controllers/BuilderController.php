@@ -78,6 +78,7 @@ class BuilderController
             return $this->app->redirect('/services/' . $request->route('id'));
         }
 
+        $context['text_style_choices'] = $this->app->builder()->textStyleChoices($context['website']);
         $context['builder_content_export_allowed'] = !array_key_exists(CustomerSupportGrants::SESSION_KEY, $_SESSION ?? [])
             && !$this->app->auth()->inCustomerSupport()
             && in_array('customer', (array) ($user['roles'] ?? []), true)
@@ -313,9 +314,15 @@ class BuilderController
             return $this->app->redirect('/admin');
         }
         $state = $request->input('access_preview', 'visitor');
+        $font = $request->input('preview_font');
+        $fontHeaders = ['Content-Type' => 'font/woff2', 'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff', 'Cross-Origin-Resource-Policy' => 'same-origin'];
+        if ($font !== null && (!is_string($font) || preg_match('/\A[a-f0-9]{64}\.woff2\z/D', $font) !== 1)) {
+            return new Response('', 404, $fontHeaders);
+        }
 
         try {
-            $html = $this->app->builder()->previewHtml(
+            $document = $this->app->builder()->previewDocument(
                 (int) $user['customer_id'],
                 (int) $request->route('id'),
                 (int) $request->route('pageId'),
@@ -323,12 +330,17 @@ class BuilderController
                 in_array('customer', $roles, true)
             );
         } catch (RuntimeException $exception) {
+            if ($font !== null) return new Response('', 404, $fontHeaders);
             flash('danger', $exception->getMessage());
 
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
 
-        return new Response($html, 200, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store']);
+        if ($font !== null) {
+            $bytes = $document['fonts/' . $font] ?? null;
+            return $bytes === null ? new Response('', 404, $fontHeaders) : new Response($bytes, 200, $fontHeaders);
+        }
+        return new Response($document['index.html'], 200, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store']);
     }
 
     public function applyTemplate(Request $request): Response
@@ -398,7 +410,7 @@ class BuilderController
         }
         $version = $request->input('settings_version');
         $context['settings_version'] = is_string($version) ? $version : '';
-        $submission = (new BuilderSettingsSubmission())->read($request->all());
+        $submission = (new BuilderSettingsSubmission())->read($request->all(), $this->app->builder()->textStyleChoices($context['website']));
         if (!is_string($version) || preg_match('/\A[a-f0-9]{64}\z/D', $version) !== 1) $submission['errors']['_form'] = 'This settings form is incomplete. Keep your edits and reload the saved settings before retrying.';
         if ($submission['errors'] !== []) {
             $status = $submission['too_large'] ? 413 : 422;
@@ -485,6 +497,7 @@ class BuilderController
      */
     private function settingsSubmissionFailure(array $context, array $values, array $errors, int $status): Response
     {
+        $context['text_style_choices'] = $this->app->builder()->textStyleChoices($context['website']);
         $context['settings_input'] = $values;
         $context['settings_errors'] = $errors;
         $context['settings_unsaved'] = true;

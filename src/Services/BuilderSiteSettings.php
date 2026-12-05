@@ -67,7 +67,7 @@ class BuilderSiteSettings
             $normalized[$key] = $value;
         }
 
-        foreach (BuilderTextTypography::settingChoices() as $key => $choices) {
+        foreach (BuilderTextTypography::settingChoices(BuilderTextTypography::GOOGLE_PILOT) as $key => $choices) {
             if (!isset($choices[$normalized[$key]])) $normalized[$key] = '';
         }
         return $normalized;
@@ -76,9 +76,10 @@ class BuilderSiteSettings
     /**
      * @param array<mixed> $existing
      * @param array<mixed> $input
+     * @param array<string,string> $installed
      * @return array<mixed>
      */
-    public function fromInput(array $input, array $existing = []): array
+    public function fromInput(array $input, array $existing = [], array $installed = []): array
     {
         $current = $this->hydrate($existing);
         $fontPair = array_key_exists('font_pair', $input) ? $input['font_pair'] : $current['font_pair'];
@@ -89,9 +90,9 @@ class BuilderSiteSettings
         $businessName = trim((string) ($input['business_name'] ?? ''));
 
         $textStyles = [];
-        foreach (BuilderTextTypography::settingChoices() as $key => $choices) {
+        foreach (BuilderTextTypography::settingChoices($installed) as $key => $choices) {
             $selected = array_key_exists($key, $input) ? $input[$key] : $current[$key];
-            if (!is_string($selected) || !isset($choices[$selected])) {
+            if (!is_string($selected) || (!isset($choices[$selected]) && $selected !== $current[$key])) {
                 throw new \RuntimeException('Choose an available text style font and size.');
             }
             $textStyles[$key] = $selected;

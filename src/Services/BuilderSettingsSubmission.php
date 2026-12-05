@@ -13,9 +13,10 @@ class BuilderSettingsSubmission
 
     /**
      * @param array<mixed> $input
+     * @param array<string,array<string,string>>|null $styleChoices
      * @return array{values: array<string, string>, errors: array<string, string>, too_large: bool}
      */
-    public function read(array $input): array
+    public function read(array $input, ?array $styleChoices = null): array
     {
         $values = [];
         $errors = [];
@@ -47,7 +48,7 @@ class BuilderSettingsSubmission
         if (isset($values['font_pair']) && !BuilderTypography::valid($values['font_pair'])) {
             $errors['font_pair'] = 'Choose one of the available typography styles.';
         }
-        foreach (BuilderTextTypography::settingChoices() as $key => $choices) {
+        foreach ($styleChoices ?? BuilderTextTypography::settingChoices() as $key => $choices) {
             if (isset($values[$key]) && !isset($choices[$values[$key]])) {
                 $errors[$key] = 'Choose an available font or size.';
                 unset($values[$key]);
