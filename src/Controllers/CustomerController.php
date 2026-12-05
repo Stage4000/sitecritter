@@ -28,6 +28,7 @@ class CustomerController
 
         $pdo = $this->app->db()->pdo();
         $inCustomerSupport = $this->app->auth()->inCustomerSupport();
+        $checkoutReturn = $request->only(['checkout_invoice', 'payment']);
         if ($inCustomerSupport) {
             $statement = $pdo->prepare(
                 'SELECT s.id, s.name, s.status, s.service_type, p.name AS product_name, pl.name AS plan_name,
@@ -49,6 +50,7 @@ class CustomerController
                 'inCustomerSupport' => true,
                 'invoiceFilterInput' => $request->input('invoice_status'),
                 'support_ordering_enabled' => $supportOrdering,
+                'checkoutReturn' => $checkoutReturn,
                 'services' => $services,
                 'invoices' => $supportOrdering ? $this->customerInvoices((int) $user['customer_id'], false) : [],
                 'subscriptions' => [], 'notifications' => [],
@@ -96,6 +98,7 @@ class CustomerController
             'inCustomerSupport' => false,
             'invoiceFilterInput' => $request->input('invoice_status'),
             'invoiceSearchInput' => $request->input('invoice_search'),
+            'checkoutReturn' => $checkoutReturn,
             'serviceSearch' => DashboardServiceSearch::query($request->input('service_search')),
             'services' => $services,
             'invoices' => $this->customerInvoices((int) $user['customer_id']),

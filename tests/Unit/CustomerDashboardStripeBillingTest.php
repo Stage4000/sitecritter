@@ -3,6 +3,48 @@
 declare(strict_types=1);
 
 return [
+    'checkout returns use the saved invoice state and only show beside the matching invoice' => static function (): void {
+        $_SESSION = [];
+        $services = $subscriptions = $notifications = [];
+        $stripe_checkout_enabled = true;
+        $defaults = ['order_type' => 'renewal', 'due_at' => '2026-12-10', 'total_amount' => '19.00', 'paid_at' => null];
+        $invoices = [
+            ['id' => 61, 'status' => 'overdue'] + $defaults,
+            ['id' => 62, 'status' => 'paid', 'paid_at' => '2026-12-05'] + $defaults,
+            ['id' => 63, 'status' => 'waived'] + $defaults,
+        ];
+
+        $cases = [
+            [['checkout_invoice' => '61', 'payment' => 'success'], 61, 'Payment has not been confirmed yet.'],
+            [['checkout_invoice' => '61', 'payment' => 'cancelled'], 61, 'You left Stripe checkout.'],
+            [['checkout_invoice' => '62', 'payment' => 'success'], 62, 'Payment confirmed.'],
+            [['checkout_invoice' => '62', 'payment' => 'cancelled'], 62, 'Payment confirmed.'],
+            [['checkout_invoice' => '63', 'payment' => 'success'], null, ''],
+            [['checkout_invoice' => '999', 'payment' => 'success'], null, ''],
+            [['checkout_invoice' => '61', 'payment' => ['success']], null, ''],
+            [['checkout_invoice' => ['61'], 'payment' => 'success'], null, ''],
+            [['payment' => 'success'], null, ''],
+        ];
+        foreach ($cases as [$checkoutReturn, $expectedId, $message]) {
+            ob_start();
+            try {
+                require dirname(__DIR__, 2) . '/views/customer/dashboard.php';
+                $output = (string) ob_get_contents();
+            } finally {
+                ob_end_clean();
+            }
+            $dom = new DOMDocument();
+            @$dom->loadHTML('<?xml encoding="UTF-8">' . $output);
+            $xpath = new DOMXPath($dom);
+            $notices = $xpath->query('//div[starts-with(@id,"invoice-")]/p[@role="status"]');
+            test_assert_same($expectedId === null ? 0 : 1, $notices->length);
+            if ($expectedId !== null) {
+                $notice = $notices->item(0);
+                test_assert_same('invoice-' . $expectedId, $notice->parentNode->getAttribute('id'));
+                test_assert_true(str_starts_with($notice->textContent, $message));
+            }
+        }
+    },
     'customer dashboard summarizes hosting service state without counting email or claiming public delivery' => static function (): void {
         $_SESSION = [];
         $subscriptions = $notifications = $invoices = $dashboard_onboarding = [];

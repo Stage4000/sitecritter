@@ -359,6 +359,8 @@ try {
         $fail = false;
         test_assert_same('https://fixture.invalid/checkout', $billing->startStripeCheckoutForCustomer(1, $renewal, null));
         test_assert_count(2, $requests); test_assert_same($requests[0], $requests[1]);
+        test_assert_same("https://fixture.invalid/dashboard?checkout_invoice=$renewal&payment=success#invoice-$renewal", $requests[1]['success_url']);
+        test_assert_same("https://fixture.invalid/dashboard?checkout_invoice=$renewal&payment=cancelled#invoice-$renewal", $requests[1]['cancel_url']);
         test_assert_same((string) $cents, $requests[1]['line_items'][0]['price_data']['unit_amount']);
         test_assert_same('usd', $requests[1]['line_items'][0]['price_data']['currency']);
         test_assert_throws(static fn() => settlement_deliver($app, $renewal, 1, $cents + 1), RuntimeException::class);
