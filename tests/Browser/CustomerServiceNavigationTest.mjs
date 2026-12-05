@@ -602,7 +602,7 @@ test('email owner finds a saved mailbox and forwarder independently without Java
     const mail=page.getByRole('search',{name:'Find a mailbox'});
     await mail.getByRole('searchbox').fill('BiLLiNg');
     await mail.getByRole('button',{name:'Find'}).press('Enter');
-    await page.waitForURL(/\?mailbox_search=BiLLiNg#business-email$/);
+    await page.waitForURL(/\?mailbox_search=BiLLiNg&mailbox_state=#business-email$/);
     assert.equal(await page.getByText('Showing 1 of 2 saved mailboxes.',{exact:true}).count(),1);
     assert.equal(await page.getByText('2 of 2 mailbox slots used',{exact:true}).count(),1);
     assert.equal(await page.getByRole('region',{name:'info@first.example.invalid',exact:true}).count(),0);
@@ -628,6 +628,22 @@ test('email owner finds a saved mailbox and forwarder independently without Java
     await fits(page);
     await page.goto(origin+'/services/10?mailbox_search=billing');
     assert.equal(await page.getByRole('search',{name:'Find a mailbox'}).count(),0);
+});
+
+test('mailbox status filter preserves independent forwarder search without JavaScript', async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11?forwarder_search=orders%40#business-email');
+    const mailbox=page.getByRole('search',{name:'Find a mailbox'});
+    await mailbox.getByRole('combobox',{name:'Mailbox status'}).selectOption('failed');
+    await mailbox.getByRole('button',{name:'Find'}).press('Enter');
+    await page.waitForURL(/mailbox_state=failed#business-email$/);
+    assert.equal(await page.getByText('Showing 0 of 2 saved mailboxes.',{exact:true}).count(),1);
+    assert.equal(await page.getByText('2 of 2 mailbox slots used',{exact:true}).count(),1);
+    assert.equal(await page.getByRole('search',{name:'Find a forwarder'}).getByRole('searchbox').inputValue(),'orders@');
+    await page.getByRole('link',{name:'Show all mailboxes',exact:true}).press('Enter');
+    await page.waitForURL(/forwarder_search=orders%40#business-email$/);
+    assert.equal(await page.getByRole('combobox',{name:'Mailbox status'}).inputValue(),'');
+    await fits(page);
 });
 
 test('mailbox feedback stays beside the saved mailbox and preserves both search filters at 320px',async t=>{

@@ -26,6 +26,12 @@ return [
         test_assert_same($savedService, $service);
         test_assert_same([32], array_column(EmailDirectorySearch::apply($service, 'BILLING@', null)['mailboxes'], 'id'));
         test_assert_same([], EmailDirectorySearch::apply($service, null, 'two@')['forwarders']);
+        $filtered = EmailDirectorySearch::apply($service, 'billing', 'orders', 'suspended');
+        test_assert_same('suspended', $filtered['mailboxState']);
+        test_assert_same([32], array_column($filtered['mailboxes'], 'id'));
+        test_assert_same([72], array_column($filtered['forwarders'], 'id'));
+        test_assert_same([], EmailDirectorySearch::apply($service, 'billing', null, 'active')['mailboxes']);
+        test_assert_same([31, 32], array_column(EmailDirectorySearch::apply($service, null, null, ['active'])['mailboxes'], 'id'));
     },
     'Email directory rejects non-text filters and never searches a website record' => static function (): void {
         $service = [
@@ -38,7 +44,7 @@ return [
         test_assert_same('', $result['forwarderQuery']);
         test_assert_same([31], array_column($result['mailboxes'], 'id'));
         test_assert_same([71], array_column($result['forwarders'], 'id'));
-        $result = EmailDirectorySearch::apply(array_replace($service, ['service_type' => 'website_hosting']), 'info', 'sales');
-        test_assert_same(['mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxes' => [], 'forwarders' => []], $result);
+        $result = EmailDirectorySearch::apply(array_replace($service, ['service_type' => 'website_hosting']), 'info', 'sales', 'active');
+        test_assert_same(['mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxState' => '', 'mailboxes' => [], 'forwarders' => []], $result);
     },
 ];

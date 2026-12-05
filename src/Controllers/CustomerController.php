@@ -342,7 +342,7 @@ class CustomerController
             'service' => $service,
             'domainSearch' => $domainSearch,
             'connectedDomains' => $connectedDomains,
-            'emailDirectoryFilters' => \App\Services\EmailDirectorySearch::apply($service, $request->input('mailbox_search'), $request->input('forwarder_search')),
+            'emailDirectoryFilters' => \App\Services\EmailDirectorySearch::apply($service, $request->input('mailbox_search'), $request->input('forwarder_search'), $request->input('mailbox_state')),
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
         ]);
@@ -751,19 +751,20 @@ class CustomerController
             return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', 'Your session expired. Please try again.');
         }
 
+        $targetState = (string) $request->input('status');
         try {
             $this->app->email()->updateMailboxStatus(
                 (int) $user['customer_id'],
                 (int) $request->route('id'),
                 (int) $request->route('mailboxId'),
-                (string) $request->input('status'),
+                $targetState,
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
             return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', $exception->getMessage());
         }
 
-        return $this->mailFeedbackRedirect($request, $user, 'business-email', 'success', 'Mailbox status updated.');
+        return $this->mailFeedbackRedirect($request, $user, 'business-email', 'success', 'Mailbox status updated.', $targetState);
     }
 
     public function updateMailboxResponder(Request $request): Response
@@ -847,7 +848,7 @@ class CustomerController
     }
 
     /** @param array<mixed> $user */
-    private function mailFeedbackRedirect(Request $request, array $user, string $section, string $type, string $message): Response
+    private function mailFeedbackRedirect(Request $request, array $user, string $section, string $type, string $message, ?string $changedState = null): Response
     {
         $id = (int) $request->route('id');
         $_SESSION['customer_mail_feedback'] = [
@@ -863,6 +864,12 @@ class CustomerController
                 if ($query !== '') {
                     $params[$key] = $query;
                 }
+            }
+            $state = \App\Services\EmailDirectorySearch::mailboxState($request->bodyInput('mailbox_state'));
+            // A successful transition may move the selected mailbox out of the filter.
+            // Drop only that filter so the record and its confirmation remain visible.
+            if ($state !== '' && ($changedState === null || $changedState === $state)) {
+                $params['mailbox_state'] = $state;
             }
             // A successful operation has already established ownership of this mailbox.
             if ($type === 'success') {

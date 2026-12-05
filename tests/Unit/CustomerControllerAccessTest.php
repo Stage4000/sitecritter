@@ -78,6 +78,9 @@ return [
             public function email(): App\Services\EmailService {
                 return new class extends App\Services\EmailService {
                     public function __construct() {}
+                    public function updateMailboxStatus(int $customerId, int $serviceId, int $mailboxId, string $status, ?int $actorUserId): void {
+                        test_assert_same([3, 10, 42, 'active', 7], [$customerId, $serviceId, $mailboxId, $status, $actorUserId]);
+                    }
                     public function updateAutoresponder(int $customerId, int $serviceId, int $mailboxId, array $input, ?int $actorUserId): void {
                         test_assert_same([3, 10, 42, 7], [$customerId, $serviceId, $mailboxId, $actorUserId]);
                     }
@@ -133,6 +136,15 @@ return [
             $controller->updateMailboxResponder(new App\Http\Request('POST', $mailPath, [], $mailFilters + ['_csrf' => 'wrong'], '', [], [], $mailRoute));
             test_assert_same('/services/10?mailbox_search=Billing%20%26%20accounts&forwarder_search=orders%40#business-email', $app->destination);
             test_assert_true(!isset($_SESSION['customer_mail_feedback']['mailbox_id']));
+            $stateFilters = $mailFilters + ['mailbox_state' => 'suspended'];
+            $controller->updateMailboxResponder(new App\Http\Request('POST', $mailPath, [], $stateFilters + ['_csrf' => csrf_token()], '', [], [], $mailRoute));
+            test_assert_same('/services/10?mailbox_search=Billing%20%26%20accounts&forwarder_search=orders%40&mailbox_state=suspended#mailbox-address-42', $app->destination);
+            $statusBody = $stateFilters + ['status' => 'active'];
+            $statusPath = '/services/10/mailboxes/42/status';
+            $controller->updateMailboxStatus(new App\Http\Request('POST', $statusPath, [], $statusBody + ['_csrf' => 'wrong'], '', [], [], $mailRoute));
+            test_assert_same('/services/10?mailbox_search=Billing%20%26%20accounts&forwarder_search=orders%40&mailbox_state=suspended#business-email', $app->destination);
+            $controller->updateMailboxStatus(new App\Http\Request('POST', $statusPath, [], $statusBody + ['_csrf' => csrf_token()], '', [], [], $mailRoute));
+            test_assert_same('/services/10?mailbox_search=Billing%20%26%20accounts&forwarder_search=orders%40#mailbox-address-42', $app->destination);
         } finally {
             $_SESSION = $session;
         }
