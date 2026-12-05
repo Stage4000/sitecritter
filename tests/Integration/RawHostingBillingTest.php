@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require dirname(__DIR__) . '/bootstrap.php';
+require_once dirname(__DIR__) . '/Support/FrontendActivationFixture.php';
 
 use App\Application;
 use App\Hosting\ClaimedJobAttempt;
@@ -279,8 +280,7 @@ try {
     test_assert_same('active', $pdo->query('SELECT status FROM services WHERE plan_id=2')->fetchColumn());
     test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
     test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.reactivate'")->fetchColumn());
-    // The protected native caller's receipt handshake is tested separately.
-    // Exercise its database effect here against the original real signed payment.
+    // Exercise the native admission/billing boundary against the original signed fixture payment.
     $pdo->exec("UPDATE subscriptions SET status='pending_activation',next_invoice_at=NULL WHERE id=" . $subscription['id']);
     $clock = new App\Services\RawHostingAvailabilityBilling();
     $serviceId = (int) $rawService['id'];
@@ -291,7 +291,7 @@ try {
     $pdo->exec("UPDATE services SET status='runtime_ready' WHERE id=" . $serviceId);
     test_assert_throws(fn () => $apply(), RuntimeException::class, 'locked');
     $pdo->exec("UPDATE services SET status='active' WHERE id=" . $serviceId);
-    // Roll back a successful effect before commit, as a failed outbox write would.
+    // Roll back a successful effect before commit, as a failed admission transaction would.
     test_assert_throws(fn () => App\Services\ServiceLifecycleTransaction::run($pdo, $serviceId,
         static function (array $locked) use ($pdo, $clock): void {
             $clock->start($pdo, $locked, 1, 77);
@@ -299,10 +299,52 @@ try {
         }), RuntimeException::class, 'simulated subsequent write failure');
     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM raw_hosting_invoice_coverage')->fetchColumn());
     test_assert_same(null, $pdo->query('SELECT activated_at FROM subscriptions WHERE id=' . $subscription['id'])->fetchColumn());
+    // Real MariaDB ledger, service lock and billing adapter. Only runtime setup
+    // and frontend observations are synthetic; no listener or provider is touched.
+    $pdo->exec((string) file_get_contents(dirname(__DIR__, 2) . '/native/frontend-activation-schema.sql'));
+    $q = $pdo->prepare("INSERT INTO websites(service_id,name,site_path,builder_enrolled,created_at,updated_at)
+        VALUES(?,'Raw fixture',?,0,NOW(),NOW())");
+    $q->execute([$serviceId, "/var/lib/sitecritter/tenants/service-$serviceId/public"]);
+    $q = $pdo->prepare("INSERT INTO domains(service_id,customer_id,domain_name,status,is_primary,created_at,updated_at)
+        VALUES(?,1,'site.customer.invalid','dns_ready',1,NOW(),NOW())");
+    $q->execute([$serviceId]);
+    // Leave unrelated email delivery queued without executing it in this fixture.
+    $pdo->exec("UPDATE jobs SET available_at='2099-01-01' WHERE type='notification.deliver'");
+    $origin = $app->queue()->claimNext('synthetic-raw-provision');
+    test_assert_same('service.provision', $origin['type'] ?? null);
+    $originAttempt = App\Hosting\ClaimedJobAttempt::fromJob($origin);
+    test_assert_true($originAttempt !== null);
+    test_assert_true($app->queue()->complete($originAttempt->jobId, $originAttempt->attemptId));
+    $pdo->exec("UPDATE services SET status='runtime_ready' WHERE id=" . $serviceId);
+    $maintenance = new SiteCritter\Native\FrontendMaintenance($app, new class implements SiteCritter\Native\FrontendMaintenanceExecutor {
+        public function assertAvailable(): void {}
+        public function publish(ClaimedJobAttempt $claim): array { throw new LogicException('Fixture uses the activation observer.'); }
+    });
+    $frontendJobId = $maintenance->enqueue($serviceId, $originAttempt);
+    $frontendJob = $app->queue()->claimNext('synthetic-raw-frontend');
+    test_assert_same($frontendJobId, (int) ($frontendJob['id'] ?? 0));
+    $observer = new ActivationFixtureObserver($pdo);
+    $activation = new SiteCritter\Native\FrontendActivation($app, $observer, rawBilling: $clock);
+    $observer->hook = static function (string $stage) use ($pdo, $frontendJobId): void {
+        if ($stage === 'available' && $pdo->query('SELECT status FROM jobs WHERE id=' . $frontendJobId)->fetchColumn() === 'completed') {
+            throw new RuntimeException('simulate worker loss before notice');
+        }
+    };
     $pdo->exec('SET timestamp = 1793448000'); // 2026-10-31 12:00:00 UTC
-    $apply();
-    $pdo->exec('SET timestamp = 1793534400'); // A later retry must not move the clock.
-    $apply();
+    test_assert_throws(fn () => $activation->run($frontendJob), RuntimeException::class, 'simulate worker loss before notice');
+    $observer->hook = null;
+    test_assert_same('accepted', $pdo->query('SELECT phase FROM hosting_frontend_activations')->fetchColumn());
+    test_assert_same('completed', $pdo->query('SELECT status FROM jobs WHERE id=' . $frontendJobId)->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+    $pdo->exec('SET timestamp = 1793534400'); // A later notice retry must not move the clock.
+    $activationId = (int) $pdo->query('SELECT id FROM hosting_frontend_activations')->fetchColumn();
+    test_assert_same('2026-10-31 12:00:00', $pdo->query('SELECT activated_at FROM subscriptions WHERE id=' . $subscription['id'])->fetchColumn());
+    $pdo->exec("UPDATE services SET status='suspended' WHERE id=" . $serviceId);
+    test_assert_throws(fn () => $activation->releaseNotice($activationId), RuntimeException::class);
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+    $pdo->exec("UPDATE services SET status='active' WHERE id=" . $serviceId);
+    // Returning to active does not make the superseded proof current again.
+    test_assert_throws(fn () => $activation->releaseNotice($activationId), RuntimeException::class);
     $pdo->exec('SET timestamp = DEFAULT');
     $covered = $pdo->query('SELECT * FROM raw_hosting_invoice_coverage')->fetch(PDO::FETCH_ASSOC);
     test_assert_same($invoice, (int) $covered['invoice_id']);

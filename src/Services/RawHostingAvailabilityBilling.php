@@ -12,9 +12,9 @@ use RuntimeException;
 final class RawHostingAvailabilityBilling
 {
     /**
-     * Called only from the completed, currently observed initial frontend activation,
-     * after its locked authority recheck. The enclosing lifecycle transaction owns
-     * the service row and commits the coverage, subscription update and notice atomically.
+     * Called only when the protected worker accepts currently observed initial frontend
+     * proof after its locked authority recheck. The enclosing lifecycle transaction
+     * commits admission, first coverage and the subscription update atomically.
      *
      * @param array<mixed> $service Locked service row
      */
