@@ -52,6 +52,8 @@ use App\Services\BuilderSectionStyles\AnswerContact;
 use App\Services\BuilderSectionStyles\GalleryCoverage;
 use App\Services\BuilderSectionStyles\FactsFeaturesCoverage;
 use App\Services\BuilderSectionStyles\PrincipleArtDirection;
+use App\Services\BuilderSectionStyles\InvitationReferenceStructures;
+use App\Services\BuilderSectionStyles\PictureRouteFolios;
 use App\Services\BuilderSectionStyles\ScopeAndQuestionPlates;
 use App\Services\BuilderSectionStyles\PlanningArchitecture;
 use App\Services\BuilderSectionStyles\ReadingScopeStudies;
@@ -66,6 +68,8 @@ use LogicException;
 final class BuilderAuthoredCatalog
 {
     private const PROVIDERS = [
+        'invitation-reference-structures' => InvitationReferenceStructures::class,
+        'picture-route-folios' => PictureRouteFolios::class,
         'scope-and-question-plates' => ScopeAndQuestionPlates::class,
         'planning-architecture' => PlanningArchitecture::class,
         'reading-scope-studies' => ReadingScopeStudies::class,

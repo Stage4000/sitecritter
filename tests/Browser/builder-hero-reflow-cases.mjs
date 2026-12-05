@@ -17,7 +17,7 @@ export function registerHeroReflowTests(chromium) {
   $fixture=new Tests\Support\BuilderSectionLibraryFixture();
   $documents=new Tests\Support\BuilderFixtureDocuments();
   try {
-   $ids=['hero-invitation-running-start','hero-captioned-afterbrief','hero-product-stage','hero-cover-note'];
+   $ids=['hero-invitation-running-start','hero-captioned-afterbrief','hero-product-stage','hero-cover-note','hero-practical-scene-note','hero-persistent-enquiry-margin'];
    $requested=array_filter(explode(',',getenv('BUILDER_HERO_IDS')?:''));
    if($requested!==[])$ids=array_values(array_intersect($ids,$requested));
    $rows=[];
@@ -80,7 +80,13 @@ export function registerHeroReflowTests(chromium) {
     await page.keyboard.press('Tab');
     if(await page.locator('.hero .button').evaluate(button=>button===document.activeElement)){reached=true;break;}
    }
-   assert.ok(reached,'native action reachable after page navigation: '+label);cases++;
+   assert.ok(reached,'native action reachable after page navigation: '+label);
+   if(row.id==='hero-persistent-enquiry-margin'&&width===1200&&textScale===1&&row.long){
+    await page.locator('.hero').evaluate(hero=>{const box=hero.getBoundingClientRect();scrollTo({top:scrollY+box.top+box.height/2,behavior:'instant'});});
+    const action=await page.locator('.hero .button').boundingBox();
+    assert.ok(action&&action.y>=0&&action.y<=64&&action.y+action.height<=900,'the native enquiry stays visible while its long reading scrolls: '+label);
+   }
+   cases++;
   }
   t.diagnostic(JSON.stringify({cases,widths:[320,768,1200],textScale:[1,2],copy:['seed','edited long'],media:['blank','approved local']}));
  });

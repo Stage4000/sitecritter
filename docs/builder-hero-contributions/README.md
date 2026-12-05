@@ -1,11 +1,9 @@
 # Hero visual-quality review
 
-The baseline includes 31 technically tested hero candidates. That is a functional validation count, not visual-quality acceptance. The preceding 217 technical candidates require a visual re-audit. The technical inventory now totals 219; two redesigned heroes meet the user-confirmed visual benchmark.
+The catalog contains 35 technically validated hero designs within 256 accepted technical inventory entries. Only `hero-invitation-running-start` and `hero-captioned-afterbrief` record explicit user confirmation of the revised visual benchmark. Newer heroes were independently reviewed against that benchmark; the wider catalog visual audit remains open.
 
-Two art-directed heroes are available in `visual-direction-review.json`: a warm studio project spotlight with oversized editorial type, an arched image and geometric accents; and a charcoal workshop hero with a diagonal image field, assertive typography and a direct enquiry action. Both use existing editable fields, site typography/accent and local approved imagery. The user confirmed this visual quality level. Both are recorded explicitly in qualityApprovedIds; the remaining catalog is not covered by that approval.
+The latest additions are `hero-practical-scene-note` and `hero-persistent-enquiry-margin`, documented with exact fields, commands and evidence in [the header/collection batch](../builder-section-contributions/header-collections-batch.md). They retain ordinary editable text/media, site typography/accent and native enquiry links. Native scrolling and enlarged edited copy are covered in permanent browser tests.
 
-The preceding nine-layout unpublished batch is preserved in `/home/ubuntu/sitecritter-evidence/p1-quality-held-batch-20261205`; none of its additions are claimed as quality-approved designs. See `visual-quality-review.md` for the current review scope.
+Earlier studio/workshop direction: [visual quality review](visual-quality-review.md). Hospitality refinements: [dining invitation and forest retreat](hospitality-art-direction.md). Original held versions remain archived outside the checkout; reworked designs are counted once after source and integrated checks.
 
-No merge or deployment is implied. Keep the PR in draft until work and visual review are complete.
-
-Two existing hospitality identities now have a separate art-direction pass: [dining invitation and forest retreat](hospitality-art-direction.md). This adds no IDs or approval claims. Normal/doubled-text reflow regressions for all four art-directed heroes run in the existing hero browser suite.
+Keep #505 in draft. The 1,000 high-quality target is incomplete. No merge or deployment.

@@ -1,25 +1,25 @@
 {
   "version": 2,
-  "verificationBase": "942ba60ac8bfb7206abf2d04c0f8b9e002931dea",
-  "acceptedFloor": 247,
-  "remainingTo1000": 753,
-  "registryDefinitions": 244,
-  "verifiedOriginalSectionDesigns": 157,
-  "verifiedHeroes": 33,
+  "verificationBase": "2385d64451ba8e5d550bba411e3af1a0a6780306",
+  "acceptedFloor": 256,
+  "remainingTo1000": 744,
+  "registryDefinitions": 253,
+  "verifiedOriginalSectionDesigns": 164,
+  "verifiedHeroes": 35,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 33,
+    "cards": 37,
     "content": 22,
-    "cta": 10,
+    "cta": 11,
     "facts": 20,
     "faq": 19,
     "features": 18,
     "form": 14,
-    "gallery": 15,
-    "hero": 33,
+    "gallery": 17,
+    "hero": 35,
     "pricing": 22,
     "process": 27,
     "testimonials": 11
@@ -561,11 +561,33 @@
         "faq": 2
       },
       "replacesExisting": false
+    },
+    "config/builder-hero-contributions/hero-enquiry-perspectives.json": {
+      "entries": 2,
+      "types": {
+        "hero": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/picture-route-folios.json": {
+      "entries": 4,
+      "types": {
+        "cards": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/invitation-reference-structures.json": {
+      "entries": 3,
+      "types": {
+        "cta": 1,
+        "gallery": 2
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "247 technically validated entries, including this 12-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
-  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 12-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
+  "policy": "256 technically validated entries, including this 9-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
+  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 9-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
@@ -574,17 +596,14 @@
   "qualityApprovedDesigns": 2,
   "qualityRemaining": 998,
   "independentlyReviewedBatchIds": [
-    "section-content-composite-masthead-flow",
-    "section-content-picture-title-masthead",
-    "section-features-nested-scope-boundaries",
-    "section-features-shared-purpose-compass",
-    "section-facts-scope-bookends",
-    "section-facts-shared-title-compass",
-    "section-process-stage-placards",
-    "section-process-preparation-bridge",
-    "section-pricing-scope-surround",
-    "section-pricing-purpose-headline",
-    "section-faq-question-cover",
-    "section-faq-stepped-visit-trail"
+    "hero-practical-scene-note",
+    "hero-persistent-enquiry-margin",
+    "section-cards-picture-spine-briefs",
+    "section-cards-image-essay-columns",
+    "section-cards-subject-caption-spreads",
+    "section-cards-image-bookmark-openings",
+    "section-cta-action-masthead",
+    "section-gallery-reference-canopy",
+    "section-gallery-persistent-comparator"
   ]
 }

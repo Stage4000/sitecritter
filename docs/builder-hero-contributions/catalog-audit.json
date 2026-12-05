@@ -1,9 +1,9 @@
 {
   "version": 2,
-  "verifiedHeroDesigns": 33,
-  "currentVerifiedCatalog": 247,
-  "remainingTo1000": 753,
-  "integration": "All 33 use the integrated shared picker, approved local or owned media workflow and immutable releases.",
+  "verifiedHeroDesigns": 35,
+  "currentVerifiedCatalog": 256,
+  "remainingTo1000": 744,
+  "integration": "All 35 use the integrated shared picker, approved local or owned media workflow and immutable releases.",
   "sources": [
     {
       "path": "config/builder-hero-contributions/campaign-heroes.json",
@@ -20,6 +20,10 @@
     {
       "path": "config/builder-hero-contributions/hero-decision-scenes.json",
       "sha256": "9232c7b70435380995ddb2264013e07e7989a23d5085a95dd5b6735f4ab696a8"
+    },
+    {
+      "path": "config/builder-hero-contributions/hero-enquiry-perspectives.json",
+      "sha256": "fd7590150c46db9fda5e93e70ca3c134200e1d3045a72f13c70a6326e8f26d18"
     },
     {
       "path": "config/builder-hero-contributions/hero-entryways.json",
@@ -128,6 +132,18 @@
       "name": "Brief islands",
       "industry": "SaaS and IT",
       "hierarchy": "An image connects two independently protected reading islands: title and standfirst introduce the purpose above; practical brief and action close below on the other side. Without media the islands become two complete adjacent reading zones with no reserved scene gap."
+    },
+    {
+      "id": "hero-practical-scene-note",
+      "name": "Practical scene note",
+      "industry": "Restaurants and hospitality",
+      "hierarchy": "The oversized title and invitation introduce the scene from outside it. Only the practical body occupies an opaque note inside the picture field; the native enquiry action is a separate tab crossing its lower edge. The scene is neither behind the entire introduction nor interrupted by a title-only plaque or contiguous title/lead caption. Narrow and enlarged-text views place the complete scene between invitation and preparation; removing media removes the scene overlap entirely."
+    },
+    {
+      "id": "hero-persistent-enquiry-margin",
+      "name": "Persistent enquiry margin",
+      "industry": "Creative studios and professional services",
+      "hierarchy": "A full-width headline and invitation introduce a source-ordered image-to-practical-reading sequence. The native enquiry action occupies its own persistent margin beside that sequence and stays available while the visitor reads; it does not accompany the opening headline, become a third full-height introduction zone or close a single text-only split column. Narrow, enlarged-text and reduced-motion views restore one linear introduction with an ordinary closing action. Without media, preparation and enquiry remain complete with no image gap."
     },
     {
       "id": "hero-standfirst-compass",
@@ -250,7 +266,7 @@
       "hierarchy": "A compact invitation opens the charcoal canvas. A tightly tracked oversized title takes the foreground and extends over the image seam, while the concise practical brief and accent-color action remain on the solid reading side. A diagonal image edge and restrained graphic stripes give the reference a purposeful workshop frame. Narrow and enlarged-text layouts retain a strong title, complete uncropped image, practical copy and native action without overlay collisions. This is a replacement art-direction prototype for the existing hero-captioned-afterbrief, not another catalog count."
     }
   ],
-  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 12-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
+  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 9-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
@@ -259,17 +275,14 @@
   "qualityApprovedDesigns": 2,
   "qualityRemaining": 998,
   "independentlyReviewedBatchIds": [
-    "section-content-composite-masthead-flow",
-    "section-content-picture-title-masthead",
-    "section-features-nested-scope-boundaries",
-    "section-features-shared-purpose-compass",
-    "section-facts-scope-bookends",
-    "section-facts-shared-title-compass",
-    "section-process-stage-placards",
-    "section-process-preparation-bridge",
-    "section-pricing-scope-surround",
-    "section-pricing-purpose-headline",
-    "section-faq-question-cover",
-    "section-faq-stepped-visit-trail"
+    "hero-practical-scene-note",
+    "hero-persistent-enquiry-margin",
+    "section-cards-picture-spine-briefs",
+    "section-cards-image-essay-columns",
+    "section-cards-subject-caption-spreads",
+    "section-cards-image-bookmark-openings",
+    "section-cta-action-masthead",
+    "section-gallery-reference-canopy",
+    "section-gallery-persistent-comparator"
   ]
 }

@@ -18,6 +18,8 @@ for(const id of ['section-gallery-expanding-scene-sequence','section-gallery-equ
 
 for(const id of ["section-content-composite-masthead-flow","section-content-picture-title-masthead","section-features-nested-scope-boundaries","section-features-shared-purpose-compass","section-facts-scope-bookends","section-facts-shared-title-compass","section-process-stage-placards","section-process-preparation-bridge","section-pricing-scope-surround","section-pricing-purpose-headline","section-faq-question-cover","section-faq-stepped-visit-trail"])artDirectionReflowIds.add(id);
 
+for(const id of ["section-cards-picture-spine-briefs","section-cards-image-essay-columns","section-cards-subject-caption-spreads","section-cards-image-bookmark-openings","section-cta-action-masthead","section-gallery-reference-canopy","section-gallery-persistent-comparator"])artDirectionReflowIds.add(id);
+
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
 function visibleCopy(value,key=''){
@@ -146,6 +148,18 @@ test('canonical authored sections survive typed parsing batched saves immutable 
     if($field!==null){$maximum=match($type){'features'=>12,'faq'=>8,default=>6};foreach([1,$maximum] as $count){$variant=$seed;$variant[$field]=[];for($i=0;$i<$count;$i++)$variant[$field][]=$seed[$field][$i%count($seed[$field])];$variants['count-'.$count]=$variant;}}
    }
    if(in_array($id,['section-pricing-scope-surround','section-pricing-purpose-headline'],true)){foreach([0,1,12] as $count){$variant=$seed;foreach($variant['plans'] as $i=>&$plan){$features=$seed['plans'][$i]['features'];$plan['features']=[];for($j=0;$j<$count;$j++)$plan['features'][]=$features[$j%count($features)];}unset($plan);$variants['inclusions-'.$count]=$variant;}}
+   if(in_array($id,['section-cards-picture-spine-briefs','section-cards-image-essay-columns','section-cards-subject-caption-spreads','section-cards-image-bookmark-openings','section-cta-action-masthead','section-gallery-reference-canopy','section-gallery-persistent-comparator'],true)){
+    if($type==='cards'){
+     foreach([1,6] as $count){$variant=$seed;$variant['items']=[];for($i=0;$i<$count;$i++)$variant['items'][]=$seed['items'][$i%count($seed['items'])];$variants['count-'.$count]=$variant;}
+     $variant=$variants['base'];foreach($variant['items'] as &$entry)$entry['button']=['label'=>'','url'=>''];unset($entry);$variants['no-actions']=$variant;
+     $variant=$variants['base'];$variant['items'][0]['button']=['label'=>'','url'=>''];$variants['first-action-removed']=$variant;
+     $variant=$variants['count-6'];foreach($variant['items'] as &$entry){$entry['image_url']='';$entry['image_alt']='';}unset($entry);$variants['six-no-images']=$variant;
+    }elseif($type==='gallery'){
+     foreach([0,1,12] as $count){$variant=$seed;$variant['items']=[];for($i=0;$i<$count;$i++)$variant['items'][]=$seed['items'][$i%count($seed['items'])];$variants['count-'.$count]=$variant;}
+    }elseif($type==='cta'){
+     $variant=$seed;$variant['heading']='A useful place to start the next conversation';$variant['body']=trim(str_repeat('Bring the practical details and the question you want to resolve. ',8));$variant['button']['label']='Start a useful conversation';$variants['edited-long']=$variant;
+    }
+   }
    foreach($variants as $mode=>$block)foreach(['light','tint','dark'] as $tone){
     $block['style']['tone']=$tone;
     if($parse($block)!==$block)throw new RuntimeException('Variant typed fields changed for '.$id.' '.$mode);
@@ -402,6 +416,14 @@ test('canonical authored sections survive typed parsing batched saves immutable 
       const exposure=await block.locator('img').nth(leaf).evaluate(img=>{const r=img.getBoundingClientRect();return{whole:r.top>=-1&&r.bottom<=innerHeight+1,topmost:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===img,fit:getComputedStyle(img).objectFit};});
       assert.deepEqual(exposure,{whole:true,topmost:true,fit:'contain'},label+' each whole leaf is reachable in ordinary document scrolling');
      }
+     await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+    }
+    if(item.id==='section-gallery-persistent-comparator'&&width===1200&&item.tone===item.defaultTone&&item.content.items.length>1&&['base','count-12'].includes(item.variant)){
+     const reference=block.locator('.gallery-card img').first(),last=block.locator('.gallery-card img').last();
+     const target=await last.evaluate(image=>scrollY+image.getBoundingClientRect().top-32);
+     await page.evaluate(top=>scrollTo({top,behavior:'instant'}),target);
+     const a=await reference.boundingBox(),b=await last.boundingBox();
+     assert.ok(a&&b&&a.y>=0&&a.y+a.height<=900&&a.x+a.width<b.x,'whole reference remains beside a later comparison image: '+label);
      await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
     }
     if(process.env.BUILDER_AUTHORED_EVIDENCE&&kind==='checked'&&item.tone===item.defaultTone&&width!==768&&(item.variant==='base'||screenshotModes.get(item.id)===item.variant)){

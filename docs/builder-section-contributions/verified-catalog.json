@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 247,
+  "verifiedDesigns": 256,
   "target": 1000,
-  "remaining": 753,
-  "verificationBase": "942ba60ac8bfb7206abf2d04c0f8b9e002931dea",
-  "policy": "247 technically validated entries, including this 12-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
+  "remaining": 744,
+  "verificationBase": "2385d64451ba8e5d550bba411e3af1a0a6780306",
+  "policy": "256 technically validated entries, including this 9-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
   "designs": [
     {
       "id": "action-ticket",
@@ -358,6 +358,12 @@
       "kind": "hero"
     },
     {
+      "id": "hero-persistent-enquiry-margin",
+      "source": "config/builder-hero-contributions/hero-enquiry-perspectives.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
       "id": "hero-picture-action-stage",
       "source": "config/builder-hero-contributions/hero-openings.json",
       "type": "hero",
@@ -372,6 +378,12 @@
     {
       "id": "hero-practical-reading-spread",
       "source": "config/builder-hero-contributions/hero-reading-joins.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-practical-scene-note",
+      "source": "config/builder-hero-contributions/hero-enquiry-perspectives.json",
       "type": "hero",
       "kind": "hero"
     },
@@ -514,6 +526,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-image-bookmark-openings",
+      "source": "config/builder-section-contributions/picture-route-folios.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-image-essay-columns",
+      "source": "config/builder-section-contributions/picture-route-folios.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-invitation-first-briefs",
       "source": "config/builder-section-contributions/coverage-cards.json",
       "type": "cards",
@@ -544,6 +568,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-picture-spine-briefs",
+      "source": "config/builder-section-contributions/picture-route-folios.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-product-dossiers",
       "source": "config/builder-section-contributions/commerce-service-expansion.json",
       "type": "cards",
@@ -570,6 +600,12 @@
     {
       "id": "section-cards-setting-enquiry-plaques",
       "source": "config/builder-media-contributions/place-choice-plaques.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-subject-caption-spreads",
+      "source": "config/builder-section-contributions/picture-route-folios.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -709,6 +745,12 @@
       "id": "section-content-workspace-field-note",
       "source": "config/builder-section-contributions/illustrated-reading.json",
       "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-action-masthead",
+      "source": "config/builder-section-contributions/invitation-reference-structures.json",
+      "type": "cta",
       "kind": "typed-section"
     },
     {
@@ -1108,6 +1150,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-persistent-comparator",
+      "source": "config/builder-section-contributions/invitation-reference-structures.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-reference-canopy",
+      "source": "config/builder-section-contributions/invitation-reference-structures.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-sticky-image-leaves",
       "source": "config/builder-media-contributions/gallery-reading.json",
       "type": "gallery",
@@ -1490,7 +1544,7 @@
     "composition-8-4_6-3-3",
     "composition-8-4_6-6_8-4"
   ],
-  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 12-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
+  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 9-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
@@ -1499,17 +1553,14 @@
   "qualityApprovedDesigns": 2,
   "qualityRemaining": 998,
   "independentlyReviewedBatchIds": [
-    "section-content-composite-masthead-flow",
-    "section-content-picture-title-masthead",
-    "section-features-nested-scope-boundaries",
-    "section-features-shared-purpose-compass",
-    "section-facts-scope-bookends",
-    "section-facts-shared-title-compass",
-    "section-process-stage-placards",
-    "section-process-preparation-bridge",
-    "section-pricing-scope-surround",
-    "section-pricing-purpose-headline",
-    "section-faq-question-cover",
-    "section-faq-stepped-visit-trail"
+    "hero-practical-scene-note",
+    "hero-persistent-enquiry-margin",
+    "section-cards-picture-spine-briefs",
+    "section-cards-image-essay-columns",
+    "section-cards-subject-caption-spreads",
+    "section-cards-image-bookmark-openings",
+    "section-cta-action-masthead",
+    "section-gallery-reference-canopy",
+    "section-gallery-persistent-comparator"
   ]
 }

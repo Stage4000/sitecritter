@@ -1,0 +1,234 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-cards-picture-spine-briefs",
+      "name": "Picture spine briefs",
+      "industry": "Interior and workspace studios",
+      "description": "Each complete choice has three independent reading roles: a large subject margin, a central whole-image spine and a preparation-and-action column. The image separates the subject from the practical conversation instead of sitting beside an undivided text block. It is not a title crossing the picture, a scene caption or an action endcap. Missing images and small screens use the complete linear record.",
+      "task": "Choose the question you want to explore about a room or working space.",
+      "hierarchy": "Each complete choice has three independent reading roles: a large subject margin, a central whole-image spine and a preparation-and-action column. The image separates the subject from the practical conversation instead of sitting beside an undivided text block. It is not a title crossing the picture, a scene caption or an action endcap. Missing images and small screens use the complete linear record.",
+      "preview_rows": [
+        [
+          3,
+          5,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the room question worth asking.",
+        "items": [
+          {
+            "heading": "Plan the room",
+            "body": "Describe how the room is used, what needs to fit and which routines should feel easier. Bring the dimensions and existing references you have, and identify any details still to check.",
+            "image_url": "/assets/builder-demos/studio-hero.webp",
+            "image_alt": "Illustrated green studio with a curved desk, computer, sofa and large window.",
+            "button": {
+              "label": "Discuss room planning",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Consider the material",
+            "body": "Bring the surfaces or finishes you are considering and explain where they will be used. Keep reference images with the practical question rather than treating a sample as a finished specification.",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
+            "button": {
+              "label": "Discuss materials",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Review a direction",
+            "body": "Share the layout or ideas already in progress. Name the decision you want another view on and the parts of the direction you would like to retain.",
+            "image_url": "/assets/builder-demos/advisory-hero.webp",
+            "image_alt": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
+            "button": {
+              "label": "Discuss a review",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-picture-spine-briefs",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-image-essay-columns",
+      "name": "Image essay columns",
+      "industry": "Independent accommodation",
+      "description": "Complete image-led essays flow down natural reading columns at comfortable widths. Each image, subject, substantial explanation and native action remain one unbroken article with its own height; whole articles continue into the next column in source order. This is not a matched comparison bench, featured mosaic or alternating image axis. A single article and narrow or enlarged-text layouts use one complete reading column.",
+      "task": "Prepare a stay enquiry around the setting, room and practical arrangements.",
+      "hierarchy": "Complete image-led essays flow down natural reading columns at comfortable widths. Each image, subject, substantial explanation and native action remain one unbroken article with its own height; whole articles continue into the next column in source order. This is not a matched comparison bench, featured mosaic or alternating image axis. A single article and narrow or enlarged-text layouts use one complete reading column.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Picture the stay. Bring the questions.",
+        "items": [
+          {
+            "heading": "Begin with the setting",
+            "body": "Describe the kind of stay you are considering and the time you hope to travel. Ask which details about the setting matter to your plans before choosing a room.\n\nIf the journey, arrival arrangements or access to a particular area will affect the visit, keep those questions with the enquiry. The illustration is a reference for the conversation, not a record of a particular property.",
+            "image_url": "/assets/builder-demos/stay-hero.webp",
+            "image_alt": "Illustrated timber cabin with a stone terrace, lit windows and a garden beside a misty forest.",
+            "button": {
+              "label": "Ask about the setting",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Talk through the room",
+            "body": "Explain who will be staying and which room arrangements you need to discuss. Ask about the details that affect your choice rather than relying on an illustration to confirm a facility.",
+            "image_url": "/assets/builder-demos/stay-detail.webp",
+            "image_alt": "Illustrated bedroom with a carved wooden bed, green blanket, armchair and garden-facing window.",
+            "button": {
+              "label": "Ask about a room",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Keep the plan together",
+            "body": "Keep the intended dates, room questions and practical arrangements in one record. Identify what is already agreed and what still needs a reply.\n\nAn enquiry begins the conversation. Availability, price and any reservation need their own confirmation.",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Illustrated open notebook and fountain pen beside tiles showing a target, bar chart and chess knight.",
+            "button": {
+              "label": "Discuss the stay plan",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-image-essay-columns",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-subject-caption-spreads",
+      "name": "Subject caption spreads",
+      "industry": "Restaurants and independent dining",
+      "description": "The whole image and its own oversized subject caption form one complete illustrated plate. Practical preparation and the native enquiry occupy the adjoining reading measure. The subject belongs below its image, not inside an overlaid plaque or with the action in a title rail; the action stays with the preparation. Without an image the complete subject, explanation and action remain a linear brief.",
+      "task": "Choose the dining conversation and prepare the details that belong with it.",
+      "hierarchy": "The whole image and its own oversized subject caption form one complete illustrated plate. Practical preparation and the native enquiry occupy the adjoining reading measure. The subject belongs below its image, not inside an overlaid plaque or with the action in a title rail; the action stays with the preparation. Without an image the complete subject, explanation and action remain a linear brief.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Bring the occasion to the table.",
+        "items": [
+          {
+            "heading": "A table conversation",
+            "body": "Share the occasion, intended date and approximate group size. Ask which arrangements need discussion before assuming a table or time has been agreed.",
+            "image_url": "/assets/builder-demos/table-hero.webp",
+            "image_alt": "Illustrated terracotta restaurant dining room with round tables, upholstered booths, pendant lights and an arched window.",
+            "button": {
+              "label": "Ask about a table",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "A menu question",
+            "body": "Name the dish, ingredient or menu detail you would like clarified. Keep a specific dietary or ingredient question visible in the enquiry so it can receive a direct reply.",
+            "image_url": "/assets/builder-demos/table-detail.webp",
+            "image_alt": "Illustrated plate of roasted vegetables and herbs on a terracotta table with bowls and an oil jug.",
+            "button": {
+              "label": "Ask a menu question",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "A group brief",
+            "body": "Describe how the group hopes to eat together, who is coordinating and which practical choices remain open. An enquiry does not confirm a group arrangement or place an order.",
+            "image_url": "/assets/builder-demos/advisory-hero.webp",
+            "image_alt": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
+            "button": {
+              "label": "Discuss a group meal",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-subject-caption-spreads",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-image-bookmark-openings",
+      "name": "Image bookmark openings",
+      "industry": "Creative and exhibition studios",
+      "description": "The opening is an image with its own full-height native enquiry bookmark. The complete subject and preparation occupy a separate closing band beneath that opening. The action belongs only to the picture stage, rather than spanning the whole record as a travel end stub or sharing a cassette beside the description. Without an action the whole image uses the opening width; without an image, or at narrow and enlarged sizes, the ordinary complete sequence remains.",
+      "task": "Open a focused studio enquiry from an illustrated reference and its complete practical brief.",
+      "hierarchy": "The opening is an image with its own full-height native enquiry bookmark. The complete subject and preparation occupy a separate closing band beneath that opening. The action belongs only to the picture stage, rather than spanning the whole record as a travel end stub or sharing a cassette beside the description. Without an action the whole image uses the opening width; without an image, or at narrow and enlarged sizes, the ordinary complete sequence remains.",
+      "preview_rows": [
+        [
+          9,
+          3
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose a starting point for the studio.",
+        "items": [
+          {
+            "heading": "A room to rethink",
+            "body": "Describe the room, the people who use it and the change you are considering. Keep the existing plans or photographs with the question you want to explore.",
+            "image_url": "/assets/builder-demos/studio-hero.webp",
+            "image_alt": "Illustrated green studio with a curved desk, computer, sofa and large window.",
+            "button": {
+              "label": "Plan a room",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Material to work with",
+            "body": "Bring the source material and explain how you hope to use it. Identify the references already available and any choices that still need discussion.",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
+            "button": {
+              "label": "Talk materials",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "A display to shape",
+            "body": "Share what you want visitors to understand and the material you want to show. Agree the brief before treating a concept as an instruction to design or install it.",
+            "image_url": "/assets/builder-demos/advisory-hero.webp",
+            "image_alt": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
+            "button": {
+              "label": "Shape a display",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-image-bookmark-openings",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}
