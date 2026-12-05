@@ -1954,13 +1954,14 @@ HTML;
         }
 
         $headStyle = BuilderTextTypography::attribute($section, 'heading', $styleText);
+        $introStyle = BuilderTextTypography::attribute($section, 'intro', $styleText);
         return <<<HTML
         <section id="contact">
             <div class="shell">
                 <div class="contact-shell{$layout}">
                     <div>
                         <h2{$headStyle}>{$heading}</h2>
-                        <div class="content-copy">{$intro}</div>
+                        <div class="content-copy"{$introStyle}>{$intro}</div>
                         {$notice}
                     </div>
                     {$open}

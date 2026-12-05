@@ -100,3 +100,30 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']])test(`invalid capture a
 });
 
 registerBuilderHistoryTests({environment, origin, builder, base, keyboard, capture, openLibraryPicker, shot});
+
+test('type categories are filters over one block picker rather than restricted bundles',async t=>{
+ const e=await environment(t,390,'light',true);
+ await e.page.goto(origin+builder+'/pages/'+e.ready.contact);
+ const studio=e.page.locator('#block-studio');
+ const input=studio.locator('[data-stack-input]');
+ const before=JSON.parse(await input.inputValue());
+ const add=e.page.getByRole('button',{name:'Add block',exact:true});
+ await add.click();
+ const groups=studio.getByLabel('Block category');
+ assert.deepEqual(await groups.locator('option').allTextContents(),[
+  'All blocks','Header / intro / hero','Article','Lists & steps','Features & cards','People & testimonials',
+  'Galleries & media','Questions & answers','Forms','Calls to action','Pricing',
+ ]);
+ await groups.selectOption('people');
+ const visible=studio.locator('[data-palette-options] [data-insert]:visible');
+ assert.deepEqual(await visible.evaluateAll(nodes=>nodes.map(node=>node.dataset.insert)),['testimonials']);
+ await visible.first().click();
+ await add.click();
+ assert.equal(await groups.inputValue(),'');
+ await studio.getByRole('searchbox',{name:'Search blocks'}).fill('intro');
+ await studio.getByRole('button',{name:/Centered hero/}).click();
+ const after=JSON.parse(await input.inputValue());
+ assert.deepEqual(after.slice(0,before.length),before);
+ assert.deepEqual(after.slice(-2).map(x=>x.type),['testimonials','hero']);
+ assert.equal(e.posts.length,0);
+});

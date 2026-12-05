@@ -196,6 +196,8 @@ final class BuilderBlockStack
                     $url = self::text($button->url ?? '', 2048, $position);
                     if ($url !== '' && !self::safeLink($url)) self::invalid('Use a valid web link, page path, email address, or phone link in block ' . $position . '.');
                     $item['button'] = ['label'=>self::text($button->label ?? '',120,$position), 'url'=>$url];
+                    $planStyles = BuilderTextTypography::normalize('pricing-plan', $plan->text_styles ?? null);
+                    if ($planStyles !== []) $item['text_styles'] = $planStyles;
                     $block['plans'][] = $item;
                 }
             }
@@ -339,6 +341,8 @@ final class BuilderBlockStack
                     $item['featured'] = is_bool($plan->featured ?? null) ? $plan->featured : false;
                     $button = ($plan->button ?? null) instanceof \stdClass ? $plan->button : new \stdClass();
                     $item['button'] = ['label'=>is_string($button->label ?? null) ? $button->label : '', 'url'=>is_string($button->url ?? null) ? $button->url : ''];
+                    $planStyles = BuilderTextTypography::normalize('pricing-plan', $plan->text_styles ?? null);
+                    if ($planStyles !== []) $item['text_styles'] = $planStyles;
                     $block['plans'][] = $item;
                 }
             }

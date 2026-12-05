@@ -40,7 +40,9 @@ final class BuilderTextTypography
         $raw = (array) $raw;
         $fields = match ($type) {
             'hero' => ['heading', 'subheading', 'body'],
-            'content', 'cta' => ['heading', 'body'],
+            'content', 'cta', 'pricing' => ['heading', 'body'],
+            'form' => ['heading', 'intro'],
+            'pricing-plan' => ['heading', 'price', 'unit', 'body', 'features', 'badge', 'button'],
             default => ['heading'],
         };
         $styles = [];
