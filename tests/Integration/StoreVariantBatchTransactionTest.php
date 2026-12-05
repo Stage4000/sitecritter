@@ -6,11 +6,22 @@ use App\Services\StoreVariantBatches;
 use App\Services\StoreProductConflict;
 use App\Services\StoreVariantBatchValidation;
 use App\Services\StoreWritePermissionChanged;
-require dirname(__DIR__).'/bootstrap.php';
-
-// Hosted disposable MariaDB fixture only. Never discover credentials or launch a server.
+/** Pure admission only: no schema, socket, duplicate option or non-loopback target. */
+function variant_batch_native_server_dsn(mixed $dsn):bool
+{
+    if(!is_string($dsn)||!str_starts_with($dsn,'mysql:')||preg_match('/\s/',$dsn))return false;
+    $options=[];
+    foreach(explode(';',substr($dsn,6)) as $part) {
+        if(!preg_match('/\A(host|port|charset)=([^;=]+)\z/D',$part,$match)||isset($options[$match[1]]))return false;
+        $options[$match[1]]=$match[2];
+    }
+    return count($options)===3&&($options['host']??null)==='127.0.0.1'
+        &&($options['charset']??null)==='utf8mb4'&&preg_match('/\A[1-9][0-9]{0,4}\z/D',$options['port']??'')===1
+        &&(int)$options['port']<=65535;
+}
 $dsn=getenv('MIGRATION_TEST_DSN');
-if(getenv('MIGRATION_TEST_ALLOW_CREATE')!=='1'||!is_string($dsn)||!str_starts_with($dsn,'mysql:')||preg_match('/(?:\Amysql:|;)\s*dbname\s*=/i',$dsn)){fwrite(STDERR,"Explicit disposable MariaDB server fixture configuration is required.\n");exit(1);}
+if(getenv('MIGRATION_TEST_ALLOW_CREATE')!=='1'||!variant_batch_native_server_dsn($dsn)){fwrite(STDERR,"Explicit disposable MariaDB server fixture configuration is required.\n");exit(1);}
+require dirname(__DIR__).'/bootstrap.php';
 $user=(string)getenv('MIGRATION_TEST_USER');$password=(string)getenv('MIGRATION_TEST_PASSWORD');$options=[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_TIMEOUT=>3];
 final class StoreVariantBatchNativePdo extends PDO
 {
