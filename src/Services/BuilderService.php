@@ -1606,6 +1606,17 @@ HTML;
         $v2 = $orderedBlocks !== null;
         $primaryHeading = false;
         $blocksCss = $v2 ? $this->blockStyles() : '';
+        if ($v2) {
+            $blocksCss .= <<<'CSS'
+
+        @media (prefers-reduced-motion: no-preference) {
+            [data-builder-block][data-animation="soft-fade"] { animation: sc-block-soft-fade 340ms ease-out; }
+            [data-builder-block][data-animation="rise"] { animation: sc-block-rise 340ms ease-out; }
+        }
+        @keyframes sc-block-soft-fade { from { opacity: .92; } to { opacity: 1; } }
+        @keyframes sc-block-rise { from { transform: translateY(8px); } to { transform: translateY(0); } }
+CSS;
+        }
 
         foreach ($orderedSections as $section) {
             if (!is_array($section)) {
@@ -1623,6 +1634,9 @@ HTML;
                 $style = BuilderBlockStack::options((array) ($section['style'] ?? []));
                 $attrs = ' data-builder-block data-layout="' . $style['layout']
                     . '" data-tone="' . $style['tone'] . '" data-spacing="' . $style['spacing'] . '"';
+                if (isset($style['animation'])) {
+                    $attrs .= ' data-animation="' . $style['animation'] . '"';
+                }
                 $html = substr_replace($html, $attrs, $at + strlen('<section'), 0);
             }
             $sectionsHtml .= $html . PHP_EOL;

@@ -189,14 +189,18 @@ final class BuilderBlockStack
 
     /** Only fixed tokens are ever used to construct attributes or CSS selectors.
      * @param array<mixed> $raw
-     * @return array{layout:string,tone:string,spacing:string} */
+     * @return array{layout:string,tone:string,spacing:string,animation?:'soft-fade'|'rise'} */
     public static function options(array $raw): array
     {
-        return [
+        $options = [
             'layout' => in_array($raw['layout'] ?? null, ['stacked', 'split'], true) ? $raw['layout'] : 'stacked',
             'tone' => in_array($raw['tone'] ?? null, ['light', 'tint', 'dark'], true) ? $raw['tone'] : 'light',
             'spacing' => in_array($raw['spacing'] ?? null, ['compact', 'normal', 'roomy'], true) ? $raw['spacing'] : 'normal',
         ];
+        if (in_array($raw['animation'] ?? null, ['soft-fade', 'rise'], true)) {
+            $options['animation'] = $raw['animation'];
+        }
+        return $options;
     }
 
     /** @param list<array<string, mixed>> $blocks */
