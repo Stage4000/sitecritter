@@ -42,9 +42,10 @@ may display such a family, but it is not yet installed or publishable.
   preview unreadable or silently contact Google. Do not install every catalog
   family on each deployment.
 
-The catalog remains searchable independently of acquisition. This foundation
-does not claim all families are installed or implement the publication
-consumer.
+The catalog remains searchable independently of acquisition. This first command
+stages original TrueType files for inspection. For Builder preview and checked
+publication, use the verified WOFF2 packages and the activation steps below.
+A catalog listing does not mean the family is installed.
 
 ## Optional full-coverage WOFF2 packages
 
