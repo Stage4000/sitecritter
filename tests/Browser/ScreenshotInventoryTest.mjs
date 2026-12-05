@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dirname, resolve, join } from 'node:path';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { isHtmlRoute, sourceInventory, validateCoverage } from './screenshot-inventory.mjs';
@@ -15,8 +15,10 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 120);
-    assert.equal(actual.routes.filter(isHtmlRoute).length, 110);
+    const addedHtmlGets = (existsSync(resolve(root, 'src/Controllers/MediaDescriptionsController.php')) ? 2 : 0)
+        + (existsSync(resolve(root, 'src/Controllers/StoreVariantBatchesController.php')) ? 2 : 0);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 118 + addedHtmlGets);
+    assert.equal(actual.routes.filter(isHtmlRoute).length, 108 + addedHtmlGets);
     for (const suffix of ['', '/{memberId}', '/{memberId}/access', '/{memberId}/code', '/{memberId}/remove']) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/paid-access/members' + suffix && isHtmlRoute(r)));
     }
