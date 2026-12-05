@@ -296,6 +296,7 @@ final class FrontendActivation
         $reproof=isset($authority['previous_activation_id']);
         if ($reproof) { $payload+=['mode'=>'reproof','previous_activation_id'=>$authority['previous_activation_id']]; }
         if (($job['payload']??null)!==$payload) { throw new RuntimeException('activation_payload'); }
+        if (!$reproof) { $this->assertInitialBillingAvailable((int)$authority['service_id']); }
         $pins=$this->observer->inputs($authority);$keys=array_keys($pins);sort($keys);
         if ($keys!==['bundle_sha256','generation','inventory_sha256','profile_sha256','source_sha256']) { throw new RuntimeException('activation_inputs'); }
         foreach (['bundle_sha256','inventory_sha256','profile_sha256','source_sha256'] as $key) { FrontendActivationLedger::sha($pins[$key]); }
@@ -312,6 +313,7 @@ final class FrontendActivation
         $context=ServiceLifecycleTransaction::run($pdo,(int)$authority['service_id'],function(array $service) use($pdo,$context,$authority,$claim): array {
             $this->ledger->lockFence((int)$context['service_id']);
             if ($this->mutation($claim,true)!==$authority) { throw new RuntimeException('activation_changed'); }
+            if (!isset($context['reproof_of'])) { $this->assertInitialBillingAvailable((int)$context['service_id']); }
             $q=$pdo->prepare("SELECT id,phase FROM hosting_frontend_activations WHERE service_id=:service ORDER BY id DESC LIMIT 1");$q->execute(['service'=>$context['service_id']]);$previous=$q->fetch(PDO::FETCH_ASSOC);
             if (isset($context['reproof_of'])) {
                 if (!$previous||(int)$previous['id']!==$context['reproof_of']['activation_id']||$previous['phase']!=='accepted') { throw new RuntimeException('activation_reconciliation_required'); }
@@ -378,6 +380,17 @@ final class FrontendActivation
         $payload=(new CurrentFpmAuthority($this->app->db()->pdo(),$this->trialEntitlements))->claimedPayload($row);
         return isset($payload['previous_activation_id'])?$this->ledger->reproofAuthority($claim->jobId,$claim->attemptId,$locked):$reader->current($claim->jobId,$claim->attemptId,$locked);
     }
+    /** Paid raw hosting cannot enter the initial public serving path without its billing clock. */
+    private function assertInitialBillingAvailable(int $serviceId): void
+    {
+        if ($this->rawBilling !== null) { return; }
+        $q = $this->app->db()->pdo()->prepare(
+            "SELECT 1 FROM service_events WHERE service_id=? AND event_type='raw_hosting_prepaid' LIMIT 1"
+        );
+        $q->execute([$serviceId]);
+        if ($q->fetchColumn() !== false) { throw new RuntimeException('raw_hosting_activation_billing_unavailable'); }
+    }
+
     private function renewalObserver(): FrontendObservationRenewal
     {
         $this->outside();if (!$this->observer instanceof FrontendObservationRenewal) { throw new RuntimeException('activation_renewal_unavailable'); }return $this->observer;
@@ -488,9 +501,10 @@ final class FrontendActivation
             // The accepted receipt is the public admission edge, even while its
             // exact queue attempt is running. Make first coverage durable at
             // that edge, not in the later queue/notification transactions.
-            if ($before==='proof-published'&&$after==='accepted'&&$this->rawBilling!==null
+            if ($before==='proof-published'&&$after==='accepted'
                 &&$context['notice_activation_id']===$id&&!isset($context['reproof_of'])) {
-                $this->rawBilling->start($this->app->db()->pdo(),$service,(int)$context['customer_id'],$id);
+                $this->assertInitialBillingAvailable((int)$context['service_id']);
+                $this->rawBilling?->start($this->app->db()->pdo(),$service,(int)$context['customer_id'],$id);
             }
         });
     }

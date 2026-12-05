@@ -324,6 +324,12 @@ try {
     $frontendJob = $app->queue()->claimNext('synthetic-raw-frontend');
     test_assert_same($frontendJobId, (int) ($frontendJob['id'] ?? 0));
     $observer = new ActivationFixtureObserver($pdo);
+    $withoutBilling = new SiteCritter\Native\FrontendActivation($app, $observer);
+    test_assert_throws(fn () => $withoutBilling->run($frontendJob), RuntimeException::class, 'raw_hosting_activation_billing_unavailable');
+    test_assert_same('runtime_ready', $pdo->query('SELECT status FROM services WHERE id=' . $serviceId)->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM hosting_frontend_activations')->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM raw_hosting_invoice_coverage')->fetchColumn());
+    test_assert_same(false, in_array('publish', $observer->events, true));
     $activation = new SiteCritter\Native\FrontendActivation($app, $observer, rawBilling: $clock);
     $observer->hook = static function (string $stage) use ($pdo, $frontendJobId): void {
         if ($stage === 'available' && $pdo->query('SELECT status FROM jobs WHERE id=' . $frontendJobId)->fetchColumn() === 'completed') {
