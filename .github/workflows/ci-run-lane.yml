@@ -261,7 +261,7 @@ jobs:
           SCREENSHOT_FIXTURE_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
           SCREENSHOT_SOURCE_REVISION: ${{ github.sha }}
         run: |
-          node --test tests/Browser/ScreenshotInventoryTest.mjs tests/Browser/ScreenshotCoverageCheckTest.mjs tests/Browser/ScreenshotHeadRoutesTest.mjs tests/Browser/ScreenshotFixtureImagesTest.mjs
+          node --test tests/Browser/ScreenshotInventoryTest.mjs tests/Browser/ScreenshotCoverageCheckTest.mjs tests/Browser/ScreenshotHeadRoutesTest.mjs tests/Browser/ScreenshotFixtureImagesTest.mjs tests/Browser/ScreenshotOwnedImagesTest.mjs
           mkdir "$SCREENSHOT_FIXTURE_DIR"
           php tests/Browser/render-screenshot-fixtures.php "$SCREENSHOT_FIXTURE_DIR"
           node tests/Browser/ScreenshotCoverageCheck.mjs
@@ -409,6 +409,7 @@ jobs:
           node --test --test-concurrency=2 tests/Browser/SignupFunnelTest.mjs tests/Browser/FormsReceiptWorkflowTest.mjs
           node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
+          node --test tests/Browser/MediaDescriptionWorkflowTest.mjs
           node --test tests/Browser/PlatformIllustrationLayoutTest.mjs
           node --test --test-concurrency=2 tests/Browser/StoreWorkflowTest.mjs tests/Browser/BlogReleaseReviewTest.mjs tests/Browser/ForumReplyTest.mjs
           node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
@@ -537,6 +538,7 @@ jobs:
           node --test tests/Browser/SignupFunnelTest.mjs
           node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
+          node --test tests/Browser/MediaDescriptionWorkflowTest.mjs
           node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs
           node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
           node --test tests/Browser/SiteConnectionWorkspaceTest.mjs
@@ -591,6 +593,7 @@ jobs:
             node --test tests/Browser/MediaWorkspaceTest.mjs
             node --test tests/Browser/StoreMediaTest.mjs
           fi
+          php tests/Integration/MediaDescriptionTransactionTest.php
 
       - name: Verify signup trial consent, invoicing, setup and native admission
         if: inputs.lane == 'Backend'
