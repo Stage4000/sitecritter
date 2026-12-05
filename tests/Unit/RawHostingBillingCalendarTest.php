@@ -36,4 +36,38 @@ return [
             test_assert_same($cents, $schedule['bridge_cents']);
         }
     },
+    'Renewals use covered dates and not the date a late payment arrives' => static function (): void {
+        $available = new DateTimeImmutable('2027-01-20T00:00:00Z');
+        $bridge = RawHostingBillingCalendar::nextPeriod($available, new DateTimeImmutable('2027-02-20T00:00:00Z'), 9000);
+        test_assert_same('bridge', $bridge['kind']);
+        test_assert_same('2027-02-20T00:00:00+00:00', $bridge['starts_at']->format(DATE_ATOM));
+        test_assert_same('2027-03-01T00:00:00+00:00', $bridge['ends_at']->format(DATE_ATOM));
+        test_assert_same(2893, $bridge['amount_cents']);
+        $renewal = RawHostingBillingCalendar::nextPeriod($available, $bridge['ends_at'], 9000);
+        test_assert_same('monthly', $renewal['kind']);
+        test_assert_same('2027-03-01T00:00:00+00:00', $renewal['starts_at']->format(DATE_ATOM));
+        test_assert_same('2027-04-01T00:00:00+00:00', $renewal['ends_at']->format(DATE_ATOM));
+        test_assert_same(9000, $renewal['amount_cents']);
+        try {
+            RawHostingBillingCalendar::nextPeriod($available, new DateTimeImmutable('2027-03-03T00:00:00Z'), 9000);
+            throw new RuntimeException('A payment date must not silently become a coverage boundary.');
+        } catch (InvalidArgumentException $e) {
+            test_assert_true(str_contains($e->getMessage(), 'coverage'));
+        }
+    },
+    'An aligned anniversary starts a full month without an empty bridge' => static function (): void {
+        $available = new DateTimeImmutable('2026-12-31T16:00:00-08:00');
+        $next = RawHostingBillingCalendar::nextPeriod($available, new DateTimeImmutable('2027-02-01T00:00:00Z'), 9000);
+        test_assert_same('monthly', $next['kind']);
+        test_assert_same('2027-03-01T00:00:00+00:00', $next['ends_at']->format(DATE_ATOM));
+        test_assert_same(9000, $next['amount_cents']);
+    },
+    'A subminimum bridge remains a coverage period and is not rounded up to a payable invoice' => static function (): void {
+        $available = new DateTimeImmutable('2027-01-31T22:00:00Z');
+        $edge = RawHostingBillingCalendar::schedule($available, 9000)['first_end'];
+        $plan = RawHostingBillingCalendar::nextPeriod($available, $edge, 9000);
+        test_assert_same('bridge', $plan['kind']);
+        test_assert_same(27, $plan['amount_cents']);
+        test_assert_same('2027-03-01T00:00:00+00:00', $plan['ends_at']->format(DATE_ATOM));
+    },
 ];

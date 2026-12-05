@@ -46,6 +46,38 @@ final class RawHostingBillingCalendar
         ];
     }
 
+    /**
+     * Build the exact period to snapshot from the last covered end, never from
+     * the time a worker runs or a late payment settles. A zero or subminimum
+     * bridge is deliberately returned as-is; this does not authorize a charge.
+     *
+     * @return array{kind: 'bridge'|'monthly', starts_at: DateTimeImmutable, ends_at: DateTimeImmutable, amount_cents: int}
+     */
+    public static function nextPeriod(DateTimeImmutable $availableAt, DateTimeImmutable $coveredThrough, int $monthlyCents): array
+    {
+        $schedule = self::schedule($availableAt, $monthlyCents);
+        $edge = $coveredThrough->setTimezone(new DateTimeZone('UTC'));
+        if ($edge == $schedule['first_end'] && $edge < $schedule['bridge_end']) {
+            return [
+                'kind' => 'bridge',
+                'starts_at' => $edge,
+                'ends_at' => $schedule['bridge_end'],
+                'amount_cents' => $schedule['bridge_cents'],
+            ];
+        }
+
+        if ($edge < $schedule['bridge_end'] || $edge->format('j H:i:s.u') !== '1 00:00:00.000000') {
+            throw new InvalidArgumentException('Paid coverage must end at the initial anniversary or a calendar-month boundary.');
+        }
+
+        return [
+            'kind' => 'monthly',
+            'starts_at' => $edge,
+            'ends_at' => $edge->modify('first day of next month'),
+            'amount_cents' => $monthlyCents,
+        ];
+    }
+
     private static function addCalendarMonth(DateTimeImmutable $start): DateTimeImmutable
     {
         $day = (int) $start->format('j');
