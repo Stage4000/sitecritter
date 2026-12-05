@@ -30,7 +30,7 @@ $sectionLibraryAllowed = is_array($authUser ?? null)
 $sectionLibraryPath = '/services/' . (int) $service['id'] . '/builder/sections';
 $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 ?>
-<link rel="stylesheet" href="/assets/block-studio.css?v=builder-sections-1">
+<link rel="stylesheet" href="/assets/block-studio.css?v=builder-history-1">
 <section id="block-studio" class="block-studio" data-media-service="<?= isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY]) ? '0' : e((string) $service['id']) ?>" <?= $sectionLibraryAllowed ? 'data-section-library="' . e($sectionLibraryPath) . '"' : '' ?> aria-labelledby="block-studio-title" hidden>
     <input type="hidden" name="content_mode" data-stack-mode value="<?= $hasStack ? 'blocks' : '' ?>">
     <input type="hidden" name="block_stack_json" data-stack-input value="<?= e((string) json_encode($displayStack, $studioJson)) ?>">
@@ -39,6 +39,11 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
         <div><h2 id="block-studio-title">Page content</h2>
             <p>Add a block, open it to edit, then save your draft. Move buttons work with keyboard and touch.</p></div>
         <button class="studio-button studio-primary" type="button" aria-controls="block-studio-palette" aria-expanded="false" data-open-palette>Add block</button>
+    </div>
+    <div class="studio-history" role="group" aria-label="Block edit history" aria-describedby="block-history-help">
+        <button class="studio-button" type="button" data-history-undo aria-controls="block-studio-list" aria-keyshortcuts="Control+Z Meta+Z" disabled>Undo block change</button>
+        <button class="studio-button" type="button" data-history-redo aria-controls="block-studio-list" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled>Redo block change</button>
+        <p id="block-history-help">Undo and redo block edits in this tab. Nothing saves automatically. Reloading clears this history.</p>
     </div>
     <div class="studio-palette" id="block-studio-palette" data-palette hidden>
         <div class="studio-palette-head"><h3 tabindex="-1" data-palette-heading>Choose a block</h3><button class="studio-button" type="button" data-close-palette>Close</button></div>
@@ -64,7 +69,7 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
         <summary class="p-2" data-stack-outline-label>Page outline</summary>
         <ol class="d-grid gap-2 mb-0 ps-4" data-stack-outline-list></ol>
     </details>
-    <div class="studio-list" data-stack-list></div>
+    <div class="studio-list" id="block-studio-list" data-stack-list></div>
     <p class="visually-hidden" role="status" aria-live="polite" data-stack-status></p>
     <div class="studio-bottom">
         <button class="studio-button studio-primary" type="button" aria-controls="block-studio-palette" aria-expanded="false" data-open-palette>Add another block</button>
@@ -77,4 +82,4 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=builder-sections-1" defer></script>
+<script src="/assets/block-studio.js?v=builder-history-1" defer></script>

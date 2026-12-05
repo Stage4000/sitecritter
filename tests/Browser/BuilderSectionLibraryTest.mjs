@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';import {once} from 'node:events';import {createInterface} from 'node:readline';
 import {readFileSync,mkdirSync} from 'node:fs';import {resolve} from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';import {test,before,after} from 'node:test';
+import {registerBuilderHistoryTests} from './builder-undo-history-cases.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const root=fileURLToPath(new URL('../..',import.meta.url)),origin='https://platform.example.test',builder='/services/10/builder',base=builder+'/sections';let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});after(async()=>{await browser?.close();});
@@ -88,3 +89,5 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']])test(`invalid capture a
  const renameRetained=await rename.locator('form').evaluate(f=>Object.fromEntries(new FormData(f)));for(const field of ['revision','operation_key','action'])assert.equal(renameRetained[field],renameOriginal[field]);assert.equal(await rename.evaluate(d=>d.open),true);
  await e.page.evaluate(()=>document.documentElement.style.fontSize='200%');await shot(e,'rename-name-correction');await rename.getByLabel('Section name',{exact:true}).fill('Corrected section 😀');await keyboard(e.page,rename.getByRole('button',{name:'Save section name',exact:true}));await e.page.getByRole('heading',{name:'Section name saved',exact:true}).waitFor();assert.equal(e.posts.at(-1).response.status,303);assert.equal(e.posts.at(-1).response.state.operations,2);assert.equal(e.posts.at(-1).response.state.sections,1);assert.deepEqual(e.posts.at(-1).response.state.pages,before.state.pages);assert.equal(e.posts.at(-1).response.state.releases,before.state.releases);
 });
+
+registerBuilderHistoryTests({environment, origin, builder, base, keyboard, capture, openLibraryPicker, shot});
