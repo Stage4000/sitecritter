@@ -113,6 +113,7 @@ test('canonical authored sections survive typed parsing batched saves immutable 
    $variants=['base'=>$seed];
    $alt='Illustrated green studio with a curved desk, shelving and plants; a layout fixture.';
    if($type==='cards'){
+    if(array_filter($seed['items'],static fn(array $entry):bool=>$entry['image_url']!==''))$variants['library-seed']=$seed;
     foreach($variants['base']['items'] as &$entry){$entry['image_url']='';$entry['image_alt']='';}unset($entry);
     foreach(['first-owned','all-owned'] as $mode){
      $variant=$variants['base'];foreach($variant['items'] as $index=>&$entry)if($mode==='all-owned'||$index===0){$entry['image_url']=$ownedPath;$entry['image_alt']=$alt;}unset($entry);$variants[$mode]=$variant;
@@ -126,6 +127,7 @@ test('canonical authored sections survive typed parsing batched saves immutable 
     $variants['base']['image_url']='';$variants['base']['image_alt']='';
     $variant=$variants['base'];$variant['image_url']=$ownedPath;$variant['image_alt']=$alt;$variants['owned']=$variant;
    }elseif($type==='testimonials'){
+    if(array_filter($seed['quotes'],static fn(array $entry):bool=>$entry['image_url']!==''))$variants['library-seed']=$seed;
     foreach($variants['base']['quotes'] as &$entry){$entry['image_url']='';$entry['image_alt']='';}unset($entry);
     $variant=$variants['base'];foreach($variant['quotes'] as &$entry){$entry['image_url']=$ownedPath;$entry['image_alt']='Illustrated green studio with a curved desk, shelving and plants; not a portrait of the quoted speaker.';}unset($entry);$variants['owned']=$variant;
    }elseif($type==='form'){
@@ -334,6 +336,27 @@ test('canonical authored sections survive typed parsing batched saves immutable 
      const recovery=await block.evaluate(section=>{if(!CSS.supports('selector(details::details-content)'))return null;return [...section.querySelectorAll('details')].map(detail=>{const q=detail.querySelector('summary').getBoundingClientRect(),answer=detail.querySelector('.content-copy'),box=answer.getBoundingClientRect(),ranges=[];const walk=document.createTreeWalker(answer,NodeFilter.SHOW_TEXT);let node;while(node=walk.nextNode()){const range=document.createRange();range.selectNodeContents(node);for(const r of range.getClientRects())if(r.width>1&&r.height>1)ranges.push({left:r.left,top:r.top});}return{beside:ranges.some(r=>r.top<q.bottom&&r.left>=q.right),recovered:ranges.some(r=>r.top>q.bottom+1&&Math.abs(r.left-(box.left+parseFloat(getComputedStyle(answer).paddingLeft)))<1)};});});
      if(recovery)for(const answer of recovery){assert.ok(answer.beside,'answer begins beside its own question');assert.ok(answer.recovered,'answer recovers its full reading measure below the question');}
     }
+    if(['section-cards-picture-edge-headlines','section-cards-invitation-first-briefs'].includes(item.id)&&width===1200){
+     const cards=await block.evaluate(section=>[...section.querySelectorAll('.builder-entry')].map(entry=>{const box=selector=>{const n=entry.querySelector(selector);if(!n)return null;const r=n.getBoundingClientRect();return{left:r.left,right:r.right,top:r.top,bottom:r.bottom,font:parseFloat(getComputedStyle(n).fontSize),background:getComputedStyle(n).backgroundColor};};return{heading:box('h3'),body:box('.content-copy'),action:box('.builder-entry-action'),image:box('img')};}));
+     for(const card of cards){
+      if(item.id==='section-cards-picture-edge-headlines'&&card.image){
+       assert.ok(card.heading.left<card.image.left&&card.heading.right>card.image.left,'the subject bridges the image edge');
+       assert.ok(card.heading.top>=card.image.top&&card.heading.bottom<=card.image.bottom,'the subject stays within its own image stage');
+       assert.ok(card.body.top>=card.image.bottom&&card.action.top>=card.image.bottom,'complete brief and action follow outside the image');
+       assert.notEqual(card.heading.background,'rgba(0, 0, 0, 0)','the heading has its own opaque reading surface');
+      }else if(item.id==='section-cards-invitation-first-briefs'){
+       assert.ok(card.action.font>card.heading.font*1.4,'the actual enquiry link carries the primary visual role');
+       assert.ok(card.action.bottom<=card.heading.top&&card.action.bottom<=card.body.top,'subject and preparation explain the invitation below it');
+      }
+     }
+    }
+    if(item.id==='section-content-reference-spine-reading'&&width===1200&&item.images.length){
+     const spine=await block.evaluate(section=>{const box=selector=>{const r=section.querySelector(selector).getBoundingClientRect();return{left:r.left,right:r.right,top:r.top,bottom:r.bottom};};return{heading:box('h2'),image:box('.hero-image'),before:box('.builder-reading-before'),after:box('.builder-reading-after')};});
+     assert.ok(spine.before.right<spine.heading.left&&spine.heading.right<spine.after.left,'the shared reference sits between two complete reading measures');
+     assert.ok(Math.abs(spine.before.top-spine.after.top)<1,'both outer readings begin at the shared spine');
+     assert.ok(Math.abs(spine.heading.left-spine.image.left)<1&&Math.abs(spine.heading.right-spine.image.right)<1,'title and image occupy one reference spine');
+     assert.ok(spine.image.top>=spine.heading.bottom&&spine.image.top-spine.heading.bottom<33,'the image follows its title without an artificial empty track');
+    }
     if(item.id==='section-content-handover-marginal-record'&&width===1200){
      const correspondence=await block.evaluate(section=>{const record=node=>{const r=node.getBoundingClientRect();return{top:r.top,left:r.left,right:r.right,font:parseFloat(getComputedStyle(node).fontSize)};};return{main:[...section.querySelectorAll('.builder-reading-before>p')].map(record),notes:[...section.querySelectorAll('.builder-reading-after>p')].map(record)};});
      assert.equal(correspondence.main.length,3);assert.equal(correspondence.notes.length,3);
@@ -382,7 +405,12 @@ test('canonical authored sections survive typed parsing batched saves immutable 
       await region.evaluate(element=>element.scrollTo({left:0,behavior:'instant'}));
       assert.equal(await region.evaluate(element=>element.scrollLeft),0,'initial-state screenshot starts at the first item');
      }
-     const name=`${item.id}-${item.variant}-${width}.png`;await block.screenshot({path:resolve(process.env.BUILDER_AUTHORED_EVIDENCE,name)});report.screenshots.push(name);
+     // A tall locator screenshot scrolls its centre into view, pinning sticky
+     // headings midway through the evidence. Clip the real document at its
+     // initial scroll position so running headers start at their own stage.
+     await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+     const clip=await block.boundingBox();assert.ok(clip,'actual section bounds are available');
+     const name=`${item.id}-${item.variant}-${width}.png`;await page.screenshot({path:resolve(process.env.BUILDER_AUTHORED_EVIDENCE,name),fullPage:true,clip});report.screenshots.push(name);
     }
     report.renders++;
    }

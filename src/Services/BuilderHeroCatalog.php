@@ -13,6 +13,7 @@ use App\Services\BuilderHeroStyles\HeroOpenings;
 use App\Services\BuilderHeroStyles\HeroEntryways;
 use App\Services\BuilderHeroStyles\HeroReadingJoins;
 use App\Services\BuilderHeroStyles\HeroProposalStatement;
+use App\Services\BuilderHeroStyles\CoverageHeroes;
 use LogicException;
 
 /** Authored hero definitions. Industry labels are search metadata, never access rules.
@@ -109,6 +110,6 @@ final class BuilderHeroCatalog
 
     public static function css(): string
     {
-        return EditorialHeaders::css() . MediaHeroes::css() . CampaignHeroes::css() . HeroSceneExpansion::css() . HeroDecisionScenes::css() . HeroOpenings::css() . HeroEntryways::css() . HeroReadingJoins::css() . HeroProposalStatement::css();
+        return EditorialHeaders::css() . MediaHeroes::css() . CampaignHeroes::css() . HeroSceneExpansion::css() . HeroDecisionScenes::css() . HeroOpenings::css() . HeroEntryways::css() . HeroReadingJoins::css() . HeroProposalStatement::css() . CoverageHeroes::css();
     }
 }

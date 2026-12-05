@@ -1,27 +1,27 @@
 {
   "version": 2,
-  "verificationBase": "9f7f7fcee42459c6e270f670f7de9a4dfe272e8d",
-  "acceptedFloor": 202,
-  "remainingTo1000": 798,
-  "registryDefinitions": 199,
-  "verifiedOriginalSectionDesigns": 116,
-  "verifiedHeroes": 29,
+  "verificationBase": "3e1fb9dab3a610c5f0ef819846dd757c4ad509b4",
+  "acceptedFloor": 209,
+  "remainingTo1000": 791,
+  "registryDefinitions": 206,
+  "verifiedOriginalSectionDesigns": 121,
+  "verifiedHeroes": 31,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 30,
-    "content": 18,
+    "cards": 32,
+    "content": 19,
     "cta": 8,
     "facts": 16,
     "faq": 16,
     "features": 15,
     "form": 10,
     "gallery": 10,
-    "hero": 29,
-    "pricing": 17,
-    "process": 24,
+    "hero": 31,
+    "pricing": 18,
+    "process": 25,
     "testimonials": 6
   },
   "families": {
@@ -433,8 +433,37 @@
         "hero": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-hero-contributions/coverage-heroes.json": {
+      "entries": 2,
+      "types": {
+        "hero": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/coverage-cards.json": {
+      "entries": 2,
+      "types": {
+        "cards": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/coverage-decisions.json": {
+      "entries": 2,
+      "types": {
+        "process": 1,
+        "pricing": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reference-spine-reading.json": {
+      "entries": 1,
+      "types": {
+        "content": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "Only the 202 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
+  "policy": "Only the 209 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
 }

@@ -45,6 +45,9 @@ use App\Services\BuilderSectionStyles\ContextReading;
 use App\Services\BuilderSectionStyles\ReferenceCompanion;
 use App\Services\BuilderSectionStyles\HandoverMargins;
 use App\Services\BuilderSectionStyles\FaqQuestionOpening;
+use App\Services\BuilderSectionStyles\ReferenceSpineReading;
+use App\Services\BuilderSectionStyles\CoverageCards;
+use App\Services\BuilderSectionStyles\CoverageDecisions;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -71,6 +74,9 @@ final class BuilderAuthoredCatalog
         'facing-context-spreads' => FacingContextSpreads::class,
         'material-reading' => MaterialReading::class,
         'faq-question-opening' => FaqQuestionOpening::class,
+        'reference-spine-reading' => ReferenceSpineReading::class,
+        'coverage-cards' => CoverageCards::class,
+        'coverage-decisions' => CoverageDecisions::class,
         'handover-margins' => HandoverMargins::class,
         'reference-companion' => ReferenceCompanion::class,
         'context-reading' => ContextReading::class,

@@ -1,13 +1,17 @@
 {
   "version": 2,
-  "verifiedHeroDesigns": 29,
-  "currentVerifiedCatalog": 202,
-  "remainingTo1000": 798,
-  "integration": "All 29 use the integrated shared picker, approved local or owned media workflow and immutable releases.",
+  "verifiedHeroDesigns": 31,
+  "currentVerifiedCatalog": 209,
+  "remainingTo1000": 791,
+  "integration": "All 31 use the integrated shared picker, approved local or owned media workflow and immutable releases.",
   "sources": [
     {
       "path": "config/builder-hero-contributions/campaign-heroes.json",
       "sha256": "628a3ce474f381414f45078ab3a0e1e88e378f73adadc647ab73b8c7154e209c"
+    },
+    {
+      "path": "config/builder-hero-contributions/coverage-heroes.json",
+      "sha256": "f4f04c05d0702633b4e53766421f40fe398c4b00e02842e04ba43584609de25e"
     },
     {
       "path": "config/builder-hero-contributions/editorial-headers.json",
@@ -66,6 +70,18 @@
       "name": "Opening letter",
       "industry": "Professional services",
       "hierarchy": "A modest title introduces a team note. The prose remains one reading column, with a signoff-style action below; an optional portrait sits beside the opening rather than becoming a hero backdrop."
+    },
+    {
+      "id": "hero-invitation-broadside",
+      "name": "Invitation broadside",
+      "industry": "Interiors and home services",
+      "hierarchy": "A modest identifying heading and compact enquiry action form the opening address band. The invitation in the lead field becomes the dominant full-width statement. Beneath it, an image and the practical preparation occupy an adjoining reference stage. The early action belongs to the identifying band, while the larger invitation leads the reading. This is not a campaign headline, body-led proposal or compact directory orientation. Narrow and enlarged-text views restore one complete heading, invitation, preparation, image and action sequence. Removing the image leaves complete preparation beneath the invitation."
+    },
+    {
+      "id": "hero-picture-caption-opening",
+      "name": "Picture caption opening",
+      "industry": "Travel and accommodation",
+      "hierarchy": "An image opens the wide composition. Only the identifying title and invitation share a contiguous opaque caption across its lower edge: the title begins inside the picture and the invitation continues just beyond it. The substantial preparation and enquiry action occupy a separate closing band below. This differs from a cover note containing the entire introduction, a title-only plaque inside the image, and a scene behind both opening and practical reading. The image is illustrative context; narrow, enlarged-text and no-image versions keep a complete linear introduction."
     },
     {
       "id": "hero-editorial-masthead",

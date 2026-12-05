@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-cards-picture-edge-headlines",
+      "name": "Picture edge headlines",
+      "industry": "Travel and hospitality",
+      "description": "An oversized subject headline crosses the reserved left margin and the edge of its complete reference image on an opaque reading surface. The preparation brief and enquiry form a separate lower reading line, beyond the picture. Only the subject occupies the photograph; neither the explanation nor action becomes an image caption or title/action plaque.",
+      "task": "Choose a suitable accommodation enquiry.",
+      "hierarchy": "An oversized subject headline crosses the reserved left margin and the edge of its complete reference image on an opaque reading surface. The preparation brief and enquiry form a separate lower reading line, beyond the picture. Only the subject occupies the photograph; neither the explanation nor action becomes an image caption or title/action plaque.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the right setting for your stay",
+        "items": [
+          {
+            "heading": "A cabin for time outdoors",
+            "body": "Share the kind of stay you are planning, the people travelling and how you expect to spend your time. Ask about the actual accommodation, access and arrival arrangements before deciding whether the setting suits the trip. The illustration introduces a setting, not a promised view.",
+            "image_url": "/assets/builder-demos/stay-hero.webp",
+            "image_alt": "Illustrated timber cabin with a stone terrace, lit windows and a garden beside a misty forest.",
+            "button": {
+              "label": "Discuss a cabin stay",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "A room that fits the visit",
+            "body": "Explain who is staying and which room arrangements matter to the visit. Discuss beds, access and any practical questions directly with the accommodation team. Use the illustration as a starting point for the conversation, then confirm the details for the room being offered.",
+            "image_url": "/assets/builder-demos/stay-detail.webp",
+            "image_alt": "Illustrated bedroom with a carved wooden bed, green blanket, armchair and garden-facing window.",
+            "button": {
+              "label": "Ask about room options",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-picture-edge-headlines",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-invitation-first-briefs",
+      "name": "Invitation first briefs",
+      "industry": "Vehicle repair",
+      "description": "The real enquiry link is the dominant invitation for each complete card, with a large typographic reading role and its own full focus boundary. A smaller subject and practical explanation sit below, supported by a compact reference image. This foregrounds the actual next conversation rather than presenting an ordinary title-led card with a relocated small button. The link remains its own native target; descriptive text stays selectable.",
+      "task": "Choose the workshop conversation that matches the information already available.",
+      "hierarchy": "The real enquiry link is the dominant invitation for each complete card, with a large typographic reading role and its own full focus boundary. A smaller subject and practical explanation sit below, supported by a compact reference image. This foregrounds the actual next conversation rather than presenting an ordinary title-led card with a relocated small button. The link remains its own native target; descriptive text stays selectable.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Start the right workshop conversation",
+        "items": [
+          {
+            "heading": "When the cause is unclear",
+            "body": "Describe what you have noticed, when it happens and which vehicle is involved. Include any existing inspection information. Use the first conversation to agree what an assessment can cover; sending an enquiry does not diagnose a fault or book work.",
+            "image_url": "/assets/builder-demos/auto-hero.webp",
+            "image_alt": "Illustrated dark blue car in a workshop with a lift, tool wall and wheeled yellow cabinet.",
+            "button": {
+              "label": "Discuss an assessment",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "When work is already scoped",
+            "body": "Bring the existing inspection or written scope and the questions you need answered before proceeding. Discuss the proposed work, parts and authorization arrangements with the workshop. A proposal should make clear what is included and what needs further agreement.",
+            "image_url": "/assets/builder-demos/auto-detail.webp",
+            "image_alt": "Illustrated workbench with a brake disc, torque wrench, sockets and a portable inspection lamp.",
+            "button": {
+              "label": "Discuss scoped repairs",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-invitation-first-briefs",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

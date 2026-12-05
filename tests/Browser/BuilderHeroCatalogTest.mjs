@@ -17,7 +17,7 @@ test('authored hero designs retain typed copy owned media and accessible respons
  $fixture=new Tests\Support\BuilderSectionLibraryFixture();
  try {
   $catalog=App\Services\BuilderHeroCatalog::snapshot();
-  if(count($catalog)!==29)throw new RuntimeException('Review changed hero inventory');
+  if(count($catalog)!==31)throw new RuntimeException('Review changed hero inventory');
   $requested=array_values(array_unique(array_filter(explode(',',getenv('BUILDER_HERO_IDS')?:''))));
   if($requested!==[]){
    $missing=array_diff($requested,array_column($catalog,'id'));
@@ -81,7 +81,7 @@ test('authored hero designs retain typed copy owned media and accessible respons
  const ids=new Set(data.rows.map(r=>r.id));
  const requested=[...new Set((process.env.BUILDER_HERO_IDS||'').split(',').filter(Boolean))];
  if(requested.length)assert.deepEqual([...ids].sort(),requested.sort(),'only the requested real hero designs were verified');
- else assert.equal(ids.size,29);
+ else assert.equal(ids.size,31);
  const report={designs:ids.size,widths:[320,768,1200],tones:['light','tint','dark'],imageModes:['none','owned-upload','approved-library-seed'],renders:0,screenshots:[],editorIntegration:'separate editor workflow suite; not claimed by this render test'};
  for(const width of report.widths){
   const page=await browser.newPage({viewport:{width,height:900}});let current='';const unexpected=[];
@@ -123,6 +123,19 @@ test('authored hero designs retain typed copy owned media and accessible respons
      if(layout.image)assert.ok(layout.body.bottom<=layout.image.top&&layout.image.bottom<=layout.action.top,'the complete narrow reference precedes its action');
     }
    }
+   if(['hero-invitation-broadside','hero-picture-caption-opening'].includes(row.id)&&width===1200){
+    const layout=await hero.evaluate(el=>{const box=selector=>{const n=el.querySelector(selector);if(!n)return null;const r=n.getBoundingClientRect();return{left:r.left,right:r.right,top:r.top,bottom:r.bottom,centerY:r.top+r.height/2,font:parseFloat(getComputedStyle(n).fontSize)};};return{heading:box('h1,h2'),lead:box('.lead'),body:box('.content-copy'),action:box('.button'),image:box('img')};});
+    if(row.id==='hero-invitation-broadside'){
+     assert.ok(layout.lead.font>layout.heading.font*1.4,'the invitation carries the strongest visual emphasis');
+     assert.ok(Math.abs(layout.heading.centerY-layout.action.centerY)<2&&layout.lead.top>=layout.action.bottom,'identity and direct action precede the invitation band');
+     assert.ok(layout.body.top>=layout.lead.bottom,'preparation follows the whole invitation');
+     if(layout.image)assert.ok(layout.image.top>=layout.lead.bottom&&layout.image.right<layout.body.left,'reference and preparation share the lower stage');
+    }else if(layout.image){
+     assert.ok(layout.heading.left>layout.image.left&&layout.heading.top>layout.image.top&&layout.heading.bottom<=layout.image.bottom+1,'the opening caption crosses the lower picture edge');
+     assert.ok(Math.abs(layout.heading.bottom-layout.lead.top)<1&&Math.abs(layout.heading.left-layout.lead.left)<1,'title and invitation are one contiguous caption');
+     assert.ok(layout.body.top>=layout.lead.bottom&&layout.action.top>=layout.lead.bottom,'practical reading and action stay outside the picture caption');
+    }
+   }
    await action.focus();
    assert.ok(await action.evaluate(el=>parseFloat(getComputedStyle(el).outlineWidth)>=3&&getComputedStyle(el).outlineStyle!=='none'),'visible keyboard focus '+row.id);
    const contrast=await hero.evaluate(el=>{
@@ -142,7 +155,9 @@ test('authored hero designs retain typed copy owned media and accessible respons
     mkdirSync(process.env.BUILDER_HERO_EVIDENCE,{recursive:true});
     await action.evaluate(el=>el.blur());
     const name=`${row.id}-${row.imageMode}-${width}.png`;
-    await hero.screenshot({path:resolve(process.env.BUILDER_HERO_EVIDENCE,name)});report.screenshots.push(name);
+    await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+    const clip=await hero.boundingBox();assert.ok(clip,'actual hero bounds are available');
+    await page.screenshot({path:resolve(process.env.BUILDER_HERO_EVIDENCE,name),fullPage:true,clip});report.screenshots.push(name);
    }
    report.renders++;
   }

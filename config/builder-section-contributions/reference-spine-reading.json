@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-reference-spine-reading",
+      "name": "Reference spine reading",
+      "industry": "Interior design and material studios",
+      "description": "Two continuous reading measures sit around a shared central title and complete reference illustration.",
+      "task": "Develop a material choice from the room brief through sample review and a recorded next decision.",
+      "hierarchy": "The title and uncropped reference illustration form one quiet central spine. The first paragraph group reads to its left and the second continues to its right; both outer reading measures carry the main account. This is a fixed shared reference between two complete streams, not text wrapping around a circular picture, a title in the first column or a picture interrupting the passage. The one editable body keeps its paragraph order. Without media, at narrow widths or with enlarged text, the title opens a complete linear reading with no empty middle compartment.",
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "preview_rows": [[4, 4, 4]],
+      "content": {
+        "type": "content",
+        "heading": "Bring the material choice into the room brief",
+        "body": "Start with the room and the people who will use it. Describe the activities the space needs to support, the pieces that will remain and the feeling you want the room to have. Keep that purpose beside the material discussion so that a promising finish can be considered as part of the whole setting.\n\nBring the samples already being considered into the same conversation. Note where each one might be used and which neighbouring colours or surfaces need to be seen with it. A small sample starts a comparison; explain what still needs to be checked at the scale and position of the proposed work.\n\nSeparate the qualities you can see from the practical questions that need a supplier's answer. Keep the chosen sample reference with those questions, including any information about care, use or preparation that the project needs to establish. Record alternatives as alternatives rather than quietly changing the working selection.\n\nArrange a useful sample review in the room. Identify the lighting and surrounding materials that matter to the decision, and ask which additional samples or information would help the comparison. Keep observations about that specific review distinct from assumptions made earlier in the planning conversation.\n\nWhen the brief changes, connect the revision to the material record. Explain which surface, colour or practical requirement is different and which parts of the proposal remain in place. This gives everyone discussing the room the same version to refer to without losing the reasons behind the earlier choice.\n\nClose the review with a recorded next decision. Identify what has been selected for the proposal, what remains open and who will supply the missing information. Keep the sample references and the current room brief together so the next conversation can begin with the agreed working context.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Illustrated studio desk with fabric swatches, an open notebook, colour samples and a brass lamp.",
+        "style": {"layout": "section-content-reference-spine-reading", "tone": "light", "spacing": "normal"}
+      }
+    }
+  ]
+}

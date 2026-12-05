@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "verifiedDesigns": 202,
+  "verifiedDesigns": 209,
   "target": 1000,
-  "remaining": 798,
-  "verificationBase": "9f7f7fcee42459c6e270f670f7de9a4dfe272e8d",
+  "remaining": 791,
+  "verificationBase": "3e1fb9dab3a610c5f0ef819846dd757c4ad509b4",
   "policy": "Each stable ID counts once after real parser/render/responsive/picker checks of this candidate. Excludes runtime variants, copied/reversed recipes, item-count-only changes, stress fixtures and unresolved curations. All use the same editable picker. No merge or deployment.",
   "designs": [
     {
@@ -328,6 +328,12 @@
       "kind": "hero"
     },
     {
+      "id": "hero-invitation-broadside",
+      "source": "config/builder-hero-contributions/coverage-heroes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
       "id": "hero-launch-three-zone",
       "source": "config/builder-hero-contributions/campaign-heroes.json",
       "type": "hero",
@@ -342,6 +348,12 @@
     {
       "id": "hero-picture-action-stage",
       "source": "config/builder-hero-contributions/hero-openings.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-picture-caption-opening",
+      "source": "config/builder-hero-contributions/coverage-heroes.json",
       "type": "hero",
       "kind": "hero"
     },
@@ -484,6 +496,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-invitation-first-briefs",
+      "source": "config/builder-section-contributions/coverage-cards.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-library-route-hub",
       "source": "config/builder-section-contributions/visitor-decision-cards.json",
       "type": "cards",
@@ -498,6 +516,12 @@
     {
       "id": "section-cards-participation-choice-rail",
       "source": "config/builder-section-contributions/decision-and-journey-expansion.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-picture-edge-headlines",
+      "source": "config/builder-section-contributions/coverage-cards.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -606,6 +630,12 @@
     {
       "id": "section-content-reference-companion",
       "source": "config/builder-section-contributions/reference-companion.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-reference-spine-reading",
+      "source": "config/builder-section-contributions/reference-spine-reading.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -988,6 +1018,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-occasion-quote-headline",
+      "source": "config/builder-section-contributions/coverage-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-property-instruction-strip",
       "source": "config/builder-section-contributions/business-conversion-expansion.json",
       "type": "pricing",
@@ -1104,6 +1140,12 @@
     {
       "id": "section-process-release-descent",
       "source": "config/builder-section-contributions/commerce-service-expansion.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-relocation-stage-chapters",
+      "source": "config/builder-section-contributions/coverage-decisions.json",
       "type": "process",
       "kind": "typed-section"
     },

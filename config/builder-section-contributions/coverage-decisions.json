@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-process-relocation-stage-chapters",
+      "name": "Relocation stage chapters",
+      "industry": "Professional services",
+      "description": "Stage titles become section-bounded running headers over full preparation passages.",
+      "task": "Keep your place in a detailed office-move preparation guide.",
+      "hierarchy": "Every ordered stage is a complete reading chapter: its native index and full-width action header remain visible while that stage\u2019s inset working passage is read. The next stage replaces the header. This differs from static index or title margins; narrow, enlarged and reduced-motion layouts read linearly.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Keep each part of the office move in view",
+        "steps": [
+          {
+            "heading": "Set the move brief",
+            "body": "Record what is moving, what will stay in place and which teams depend on the change. Keep the current working arrangement with the proposed destination so the discussion begins with a shared account of the move. Identify the person who can resolve questions about the brief.\n\nGather the information needed to review the work, including the locations, the items involved and any access arrangements already known. Keep unconfirmed details visible as questions rather than treating a tentative plan as an agreed booking."
+          },
+          {
+            "heading": "Agree the working arrangements",
+            "body": "Review the proposed move with the people who manage the spaces and the people carrying out the work. Discuss the routes, collection points, destination rooms and the order in which the team needs its equipment. Record the arrangements that depend on another person or supplier.\n\nKeep the agreed scope and the responsibilities together. If the brief changes, explain which arrangements need another review before the change is treated as settled. A working plan should show what has been agreed and what remains open."
+          },
+          {
+            "heading": "Prepare the handover",
+            "body": "Give each group the part of the plan it needs to prepare. Keep the item references and destination information connected so the receiving team can identify what belongs where. Confirm who will answer practical questions during collection and arrival.\n\nReview the handover information before the move begins. Record missing details with the person responsible for supplying them, and keep later corrections with the current version of the plan. The receiving team should be able to use the record without reconstructing earlier messages."
+          },
+          {
+            "heading": "Close the move record",
+            "body": "Compare the arrival record with the agreed list and note any item or arrangement that needs further attention. Keep those observations attached to the original brief so a later question has a clear reference. Identify who will follow up each open point.\n\nRetain the practical information the team still needs after the move. Record any changed room references or contact arrangements alongside the final handover. Close the work with a usable account of what arrived, what remains unresolved and who will take the next action."
+          }
+        ],
+        "style": {
+          "layout": "section-process-relocation-stage-chapters",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-occasion-quote-headline",
+      "name": "Occasion quote headline",
+      "industry": "Restaurants",
+      "description": "The commercial basis is the main headline, followed by a quieter purpose and scope record.",
+      "task": "Distinguish a meal proposal from an event proposal before making a booking enquiry.",
+      "hierarchy": "Offer identity introduces a dominant full-width quotation-basis band. The qualification sentence closes that commercial headline; the purpose and inclusions then read as two supporting measures before the enquiry. Unlike quote-sidebars or comparison grids, the main emphasis is how the proposal is formed rather than tier ranking.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Ask for the right kind of occasion proposal",
+        "body": "A meal enquiry and a venue enquiry need different information. These are routes to a discussion, with the scope and booking terms confirmed by the restaurant.",
+        "plans": [
+          {
+            "heading": "A shared restaurant meal",
+            "price": "Menu-based proposal",
+            "unit": "Prepared around the meal, party details and service arrangements discussed with the restaurant",
+            "badge": "Meal enquiry",
+            "body": "Start with the occasion and the kind of meal the group wants to share. Discuss the menu format, dietary questions and arrival arrangements before treating a table request as a confirmed booking.",
+            "features": [
+              "The proposed menu and any choices the group needs to make",
+              "The party details and dietary questions to review with the restaurant",
+              "The arrangements for ordering, service and settling the bill"
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss a group meal",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "An event using the venue",
+            "price": "Event-scope proposal",
+            "unit": "Prepared after reviewing how the space, meal and any additional arrangements will be used",
+            "badge": "Venue enquiry",
+            "body": "Bring an outline of the gathering and how the group expects to use the space. Keep venue use, food service and any arrangements involving another supplier together in the event brief.",
+            "features": [
+              "The areas requested and the proposed event format",
+              "Food service and the responsibilities of any other suppliers",
+              "The booking terms and details that remain to be confirmed"
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss an event brief",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-occasion-quote-headline",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}
