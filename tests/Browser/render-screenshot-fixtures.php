@@ -294,7 +294,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         if ($view === 'admin/customer-preview') {
             $data = array_merge($data, ['name' => 'Synthetic Customer', 'expires' => '12:10:00 UTC', 'services' => [], 'invoices' => []]);
         }
-        if ($view === 'customer/builder-index') { $data = array_merge($data, $context); }
+        if ($view === 'customer/builder-index') { $data = array_merge($data, $context, ['builder_content_export_allowed' => true]); }
         if ($view === 'customer/builder-publication') {
             $data = array_merge($data, $context, ['redirect_state' => ['revision' => 0, 'rules_text' => '', 'omitted_json' => '[]', 'selected_release_id' => null],
                 'releases' => [], 'suggestions' => [], 'candidate' => null, 'release_error' => 'Synthetic review only. No publication destination is bound.',
