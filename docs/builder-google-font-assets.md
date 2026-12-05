@@ -110,3 +110,32 @@ Browsable does not mean installed. Each used installed family still contributes
 all verified faces, not just the exact face fetched by a browser. The existing
 checked-release size limits remain unchanged. The protected site must be tested
 with its own verified inventory before enabling customer rollout.
+
+## Batch staging from a local mirror
+
+The optional offline batch command avoids an HTTP API request per family. Use a
+fully fetched, operator-owned Google Fonts mirror with the exact commit pinned
+in the installer. Provision space for the upstream snapshot and staged binaries;
+a shallow fetch without blob filtering avoids unrelated history, but still
+downloads the full snapshot. Do not use this as a deployment hook.
+
+```sh
+# A separate acquisition step; not needed when the exact mirror already exists.
+git init --bare "$private_mirror"
+git -C "$private_mirror" fetch --no-tags --depth=1 \
+  https://github.com/google/fonts.git 4662aa00aa3cbe69de11428b65ead922c2ab9683
+
+# Use the same isolated WOFF2 dependencies as the single-family command.
+"$env/bin/python" bin/stage-builder-google-font-catalog.py \
+  "$private_mirror" "$stage" --jobs 2 --family abel --family inter
+php bin/index-builder-google-fonts.php "$stage"
+```
+
+Omit the family filters to stage the whole catalog. Staging requires all
+selected font and license blobs to exist locally; it cannot fetch missing blobs,
+replace existing packages, index a live site, or enable the pilot. Each family
+gets its own result, and the batch exits nonzero if any could not be staged.
+An existing package is skipped, not assumed valid. Existing and new packages
+must both pass the separate release-index verification. Families with license
+notices pinned in separate upstream repositories can still use the individual
+installer, and families exceeding release asset limits stay unavailable.

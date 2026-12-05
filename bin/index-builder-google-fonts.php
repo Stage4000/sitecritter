@@ -1,7 +1,8 @@
 <?php
 declare(strict_types=1);
 
-if (PHP_SAPI !== 'cli' || $argc !== 2) {
+$args = $_SERVER['argv'] ?? [];
+if (PHP_SAPI !== 'cli' || !is_array($args) || count($args) !== 2 || !is_string($args[1] ?? null)) {
     if (PHP_SAPI === 'cli') fwrite(STDERR, "Usage: php bin/index-builder-google-fonts.php PRIVATE_PACKAGE_ROOT\n");
     exit(2);
 }
@@ -11,7 +12,7 @@ use App\Services\BuilderGoogleFontAvailability;
 use App\Services\BuilderGoogleFontCatalog;
 use App\Services\BuilderInstalledGoogleFonts;
 
-$root = rtrim($argv[1], '/');
+$root = rtrim($args[1], '/');
 if (realpath($root) !== $root || !is_dir($root)) {
     fwrite(STDERR, "Provide a canonical local package directory.\n");
     exit(2);
