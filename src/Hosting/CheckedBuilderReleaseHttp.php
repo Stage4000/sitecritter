@@ -6,6 +6,7 @@ namespace App\Hosting;
 
 use App\Http\Response;
 use App\Services\BuilderRedirectPublication;
+use App\Services\BuilderReleaseFontFiles;
 use JsonException;
 use RuntimeException;
 
@@ -57,6 +58,11 @@ final class CheckedBuilderReleaseHttp
             }
             if (preg_match('~\A/media/[a-f0-9]{64}\.(png|jpe?g|gif|webp)\z~D', $path, $media) === 1) {
                 return $this->document($artifact['files'][substr($path, 1)] ?? null, self::MEDIA_TYPES[$media[1]], $method);
+            }
+            $fontPath = substr($path, 1);
+            $fontType = BuilderReleaseFontFiles::contentType($fontPath);
+            if ($fontType !== null) {
+                return $this->document($artifact['files'][$fontPath] ?? null, $fontType, $method);
             }
             foreach ($manifest['pages'] as $page) {
                 $bare = $page['path'];

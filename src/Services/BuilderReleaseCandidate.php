@@ -21,6 +21,7 @@ final class BuilderReleaseCandidate
      * @param array<mixed> $pages Owned pages with their exact joined current revisions.
      * @param callable(array<mixed>,array<mixed>,list<array<mixed>>,string):string $render
      * @param array{name:string,accent:string,footer_text:string}|null $appearance
+     * @param array<string,string> $fontFiles Verified, selected local faces and license notices
      * @return Artifact
      */
     public function build(
@@ -32,6 +33,7 @@ final class BuilderReleaseCandidate
         mixed $redirectInput,
         callable $render,
         ?array $appearance = null,
+        array $fontFiles = [],
     ): array {
         if ($websiteId < 1 || $serviceId < 1 || $customerId < 1) {
             throw new RuntimeException('The release must belong to a single website and customer.');
@@ -97,7 +99,19 @@ final class BuilderReleaseCandidate
             $homeOrder = (int) ($b['is_homepage'] ?? 0) <=> (int) ($a['is_homepage'] ?? 0);
             return $homeOrder !== 0 ? $homeOrder : $a['id'] <=> $b['id'];
         });
-        $files = [];
+        $hasFace = false;
+        $hasNotice = false;
+        foreach ($fontFiles as $path => $bytes) {
+            if (!BuilderReleaseFontFiles::isValid($path, $bytes)) {
+                throw new RuntimeException('A Builder font file or notice is invalid.');
+            }
+            $hasFace = $hasFace || str_ends_with($path, '.woff2');
+            $hasNotice = $hasNotice || str_ends_with($path, '.txt');
+        }
+        if ($hasFace !== $hasNotice) {
+            throw new RuntimeException('A Builder font release must include font faces and license notices together.');
+        }
+        $files = $fontFiles;
         $bindings = [];
         $sitemap = '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
         foreach ($records as $path => ['page' => $page, 'revision' => $revision, 'schema' => $schema]) {
@@ -149,7 +163,8 @@ final class BuilderReleaseCandidate
         foreach ($files as $path => $contents) {
             $size = strlen($contents);
             $total += $size;
-            if ($size === 0 || $size > self::MAX_FILE_BYTES || $total > self::MAX_RELEASE_BYTES) {
+            $limit = BuilderReleaseFontFiles::contentType($path) === 'font/woff2' ? BuilderReleaseFontFiles::MAX_FACE_BYTES : self::MAX_FILE_BYTES;
+            if ($size === 0 || $size > $limit || $total > self::MAX_RELEASE_BYTES) {
                 throw new RuntimeException('Generated page output falls outside the release size limits.');
             }
             $manifest[$path] = ['size' => $size, 'sha256' => hash('sha256', $contents)];
