@@ -1,12 +1,12 @@
 # Shared editable block catalog
 
-Technical inventory: 226 catalog entries. Seven new designs were independently reviewed against the user-confirmed hero benchmark; only that two-hero pair records explicit user approval. The wider visual re-audit remains open. The high-quality target is 1,000, with 998 still requiring acceptance against the revised bar. The held nine-layout batch remains outside this checkout.
+Technical inventory: 235 catalog entries. The latest nine designs expand gallery, native form, CTA and quotation coverage; they were independently reviewed against the user-confirmed hero benchmark. Only that two-hero pair records explicit user confirmation. The wider visual audit and 1,000 high-quality target remain open. Original held versions are archived; reworked versions count only once after integrated checks.
 
 All categories share the Add block picker. Generic catalog registration, source replacement by stable ID, pinned local-media admission and immutable release capture are now integrated. The JavaScript cache token changes so browsers load the new registration. Existing filters, paging, placement, history, typography and motion remain in place.
 
 The two earlier `*-handoff.patch` files are historical evidence and must not be reapplied to this integrated source. No deploy or merge is implied.
 
-Checks use actual typed parsing, disposable SQLite saves, saved editor previews, native keyboard search/insertion/Undo and immutable checked output at 320/768/1200. The catalog render suite covers media ownership, real image bytes, full copy, contrast, focus, forms and native scrolling. The hero suite covers all 31 designs with no image, owned media and approved local seed media.
+Checks use actual typed parsing, disposable SQLite saves, saved editor previews, native keyboard search/insertion/Undo and immutable checked output at 320/768/1200. The catalog render suite covers media ownership, real image bytes, full copy, contrast, focus, forms and native scrolling. The hero suite covers all 33 designs with no image, owned media and approved local seed media.
 
 ```sh
 node --test tests/Browser/BuilderAuthoredCatalogTest.mjs tests/Browser/BuilderHeroCatalogTest.mjs
@@ -45,3 +45,5 @@ The preceding seven-design coverage batch adds two heroes, two card sections, a 
 The latest balanced-category batch adds eight designs: question-led FAQ chapters, two native form flows, two image-gallery hierarchies, two fact readers and a feature position statement. It passes 180 actual saved/checked renders across 320/768/1200 and three tones, including optional-phone states; native keyboard insertion/Undo for every new ID, real twelve-category mixed-industry saved iframe/checked output, members-only preservation, PHPStan and source/count guards for all 217 IDs pass. Actual desktop output and independent phone/desktop prototypes were reviewed. Independent matrices pass 36 answer/contact cases with 158 keyboard checks, 108 gallery image-count/200% cases and 216 facts/features count/200% cases. See `balanced-category-batch.md` for the stable IDs and focused commands. Parent `6d0e6f8c` passed all 17 hosted CI jobs.
 
 [Seven-design art-direction batch](art-direction-seven-block-batch.md): quotation posters/reference plates, illustrated enquiry cards, setting-note reading, bookshop invitation and two offer structures. All seven pass integrated render, enlarged-text and native editor checks; none were previously published or counted.
+
+[Nine-design discovery batch](discovery-coverage-batch.md): three galleries, two native forms, one conversation seal and three quotation structures. Integrated count/media/200% and mixed-industry editor checks passed.

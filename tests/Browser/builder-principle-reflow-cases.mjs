@@ -13,7 +13,7 @@ export function registerPrincipleReflowTests(chromium) {
   require 'tests/bootstrap.php';require 'tests/Support/BuilderSectionLibraryFixture.php';require 'tests/Support/BuilderFixtureDocuments.php';
   $fixture=new Tests\Support\BuilderSectionLibraryFixture();$documents=new Tests\Support\BuilderFixtureDocuments();
   try{
-   $ids=['section-testimonials-open-principle-posters','section-testimonials-principle-reference-plates'];
+   $ids=['section-testimonials-open-principle-posters','section-testimonials-principle-reference-plates','section-testimonials-principle-headwords','section-testimonials-principle-image-folios','section-testimonials-principle-cut-in-spreads'];
    $requested=array_filter(explode(',',getenv('BUILDER_AUTHORED_IDS')?:''));if($requested!==[])$ids=array_values(array_intersect($ids,$requested));$rows=[];
    foreach(App\Services\BuilderAuthoredCatalog::snapshot() as $design){
     if(!in_array($design['id'],$ids,true))continue;
@@ -35,6 +35,7 @@ export function registerPrincipleReflowTests(chromium) {
   }finally{$fixture->close();}
   `;
   const data=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',php],{cwd:root,encoding:'utf8',maxBuffer:16*1024*1024}));
+  if(data.rows.length===0){t.skip('No principle designs in the focused selection');return;}
   const readDocument=fixtureDocumentReader(data.styles);
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});t.after(()=>browser.close());
   const page=await browser.newPage();let cases=0;
@@ -73,7 +74,7 @@ export function registerPrincipleReflowTests(chromium) {
     if(row.id==='section-testimonials-open-principle-posters'){
      assert.ok(geometry.heading.right<geometry.entries[0].outer.left,'poster introduction has its own margin: '+label);
      for(const entry of geometry.entries)assert.ok(entry.words.bottom<=entry.source.top,'poster signature follows the complete statement: '+label);
-    }else if(row.media){
+    }else if(row.id==='section-testimonials-principle-reference-plates'&&row.media){
      for(const entry of geometry.entries){assert.ok(entry.words.bottom<entry.image.top,'statement precedes the reference plate: '+label);assert.ok(entry.source.left>entry.image.right,'source caption belongs beside the plate: '+label);}
     }
    }

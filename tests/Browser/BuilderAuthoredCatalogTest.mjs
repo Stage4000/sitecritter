@@ -13,7 +13,8 @@ const {chromium}=await import(process.env.PLAYWRIGHT_MODULE
  ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 const normalize=value=>value.replace(/\s+/gu,' ').trim();
 registerPrincipleReflowTests(chromium);
-const artDirectionReflowIds=new Set(['section-testimonials-open-principle-posters','section-testimonials-principle-reference-plates','section-cards-enquiry-decision-bands','section-content-setting-note-reading','section-cta-invitation-anchor','section-pricing-offer-title-address','section-pricing-handover-premise']);
+const artDirectionReflowIds=new Set(['section-testimonials-open-principle-posters','section-testimonials-principle-reference-plates','section-cards-enquiry-decision-bands','section-content-setting-note-reading','section-cta-invitation-anchor','section-pricing-offer-title-address','section-pricing-handover-premise','section-testimonials-principle-headwords','section-testimonials-principle-image-folios','section-testimonials-principle-cut-in-spreads']);
+for(const id of ['section-gallery-expanding-scene-sequence','section-gallery-equal-proof-sheet','section-gallery-chapter-break-essay','section-form-field-chapters','section-form-parallel-reply-lanes','section-cta-conversation-seal'])artDirectionReflowIds.add(id);
 
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
@@ -133,6 +134,8 @@ test('canonical authored sections survive typed parsing batched saves immutable 
     if(array_filter($seed['quotes'],static fn(array $entry):bool=>$entry['image_url']!==''))$variants['library-seed']=$seed;
     foreach($variants['base']['quotes'] as &$entry){$entry['image_url']='';$entry['image_alt']='';}unset($entry);
     $variant=$variants['base'];foreach($variant['quotes'] as &$entry){$entry['image_url']=$ownedPath;$entry['image_alt']='Illustrated green studio with a curved desk, shelving and plants; not a portrait of the quoted speaker.';}unset($entry);$variants['owned']=$variant;
+   }elseif($type==='gallery'&&in_array($id,['section-gallery-expanding-scene-sequence','section-gallery-equal-proof-sheet','section-gallery-chapter-break-essay'],true)){
+    foreach([0,1,12] as $count){$variant=$seed;$variant['items']=[];for($i=0;$i<$count;$i++)$variant['items'][]=$seed['items'][$i%count($seed['items'])];$variants['count-'.$count]=$variant;}
    }elseif($type==='form'){
     $variant=$seed;$variant['collect_phone']=!$seed['collect_phone'];$variants[$variant['collect_phone']?'phone-on':'phone-off']=$variant;
    }
@@ -268,7 +271,7 @@ test('canonical authored sections survive typed parsing batched saves immutable 
      }
      const entryList=element.querySelector('.builder-structured-list,.builder-pricing-list,.builder-fact-list,.builder-faq-entries,.feature-list,.gallery-grid');
      return {id:element.dataset.layout,tone:element.dataset.tone,text:element.textContent,overflow,contrast,focus,
-      className:element.className,entryCount:entryList?.children.length??null,
+      className:element.className,entryCount:entryList?.children.length??0,
       actions:Array.from(element.querySelectorAll('a[href]')).map(anchor=>({label:anchor.textContent.trim(),href:anchor.getAttribute('href')})),
       images:Array.from(element.querySelectorAll('img')).map(image=>({src:image.getAttribute('src'),alt:image.getAttribute('alt'),complete:image.complete,width:image.naturalWidth,height:image.naturalHeight})),
       answers:Array.from(element.querySelectorAll('details')).map(details=>({open:details.open,visible:visible(details.querySelector('.content-copy')),height:details.querySelector('.content-copy').getBoundingClientRect().height})),
@@ -280,7 +283,8 @@ test('canonical authored sections survive typed parsing batched saves immutable 
     const result=actual[index],block=blocks.nth(index),label=`${item.id} ${item.variant} ${item.tone} ${kind} ${width}`;
     assert.equal(result.id,item.id,label+' stable identity at global block index');
     assert.equal(result.tone,item.tone,label+' selected tone');
-    if(item.id.startsWith('section-'))assert.equal(await block.locator('[data-builder-authored-design]').count(),1,label+' authored decoration enables its scoped provider CSS');
+    // Empty galleries deliberately omit their grid instead of reserving blank tiles.
+    if(item.id.startsWith('section-'))assert.equal(await block.locator('[data-builder-authored-design]').count(),item.type==='gallery'&&item.content.items.length===0?0:1,label+' authored grid decoration matches its actual content');
     if(item.mediaBeforeBody&&item.images.length){assert.equal(await block.locator('.builder-block-copy > .hero-image').count(),1,label+' reviewed image stays in the reading flow');assert.equal(await block.locator('.builder-block-copy > .content-copy').evaluate(el=>el.previousElementSibling?.classList.contains('hero-image')),true,label+' image precedes prose without changing typed fields');}
     const text=normalize(result.text);for(const value of visibleCopy(item.content))assert.ok(text.includes(value),label+' complete authored text: '+value);
     assert.deepEqual(result.overflow,[],label+' cells and text fit');

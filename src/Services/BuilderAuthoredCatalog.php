@@ -52,6 +52,9 @@ use App\Services\BuilderSectionStyles\AnswerContact;
 use App\Services\BuilderSectionStyles\GalleryCoverage;
 use App\Services\BuilderSectionStyles\FactsFeaturesCoverage;
 use App\Services\BuilderSectionStyles\PrincipleArtDirection;
+use App\Services\BuilderSectionStyles\WritingInvitations;
+use App\Services\BuilderSectionStyles\QuotationDiscovery;
+use App\Services\BuilderSectionStyles\GalleryVisitorStudies;
 use App\Services\BuilderSectionStyles\SettingConversations;
 use App\Services\BuilderSectionStyles\OfferActionReadings;
 use LogicException;
@@ -60,6 +63,9 @@ use LogicException;
 final class BuilderAuthoredCatalog
 {
     private const PROVIDERS = [
+        'writing-invitations' => WritingInvitations::class,
+        'quotation-discovery' => QuotationDiscovery::class,
+        'gallery-visitor-studies' => GalleryVisitorStudies::class,
         'principle-art-direction' => PrincipleArtDirection::class,
         'setting-conversations' => SettingConversations::class,
         'offer-action-readings' => OfferActionReadings::class,

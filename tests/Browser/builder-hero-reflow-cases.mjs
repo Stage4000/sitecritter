@@ -41,6 +41,7 @@ export function registerHeroReflowTests(chromium) {
   }finally{$fixture->close();}
   `;
   const data=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',php],{cwd:root,encoding:'utf8',maxBuffer:16*1024*1024}));
+  if(data.rows.length===0){t.skip('No art-directed heroes in the focused selection');return;}
   const readDocument=fixtureDocumentReader(data.styles);
   const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS||resolve(root,'node_modules/bootstrap/dist/css/bootstrap.min.css'),'utf8');
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});

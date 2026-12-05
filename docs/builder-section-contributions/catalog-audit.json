@@ -1,10 +1,10 @@
 {
   "version": 2,
-  "verificationBase": "aa1778735338abca51bc17b7187795e43dedab39",
-  "acceptedFloor": 226,
-  "remainingTo1000": 774,
-  "registryDefinitions": 223,
-  "verifiedOriginalSectionDesigns": 136,
+  "verificationBase": "dc98846dc7c68b597f984e3ceca5686964622b44",
+  "acceptedFloor": 235,
+  "remainingTo1000": 765,
+  "registryDefinitions": 232,
+  "verifiedOriginalSectionDesigns": 145,
   "verifiedHeroes": 33,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
@@ -13,16 +13,16 @@
   "definitionsByType": {
     "cards": 33,
     "content": 20,
-    "cta": 9,
+    "cta": 10,
     "facts": 18,
     "faq": 17,
     "features": 16,
-    "form": 12,
-    "gallery": 12,
+    "form": 14,
+    "gallery": 15,
     "hero": 33,
     "pricing": 20,
     "process": 25,
-    "testimonials": 8
+    "testimonials": 11
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -515,11 +515,33 @@
         "pricing": 2
       },
       "replacesExisting": false
+    },
+    "config/builder-media-contributions/gallery-visitor-studies.json": {
+      "entries": 3,
+      "types": {
+        "gallery": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/quotation-discovery.json": {
+      "entries": 3,
+      "types": {
+        "testimonials": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/writing-invitations.json": {
+      "entries": 3,
+      "types": {
+        "form": 2,
+        "cta": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "226 technically validated entries, including this seven-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
-  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new seven-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
+  "policy": "235 technically validated entries, including this 9-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
+  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 9-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
@@ -528,12 +550,14 @@
   "qualityApprovedDesigns": 2,
   "qualityRemaining": 998,
   "independentlyReviewedBatchIds": [
-    "section-testimonials-open-principle-posters",
-    "section-testimonials-principle-reference-plates",
-    "section-cards-enquiry-decision-bands",
-    "section-content-setting-note-reading",
-    "section-cta-invitation-anchor",
-    "section-pricing-offer-title-address",
-    "section-pricing-handover-premise"
+    "section-gallery-expanding-scene-sequence",
+    "section-gallery-equal-proof-sheet",
+    "section-gallery-chapter-break-essay",
+    "section-testimonials-principle-headwords",
+    "section-testimonials-principle-image-folios",
+    "section-testimonials-principle-cut-in-spreads",
+    "section-form-field-chapters",
+    "section-form-parallel-reply-lanes",
+    "section-cta-conversation-seal"
   ]
 }

@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 226,
+  "verifiedDesigns": 235,
   "target": 1000,
-  "remaining": 774,
-  "verificationBase": "aa1778735338abca51bc17b7187795e43dedab39",
-  "policy": "226 technically validated entries, including this seven-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
+  "remaining": 765,
+  "verificationBase": "dc98846dc7c68b597f984e3ceca5686964622b44",
+  "policy": "235 technically validated entries, including this 9-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
   "designs": [
     {
       "id": "action-ticket",
@@ -700,6 +700,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-conversation-seal",
+      "source": "config/builder-section-contributions/writing-invitations.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-group-enquiry-close",
       "source": "config/builder-section-contributions/reading-and-action.json",
       "type": "cta",
@@ -916,6 +922,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-field-chapters",
+      "source": "config/builder-section-contributions/writing-invitations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-handling-note-rail",
       "source": "config/builder-section-contributions/media-and-contact-expansion.json",
       "type": "form",
@@ -942,6 +954,12 @@
     {
       "id": "section-form-optional-reply-desk",
       "source": "config/builder-section-contributions/visitor-support-notes.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-parallel-reply-lanes",
+      "source": "config/builder-section-contributions/writing-invitations.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -976,6 +994,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-chapter-break-essay",
+      "source": "config/builder-media-contributions/gallery-visitor-studies.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-comparison-workboard",
       "source": "config/builder-media-contributions/media-source-reading.json",
       "type": "gallery",
@@ -996,6 +1020,18 @@
     {
       "id": "section-gallery-context-reading-rail",
       "source": "config/builder-media-contributions/gallery-reading.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-equal-proof-sheet",
+      "source": "config/builder-media-contributions/gallery-visitor-studies.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-expanding-scene-sequence",
+      "source": "config/builder-media-contributions/gallery-visitor-studies.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -1288,6 +1324,24 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-principle-cut-in-spreads",
+      "source": "config/builder-section-contributions/quotation-discovery.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-principle-headwords",
+      "source": "config/builder-section-contributions/quotation-discovery.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-principle-image-folios",
+      "source": "config/builder-section-contributions/quotation-discovery.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-principle-reference-plates",
       "source": "config/builder-section-contributions/principle-art-direction.json",
       "type": "testimonials",
@@ -1364,7 +1418,7 @@
     "composition-8-4_6-3-3",
     "composition-8-4_6-6_8-4"
   ],
-  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new seven-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
+  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 9-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
@@ -1373,12 +1427,14 @@
   "qualityApprovedDesigns": 2,
   "qualityRemaining": 998,
   "independentlyReviewedBatchIds": [
-    "section-testimonials-open-principle-posters",
-    "section-testimonials-principle-reference-plates",
-    "section-cards-enquiry-decision-bands",
-    "section-content-setting-note-reading",
-    "section-cta-invitation-anchor",
-    "section-pricing-offer-title-address",
-    "section-pricing-handover-premise"
+    "section-gallery-expanding-scene-sequence",
+    "section-gallery-equal-proof-sheet",
+    "section-gallery-chapter-break-essay",
+    "section-testimonials-principle-headwords",
+    "section-testimonials-principle-image-folios",
+    "section-testimonials-principle-cut-in-spreads",
+    "section-form-field-chapters",
+    "section-form-parallel-reply-lanes",
+    "section-cta-conversation-seal"
   ]
 }
