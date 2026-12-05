@@ -4,16 +4,18 @@ import argparse
 import hashlib
 import io
 import math
+import os
 import json
 from pathlib import Path
 import re
 import tempfile
+import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
 
 PIN = '4662aa00aa3cbe69de11428b65ead922c2ab9683'
-LICENSES = {'ofl': 'OFL.txt', 'apache': 'LICENSE.txt', 'ufl': 'UFL.txt'}
+LICENSES = {'ofl': ('OFL', 'OFL.txt'), 'apache': ('APACHE2', 'LICENSE.txt'), 'ufl': ('UFL', 'UFL.txt')}
 # Exact OFL notices for families whose Google mirror omits the notice.
 # Upstream repositories/revisions are bound by the family's pinned METADATA.pb.
 NOTICE_SOURCES = {
@@ -45,23 +47,85 @@ def read(url, limit):
     return data
 
 
-def list_family(slug, family):
-    key = slug.replace('-', '')
-    for folder, license_name in LICENSES.items():
-        directory = f'{folder}/{key}'
-        try:
-            entries = json.loads(read(f'https://api.github.com/repos/google/fonts/contents/{directory}?ref={PIN}', 1024 * 1024))
-        except urllib.error.HTTPError as err:
-            if err.code == 404:
+class GitSnapshot:
+    """Read a fully fetched operator-owned mirror, with no checkout or network."""
+
+    def __init__(self, repository):
+        self.repository = repository.resolve(strict=True)
+        if not self.repository.is_dir() or self.git('rev-parse', '--verify', f'{PIN}^{{commit}}').strip() != PIN.encode():
+            raise ValueError('Local mirror does not contain the exact pinned Google Fonts commit')
+
+    def git(self, *args, stdin=None):
+        env = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
+        env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS='1',
+                   GIT_NO_LAZY_FETCH='1', GIT_ALLOW_PROTOCOL='')
+        result = subprocess.run(['git', '-C', self.repository, *args], env=env, input=stdin, capture_output=True, timeout=20)
+        if result.returncode:
+            raise ValueError('Pinned Git object is unavailable from the local mirror')
+        return result.stdout
+
+    def entries(self, directory):
+        # The slash selects the directory contents; no recursion or checkout.
+        packed = self.git('ls-tree', '-z', PIN, '--', directory + '/')
+        entries = {}
+        prefix = directory + '/'
+        for record in packed.split(b'\0'):
+            if not record:
                 continue
-            raise
-        entries = {entry['name']: entry for entry in entries if entry['type'] == 'file'}
+            header, path = record.split(b'\t', 1)
+            mode, kind, sha = header.decode('ascii').split()
+            # Git may mark a notice executable. Read its pinned bytes as data;
+            # still refuse symlinks, submodules, or any other object type.
+            if mode not in ('100644', '100755') or kind != 'blob':
+                continue
+            decoded = path.decode('utf-8')
+            if not decoded.startswith(prefix):
+                raise ValueError('Unexpected path in local Git tree')
+            name = decoded[len(prefix):]
+            if '/' in name or (not name.endswith('.ttf') and name not in ('METADATA.pb','OFL.txt','LICENSE.txt','LICENCE.txt','UFL.txt')):
+                continue
+            if not re.fullmatch(r'[0-9a-f]{40}', sha):
+                raise ValueError('Invalid pinned Git blob identifier')
+            entries[name] = {'type': 'file', 'name': name, 'path': decoded, 'sha': sha}
+        if not entries:
+            return entries
+        sizes = self.git('cat-file', '--batch-check=%(objectname) %(objecttype) %(objectsize)',
+                         stdin=''.join(entry['sha'] + '\n' for entry in entries.values()).encode()).splitlines()
+        if len(sizes) != len(entries):
+            raise ValueError('Required pinned font object is missing from the local mirror')
+        for entry, check in zip(entries.values(), sizes, strict=True):
+            fields = check.decode('ascii').split()
+            if len(fields) != 3 or fields[:2] != [entry['sha'], 'blob'] or not fields[2].isdecimal():
+                raise ValueError('Required pinned font object is missing from the local mirror')
+            entry['size'] = int(fields[2])
+        return entries
+
+    def blob(self, sha):
+        if not re.fullmatch(r'[0-9a-f]{40}', sha):
+            raise ValueError('Invalid pinned Git blob identifier')
+        return self.git('cat-file', 'blob', sha)
+
+
+def list_family(slug, family, snapshot=None):
+    key = slug.replace('-', '')
+    for folder, (license_id, license_name) in LICENSES.items():
+        directory = f'{folder}/{key}'
+        if snapshot is not None:
+            entries = snapshot.entries(directory)
+        else:
+            try:
+                entries = json.loads(read(f'https://api.github.com/repos/google/fonts/contents/{directory}?ref={PIN}', 1024 * 1024))
+            except urllib.error.HTTPError as err:
+                if err.code == 404:
+                    continue
+                raise
+            entries = {entry['name']: entry for entry in entries if entry['type'] == 'file'}
         if 'METADATA.pb' not in entries:
             continue
-        metadata = source_file(directory, entries['METADATA.pb'], 256 * 1024).decode()
+        metadata = source_file(directory, entries['METADATA.pb'], 256 * 1024, snapshot).decode()
         if not re.search(r'^name:\s*"' + re.escape(family) + r'"\s*$', metadata, re.MULTILINE):
             continue
-        if not re.search(r'^license:\s*"' + folder.upper() + r'"\s*$', metadata, re.MULTILINE):
+        if not re.search(r'^license:\s*"' + license_id + r'"\s*$', metadata, re.MULTILINE):
             raise ValueError('Upstream family license does not match the allowed directory')
         if folder == 'ufl' and slug in UFL_ALTERNATE and 'LICENCE.txt' in entries:
             license_name = 'LICENCE.txt'
@@ -71,14 +135,15 @@ def list_family(slug, family):
     raise ValueError('No pinned, licensed upstream directory matched this catalog family')
 
 
-def source_file(directory, entry, limit):
+def source_file(directory, entry, limit, snapshot=None):
     name = entry['name']
     if not re.fullmatch(r'[A-Za-z0-9_.\[\],-]+', name) or name in ('.', '..'):
         raise ValueError('Invalid upstream filename')
     if entry['path'] != f'{directory}/{name}' or not 0 < entry['size'] <= limit:
         raise ValueError('Invalid upstream file path or size')
     path = urllib.parse.quote(entry['path'], safe='/')
-    data = read(f'https://raw.githubusercontent.com/google/fonts/{PIN}/{path}', limit)
+    data = snapshot.blob(entry['sha']) if snapshot is not None else read(
+        f'https://raw.githubusercontent.com/google/fonts/{PIN}/{path}', limit)
     blob = git_blob(data)
     if len(data) != entry['size'] or blob != entry['sha']:
         raise ValueError('Pinned upstream blob did not match its size and Git hash')
@@ -89,11 +154,20 @@ def git_blob(data):
     return hashlib.sha1(f'blob {len(data)}\0'.encode() + data).hexdigest()
 
 
-def source_notice(slug, directory, license_name, entries):
+def source_notice(slug, directory, license_name, entries, snapshot=None):
     if license_name in entries:
-        return source_file(directory, entries[license_name], 256 * 1024), f'google/fonts/{PIN}/{directory}/{license_name}'
+        return source_file(directory, entries[license_name], 256 * 1024, snapshot), f'google/fonts/{PIN}/{directory}/{license_name}'
     repository, commit, path, expected_blob = NOTICE_SOURCES[slug]
-    data = read(f'https://raw.githubusercontent.com/{repository}/{commit}/{path}', 256 * 1024)
+    if snapshot is not None:
+        if repository != 'google/fonts' or commit != PIN:
+            raise ValueError('This license notice requires the documented upstream repository; stage this family separately')
+        notice_dir, _, name = path.rpartition('/')
+        entry = snapshot.entries(notice_dir).get(name)
+        if entry is None:
+            raise ValueError('Pinned exceptional font license notice is missing')
+        data = source_file(notice_dir, entry, 256 * 1024, snapshot)
+    else:
+        data = read(f'https://raw.githubusercontent.com/{repository}/{commit}/{path}', 256 * 1024)
     if git_blob(data) != expected_blob or b'SIL OPEN FONT LICENSE' not in data.upper():
         raise ValueError('Pinned exceptional OFL notice did not pass validation')
     return data, f'{repository}/{commit}/{path}'
@@ -115,12 +189,16 @@ def encode_woff2(data):
         min_weight, default_weight, max_weight = axes.get('wght', [original['OS/2'].usWeightClass] * 3)
         if not all(math.isfinite(w) for w in (min_weight, default_weight, max_weight)) or not 1 <= min_weight <= default_weight <= max_weight <= 1000:
             raise ValueError('Unsupported CSS weight range')
+        # WOFF2 §5 requires dropping the input's SFNT signature, which the
+        # lossless container transformation invalidates. No other table loss
+        # is permitted; the original source blob is still verified separately.
+        expected_tables = set(original.keys()) - {'DSIG'}
         original.flavor = 'woff2'
         out = io.BytesIO()
         original.save(out)
         encoded = out.getvalue()
         with TTFont(io.BytesIO(encoded), recalcTimestamp=False) as check:
-            if (set(original.keys()) != set(check.keys())
+            if (expected_tables != set(check.keys())
                     or original.getGlyphOrder() != check.getGlyphOrder()
                     or original.getBestCmap() != check.getBestCmap()):
                 raise ValueError('WOFF2 conversion changed the font inventory')
@@ -136,12 +214,12 @@ def encode_woff2(data):
     return encoded, {'css_style': css_style, 'weight_min': min_weight, 'weight_max': max_weight, 'axes': axes}
 
 
-def install(slug, output, woff2=False):
+def install(slug, output, woff2=False, snapshot=None):
     catalog = json.loads(CATALOG.read_bytes())['families']
     if not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', slug) or slug not in catalog:
         raise ValueError('Choose an exact stable family ID from the local catalog')
     family = catalog[slug][0]
-    directory, license_name, entries = list_family(slug, family)
+    directory, license_name, entries = list_family(slug, family, snapshot)
     faces = sorted(name for name in entries if name.endswith('.ttf'))
     if not faces or len(faces) > 128 or sum(entries[name]['size'] for name in faces) > MAX_FAMILY:
         raise ValueError('Missing or oversized font family')
@@ -152,11 +230,11 @@ def install(slug, output, woff2=False):
     with tempfile.TemporaryDirectory(prefix='.font-', dir=output) as temp:
         pack = Path(temp) / slug
         pack.mkdir()
-        notice, notice_source = source_notice(slug, directory, license_name, entries)
+        notice, notice_source = source_notice(slug, directory, license_name, entries, snapshot)
         (pack / license_name).write_bytes(notice)
         assets = []
         for name in faces:
-            data = source_file(directory, entries[name], MAX_FACE)
+            data = source_file(directory, entries[name], MAX_FACE, snapshot)
             if data[:4] != b'\x00\x01\x00\x00':
                 raise ValueError('Unexpected TrueType font header')
             source_sha = hashlib.sha256(data).hexdigest()

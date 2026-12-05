@@ -9,6 +9,8 @@ return [
     'env' => env('APP_ENV', 'local'),
     'customer_support_enabled' => env('CUSTOMER_SUPPORT_ENABLED', '0') === '1',
     'url' => env('APP_URL', 'http://localhost:8000'),
+    'builder_google_fonts_root' => env('BUILDER_GOOGLE_FONTS_ROOT', ''),
+    'builder_google_fonts_website' => (int) env('BUILDER_GOOGLE_FONTS_WEBSITE', '0'),
     'support_builder_enabled' => env('SUPPORT_BUILDER_WIDGETS_ENABLED', '0') === '1',
     'support_public_origin' => env('SUPPORT_PUBLIC_ORIGIN', ''),
     'billing' => [

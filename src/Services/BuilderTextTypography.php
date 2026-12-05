@@ -22,15 +22,25 @@ final class BuilderTextTypography
         'small' => ['0.875rem', '0.925rem', '1rem'],
     ];
 
-    /** @return array<string, array<string,string>> */
-    public static function settingChoices(): array
+    /**
+     * @param array<string,string> $installed
+     * @return array<string, array<string,string>>
+     */
+    public static function settingChoices(array $installed = []): array
     {
         $fields = [];
         foreach (self::ROLES as $key => $label) {
-            $fields['text_' . $key . '_family'] = self::FAMILY_CHOICES;
+            $fields['text_' . $key . '_family'] = self::FAMILY_CHOICES + $installed;
             $fields['text_' . $key . '_size'] = self::SIZE_CHOICES;
         }
         return $fields;
+    }
+
+    public static function googleId(mixed $value): ?string
+    {
+        if (!is_string($value) || !str_starts_with($value, 'google-') || strlen($value) > 107) return null;
+        $id = substr($value, 7);
+        return BuilderGoogleFontCatalog::find($id) === null ? null : $id;
     }
 
     /** @return array<string,string> */
