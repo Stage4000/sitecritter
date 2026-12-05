@@ -123,8 +123,10 @@ $servicePath = '/services/' . (int) $service['id'];
         </details>
     <?php endif; ?>
 
-    <article class="article-draft-preview" style="border-top:4px solid <?= e($blogAccent ?? '#124a83') ?>">
-        <div class="article-preview-intro<?= $featurePhoto ? ' article-preview-intro-feature' : '' ?>">
+    <?php $magazineLayout = ($blogLayout['layout'] ?? 'reading') === 'magazine'; ?>
+    <?php if ($magazineLayout): ?><style><?= \App\Services\BlogMagazineLayout::styles() ?></style><?php endif; ?>
+    <article class="article-draft-preview<?= $magazineLayout ? ' blog-article-magazine' : '' ?>" style="border-top:4px solid <?= e($blogAccent ?? '#124a83') ?>">
+        <div class="article-preview-intro<?= $featurePhoto ? ' article-preview-intro-feature' : '' ?><?= $magazineLayout ? ' blog-magazine-intro' : '' ?>">
             <div>
                 <h2><?= e((string) ($content['title'] ?? '')) ?></h2>
                 <?php if ($showDetails && ($content['author_name'] ?? '') !== ''): ?>

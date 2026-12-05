@@ -259,6 +259,26 @@ try {
     test_assert_same(4,$checkedApp->blog()->workspace(1,10,$article)['article']['revision']);
     echo "[PASS] MariaDB committed draft receipt stays canonical after a peer write without changing selected delivery or plans\n";$passed++;
 
+    $layout=$checkedApp->blog()->workspace(1,10,includeLayout:true)['blogLayout'];
+    $magazine=$checkedApp->blog()->saveLayout(1,10,$layout['revision'],'magazine',true,1,20);
+    test_assert_same(['layout'=>'magazine','show_details'=>true],$magazine['values']);
+    test_assert_same($magazine,$checkedApp->blog()->saveLayout(1,10,$layout['revision'],'magazine',true,1,20));
+    test_assert_same('magazine',$second->blog()->workspace(1,10,includeLayout:true)['blogLayout']['layout']);
+    $magazineArticle=$checkedApp->blog()->saveDraft(1,10,null,['title'=>'Native magazine story','slug'=>'native-magazine-story','body'=>'Exact native magazine body','category'=>'Native magazine'],0,1);
+    $magazineCandidate=$checkedBlog->prepare(1,10,1,$magazineArticle,1);
+    $payload=$pdo->prepare('SELECT payload_json FROM website_blog_checked_releases WHERE website_id=20 AND id=:release');
+    $payload->execute(['release'=>$magazineCandidate['id']]);$artifact=json_decode($payload->fetchColumn(),true,512,JSON_THROW_ON_ERROR);$payload->closeCursor();
+    $magazineManifest=json_decode($artifact['manifest'],true,512,JSON_THROW_ON_ERROR);
+    test_assert_same('magazine',$magazineManifest['appearance']['layout']['layout']);
+    $magazineIndex=base64_decode($artifact['files']['blog/index.html'],true);
+    $magazineStory=base64_decode($artifact['files']['blog/native-magazine-story/index.html'],true);
+    test_assert_true(is_string($magazineIndex)&&str_contains($magazineIndex,'class="blog-index blog-index-magazine"'));
+    test_assert_true(is_string($magazineStory)&&str_contains($magazineStory,'class="blog-article-magazine"'));
+    test_assert_same($current,$checkedBlog->selectedDelivery(1,10));
+    test_assert_same($builderSelected,$checkedBuilder->selectedDelivery(1,10));
+    test_assert_same($jobsBefore,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+    echo "[PASS] MariaDB Magazine layout receipts and checked artifact bytes preserve selected Blog Builder and jobs\n";$passed++;
+
     $pdo->exec('DELETE FROM websites WHERE id=20');
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_articles')->fetchColumn());
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());

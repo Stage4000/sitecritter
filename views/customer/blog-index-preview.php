@@ -4,11 +4,13 @@ $layoutPath = $servicePath . '/builder/blog-layout';
 $indexPath = $layoutPath . '/preview';
 $archivePath = $topic === null ? $indexPath : $indexPath . '?topic=' . rawurlencode($topic);
 $featureLayout = $blogLayout['layout'] === 'feature';
+$magazineLayout = $blogLayout['layout'] === 'magazine';
 ?>
 <section class="site-workspace">
     <p class="text-secondary mb-1"><?= e((string) $website['name']) ?></p>
     <h1><?= $topic === null ? 'Article list preview' : e($topic) . ' archive preview' ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; require __DIR__ . '/partials/article-style.php'; ?>
+    <?php if ($magazineLayout): ?><style><?= \App\Services\BlogMagazineLayout::styles() ?></style><?php endif; ?>
     <p class="article-notice"><strong>Private preview.</strong> <?= $topic === null
         ? 'This list uses the saved drafts and layout for this website.'
         : 'This archive uses saved drafts with this topic and the saved layout for this website.' ?></p>
@@ -28,9 +30,13 @@ $featureLayout = $blogLayout['layout'] === 'feature';
             <a class="site-link" href="<?= e($servicePath . '/articles') ?>">Manage articles</a>
         <?php endif; ?>
     <?php else: ?>
-        <div class="blog-index-drafts<?= $featureLayout ? ' blog-index-drafts-feature' : '' ?>" style="--blog-accent:<?= e($blogAccent) ?>">
+        <div class="blog-index-drafts<?= $featureLayout ? ' blog-index-drafts-feature' : '' ?><?= $magazineLayout ? ' blog-index-magazine' : '' ?>" style="--blog-accent:<?= e($blogAccent) ?>">
             <?php foreach ($articles as $item): ?>
-                <article class="rounded p-3">
+                <article class="rounded<?= $magazineLayout ? '' : ' p-3' ?>">
+                    <?php if ($magazineLayout): ?>
+                        <?php if (($item['photo'] ?? null) !== null): ?><img class="blog-card-photo" src="<?= e($item['photo']['path']) ?>" alt="<?= e($item['photo']['alt']) ?>" width="640" height="480" loading="lazy" decoding="async"><?php endif; ?>
+                        <div class="blog-card-copy">
+                    <?php endif; ?>
                     <h2 class="h4"><a href="<?= e($servicePath . '/articles/' . (int) $item['id'] . '/preview') ?>"><?= e((string) $item['title']) ?></a></h2>
                     <?php if ($blogLayout['showDetails'] && $item['author_name'] !== ''): ?>
                         <p class="mb-1">By <?= e((string) $item['author_name']) ?></p>
@@ -41,6 +47,7 @@ $featureLayout = $blogLayout['layout'] === 'feature';
                     <?php if ($item['summary'] !== ''): ?>
                         <p class="mb-0"><?= e((string) $item['summary']) ?></p>
                     <?php endif; ?>
+                    <?php if ($magazineLayout): ?></div><?php endif; ?>
                 </article>
             <?php endforeach; ?>
         </div>

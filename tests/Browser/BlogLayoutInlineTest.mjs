@@ -66,6 +66,15 @@ async function environment(t,{width=1200,theme='light',javascript=true,enhanceme
     return {page,context,controls,fixture,reading,feature,details,save,saved};
 }
 const unsaved='You have unsaved layout choices. Choose Save layout when ready.';
+test('a competing Magazine layout is named exactly while the original enhanced choices stay editable',{timeout:30000},async t=>{
+    const e=await environment(t);
+    const peer=await e.fixture({method:'POST',form:{_csrf:'fixture-blog-layout',layout_identity:'1:1:10:20',revision:'0',layout:'magazine',show_details:'1'}});
+    assert.equal(peer.status,303);
+    await e.feature.check();await e.save.press('Enter');
+    await e.page.locator('[data-blog-save-paused=true]').waitFor();
+    assert.match(await e.page.locator('[data-blog-current]').innerText(),/^Currently saved: Magazine;/);
+    assert.equal(await e.feature.isChecked(),true);assert.equal(await e.save.isDisabled(),true);
+});
 async function paused(page){await page.waitForSelector('[data-blog-save-paused=true]');assert.equal(await page.getByRole('button',{name:'Save layout',exact:true}).isDisabled(),true);assert.equal(await page.locator('[data-blog-recovery]').isVisible(),true);}
 async function posts(e,n){await until(()=>e.controls.posts.length===n,'Expected '+n+' saved requests');}
 function privateState(state){assert.equal(state.articleRevisions,1);assert.equal(state.jobs,0);assert.deepEqual(state.published,['.','..']);}

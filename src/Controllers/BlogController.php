@@ -104,7 +104,7 @@ final class BlogController
             }
             $layout = $request->bodyInput('layout');
             $details = $request->bodyInput('show_details') ?? '0';
-            $valid = is_string($layout) && in_array($layout,['reading','feature'],true) && in_array($details,['0','1'],true);
+            $valid = is_string($layout) && BlogLayoutSnapshot::supported($layout) && in_array($details,['0','1'],true);
             if ($valid) {
                 $context['blogLayout']['layout'] = $layout;
                 $context['blogLayout']['showDetails'] = $details === '1';
