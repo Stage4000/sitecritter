@@ -159,6 +159,19 @@ try{
     test_assert_true(str_contains((new ReflectionProperty(App\Http\Response::class,'body'))->getValue($response),'Race first'));
     test_assert_same('Unchanged synthetic public bytes',file_get_contents($fixtureRoot.'/site/public-marker.txt'));
     echo "[PASS] MariaDB native planner query/projection and HTTP render remain scoped read-only with public bytes intact\n";
+
+    $calendar = $planner->calendar(1,10,$query,$now);
+    test_assert_same(true,$calendar['calendarComplete']); test_assert_count(2,$calendar['plans']);
+    $download = $app->router()->dispatch(new App\Http\Request('GET','/services/10/articles/planner',
+        ['month'=>'2030-05','timezone'=>'Asia/Kathmandu','topic'=>'Workshop','format'=>'ical'],[],'',[]),$app);
+    test_assert_same(200,(new ReflectionProperty(App\Http\Response::class,'status'))->getValue($download));
+    $headers = (new ReflectionProperty(App\Http\Response::class,'headers'))->getValue($download);
+    test_assert_same('text/calendar; charset=utf-8',$headers['Content-Type']);
+    $ics = str_replace("\r\n ",'',(new ReflectionProperty(App\Http\Response::class,'body'))->getValue($download));
+    test_assert_same(2,substr_count($ics,'BEGIN:VEVENT')); test_assert_true(str_contains($ics,'Race first'));
+    test_assert_true(!str_contains($ics,'STATUS:CONFIRMED')); test_assert_same($before,$state());
+    test_assert_throws(fn()=>$planner->calendar(2,10,$query,$now),DomainException::class);
+    echo "[PASS] MariaDB complete calendar export and HTTP attachment preserve planner scope and saved state\n";
 }finally{
     foreach($children as[$process,$pipes]){if(is_resource($process))proc_terminate($process);foreach($pipes as$pipe)if(is_resource($pipe))fclose($pipe);}
     $_SESSION=$prior;$server->exec('DROP DATABASE IF EXISTS `'.$database.'`');
