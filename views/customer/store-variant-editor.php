@@ -13,6 +13,7 @@ $stockHistorySuffix = $stockHistoryQuery === [] ? '' : '?' . http_build_query($s
     require __DIR__ . '/partials/store-workspace.php';
     ?>
     <p>Product <strong><?= e($product['name']) ?></strong></p>
+    <?php if ($variant === null && $storeWorkspaceOwner): ?><p><a class="site-link" href="<?= e($productPath . '/variant-batches/new') ?>" target="_blank" rel="noopener">Add several variants (new tab)</a> Keep any single-variant edits here while you prepare a reviewed batch.</p><?php endif; ?>
     <?php if ($variant !== null): ?><p><a class="site-link" href="<?= e($variantPath . '/stock-history' . $stockHistorySuffix) ?>" target="_blank" rel="noopener noreferrer">View saved stock history (new tab)</a></p><?php endif; ?>
     <?php if ($notice !== ''): ?>
         <p class="alert alert-warning" role="alert"><?= e($notice) ?></p>

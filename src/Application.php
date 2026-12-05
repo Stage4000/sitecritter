@@ -486,6 +486,7 @@ class Application
             \App\Controllers\ForumReplyController::class => new \App\Controllers\ForumReplyController($this),
             \App\Controllers\ForumReplyModerationController::class => new \App\Controllers\ForumReplyModerationController($this),
             \App\Controllers\ForumReportController::class => new \App\Controllers\ForumReportController($this),
+            \App\Controllers\StoreVariantBatchesController::class => new \App\Controllers\StoreVariantBatchesController($this),
             \App\Controllers\StoreProductsController::class => new \App\Controllers\StoreProductsController($this),
             \App\Controllers\StoreEstimatesController::class => new \App\Controllers\StoreEstimatesController($this),
             \App\Controllers\StoreCheckoutController::class => new \App\Controllers\StoreCheckoutController($this),
