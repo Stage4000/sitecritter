@@ -468,9 +468,9 @@
         grid.append(
             select('Background', block.style?.tone || defaults.tone, [['light','White'],['tint','Soft tint'],['dark','Dark']], value => update('tone', value)),
             select('Spacing', block.style?.spacing || defaults.spacing, [['normal','Standard'],['compact','Compact'],['roomy','Roomy']], value => update('spacing', value)),
-            select('Page-load animation', block.style?.animation || 'none', [['none','None'],['soft-fade','Soft fade'],['rise','Gentle rise']], value => update('animation', value)),
             select('Layout', block.style?.layout || (block.type === 'form' ? block.layout : defaults.layout), (block.type === 'gallery' ? [['stacked','Photo grid'],['split','Project showcase']] : [['stacked','Stacked'],['split','Split']]), value => update('layout', value))
         );
+        grid.append(select('Page-load animation', block.style?.animation || 'none', [['none','None'],['soft-fade','Soft fade'],['rise','Gentle rise']], value => update('animation', value)));
         if (block.type === 'hero') {
             grid.append(field('Button text', block.button?.label, value => { block.button = {...block.button, label: value}; }, {max: 26}),
                 field('Button link', block.button?.url, value => { block.button = {...block.button, url: value}; }, {max: 1000}));
