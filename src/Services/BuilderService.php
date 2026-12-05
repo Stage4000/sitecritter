@@ -1593,7 +1593,7 @@ HTML;
         $demoBody = $demo ? ' class="template-demo template-demo--' . TemplateDemoDesign::variant($schema['theme']['demo_variant'] ?? null) . '"' : '';
         $demoStyles = $demo ? TemplateDemoDesign::styles() : '';
         $fontPair = BuilderTypography::normalize($websiteTheme['font_pair']);
-        $fontStyles = BuilderTypography::styles($fontPair);
+        $fontStyles = BuilderTypography::styles($fontPair) . BuilderTextTypography::siteCss($websiteTheme);
         $fontBody = $fontPair === 'original' ? '' : ' data-builder-typography="' . $fontPair . '"';
         $previewBanner = $preview ? '<div class="preview-banner">' . ($accessPreview === '' ? 'Preview mode'
             : 'Preview mode · ' . e($accessPreview) . ' simulation') . '</div>' : '';
@@ -1743,9 +1743,9 @@ HTML;
         return match ($type) {
             'hero' => $this->renderHeroSectionHtml($section, $page, $website, $blockHeading, $demo),
             'content' => $this->renderTextSectionHtml($section, $blockHeading === null ? null : $website),
-            'features' => $this->renderFeaturesSectionHtml($section),
-            'gallery' => $this->renderGallerySectionHtml($section, $website, $demo),
-            'form' => $this->renderFormSectionHtml($section, $page, $website, $preview),
+            'features' => $this->renderFeaturesSectionHtml($section, $blockHeading !== null),
+            'gallery' => $this->renderGallerySectionHtml($section, $website, $demo, $blockHeading !== null),
+            'form' => $this->renderFormSectionHtml($section, $page, $website, $preview, $blockHeading !== null),
             'cta' => $blockHeading === null ? '' : $this->renderCallToActionBlock($section),
             'faq' => $blockHeading === null ? '' : $this->renderFaqBlock($section),
             'facts' => $blockHeading === null ? '' : $this->renderFactsBlock($section),
@@ -1764,8 +1764,8 @@ HTML;
         $heading = htmlspecialchars((string) ($section['heading'] ?? $page['title']), ENT_QUOTES, 'UTF-8');
         $subheading = htmlspecialchars(trim((string) ($section['subheading'] ?? '')), ENT_QUOTES, 'UTF-8');
         $body = nl2br(htmlspecialchars(trim((string) ($section['body'] ?? '')), ENT_QUOTES, 'UTF-8'));
-        $subheadingHtml = $subheading !== '' ? '<p class="lead">' . $subheading . '</p>' : '';
-        $bodyHtml = $body !== '' ? '<div class="content-copy">' . $body . '</div>' : '';
+        $subheadingHtml = $subheading !== '' ? '<p class="lead"' . BuilderTextTypography::attribute($section, 'subheading', $blockHeading !== null) . '>' . $subheading . '</p>' : '';
+        $bodyHtml = $body !== '' ? '<div class="content-copy"' . BuilderTextTypography::attribute($section, 'body', $blockHeading !== null) . '>' . $body . '</div>' : '';
         $imageUrl = trim((string) ($section['image_url'] ?? ''));
         $imageHtml = $this->blockImageHtml($imageUrl, $website, $blockHeading !== null || $demo ? ($section['image_alt'] ?? null) : null);
         $buttonLabel = htmlspecialchars(trim((string) ($section['button']['label'] ?? 'Learn more')), ENT_QUOTES, 'UTF-8');
@@ -1773,7 +1773,7 @@ HTML;
         $buttonHtml = $buttonLabel !== '' && $buttonUrl !== '' ? '<a class="button" href="' . $buttonUrl . '">' . $buttonLabel . '</a>' : '';
 
         if ($blockHeading !== null) {
-            $headingHtml = $blockHeading === '' ? '' : '<' . $blockHeading . '>' . $heading . '</' . $blockHeading . '>';
+            $headingHtml = $blockHeading === '' ? '' : '<' . $blockHeading . BuilderTextTypography::attribute($section, 'heading') . '>' . $heading . '</' . $blockHeading . '>';
             if ($headingHtml === '' && $subheadingHtml === '' && $bodyHtml === '' && $buttonHtml === '' && $imageHtml === '') {
                 return '';
             }
@@ -1812,8 +1812,8 @@ HTML;
         if ($heading === '' && $body === '' && $image === '') {
             return '';
         }
-        $headingHtml = $heading !== '' ? '<h2>' . $heading . '</h2>' : '';
-        $bodyHtml = $body !== '' ? '<div class="content-copy">' . $body . '</div>' : '';
+        $headingHtml = $heading !== '' ? '<h2' . BuilderTextTypography::attribute($section, 'heading', $website !== null) . '>' . $heading . '</h2>' : '';
+        $bodyHtml = $body !== '' ? '<div class="content-copy"' . BuilderTextTypography::attribute($section, 'body', $website !== null) . '>' . $body . '</div>' : '';
 
         if ($website !== null) {
             return <<<HTML
@@ -1839,7 +1839,7 @@ HTML;
     /**
      * @param array<mixed> $section
      */
-    private function renderFeaturesSectionHtml(array $section): string
+    private function renderFeaturesSectionHtml(array $section, bool $styleText = false): string
     {
         $heading = htmlspecialchars(trim((string) ($section['heading'] ?? '')), ENT_QUOTES, 'UTF-8');
         $items = '';
@@ -1852,7 +1852,7 @@ HTML;
         if ($heading === '' && $items === '') {
             return '';
         }
-        $headingHtml = $heading !== '' ? '<h2>' . $heading . '</h2>' : '';
+        $headingHtml = $heading !== '' ? '<h2' . BuilderTextTypography::attribute($section, 'heading', $styleText) . '>' . $heading . '</h2>' : '';
         $itemsHtml = $items !== '' ? '<ul class="feature-list">' . $items . '</ul>' : '';
 
         return <<<HTML
@@ -1869,7 +1869,7 @@ HTML;
      * @param array<mixed> $section
      * @param array<mixed> $website
      */
-    private function renderGallerySectionHtml(array $section, array $website = [], bool $demo = false): string
+    private function renderGallerySectionHtml(array $section, array $website = [], bool $demo = false, bool $styleText = false): string
     {
         $heading = htmlspecialchars(trim((string) ($section['heading'] ?? '')), ENT_QUOTES, 'UTF-8');
         $items = '';
@@ -1886,7 +1886,7 @@ HTML;
         if ($heading === '' && $items === '') {
             return '';
         }
-        $headingHtml = $heading !== '' ? '<h2>' . $heading . '</h2>' : '';
+        $headingHtml = $heading !== '' ? '<h2' . BuilderTextTypography::attribute($section, 'heading', $styleText) . '>' . $heading . '</h2>' : '';
         $itemsHtml = $items !== '' ? '<div class="gallery-grid">' . $items . '</div>' : '';
 
         return <<<HTML
@@ -1904,7 +1904,7 @@ HTML;
      * @param array<mixed> $page
      * @param array<mixed> $website
      */
-    private function renderFormSectionHtml(array $section, array $page, array $website, bool $preview): string
+    private function renderFormSectionHtml(array $section, array $page, array $website, bool $preview, bool $styleText = false): string
     {
         if (empty($section['enabled'])) {
             return '';
@@ -1946,12 +1946,13 @@ HTML;
             $button = '<button type="submit">' . $submitLabel . '</button>';
         }
 
+        $headStyle = BuilderTextTypography::attribute($section, 'heading', $styleText);
         return <<<HTML
         <section id="contact">
             <div class="shell">
                 <div class="contact-shell{$layout}">
                     <div>
-                        <h2>{$heading}</h2>
+                        <h2{$headStyle}>{$heading}</h2>
                         <div class="content-copy">{$intro}</div>
                         {$notice}
                     </div>
@@ -1996,8 +1997,8 @@ HTML;
         $body = nl2br(e(trim((string) ($section['body'] ?? ''))));
         $label = e(trim((string) ($section['button']['label'] ?? '')));
         $url = e($this->safePublicUrl((string) ($section['button']['url'] ?? '')));
-        $headingHtml = $heading === '' ? '' : '<h2>' . $heading . '</h2>';
-        $bodyHtml = $body === '' ? '' : '<div class="content-copy">' . $body . '</div>';
+        $headingHtml = $heading === '' ? '' : '<h2' . BuilderTextTypography::attribute($section, 'heading') . '>' . $heading . '</h2>';
+        $bodyHtml = $body === '' ? '' : '<div class="content-copy"' . BuilderTextTypography::attribute($section, 'body') . '>' . $body . '</div>';
         $buttonHtml = $label === '' || $url === '' ? '' : '<a class="button builder-cta-button" href="' . $url . '">' . $label . '</a>';
         if ($headingHtml === '' && $bodyHtml === '' && $buttonHtml === '') {
             return '';
@@ -2031,7 +2032,7 @@ HTML;
         if ($entries === '') {
             return '';
         }
-        $headingHtml = $heading === '' ? '' : '<h2>' . $heading . '</h2>';
+        $headingHtml = $heading === '' ? '' : '<h2' . BuilderTextTypography::attribute($section, 'heading') . '>' . $heading . '</h2>';
         return <<<HTML
         <section class="builder-faq">
             <div class="shell">
@@ -2060,7 +2061,7 @@ HTML;
         if ($items === '') {
             return '';
         }
-        $headingHtml = $heading === '' ? '' : '<h2>' . $heading . '</h2>';
+        $headingHtml = $heading === '' ? '' : '<h2' . BuilderTextTypography::attribute($section, 'heading') . '>' . $heading . '</h2>';
         return <<<HTML
         <section class="builder-facts">
             <div class="shell">
@@ -2116,7 +2117,7 @@ HTML;
         }
         if ($entries === '') { return ''; }
         $heading = trim((string) ($section['heading'] ?? ''));
-        $headingHtml = $heading === '' ? '' : '<h2>' . e($heading) . '</h2>';
+        $headingHtml = $heading === '' ? '' : '<h2' . BuilderTextTypography::attribute($section, 'heading') . '>' . e($heading) . '</h2>';
         $list = $type === 'process' ? '<ol class="builder-structured-list" role="list">' . $entries . '</ol>' : '<div class="builder-structured-list">' . $entries . '</div>';
         return '<section class="builder-' . $type . '"><div class="shell">' . $headingHtml . $list . '</div></section>';
     }

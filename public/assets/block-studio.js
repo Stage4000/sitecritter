@@ -564,6 +564,20 @@
         }, {className:'studio-heading-field', max:96, placeholder:'Add a heading'}));
         if (block.type === 'hero') copyFields.append(field('Subheading', block.subheading, value => { block.subheading = value; }, {max:220, placeholder:'A short introduction'}));
         if (block.type === 'hero' || block.type === 'content' || block.type === 'cta') copyFields.append(field('Body text', block.body, value => { block.body = value; }, {area:true,max:5000,placeholder:'Add your own text'}));
+        const typography = node('details', 'studio-entry');
+        typography.append(node('summary', '', 'Text styles'));
+        const fontChoices = [['','Inherit page typography'], ['display','Display'], ['heading','Heading'], ['subheading','Subheading'], ['body','Body'], ['small','Small']];
+        const font = (text, key) => select(text, block.text_styles?.[key] || '', fontChoices, value => {
+            const fonts = {...block.text_styles};
+            if (value) fonts[key] = value;
+            else delete fonts[key];
+            if (Object.keys(fonts).length) block.text_styles = fonts;
+            else delete block.text_styles;
+        });
+        typography.append(font('Heading style', 'heading'));
+        if (block.type === 'hero') typography.append(font('Subheading style', 'subheading'));
+        if (['hero','content','cta'].includes(block.type)) typography.append(font('Body style', 'body'));
+        copyFields.append(typography);
         if (block.type === 'cta') copyFields.append(
             field('Button text', block.button?.label, value => { block.button = {...block.button, label:value}; }, {max:26,placeholder:'Tell visitors what to do next'}),
             field('Button link', block.button?.url, value => { block.button = {...block.button, url:value}; }, {max:1000,placeholder:'/contact or https://…'})

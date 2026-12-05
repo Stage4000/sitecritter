@@ -4,6 +4,9 @@
     let initial;
     try { initial = JSON.parse(form.dataset.settingsSnapshot); } catch { return; }
     const fields = ['website_name', 'accent_color', 'font_pair', 'footer_text', 'default_seo_title', 'default_seo_description', 'business_name', 'business_phone', 'business_email', 'business_address', 'social_links'];
+    const roles = ['display','heading','subheading','body','small'];
+    const styleFields = roles.flatMap(role => ['text_' + role + '_family', 'text_' + role + '_size']);
+    if (styleFields.every(field => form.elements.namedItem(field))) fields.push(...styleFields);
     const controls = Object.fromEntries(fields.map(field => [field, form.elements.namedItem(field)]));
     const identity = form.elements.namedItem('settings_identity');
     const version = form.elements.namedItem('settings_version');
@@ -12,7 +15,8 @@
     const feedback = document.getElementById('builder-settings-feedback');
     const comparison = document.getElementById('builder-settings-comparison');
     if (!identity || !version || !button || !status || !feedback || !comparison || fields.some(field => !controls[field]) || !/^[a-f0-9]{64}$/.test(version.value)) return;
-    const validValues = value => value && ['original', 'modern', 'editorial', 'humanist'].includes(value.font_pair) && fields.every(field => typeof value[field] === 'string' && value[field].length <= 65536);
+    const validValues = value => value && ['original', 'modern', 'editorial', 'humanist'].includes(value.font_pair) && fields.every(field => typeof value[field] === 'string' && value[field].length <= 65536)
+        && styleFields.filter(field => fields.includes(field)).every(field => Array.from(controls[field].options).some(option => option.value === value[field]));
     if (!validValues(initial.values)) return;
     let saved = initial.values, uncertain = form.dataset.unsaved === 'true', pending = false, generation = 0, controller;
     const dirty = () => uncertain || fields.some(field => controls[field].value !== saved[field]);
