@@ -283,7 +283,7 @@
                             </select>
                             <div class="form-text" id="settings-font-help">Applies to Builder pages. Uses fonts on your device; no font downloads. Save settings, then preview a page. Publishing stays separate. Blog and other modules keep their own typography.</div>
                             <?php if (isset($settingsErrors['font_pair'])): ?><div class="invalid-feedback d-block" id="settings-font-error"><?= e((string) $settingsErrors['font_pair']) ?></div><?php endif; ?>
-                            <?php require __DIR__ . '/builder-font-catalog.php'; ?>
+                            <?php require __DIR__ . '/partials/builder-font-catalog.php'; ?>
                         </div>
                         <div class="mb-4">
                             <label class="form-label" for="website-footer-text">Footer text (optional)</label>

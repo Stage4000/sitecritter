@@ -82,6 +82,7 @@ return [
             $before = $db->query('SELECT * FROM website_page_revisions ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
             foreach ([['type' => 'cards', 'items' => [['heading' => 'Private service', 'body' => 'Private copy', 'button' => ['label' => 'Go', 'url' => '/contact']]]],
                 ['type' => 'cards', 'items' => [['image_url' => 'https://images.example.test/portrait.png']]],
+                ['type'=>'pricing','plans'=>[['heading'=>'Private package','price'=>'$49','button'=>['label'=>'Go','url'=>'/contact']]]],
                 ['type' => 'testimonials', 'quotes' => [['quote' => 'Private quote', 'name' => 'Private name', 'image_url' => 'https://images.example.test/portrait.png']]]] as $block) {
                 $response = $send('POST', $path, ['block_stack_json' => json_encode([$block])] + $base);
                 test_assert_same(422, $response['status']);
