@@ -115,12 +115,16 @@ def encode_woff2(data):
         min_weight, default_weight, max_weight = axes.get('wght', [original['OS/2'].usWeightClass] * 3)
         if not all(math.isfinite(w) for w in (min_weight, default_weight, max_weight)) or not 1 <= min_weight <= default_weight <= max_weight <= 1000:
             raise ValueError('Unsupported CSS weight range')
+        # WOFF2 §5 requires dropping the input's SFNT signature, which the
+        # lossless container transformation invalidates. No other table loss
+        # is permitted; the original source blob is still verified separately.
+        expected_tables = set(original.keys()) - {'DSIG'}
         original.flavor = 'woff2'
         out = io.BytesIO()
         original.save(out)
         encoded = out.getvalue()
         with TTFont(io.BytesIO(encoded), recalcTimestamp=False) as check:
-            if (set(original.keys()) != set(check.keys())
+            if (expected_tables != set(check.keys())
                     or original.getGlyphOrder() != check.getGlyphOrder()
                     or original.getBestCmap() != check.getBestCmap()):
                 raise ValueError('WOFF2 conversion changed the font inventory')

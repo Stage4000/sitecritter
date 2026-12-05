@@ -8,6 +8,11 @@
     const results = root.querySelector('[data-font-results]');
     const previous = root.querySelector('[data-font-previous]');
     const next = root.querySelector('[data-font-next]');
+    const target = root.querySelector('[data-font-target]');
+    const cancel = root.querySelector('[data-font-cancel]');
+    const available = new Set(JSON.parse(root.dataset.fontAvailable || '[]'));
+    let trigger = null;
+    let select = null;
     const size = 20;
     let families = null;
     let loading = false;
@@ -16,10 +21,10 @@
     function refresh() {
         if (!families) return;
         const needle = query.value.trim().toLowerCase();
-        const matches = families.filter(([label, style]) =>
+        const matches = families.filter(([, [label, style]]) =>
             (!category.value || style === category.value) && label.toLowerCase().includes(needle));
         const shown = matches.slice(offset, offset + size);
-        results.replaceChildren(...shown.map(([label]) => {
+        results.replaceChildren(...shown.map(([id, [label]]) => {
             const item = document.createElement('li');
             const link = document.createElement('a');
             link.textContent = label;
@@ -28,6 +33,22 @@
             link.rel = 'noopener noreferrer';
             link.setAttribute('aria-label', label + ' specimen on Google Fonts (opens in a new tab)');
             item.append(link);
+            if (select) {
+                if (available.has(id)) {
+                    const use = document.createElement('button');
+                    use.type = 'button';
+                    use.className = 'btn btn-sm btn-outline-primary d-block mt-1';
+                    use.style.minHeight = '44px';
+                    use.textContent = 'Use ' + label;
+                    use.addEventListener('click', () => assignFamily(id, label));
+                    item.append(use);
+                } else {
+                    const unavailable = document.createElement('small');
+                    unavailable.className = 'd-block text-muted';
+                    unavailable.textContent = 'Not installed for use on this site';
+                    item.append(unavailable);
+                }
+            }
             return item;
         }));
         status.textContent = matches.length
@@ -41,6 +62,57 @@
         refresh();
     }
 
+    function returnToStyle() {
+        const previousTrigger = trigger;
+        trigger = select = null;
+        target.hidden = cancel.hidden = true;
+        root.open = false;
+        if (previousTrigger) previousTrigger.focus();
+    }
+
+    function assignFamily(id, label) {
+        if (!select || !available.has(id)) return;
+        select.querySelectorAll('[data-picker-choice]').forEach(option => option.remove());
+        const value = 'google-' + id;
+        if (!Array.from(select.options).some(option => option.value === value)) {
+            const option = new Option(label + ' (Google Fonts)', value);
+            option.dataset.pickerChoice = 'true';
+            select.add(option);
+        }
+        select.value = value;
+        select.dispatchEvent(new Event('input', { bubbles: true }));
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        const note = document.querySelector('[data-font-choice-note="' + select.id + '"]');
+        if (note) note.textContent = label + ' selected. Save settings to apply.';
+        returnToStyle();
+    }
+
+    for (const button of document.querySelectorAll('[data-font-choose]')) {
+        const field = document.getElementById(button.dataset.fontChoose);
+        if (!available.size || !(field instanceof HTMLSelectElement)) continue;
+        button.hidden = false;
+        button.addEventListener('click', async () => {
+            trigger = button;
+            select = field;
+            target.textContent = 'Choose a Google font for ' + button.dataset.fontRole;
+            target.hidden = cancel.hidden = false;
+            query.value = category.value = '';
+            root.open = true;
+            changed();
+            await openCatalog();
+            if (trigger === button) (query.disabled ? cancel : query).focus();
+        });
+    }
+    cancel.addEventListener('click', returnToStyle);
+    root.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && trigger) {
+            event.preventDefault();
+            returnToStyle();
+        }
+    });
+    query.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
+    });
     query.addEventListener('input', changed);
     category.addEventListener('change', changed);
     previous.addEventListener('click', () => {
@@ -63,8 +135,8 @@
             const response = await fetch('/assets/builder-google-fonts.json', { credentials: 'same-origin', cache: 'no-cache' });
             if (!response.ok) throw new Error('Font catalog unavailable');
             const payload = await response.json();
-            const entries = Object.values(payload.families);
-            if (!entries.length || !entries.every(entry => Array.isArray(entry) && entry.length === 2
+            const entries = Object.entries(payload.families);
+            if (!entries.length || !entries.every(([id, entry]) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && Array.isArray(entry) && entry.length === 2
                 && /^[A-Za-z0-9]+(?: [A-Za-z0-9]+)*$/.test(entry[0]) && typeof entry[1] === 'string')) {
                 throw new Error('Invalid font catalog');
             }
@@ -77,6 +149,9 @@
             loading = false;
         }
     }
-    root.addEventListener('toggle', openCatalog);
+    root.addEventListener('toggle', () => {
+        if (!root.open && trigger) returnToStyle();
+        else if (root.open) { refresh(); openCatalog(); }
+    });
     openCatalog();
 })();

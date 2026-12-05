@@ -75,3 +75,38 @@ plus source variable axis triples (min/default/max). The checked release
 should accept only a supported manifest version and use verified WOFF2
 face metadata, not the upstream filename, to generate CSS. Uncompressed
 TTF staging remains supported, but lacks the optional CSS descriptors.
+
+## Applying installed fonts to reusable text styles
+
+This default-off path is limited to one website with an existing checked-release
+binding. Use operator configuration only: `BUILDER_GOOGLE_FONTS_ROOT` is the
+canonical, non-web package directory and `BUILDER_GOOGLE_FONTS_WEBSITE` is the
+bound website ID. Leave both unset to disable new selections. Do not change
+production configuration just to test the pilot.
+
+After installing packages with the pinned WOFF2 tool, run
+`php bin/index-builder-google-fonts.php PRIVATE_PACKAGE_ROOT` against the same
+directory. The command verifies packages offline and atomically replaces
+`installed-fonts-v1.json`. Run it again after adding or removing packages.
+The web app reads only this small metadata index to show assignable families.
+The index alone cannot authorize a save: each newly selected package is verified
+again; choosing from a stale index cannot save a missing or invalid file.
+
+Open the shared searchable catalog from one of the five reusable text styles.
+The picker shows the entire catalog and only offers **Use** for listed installed
+families. It places a single selection into the active style without saving
+the form. A heading and a paragraph can use different styles without changing
+their markup. If JavaScript is unavailable, saved choices and device fonts
+remain usable in the native settings form.
+
+The authenticated saved preview only serves content-addressed WOFF2 files
+referenced by that page and checks customer, site, page and preview-state access.
+Checked releases freeze font bytes and license notices. Removing an installed
+package cannot change an already published release; new publishing fails for
+any unavailable family actually used on a page. A private preview using a
+fallback explains it.
+
+Browsable does not mean installed. Each used installed family still contributes
+all verified faces, not just the exact face fetched by a browser. The existing
+checked-release size limits remain unchanged. The protected site must be tested
+with its own verified inventory before enabling customer rollout.

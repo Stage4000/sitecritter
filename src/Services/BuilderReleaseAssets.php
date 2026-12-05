@@ -284,13 +284,23 @@ final class BuilderReleaseAssets
             $sources[$rule['from']] = true;
         }
         $total = 0;
+        $hasFont = false;
+        $hasNotice = false;
         foreach ($artifact['files'] as $file => $bytes) {
-            if (!is_string($bytes) || !preg_match('~\A(?:(?:[a-z0-9_-]+/)*index\.html|sitemap\.xml|media/[a-f0-9]{64}\.(?:png|jpe?g|gif|webp))\z~D', $file)
+            $fontType = BuilderReleaseFontFiles::contentType($file);
+            if ($fontType !== null) {
+                $hasFont = $hasFont || $fontType === 'font/woff2';
+                $hasNotice = $hasNotice || $fontType === 'text/plain; charset=UTF-8';
+            }
+            if (!is_string($bytes) || ($fontType !== null
+                ? !BuilderReleaseFontFiles::isValid($file, $bytes)
+                : !preg_match('~\A(?:(?:[a-z0-9_-]+/)*index\.html|sitemap\.xml|media/[a-f0-9]{64}\.(?:png|jpe?g|gif|webp))\z~D', $file))
                 || $manifest['files'][$file] !== ['size' => strlen($bytes), 'sha256' => hash('sha256', $bytes)]) {
                 throw new RuntimeException('Release file checksum or path mismatch.');
             }
             $total += strlen($bytes);
         }
+        if ($hasFont !== $hasNotice) { throw new RuntimeException('Release font inventory lacks its matching notices or faces.'); }
         if ($total > 6291456) { throw new RuntimeException('Release inventory exceeds its size bound.'); }
     }
 

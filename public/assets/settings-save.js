@@ -16,7 +16,8 @@
     const comparison = document.getElementById('builder-settings-comparison');
     if (!identity || !version || !button || !status || !feedback || !comparison || fields.some(field => !controls[field]) || !/^[a-f0-9]{64}$/.test(version.value)) return;
     const validValues = value => value && ['original', 'modern', 'editorial', 'humanist'].includes(value.font_pair) && fields.every(field => typeof value[field] === 'string' && value[field].length <= 65536)
-        && styleFields.filter(field => fields.includes(field)).every(field => Array.from(controls[field].options).some(option => option.value === value[field]));
+        && styleFields.filter(field => fields.includes(field)).every(field => Array.from(controls[field].options).some(option => option.value === value[field])
+            || (field.endsWith('_family') && /^google-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value[field]) && value[field].length <= 107));
     if (!validValues(initial.values)) return;
     let saved = initial.values, uncertain = form.dataset.unsaved === 'true', pending = false, generation = 0, controller;
     const dirty = () => uncertain || fields.some(field => controls[field].value !== saved[field]);

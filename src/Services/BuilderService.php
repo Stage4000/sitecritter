@@ -449,6 +449,9 @@ class BuilderService
             throw new RuntimeException('This website uses checked releases. Open Redirects and publish review; legacy publication cannot bypass its checks.');
         }
         $website = $context['website'];
+        if ($this->selectedGoogleFonts($website) !== null) {
+            throw new RuntimeException('Google Fonts require checked publication. Restore the checked release binding or choose device fonts.');
+        }
         $pdo = $this->app->db()->pdo();
         $pdo->beginTransaction();
 
@@ -577,7 +580,7 @@ class BuilderService
             if ($authorize !== null) $authorize();
             $before = BuilderSettingsSnapshot::forWebsite($current, $serviceId);
             $beforeTheme = $this->siteSettings()->hydrate($current['theme_json']);
-            $theme = $this->siteSettings()->fromInput($input, $beforeTheme);
+            $theme = $this->siteSettings()->fromInput($input, $beforeTheme, $this->installedGoogleChoices(array_replace($website, ['theme' => $beforeTheme]), $input));
             $themeJson = json_encode($theme, JSON_THROW_ON_ERROR);
             $after = BuilderSettingsSnapshot::forWebsite(['id'=>$current['id'], 'name'=>$name, 'theme_json'=>$themeJson], $serviceId);
             if ($version !== null) {
@@ -765,6 +768,12 @@ class BuilderService
 
     public function previewHtml(int $customerId, int $serviceId, int $pageId, string $accessPreview = 'visitor', bool $allowAccessSimulation = false): string
     {
+        return $this->previewDocument($customerId, $serviceId, $pageId, $accessPreview, $allowAccessSimulation)['index.html'];
+    }
+
+    /** @return array<string,string> Authenticated preview and its scoped local assets. */
+    public function previewDocument(int $customerId, int $serviceId, int $pageId, string $accessPreview, bool $allowAccessSimulation): array
+    {
         $context = $this->pageForCustomerService($customerId, $serviceId, $pageId);
         $context['website']['support_component'] = $this->supportWidgetSnapshot($customerId, $serviceId, (int) $context['website']['id']);
         $page = $context['page'];
@@ -794,7 +803,7 @@ class BuilderService
             }
         }
 
-        return $this->renderPageHtml(
+        $html = $this->renderPageHtml(
             $this->renderSiteName($context['website'], $context['service']),
             $context['website'],
             $page,
@@ -803,6 +812,22 @@ class BuilderService
             true,
             $state
         );
+        $files = ['index.html' => $html];
+        $selected = $this->selectedGoogleFonts($context['website']);
+        if ($selected === null) return $files;
+        try {
+            // A relative query keeps the same authenticated page URL and access state.
+            $mode = match ($state) {
+                'Active member' => 'active',
+                'Payment pending' => 'pending',
+                default => 'visitor',
+            };
+            return $selected->apply($files, '?access_preview=' . $mode . '&preview_font=');
+        } catch (RuntimeException) {
+            // Preview can show a fallback but checked publication must fail closed.
+            $notice = '<p role="status">A selected font is unavailable. Preview is using device fonts. Choose a different font before publishing.</p>';
+            return ['index.html' => str_replace('</body>', $notice . '</body>', $html)];
+        }
     }
 
     /** The library uses the real block renderer, with the current same-site theme.
@@ -865,6 +890,7 @@ class BuilderService
             function (array $page, array $schema, array $navigation, string $canonical) use ($website, $name): string {
                 return $this->renderPageHtml($name, $website, $page, $schema, $navigation, false, canonical: $canonical);
             },
+            selectedFonts: $this->selectedGoogleFonts($website),
             appearance: ['name' => $name, 'accent' => BuilderSiteSettings::accentColor($website['theme']['accent']) ?? '#0d6efd',
                 'footer_text' => (string) $website['theme']['footer_text']]
         );
@@ -2231,6 +2257,90 @@ CSS;
     private function renderSiteName(array $website, array $service): string
     {
         return trim((string) ($website['name'] ?? '')) ?: (string) ($service['customer_name'] ?? 'Website');
+    }
+
+    /**
+     * The form renders only current values, never repeats the catalog in each select.
+     * @param array<mixed> $website
+     * @param array<mixed> $requested Optional posted values to validate, at most five roles.
+     * @return array<string,array<string,string>>
+     */
+    public function textStyleChoices(array $website, array $requested = []): array
+    {
+        $available = $this->availableGoogleFonts($website);
+        $requestedChoices = $requested === [] ? [] : $this->installedGoogleChoices($website, $requested);
+        $choices = BuilderTextTypography::settingChoices($requestedChoices);
+        foreach (BuilderTextTypography::ROLES as $role => $_label) {
+            $key = 'text_' . $role . '_family';
+            $value = $website['theme'][$key] ?? '';
+            $id = BuilderTextTypography::googleId($value);
+            if ($id === null || !is_string($value)) continue;
+            $choices[$key][$value] = (BuilderGoogleFontCatalog::find($id)[0] ?? $id)
+                . (isset($available[$id]) ? ' (Google Fonts)' : ' (currently unavailable)');
+        }
+        return $choices;
+    }
+
+    /**
+     * @param array<mixed> $website
+     * @return array<string,true>
+     */
+    public function availableGoogleFonts(array $website): array
+    {
+        $root = $this->googleFontRoot($website);
+        return $root === null ? [] : BuilderGoogleFontAvailability::read($root);
+    }
+
+    /**
+     * @param array<mixed> $website
+     * @param array<mixed> $requested
+     * @return array<string,string>
+     */
+    private function installedGoogleChoices(array $website, array $requested): array
+    {
+        $root = $this->googleFontRoot($website);
+        if ($root === null) return [];
+        $available = BuilderGoogleFontAvailability::read($root);
+        $reader = new BuilderInstalledGoogleFonts($root);
+        $choices = [];
+        foreach (BuilderTextTypography::ROLES as $role => $_label) {
+            $key = 'text_' . $role . '_family';
+            $value = $requested[$key] ?? null;
+            $id = BuilderTextTypography::googleId($value);
+            if (!is_string($value) || $id === null || !isset($available[$id]) || isset($choices[$value])) continue;
+            if (($website['theme'][$key] ?? null) === $value) continue;
+            try {
+                if ($reader->load($id) !== null) $choices[$value] = (BuilderGoogleFontCatalog::find($id)[0] ?? $id) . ' (Google Fonts)';
+            } catch (RuntimeException) {
+                // A stale index cannot authorize selecting an unverified package.
+            }
+        }
+        return $choices;
+    }
+
+    /** @param array<mixed> $website */
+    private function googleFontRoot(array $website): ?string
+    {
+        $root = $this->app->config('builder_google_fonts_root', '');
+        $id = $this->app->config('builder_google_fonts_website', 0);
+        if (!is_string($root) || $root === '' || !is_int($id) || $id < 1 || $id !== (int) $website['id']) return null;
+        $bindings = $this->app->config('builder.release_bindings', []);
+        $binding = is_array($bindings) ? ($bindings[(int) ($website['service_id'] ?? 0)] ?? null) : null;
+        if (!is_array($binding) || ($binding['website_id'] ?? null) !== $id) return null;
+        return $root;
+    }
+
+    /** @param array<mixed> $website */
+    private function selectedGoogleFonts(array $website): ?BuilderReleaseSelectedFonts
+    {
+        $roles = [];
+        foreach (BuilderTextTypography::ROLES as $role => $_label) {
+            $family = BuilderTextTypography::googleId($website['theme']['text_' . $role . '_family'] ?? null);
+            if ($family !== null) $roles[$role] = $family;
+        }
+        if ($roles === []) return null;
+        $root = $this->googleFontRoot($website);
+        return new BuilderReleaseSelectedFonts($root === null ? null : new BuilderInstalledGoogleFonts($root), $roles);
     }
 
     private function siteSettings(): BuilderSiteSettings

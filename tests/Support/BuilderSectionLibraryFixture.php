@@ -22,7 +22,7 @@ final class BuilderSectionLibraryFixture
     public readonly object $identity;
     private readonly array $oldSession;
     private readonly array $oldServer;
-    public function __construct()
+    public function __construct(string $googleFontsRoot = '')
     {
         $this->oldSession=$_SESSION??[];
         $this->oldServer=$_SERVER;
@@ -49,6 +49,7 @@ final class BuilderSectionLibraryFixture
             public function hasRole(string $role):bool{return in_array($role,$this->user()['roles']??[],true);}
         };
         $this->identity=$identity;$config=$this->source->app->config();$config['paths']['uploads']=$root.'/uploads';
+        $config['builder_google_fonts_root']=$googleFontsRoot;$config['builder_google_fonts_website']=$googleFontsRoot===''?0:20;
         $this->app=new class($config,$this->source->app,$identity) extends Application {
             public function __construct(array $config,private readonly Application $source,private readonly AuthService $identity){parent::__construct($config);}
             public function db():Database{return $this->source->db();}
