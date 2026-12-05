@@ -1,6 +1,6 @@
 # Shared editable block catalog
 
-Technical inventory: 235 catalog entries. The latest nine designs expand gallery, native form, CTA and quotation coverage; they were independently reviewed against the user-confirmed hero benchmark. Only that two-hero pair records explicit user confirmation. The wider visual audit and 1,000 high-quality target remain open. Original held versions are archived; reworked versions count only once after integrated checks.
+Technical inventory: 247 catalog entries. The latest twelve designs expand content, features, facts, process, pricing and FAQs; they were independently reviewed against the user-confirmed hero benchmark. Only that two-hero pair records explicit user confirmation. The wider visual audit and 1,000 high-quality target remain open. Variants, fixtures and previously held versions never add duplicate counts.
 
 All categories share the Add block picker. Generic catalog registration, source replacement by stable ID, pinned local-media admission and immutable release capture are now integrated. The JavaScript cache token changes so browsers load the new registration. Existing filters, paging, placement, history, typography and motion remain in place.
 
@@ -47,3 +47,5 @@ The latest balanced-category batch adds eight designs: question-led FAQ chapters
 [Seven-design art-direction batch](art-direction-seven-block-batch.md): quotation posters/reference plates, illustrated enquiry cards, setting-note reading, bookshop invitation and two offer structures. All seven pass integrated render, enlarged-text and native editor checks; none were previously published or counted.
 
 [Nine-design discovery batch](discovery-coverage-batch.md): three galleries, two native forms, one conversation seal and three quotation structures. Integrated count/media/200% and mixed-industry editor checks passed.
+
+[Twelve-design planning and reading batch](planning-reading-batch.md): integrated 756-render/enlarged-text matrix, count/inclusion boundaries and real mixed-industry editor coverage.

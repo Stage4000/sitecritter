@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 235,
+  "verifiedDesigns": 247,
   "target": 1000,
-  "remaining": 765,
-  "verificationBase": "dc98846dc7c68b597f984e3ceca5686964622b44",
-  "policy": "235 technically validated entries, including this 9-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
+  "remaining": 753,
+  "verificationBase": "942ba60ac8bfb7206abf2d04c0f8b9e002931dea",
+  "policy": "247 technically validated entries, including this 12-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
   "designs": [
     {
       "id": "action-ticket",
@@ -610,6 +610,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-composite-masthead-flow",
+      "source": "config/builder-section-contributions/reading-scope-studies.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-decision-reading-spread",
       "source": "config/builder-section-contributions/illustrated-reading.json",
       "type": "content",
@@ -636,6 +642,12 @@
     {
       "id": "section-content-opening-statement-study",
       "source": "config/builder-section-contributions/editorial-decisions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-picture-title-masthead",
+      "source": "config/builder-section-contributions/reading-scope-studies.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -820,6 +832,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-scope-bookends",
+      "source": "config/builder-section-contributions/planning-architecture.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-shared-title-compass",
+      "source": "config/builder-section-contributions/planning-architecture.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-answer-desk",
       "source": "config/builder-section-contributions/facts-and-answers.json",
       "type": "faq",
@@ -844,6 +868,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-question-cover",
+      "source": "config/builder-section-contributions/scope-and-question-plates.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-question-opening-reading",
       "source": "config/builder-section-contributions/faq-question-opening.json",
       "type": "faq",
@@ -858,6 +888,12 @@
     {
       "id": "section-faq-reading-columns",
       "source": "config/builder-section-contributions/facts-and-answers.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-stepped-visit-trail",
+      "source": "config/builder-section-contributions/scope-and-question-plates.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -892,6 +928,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-nested-scope-boundaries",
+      "source": "config/builder-section-contributions/reading-scope-studies.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-premise-reading-flow",
       "source": "config/builder-section-contributions/reading-relationships.json",
       "type": "features",
@@ -900,6 +942,12 @@
     {
       "id": "section-features-shared-brief-intersection",
       "source": "config/builder-section-contributions/scope-relationships.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-shared-purpose-compass",
+      "source": "config/builder-section-contributions/reading-scope-studies.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -1156,6 +1204,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-purpose-headline",
+      "source": "config/builder-section-contributions/scope-and-question-plates.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-quotation-sheet",
       "source": "config/builder-section-contributions/service-pricing-decisions.json",
       "type": "pricing",
@@ -1170,6 +1224,12 @@
     {
       "id": "section-pricing-scope-comparison",
       "source": "config/builder-section-contributions/service-pricing-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-scope-surround",
+      "source": "config/builder-section-contributions/scope-and-question-plates.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -1258,6 +1318,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-preparation-bridge",
+      "source": "config/builder-section-contributions/planning-architecture.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-print-approval-gate",
       "source": "config/builder-section-contributions/ordered-journeys.json",
       "type": "process",
@@ -1284,6 +1350,12 @@
     {
       "id": "section-process-repair-return-loop",
       "source": "config/builder-section-contributions/transaction-journeys.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-stage-placards",
+      "source": "config/builder-section-contributions/planning-architecture.json",
       "type": "process",
       "kind": "typed-section"
     },
@@ -1418,7 +1490,7 @@
     "composition-8-4_6-3-3",
     "composition-8-4_6-6_8-4"
   ],
-  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 9-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
+  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 12-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
@@ -1427,14 +1499,17 @@
   "qualityApprovedDesigns": 2,
   "qualityRemaining": 998,
   "independentlyReviewedBatchIds": [
-    "section-gallery-expanding-scene-sequence",
-    "section-gallery-equal-proof-sheet",
-    "section-gallery-chapter-break-essay",
-    "section-testimonials-principle-headwords",
-    "section-testimonials-principle-image-folios",
-    "section-testimonials-principle-cut-in-spreads",
-    "section-form-field-chapters",
-    "section-form-parallel-reply-lanes",
-    "section-cta-conversation-seal"
+    "section-content-composite-masthead-flow",
+    "section-content-picture-title-masthead",
+    "section-features-nested-scope-boundaries",
+    "section-features-shared-purpose-compass",
+    "section-facts-scope-bookends",
+    "section-facts-shared-title-compass",
+    "section-process-stage-placards",
+    "section-process-preparation-bridge",
+    "section-pricing-scope-surround",
+    "section-pricing-purpose-headline",
+    "section-faq-question-cover",
+    "section-faq-stepped-visit-trail"
   ]
 }

@@ -1,10 +1,10 @@
 {
   "version": 2,
-  "verificationBase": "dc98846dc7c68b597f984e3ceca5686964622b44",
-  "acceptedFloor": 235,
-  "remainingTo1000": 765,
-  "registryDefinitions": 232,
-  "verifiedOriginalSectionDesigns": 145,
+  "verificationBase": "942ba60ac8bfb7206abf2d04c0f8b9e002931dea",
+  "acceptedFloor": 247,
+  "remainingTo1000": 753,
+  "registryDefinitions": 244,
+  "verifiedOriginalSectionDesigns": 157,
   "verifiedHeroes": 33,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
@@ -12,16 +12,16 @@
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
     "cards": 33,
-    "content": 20,
+    "content": 22,
     "cta": 10,
-    "facts": 18,
-    "faq": 17,
-    "features": 16,
+    "facts": 20,
+    "faq": 19,
+    "features": 18,
     "form": 14,
     "gallery": 15,
     "hero": 33,
-    "pricing": 20,
-    "process": 25,
+    "pricing": 22,
+    "process": 27,
     "testimonials": 11
   },
   "families": {
@@ -537,11 +537,35 @@
         "cta": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/reading-scope-studies.json": {
+      "entries": 4,
+      "types": {
+        "content": 2,
+        "features": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/planning-architecture.json": {
+      "entries": 4,
+      "types": {
+        "facts": 2,
+        "process": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/scope-and-question-plates.json": {
+      "entries": 4,
+      "types": {
+        "pricing": 2,
+        "faq": 2
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "235 technically validated entries, including this 9-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
-  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 9-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
+  "policy": "247 technically validated entries, including this 12-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
+  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 12-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
@@ -550,14 +574,17 @@
   "qualityApprovedDesigns": 2,
   "qualityRemaining": 998,
   "independentlyReviewedBatchIds": [
-    "section-gallery-expanding-scene-sequence",
-    "section-gallery-equal-proof-sheet",
-    "section-gallery-chapter-break-essay",
-    "section-testimonials-principle-headwords",
-    "section-testimonials-principle-image-folios",
-    "section-testimonials-principle-cut-in-spreads",
-    "section-form-field-chapters",
-    "section-form-parallel-reply-lanes",
-    "section-cta-conversation-seal"
+    "section-content-composite-masthead-flow",
+    "section-content-picture-title-masthead",
+    "section-features-nested-scope-boundaries",
+    "section-features-shared-purpose-compass",
+    "section-facts-scope-bookends",
+    "section-facts-shared-title-compass",
+    "section-process-stage-placards",
+    "section-process-preparation-bridge",
+    "section-pricing-scope-surround",
+    "section-pricing-purpose-headline",
+    "section-faq-question-cover",
+    "section-faq-stepped-visit-trail"
   ]
 }

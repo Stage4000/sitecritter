@@ -16,6 +16,8 @@ registerPrincipleReflowTests(chromium);
 const artDirectionReflowIds=new Set(['section-testimonials-open-principle-posters','section-testimonials-principle-reference-plates','section-cards-enquiry-decision-bands','section-content-setting-note-reading','section-cta-invitation-anchor','section-pricing-offer-title-address','section-pricing-handover-premise','section-testimonials-principle-headwords','section-testimonials-principle-image-folios','section-testimonials-principle-cut-in-spreads']);
 for(const id of ['section-gallery-expanding-scene-sequence','section-gallery-equal-proof-sheet','section-gallery-chapter-break-essay','section-form-field-chapters','section-form-parallel-reply-lanes','section-cta-conversation-seal'])artDirectionReflowIds.add(id);
 
+for(const id of ["section-content-composite-masthead-flow","section-content-picture-title-masthead","section-features-nested-scope-boundaries","section-features-shared-purpose-compass","section-facts-scope-bookends","section-facts-shared-title-compass","section-process-stage-placards","section-process-preparation-bridge","section-pricing-scope-surround","section-pricing-purpose-headline","section-faq-question-cover","section-faq-stepped-visit-trail"])artDirectionReflowIds.add(id);
+
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
 function visibleCopy(value,key=''){
@@ -139,6 +141,11 @@ test('canonical authored sections survive typed parsing batched saves immutable 
    }elseif($type==='form'){
     $variant=$seed;$variant['collect_phone']=!$seed['collect_phone'];$variants[$variant['collect_phone']?'phone-on':'phone-off']=$variant;
    }
+   if(in_array($id,['section-content-composite-masthead-flow','section-content-picture-title-masthead','section-features-nested-scope-boundaries','section-features-shared-purpose-compass','section-facts-scope-bookends','section-facts-shared-title-compass','section-process-stage-placards','section-process-preparation-bridge','section-pricing-scope-surround','section-pricing-purpose-headline','section-faq-question-cover','section-faq-stepped-visit-trail'],true)){
+    $field=match($type){'facts'=>'facts','process'=>'steps','features'=>'items','faq'=>'entries','pricing'=>'plans',default=>null};
+    if($field!==null){$maximum=match($type){'features'=>12,'faq'=>8,default=>6};foreach([1,$maximum] as $count){$variant=$seed;$variant[$field]=[];for($i=0;$i<$count;$i++)$variant[$field][]=$seed[$field][$i%count($seed[$field])];$variants['count-'.$count]=$variant;}}
+   }
+   if(in_array($id,['section-pricing-scope-surround','section-pricing-purpose-headline'],true)){foreach([0,1,12] as $count){$variant=$seed;foreach($variant['plans'] as $i=>&$plan){$features=$seed['plans'][$i]['features'];$plan['features']=[];for($j=0;$j<$count;$j++)$plan['features'][]=$features[$j%count($features)];}unset($plan);$variants['inclusions-'.$count]=$variant;}}
    foreach($variants as $mode=>$block)foreach(['light','tint','dark'] as $tone){
     $block['style']['tone']=$tone;
     if($parse($block)!==$block)throw new RuntimeException('Variant typed fields changed for '.$id.' '.$mode);

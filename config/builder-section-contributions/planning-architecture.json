@@ -1,0 +1,215 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-facts-scope-bookends",
+      "name": "The project scope bookends",
+      "industry": "Property and maintenance services",
+      "description": "An opening scope and a closing decision frame a shared interior of practical project details.",
+      "task": "Check what a property enquiry needs before asking for the next decision.",
+      "hierarchy": "The first and final definitions form the opening and closing boundaries of one shared planning document. Intermediate definitions sit within that document as peer details. This differs from a single lead fact with supporting cards or a nested chain of definitions.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Keep the whole enquiry together.",
+        "facts": [
+          {
+            "value": "The work in view",
+            "label": "Describe the particular area and the change you are considering. Keep an enquiry separate from an agreed instruction."
+          },
+          {
+            "value": "The setting",
+            "label": "Share the property context and the location of the work. Include relevant access information in the same conversation."
+          },
+          {
+            "value": "The people",
+            "label": "Identify who can answer questions about the property and who will confirm the proposed work."
+          },
+          {
+            "value": "The references",
+            "label": "Keep drawings, photographs and existing references together. Mark an estimate or an unchecked detail clearly."
+          },
+          {
+            "value": "The questions",
+            "label": "List the choices that remain open so the reply can address the decisions you actually need to make."
+          },
+          {
+            "value": "The next decision",
+            "label": "Ask what needs checking before the scope can be agreed. Retain the confirmed details with the project record."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-scope-bookends",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-shared-title-compass",
+      "name": "The enquiry compass",
+      "industry": "Events and creative services",
+      "description": "Peer planning notes surround the shared enquiry title, giving the title a central coordinating role.",
+      "task": "Bring the setting, people, purpose and practical questions into one event enquiry.",
+      "hierarchy": "The actual section heading occupies a central shared spine. Complete peer definitions surround that spine, each linked toward the common enquiry rather than toward a promoted first fact. The narrow layout returns the title and all definitions to source-order reading.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Bring the occasion into focus.",
+        "facts": [
+          {
+            "value": "Purpose",
+            "label": "Explain what brings people together and what you want the occasion to make room for."
+          },
+          {
+            "value": "People",
+            "label": "Describe the group and who is coordinating the conversation. Include questions that need an individual reply."
+          },
+          {
+            "value": "Setting",
+            "label": "Share the place you have in mind and the practical arrangements already known."
+          },
+          {
+            "value": "Decisions",
+            "label": "Keep the choices still to be made visible, including who will confirm the final arrangements."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-shared-title-compass",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-stage-placards",
+      "name": "The stage placards",
+      "industry": "Made-to-order goods",
+      "description": "Architectural stage numbers and action headlines form the upper register of each placard; the complete preparation fills the lower register.",
+      "task": "Move a made-to-order enquiry from a useful starting reference to a clear handover record.",
+      "hierarchy": "The native step counter becomes a substantial upper-stage marker alongside its action title. Each complete instruction then spans beneath both, so the number does not reserve a permanent gutter against the body. Every stage has the same two-tier hierarchy and retains native ordered-list semantics.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "From an idea to an agreed order.",
+        "steps": [
+          {
+            "heading": "Describe the intended use",
+            "body": "Explain how the item will be used and the space it needs to work in. Share a reference where it helps describe the request."
+          },
+          {
+            "heading": "Check the working details",
+            "body": "Discuss size, material and finish with the maker. Mark which details have been checked and which remain open."
+          },
+          {
+            "heading": "Confirm the specification",
+            "body": "Review the supplied specification and ordering arrangements. Use the maker\u2019s confirmation process to agree the actual order."
+          },
+          {
+            "heading": "Keep the handover record",
+            "body": "Retain the agreed specification and the supplied collection or delivery information together for the handover."
+          }
+        ],
+        "style": {
+          "layout": "section-process-stage-placards",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-preparation-bridge",
+      "name": "The preparation bridge",
+      "industry": "Libraries and community collections",
+      "description": "Shared action, numbered route and preparation bands make a research enquiry read as one connected bridge.",
+      "task": "Prepare a collection enquiry with the question, starting clues and a useful follow-up record.",
+      "hierarchy": "On wide screens each run of three native steps shares aligned action headlines above one connected ordinal rail, with complete preparation passages below. Whole ordered entries remain intact through subgrid. Narrow and enlarged-text layouts restore an ordinal, action and instruction within each entry.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Build a useful research enquiry.",
+        "steps": [
+          {
+            "heading": "Frame the question",
+            "body": "Write down what you want to find out and how the answer will help your project."
+          },
+          {
+            "heading": "Collect the starting clues",
+            "body": "Gather the names, dates and existing references already available. Mark any uncertain detail."
+          },
+          {
+            "heading": "Check the contact route",
+            "body": "Use the collection\u2019s supplied enquiry route and note any arrangements you want to discuss."
+          },
+          {
+            "heading": "Send the context",
+            "body": "Include the question and your starting references so the team can understand the enquiry."
+          },
+          {
+            "heading": "Read the reply together",
+            "body": "Compare the supplied guidance with your original question. Keep open questions with the same enquiry."
+          },
+          {
+            "heading": "Retain the references",
+            "body": "Save the reply and any references supplied so a later conversation can build on the same record."
+          }
+        ],
+        "style": {
+          "layout": "section-process-preparation-bridge",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

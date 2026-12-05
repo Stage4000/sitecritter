@@ -1,8 +1,8 @@
 {
   "version": 2,
   "verifiedHeroDesigns": 33,
-  "currentVerifiedCatalog": 235,
-  "remainingTo1000": 765,
+  "currentVerifiedCatalog": 247,
+  "remainingTo1000": 753,
   "integration": "All 33 use the integrated shared picker, approved local or owned media workflow and immutable releases.",
   "sources": [
     {
@@ -250,7 +250,7 @@
       "hierarchy": "A compact invitation opens the charcoal canvas. A tightly tracked oversized title takes the foreground and extends over the image seam, while the concise practical brief and accent-color action remain on the solid reading side. A diagonal image edge and restrained graphic stripes give the reference a purposeful workshop frame. Narrow and enlarged-text layouts retain a strong title, complete uncropped image, practical copy and native action without overlay collisions. This is a replacement art-direction prototype for the existing hero-captioned-afterbrief, not another catalog count."
     }
   ],
-  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 9-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
+  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 12-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
@@ -259,14 +259,17 @@
   "qualityApprovedDesigns": 2,
   "qualityRemaining": 998,
   "independentlyReviewedBatchIds": [
-    "section-gallery-expanding-scene-sequence",
-    "section-gallery-equal-proof-sheet",
-    "section-gallery-chapter-break-essay",
-    "section-testimonials-principle-headwords",
-    "section-testimonials-principle-image-folios",
-    "section-testimonials-principle-cut-in-spreads",
-    "section-form-field-chapters",
-    "section-form-parallel-reply-lanes",
-    "section-cta-conversation-seal"
+    "section-content-composite-masthead-flow",
+    "section-content-picture-title-masthead",
+    "section-features-nested-scope-boundaries",
+    "section-features-shared-purpose-compass",
+    "section-facts-scope-bookends",
+    "section-facts-shared-title-compass",
+    "section-process-stage-placards",
+    "section-process-preparation-bridge",
+    "section-pricing-scope-surround",
+    "section-pricing-purpose-headline",
+    "section-faq-question-cover",
+    "section-faq-stepped-visit-trail"
   ]
 }
