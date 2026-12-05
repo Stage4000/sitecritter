@@ -1,0 +1,1 @@
+<link rel="stylesheet" href="/assets/media-descriptions.css?v=1"><section class="site-workspace media-descriptions"><h1>Image descriptions unavailable</h1><p><?= e($notice) ?></p><p>Keep any original editor open. Do not retry automatically or assume an interrupted response means nothing was saved.</p><a class="description-link" href="/dashboard">Back to my websites</a></section>

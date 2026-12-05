@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { sourceInventory, validateCoverage, sha256 } from './screenshot-inventory.mjs';
-import { loadFixtureImages } from './screenshot-fixture-images.mjs';
+import { loadFixtureImages } from './screenshot-owned-images.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixtureDir = process.env.SCREENSHOT_FIXTURE_DIR;
@@ -16,6 +16,8 @@ const bootstrap = readFileSync(process.env.SCREENSHOT_BOOTSTRAP_CSS || '');
 assert.match(bootstrap.toString('utf8', 0, 256), /Bootstrap[ \t]+v5\.3\.3\b/, 'Use the Bootstrap 5.3.3 style dependency');
 const manifest = JSON.parse(readFileSync(resolve(fixtureDir, 'manifest.json'), 'utf8'));
 const fixtureImages = loadFixtureImages(manifest, fixtureDir);
+const ownedSources = manifest.owned_fixture_sources ?? [];
+assert.ok(Array.isArray(ownedSources) && ownedSources.length <= 16 && ownedSources.every(path => typeof path === 'string' && /^(?:tests\/Browser\/screenshot-[a-z0-9-]+\.(php|mjs)|public\/assets\/[a-z0-9-]+\.css)$/.test(path)), 'Require bounded repository fixture sources');
 const inventory = sourceInventory(root);
 const exclusions = validateCoverage(inventory, manifest);
 const pages = new Map(manifest.entries.map(e => [e.id, readFileSync(resolve(fixtureDir, e.file))]));
@@ -37,6 +39,7 @@ if (sectionPreviewFixture) {
 }
 const inputs = ['bootstrap/app.php', 'src/Database/Database.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php', 'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/screenshot-workspace-contexts.php', 'tests/Browser/screenshot-store-catalog-contexts.php', 'tests/Browser/screenshot-builder-section-contexts.php', 'tests/Browser/screenshot-fixture-images.mjs', 'tests/Browser/ScreenshotCapture.mjs', 'tests/Browser/screenshot-inventory.mjs', 'public/assets/app.css', 'public/assets/store-estimates.css', 'public/assets/builder-sections.css', 'views/layouts/app.php', ...[...inventory.views, ...(inventory.partials || [])].map(v => `views/${v}.php`)]
     .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) }));
+inputs.push(...ownedSources.map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) })));
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 mkdirSync(output, { recursive: true });
 const result = { version: 1, revision, timestamp: new Date().toISOString(), scope: manifest.scope,
@@ -71,7 +74,7 @@ try {
                 const request = route.request(), url = new URL(request.url());
                 if (request.method() !== 'GET') { record.errors.push('Blocked non-GET request');return route.abort(); }
                 if (fixtureImages.has(url.href)) return route.fulfill(fixtureImages.get(url.href));
-                if (url.origin === fixtureOrigin && fixtureImages.has(url.pathname)) return route.fulfill(fixtureImages.get(url.pathname));
+                if (url.origin === fixtureOrigin && fixtureImages.has(url.pathname + url.search)) return route.fulfill(fixtureImages.get(url.pathname + url.search));
                 if (url.href === `${fixtureOrigin}/screen/${entry.id}`) return route.fulfill({ contentType: 'text/html', body: pages.get(entry.id) });
                 if (previewFixture && url.href === `${fixtureOrigin}${previewFixture.preview_path}` && request.resourceType() === 'document') {
                     return route.fulfill({ contentType: 'text/html', body: pages.get(previewFixture.id) });
@@ -80,8 +83,10 @@ try {
                     [sectionPreviewFixture.preview_path, sectionPreviewFixture.capture_preview_path].some(path => url.href === `${fixtureOrigin}${path}`)) {
                     return route.fulfill({ contentType: 'text/html', body: pages.get(sectionPreviewFixture.id) });
                 }
+                if (url.origin === fixtureOrigin && url.pathname === '/assets/store-variant-batch.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-variant-batch.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-estimates.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-estimates.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-catalog-publication.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-catalog-publication.css')) });
+                if (url.origin === fixtureOrigin && url.pathname === '/assets/media-descriptions.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/media-descriptions.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/site-connection.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/site-connection.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/paid-member-workspace.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/paid-member-workspace.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/builder-sections.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/builder-sections.css')) });

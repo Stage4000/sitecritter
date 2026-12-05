@@ -20,6 +20,7 @@ $newestMedia = $search === '' ? $freshMedia : $mediaBase . '?' . http_build_quer
         <?php endif; ?>
     </header>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <p><a class="site-link" href="<?= e($mediaBase . '/descriptions') ?>" target="_blank" rel="noopener noreferrer">Review descriptions for existing images (new tab)</a></p>
     <p class="media-draft-note">Choosing an image keeps you in control: save the content draft to keep it, then review before publishing.</p>
     <p class="media-public-note"><strong>Website images are public files.</strong> Upload images you have permission to share. Do not upload private documents or personal records.</p>
     <?php if ($notice !== ''): ?><div role="alert" class="alert alert-warning"><?= e($notice) ?></div><?php endif; ?>

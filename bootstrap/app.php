@@ -36,6 +36,11 @@ $app->router()->post('/register', [App\Controllers\AuthController::class, 'regis
 $app->router()->post('/logout', [App\Controllers\AuthController::class, 'logout']);
 
 $app->router()->get('/dashboard', [App\Controllers\CustomerController::class, 'dashboard']);
+$app->router()->get('/services/{id}/media/descriptions', [App\Controllers\MediaDescriptionsController::class, 'index']);
+$app->router()->post('/services/{id}/media/descriptions', [App\Controllers\MediaDescriptionsController::class, 'index']);
+$app->router()->post('/services/{id}/media/descriptions/review', [App\Controllers\MediaDescriptionsController::class, 'review']);
+$app->router()->post('/services/{id}/media/descriptions/apply', [App\Controllers\MediaDescriptionsController::class, 'apply']);
+$app->router()->get('/services/{id}/media/descriptions/receipts/{operationKey}', [App\Controllers\MediaDescriptionsController::class, 'receipt']);
 $app->router()->get('/services/{id}/media', [App\Controllers\MediaController::class, 'index']);
 $app->router()->post('/services/{id}/media', [App\Controllers\MediaController::class, 'upload']);
 $app->router()->get('/services/{id}/media/{assetId}/image', [App\Controllers\MediaController::class, 'image']);
@@ -227,8 +232,15 @@ $app->router()->post('/services/{id}/store/products/new', [App\Controllers\Store
 $app->router()->get('/services/{id}/store/products/{productId}/preview', [App\Controllers\StoreProductsController::class, 'preview']);
 $app->router()->get('/services/{id}/store/products/{productId}', [App\Controllers\StoreProductsController::class, 'edit']);
 $app->router()->post('/services/{id}/store/products/{productId}', [App\Controllers\StoreProductsController::class, 'update']);
+$app->router()->get('/services/{id}/store/products/{productId}/variant-batches/new', [App\Controllers\StoreVariantBatchesController::class, 'workspace']);
+$app->router()->post('/services/{id}/store/products/{productId}/variant-batches/new', [App\Controllers\StoreVariantBatchesController::class, 'workspace']);
+$app->router()->get('/services/{id}/store/products/{productId}/variant-batches/receipts/{receiptId}', [App\Controllers\StoreVariantBatchesController::class, 'receipt']);
 $app->router()->get('/services/{id}/store/products/{productId}/variants', [App\Controllers\StoreProductsController::class, 'variants']);
 $app->router()->get('/services/{id}/store/products/{productId}/variants/stock-count', [App\Controllers\StoreProductsController::class, 'stockCountWorksheet']);
+$app->router()->get('/services/{id}/store/products/{productId}/stock-count', [App\Controllers\StoreStockCountsController::class, 'entry']);
+$app->router()->post('/services/{id}/store/products/{productId}/stock-count', [App\Controllers\StoreStockCountsController::class, 'review']);
+$app->router()->post('/services/{id}/store/products/{productId}/stock-count/apply', [App\Controllers\StoreStockCountsController::class, 'apply']);
+$app->router()->get('/services/{id}/store/products/{productId}/stock-count/receipts/{operationKey}', [App\Controllers\StoreStockCountsController::class, 'receipt']);
 $app->router()->get('/services/{id}/store/products/{productId}/variants/new', [App\Controllers\StoreProductsController::class, 'createVariant']);
 $app->router()->post('/services/{id}/store/products/{productId}/variants/new', [App\Controllers\StoreProductsController::class, 'storeVariant']);
 $app->router()->get('/services/{id}/store/products/{productId}/variants/{variantId}/stock-history', [App\Controllers\StoreProductsController::class, 'stockHistory']);

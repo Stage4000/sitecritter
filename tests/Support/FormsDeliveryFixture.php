@@ -5,7 +5,9 @@ function forms_delivery_fixture(mixed $enabled=true):array
 {
     $fixture=new Tests\Support\BuilderSocialLinksFixture();$base=$fixture->application();
     $config=$base->config();$config['forms_delivery']=['enabled'=>$enabled,'transport'=>'mail','from_address'=>'sender@example.test'];
-    $app=new App\Application($config);$pdo=$app->db()->pdo();$pdo->sqliteCreateFunction('NOW',static fn():string=>'2026-01-01 00:00:00');
+    $app=new App\Application($config);$pdo=$app->db()->pdo();
+    if($pdo instanceof \Pdo\Sqlite){$pdo->createFunction('NOW',static fn():string=>'2026-01-01 00:00:00');}
+    else{$pdo->sqliteCreateFunction('NOW',static fn():string=>'2026-01-01 00:00:00');}
     $pdo->exec('ALTER TABLE website_form_submissions ADD COLUMN submitted_name TEXT; ALTER TABLE website_form_submissions ADD COLUMN submitted_email TEXT; ALTER TABLE website_form_submissions ADD COLUMN submitted_phone TEXT; ALTER TABLE website_form_submissions ADD COLUMN submitted_message TEXT; ALTER TABLE website_form_submissions ADD COLUMN ip_address TEXT; ALTER TABLE website_form_submissions ADD COLUMN user_agent TEXT; ALTER TABLE website_form_submissions ADD COLUMN created_at TEXT;');
     $pdo->prepare('UPDATE website_page_revisions SET content_json=:raw WHERE page_id=:page')->execute(['raw'=>'{"sections":[{"type":"form","enabled":true}]}','page'=>$fixture->contactPageId]);$pdo->exec("UPDATE websites SET publish_status='published';UPDATE website_pages SET is_published=1,published_revision_id=current_revision_id");
     return [$fixture,$app,$pdo,new App\Http\Request('POST','/forms/submit',[],['name'=>"Visitor\r\nBcc: hidden@example.test",'email'=>'visitor@example.test','message'=>'Synthetic message'],'',[])];

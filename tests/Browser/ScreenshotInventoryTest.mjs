@@ -11,6 +11,14 @@ const fixture = () => ({ version: 1, routes: ['/'], templates: [{ id: 1, name: '
     { id: 'home', file: 'home.html', sha256: 'a'.repeat(64), status: 'synthetic-rendered-fixture', kind: 'route', route: '/', view: 'home', role: 'public' },
     { id: 'template-1', file: 'template-1.html', sha256: 'b'.repeat(64), status: 'synthetic-rendered-fixture', kind: 'template', template_id: 1, template_name: 'Seed', slug: '/', role: 'customer' },
 ] });
+test('Media description routes and views stay explicitly registered', () => {
+    const actual = sourceInventory(root);
+    for (const route of ['/services/{id}/media/descriptions', '/services/{id}/media/descriptions/receipts/{operationKey}']) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));
+    }
+    for (const view of ['customer/media-descriptions', 'customer/media-description-review', 'customer/media-description-receipt', 'customer/media-descriptions-unavailable']) assert.ok(actual.views.includes(view));
+});
+
 const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', route: '/orders' }], views: ['home'], templateNames: ['Seed'] };
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
@@ -79,6 +87,12 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.views.includes('customer/blog-release-review'));
     assert.ok(actual.views.includes('customer/statistics') && actual.views.includes('customer/statistics-error'));
     assert.ok(actual.views.includes('customer/service-detail') && actual.views.includes('errors/404'));
+    for (const suffix of ['', '/receipts/{operationKey}']) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/store/products/{productId}/stock-count' + suffix && isHtmlRoute(r)));
+    }
+    for (const view of ['customer/store-stock-count', 'customer/store-stock-count-unavailable']) {
+        assert.ok(actual.views.includes(view));
+    }
     assert.equal(actual.routes.filter(r => r.method === 'HEAD').length, 11);
     assert.ok(actual.routes.some(r => r.route === '/services/{id}/paid-access/private-pages'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forum/threads/{threadId}/replies'));
@@ -93,6 +107,10 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     for (const view of ['builder-sections', 'builder-section-capture', 'builder-section-detail', 'builder-section-receipt', 'builder-sections-unavailable']) {
         assert.ok(actual.views.includes('customer/' + view));
     }
+    for (const route of ['/services/{id}/store/products/{productId}/variant-batches/new', '/services/{id}/store/products/{productId}/variant-batches/receipts/{receiptId}']) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));
+    }
+    for (const view of ['customer/store-variant-batch', 'customer/store-variant-batch-review', 'customer/store-variant-batch-receipt', 'customer/store-variant-batch-unavailable']) assert.ok(actual.views.includes(view));
     assert.equal(actual.templateNames.length, 10);
 });
 test('Screenshot inventory lists mutation exclusions rather than executing them', () => {
