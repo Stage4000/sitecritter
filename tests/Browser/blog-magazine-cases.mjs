@@ -30,10 +30,15 @@ export function registerBlogMagazineCases({test,assert,environment,keyboard,fits
             // Select two real fixture releases through the existing checked-review form.
             for(const article of [1,2]) {
                 await page.goto(origin+base+'/'+article+'/release');
+                await page.getByRole('region',{name:'Prepared release',exact:true}).getByText(/Magazine · Layout version 1/).waitFor();
                 await page.getByRole('checkbox',{name:'I reviewed the layout, article versions and addresses in this release.',exact:true}).check();
                 await keyboard(page,page.getByRole('button',{name:'Select checked release',exact:true}));
                 await page.getByText('This release is already selected.',{exact:true}).waitFor();
+                await page.getByRole('region',{name:'Selected release',exact:true}).getByText(/Magazine · Layout version 1/).waitFor();
             }
+            const earlier=page.getByRole('region',{name:'Recent checked releases',exact:true}).getByRole('link',{name:/^Review release [a-f0-9]{12}$/});
+            await keyboard(page,earlier);
+            await page.getByRole('region',{name:'Release to restore',exact:true}).getByText(/Magazine · Layout version 1/).waitFor();
             const selected=(await fixture({path:base+'/2'})).selected;
             assert.equal(JSON.parse(selected.manifestJson).appearance.layout.layout,'magazine');
             const visitor=await context.newPage(),publicOrigin='https://published.example.test';
