@@ -156,3 +156,52 @@ test('five reusable styles can save independent fonts and sizes', async t => {
  assert.equal(await panel.getByLabel('Body size',{exact:true}).inputValue(),'generous');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 });
+
+test('Google Fonts catalog is lazy, keyboard accessible, and local at 320px', async t => {
+ const {page,posts,responses}=await environment(t,{width:320});
+ const catalog=page.locator('[data-builder-font-catalog]');
+ const requests=[];
+ page.on('request',req=>requests.push(req.url()));
+ assert.deepEqual(requests,[]);
+ await catalog.locator('summary').focus();
+ await page.keyboard.press('Enter');
+ const status=catalog.getByRole('status');
+ await status.getByText('1–20 of 1,961 font families').waitFor();
+ assert.equal(await catalog.locator('li').count(),20);
+ assert.equal(requests.filter(url=>url.endsWith('/assets/builder-google-fonts.json')).length,1);
+ await catalog.getByRole('button',{name:'Next 20'}).click();
+ await status.getByText('21–40 of 1,961 font families').waitFor();
+ const search=catalog.getByRole('searchbox');
+ await page.getByLabel('Website name',{exact:true}).fill('Unsaved while browsing fonts');
+ await search.fill('noto naskh arabic');
+ assert.equal(await search.evaluate(el=>el.form),null);
+ await search.press('Enter');
+ assert.match(await page.locator('#builder-settings-status').textContent(),/Unsaved settings changes/);
+ assert.equal(await page.getByLabel('Website name',{exact:true}).inputValue(),'Unsaved while browsing fonts');
+ const link=catalog.getByRole('link',{name:'Noto Naskh Arabic specimen on Google Fonts (opens in a new tab)',exact:true});
+ await link.waitFor();
+ assert.equal(await link.getAttribute('href'),'https://fonts.google.com/specimen/Noto+Naskh+Arabic');
+ assert.equal(await link.getAttribute('rel'),'noopener noreferrer');
+ await catalog.getByLabel('Style',{exact:true}).selectOption('monospace');
+ await status.getByText('No fonts match.',{exact:false}).waitFor();
+ assert.equal(await catalog.locator('li').count(),0);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ assert.ok(requests.every(url=>new URL(url).origin===origin));
+ assert.equal(posts.length,0);
+ await save(page);
+ await waitStatus(page,'No unsaved settings');
+ assert.equal(posts.length,1);
+ assert.equal(responses.at(-1).state.name,'Unsaved while browsing fonts');
+});
+
+test('Google Fonts browsing leaves the native device typography form working', async t => {
+ const {page,posts}=await environment(t,{javascript:false});
+ const catalog=page.locator('[data-builder-font-catalog]');
+ await catalog.locator('summary').click();
+ assert.equal(await catalog.getByRole('link',{name:'Browse on Google Fonts (opens in a new tab)'}).isVisible(),true);
+ assert.equal(await catalog.getByRole('searchbox').count(),0);
+ await page.getByLabel('Page typography').selectOption('humanist');
+ await save(page);
+ await page.waitForFunction(()=>document.querySelector('[name=font_pair]')?.value==='humanist');
+ assert.equal(posts.at(-1).font_pair,'humanist');
+});

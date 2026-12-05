@@ -325,6 +325,7 @@
                             <a class="btn btn-outline-secondary d-inline-flex align-items-center justify-content-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder" target="_blank" rel="noopener noreferrer">Review saved settings</a>
                         </div>
                     </form>
+                    <?php require __DIR__ . '/partials/builder-font-catalog.php'; ?>
                 </div>
             </div>
 
@@ -532,3 +533,4 @@
 </script>
 
 <script src="/assets/settings-save.js?v=3" defer></script>
+<script src="/assets/builder-font-catalog.js?v=1" defer></script>
