@@ -31,6 +31,7 @@ async function open(t, entry, width = 390) {
         if (url.pathname === '/' + entry.file) return route.fulfill({ contentType: 'text/html', body: entry.html ?? readFileSync(resolve(directory, entry.file)) });
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: css });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url))});
+        if (url.pathname === '/assets/store-variant-batch.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/store-variant-batch.css', import.meta.url))});
         if (url.pathname === '/assets/forum-publication.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/forum-publication.css', import.meta.url))});
         if (url.pathname === '/assets/operator-alerts.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/operator-alerts.css', import.meta.url))});
         if (url.pathname === '/assets/store-catalog-publication.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/store-catalog-publication.css', import.meta.url))});

@@ -11,6 +11,7 @@ require_once __DIR__ . '/screenshot-media-description-contexts.php';
 require_once __DIR__ . '/screenshot-forum-publication-contexts.php';
 require_once __DIR__ . '/screenshot-operator-alert-contexts.php';
 require_once __DIR__ . '/screenshot-store-catalog-contexts.php';
+require_once __DIR__ . '/screenshot-store-variant-batch-contexts.php';
 require_once __DIR__ . '/screenshot-site-connection-contexts.php';
 require_once __DIR__ . '/screenshot-paid-member-contexts.php';
 require_once __DIR__ . '/screenshot-store-stock-count-contexts.php';
@@ -174,6 +175,11 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     array_push($ownedImages, ...$mediaDescriptionScreens['images']);
     $operatorAlertScreens = screenshot_operator_alert_screens();
     $storeCatalogScreens = screenshot_store_catalog_screens();
+    $variantBatchScreens = screenshot_store_variant_batch_screens();
+    $ownedFixtureSources[] = 'tests/Browser/screenshot-store-variant-batch-contexts.php';
+    $ownedFixtureSources[] = 'public/assets/store-variant-batch.css';
+    $controllerExtensions += $variantBatchScreens['routes'];
+    array_push($ownedImages, ...$variantBatchScreens['images']);
     $connectionScreens = screenshot_site_connection_screens();
     $paidMemberScreens = screenshot_paid_member_screens();
     $stockCountContexts = screenshot_store_stock_count_contexts($base);
@@ -366,6 +372,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     foreach ($connectionScreens['states'] as $state => $screen) {
         $save('state-site-connection-' . $state, $screen['html'],
             ['kind' => 'state', 'role' => $screen['role'], 'view' => $screen['view']]);
+    }
+    foreach ($variantBatchScreens['states'] as $state => $screen) {
+        $save('state-variant-batch-' . $state, $screen['html'],
+            ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'], 'renderer'=>'actual routed variant batch on disposable SQL']);
     }
     foreach ($paidMemberScreens['states'] as $state => $screen) {
         $save('state-paid-member-' . $state, $screen['html'],

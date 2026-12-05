@@ -101,6 +101,10 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.views.includes('customer/forum-appearance-preview'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forum/threads/{threadId}/replies/{replyId}/moderation'));
     assert.ok(actual.views.includes('customer/forum-reply-decision'));
+    for (const route of ['/services/{id}/store/products/{productId}/variant-batches/new', '/services/{id}/store/products/{productId}/variant-batches/receipts/{receiptId}']) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));
+    }
+    for (const view of ['customer/store-variant-batch', 'customer/store-variant-batch-review', 'customer/store-variant-batch-receipt', 'customer/store-variant-batch-unavailable']) assert.ok(actual.views.includes(view));
     assert.equal(actual.templateNames.length, 10);
 });
 test('Screenshot inventory lists mutation exclusions rather than executing them', () => {

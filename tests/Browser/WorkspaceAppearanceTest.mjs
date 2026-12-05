@@ -36,6 +36,7 @@ async function open(t,entry,{width,theme,javascript=true,textScale=1,forcedColor
         if(url.pathname==='/assets/panel-product.css')return route.fulfill({contentType:'text/css',body:productCss});
         // Serve the real scoped estimate layout, including recovery link targets.
         if(url.pathname==='/assets/store-estimates.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-estimates.css',import.meta.url))});
+        if(url.pathname==='/assets/store-variant-batch.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-variant-batch.css',import.meta.url))});
         if(url.pathname==='/assets/forum-publication.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/forum-publication.css',import.meta.url))});
         if(url.pathname==='/assets/store-catalog-publication.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-catalog-publication.css',import.meta.url))});
         if(url.pathname==='/assets/media-descriptions.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/media-descriptions.css',import.meta.url))});
