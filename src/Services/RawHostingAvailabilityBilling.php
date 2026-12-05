@@ -1,0 +1,105 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Services;
+
+use DateTimeImmutable;
+use DateTimeZone;
+use PDO;
+use RuntimeException;
+
+/** First paid coverage only. No invoice creation, collection, or service lifecycle changes. */
+final class RawHostingAvailabilityBilling
+{
+    /**
+     * Called only from the completed, currently observed initial frontend activation,
+     * after its locked authority recheck. The enclosing lifecycle transaction owns
+     * the service row and commits the coverage, subscription update and notice atomically.
+     *
+     * @param array<mixed> $service Locked service row
+     */
+    public function start(PDO $pdo, array $service, int $customer, int $activation): void
+    {
+        if (!$pdo->inTransaction() || $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql'
+            || $activation < 1 || $customer < 1 || $customer !== (int) ($service['customer_id'] ?? 0)
+            || ($service['status'] ?? null) !== 'active' || ($service['service_type'] ?? null) !== 'website_hosting') {
+            throw new RuntimeException('Raw hosting activation requires its locked, verified service.');
+        }
+        $serviceId = (int) $service['id'];
+        $marker = $pdo->prepare("SELECT COUNT(*) FROM service_events WHERE service_id=? AND event_type='raw_hosting_prepaid'");
+        $marker->execute([$serviceId]);
+        $count = (int) $marker->fetchColumn();
+        if ($count === 0) return; // Ordinary hosting does not use this clock.
+        if ($count !== 1) {
+            throw new RuntimeException('Raw hosting requires one exact paid admission.');
+        }
+
+        $query = $pdo->prepare('SELECT * FROM subscriptions WHERE service_id=? AND customer_id=? FOR UPDATE');
+        $query->execute([$serviceId, $customer]);
+        $sub = $query->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($sub) || $sub['billing_interval'] !== 'month' || (int) $sub['interval_count'] !== 1) {
+            throw new RuntimeException('Raw hosting requires one monthly subscription.');
+        }
+        $first = $pdo->prepare("SELECT starts_at_utc FROM raw_hosting_invoice_coverage WHERE subscription_id=? AND period_kind='first'");
+        $first->execute([$sub['id']]);
+        $prior = $first->fetchAll(PDO::FETCH_COLUMN);
+        if ($prior !== []) {
+            if (count($prior) !== 1 || !is_string($sub['activated_at'])
+                || substr((string) $prior[0], 0, 19) !== $sub['activated_at']) {
+                throw new RuntimeException('Raw hosting activation disagrees with first coverage.');
+            }
+            return; // Never reset coverage, even after later renewals.
+        }
+        if (!in_array($service['billing_status'] ?? null, ['paid', 'current'], true)
+            || $sub['status'] !== 'pending_activation' || $sub['activated_at'] !== null
+            || $sub['current_period_starts_at'] !== null || $sub['current_period_ends_at'] !== null
+            || $sub['next_invoice_at'] !== null || (int) $sub['last_invoice_id'] < 1) {
+            throw new RuntimeException('Raw hosting prepayment is not awaiting its first period.');
+        }
+        $invoice = (int) $sub['last_invoice_id'];
+        $amount = (string) $sub['current_amount'];
+        $currency = (string) $sub['currency'];
+        if (!preg_match('/\A([0-9]{1,8})\.([0-9]{2})\z/D', $amount, $money) || !preg_match('/\A[A-Z]{3}\z/D', $currency)) {
+            throw new RuntimeException('Raw hosting prepayment has invalid money fields.');
+        }
+        $cents = (int) $money[1] * 100 + (int) $money[2];
+        if ($cents <= 0) throw new RuntimeException('Raw hosting prepayment must be positive.');
+        $payment = $pdo->prepare("SELECT i.id FROM invoices i JOIN orders o ON o.id=i.order_id
+            JOIN order_items oi ON oi.order_id=o.id JOIN payments p ON p.invoice_id=i.id
+            WHERE i.id=? AND i.customer_id=? AND o.customer_id=? AND oi.service_id=?
+              AND i.status='paid' AND i.paid_at IS NOT NULL AND o.order_type='initial'
+              AND o.status='paid' AND o.paid_at IS NOT NULL AND oi.quantity=1
+              AND i.total_amount=? AND o.total_amount=i.total_amount AND oi.total_amount=i.total_amount
+              AND oi.unit_amount=i.total_amount AND p.amount=i.total_amount AND p.gateway='stripe'
+              AND i.currency=? AND o.currency=i.currency
+              AND (SELECT COUNT(*) FROM order_items x WHERE x.order_id=o.id)=1
+              AND (SELECT COUNT(*) FROM payments x WHERE x.invoice_id=i.id)=1");
+        $payment->execute([$invoice, $customer, $customer, $serviceId, $amount, $currency]);
+        if ((int) $payment->fetchColumn() !== $invoice) {
+            throw new RuntimeException('Raw hosting first coverage requires the original settled invoice.');
+        }
+
+        // Match subscriptions' second precision; do not derive the period from
+        // the payment, queue start, or a retry's timestamp after first coverage.
+        $utc = new DateTimeZone('UTC');
+        $now = $pdo->query('SELECT UTC_TIMESTAMP()');
+        $observed = $now === false ? false : $now->fetchColumn();
+        $start = is_string($observed) ? DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $observed, $utc) : false;
+        if ($start === false || $start->format('Y-m-d H:i:s') !== $observed) {
+            throw new RuntimeException('Raw hosting availability clock is unavailable.');
+        }
+        $end = RawHostingBillingCalendar::schedule($start, $cents)['first_end']->format('Y-m-d H:i:s');
+        $insert = $pdo->prepare("INSERT INTO raw_hosting_invoice_coverage
+            (subscription_id,invoice_id,starts_at_utc,ends_at_utc,period_kind,amount_cents,currency,created_at_utc)
+            VALUES(?,?,?,?,'first',?,?,UTC_TIMESTAMP(6))");
+        $insert->execute([$sub['id'], $invoice, $observed, $end, $cents, $currency]);
+        $update = $pdo->prepare("UPDATE subscriptions SET status='active',activated_at=?,current_period_starts_at=?,
+            current_period_ends_at=?,next_invoice_at=?,updated_at=NOW()
+            WHERE id=? AND status='pending_activation' AND activated_at IS NULL AND last_invoice_id=?");
+        $update->execute([$observed, $observed, $end, $end, $sub['id'], $invoice]);
+        if ($update->rowCount() !== 1) throw new RuntimeException('Raw hosting activation could not start its subscription.');
+        $event = $pdo->prepare("INSERT INTO service_events(service_id,event_type,message,created_at)
+            VALUES (?,'raw_hosting_coverage_started',?,NOW())");
+        $event->execute([$serviceId, 'First prepaid period anchored to verified frontend activation #' . $activation . '.']);
+    }
+}

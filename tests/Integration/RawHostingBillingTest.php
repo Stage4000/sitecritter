@@ -157,8 +157,10 @@ try {
     }
     test_assert_same('unpaid', $pdo->query('SELECT status FROM invoices WHERE id=' . $invoice)->fetchColumn());
     test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
+    $pdo->exec('SET timestamp = 1793444400'); // Paid one hour before the fixture becomes available.
     $pay('paid', 1250);
     $pay('paid', 1250);
+    $pdo->exec('SET timestamp = DEFAULT');
     test_assert_same('paid', $pdo->query('SELECT status FROM invoices WHERE id=' . $invoice)->fetchColumn());
     $rawService = $pdo->query('SELECT * FROM services WHERE plan_id=2')->fetch(PDO::FETCH_ASSOC);
     test_assert_true(is_array($rawService));
@@ -261,7 +263,43 @@ try {
     test_assert_same('active', $pdo->query('SELECT status FROM services WHERE plan_id=2')->fetchColumn());
     test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
     test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.reactivate'")->fetchColumn());
-    echo "PASS raw paid admission, payment replay and renewal hold until verified availability.\n";
+    // The protected native caller's receipt handshake is tested separately.
+    // Exercise its database effect here against the original real signed payment.
+    $pdo->exec("UPDATE subscriptions SET status='pending_activation',next_invoice_at=NULL WHERE id=" . $subscription['id']);
+    $clock = new App\Services\RawHostingAvailabilityBilling();
+    $serviceId = (int) $rawService['id'];
+    $apply = static fn (int $customer = 1) => App\Services\ServiceLifecycleTransaction::run($pdo, $serviceId,
+        static fn (array $locked) => $clock->start($pdo, $locked, $customer, 77));
+    test_assert_throws(fn () => $clock->start($pdo, $rawService, 1, 77), RuntimeException::class, 'locked');
+    test_assert_throws(fn () => $apply(2), RuntimeException::class, 'locked');
+    $pdo->exec("UPDATE services SET status='runtime_ready' WHERE id=" . $serviceId);
+    test_assert_throws(fn () => $apply(), RuntimeException::class, 'locked');
+    $pdo->exec("UPDATE services SET status='active' WHERE id=" . $serviceId);
+    // Roll back a successful effect before commit, as a failed outbox write would.
+    test_assert_throws(fn () => App\Services\ServiceLifecycleTransaction::run($pdo, $serviceId,
+        static function (array $locked) use ($pdo, $clock): void {
+            $clock->start($pdo, $locked, 1, 77);
+            throw new RuntimeException('simulated subsequent write failure');
+        }), RuntimeException::class, 'simulated subsequent write failure');
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM raw_hosting_invoice_coverage')->fetchColumn());
+    test_assert_same(null, $pdo->query('SELECT activated_at FROM subscriptions WHERE id=' . $subscription['id'])->fetchColumn());
+    $pdo->exec('SET timestamp = 1793448000'); // 2026-10-31 12:00:00 UTC
+    $apply();
+    $pdo->exec('SET timestamp = 1793534400'); // A later retry must not move the clock.
+    $apply();
+    $pdo->exec('SET timestamp = DEFAULT');
+    $covered = $pdo->query('SELECT * FROM raw_hosting_invoice_coverage')->fetch(PDO::FETCH_ASSOC);
+    test_assert_same($invoice, (int) $covered['invoice_id']);
+    test_assert_same('first', $covered['period_kind']);
+    test_assert_same('2026-10-31 12:00:00.000000', $covered['starts_at_utc']);
+    test_assert_same('2026-11-30 12:00:00.000000', $covered['ends_at_utc']);
+    test_assert_same(1250, (int) $covered['amount_cents']);
+    test_assert_same('USD', $covered['currency']);
+    test_assert_same('2026-11-30 12:00:00', $pdo->query('SELECT next_invoice_at FROM subscriptions WHERE id=' . $subscription['id'])->fetchColumn());
+    test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='raw_hosting_coverage_started'")->fetchColumn());
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
+    echo "PASS raw paid admission, payment replay, renewal hold and first coverage after availability.\n";
 } finally {
     $server->exec('DROP DATABASE `' . $database . '`');
 }

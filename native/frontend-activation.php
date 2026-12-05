@@ -279,7 +279,8 @@ final class FrontendActivation
 {
     private readonly FrontendActivationObserver $observer;
     private readonly FrontendActivationLedger $ledger;
-    public function __construct(private readonly Application $app,?FrontendActivationObserver $observer=null,private readonly bool $trialEntitlements=false)
+    public function __construct(private readonly Application $app,?FrontendActivationObserver $observer=null,
+        private readonly bool $trialEntitlements=false,private readonly ?\App\Services\RawHostingAvailabilityBilling $rawBilling=null)
     {
         $this->observer=$observer??new UnavailableFrontendActivation();$this->ledger=new FrontendActivationLedger($app->db()->pdo(),$this->trialEntitlements);
     }
@@ -493,6 +494,11 @@ final class FrontendActivation
         $proof=FrontendActivationLedger::decode($row['receipt_json']);if (($proof['purpose']??null)!=='serving-frontend-v2') { throw new RuntimeException('activation_proof'); }$this->check($id,$proof,true);
         ServiceLifecycleTransaction::run($this->app->db()->pdo(),(int)$context['service_id'],function(array $service) use($id,$context): void {
             if ($this->ledger->current($id,true,true)!==$context||$this->ledger->record($id)['phase']!=='accepted') { throw new RuntimeException('activation_notice_revoked'); }
+            // Deliberately not a sales switch. The protected worker must
+            // explicitly opt in with its separately scoped billing capability.
+            if ($this->rawBilling!==null&&$context['notice_activation_id']===$id&&!isset($context['reproof_of'])) {
+                $this->rawBilling->start($this->app->db()->pdo(),$service,(int)$context['customer_id'],$id);
+            }
             $q=$this->app->db()->pdo()->prepare('UPDATE hosting_frontend_activations SET notified=1 WHERE id=:id AND phase=:phase AND notified=0');$q->execute(['id'=>$id,'phase'=>'accepted']);
             if ($q->rowCount()===1) {
                 $notice=$this->notice($context);

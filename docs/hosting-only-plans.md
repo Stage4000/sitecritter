@@ -62,3 +62,21 @@ marked by the new migration. Pause sales with the sales flag off; retire an old
 marked plan rather than clearing its classification. The marker and matching
 configuration are both required to accept a new order. Removing a customer
 approval blocks new orders only; it does not cancel an already-issued invoice.
+
+### Recording verified raw-hosting availability
+
+The billing clock adapter can only be passed explicitly to the protected
+frontend activation worker. The default worker does not call it, and the
+sales setting does not enable it. The completed initial activation must
+still pass the current serving proof and locked authority check. Reproofs
+and restore activity do not start a new first paid period.
+
+The adapter verifies the original Stripe-settled single-service invoice,
+then snapshots the UTC first period in the same transaction as the
+subscription change and activation notice. It never creates an invoice,
+charges a card, or changes the runtime state. Replay reads the same first
+coverage; rollback leaves neither the period nor a started subscription.
+
+Do not enable customer sales from this slice. The protected worker still
+needs scoped commissioning and the next-period invoice/late-settlement
+path must be verified separately.
