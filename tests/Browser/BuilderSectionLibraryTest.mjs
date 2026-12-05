@@ -92,7 +92,7 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']])test(`invalid capture a
 
 registerBuilderHistoryTests({environment, origin, builder, base, keyboard, capture, openLibraryPicker, shot});
 
-test('six catalog layouts render distinctly at phone and desktop widths', async () => {
+test('eleven catalog layouts render distinctly at phone and desktop widths', async () => {
  const php=String.raw`
   require 'tests/bootstrap.php';
   require 'tests/Support/BuilderSectionLibraryFixture.php';
@@ -105,6 +105,11 @@ test('six catalog layouts render distinctly at phone and desktop widths', async 
     ['type'=>'faq','heading'=>'Wedding policies','style'=>['layout'=>'policy-sidebar'],'entries'=>[['question'=>'How do I book?','answer'=>'Arrange a visit first.']]],
     ['type'=>'content','heading'=>'Access information','style'=>['layout'=>'editorial-columns'],'body'=>str_repeat('Details about accessible entrances and stair-free routes. ',12)],
     ['type'=>'cta','heading'=>'Get a library card','style'=>['layout'=>'action-ticket'],'body'=>'Apply at your nearest branch.','button'=>['label'=>'How to apply','url'=>'/library']],
+    ['type'=>'features','heading'=>'Menu','style'=>['layout'=>'menu-index'],'items'=>['First course','Mains']],
+    ['type'=>'cards','heading'=>'Services','style'=>['layout'=>'service-matrix'],'items'=>[['heading'=>'Assessment','body'=>'Review your records.'],['heading'=>'Project','body'=>'Plan the work.']]],
+    ['type'=>'facts','heading'=>'Property','style'=>['layout'=>'property-stripe'],'facts'=>[['value'=>'2','label'=>'Bedrooms'],['value'=>'1','label'=>'Bathrooms'],['value'=>'1200','label'=>'Square feet']]],
+    ['type'=>'process','heading'=>'Fitness','style'=>['layout'=>'training-circuit'],'steps'=>[['heading'=>'Warm up','body'=>'Walk at an easy pace.'],['heading'=>'Train','body'=>'Complete the planned movement.'],['heading'=>'Recover','body'=>'Take a break.']]],
+    ['type'=>'cta','heading'=>'Home repair','style'=>['layout'=>'repair-callout'],'body'=>'Describe the problem.','button'=>['label'=>'Request help','url'=>'/contact']],
     ['type'=>'features','heading'=>'Highlights','items'=>['One useful feature','Another feature']],
    ];
    echo json_encode(array_map(fn($b)=>$fixture->app->builder()->sectionPreviewHtml(1,10,$b),$variants),JSON_THROW_ON_ERROR);
@@ -128,6 +133,10 @@ test('six catalog layouts render distinctly at phone and desktop widths', async 
      return {overflow:document.documentElement.scrollWidth>innerWidth,layout:block.dataset.layout,
       list:list?box(list):null,rows:children.map(box), detail:detail?box(detail):null,
       shellColumns:getComputedStyle(block.querySelector('.shell')).gridTemplateColumns.split(' ').length,
+      itemColumns:children[0]?getComputedStyle(children[0]).gridTemplateColumns.split(' ').length:null,
+      copyGridColumns:block.querySelector('.builder-entry-copy')?getComputedStyle(block.querySelector('.builder-entry-copy')).gridTemplateColumns.split(' ').length:null,
+      shellBorder:getComputedStyle(block.querySelector('.shell')).borderInlineStartWidth,
+      marker:children[0]?getComputedStyle(children[0],'::before').content:null,
       copyColumns:block.querySelector('.content-copy')?getComputedStyle(block.querySelector('.content-copy')).columnCount:null,
       actionRule:block.querySelector('.builder-cta-button')?getComputedStyle(block.querySelector('.builder-cta-button')).borderInlineStartStyle:null,
       position:children[0]?getComputedStyle(children[0],'::before').position:null,
@@ -140,7 +149,12 @@ test('six catalog layouts render distinctly at phone and desktop widths', async 
     if(i===3){assert.equal(metrics.layout,'policy-sidebar');assert.equal(metrics.shellColumns,width===1200?2:1);}
     if(i===4){assert.equal(metrics.layout,'editorial-columns');assert.equal(metrics.copyColumns,width===1200?'2':'auto');}
     if(i===5){assert.equal(metrics.layout,'action-ticket');assert.equal(metrics.shellColumns,width===1200?2:1);assert.equal(metrics.actionRule,width===1200?'dashed':'none');}
-    if(i===6){assert.equal(metrics.layout,'stacked');assert.notEqual(metrics.position,'absolute');assert.equal(metrics.rail,'0px');}
+    if(i===6){assert.equal(metrics.layout,'menu-index');assert.equal(metrics.itemColumns,2);assert.match(metrics.marker,/menu-part/);}
+    if(i===7){assert.equal(metrics.layout,'service-matrix');assert.equal(metrics.copyGridColumns,width===1200?2:1);assert.ok(metrics.rows[1].top>metrics.rows[0].top);}
+    if(i===8){assert.equal(metrics.layout,'property-stripe');assert.equal(metrics.rows[0].top===metrics.rows[1].top,width===1200);}
+    if(i===9){assert.equal(metrics.layout,'training-circuit');assert.equal(metrics.rows[0].top===metrics.rows[1].top,width===1200);assert.equal(metrics.itemColumns,width===1200?1:2);}
+    if(i===10){assert.equal(metrics.layout,'repair-callout');assert.equal(metrics.shellBorder,'8px');assert.equal(metrics.shellColumns,1);}
+    if(i===11){assert.equal(metrics.layout,'stacked');assert.notEqual(metrics.position,'absolute');assert.equal(metrics.rail,'0px');}
    }
   }finally{await context.close();}
  }
