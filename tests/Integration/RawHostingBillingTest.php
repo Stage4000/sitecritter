@@ -210,6 +210,9 @@ try {
         } catch (PDOException $error) {
             test_assert_same('45000', $error->getCode());
         }
+        // Existing parent deletion must still work; InnoDB cascades bypass row triggers.
+        $pdo->exec('DELETE FROM invoices WHERE id=' . $invoice);
+        test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM raw_hosting_invoice_coverage WHERE invoice_id=' . $invoice)->fetchColumn());
     } finally {
         $pdo->rollBack();
     }
