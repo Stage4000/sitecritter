@@ -2427,6 +2427,7 @@ CSS;
     /** @param array<mixed> $website */
     private function imageAlternative(string $path, array $website): string
     {
+        if (BuilderLibraryMedia::known($path)) return BuilderLibraryMedia::alternative($path);
         $websiteId = (int) ($website['id'] ?? 0);
         if ($websiteId < 1 || $path === '') {
             return '';

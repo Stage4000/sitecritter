@@ -379,6 +379,7 @@ final class BuilderBlockStack
     private static function image(mixed $value, array $owned, string $platformUrl, int $position): string
     {
         $value = self::text($value, 2048, $position);
+        if (BuilderLibraryMedia::supports($value)) return $value;
         if ($value === '' || isset($owned[$value])) {
             return $value;
         }
