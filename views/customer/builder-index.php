@@ -235,6 +235,7 @@
     </section>
 
     <details class="builder-tools-panel"<?= !empty($settings_unsaved) || !empty($settings_errors) ? ' open' : '' ?>><summary id="builder-tools">Site tools: settings, media and starters</summary>
+        <?php require __DIR__ . '/partials/builder-content-export.php'; ?>
     <p class="text-body-secondary">These tools update saved drafts or site settings. Review publication separately.</p>
     <div class="row g-4">
         <div class="col-lg-5" style="flex:1 1 20rem">

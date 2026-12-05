@@ -17,6 +17,7 @@
             <?php if ($record['canceled_at'] !== null): ?><p>Canceled <time datetime="<?= e(str_replace(' ','T',$record['canceled_at']).'Z') ?>"><?= e($record['canceled_at']) ?> UTC</time>.</p><?php endif; ?>
         <?php elseif ($record['status'] === 'converted'): ?>
             <p role="status">Your trial ended and an invoice was created. Check your dashboard for payment status. The paid service period starts only after payment.</p>
+            <p><a class="btn btn-primary" href="/dashboard#invoices">Review invoices and payment status</a></p>
         <?php else: ?>
             <p role="status">Your trial is active. If it is still active when it ends, an unpaid invoice will be created automatically. The paid service period starts only after payment. You will not be charged automatically.</p>
         <?php endif; ?>

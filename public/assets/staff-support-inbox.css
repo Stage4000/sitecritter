@@ -1,3 +1,52 @@
+/* Embedded staff colors match the panel; standalone support and visitor widgets stay independent. */
+body.support-inbox-page:has([data-support-surface="admin-panel"]),
+[data-support-surface="admin-panel"].support-inbox {
+    --bg: #f7f7f8;
+    --panel: #fff;
+    --text: #242126;
+    --muted: #635d66;
+    --line: #d8d3da;
+    --control-line: #817884;
+    --accent: #b42332;
+    --accent-hover: #941c29;
+    --accent-ink: #fff;
+    --tint: #fff0f1;
+    --brand-mark: #fff0f1;
+    --focus: #b42332;
+}
+:root[data-bs-theme="dark"] body.support-inbox-page:has([data-support-surface="admin-panel"]),
+:root[data-bs-theme="dark"] [data-support-surface="admin-panel"].support-inbox {
+    --bg: #18171a;
+    --panel: #242227;
+    --text: #f6f3f5;
+    --muted: #c6bec8;
+    --line: #655c68;
+    --control-line: #9b8e9e;
+    --accent: #ff9ba8;
+    --accent-hover: #ffbdc6;
+    --accent-ink: #32151d;
+    --tint: #35242a;
+    --brand-mark: #35242a;
+    --focus: #ff9ba8;
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-bs-theme]) body.support-inbox-page:has([data-support-surface="admin-panel"]),
+    :root:not([data-bs-theme]) [data-support-surface="admin-panel"].support-inbox {
+        --bg: #18171a;
+        --panel: #242227;
+        --text: #f6f3f5;
+        --muted: #c6bec8;
+        --line: #655c68;
+        --control-line: #9b8e9e;
+        --accent: #ff9ba8;
+        --accent-hover: #ffbdc6;
+        --accent-ink: #32151d;
+        --tint: #35242a;
+        --brand-mark: #35242a;
+        --focus: #ff9ba8;
+    }
+}
+
 /* Only the embedded staff view. The standalone inbox and visitor widgets keep their own layout. */
 [data-support-surface="admin-panel"].staff-support-workspace { max-width: 1280px; min-width: 0; padding-block: 1.5rem 2.5rem; }
 [data-support-surface="admin-panel"] .support-intro { margin-block: 0 1rem; }

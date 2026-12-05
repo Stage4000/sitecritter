@@ -33,7 +33,8 @@ $service = ['id' => 10, 'website' => $recordOnly ? null : ['id' => 11],
 <title>Backup summary fixture</title>
 <link rel="stylesheet" href="/test-bootstrap.css">
 <link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/panel-product.css">
 </head>
-<body><main class="container py-3">
+<body class="site-product-panel"><main class="container py-3">
 <?php require dirname(__DIR__, 2) . '/views/customer/partials/service-backups.php'; ?>
 </main></body></html>

@@ -58,16 +58,14 @@ $nextAction += [
         </nav>
     <?php endif; ?>
     <?php if (!$inCustomerSupport): ?>
-        <section class="site-dashboard-focus" aria-labelledby="dashboard-next-heading">
-            <span class="site-dashboard-focus-mark" aria-hidden="true">
-                <?php if ($isNewWorkspace): ?>
-                    <img src="/assets/sitecritter-guide-mascot.webp" alt="" width="48" height="48">
-                <?php else: ?>
+        <section class="site-dashboard-focus<?= $isNewWorkspace ? ' site-dashboard-welcome' : '' ?>" aria-labelledby="dashboard-next-heading">
+            <?php if (!$isNewWorkspace): ?>
+                <span class="site-dashboard-focus-mark" aria-hidden="true">
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" focusable="false">
                         <circle cx="12" cy="12" r="8.5"/><path d="m15.6 8.4-2 5.2-5.2 2 2-5.2z"/>
                     </svg>
-                <?php endif; ?>
-            </span>
+                </span>
+            <?php endif; ?>
             <div>
                 <p class="site-dashboard-kicker"><?= $services ? 'Your next step' : 'Let’s get you started' ?></p>
                 <h2 id="dashboard-next-heading"><?= e((string) ($nextAction['title'])) ?></h2>
@@ -75,6 +73,13 @@ $nextAction += [
                 <p><?= e((string) ($nextAction['description'])) ?></p>
             </div>
             <a class="btn btn-primary" href="<?= e((string) ($nextAction['action_url'])) ?>"><?= e((string) ($nextAction['action_label'])) ?></a>
+            <?php if ($isNewWorkspace): ?>
+                <figure class="site-dashboard-welcome-art" aria-hidden="true">
+                    <img class="site-dashboard-scene" src="/assets/scenes/sitecritter-guide-red-v2-512.webp"
+                         srcset="/assets/scenes/sitecritter-guide-red-v2-512.webp 512w, /assets/scenes/sitecritter-guide-red-v2-1024.webp 1024w, /assets/scenes/sitecritter-guide-red-v2-1536.webp 1536w"
+                         sizes="(min-width: 64rem) 24rem, calc(100vw - 4rem)" width="1536" height="1024" alt="" decoding="async">
+                </figure>
+            <?php endif; ?>
         </section>
     <?php endif; ?>
     <?php if ($canNavigate && !$isNewWorkspace): ?>
@@ -134,6 +139,8 @@ $nextAction += [
                                     : ($type === 'email_service' ? ['#business-email' => 'Manage mailboxes', '#forwarders' => 'Email forwarders'] : []);
                                 if ($hasWebsite && $status === 'active') {
                                     $primaryLinks += ['/forms' => 'Messages', '/statistics' => 'Statistics'];
+                                } elseif (!$inCustomerSupport && $type === 'website_hosting' && $status === 'active') {
+                                    $primaryLinks += ['/statistics' => 'Statistics'];
                                 }
                             ?>
                             <article class="site-dashboard-service" aria-labelledby="dashboard-service-<?= $serviceId ?>">

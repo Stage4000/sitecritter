@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {loadFixtureImages} from './screenshot-fixture-images.mjs';
+import {loadFixtureImages} from './screenshot-owned-images.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const directory=process.env.WORKSPACE_APPEARANCE_HTML_DIR;
 assert.ok(directory,'Generate the screenshot HTML fixtures first.');
@@ -29,14 +29,18 @@ async function open(t,entry,{width,theme,javascript=true,textScale=1,forcedColor
     await context.route('**/*',async route=>{
         const url=new URL(route.request().url());
         if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
+        if(fixtureImages.has(url.href))return route.fulfill(fixtureImages.get(url.href));
         assert.equal(url.origin,'https://appearance.example.test','No live or external module requests');
-        if(fixtureImages.has(url.pathname))return route.fulfill(fixtureImages.get(url.pathname));
+        if(fixtureImages.has(url.pathname + url.search))return route.fulfill(fixtureImages.get(url.pathname + url.search));
+        if (/^\/assets\/scenes\/sitecritter-(?:builder|guide|workshop)-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:Buffer.concat([css,Buffer.from('\nhtml{font-size:'+textScale*100+'%;}')])});
         if(url.pathname==='/assets/panel-product.css')return route.fulfill({contentType:'text/css',body:productCss});
         // Serve the real scoped estimate layout, including recovery link targets.
         if(url.pathname==='/assets/store-estimates.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-estimates.css',import.meta.url))});
+        if(url.pathname==='/assets/store-variant-batch.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-variant-batch.css',import.meta.url))});
         if(url.pathname==='/assets/forum-publication.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/forum-publication.css',import.meta.url))});
         if(url.pathname==='/assets/store-catalog-publication.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-catalog-publication.css',import.meta.url))});
+        if(url.pathname==='/assets/media-descriptions.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/media-descriptions.css',import.meta.url))});
         if(url.pathname==='/assets/site-connection.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/site-connection.css',import.meta.url))});
         if(url.pathname==='/assets/paid-member-workspace.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/paid-member-workspace.css',import.meta.url))});
         if(['/assets/block-studio.css','/assets/media-library.css'].includes(url.pathname))return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
@@ -64,7 +68,7 @@ async function audit(page,theme,{forcedColors=false}={}){
         const visible=el=>{const r=el.getBoundingClientRect(),c=getComputedStyle(el);return r.width>0&&r.height>0&&c.visibility!=='hidden'&&c.display!=='none';};
         const name=el=>el.tagName.toLowerCase()+(el.id?'#'+el.id:'')+' '+(el.textContent||el.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ').slice(0,65);
         const same=(a,b)=>a.slice(0,3).join(',')===b.join(',');
-        const canvas=theme==='dark'?[17,35,46]:[246,248,250],ink=theme==='dark'?[240,247,251]:[23,44,58],surface=theme==='dark'?[25,47,58]:[255,255,255],action=theme==='dark'?[140,229,211]:[8,103,96];
+        const canvas=theme==='dark'?[24,23,26]:[247,247,248],ink=theme==='dark'?[246,243,245]:[36,33,38],surface=theme==='dark'?[36,34,39]:[255,255,255],action=theme==='dark'?[255,155,168]:[180,35,50];
         if(!forcedColors){
             if(!same(bg(document.body),canvas))issues.push('Canvas differs from Dashboard palette: '+bg(document.body));
             if(!same(rgb(getComputedStyle(root).color),ink))issues.push('Workspace text differs from Dashboard palette');

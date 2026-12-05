@@ -8,6 +8,8 @@ const {chromium}=await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 const assets=new Map([
+    ...[512,1024,1536].map(size=>['/assets/scenes/sitecritter-workshop-red-v2-'+size+'.webp', ['image/webp',readFileSync(new URL('../../public/assets/scenes/sitecritter-workshop-red-v2-'+size+'.webp',import.meta.url))]]),
+    ['/assets/panel-product.css', ['text/css', readFileSync(new URL('../../public/assets/panel-product.css',import.meta.url))]],
     ['/assets/app.css', ['text/css', readFileSync(new URL('../../public/assets/app.css',import.meta.url))]],
     ['/assets/sitecritter-guide-mascot.webp', ['image/webp', readFileSync(new URL('../../public/assets/sitecritter-guide-mascot.webp',import.meta.url))]],
     ['/test-bootstrap.css', ['text/css', bootstrap]],
@@ -105,6 +107,12 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
         }
         const disclosure=page.locator('#backups details summary');await disclosure.press('Enter');
         assert.equal(await page.locator('#backups details').evaluate(el=>el.open),true);
+        const art=page.locator('#backups details img.site-guide-scene');
+        assert.equal(await art.getAttribute('alt'),'');
+        await art.evaluate(el => el.scrollIntoView({behavior: 'instant', block: 'center'}));
+        await page.waitForFunction(()=>{const img=document.querySelector('#backups details img.site-guide-scene');return img.complete&&img.naturalWidth>0;});
+        assert.match(await art.evaluate(el=>el.currentSrc),/\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/);
+        const artBox=await art.boundingBox();assert.ok(artBox.width>=140&&artBox.width<=180);assert.ok(Math.abs(artBox.height/artBox.width-2/3)<.01);
         assert.equal(await summary.isVisible(),true);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
         assert.deepEqual(unexpected,[]);

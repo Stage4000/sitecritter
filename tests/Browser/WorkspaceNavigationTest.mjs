@@ -57,6 +57,7 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         assert.equal(url.origin, origin, 'No external requests');
         if (/^\/assets\/(article-draft|article-text-limits|store-draft|store-product-media|paid-offer-draft|forum-editor|forum-thread|forum-reply|forum-reply-decision|forms-settings|media-picker)\.js$/.test(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
         if (url.pathname === '/assets/media-library.css') return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/media-library.css',import.meta.url),'utf8')});
+        if (/^\/assets\/scenes\/sitecritter-(?:builder|guide|workshop)-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: productCss });
         if (['/assets/block-studio.js','/assets/block-studio.css'].includes(url.pathname)) {
@@ -437,8 +438,8 @@ for (const width of [390, 1440]) {
         const theme = () => page.locator('html').getAttribute('data-bs-theme');
         assert.equal(await theme(), 'dark');
         const header = () => page.getByRole('navigation', { name: 'Main navigation', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor);
-        assert.equal(await header(), 'rgb(17, 35, 46)');
-        assert.equal(await page.getByRole('navigation', { name: 'Customer management', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(17, 35, 46)');
+        assert.equal(await header(), 'rgb(24, 23, 26)');
+        assert.equal(await page.getByRole('navigation', { name: 'Customer management', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(24, 23, 26)');
         const secondaryContrast = () => page.getByRole('link',{name:'Back to builder',exact:true}).evaluate(el => {
             const rgb = text => text.match(/[\d.]+/g).slice(0, 3).map(Number);
             const luminance = values => values.map(v => { const s = v / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
@@ -466,7 +467,7 @@ for (const width of [390, 1440]) {
         await choice.selectOption('dark');
         await page.emulateMedia({ colorScheme: 'light' });
         assert.equal(await theme(), 'dark');
-        assert.equal(await header(), 'rgb(17, 35, 46)');
+        assert.equal(await header(), 'rgb(24, 23, 26)');
         await choice.selectOption('system');
         await page.waitForFunction(() => document.documentElement.dataset.bsTheme === 'light');
         await page.emulateMedia({ colorScheme: 'dark' });
@@ -503,7 +504,7 @@ test('without JavaScript the appearance control stays hidden and CSS follows the
     await page.goto(origin + editor);
     assert.equal(await page.getByLabel('Appearance', { exact: true }).isVisible(), false);
     assert.equal(await page.locator('html').getAttribute('data-bs-theme'), null);
-    assert.equal(await page.getByRole('navigation', { name: 'Main navigation', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(17, 35, 46)');
+    assert.equal(await page.getByRole('navigation', { name: 'Main navigation', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(24, 23, 26)');
     const guide = page.locator('[data-contact-preview-guide]');
     const summary = guide.locator('summary');
     await summary.focus();
@@ -517,13 +518,13 @@ test('without JavaScript the appearance control stays hidden and CSS follows the
 test('explicit appearance overrides the device across the site panels and article controls', { timeout: 60000 }, async t => {
     const { page } = await environment(t, 390);
     const panels = [
-        [root, '.site-health', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
-        [root, '.site-backup-panel', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
-        [root + '/media', '.media-workspace', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
+        [root, '.site-health', 'rgb(36, 34, 39)', 'rgb(255, 255, 255)'],
+        [root, '.site-backup-panel', 'rgb(36, 34, 39)', 'rgb(255, 255, 255)'],
+        [root + '/media', '.media-workspace', 'rgb(36, 34, 39)', 'rgb(255, 255, 255)'],
         [root + '/statistics', '.stats', 'rgb(16, 28, 44)', 'rgba(0, 0, 0, 0)'],
-        ['/services/999/statistics', '#statistics-error .card', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
-        [root + '/forms', '.site-messages .site-link[aria-current]', 'rgb(33, 63, 66)', 'rgb(234, 245, 241)'],
-        [root + '/articles/new', '.article-form input:not([type="hidden"])', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
+        ['/services/999/statistics', '#statistics-error .card', 'rgb(36, 34, 39)', 'rgb(255, 255, 255)'],
+        [root + '/forms', '.site-messages .site-link[aria-current]', 'rgb(53, 36, 42)', 'rgb(255, 240, 241)'],
+        [root + '/articles/new', '.article-form input:not([type="hidden"])', 'rgb(36, 34, 39)', 'rgb(255, 255, 255)'],
     ];
     for (const [path, selector, dark, light] of panels) {
         await page.emulateMedia({ colorScheme: 'light' });
@@ -532,13 +533,13 @@ test('explicit appearance overrides the device across the site panels and articl
         await page.getByLabel('Appearance', { exact: true }).selectOption('dark');
         const surface = page.locator(selector).first();
         assert.equal(await surface.evaluate(el => getComputedStyle(el).backgroundColor), dark, path + ' uses explicit dark');
-        if (path.endsWith('/articles/new')) assert.equal(await surface.evaluate(el => getComputedStyle(el).color), 'rgb(240, 247, 251)');
+        if (path.endsWith('/articles/new')) assert.equal(await surface.evaluate(el => getComputedStyle(el).color), 'rgb(246, 243, 245)');
         const captureName = path.split('/').filter(Boolean).join('-') + (selector.includes('backup') ? '-backups' : '');
         if (process.env.PANEL_COMPONENT_SCREENSHOT_DIR) await surface.screenshot({ path: resolve(process.env.PANEL_COMPONENT_SCREENSHOT_DIR, captureName + '-dark.png') });
         await page.emulateMedia({ colorScheme: 'dark' });
         await page.getByLabel('Appearance', { exact: true }).selectOption('light');
         assert.equal(await surface.evaluate(el => getComputedStyle(el).backgroundColor), light, path + ' uses explicit light');
-        if (path.endsWith('/articles/new')) assert.equal(await surface.evaluate(el => getComputedStyle(el).color), 'rgb(23, 44, 58)');
+        if (path.endsWith('/articles/new')) assert.equal(await surface.evaluate(el => getComputedStyle(el).color), 'rgb(36, 33, 38)');
         if (process.env.PANEL_COMPONENT_SCREENSHOT_DIR) await surface.screenshot({ path: resolve(process.env.PANEL_COMPONENT_SCREENSHOT_DIR, captureName + '-light.png') });
         await fits(page);
     }

@@ -31,9 +31,11 @@ return [
         test_assert_true(str_contains($settings, 'mail.example.invalid:993'));
         test_assert_true(str_contains($settings, 'mail.example.invalid:465'));
         test_assert_true(str_contains($settings, 'Synthetic TLS'));
-        test_assert_true(str_contains($guide, 'src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy"'));
+        test_assert_true(str_contains($guide, 'src="/assets/scenes/sitecritter-workshop-red-v2-512.webp"'));
         test_assert_true(str_contains($guide, 'not your SiteCritter sign-in'));
         test_assert_true(str_contains($guide, 'Do not turn off security or share your password.'));
+        test_assert_true(str_contains($guide, 'width="1536" height="1024" alt="" loading="lazy" decoding="async"'));
+        test_assert_true(str_contains($guide, '1536.webp 1536w" sizes="180px"'));
         test_assert_true(!str_contains($guide, '<form') && !str_contains($guide, '<script'));
         test_assert_same(1, substr_count($html, 'Help: choose settings in your mail app'));
         $service['email_accounts'] = 0;

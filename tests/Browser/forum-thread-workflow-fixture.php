@@ -21,6 +21,8 @@ while (($line = fgets(STDIN)) !== false) {
     if (($input['failReply'] ?? null) === false) { $pdo->exec('DROP TRIGGER IF EXISTS reject_reply'); }
     if (($input['failCategory'] ?? false) === true) { $pdo->exec("CREATE TRIGGER IF NOT EXISTS reject_category BEFORE UPDATE ON forum_categories BEGIN SELECT RAISE(ABORT,'fixture category failure'); END"); }
     if (($input['failCategory'] ?? null) === false) { $pdo->exec('DROP TRIGGER IF EXISTS reject_category'); }
+    if (($input['failVersion'] ?? false) === true) { $pdo->exec("CREATE TRIGGER IF NOT EXISTS reject_version BEFORE INSERT ON forum_thread_versions BEGIN SELECT RAISE(ABORT,'fixture version failure'); END"); }
+    if (($input['failVersion'] ?? null) === false) { $pdo->exec('DROP TRIGGER IF EXISTS reject_version'); }
     $auth->identity = ($input['signedOut'] ?? false) ? null : ['id' => $input['user'] ?? 1,
         'customer_id' => $input['customer'] ?? 1, 'roles' => $input['roles'] ?? ['customer'], 'name' => 'Fixture owner'];
     if (array_key_exists('theme', $input)) {
@@ -38,5 +40,7 @@ while (($line = fgets(STDIN)) !== false) {
         'categories' => $pdo->query('SELECT * FROM forum_categories ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
         'decisions' => $pdo->query('SELECT * FROM forum_reply_decisions ORDER BY reply_id,revision')->fetchAll(PDO::FETCH_ASSOC),
         'replies' => $pdo->query('SELECT * FROM forum_thread_replies ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+        'versions' => $pdo->query('SELECT * FROM forum_thread_versions ORDER BY thread_id,revision')->fetchAll(PDO::FETCH_ASSOC),
+        'audits' => $pdo->query('SELECT * FROM audit_logs ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
         'threads' => $pdo->query('SELECT * FROM forum_threads ORDER BY id')->fetchAll(PDO::FETCH_ASSOC)], JSON_THROW_ON_ERROR) . "\n";
 }

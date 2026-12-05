@@ -50,6 +50,6 @@ if ($id === 24 || $id === 25) {
         'expires_at'=>gmdate('Y-m-d H:i:s',time()+86400),'last_error'=>null]];
 }
 $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
-echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Health fixture</title><body>';
+echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Health fixture</title><body class="site-product-panel">';
 require dirname(__DIR__,2).'/views/customer/service-detail.php';
 echo '</body></html>';

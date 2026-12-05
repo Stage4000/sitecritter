@@ -494,24 +494,24 @@ test('phone-sized no-JavaScript journey submits a message and distinguishes a he
     assert.deepEqual(await row.evaluate(el => {
         const [card, label, surface, current] = [el, el.querySelector('span'), el.closest('.site-messages'), document.querySelector('[aria-label="Message folders"] [aria-current]')].map(e => getComputedStyle(e));
         return [card.color,card.backgroundColor,label.color,surface.backgroundColor,current.backgroundColor,card.outlineColor];
-    }), ['rgb(140, 229, 211)','rgb(25, 47, 58)','rgb(189, 208, 220)','rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)','rgb(140, 229, 211)']);
-    assert.deepEqual(await owner.locator('[aria-label="Message folders"] [aria-current]').evaluate(el=>[getComputedStyle(el).borderBottomColor,getComputedStyle(el).borderBottomWidth,getComputedStyle(el).fontWeight]),['rgb(140, 229, 211)','2px','700']);
+    }), ['rgb(255, 155, 168)','rgb(36, 34, 39)','rgb(198, 190, 200)','rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)','rgb(255, 155, 168)']);
+    assert.deepEqual(await owner.locator('[aria-label="Message folders"] [aria-current]').evaluate(el=>[getComputedStyle(el).borderBottomColor,getComputedStyle(el).borderBottomWidth,getComputedStyle(el).fontWeight]),['rgb(255, 155, 168)','2px','700']);
     const siteMenu=owner.getByRole('navigation',{name:'Website navigation'}).locator('summary');
     await siteMenu.focus();
-    assert.equal(await siteMenu.evaluate(el=>getComputedStyle(el).outlineColor),'rgb(140, 229, 211)');
+    assert.equal(await siteMenu.evaluate(el=>getComputedStyle(el).outlineColor),'rgb(255, 155, 168)');
     await siteMenu.press('Enter');
     const siteLink=owner.getByRole('navigation',{name:'Website navigation'}).getByRole('link',{name:'Overview',exact:true}).filter({visible:true});
     await siteLink.focus();
-    assert.equal(await siteLink.evaluate(el=>getComputedStyle(el).outlineColor),'rgb(140, 229, 211)');
+    assert.equal(await siteLink.evaluate(el=>getComputedStyle(el).outlineColor),'rgb(255, 155, 168)');
     await row.press('Enter');
     await owner.waitForURL(inbox + '/1');
     assert.equal(await owner.locator('.message-body').innerText(), message);
     assert.match(await owner.locator('main').innerText(), /Saved; email sending is paused/);
     await owner.getByText('This alert was held while sending was paused. You can read the saved message and reply directly if the visitor needs an answer now.', { exact: true }).waitFor();
     assert.equal(await owner.getByRole('link', { name: 'Set up email alerts for future messages', exact: true }).count(), 0);
-    assert.deepEqual(await owner.locator('.message-body').evaluate(el => [getComputedStyle(el).color,getComputedStyle(el).backgroundColor,getComputedStyle(el.closest('.site-message-reader')).backgroundColor]), ['rgb(240, 247, 251)','rgba(0, 0, 0, 0)','rgb(25, 47, 58)']);
+    assert.deepEqual(await owner.locator('.message-body').evaluate(el => [getComputedStyle(el).color,getComputedStyle(el).backgroundColor,getComputedStyle(el.closest('.site-message-reader')).backgroundColor]), ['rgb(246, 243, 245)','rgba(0, 0, 0, 0)','rgb(36, 34, 39)']);
     await owner.emulateMedia({ colorScheme: 'light' });
-    assert.deepEqual(await owner.locator('.message-body').evaluate(el => [getComputedStyle(el).color,getComputedStyle(el).backgroundColor,getComputedStyle(el.closest('.site-message-reader')).backgroundColor]), ['rgb(23, 44, 58)','rgba(0, 0, 0, 0)','rgb(255, 255, 255)']);
+    assert.deepEqual(await owner.locator('.message-body').evaluate(el => [getComputedStyle(el).color,getComputedStyle(el).backgroundColor,getComputedStyle(el.closest('.site-message-reader')).backgroundColor]), ['rgb(36, 33, 38)','rgba(0, 0, 0, 0)','rgb(255, 255, 255)']);
     assert.equal(await owner.getByRole('button', { name: 'Try this email alert' }).count(), 0);
     await checkWidth(owner);
     if (process.env.FORMS_TEST_SCREENSHOT) {

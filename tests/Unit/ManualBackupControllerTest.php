@@ -55,7 +55,9 @@ return [
         test_assert_true(!str_contains($html, '/private/fixture/site.backup'));
         test_assert_true(str_contains($guide, 'contact support with the backup reference'));
         test_assert_true(str_contains($guide, 'This page does not perform restores.'));
-        test_assert_true(str_contains($guide, 'src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy"'));
+        test_assert_true(str_contains($guide, 'src="/assets/scenes/sitecritter-workshop-red-v2-512.webp"'));
+        test_assert_true(str_contains($guide, 'width="1536" height="1024" alt="" loading="lazy" decoding="async"'));
+        test_assert_true(str_contains($guide, '1536.webp 1536w" sizes="180px"'));
         test_assert_true(!str_contains($guide, '<form') && !str_contains($guide, 'href='));
     },
 

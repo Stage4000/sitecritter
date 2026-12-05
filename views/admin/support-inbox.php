@@ -39,7 +39,7 @@ ob_start();
 $staffInboxGuidance = (string) ob_get_clean();
 $staffInboxMarkup = str_replace('<div class="support-toolbar support-panel">', $staffInboxGuidance . '<div class="support-toolbar support-panel">', $staffInboxMarkup);
 ?>
-<link rel="stylesheet" href="/assets/staff-support-inbox.css">
+<link rel="stylesheet" href="/assets/staff-support-inbox.css?v=red-product-20261205">
 <div class="container support-inbox support-inbox-panel staff-support-workspace" data-support-surface="admin-panel">
     <a id="support-signin" class="support-button support-primary" href="/login" hidden>Sign in to SiteCritter</a>
     <?= $staffInboxMarkup /* Fixed local markup; all existing controls and client bindings are retained. */ ?>

@@ -342,7 +342,11 @@ test('SSL panel leads to the missing or unverified primary domain without submit
         const ssl=page.locator('#ssl');
         assert.equal(await ssl.getByText(message,{exact:true}).count(),1);
         assert.equal(await ssl.locator('form[action$="/ssl/request"]').count(),0);
-        await follow(page,ssl.getByRole('link',{name:label,exact:true}),service+target);
+        const guidance=ssl.getByRole('link',{name:label,exact:true});
+        // Fragment navigation reveals the native HTTPS disclosure asynchronously.
+        // A keyboard press itself does not wait for its target to become visible.
+        await guidance.waitFor({state:'visible'});
+        await follow(page,guidance,service+target);
         assert.equal(await page.locator(':target').getAttribute('id'),target.slice(1));
         await fits(page);
     }

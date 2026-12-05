@@ -25,6 +25,7 @@ async function environment(t,{mode='customer',width=390,javascript=true,path='/d
         const url=new URL(route.request().url());
         if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
         assert.equal(url.origin,origin,'No external traffic');
+        if (/^\/assets\/scenes\/sitecritter-(?:builder|guide|workshop)-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:css});
         if(url.pathname==='/assets/panel-product.css')return route.fulfill({contentType:'text/css',body:productCss});
         if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public/assets/sitecritter-guide-mascot.webp',import.meta.url))});
@@ -176,14 +177,14 @@ for(const surface of ['dashboard','catalog'])for(const width of [390,1440])for(c
         });
         assert.ok(palette.variables.every(Boolean),'Every customer palette token remains defined in the real shell');
         const dark=theme==='dark';
-        assert.equal(palette.background,dark?'rgb(17, 35, 46)':'rgb(246, 248, 250)');assert.equal(palette.scheme,theme);
+        assert.equal(palette.background,dark?'rgb(24, 23, 26)':'rgb(247, 247, 248)');assert.equal(palette.scheme,theme);
         const card=await page.getByRole('main').locator('.card:not(.site-dashboard-next)').first().evaluate(el=>({background:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderTopColor}));
-        assert.deepEqual(card,{background:dark?'rgb(25, 47, 58)':'rgb(255, 255, 255)',border:dark?'rgb(77, 103, 118)':'rgb(220, 227, 233)'});
+        assert.deepEqual(card,{background:dark?'rgb(36, 34, 39)':'rgb(255, 255, 255)',border:dark?'rgb(101, 92, 104)':'rgb(216, 211, 218)'});
         if(surface==='dashboard'){
             const focus=await page.locator('.site-dashboard-focus').evaluate(el=>({background:getComputedStyle(el).backgroundColor,accent:getComputedStyle(el).borderLeftColor}));
-            assert.deepEqual(focus,{background:dark?'rgb(25, 47, 58)':'rgb(255, 255, 255)',accent:dark?'rgb(140, 229, 211)':'rgb(8, 103, 96)'});
+            assert.deepEqual(focus,{background:dark?'rgb(36, 34, 39)':'rgb(255, 255, 255)',accent:dark?'rgb(255, 155, 168)':'rgb(180, 35, 50)'});
         }
-        const accent=dark?'rgb(140, 229, 211)':'rgb(8, 103, 96)';
+        const accent=dark?'rgb(255, 155, 168)':'rgb(180, 35, 50)';
         await page.waitForFunction(color=>getComputedStyle(document.querySelector('main .btn-primary')).backgroundColor===color,accent);
         const action=page.getByRole('main').locator('.btn-primary').first();await action.focus();
         const button=await action.evaluate(el=>{

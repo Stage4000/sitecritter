@@ -27,16 +27,44 @@ This is a living checklist for the draft PR. Do not mark it ready just because t
 - Backup requests show current scope before submission: where no Builder website record exists, the request covers service information only. Past entries keep their recorded coverage. Existing custom sites have a separate hosting path: connect a domain or check saved launch evidence, then review what backups cover. Do not imply an upload, database, or live recovery tool is available when it is not.
 - Verify each module opens directly with its existing role, plan and enrollment rules. Do not imply that a custom hosting site has modules it does not have or that editing content publishes it.
 
-## Review and delivery gates
+## Completed implementation review — December 5, 2026
 
-| Surface | Expected design and behavior | Status in this draft |
-| --- | --- | --- |
-| Customer dashboard | Clear next step, readable status on phones, direct links to service sections, useful first-time setup | First implementation |
-| Website, Domains, DNS, HTTPS, Backups, Email | One task at a time, understandable authority and status, safe empty/failed paths | Website and email overviews and the DNS-to-HTTPS flow have guided steps and direct task controls; Mailbox operations now separate first setup, saved mailbox management and mail app instructions with native shortcuts. Successful mailbox edits return to the exact saved mailbox and preserve independent searches. Broader mailbox recovery and native hosting recovery are still pending |
-| Builder and content workspaces | Consistent task header, deliberate save, preview, publish and recovery states, predictable mobile tools | Builder landing: create is separate from review; saved status cards and native mobile tools implemented. Editor and release-review structure now separates draft/preview/publish; deeper editing controls and other modules pending |
-| Billing and onboarding | Clear terms, invoices and payment state, no misleading completion or repeated charges | Plans, saved invoice records and trial review summaries implemented; broader billing operations and human review pending |
-| Staff workspace, support, monitoring | Clear role and ownership boundaries, queues and status, concise high-density layout | Staff home and open-alert shortcuts implemented. Staff inbox now separates the SiteCritter queue from customer-site visitor support, with always-visible queue and conversation jumps and optional guidance. Staff billing and other operations remain pending |
-| Public onboarding, catalog, forum, and support flows | Steady brand, helpful waiting/empty/error states, independent styling for customer sites | Public home, account entry, Store catalog, read-only Forum and Support visitor intake implemented; finer Support states and human review pending |
-| Cross-surface browser, human/device and assistive technology review | Visual review, keyboard and screen-reader review, narrow/zoom layout, permission and action regressions | Pending |
+The candidate integrates main `1b3b7fd` without dropping its Builder export/template,
+Forum history, Statistics, Forms save-race, stock-count, variant-batch or media-description changes. The review below
+covers the implementation and synthetic browser behavior; an actual device or
+screen-reader acceptance review is a separate delivery gate.
 
-Do not count fixture coverage as live customer acceptance. Do not promote or deploy merely because this draft is open.
+The shared product theme now uses a red primary palette with clean light and dark
+surfaces, static geometric accents and contextual mascot scenes. The public hero
+uses concrete challenger positioning; full-resolution 1536 × 1024 scene masters
+and responsive delivery images replace enlargement of the small guide icon.
+See the [brand specification](sitecritter-brand-spec.md) and
+[red scene provenance](sitecritter-red-scene-provenance.json) for asset boundaries,
+exact prompts and digests. Existing customer-site themes remain independent.
+
+| Surface | Implemented flow and focused evidence |
+| --- | --- |
+| Customer dashboard and billing | One recommended next step; compact native mobile tools; direct service, account and invoice links; independent service/invoice filters; unpaid, paid and waived records remain distinct. Active custom hosting reaches Statistics without a Builder record. `CustomerProductPolishTest`, `CustomerDashboardWorkspaceTest`, `CustomerDashboardCustomHostingTest` and existing billing/filter tests cover these boundaries. |
+| Website, domains, DNS, HTTPS, backups and email | Guided next steps coexist with direct task links. Recorded evidence, queued requests and verified state have distinct copy. Backup scope is stated before submission, including service-information-only requests without a Builder record. Mailbox saves return to the exact saved mailbox and preserve independent searches. `CustomerServiceNavigationTest`, `SiteConnectionWorkspaceTest`, `BackupSummaryTest` and the mailbox navigation/return tests cover the native paths. |
+| Builder and everyday content | Builder landing, editing, saved previews and release review separate Save, Preview and Publish. Website tools remain native and keyboard reachable. Forms, Blog, Store and Forum retain direct operations and filtered-empty recovery. `BuilderAuthoringReleaseTest`, `BuilderPublicationTest`, `FormsReceiptWorkflowTest`, `BlogWorkspacePolishTest`, `StoreWorkspacePolishTest` and `ForumModerationTest` cover these flows. |
+| Plans, onboarding and trials | Public plans distinguish selection from ordering; consent and payment state remain explicit. A converted trial links directly to saved invoices/payment status. Active cancellation keeps its unchecked confirmation and native required control. `SignupFunnelTest`, `TrialBillingNavigationTest` and trial-review browser tests cover these states. |
+| Staff operations and support | Staff summaries, open alerts, jobs and saved billing records expose direct queue/record links with useful empty states. The initial-invoice waiver form uses the existing full-admin presentation guard; read-only staff see an explanation. Missing Builder metadata does not claim that a custom site is absent. The staff Support inbox keeps SiteCritter tickets separate from visitor tickets, with optional guidance and direct queue/conversation jumps. `AdminDashboardPolishTest`, `StaffBillingControlsViewTest`, `StaffSupportHandoffTest` and Support recovery tests cover the role/queue boundaries. |
+| Public account, catalog, Forum and support | Account entry, product review, public catalog/Forum and visitor Support retain their own styling and truthful waiting/error/confirmation states. Public customer-site output stays independent of private panel styling. `SignupFunnelTest`, `StoreCatalogPublicationTest`, `ForumPublicationTest` and Support recovery tests cover the existing contracts. |
+
+### Required candidate checks
+
+- Run the real screenshot route/view/template inventory, HTML and native editor-failure fixtures, then coverage validation. Inventory is not a PNG-capture claim.
+- Run `PanelFieldLabelsTest`, `WorkspaceAppearanceTest` and `StaffAppearanceTest` with the actual candidate styles and local Bootstrap assets.
+- Retain targeted native/no-JavaScript, narrow phone, dark, 200%-text and keyboard checks, and inspect their actual captures. Do not replace behavioral assertions with static markup checks.
+- Run full configured PHPStan, repository syntax checks, actionlint, CI-scope tests and the fresh hosted CI matrix on the published head. Fix relevant review findings before marking ready.
+
+### Delivery boundaries
+
+Human/device/screen-reader acceptance and actual native-hosting, mail, billing or
+recovery acceptance remain separate. This PR changes presentation and navigation;
+it does not install or activate a backend, migrate customer data, prove live
+publication/payment, or authorize deployment. Full-platform PNG export is not a
+prerequisite substituted for the native interaction and appearance checks above.
+Do not mark a broad Trello module complete from this design increment. Mark the
+corresponding design card done only after its complete scope is accepted and the
+PR is merged. CI success alone does not establish that acceptance.

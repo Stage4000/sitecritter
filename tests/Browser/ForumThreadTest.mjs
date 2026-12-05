@@ -730,3 +730,86 @@ for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'd
         }
     });
 }
+
+for (const mode of [{ width: 390, js: false, theme: 'light', zoom: true }, { width: 1280, js: true, theme: 'dark', zoom: true }]) {
+    test(`opening-message versions preserve content through an explicit keyboard restore at ${mode.width}px ${mode.theme}`, { timeout: 60000 }, async t => {
+        const { page, context, fixture, responses } = await environment(t, mode.width, mode.js, mode.theme);
+        const csrf = { _csrf: 'forum-browser-token' }; const path = root + '/threads/1';
+        const original = 'Earlier <opening> & evidence'; const body = 'Original <script>private()</script>\nA second authored line';
+        const create = await fixture({ method: 'POST', path: root + '/categories/1/threads/new', form: {
+            ...csrf, action: 'save', category_revision: '1', create_key: '9'.repeat(32), title: original, body } });
+        assert.equal(create.status, 303);
+        assert.equal((await fixture({ method: 'POST', path, form: { ...csrf, action: 'save', thread_revision: '1', category_revision: '1', title: 'Current opening', body: 'Current message' } })).status, 303);
+        const protectedState = await fixture({ method: 'GET', path });
+        await page.goto(origin + path);
+        await keyboard(page, page.locator('.forum-edit-panel > summary'));
+        await page.getByLabel('Title', { exact: true }).fill('Unsent draft stays here');
+        await page.getByLabel('Message', { exact: true }).fill('Unsent message stays here');
+        const versions = page.getByRole('link', { name: 'Saved opening-message versions (new tab)', exact: true });
+        const popup = context.waitForEvent('page'); await keyboard(page, versions); const history = await popup; history.setDefaultTimeout(5000);
+        await history.waitForURL(origin + path + '?view=versions');
+        if (mode.zoom) await history.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        await history.getByRole('heading', { name: 'Saved opening-message versions', exact: true }).waitFor();
+        await fits(history);
+        await keyboard(history, history.getByRole('link', { name: 'Review version 1', exact: true }));
+        await history.locator('[data-saved-opening-body]').waitFor();
+        assert.equal(await history.locator('[data-saved-opening-title]').innerText(), original);
+        assert.equal(await history.locator('[data-saved-opening-body]').innerText(), body);
+        assert.equal(await history.locator('[data-saved-opening-body] script, [data-saved-opening-body] img').count(), 0);
+        if (mode.zoom) await history.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        const compare = history.locator('#forum-thread-version summary').filter({hasText:'Compare with current opening'}); await keyboard(history, compare);
+        assert.equal(await history.locator('[data-current-opening-body]').innerText(), 'Current message');
+        await keyboard(history, history.getByRole('button', { name: 'Review restoring this opening', exact: true }));
+        await history.getByRole('heading', { name: 'Review restoring this opening', exact: true }).waitFor();
+        if (mode.zoom) await history.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        const review = responses.at(-1); assert.equal(review.status, 200); assert.deepEqual(review.versions, protectedState.versions);
+        assert.match(await history.locator('#opening-restore-effect').locator('..').innerText(), /Replies, reply visibility decisions and reports are kept/);
+        await fits(history);
+        if (process.env.FORUM_SCREENSHOT_DIR) { mkdirSync(process.env.FORUM_SCREENSHOT_DIR, { recursive: true }); await history.screenshot({ path: resolve(process.env.FORUM_SCREENSHOT_DIR, `opening-review-${mode.width}-${mode.theme}.png`), fullPage: true }); }
+        const confirm = history.getByRole('checkbox', { name: /I have reviewed both openings/ });
+        const budget = await history.locator('a[href],button,input,summary').count() + 2;
+        for (let i = 0; i < budget && !(await confirm.evaluate(el => el === document.activeElement)); i++) await history.keyboard.press('Tab');
+        assert.ok(await confirm.evaluate(el => el === document.activeElement)); await history.keyboard.press('Space');
+        await keyboard(history, history.getByRole('button', { name: 'Restore title and message', exact: true }));
+        await history.waitForURL(origin + path + '?view=versions&version=3');
+        await history.getByRole('heading', { name: 'Saved opening message · version 3', exact: true }).waitFor();
+        const saved = responses.at(-1); assert.equal(saved.threads[0].title, original); assert.equal(saved.threads[0].body_text, body);
+        assert.equal(saved.threads[0].revision, 3); assert.equal(saved.versions[2].source_revision, 1);
+        assert.deepEqual(saved.versions.slice(0, 2), protectedState.versions);
+        for (const key of ['reports', 'reportDecisions', 'replies', 'decisions']) assert.deepEqual(saved[key], protectedState[key]);
+        assert.equal(await page.getByLabel('Title', { exact: true }).inputValue(), 'Unsent draft stays here');
+        assert.equal(await page.getByLabel('Message', { exact: true }).inputValue(), 'Unsent message stays here');
+        if (mode.zoom) await history.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        await fits(history);
+    });
+}
+
+test('stale and failed opening restores keep the inspected copy and never repeat an uncertain action', { timeout: 60000 }, async t => {
+    const { page, fixture, responses } = await environment(t, 320, false);
+    const csrf = { _csrf: 'forum-browser-token' }; const path = root + '/threads/1';
+    assert.equal((await fixture({ method: 'POST', path: root + '/categories/1/threads/new', form: { ...csrf, action: 'save', category_revision: '1', create_key: '8'.repeat(32), title: 'Earlier title', body: 'Earlier message to keep visible' } })).status, 303);
+    assert.equal((await fixture({ method: 'POST', path, form: { ...csrf, action: 'save', thread_revision: '1', category_revision: '1', title: 'Second title', body: 'Second message' } })).status, 303);
+    const startReview = async () => {
+        await page.goto(origin + path + '?view=versions&version=1');
+        await keyboard(page, page.getByRole('button', { name: 'Review restoring this opening', exact: true }));
+        await page.getByRole('heading', { name: 'Review restoring this opening', exact: true }).waitFor();
+        await page.getByRole('checkbox', { name: /I have reviewed both openings/ }).check();
+    };
+    await startReview();
+    const changed = await fixture({ method: 'POST', path, form: { ...csrf, action: 'save', thread_revision: '2', category_revision: '1', title: 'Peer saved title', body: 'Peer saved message' } });
+    await keyboard(page, page.getByRole('button', { name: 'Restore title and message', exact: true }));
+    await page.getByRole('alert').waitFor(); assert.equal(responses.at(-1).status, 409);
+    assert.equal(await page.locator('[data-saved-opening-body]').innerText(), 'Earlier message to keep visible');
+    assert.equal(await page.getByRole('button', { name: 'Restore title and message', exact: true }).count(), 0);
+    assert.deepEqual(responses.at(-1).versions, changed.versions); await fits(page);
+    await startReview(); const before = await fixture({ method: 'GET', path, failVersion: true });
+    await keyboard(page, page.getByRole('button', { name: 'Restore title and message', exact: true }));
+    await page.getByRole('alert').waitFor(); assert.equal(responses.at(-1).status, 503);
+    assert.match(await page.getByRole('alert').innerText(), /Do not assume the change failed/);
+    assert.deepEqual(responses.at(-1).threads, before.threads); assert.deepEqual(responses.at(-1).versions, before.versions);
+    assert.deepEqual(responses.at(-1).audits, before.audits);
+    assert.equal(await page.getByRole('button', { name: 'Restore title and message', exact: true }).count(), 0);
+    const posts = responses.filter(r => r.status === 503).length;
+    await page.getByRole('link', { name: 'Check latest saved versions (new tab)', exact: true }).waitFor();
+    assert.equal(responses.filter(r => r.status === 503).length, posts); await fits(page);
+});
