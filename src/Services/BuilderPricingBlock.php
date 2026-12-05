@@ -21,20 +21,21 @@ final class BuilderPricingBlock
             $badge = self::text($plan['badge'] ?? null);
             $featured = ($plan['featured'] ?? false) === true;
             if ($featured && $badge === '') $badge = 'Featured';
+            $planStyles = ['type'=>'pricing-plan', 'text_styles'=>$plan['text_styles'] ?? null];
             $features = '';
             foreach (array_slice(is_array($plan['features'] ?? null) ? $plan['features'] : [], 0, 12) as $feature) {
                 $text = self::text($feature);
-                if ($text !== '') $features .= '<li>' . e($text) . '</li>';
+                if ($text !== '') $features .= '<li' . BuilderTextTypography::attribute($planStyles, 'features') . '>' . e($text) . '</li>';
             }
             $button = is_array($plan['button'] ?? null) ? $plan['button'] : [];
             $label = self::text($button['label'] ?? null);
             $url = $safeUrl(self::text($button['url'] ?? null));
-            $action = $label === '' || $url === '' ? '' : '<a class="builder-price-action" href="' . e($url) . '">' . e($label) . '</a>';
+            $action = $label === '' || $url === '' ? '' : '<a class="builder-price-action" href="' . e($url) . '"' . BuilderTextTypography::attribute($planStyles, 'button') . '>' . e($label) . '</a>';
             $cards .= '<article class="builder-price-card' . ($featured ? ' builder-price-card--featured' : '') . '">'
-                . ($badge === '' ? '' : '<p class="builder-price-badge">' . e($badge) . '</p>')
-                . '<h3>' . e($heading) . '</h3><p class="builder-price-value">' . e($price) . '</p>'
-                . ($unit === '' ? '' : '<p class="builder-price-unit">' . e($unit) . '</p>')
-                . ($body === '' ? '' : '<div class="content-copy">' . nl2br(e($body)) . '</div>')
+                . ($badge === '' ? '' : '<p class="builder-price-badge"' . BuilderTextTypography::attribute($planStyles, 'badge') . '>' . e($badge) . '</p>')
+                . '<h3' . BuilderTextTypography::attribute($planStyles, 'heading') . '>' . e($heading) . '</h3><p class="builder-price-value"' . BuilderTextTypography::attribute($planStyles, 'price') . '>' . e($price) . '</p>'
+                . ($unit === '' ? '' : '<p class="builder-price-unit"' . BuilderTextTypography::attribute($planStyles, 'unit') . '>' . e($unit) . '</p>')
+                . ($body === '' ? '' : '<div class="content-copy"' . BuilderTextTypography::attribute($planStyles, 'body') . '>' . nl2br(e($body)) . '</div>')
                 . ($features === '' ? '' : '<ul class="builder-price-features">' . $features . '</ul>')
                 . $action . '</article>';
         }
@@ -42,8 +43,8 @@ final class BuilderPricingBlock
         $heading = self::text($section['heading'] ?? null);
         $body = self::text($section['body'] ?? null);
         return '<section class="builder-pricing"><div class="shell">'
-            . ($heading === '' ? '' : '<h2>' . e($heading) . '</h2>')
-            . ($body === '' ? '' : '<div class="content-copy">' . nl2br(e($body)) . '</div>')
+            . ($heading === '' ? '' : '<h2' . BuilderTextTypography::attribute($section, 'heading') . '>' . e($heading) . '</h2>')
+            . ($body === '' ? '' : '<div class="content-copy"' . BuilderTextTypography::attribute($section, 'body') . '>' . nl2br(e($body)) . '</div>')
             . '<div class="builder-pricing-list">' . $cards . '</div></div></section>';
     }
 

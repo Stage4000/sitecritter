@@ -66,6 +66,8 @@ final class BuilderBlockStack
                 'heading' => self::text($row->heading ?? '', 300, $position),
                 'style' => $style,
             ];
+            $fonts = BuilderTextTypography::normalize($type, $row->text_styles ?? null);
+            if ($fonts !== []) $block['text_styles'] = $fonts;
             if ($type === 'hero' || $type === 'content' || $type === 'cta' || $type === 'pricing') {
                 $block['body'] = self::text($row->body ?? '', 16000, $position);
             }
@@ -194,6 +196,8 @@ final class BuilderBlockStack
                     $url = self::text($button->url ?? '', 2048, $position);
                     if ($url !== '' && !self::safeLink($url)) self::invalid('Use a valid web link, page path, email address, or phone link in block ' . $position . '.');
                     $item['button'] = ['label'=>self::text($button->label ?? '',120,$position), 'url'=>$url];
+                    $planStyles = BuilderTextTypography::normalize('pricing-plan', $plan->text_styles ?? null);
+                    if ($planStyles !== []) $item['text_styles'] = $planStyles;
                     $block['plans'][] = $item;
                 }
             }
@@ -261,6 +265,8 @@ final class BuilderBlockStack
                 continue;
             }
             $block = ['type' => $row->type, 'style' => self::options(($row->style ?? null) instanceof \stdClass ? (array) $row->style : [])];
+            $fonts = BuilderTextTypography::normalize($row->type, $row->text_styles ?? null);
+            if ($fonts !== []) $block['text_styles'] = $fonts;
             foreach (['heading', 'body', 'subheading', 'image_url', 'image_alt', 'intro', 'submit_label', 'success_message'] as $key) {
                 if (is_string($row->{$key} ?? null)) {
                     $block[$key] = $row->{$key};
@@ -335,6 +341,8 @@ final class BuilderBlockStack
                     $item['featured'] = is_bool($plan->featured ?? null) ? $plan->featured : false;
                     $button = ($plan->button ?? null) instanceof \stdClass ? $plan->button : new \stdClass();
                     $item['button'] = ['label'=>is_string($button->label ?? null) ? $button->label : '', 'url'=>is_string($button->url ?? null) ? $button->url : ''];
+                    $planStyles = BuilderTextTypography::normalize('pricing-plan', $plan->text_styles ?? null);
+                    if ($planStyles !== []) $item['text_styles'] = $planStyles;
                     $block['plans'][] = $item;
                 }
             }

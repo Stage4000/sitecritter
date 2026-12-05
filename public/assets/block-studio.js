@@ -466,6 +466,18 @@
         };
         render(); return editor;
     }
+    const fontChoices = [['','Inherit page typography'], ['display','Display'], ['heading','Heading'], ['subheading','Subheading'], ['body','Body'], ['small','Small']];
+    function fontStyle(owner, label, key) {
+        const field = select(label, owner.text_styles?.[key] || '', fontChoices, value => {
+            const fonts = {...owner.text_styles};
+            if (value) fonts[key] = value;
+            else delete fonts[key];
+            if (Object.keys(fonts).length) owner.text_styles = fonts;
+            else delete owner.text_styles;
+        });
+        field.querySelector('select').setAttribute('aria-label', label);
+        return field;
+    }
     function pricingEditor(block) {
         if (!Array.isArray(block.plans)) block.plans = [];
         const editor = node('div', 'studio-structured studio-pricing');
@@ -487,6 +499,12 @@
                 action.append(field('Package ' + n + ' button text', plan.button?.label, value => { plan.button = {...plan.button,label:value}; }, {max:60}),
                     field('Package ' + n + ' button link', plan.button?.url, value => { plan.button = {...plan.button,url:value}; }, {max:1000,placeholder:'/contact or https://…'}));
                 fields.append(action);
+                const typography = node('details', 'studio-plan-typography');
+                typography.append(node('summary', '', 'Package ' + n + ' text styles'));
+                for (const [label, key] of [['Name','heading'],['Price','price'],['Price note','unit'],['Description','body'],['Features','features'],['Badge','badge'],['Button text','button']]) {
+                    typography.append(fontStyle(plan, 'Package ' + n + ' ' + label.toLowerCase() + ' style', key));
+                }
+                fields.append(typography);
                 const actions = node('div', 'studio-item-actions');
                 const move = target => { const [moved] = block.plans.splice(index,1);block.plans.splice(target,0,moved);sync();render(target);setStatus('Package moved.'); };
                 const up = button('Move package ' + n + ' up', () => move(index-1));up.disabled = index === 0;
@@ -611,6 +629,14 @@
         }, {className:'studio-heading-field', max:96, placeholder:'Add a heading'}));
         if (block.type === 'hero') copyFields.append(field('Subheading', block.subheading, value => { block.subheading = value; }, {max:220, placeholder:'A short introduction'}));
         if (block.type === 'hero' || block.type === 'content' || block.type === 'cta') copyFields.append(field('Body text', block.body, value => { block.body = value; }, {area:true,max:5000,placeholder:'Add your own text'}));
+        const typography = node('details', 'studio-entry');
+        typography.append(node('summary', '', 'Text styles'));
+        typography.append(fontStyle(block, 'Heading style', 'heading'));
+        if (block.type === 'hero') typography.append(fontStyle(block, 'Subheading style', 'subheading'));
+        if (['hero','content','cta'].includes(block.type)) typography.append(fontStyle(block, 'Body style', 'body'));
+        if (block.type === 'pricing') typography.append(fontStyle(block, 'Introduction style', 'body'));
+        if (block.type === 'form') typography.append(fontStyle(block, 'Introduction style', 'intro'));
+        copyFields.append(typography);
         if (block.type === 'cta') copyFields.append(
             field('Button text', block.button?.label, value => { block.button = {...block.button, label:value}; }, {max:26,placeholder:'Tell visitors what to do next'}),
             field('Button link', block.button?.url, value => { block.button = {...block.button, url:value}; }, {max:1000,placeholder:'/contact or https://…'})

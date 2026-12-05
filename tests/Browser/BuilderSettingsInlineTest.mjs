@@ -133,3 +133,26 @@ test('an unknown typography acknowledgement preserves the original revision and 
  const revision=await page.locator('[name=settings_version]').inputValue();await page.getByLabel('Page typography',{exact:true}).selectOption('editorial');await save(page);await waitStatus(page,'Save unconfirmed');
  assert.equal(await page.locator('[name=settings_version]').inputValue(),revision);assert.equal(await page.getByLabel('Page typography',{exact:true}).inputValue(),'editorial');
 });
+
+test('five reusable styles can save independent fonts and sizes', async t => {
+ const {page,posts}=await environment(t,{width:320});
+ const panel=page.locator('details').filter({has:page.getByText('Reusable text styles',{exact:true})}).last();
+ await panel.locator(':scope > summary').click();
+ assert.deepEqual(await panel.locator('legend').allTextContents(),['Display','Heading','Subheading','Body','Small']);
+ await panel.getByLabel('Display font',{exact:true}).selectOption('georgia');
+ await panel.getByLabel('Body font',{exact:true}).selectOption('system-sans');
+ await panel.getByLabel('Body size',{exact:true}).selectOption('generous');
+ await save(page);
+ await waitStatus(page,'Settings saved. No unsaved');
+ assert.equal(posts.at(-1).text_display_family,'georgia');
+ assert.equal(posts.at(-1).text_body_family,'system-sans');
+ assert.equal(posts.at(-1).text_body_size,'generous');
+ await page.reload();
+ const tools=page.locator('.builder-tools-panel');
+ if(!await tools.evaluate(el=>el.open))await tools.locator(':scope>summary').click();
+ await panel.locator(':scope > summary').click();
+ assert.equal(await panel.getByLabel('Display font',{exact:true}).inputValue(),'georgia');
+ assert.equal(await panel.getByLabel('Body font',{exact:true}).inputValue(),'system-sans');
+ assert.equal(await panel.getByLabel('Body size',{exact:true}).inputValue(),'generous');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+});

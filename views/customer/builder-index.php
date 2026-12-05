@@ -284,6 +284,7 @@
                             <div class="form-text" id="settings-font-help">Applies to Builder pages. Uses fonts on your device; no font downloads. Save settings, then preview a page. Publishing stays separate. Blog and other modules keep their own typography.</div>
                             <?php if (isset($settingsErrors['font_pair'])): ?><div class="invalid-feedback d-block" id="settings-font-error"><?= e((string) $settingsErrors['font_pair']) ?></div><?php endif; ?>
                         </div>
+                        <?php require __DIR__ . '/partials/builder-text-style-settings.php'; ?>
                         <div class="mb-4">
                             <label class="form-label" for="website-footer-text">Footer text (optional)</label>
                             <textarea class="form-control" id="website-footer-text" name="footer_text" rows="3"><?= e((string) ($settingsInput['footer_text'] ?? ($website['theme']['footer_text'] ?? ''))) ?></textarea>
@@ -530,4 +531,4 @@
     })();
 </script>
 
-<script src="/assets/settings-save.js?v=2" defer></script>
+<script src="/assets/settings-save.js?v=3" defer></script>
