@@ -60,8 +60,14 @@
             $sectionLinks = ['site-health' => 'Launch checklist'] + $sectionLinks + ['business-email' => 'Linked email'];
         }
         $mail_action_feedback ??= null;
-        $mailNotice = static function (string $section) use ($service, $mail_action_feedback): void {
-            if ($service['service_type'] !== 'email_service' || ($mail_action_feedback['section'] ?? null) !== $section) {
+        $mailNoticeTarget = $mail_action_feedback['mailbox_id'] ?? null;
+        $visibleMailboxIds = array_map('intval', array_column($emailDirectory['mailboxes'], 'id'));
+        if ((int) $service['email_accounts'] < 1 || !in_array($mailNoticeTarget, $visibleMailboxIds, true)) {
+            $mailNoticeTarget = null;
+        }
+        $mailNotice = static function (string $section, ?int $mailboxId = null) use ($service, $mail_action_feedback, $mailNoticeTarget): void {
+            if ($service['service_type'] !== 'email_service' || ($mail_action_feedback['section'] ?? null) !== $section
+                || $mailNoticeTarget !== $mailboxId) {
                 return;
             }
             $success = ($mail_action_feedback['type'] ?? null) === 'success';
@@ -122,9 +128,11 @@
     <?php if (is_array($onboarding['next_step'] ?? null)): ?>
         <?php $serviceNextStep = $onboarding['next_step']; ?>
         <aside class="site-service-next mb-4" aria-labelledby="service-next-step-heading">
-            <p class="small text-muted mb-1">Next step</p>
-            <h2 class="h5 mb-2" id="service-next-step-heading"><?= e((string) $serviceNextStep['title']) ?></h2>
-            <p class="mb-2"><?= e((string) $serviceNextStep['description']) ?></p>
+            <div class="site-service-next-copy">
+                <p class="site-dashboard-kicker">Next step</p>
+                <h2 class="h5" id="service-next-step-heading"><?= e((string) $serviceNextStep['title']) ?></h2>
+                <p><?= e((string) $serviceNextStep['description']) ?></p>
+            </div>
             <?php if (!empty($serviceNextStep['action_url']) && !empty($serviceNextStep['action_label'])): ?>
                 <a class="btn btn-primary" href="<?= e((string) $serviceNextStep['action_url']) ?>"><?= e((string) $serviceNextStep['action_label']) ?></a>
             <?php endif; ?>
@@ -179,6 +187,10 @@
 
     <?php endif; ?>
 
+    <?php if ($isWebsiteService && !empty($siteNavigationGroupLinks['content'])): ?>
+        <?php require __DIR__ . '/partials/site-content-hub.php'; ?>
+    <?php endif; ?>
+
     <div class="site-service-tasks">
             <?php if (!$isEmailService): ?>
             <div class="card table-card mb-4" id="website" tabindex="-1">
@@ -209,6 +221,8 @@
                     <?php elseif ($isWebsiteService && in_array($service['website']['builder_enrolled'] ?? null, [1, '1', true], true)): ?>
                         <p>This website is enrolled in Builder, but Builder editing isn’t available on this plan.</p>
                         <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#site-health">Review the saved publication status</a>
+                    <?php elseif ($isWebsiteService && empty($service['builder_enabled']) && $service['status'] === 'active'): ?>
+                        <?php require __DIR__ . '/partials/custom-website-operations.php'; ?>
                     <?php elseif ($service['website']): ?>
                         <p class="mb-3">This website is not enrolled in the builder. Existing custom or legacy website files remain under your current workflow and are not converted automatically.</p>
                         <?php if ($service['service_type'] === 'website_hosting' && !empty($service['builder_enabled'])): ?>
@@ -447,6 +461,15 @@
                         <?php if ($parentId > 0): ?>
                             <p><a href="/services/<?= $parentId ?>#business-email">View linked email on the hosting site</a></p>
                         <?php endif; ?>
+                        <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Mailbox shortcuts">
+                            <?php if ($service['mailboxes']): ?>
+                                <a class="btn btn-outline-primary d-inline-flex align-items-center" href="#saved-mailboxes">Manage saved mailboxes</a>
+                            <?php endif; ?>
+                            <?php if ($emailActive && count($service['mailboxes']) < (int) $service['email_accounts'] && $service['domains']): ?>
+                                <a class="btn btn-outline-<?= $service['mailboxes'] ? 'secondary' : 'primary' ?> d-inline-flex align-items-center" href="#mailbox-create-heading"><?= $service['mailboxes'] ? 'Add a mailbox' : 'Set up your first mailbox' ?></a>
+                            <?php endif; ?>
+                            <a class="btn btn-outline-secondary d-inline-flex align-items-center" href="#mail-connection">Mail app settings</a>
+                        </div>
                         <?php require __DIR__ . '/partials/mailbox-directory.php'; ?>
                         <?php if (!$emailActive): ?>
                             <p class="text-muted mb-3">This email service must be active before you can create mailboxes. <a href="#email-setup">Review setup and billing steps</a>.</p>
@@ -461,6 +484,12 @@
                         <?php else: ?>
                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes" class="border rounded p-3 bg-white mb-4">
                                 <?= csrf_input() ?>
+                                <h3 class="h6 mb-2" id="mailbox-create-heading" tabindex="-1">Create a mailbox</h3>
+                                <details class="mb-3">
+                                    <summary class="fw-semibold py-2">Help choosing an email address</summary>
+                                    <p class="small mb-2">Enter the part before <strong>@</strong> as the mailbox name, then choose the domain. The display name is optional. Use a unique password for this mailbox, not your SiteCritter password.</p>
+                                    <p class="small mb-0">After you submit, wait until the mailbox is active before trying to connect a mail app. If you only want to send incoming messages to an existing address, <a href="#forwarders">set up a forwarder instead</a>.</p>
+                                </details>
                                 <div class="site-service-fields">
                                     <div class="col-md-4">
                                         <label class="form-label" for="new-mailbox-name">Mailbox name</label>
@@ -490,7 +519,7 @@
 
                         <section class="border rounded p-3 bg-white mb-4" id="mail-connection" tabindex="-1" aria-labelledby="mail-connection-heading">
                             <h3 class="h6 mb-2" id="mail-connection-heading">Connect a mail app</h3>
-                            <p class="small mb-2">In your mail app, use your full mailbox email address and its password. These are the saved server settings.</p>
+                            <p class="small mb-2">Once your mailbox is active, use its full email address and mailbox password in your mail app. These saved settings do not verify sign-in or delivery.</p>
                             <div class="small text-muted">Incoming IMAP: <code><?= e($service['mail_settings']['hostname']) ?>:<?= e((string) $service['mail_settings']['imap_port']) ?></code></div>
                             <div class="small text-muted">POP: <code><?= e($service['mail_settings']['hostname']) ?>:<?= e((string) $service['mail_settings']['pop_port']) ?></code></div>
                             <div class="small text-muted">Outgoing SMTP: <code><?= e($service['mail_settings']['hostname']) ?>:<?= e((string) $service['mail_settings']['smtp_port']) ?></code></div>
@@ -499,6 +528,7 @@
                         </section>
 
                         <div class="vstack gap-3">
+                            <h3 class="h6 mb-0" id="saved-mailboxes" tabindex="-1">Saved mailboxes</h3>
                             <?php if (!$service['mailboxes']): ?>
                                 <p class="text-muted mb-0">No mailboxes created yet.</p>
                             <?php elseif (!$emailDirectory['mailboxes']): ?>
@@ -518,6 +548,7 @@
                                         </div>
                                         <span class="<?= e(status_class($mailbox['status'])) ?>"><?= e($mailbox['status']) ?></span>
                                     </div>
+                                    <?php $mailNotice('business-email', (int) $mailbox['id']); ?>
                                     <div class="small text-muted mb-3">Quota <?= e((string) $mailbox['quota_mb']) ?> MB<?php if ($mailbox['provisioned_at']): ?> / provisioned <?= e((string) $mailbox['provisioned_at']) ?><?php endif; ?></div>
                                     <?php if ($mailbox['status'] === 'failed' || !empty($mailbox['last_error'])): ?>
                                         <p class="small text-danger mb-1"><?= $mailbox['status'] === 'failed'
@@ -529,6 +560,7 @@
                                         <div>
                                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/password" class="border rounded p-3 h-100">
                                                 <?= csrf_input() ?>
+                                                <?php require __DIR__ . '/partials/mailbox-return-fields.php'; ?>
                                                 <label class="form-label" for="mailbox-password-<?= (int) $mailbox['id'] ?>">New password</label>
                                                 <input class="form-control mb-3" id="mailbox-password-<?= (int) $mailbox['id'] ?>" type="password" name="password" autocomplete="new-password" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?>" required>
                                                 <button class="btn btn-outline-primary btn-sm w-100" type="submit" aria-label="<?= e('Update password for ' . $mailbox['email_address']) ?>">Update password</button>
@@ -538,6 +570,7 @@
                                             <?php if ($mailboxBlockReason === null): ?>
                                                 <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/status" class="border rounded p-3 h-100">
                                                     <?= csrf_input() ?>
+                                                <?php require __DIR__ . '/partials/mailbox-return-fields.php'; ?>
                                                     <input type="hidden" name="status" value="<?= e($mailboxTarget) ?>">
                                                     <div class="small text-muted mb-3">Temporarily disable or restore mailbox access.</div>
                                                     <button class="btn btn-outline-secondary btn-sm w-100" type="submit" aria-label="<?= e(($mailboxTarget === 'active' ? 'Reactivate mailbox ' : 'Suspend mailbox ') . $mailbox['email_address']) ?>"><?= $mailboxTarget === 'active' ? 'Reactivate mailbox' : 'Suspend mailbox' ?></button>
@@ -554,6 +587,7 @@
                                         <div>
                                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/responder" class="border rounded p-3 h-100">
                                                 <?= csrf_input() ?>
+                                                <?php require __DIR__ . '/partials/mailbox-return-fields.php'; ?>
                                                 <div class="form-check mb-2">
                                                     <input class="form-check-input" type="checkbox" name="responder_enabled" id="responder_<?= e((string) $mailbox['id']) ?>" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?>" value="1" <?= (int) $mailbox['responder_enabled'] === 1 ? 'checked' : '' ?>>
                                                     <label class="form-check-label" for="responder_<?= e((string) $mailbox['id']) ?>">Enable autoresponder</label>
@@ -629,7 +663,15 @@
             <?php endif; ?>
 
         <details class="site-service-guidance site-service-task">
-            <summary>DNS records<span class="d-block small text-muted fw-normal">Review saved records and domain connection details.</span></summary>
+            <?php
+            $savedDnsCount = count($service['dns_records'] ?? []);
+            $dnsSummary = !$isWebsiteService ? ($parentId > 0 ? 'Managed on the linked website' : 'Linked website unavailable')
+                : ($savedDnsCount === 0 ? 'No saved records' : $savedDnsCount . ($savedDnsCount === 1 ? ' saved record' : ' saved records'));
+            ?>
+            <summary class="site-task-summary">
+                <span class="site-task-summary-heading"><strong>DNS records</strong><span class="site-task-evidence"><?= e($dnsSummary) ?></span></span>
+                <span class="d-block small text-muted fw-normal">See where your domain, website and email are directed.</span>
+            </summary>
             <div class="card table-card mt-4" id="dns-records" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">DNS records</h2>
@@ -637,14 +679,38 @@
                         <p class="small text-muted">These DNS records come from the linked hosting service. Open it to review the domain’s DNS and setup options.</p>
                         <a class="btn btn-outline-secondary d-inline-flex align-items-center mb-3" style="min-height:44px" href="/services/<?= $parentId ?>#dns-records">View DNS records on the hosting service</a>
                     <?php endif; ?>
+                    <?php if ($isWebsiteService): ?>
+                        <details class="site-service-advanced site-dns-help mb-3">
+                            <summary>What DNS settings do</summary>
+                            <p>DNS points your domain to your website and directs email to the right mail server. The list below shows saved settings, not a live connection test.</p>
+                            <p class="mb-0">Start by connecting a domain that you own. After its DNS is verified, review HTTPS to make sure a certificate is on record.</p>
+                        </details>
+                    <?php endif; ?>
                     <?php require __DIR__ . '/partials/saved-dns-records.php'; ?>
+                    <?php if ($isWebsiteService): ?>
+                        <p class="small mb-0 mt-3"><a class="site-task-secondary" href="#ssl">Continue to HTTPS and certificates</a></p>
+                    <?php endif; ?>
                 </div>
             </div>
 
         </details>
 
         <details class="site-service-guidance site-service-task">
-            <summary>HTTPS and certificates<span class="d-block small text-muted fw-normal">Review website security and saved certificate requests.</span></summary>
+            <?php
+            $primaryCertificateState = $primaryTlsDomain === null ? null : ($certificateRequests[(int) $primaryTlsDomain['id']] ?? null);
+            $httpsSummary = !$isWebsiteService ? ($parentId > 0 ? 'Managed on the linked website' : 'Linked website unavailable')
+                : match (true) {
+                    $primaryTlsDomain === null => 'Primary domain needed',
+                    $primaryCertificateState === 'active' => 'Certificate on record',
+                    $primaryCertificateState === 'pending' => 'Certificate request pending',
+                    !in_array($primaryTlsDomain['status'], ['dns_ready', 'ssl_active'], true) => 'DNS verification needed',
+                    default => 'No active certificate on record',
+                };
+            ?>
+            <summary class="site-task-summary">
+                <span class="site-task-summary-heading"><strong>HTTPS and certificates</strong><span class="site-task-evidence"><?= e($httpsSummary) ?></span></span>
+                <span class="d-block small text-muted fw-normal">Review saved certificate evidence and find your next step.</span>
+            </summary>
             <div class="card table-card mt-4" id="ssl" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">SSL certificates</h2>
@@ -654,7 +720,6 @@
                                 <p class="small text-muted mb-2">Connect a primary domain before requesting a certificate.</p>
                                 <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#primary-domain">Connect a domain</a>
                             <?php else: ?>
-                                <?php $primaryCertificateState = $certificateRequests[(int) $primaryTlsDomain['id']] ?? null; ?>
                                 <p class="small mb-2">Primary domain: <strong class="text-break"><?= e($primaryTlsDomain['domain_name']) ?></strong></p>
                                 <?php if ($primaryCertificateState === 'active'): ?>
                                     <p class="small text-muted mb-0">A certificate is listed as active for this domain.</p>

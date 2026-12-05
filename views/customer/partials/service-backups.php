@@ -1,4 +1,8 @@
             <?php
+            // The manual snapshot includes Builder data only when a Builder website is saved.
+            $manualIncludesBuilder = is_array($service['website'] ?? null);
+            $manualCoverage = $manualIncludesBuilder ? \App\Services\BackupRecoveryScope::DESCRIPTION
+                : \App\Services\BackupRecoveryScope::SERVICE_ONLY_DESCRIPTION;
             $manualBackupPending = !empty($manual_backup_pending);
             // The service query returns backup history newest first.
             $latestBackupEntry = $service['backups'][0] ?? null;
@@ -47,9 +51,10 @@
                         <h2 class="h5 mb-0">Backups</h2>
                         <form method="post" action="/services/<?= e((string) $service['id']) ?>/backups" class="m-0 d-grid d-sm-block">
                             <?= csrf_input() ?>
-                            <button class="btn btn-primary btn-sm" style="min-height:44px" type="submit"<?= $manualBackupPending ? ' disabled aria-describedby="backup-request-status"' : '' ?>>Back up builder content and settings</button>
+                            <button class="btn btn-primary btn-sm" style="min-height:44px" type="submit" aria-describedby="backup-request-coverage<?= $manualBackupPending ? ' backup-request-status' : '' ?>"<?= $manualBackupPending ? ' disabled' : '' ?>><?= $manualIncludesBuilder ? 'Back up builder content and settings' : 'Back up service information' ?></button>
                         </form>
                     </div>
+                    <p id="backup-request-coverage" class="small site-backup-muted mb-3"><strong>What a new backup includes:</strong> <?= e($manualCoverage) ?></p>
                     <?php if ($manualBackupPending): ?><p id="backup-request-status" role="status">A manual backup is queued or running. No new request is needed. Refresh this page to check its status.</p><?php endif; ?>
                     <?php if ($latestBackupEntry !== null): ?>
                         <section class="site-backup-record rounded p-3 mb-3" aria-labelledby="backup-summary-heading">
@@ -110,7 +115,7 @@
                     <details class="site-backup-record rounded px-3 mb-3">
                         <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Help: read your backup status</summary>
                         <div class="d-flex flex-column flex-sm-row align-items-start gap-2 mt-2">
-                            <img class="flex-shrink-0" src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy" decoding="async">
+                            <img class="site-guide-scene flex-shrink-0" src="/assets/scenes/sitecritter-workshop-red-v2-512.webp" srcset="/assets/scenes/sitecritter-workshop-red-v2-512.webp 512w, /assets/scenes/sitecritter-workshop-red-v2-1024.webp 1024w, /assets/scenes/sitecritter-workshop-red-v2-1536.webp 1536w" sizes="180px" width="1536" height="1024" alt="" loading="lazy" decoding="async">
                             <ol class="small mb-3 ps-3">
                                 <li>After requesting a backup, check this page again. Queued or running means the backup is not finished yet.</li>
                                 <li>Find the entry marked <strong>completed</strong>. Keep its backup reference if you need help recovering content.</li>
@@ -123,7 +128,6 @@
                         <?php if (!$service['backups']): ?>
                             <p class="site-backup-muted mb-0">No backups yet.</p>
                         <?php endif; ?>
-                        <p class="small site-backup-muted"><?= e(\App\Services\BackupRecoveryScope::DESCRIPTION) ?></p>
                         <?php foreach ($service['backups'] as $backup): ?>
                             <?php $reference = $backupReference($backup['id'] ?? null); ?>
                             <div class="rounded p-3 site-backup-record"<?= $reference === false ? '' : ' id="backup-record-' . $reference . '" tabindex="-1"' ?>>
@@ -144,7 +148,7 @@
                                     $scope = is_array($coverage) ? ($coverage['scope'] ?? null) : null;
                                     $coverageLabel = match ($scope) {
                                         \App\Services\BackupRecoveryScope::BUILDER_METADATA => ($coverage['builder_metadata'] ?? null) === false
-                                            ? 'Service information only. Builder content and settings, custom website files, application databases, uploaded assets and mail are not included.'
+                                            ? \App\Services\BackupRecoveryScope::SERVICE_ONLY_DESCRIPTION
                                             : \App\Services\BackupRecoveryScope::DESCRIPTION,
                                         \App\Services\CheckedBuilderReleaseBackup::SCOPE => \App\Services\BackupRecoveryScope::CHECKED_DESCRIPTION,
                                         default => 'Coverage for this backup is not recorded. Ask support before relying on it for recovery.',
@@ -181,11 +185,11 @@
             </div>
 <style>
 .site-backup-panel.card {
-    --backup-panel: #fff;
-    --backup-record: #f4f7fb;
-    --backup-edge: #cad5de;
-    --backup-ink: #182230;
-    --backup-muted: #455467;
+    --backup-panel: var(--dash-surface, #fff);
+    --backup-record: var(--dash-subtle, #f0edf1);
+    --backup-edge: var(--dash-edge, #d8d3da);
+    --backup-ink: var(--dash-ink, #242126);
+    --backup-muted: var(--dash-muted, #635d66);
     --backup-error: #9d2538;
     color: var(--backup-ink);
     background: var(--backup-panel);
@@ -199,21 +203,21 @@
 .site-backup-panel :is(.site-backup-record, .site-backup-restore-target):target { outline: 2px solid var(--backup-ink); outline-offset: 2px; }
 @media (prefers-color-scheme: dark) {
 :root:not([data-bs-theme]) .site-backup-panel.card{
-        --backup-panel: #192f3a;
-        --backup-record: #243e4a;
-        --backup-edge: #4d6776;
-        --backup-ink: #f0f7fb;
-        --backup-muted: #c5d7e2;
+        --backup-panel: var(--dash-surface, #242227);
+        --backup-record: var(--dash-subtle, #302b33);
+        --backup-edge: var(--dash-edge, #655c68);
+        --backup-ink: var(--dash-ink, #f6f3f5);
+        --backup-muted: var(--dash-muted, #c6bec8);
         --backup-error: #ffbdc6;
     }
 }
 
 :root[data-bs-theme="dark"] .site-backup-panel.card{
-        --backup-panel: #192f3a;
-        --backup-record: #243e4a;
-        --backup-edge: #4d6776;
-        --backup-ink: #f0f7fb;
-        --backup-muted: #c5d7e2;
+        --backup-panel: var(--dash-surface, #242227);
+        --backup-record: var(--dash-subtle, #302b33);
+        --backup-edge: var(--dash-edge, #655c68);
+        --backup-ink: var(--dash-ink, #f6f3f5);
+        --backup-muted: var(--dash-muted, #c6bec8);
         --backup-error: #ffbdc6;
     }
 

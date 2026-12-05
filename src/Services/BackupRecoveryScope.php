@@ -10,6 +10,7 @@ final class BackupRecoveryScope
 {
     public const BUILDER_METADATA = 'builder_metadata';
     public const DESCRIPTION = 'Builder content and settings only. Custom website files, application databases, uploaded assets and mail are not included.';
+    public const SERVICE_ONLY_DESCRIPTION = 'Service information only. Builder content and settings, custom website files, application databases, uploaded assets and mail are not included.';
     public const CHECKED_DESCRIPTION = 'Selected Builder release, redirect rules, and its public page revisions. Other drafts, form messages, application databases, custom files and mail are outside this backup.';
 
     public static function assertSupported(string $scope): void

@@ -1,0 +1,128 @@
+{
+    "schema_version": 1,
+    "generator": "built-in image_gen",
+    "canonical_reference": "public/assets/sitecritter-guide-mascot.webp",
+    "attribution": "Original SiteCritter mascot: @xAstridx. Generated variants do not establish new rights in the reference artwork.",
+    "scenes": [
+        {
+            "scene": "builder",
+            "generator": "built-in image_gen",
+            "prompt": "Use case: illustration-story. Asset type: high-resolution production illustration for SiteCritter's own premium website and app. Image 1 is the canonical CHARACTER IDENTITY reference; Image 2 is a high-resolution STYLE reference of the same character. Preserve the recognizable white fluffy horned critter, huge glossy navy eyes with white highlights, triangular ears, little flower by one ear, rounded paws and confident friendly face. Render a NEW scene and pose, with the same polished crisp outlined, gently shaded 2D illustration quality and detailed clean fur. The globe is optional and must NOT appear in this scene. The supporting palette is rich red/crimson, white, charcoal and restrained navy; do not recolor the white fur or redesign the character. Use tidy circles, triangles and architectural rectangular frames as scene accents. High-resolution landscape master, target 2048px wide or higher where available, generous transparent breathing room and whole horns/paws visible. Actually transparent background with clean alpha edges and only a tiny grounded contact shadow. No background rectangle, dark halo, glow, lettering, numbers, logos, watermark, confetti, fake statistics, status checkmarks, other characters or 3D render.\nScene: the critter at a compact architect's drafting desk, holding an oversized red design pencil in one paw and arranging three elegant website page tiles with the other. The tiles show red/charcoal geometric image and text SHAPES without any actual words. A small red drafting triangle and a thin circular frame add a purposeful geometric composition. Expressive, capable builder/creative assistant; character is the visual focal point. An independent new pose, not the globe-holding pose.",
+            "reference_paths": [
+                "public/assets/sitecritter-guide-mascot.webp",
+                "previous generated builder scene (see v1 provenance)"
+            ],
+            "generated_original": "/home/ubuntu/.codex/generated_images/01a22df8-804b-7d62-9c6e-0c261ecad3f0/exec-be5c6007-ebd9-4566-ba8a-7655133e3906.png",
+            "master": {
+                "path": "docs/brand/masters/sitecritter-builder-red-v2.png",
+                "width": 1536,
+                "height": 1024,
+                "bytes": 1814038,
+                "sha256": "b1bf146bcca4fb20e6b770cb09f67ca90b7344e9a163808bef163bbf6c027e81"
+            },
+            "delivery": [
+                {
+                    "path": "public/assets/scenes/sitecritter-builder-red-v2-512.webp",
+                    "width": 512,
+                    "height": 341,
+                    "bytes": 55456,
+                    "sha256": "3173e907a5d1d87cf917ff60da44e970d4653b46fa5a422125d7a8574c0f5b7d"
+                },
+                {
+                    "path": "public/assets/scenes/sitecritter-builder-red-v2-1024.webp",
+                    "width": 1024,
+                    "height": 683,
+                    "bytes": 142584,
+                    "sha256": "414f329e55a4eca3ff21fb8edc363354bcfe554cf1abdd646c959539d94efce9"
+                },
+                {
+                    "path": "public/assets/scenes/sitecritter-builder-red-v2-1536.webp",
+                    "width": 1536,
+                    "height": 1024,
+                    "bytes": 253400,
+                    "sha256": "0069fb0819cf6ac81fa5bc2a98d95133265ec27fa4e707aa06c04000f75fcf5d"
+                }
+            ]
+        },
+        {
+            "scene": "guide",
+            "generator": "built-in image_gen",
+            "prompt": "Use case: illustration-story. Asset type: high-resolution production illustration for SiteCritter's own premium website and app. Image 1 is the canonical CHARACTER IDENTITY reference; Image 2 is a high-resolution STYLE reference of the same character. Preserve the recognizable white fluffy horned critter, huge glossy navy eyes with white highlights, triangular ears, little flower by one ear, rounded paws and confident friendly face. Render a NEW scene and pose, with the same polished crisp outlined, gently shaded 2D illustration quality and detailed clean fur. The globe is optional and must NOT appear in this scene. The supporting palette is rich red/crimson, white, charcoal and restrained navy; do not recolor the white fur or redesign the character. Use tidy circles, triangles and architectural rectangular frames as scene accents. High-resolution landscape master, target 2048px wide or higher where available, generous transparent breathing room and whole horns/paws visible. Actually transparent background with clean alpha edges and only a tiny grounded contact shadow. No background rectangle, dark halo, glow, lettering, numbers, logos, watermark, confetti, fake statistics, status checkmarks, other characters or 3D render.\nScene: the critter standing beside an unfolded cream map with a simple bold crimson route and geometric waypoint shapes, holding a red compass and pointing along the route with a friendly inviting expression. The map is abstract, no labels or text, no success badge. A couple of clean red stepping tiles and a circular outline frame suggest clear next steps. Professional, friendly onboarding/wayfinding assistant; whole character and map visible.",
+            "reference_paths": [
+                "public/assets/sitecritter-guide-mascot.webp",
+                "previous generated builder scene (see v1 provenance)"
+            ],
+            "generated_original": "/home/ubuntu/.codex/generated_images/01a22df8-804b-7d62-9c6e-0c261ecad3f0/exec-940fa31d-9555-4b69-a5d9-8ccd6ae835cf.png",
+            "master": {
+                "path": "docs/brand/masters/sitecritter-guide-red-v2.png",
+                "width": 1536,
+                "height": 1024,
+                "bytes": 1846613,
+                "sha256": "33850dc262de01bba10cb105352e2e26d9de66d48cb72d6fa991886d4f4ad724"
+            },
+            "delivery": [
+                {
+                    "path": "public/assets/scenes/sitecritter-guide-red-v2-512.webp",
+                    "width": 512,
+                    "height": 341,
+                    "bytes": 51126,
+                    "sha256": "f607e3d323ab9ef54bc5c192d403f6210e33e951a67262a8e58b9ba4529226d7"
+                },
+                {
+                    "path": "public/assets/scenes/sitecritter-guide-red-v2-1024.webp",
+                    "width": 1024,
+                    "height": 683,
+                    "bytes": 127900,
+                    "sha256": "22da3bedc9cdec4e315c9553f0dee49ac61128c69aa35bb3ecbcf8b2e4e63f38"
+                },
+                {
+                    "path": "public/assets/scenes/sitecritter-guide-red-v2-1536.webp",
+                    "width": 1536,
+                    "height": 1024,
+                    "bytes": 223418,
+                    "sha256": "c425a3cde5b782805236fd1e0c90d006351f2e7c4be369344778524907b142eb"
+                }
+            ]
+        },
+        {
+            "scene": "workshop",
+            "generator": "built-in image_gen",
+            "prompt": "Use case: illustration-story. Asset type: high-resolution production illustration for SiteCritter's own premium website and app. Image 1 is the canonical CHARACTER IDENTITY reference; Image 2 is a high-resolution STYLE reference of the same character. Preserve the recognizable white fluffy horned critter, huge glossy navy eyes with white highlights, triangular ears, little flower by one ear, rounded paws and confident friendly face. Render a NEW scene and pose, with the same polished crisp outlined, gently shaded 2D illustration quality and detailed clean fur. The globe is optional and must NOT appear in this scene. The supporting palette is rich red/crimson, white, charcoal and restrained navy; do not recolor the white fur or redesign the character. Use tidy circles, triangles and architectural rectangular frames as scene accents. High-resolution landscape master, target 2048px wide or higher where available, generous transparent breathing room and whole horns/paws visible. Actually transparent background with clean alpha edges and only a tiny grounded contact shadow. No background rectangle, dark halo, glow, lettering, numbers, logos, watermark, confetti, fake statistics, status checkmarks, other characters or 3D render.\nScene: the critter kneeling beside a small open crimson toolbox, holding a tidy red-and-navy spanner and examining a clean freestanding website/server panel made of simple geometric shapes. One small magnifying glass and a few neatly arranged tool shapes show thoughtful setup and troubleshooting, without damage, distress, danger, alarms, status lights or successful-operation symbolism. Professional supportive technical assistant, not a robot; whole character and props visible.",
+            "reference_paths": [
+                "public/assets/sitecritter-guide-mascot.webp",
+                "previous generated builder scene (see v1 provenance)"
+            ],
+            "generated_original": "/home/ubuntu/.codex/generated_images/01a22df8-804b-7d62-9c6e-0c261ecad3f0/exec-1cbbffa7-3c64-4541-9fb5-ea73929759df.png",
+            "master": {
+                "path": "docs/brand/masters/sitecritter-workshop-red-v2.png",
+                "width": 1536,
+                "height": 1024,
+                "bytes": 1947033,
+                "sha256": "345c4a8fdde8664b2b196e1a9cbc2d3816562ce81efded90e2bd69c8dc003a56"
+            },
+            "delivery": [
+                {
+                    "path": "public/assets/scenes/sitecritter-workshop-red-v2-512.webp",
+                    "width": 512,
+                    "height": 341,
+                    "bytes": 60370,
+                    "sha256": "1716b4662c78101286596a399bbdbc95652a38ec58ca4c59155907693c798355"
+                },
+                {
+                    "path": "public/assets/scenes/sitecritter-workshop-red-v2-1024.webp",
+                    "width": 1024,
+                    "height": 683,
+                    "bytes": 150852,
+                    "sha256": "9973683ba74bb7b29b6ca763f0fcdaac835c45fc055c134626ce35b68918f43c"
+                },
+                {
+                    "path": "public/assets/scenes/sitecritter-workshop-red-v2-1536.webp",
+                    "width": 1536,
+                    "height": 1024,
+                    "bytes": 283536,
+                    "sha256": "475df21aab4d7244324058b4b1daacfa95839c29069ad39ea97b20ba5997c894"
+                }
+            ]
+        }
+    ]
+}

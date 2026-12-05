@@ -115,3 +115,19 @@ test('refresh discards the prepared code and requires a fresh download before ac
  assert.notEqual(freshCode.proof,savedCode.proof);
  await activate(visitor);
 });
+
+test('narrow visitor intake explains the message boundary and keeps recovery secondary', {timeout:30000}, async t=>{
+ const {visitor,fixture}=await environment(t,320,'dark');
+ const form=visitor.getByRole('form',{name:'Message support'});
+ const message=form.getByLabel('Message',{exact:true});
+ assert.equal(await message.getAttribute('aria-describedby'),'support-message-note');
+ assert.match(await visitor.locator('#support-message-note').innerText(),/Don’t include passwords/);
+ const send=form.getByRole('button',{name:'Send message',exact:true});
+ assert.ok((await send.boundingBox()).height>=44);
+ await send.focus();assert.equal(await send.evaluate(el=>el===document.activeElement),true);
+ assert.equal(await visitor.locator('#recovery-details').evaluate(el=>el.open),false);
+ await visitor.locator('html').evaluate(el=>el.style.fontSize='200%');
+ assert.equal(await visitor.locator('body').evaluate(el=>getComputedStyle(el).fontSize),'32px');
+ assert.equal(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.equal(JSON.parse(fixture('stats')).conversations,0);
+});

@@ -63,9 +63,9 @@ for(const options of [{width:390,js:false,dark:false},{width:1440,js:true,dark:t
  const illustration=page.locator('.release-review-heading img');assert.equal(await illustration.getAttribute('alt'),'');assert.equal(await illustration.evaluate(image=>image.complete&&image.naturalWidth===640),true);
  assert.equal(await page.getByText('No release selected',{exact:true}).isVisible(),true);
  assert.equal(await page.getByText('https://site.customer-1.invalid',{exact:true}).isVisible(),true);
- const list=page.getByRole('heading',{name:'Saved pages in this review'}),redirect=page.locator('#redirect-draft'),history=page.locator('#release-history');
+ const list=page.getByRole('heading',{name:'Saved pages in this review'}),redirect=page.locator('#redirect-draft-options'),history=page.locator('#release-history');
  assert.equal(await redirect.getAttribute('open'),null);assert.equal(await history.getAttribute('open'),null);
- assert.equal(await list.evaluate(el=>el.getBoundingClientRect().top < document.querySelector('#redirect-draft').getBoundingClientRect().top),true);
+ assert.equal(await list.evaluate(el=>el.getBoundingClientRect().top < document.querySelector('#redirect-draft-options').getBoundingClientRect().top),true);
  const before=await call({path:base+'/releases'});
  const button=page.getByRole('button',{name:'Publish checked release',exact:true});
  await button.click();assert.equal(requests.filter(x=>x.method==='POST').length,0);assert.equal(await page.getByRole('checkbox',{name:'I approve selecting this reviewed release.'}).evaluate(el=>el===document.activeElement&&el.validity.valueMissing),true);

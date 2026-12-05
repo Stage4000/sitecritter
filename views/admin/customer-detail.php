@@ -51,6 +51,7 @@
                         <table class="table align-middle mb-0">
                             <thead><tr><th>Service</th><th>Status</th><th>Billing</th></tr></thead>
                             <tbody>
+                                <?php if ($customer['services'] === []): ?><tr><td colspan="3" class="text-muted">No services are attached to this customer.</td></tr><?php endif; ?>
                                 <?php foreach ($customer['services'] as $service): ?>
                                     <tr>
                                         <td>
@@ -72,11 +73,13 @@
         <div class="col-lg-6">
             <div class="card table-card mb-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Invoices</h2>
+                    <h2 class="h5 mb-2">Invoices</h2>
+                    <p class="small text-muted">Invoice status is the saved billing state. No payment is taken from this view.</p>
                     <div class="table-responsive" tabindex="0" role="region" aria-label="Customer invoices table">
                         <table class="table align-middle mb-0">
                             <thead><tr><th>ID</th><th>Type</th><th>Status</th><th>Total</th><th>Due</th></tr></thead>
                             <tbody>
+                                <?php if ($customer['invoices'] === []): ?><tr><td colspan="5" class="text-muted">No invoice records for this customer.</td></tr><?php endif; ?>
                                 <?php foreach ($customer['invoices'] as $invoice): ?>
                                     <tr>
                                         <td>#<?= e((string) $invoice['id']) ?></td>

@@ -38,18 +38,29 @@ $selectedId = $redirect_state['selected_release_id'] ?? null;
         @media(max-width:600px){.release-review-heading img{width:96px;height:auto}.release-review-heading{align-items:flex-start}.release-review-status{grid-template-columns:1fr}.release-review-pages li{align-items:flex-start;flex-direction:column;gap:.25rem}}
     </style>
     <?php $workspaceSection = 'redirects'; $canEdit = true; require __DIR__ . '/partials/site-navigation.php'; ?>
-    <header class="release-review-heading">
-        <div><a href="/services/<?= e((string) $service['id']) ?>/builder">Back to Builder</a><h1>Review saved website</h1><p><?= e($website['name']) ?> · Preview your saved pages, check the release, then choose whether to select it.</p></div>
+    <header class="site-module-header site-builder-release-header release-review-heading">
+        <div><p class="site-module-eyebrow">Builder · Redirects and publish review</p><a href="/services/<?= e((string) $service['id']) ?>/builder">Back to Builder</a><h1>Review saved website</h1><p><?= e($website['name']) ?> · Preview your saved pages, check the release, then choose whether to select it.</p></div>
         <img src="/assets/scenes/sitecritter-release-scene-v1-640.webp" width="640" height="427" alt="" loading="lazy">
     </header>
     <?php if ($publication_error !== null): ?><div role="alert" class="alert alert-danger"><?= e($publication_error) ?> Your submitted edits are below when they could be retained safely. Compare them with the saved draft before retrying.</div><?php endif; ?>
     <?php if ($publication_notice !== null): ?><p role="status" class="alert alert-info"><?= e($publication_notice) ?></p><?php endif; ?>
     <?php if (($selected_error ?? null) !== null): ?><p role="alert" class="alert alert-danger">The selected release failed verification: <?= e($selected_error) ?> Its bytes must not be served. Select a prior verified release below.</p><?php endif; ?>
+    <section class="site-builder-release-summary" aria-labelledby="builder-release-state">
+        <h2 id="builder-release-state">Release on record</h2>
+        <p>Selected release: <code><?= e(substr((string) ($selectedId ?? 'None'), 0, 12)) ?></code></p>
+        <p>Saving a draft never changes selected routes. Production activation remains held.</p>
     <dl class="release-review-status" aria-label="Website release status">
         <div><dt>Bound destination</dt><dd><span><?= $reviewOrigin !== null ? e($reviewOrigin) : 'Unavailable until the saved release passes review' ?></span><small>The configured destination is checked with this website’s ownership. No external site is fetched.</small></dd></div>
         <div><dt>Current selection</dt><dd><span><?= $selectedId === null ? 'No release selected' : (($selected_error ?? null) !== null ? 'Selection needs attention' : (($candidate ?? null) === null ? 'A saved release is selected' : ($candidate['id'] !== $selectedId ? 'A different saved release is selected' : 'The reviewed release is selected'))) ?></span><small>Host activation and production deployment remain held. This review does not verify a live site.</small></dd></div>
     </dl>
-    <a class="d-inline-flex align-items-center mb-2" href="#saved-link-checks">Jump to saved link checks</a>
+        <nav aria-label="Publishing steps">
+            <ol>
+                <li><a href="#redirect-draft">Edit redirect draft</a></li>
+                <li><a href="#saved-link-checks">Jump to saved link checks</a></li>
+                <li><?php if (($candidate ?? null) !== null): ?><a href="#checked-release-confirmation">Review checked release</a><?php else: ?><span>No checked release ready</span><?php endif; ?></li>
+            </ol>
+        </nav>
+    </section>
     <section aria-labelledby="release-saved-pages"><h2 id="release-saved-pages">Saved pages in this review</h2><p>Open a saved preview before selecting. Saving another edit will require a fresh release review.</p>
         <?php if ($website['pages'] === []): ?><p>No saved pages yet. Start in Builder to add your first page.</p><?php else: ?>
         <ul class="release-review-pages">
@@ -58,7 +69,7 @@ $selectedId = $redirect_state['selected_release_id'] ?? null;
             <?php endforeach; ?>
         </ul><?php endif; ?>
     </section>
-    <section aria-labelledby="saved-link-checks"><h2 id="saved-link-checks" tabindex="-1">Saved link checks</h2><p>Only saved, selected public Builder pages are checked. External websites are not fetched.</p>
+    <section class="site-builder-release-stage" aria-labelledby="saved-link-checks"><h2 id="saved-link-checks" tabindex="-1">Saved link checks</h2><p>Only saved, selected public Builder pages are checked. External websites are not fetched.</p>
         <?php if (isset($report) && ($report['complete'] ?? false) !== true): ?>
             <p>The link check did not finish. It may have missed issues.</p>
         <?php elseif (isset($report) && ($report['errors'] ?? null) === [] && ($report['issues'] ?? null) === []): ?>
@@ -83,19 +94,19 @@ $selectedId = $redirect_state['selected_release_id'] ?? null;
         <?php endif; ?>
         <?php if (($release_error ?? null) !== null): ?><p role="alert" class="alert alert-warning"><?= e($release_error) ?></p><?php endif; ?>
     </section>
-    <?php if (($candidate ?? null) !== null): ?><form class="release-review-select" method="post" action="/services/<?= e((string) $service['id']) ?>/builder/releases">
-        <h2>Select this saved website release</h2><p>Only the saved pages listed above and the saved redirect draft are included. Unsaved editor changes are not included. This preserves the reviewed files and selects them together; it does not activate hosting or deploy a live site.</p>
+    <?php if (($candidate ?? null) !== null): ?><form class="release-review-select site-builder-release-stage site-builder-release-commit" aria-labelledby="checked-release-confirmation" method="post" action="/services/<?= e((string) $service['id']) ?>/builder/releases">
+        <h2 id="checked-release-confirmation" tabindex="-1">Select this saved website release</h2><p>Only the saved pages listed above and the saved redirect draft are included. Unsaved editor changes are not included. This preserves the reviewed files and selects them together; it does not activate hosting or deploy a live site.</p>
         <?= csrf_input() ?><input type="hidden" name="revision" value="<?= e((string) $redirect_state['revision']) ?>"><input type="hidden" name="candidate" value="<?= e($candidate['id']) ?>">
         <label><input type="checkbox" name="confirm" value="1" required> I approve selecting this reviewed release.</label>
         <button type="submit" name="action" value="publish" class="btn btn-primary">Publish checked release</button>
     </form><?php endif; ?>
-    <details class="release-review-advanced" id="redirect-draft" <?= ($submitted ?? null) !== null || $suggestions !== [] ? 'open' : '' ?>>
+    <details class="release-review-advanced" id="redirect-draft-options" <?= ($submitted ?? null) !== null || $suggestions !== [] ? 'open' : '' ?>>
         <summary>Redirect draft and page exclusions</summary>
         <p>Use these settings when a page address changes or a page should be left out. Changes apply only after you save the draft and select a fresh reviewed release.</p>
     <?php if ($suggestions !== []): ?><section><h2>Changed page addresses</h2><p>Review these suggestions before adding them to your redirect draft. Nothing is added automatically.</p><ul><?php foreach ($suggestions as $suggestion): ?><li><code><?= e($suggestion) ?></code></li><?php endforeach; ?></ul></section><?php endif; ?>
-    <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/releases">
+    <form class="site-builder-release-stage" aria-labelledby="redirect-draft" method="post" action="/services/<?= e((string) $service['id']) ?>/builder/releases">
         <?= csrf_input() ?><input type="hidden" name="revision" value="<?= e((string) $redirect_state['revision']) ?>">
-        <h2>Redirect draft</h2><label for="redirect-rules">Same-site redirects</label>
+        <h2 id="redirect-draft" tabindex="-1">Redirect draft</h2><label for="redirect-rules">Same-site redirects</label>
         <textarea class="form-control" id="redirect-rules" name="redirects" rows="5" maxlength="8192" aria-describedby="redirect-help"><?= e((string) ($submitted['rules'] ?? $redirect_state['rules_text'])) ?></textarea>
         <p id="redirect-help">One rule per line, such as /old-page -&gt; /new-page. Up to 20 rules and five hops. Loops, occupied, reserved or foreign addresses are refused. Remove a rule here to stop it in the next release.</p>
         <fieldset><legend>Pages to leave out of the next release</legend><p>Editor drafts are retained. A removed address needs a redirect to a remaining public page if old links should continue working.</p>
@@ -110,13 +121,13 @@ $selectedId = $redirect_state['selected_release_id'] ?? null;
     </details>
     <details class="release-review-advanced" id="release-history"><summary>Previous releases and withdrawal</summary>
         <p>Return to preserved files or remove the current selection. These actions leave your current editor drafts in place.</p>
-    <?php if ($releases !== []): ?><form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/releases">
+    <?php if ($releases !== []): ?><form class="site-builder-release-stage" method="post" action="/services/<?= e((string) $service['id']) ?>/builder/releases">
         <h2>Return to a verified release</h2><p>Rollback selects the preserved files and redirects together. It does not replace editor drafts. Changed ownership, origin or invalid bytes block selection.</p>
         <?= csrf_input() ?><input type="hidden" name="revision" value="<?= e((string) $redirect_state['revision']) ?>">
         <label for="release-choice">Release</label><select id="release-choice" class="form-select" name="release" required><option value="" disabled selected>Choose a prior release</option><?php foreach ($releases as $release): ?><option value="<?= e($release['id']) ?>"><?= e($release['created_at'] . ' · ' . substr($release['id'], 0, 12)) ?></option><?php endforeach; ?></select>
         <label><input type="checkbox" name="confirm" value="1" required> I approve selecting this previous release.</label><button type="submit" name="action" value="rollback" class="btn btn-outline-primary">Select previous release</button>
     </form><?php endif; ?>
-    <?php if ($redirect_state['selected_release_id'] !== null): ?><form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/releases">
+    <?php if ($redirect_state['selected_release_id'] !== null): ?><form class="site-builder-release-stage" method="post" action="/services/<?= e((string) $service['id']) ?>/builder/releases">
         <h2>Withdraw selected release</h2><p>This removes the release selection. It preserves drafts and release history.</p>
         <?= csrf_input() ?><input type="hidden" name="revision" value="<?= e((string) $redirect_state['revision']) ?>">
         <label><input type="checkbox" name="confirm" value="1" required> I approve withdrawing this release.</label><button name="action" value="withdraw" type="submit" class="btn btn-outline-secondary">Withdraw release</button>

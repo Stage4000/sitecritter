@@ -1,4 +1,4 @@
-<div class="container py-4 site-builder-overview">
+<div class="container py-4 site-workspace site-builder-overview">
     <?php
         $qualitySummary = (array) ($website['quality_summary'] ?? ['errors' => 0, 'warnings' => 0, 'blocking_pages' => 0]);
         $blockingPages = (int) ($qualitySummary['blocking_pages'] ?? 0);
@@ -238,7 +238,7 @@
         <?php require __DIR__ . '/partials/builder-content-export.php'; ?>
     <p class="text-body-secondary">These tools update saved drafts or site settings. Review publication separately.</p>
     <div class="row g-4">
-        <div class="col-lg-5">
+        <div class="col-lg-5" style="flex:1 1 20rem">
             <div class="card table-card mb-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Site settings</h2>
@@ -380,7 +380,7 @@
             </div>
         </div>
 
-        <div class="col-lg-7">
+        <div class="col-lg-7" style="flex:1 1 20rem">
             <div class="card table-card mb-4">
                 <div class="card-body">
                     <h2 class="h5 mb-2">Start with blocks</h2>
@@ -394,7 +394,7 @@
                         <?php endif; ?>
                         <?php foreach ($website['available_templates'] as $template): ?>
                             <?php $templatePageOptions = array_values((array) ($template['page_options'] ?? [])); ?>
-                            <div class="border rounded p-3 bg-body-tertiary">
+                            <div class="border rounded p-3 site-builder-inset bg-body-tertiary">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e($template['name']) ?></div>

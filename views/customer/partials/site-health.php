@@ -78,7 +78,7 @@ foreach ($healthChecks as $check) {
                         <details class="health-dns-guide border rounded px-3 mt-2">
                             <summary class="health-manual-summary">Help: read your DNS check</summary>
                             <div class="d-flex flex-column flex-sm-row align-items-start gap-2 mt-2">
-                                <img class="flex-shrink-0" src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy" decoding="async">
+                                <img class="site-guide-scene flex-shrink-0" src="/assets/scenes/sitecritter-workshop-red-v2-512.webp" srcset="/assets/scenes/sitecritter-workshop-red-v2-512.webp 512w, /assets/scenes/sitecritter-workshop-red-v2-1024.webp 1024w, /assets/scenes/sitecritter-workshop-red-v2-1536.webp 1536w" sizes="180px" width="1536" height="1024" alt="" loading="lazy" decoding="async">
                                 <ol class="mb-2 ps-3">
                                     <li>Look at <strong>Last delegation check</strong>. If a date is shown, that’s when your domain’s nameservers were last checked. It doesn’t tell you whether they’re correct today.</li>
                                     <li>Open this website’s domain settings and compare the nameservers listed there with the ones at your domain registrar, the company where you manage the domain.</li>
@@ -106,52 +106,52 @@ foreach ($healthChecks as $check) {
 <style>
 .site-health { overflow-wrap: anywhere; scroll-margin-top: 5rem; }
 .site-health .health-check-target, #site-dns-nameservers { scroll-margin-top: 5rem; }
-#site-dns-nameservers:target:focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
-.site-health:target:focus-visible, .site-health .health-check-target:target:focus-visible { outline: 3px solid var(--health-focus, #124a83); outline-offset: 3px; }
+#site-dns-nameservers:target:focus-visible { outline: 3px solid var(--dash-action, #b42332); outline-offset: 3px; }
+.site-health:target:focus-visible, .site-health .health-check-target:target:focus-visible { outline: 3px solid var(--health-focus, var(--dash-action, #b42332)); outline-offset: 3px; }
 .site-health .badge { white-space: normal; }
 .site-health .health-next, .site-health .health-manual-next { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 2px; text-decoration: underline; }
 .site-health .health-manual-summary { min-height: 44px; padding: 8px 2px; cursor: pointer; font-weight: 600; }
 .site-health .health-next:focus-visible,
 .site-health .health-manual-next:focus-visible,
-.site-health .health-manual-summary:focus-visible { outline: 3px solid var(--health-focus, #124a83); outline-offset: 3px; }
+.site-health .health-manual-summary:focus-visible { outline: 3px solid var(--health-focus, var(--dash-action, #b42332)); outline-offset: 3px; }
 
 /* Keep this read-only checklist legible without changing other workspace panels. */
 @media (prefers-color-scheme: dark) {
 :root:not([data-bs-theme]) .site-health.card{
-        --bs-border-color: #63808d;
+        --bs-border-color: var(--dash-edge, #655c68);
         --bs-card-border-color: var(--bs-border-color);
-        --health-focus: #8ce5d3;
-        color: #f0f7fb;
-        background-color: #192f3a;
+        --health-focus: var(--dash-action, #ff9ba8);
+        color: var(--dash-ink, #f6f3f5);
+        background-color: var(--dash-surface, #242227);
     }
 :root:not([data-bs-theme]) .site-health :is(.health-next, .health-manual-next){
-        color: #8ce5d3;
+        color: var(--dash-action, #ff9ba8);
     }
 :root:not([data-bs-theme]) .site-health :is(.health-next, .health-manual-next):hover{
-        color: #b0f1e3;
+        color: var(--dash-action-hover, #ffbdc6);
     }
 :root:not([data-bs-theme]) .site-health .badge.text-bg-light{
-        --bs-light-rgb: 36, 61, 70;
-        color: #f0f7fb !important; /* Match Bootstrap's text-bg utility priority. */
+        background-color: var(--dash-subtle, #302b33) !important;
+        color: var(--dash-ink, #f6f3f5) !important; /* Match Bootstrap's text-bg utility priority. */
     }
 }
 
 :root[data-bs-theme="dark"] .site-health.card{
-        --bs-border-color: #63808d;
+        --bs-border-color: var(--dash-edge, #655c68);
         --bs-card-border-color: var(--bs-border-color);
-        --health-focus: #8ce5d3;
-        color: #f0f7fb;
-        background-color: #192f3a;
+        --health-focus: var(--dash-action, #ff9ba8);
+        color: var(--dash-ink, #f6f3f5);
+        background-color: var(--dash-surface, #242227);
     }
 :root[data-bs-theme="dark"] .site-health :is(.health-next, .health-manual-next){
-        color: #8ce5d3;
+        color: var(--dash-action, #ff9ba8);
     }
 :root[data-bs-theme="dark"] .site-health :is(.health-next, .health-manual-next):hover{
-        color: #b0f1e3;
+        color: var(--dash-action-hover, #ffbdc6);
     }
 :root[data-bs-theme="dark"] .site-health .badge.text-bg-light{
-        --bs-light-rgb: 36, 61, 70;
-        color: #f0f7fb !important; /* Match Bootstrap's text-bg utility priority. */
+        background-color: var(--dash-subtle, #302b33) !important;
+        color: var(--dash-ink, #f6f3f5) !important; /* Match Bootstrap's text-bg utility priority. */
     }
 
 </style>

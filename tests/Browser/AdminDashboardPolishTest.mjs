@@ -46,7 +46,8 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
         const cardWidths = await metrics.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().width));
         assert.ok(cardWidths.every(value => value >= minimum), 'Summary cards must not collapse into narrow label strips: ' + JSON.stringify(cardWidths));
         assert.deepEqual(await metrics.evaluateAll(elements => elements.map(element => element.getAttribute('href'))),
-            ['/admin/customers', '/admin/services', '/admin/jobs', '#admin-operator-alerts']);
+            ['/admin/customers', '/admin/services', '/admin/jobs', '/admin/alerts?state=open']);
+        assert.match(await metrics.last().innerText(),/Open operator alerts[\s\S]*Review open alerts/);
         await metrics.first().focus();
         for (let index = 0; index < 4; index++) {
             assert.equal(await metrics.nth(index).evaluate(element => element === document.activeElement), true);
