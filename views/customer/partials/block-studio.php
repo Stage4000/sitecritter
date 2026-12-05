@@ -56,6 +56,7 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
             <p role="status" aria-live="polite" data-section-message></p><div class="studio-library-results" data-section-results></div><button class="studio-button" type="button" data-section-older hidden>Older sections</button>
         </div>
         <?php endif; ?>
+        <p class="studio-item-guidance" data-starter-control>Mix blocks from any category on the same page. Search and filters only change what you see here.</p>
         <label class="studio-field" data-starter-control>
             <span class="studio-label">Search blocks</span>
             <input type="search" data-palette-search autocomplete="off" placeholder="Try gallery, FAQ or contact">
@@ -89,4 +90,4 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=builder-designs-5" defer></script>
+<script src="/assets/block-studio.js?v=builder-designs-6" defer></script>

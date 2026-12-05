@@ -192,6 +192,9 @@ test('one Builder library mixes industry starters without replacing prior editab
   ['Studio portfolio mosaic','portfolio-mosaic','Creative studio'],
   ['Retail fulfillment runbook','fulfillment-runbook','Retail'],
   ['Insurance and payment at a clinic','ledger','Healthcare'],
+  ['Local partner spotlight','partner-spotlight','Economic development'],
+  ['Archive storyboard','archive-storyboard','Museums and archives'],
+  ['Emergency-preparedness briefing ribbon','briefing-ribbon','Community organizations'],
  ];
  for(const [name,layout,industry] of library){
   await e.page.getByRole('button',{name:'Add block',exact:true}).click();
@@ -203,7 +206,7 @@ test('one Builder library mixes industry starters without replacing prior editab
  }
  const mixed=JSON.parse(await input.inputValue());
  assert.deepEqual(mixed.slice(0,starting.length),starting);
- assert.deepEqual(mixed.slice(-3).map(block=>block.style.layout),library.map(entry=>entry[1]));
+ assert.deepEqual(mixed.slice(-library.length).map(block=>block.style.layout),library.map(entry=>entry[1]));
  assert.equal(e.posts.length,0,'Inserting from the shared catalog stays in the current unsaved draft.');
 });
 

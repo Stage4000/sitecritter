@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-/** Locally served grid utilities, opt-in for three fixed, compatible block layouts. */
+/** Locally served grid utilities, opt-in for fixed, compatible block layouts. */
 final class BuilderCatalogGrid
 {
     public static function decorate(string $html, string $type, mixed $layout): string
@@ -21,12 +21,18 @@ final class BuilderCatalogGrid
             return substr($html, 0, $starts) . '<div class="builder-block-copy row g-3" data-builder-bootstrap-grid="">'
                 . str_replace('<div class="content-copy"', '<div class="content-copy col-md-8"', $styled);
         }
+        if ($type === 'form' && $layout === 'inquiry-sheet') {
+            return str_replace('class="contact-form"', 'class="contact-form row g-3" data-builder-bootstrap-grid=""', $html);
+        }
         $grid = match ([$type, $layout]) {
             ['cards', 'portfolio-mosaic'] => ['builder-structured-list', '<article class="builder-entry">', ['col-md-8','col-md-4','col-md-4','col-md-8']],
             ['facts', 'outcome-ledger'] => ['builder-fact-list', '<li>', ['col-md-6','col-md-6','col-md-12']],
             ['process', 'fulfillment-runbook'] => ['builder-structured-list', '<li class="builder-entry">', ['col-md-4','col-md-4','col-md-4','col-md-12']],
             ['testimonials', 'quote-casebook'] => ['builder-structured-list', '<figure class="builder-entry">', ['col-md-12','col-md-6','col-md-6']],
             ['features', 'workshop-board'] => ['feature-list', '<li>', ['col-md-12','col-md-6','col-md-6']],
+            ['cards', 'partner-spotlight'] => ['builder-structured-list', '<article class="builder-entry">', ['col-md-6']],
+            ['gallery', 'archive-storyboard'] => ['gallery-grid', '<div class="gallery-card">', ['col-md-6']],
+            ['process', 'briefing-ribbon'] => ['builder-structured-list', '<li class="builder-entry">', ['col-md-3']],
             default => null,
         };
         if ($grid === null || $html === '') {
@@ -52,6 +58,7 @@ final class BuilderCatalogGrid
 [data-builder-bootstrap-grid].row>*{box-sizing:border-box;flex-shrink:0;width:100%;max-width:100%;padding-right:calc(var(--bs-gutter-x) * .5);padding-left:calc(var(--bs-gutter-x) * .5);margin-top:var(--bs-gutter-y)}
 [data-builder-bootstrap-grid].g-3{--bs-gutter-x:1rem;--bs-gutter-y:1rem}
 @media (min-width:768px){
+[data-builder-bootstrap-grid]> .col-md-3{flex:0 0 auto;width:25%}
 [data-builder-bootstrap-grid]> .col-md-4{flex:0 0 auto;width:33.33333333%}
 [data-builder-bootstrap-grid]> .col-md-6{flex:0 0 auto;width:50%}
 [data-builder-bootstrap-grid]> .col-md-8{flex:0 0 auto;width:66.66666667%}
@@ -88,6 +95,40 @@ final class BuilderCatalogGrid
 [data-layout="quote-casebook"] .builder-entry:first-child figcaption{align-self:end}
 [data-layout="margin-notes"] .builder-block-copy > h2{padding-inline-end:1.75rem}
 [data-layout="margin-notes"] .builder-block-copy > .content-copy{border-inline-start:1px solid currentColor;padding-inline-start:clamp(1rem,4vw,3rem)}
+}
+
+
+/* One shared catalog. These selectors apply only to the chosen layout, never the site or the industry. */
+[data-layout="inquiry-sheet"] .contact-shell{grid-template-columns:minmax(0,1fr);max-width:none;margin-inline:auto}
+[data-layout="inquiry-sheet"] .contact-shell > div:first-child{border-block-start:3px solid currentColor;padding-block-start:1rem}
+[data-layout="inquiry-sheet"] .contact-form.row{display:grid;grid-template-columns:minmax(0,1fr);margin:0;border-radius:.5rem;min-width:0}
+[data-layout="inquiry-sheet"] .contact-form.row > *{padding-inline:0;margin-block-start:0;width:auto}
+[data-layout="inquiry-sheet"] .contact-form :is(label,p,button){grid-column:1/-1;min-width:0}
+[data-layout="partner-spotlight"] .builder-entry{border:0;border-block-start:1px solid currentColor;border-radius:0;min-width:0}
+[data-layout="partner-spotlight"] .builder-entry:first-child{border-block-start-width:3px}
+[data-layout="partner-spotlight"] .builder-entry:first-child h3{font-size:clamp(1.4rem,4vw,2.45rem)}
+[data-layout="archive-storyboard"] .gallery-card{min-width:0}
+[data-layout="archive-storyboard"] .gallery-card img{display:block;width:100%;height:100%;min-height:0;aspect-ratio:4/3;object-fit:cover}
+[data-layout="briefing-ribbon"] .builder-structured-list{border-block-start:2px solid currentColor;padding:0}
+[data-layout="briefing-ribbon"] .builder-entry{border:0;border-radius:0;display:grid;grid-template-columns:2.25rem minmax(0,1fr);padding-block:1.15rem;min-width:0}
+[data-layout="briefing-ribbon"] .builder-entry::before{border:1px solid currentColor;border-radius:50%;height:2rem;width:2rem;line-height:2rem;align-content:center}
+[data-layout="briefing-ribbon"] .builder-entry-copy{padding:0}
+@media (min-width:768px){
+[data-layout="inquiry-sheet"] .contact-form.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+[data-layout="inquiry-sheet"] .contact-form label:has(input[name="name"]),[data-layout="inquiry-sheet"] .contact-form label:has(input[name="email"]){grid-column:auto}
+[data-layout="inquiry-sheet"] .contact-form button{justify-self:start}
+[data-layout="partner-spotlight"] .builder-structured-list.row{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:1rem}
+[data-layout="partner-spotlight"] .builder-structured-list.row > .builder-entry{width:auto}
+[data-layout="partner-spotlight"] .builder-entry:first-child{grid-row:span 2;border-inline-end:1px solid currentColor;padding-inline-end:1.35rem}
+[data-layout="partner-spotlight"] .builder-entry:only-child{grid-column:1/-1;grid-row:auto;border-inline-end:0}
+[data-layout="archive-storyboard"] .gallery-grid.row{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:.75rem}
+[data-layout="archive-storyboard"] .gallery-grid.row > .gallery-card{width:auto;padding:0;margin:0}
+[data-layout="archive-storyboard"] .gallery-card:first-child{grid-row:span 2}
+[data-layout="archive-storyboard"] .gallery-card:only-child{grid-column:1/-1;grid-row:auto}
+[data-layout="archive-storyboard"] .gallery-card:first-child img{aspect-ratio:4/5}
+[data-layout="archive-storyboard"] .gallery-card:only-child img{aspect-ratio:16/9}
+[data-layout="briefing-ribbon"] .builder-entry{grid-template-columns:minmax(0,1fr);justify-items:start}
+[data-layout="briefing-ribbon"] .builder-entry:not(:nth-child(4n + 1)){border-inline-start:1px dashed currentColor}
 }
 
 CSS;
