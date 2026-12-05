@@ -59,6 +59,7 @@ $app->router()->post('/trials/{id}/setup', [App\Controllers\SignupTrialControlle
 $app->router()->post('/orders', [App\Controllers\CustomerController::class, 'createOrder']);
 $app->router()->post('/orders/free-website', [App\Controllers\CustomerController::class, 'startFreeWebsite']);
 $app->router()->post('/billing/checkout', [App\Controllers\CustomerController::class, 'startStripeCheckout']);
+$app->router()->get('/billing/invoices/{id}/summary', [App\Controllers\CustomerController::class, 'downloadInvoiceSummary']);
 $app->router()->get('/services/{id}', [App\Controllers\CustomerController::class, 'serviceDetail']);
 $app->router()->get('/services/{id}/connection', [App\Controllers\SiteConnectionController::class, 'workspace']);
 $app->router()->post('/services/{id}/connection', [App\Controllers\SiteConnectionController::class, 'save']);
