@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "hero-product-stage",
+      "name": "Product stage",
+      "industry": "Retail",
+      "description": "A centered product introduction above a wide, contained product photograph.",
+      "task": "Help a shopper understand the item and check practical details before asking a product question.",
+      "hierarchy": "Centered heading, short value statement and enquiry action; a separate full-width product stage follows the complete introduction.",
+      "content": {
+        "type": "hero",
+        "heading": "One bag for the working day",
+        "subheading": "Room for a notebook, your daily essentials and the things you pick up on the way.",
+        "body": "Compare the dimensions, materials and pocket layout before choosing a colour. Ask the shop if you need help checking what will fit.",
+        "image_url": "",
+        "image_alt": "",
+        "button": {
+          "label": "Ask about the carryall",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-product-stage",
+          "tone": "light",
+          "spacing": "roomy"
+        }
+      },
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ]
+    },
+    {
+      "id": "hero-cover-note",
+      "name": "Guest cover note",
+      "industry": "Hospitality",
+      "description": "A large destination photograph with a solid copy card crossing its lower edge.",
+      "task": "Help a guest picture a stay while keeping arrival and access questions easy to act on.",
+      "hierarchy": "Photograph first; a solid, contrast-protected invitation overlaps its bottom edge and contains the complete introduction and action.",
+      "content": {
+        "type": "hero",
+        "heading": "Make room for a slower weekend",
+        "subheading": "A comfortable base for time outdoors, a good book and a change of pace.",
+        "body": "Start with a room that suits your visit, then plan time for the garden, shared lounge and nearby walking routes. Our team can help with arrival details and access questions.",
+        "image_url": "",
+        "image_alt": "",
+        "button": {
+          "label": "Plan your stay",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-cover-note",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      },
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ]
+    },
+    {
+      "id": "hero-project-brief",
+      "name": "Project introduction",
+      "industry": "Design and professional services",
+      "description": "A large project image beside the title, followed by a brief and enquiry action that cross both columns.",
+      "task": "Introduce a specific space-planning brief before inviting a conversation about similar work.",
+      "hierarchy": "Image left and heading with lead right; a ruled project brief and action form a separate full-width lower reading stage.",
+      "content": {
+        "type": "hero",
+        "heading": "A small shop, thoughtfully reworked",
+        "subheading": "A project introduction focused on how the space needed to work.",
+        "body": "The brief brought together a clearer entrance, flexible displays and room for a conversation at the counter.\nDiscuss a similar project with the studio, from the first walk-through to the details that shape daily use.",
+        "image_url": "",
+        "image_alt": "",
+        "button": {
+          "label": "Discuss a space",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-project-brief",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ]
+      ]
+    },
+    {
+      "id": "hero-workbench-intro",
+      "name": "Workshop workbench",
+      "industry": "Making and workshops",
+      "description": "A title above a left-hand project image with a complete support brief and booking action on the right.",
+      "task": "Help a maker bring the right starting information to a workshop conversation.",
+      "hierarchy": "Left column holds the title and image; right column holds a ruled lead, practical preparation brief and session enquiry action across the stage height.",
+      "content": {
+        "type": "hero",
+        "heading": "Bring the idea. Find the next step.",
+        "subheading": "A place to plan, make and learn with practical help close at hand.",
+        "body": "Bring a sketch, a material sample or an unfinished piece. Talk through the space and tools you need with the workshop host before booking.\nWe can help you choose a suitable session and understand any tool introductions or access arrangements.",
+        "image_url": "",
+        "image_alt": "",
+        "button": {
+          "label": "Talk to the workshop host",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-workbench-intro",
+          "tone": "dark",
+          "spacing": "roomy"
+        }
+      },
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ]
+    }
+  ]
+}

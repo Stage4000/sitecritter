@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "hero-editorial-masthead",
+      "name": "Editorial masthead",
+      "industry": "Professional services",
+      "description": "A large opening statement followed by a separate reading band and enquiry rail.",
+      "task": "Help a visitor with an early project idea understand what to bring to the first conversation.",
+      "hierarchy": "The masthead establishes the purpose before the visitor reaches a lower explanatory band. At desktop width, the action occupies a separate rail beside the brief. An optional image follows the complete masthead rather than forming a standard text/photo split.",
+      "content": {
+        "type": "hero",
+        "heading": "Good work starts with a clear question",
+        "subheading": "Turn an early idea into a useful project brief.",
+        "body": "Tell us what you are trying to change, who the work is for and what you already know. Use that starting point to discuss scope, priorities and a sensible next step.",
+        "image_url": "",
+        "image_alt": "",
+        "button": {
+          "label": "Discuss your next step",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-editorial-masthead",
+          "tone": "light",
+          "spacing": "roomy"
+        }
+      },
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ]
+    },
+    {
+      "id": "hero-consultation-title-rail",
+      "name": "Consultation title rail",
+      "industry": "Home services",
+      "description": "A title rail beside the complete consultation brief, with an optional broad image below.",
+      "task": "Help someone planning a room explain how they use it and prepare a practical consultation brief.",
+      "hierarchy": "The title holds the left rail while the lead, practical brief and action form one reading column on the right. The optional image sits beneath both rails, so the title and its supporting information remain together with or without a photo.",
+      "content": {
+        "type": "hero",
+        "heading": "Plan the room around your everyday life",
+        "subheading": "Bring the way you use the space into the first conversation.",
+        "body": "Share the room layout, the features you want to keep and the parts that are difficult to use. Include access needs and a working budget so the discussion can focus on practical options.",
+        "image_url": "",
+        "image_alt": "",
+        "button": {
+          "label": "Discuss your room",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-consultation-title-rail",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      },
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ]
+    },
+    {
+      "id": "hero-compact-directory-header",
+      "name": "Compact directory header",
+      "industry": "Education",
+      "description": "A compact title and help-action band above guidance for reading a course directory.",
+      "task": "Orient visitors before they compare workshop listings and give uncertain learners a clear route to help.",
+      "hierarchy": "The desktop top band puts the title and help action together. A short orientation and a separated comparison note sit below it. On small screens, the natural heading, explanation and action order remains readable without a fixed-height banner.",
+      "content": {
+        "type": "hero",
+        "heading": "Find your next workshop",
+        "subheading": "Choose by subject, starting experience and the kind of practice you want.",
+        "body": "Compare the course outline with your learning goal. If the options are hard to separate, share your experience and the session format that works for you before choosing a place.",
+        "image_url": "",
+        "image_alt": "",
+        "button": {
+          "label": "Ask about a workshop",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-compact-directory-header",
+          "tone": "light",
+          "spacing": "compact"
+        }
+      },
+      "preview_rows": [
+        [
+          9,
+          3
+        ],
+        [
+          12
+        ]
+      ]
+    },
+    {
+      "id": "hero-document-cover",
+      "name": "Exhibition brief cover",
+      "industry": "Museums and culture",
+      "description": "A cover heading and standfirst above a distinct practical brief and action footer.",
+      "task": "Help a prospective exhibition partner organize a story, audience and space before making an enquiry.",
+      "hierarchy": "The upper cover introduces the story; the lower footer explains what an enquiry should contain. An optional image joins only the upper cover, while the practical brief stays below. With no image, the heading and standfirst span the cover and the footer remains a separate band.",
+      "content": {
+        "type": "hero",
+        "heading": "Shape the story before the exhibition",
+        "subheading": "A clear exhibition brief brings the collection, audience and space together.",
+        "body": "Bring an outline of the objects or ideas you want to explore, the people you hope to reach and the space available. Use the first conversation to identify the story, practical constraints and questions that need research.",
+        "image_url": "",
+        "image_alt": "",
+        "button": {
+          "label": "Discuss an exhibition",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-document-cover",
+          "tone": "dark",
+          "spacing": "roomy"
+        }
+      },
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ]
+    }
+  ]
+}

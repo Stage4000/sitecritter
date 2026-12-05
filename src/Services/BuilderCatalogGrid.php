@@ -9,6 +9,7 @@ final class BuilderCatalogGrid
 {
     public static function decorate(string $html, string $type, mixed $layout): string
     {
+        if ($type === 'hero' && BuilderHeroCatalog::supports($layout, 'hero')) return BuilderHeroCatalog::decorate($html, $layout);
         if ($type === 'content' && $layout === 'margin-notes') {
             $root = '<div class="builder-block-copy">';
             $starts = strpos($html, $root);
@@ -60,6 +61,8 @@ final class BuilderCatalogGrid
 @media (min-width:768px){
 [data-builder-bootstrap-grid]> .col-md-3{flex:0 0 auto;width:25%}
 [data-builder-bootstrap-grid]> .col-md-4{flex:0 0 auto;width:33.33333333%}
+[data-builder-bootstrap-grid]> .col-md-5{flex:0 0 auto;width:41.66666667%}
+[data-builder-bootstrap-grid]> .col-md-7{flex:0 0 auto;width:58.33333333%}
 [data-builder-bootstrap-grid]> .col-md-6{flex:0 0 auto;width:50%}
 [data-builder-bootstrap-grid]> .col-md-8{flex:0 0 auto;width:66.66666667%}
 [data-builder-bootstrap-grid]> .col-md-12{flex:0 0 auto;width:100%}

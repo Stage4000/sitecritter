@@ -1643,6 +1643,9 @@ HTML;
         if (str_contains($sectionsHtml, 'data-builder-bootstrap-grid=""')) {
             $blocksCss .= BuilderCatalogGrid::css();
         }
+        if (str_contains($sectionsHtml, 'data-builder-hero-design=""')) {
+            $blocksCss .= BuilderHeroCatalog::css();
+        }
 
         $footerHtml = '';
         if ($footerText !== '' || $businessInfoHtml !== '' || $socialLinksHtml !== '') {

@@ -1,0 +1,66 @@
+--- a/views/customer/partials/block-studio.php
++++ b/views/customer/partials/block-studio.php
+@@ -30,12 +30,13 @@
+ $sectionLibraryPath = '/services/' . (int) $service['id'] . '/builder/sections';
+ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
+ ?>
+-<link rel="stylesheet" href="/assets/block-studio.css?v=builder-compositions-1">
++<link rel="stylesheet" href="/assets/block-studio.css?v=builder-hero-catalog-1">
+ <section id="block-studio" class="block-studio" data-media-service="<?= isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY]) ? '0' : e((string) $service['id']) ?>" <?= $sectionLibraryAllowed ? 'data-section-library="' . e($sectionLibraryPath) . '"' : '' ?> aria-labelledby="block-studio-title" hidden>
+     <input type="hidden" name="content_mode" data-stack-mode value="<?= $hasStack ? 'blocks' : '' ?>">
+     <input type="hidden" name="block_stack_json" data-stack-input value="<?= e((string) json_encode($displayStack, $studioJson)) ?>">
+     <script type="application/json" data-studio-media><?= json_encode($mediaChoices, $studioJson) ?></script>
+     <script type="application/json" data-builder-composition-catalog><?= json_encode(\App\Services\BuilderCompositionCatalog::snapshot(), $studioJson) ?></script>
++    <script type="application/json" data-builder-hero-catalog><?= json_encode(\App\Services\BuilderHeroCatalog::snapshot(), $studioJson) ?></script>
+     <div class="studio-intro">
+         <div><h2 id="block-studio-title">Page content</h2>
+             <p>Add a block, open it to edit, then save your draft. Move buttons work with keyboard and touch.</p></div>
+@@ -91,4 +92,4 @@
+ <?php if ($hasStack): ?>
+     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
+ <?php endif; ?>
+-<script src="/assets/block-studio.js?v=builder-compositions-1" defer></script>
++<script src="/assets/block-studio.js?v=builder-hero-catalog-1" defer></script>
+--- a/public/assets/block-studio.js
++++ b/public/assets/block-studio.js
+@@ -818,6 +818,16 @@
+             compositionOptions.set(design.id, {type, title: 'Composition: ' + design.rhythm});
+         }
+     }
++    // Hero definitions use the existing typed fields and the same shared picker.
++    let heroDesigns;
++    try { heroDesigns = JSON.parse(studio.querySelector('[data-builder-hero-catalog]')?.textContent || '[]'); }
++    catch { heroDesigns = []; }
++    if (Array.isArray(heroDesigns)) for (const design of heroDesigns) {
++        if (design?.content?.type !== 'hero' || design.content.style?.layout !== design.id) continue;
++        compositions.push({type:'hero', title:design.name, description:design.industry + ' · ' + design.description,
++            preview:'hero-split', content:design.content, rows:design.preview_rows});
++        compositionOptions.set(design.id, {type:'hero', title:design.name});
++    }
+     const catalog = presets.map(([type,title,description,preview,content])=>({type,title,description,preview,content}))
+         .concat(compositions).map(({type,title,description,preview,content,rows})=>({
+         rows,
+--- a/tests/Browser/BuilderSectionLibraryTest.mjs
++++ b/tests/Browser/BuilderSectionLibraryTest.mjs
+@@ -1,3 +1,4 @@
++import {registerBuilderHeroEditorTests} from './builder-hero-editor-cases.mjs';
+ import assert from 'node:assert/strict';
+ import {spawn} from 'node:child_process';import {once} from 'node:events';import {createInterface} from 'node:readline';
+ import {readFileSync,mkdirSync} from 'node:fs';import {resolve} from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';import {test,before,after} from 'node:test';
+@@ -273,3 +274,5 @@
+ });
+ 
+ registerBuilderContributionTests({environment,origin,builder,keyboard,tabTo,shot});
++
++registerBuilderHeroEditorTests({environment,origin,builder,keyboard,tabTo,shot});
+--- a/tests/Browser/BuilderProductAuthoringTest.mjs
++++ b/tests/Browser/BuilderProductAuthoringTest.mjs
+@@ -54,7 +54,7 @@
+ for(const[width,theme]of[[390,'light'],[1440,'dark']])test(`complete block authoring saves and previews exact structured content at ${width}px ${theme}`,{timeout:90000},async t=>{
+  const e=await environment(t,width,theme),{page,posts}=e;await newPage(e);await populate(e);assert.equal(posts.length,0,'editing never auto-saves');const original=JSON.parse(await page.locator('[data-stack-input]').inputValue());assert.deepEqual(original.map(b=>b.type),['cards','process','testimonials']);assert.equal(await page.locator('.studio-card[open]').count(),1);
+  const first=page.locator('.studio-card').first();await first.locator(':scope>summary').click();await first.getByRole('button',{name:'Duplicate',exact:true}).click();const duplicate=page.locator('.studio-card').nth(1);await duplicate.getByRole('button',{name:'Move block 2 down',exact:true}).click();await page.locator('.studio-card[open]').getByRole('button',{name:'Remove',exact:true}).click();await page.getByRole('button',{name:'Undo remove',exact:true}).click();assert.equal(JSON.parse(await page.locator('[data-stack-input]').inputValue()).length,4);await page.locator('.studio-card[open]').getByRole('button',{name:'Remove',exact:true}).click();assert.deepEqual(JSON.parse(await page.locator('[data-stack-input]').inputValue()),original);await geometry(e,'authored');
+- await keyboard(page,page.locator('#builder-save-button'));await page.waitForURL(new RegExp(base+'/pages/[0-9]+$'));assert.ok([302,303].includes(posts.at(-1).status));assert.equal(posts.at(-1).selectedId,null,'draft save does not select a public release');const savedPath=new URL(page.url()).pathname;await page.getByRole('navigation',{name:'Page editing steps'}).getByRole('link',{name:'3. Saved preview',exact:true}).click();assert.ok((await page.locator('#section-preview').boundingBox()).y<950);const preview=page.frameLocator('iframe[title="Page preview"]');await preview.getByRole('heading',{name:'Private coaching',exact:true}).waitFor();await preview.getByRole('heading',{name:'Tell us your goals',exact:true}).waitFor();await preview.getByText('Fixture participant',{exact:false}).waitFor();await waitForDecodedImage(preview.getByAltText('A prepared workshop',{exact:true}));assert.equal(await preview.getByAltText('A prepared workshop',{exact:true}).evaluate(i=>i.complete&&i.naturalWidth===160),true);assert.equal(await page.getByRole('link',{name:'4. Publish review',exact:true}).getAttribute('href'),base+'/releases');await geometry(e,'saved');assert.equal(await page.locator('[data-builder-stack-fallback]').count(),1);assert.equal(await page.locator('[data-builder-stack-fallback]').isHidden(),true,'successful initialization hides fallback guidance');assert.match(await page.locator('script[src^="/assets/block-studio.js"]').getAttribute('src'),/\?v=builder-compositions-1$/,'enhanced editor loads the updated script token');assert.equal(await page.locator('[data-builder-legacy-content]:not([disabled])').count(),0,'saved stack legacy content remains disabled behind the enhanced editor');
++ await keyboard(page,page.locator('#builder-save-button'));await page.waitForURL(new RegExp(base+'/pages/[0-9]+$'));assert.ok([302,303].includes(posts.at(-1).status));assert.equal(posts.at(-1).selectedId,null,'draft save does not select a public release');const savedPath=new URL(page.url()).pathname;await page.getByRole('navigation',{name:'Page editing steps'}).getByRole('link',{name:'3. Saved preview',exact:true}).click();assert.ok((await page.locator('#section-preview').boundingBox()).y<950);const preview=page.frameLocator('iframe[title="Page preview"]');await preview.getByRole('heading',{name:'Private coaching',exact:true}).waitFor();await preview.getByRole('heading',{name:'Tell us your goals',exact:true}).waitFor();await preview.getByText('Fixture participant',{exact:false}).waitFor();await waitForDecodedImage(preview.getByAltText('A prepared workshop',{exact:true}));assert.equal(await preview.getByAltText('A prepared workshop',{exact:true}).evaluate(i=>i.complete&&i.naturalWidth===160),true);assert.equal(await page.getByRole('link',{name:'4. Publish review',exact:true}).getAttribute('href'),base+'/releases');await geometry(e,'saved');assert.equal(await page.locator('[data-builder-stack-fallback]').count(),1);assert.equal(await page.locator('[data-builder-stack-fallback]').isHidden(),true,'successful initialization hides fallback guidance');assert.match(await page.locator('script[src^="/assets/block-studio.js"]').getAttribute('src'),/\?v=builder-hero-catalog-1$/,'enhanced editor loads the updated script token');assert.equal(await page.locator('[data-builder-legacy-content]:not([disabled])').count(),0,'saved stack legacy content remains disabled behind the enhanced editor');
+  await page.getByRole('navigation',{name:'Page editing steps'}).getByRole('link',{name:'1. Page setup',exact:true}).click();await page.getByLabel('Title',{exact:true}).fill('Unsaved retained title');const leave=page.waitForEvent('dialog');const click=page.getByRole('link',{name:'Back to builder',exact:true}).click();const dialog=await leave;assert.equal(dialog.type(),'beforeunload');await dialog.dismiss();await click;assert.equal(await page.getByLabel('Title',{exact:true}).inputValue(),'Unsaved retained title');assert.equal(new URL(page.url()).pathname,savedPath);assert.equal(posts.length,1);
+  await page.evaluate(()=>document.documentElement.style.fontSize='200%');await geometry(e,'text200');
+  const actionLayout=await page.locator('#builder-save-button').evaluate(el=>{const s=getComputedStyle(el);return{height:el.getBoundingClientRect().height,line:parseFloat(s.lineHeight),padding:parseFloat(s.paddingTop)+parseFloat(s.paddingBottom)}});assert.ok(actionLayout.height<=actionLayout.line*2+actionLayout.padding+3,'save label wraps at words, not individual letters');
