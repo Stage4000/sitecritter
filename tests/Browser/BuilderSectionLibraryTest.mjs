@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';import {once} from 'node:events';import {createInterface} from 'node:readline';
 import {readFileSync,mkdirSync} from 'node:fs';import {resolve} from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';import {test,before,after} from 'node:test';
+import {registerBuilderContributionTests} from './builder-contribution-cases.mjs';
 import {registerBuilderHistoryTests} from './builder-undo-history-cases.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const root=fileURLToPath(new URL('../..',import.meta.url)),origin='https://platform.example.test',builder='/services/10/builder',base=builder+'/sections';let browser;
@@ -270,3 +271,5 @@ test('a block composition diagram previews the structure before it is inserted',
  assert.equal(await added.locator('select:has(option[value="composition-12_4-4-4"])').inputValue(),'composition-12_4-4-4');
  assert.equal(e.posts.length,0,'Inspecting and inserting a layout does not publish or save the page.');
 });
+
+registerBuilderContributionTests({environment,origin,builder,keyboard,tabTo,shot});

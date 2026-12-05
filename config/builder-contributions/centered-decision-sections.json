@@ -1,0 +1,356 @@
+{
+  "version": 1,
+  "kits": [
+    [
+      "Retail",
+      "Garment service selector",
+      "Choose what your garment needs",
+      "cards",
+      [
+        [
+          "Small adjustments",
+          "Bring a garment that needs a hem, button or minor fit change. Show the area you would like adjusted."
+        ],
+        [
+          "Repair a favorite",
+          "Choose an assessment when worn fabric, seams or fastenings need attention. Talk through what can be preserved and how a repair may change the garment before deciding."
+        ],
+        [
+          "A different shape",
+          "Bring your ideas for a larger alteration so the existing cut and fabric can be considered."
+        ]
+      ]
+    ],
+    [
+      "Professional services",
+      "Project scope agreement",
+      "Turn a project brief into an agreed scope",
+      "process",
+      [
+        [
+          "Describe the outcome",
+          "Explain the problem, who the work is for and what a useful result would let them do. Include what is already available."
+        ],
+        [
+          "Check the starting material",
+          "Review existing files and identify gaps or permissions that could affect the work."
+        ],
+        [
+          "Choose the scope together",
+          "Separate essential deliverables from optional work. Review the exclusions and responsibilities so both sides understand what the proposed project covers."
+        ],
+        [
+          "Record the agreement",
+          "Keep the approved scope and the route for requesting changes in one shared record."
+        ]
+      ]
+    ],
+    [
+      "Nonprofit",
+      "Volunteer role matching",
+      "Find a role that fits your life",
+      "cards",
+      [
+        [
+          "Contribute from home",
+          "Explore tasks that can be done away from the project site when travel is difficult."
+        ],
+        [
+          "Find a suitable role",
+          "Talk to the volunteer coordinator when you are unsure where to start. Compare your interests, experience and the support you need with the responsibilities of a role."
+        ],
+        [
+          "Join a local activity",
+          "Look at practical tasks and group activities when you want to take part in person."
+        ],
+        [
+          "Your availability",
+          "Describe the time you can offer and any limits on travel. Check the commitment for a role before agreeing to it."
+        ],
+        [
+          "Your access needs",
+          "Discuss the arrangements that would help you participate and confirm what is available before choosing a role."
+        ]
+      ]
+    ],
+    [
+      "Hospitality",
+      "Access planning",
+      "Check that a stay will work for you",
+      "facts",
+      [
+        [
+          "Arrival",
+          "Identify where you will arrive and which entrance reception recommends."
+        ],
+        [
+          "Route fit",
+          "Check routes between the entrance, room and spaces you plan to use. Confirm any access limits before choosing the stay."
+        ],
+        [
+          "Quiet space",
+          "Ask about a quieter place to wait if a busy reception is difficult."
+        ],
+        [
+          "Shared spaces",
+          "Discuss the facilities you want to use and ask about steps, lifts and route changes that could affect your plans."
+        ],
+        [
+          "Room setup",
+          "Describe the room features you need before selecting an option."
+        ],
+        [
+          "Equipment",
+          "Explain what equipment you will bring so storage and access can be discussed."
+        ]
+      ]
+    ],
+    [
+      "Home services",
+      "Decoration finish approval",
+      "Choose a finish before the room is prepared",
+      "process",
+      [
+        [
+          "Set the room brief",
+          "Describe how the room is used, what should stay and what you want the decoration to change. Bring examples that explain the intended result."
+        ],
+        [
+          "View the samples in the room",
+          "Look at the proposed colors and textures beside the furnishings that will remain."
+        ],
+        [
+          "Approve the finish and extent",
+          "Agree on the surfaces, finish and preparation included in the work. Check how the choice looks in the room and resolve unclear details before approving it."
+        ],
+        [
+          "Record the selection",
+          "Keep the chosen product details and agreed surfaces with the work plan."
+        ],
+        [
+          "Prepare for the agreed work",
+          "Arrange access and move personal belongings from the agreed work area. Confirm who will move larger furniture and protect items that remain."
+        ]
+      ]
+    ],
+    [
+      "Making and workshops",
+      "Maker project planning",
+      "Bring a project to the workbench",
+      "cards",
+      [
+        [
+          "Bring a sketch",
+          "Start with a drawing or rough model when you already have an object in mind."
+        ],
+        [
+          "Plan a first project",
+          "Choose a planning conversation when you have an idea but are unsure about materials or methods. Break the idea into a manageable piece of work before choosing tools."
+        ],
+        [
+          "Return to unfinished work",
+          "Bring the existing piece and describe where you stopped or what you want to change."
+        ],
+        [
+          "Agree on a bench-ready plan",
+          "Whichever route you start with, identify the work you will attempt, the material you will use and any guidance needed before using the workshop. Keep the plan with the project."
+        ],
+        [
+          "Materials and tools",
+          "Check what you should bring, which tools suit the task and which introductions or permissions are needed before use."
+        ],
+        [
+          "Access and setup",
+          "Discuss the working position, space and access arrangements that will help you use the bench. Confirm these before arranging the visit."
+        ]
+      ]
+    ],
+    [
+      "Education",
+      "Course decision guide",
+      "Choose a course with a clear purpose",
+      "cards",
+      [
+        [
+          "Start with a learning goal",
+          "Name the task you want to learn and the experience you already have. Use that goal to guide the courses you compare."
+        ],
+        [
+          "Compare the course content",
+          "Read the subject outline and the practice included. Look for the parts that address your goal, and note any gaps or assumed knowledge to discuss."
+        ],
+        [
+          "Check the format",
+          "Consider the location, teaching format and independent study involved."
+        ],
+        [
+          "Build your own shortlist",
+          "Use the course outline to compare options when you know your subject and starting point."
+        ],
+        [
+          "Talk through your choices",
+          "Bring your shortlist to a course adviser when your goals point toward different options. Discuss your experience, learning needs and unanswered questions before choosing a route."
+        ],
+        [
+          "Explore a starting course",
+          "Ask about introductory options when you want to try a subject or return to study before taking a more advanced course."
+        ]
+      ]
+    ]
+  ],
+  "designs": [
+    {
+      "id": "composition-3-6-3",
+      "kit": 0,
+      "rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "rhythm": "specific alternatives around a repair assessment"
+    },
+    {
+      "id": "composition-12_3-6-3",
+      "kit": 1,
+      "rows": [
+        [
+          12
+        ],
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "rhythm": "outcome brief, centered scope decision, recorded agreement"
+    },
+    {
+      "id": "composition-3-6-3_6-6",
+      "kit": 2,
+      "rows": [
+        [
+          3,
+          6,
+          3
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "rhythm": "centered role matching, paired suitability checks"
+    },
+    {
+      "id": "composition-3-6-3_6-3-3",
+      "kit": 3,
+      "rows": [
+        [
+          3,
+          6,
+          3
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "rhythm": "centered route confirmation, movement and two conditions"
+    },
+    {
+      "id": "composition-12_3-6-3_12",
+      "kit": 4,
+      "rows": [
+        [
+          12
+        ],
+        [
+          3,
+          6,
+          3
+        ],
+        [
+          12
+        ]
+      ],
+      "rhythm": "room brief, centered finish approval, shared preparation"
+    },
+    {
+      "id": "composition-3-6-3_12_6-6",
+      "kit": 5,
+      "rows": [
+        [
+          3,
+          6,
+          3
+        ],
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "rhythm": "centered project route, shared plan, paired practical checks"
+    },
+    {
+      "id": "composition-12_8-4_3-6-3",
+      "kit": 6,
+      "rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "rhythm": "learning goal, weighted evaluation, centered advice choice"
+    }
+  ],
+  "notes": {
+    "composition-3-6-3": {
+      "task": "Choose the appropriate starting service for a garment: a small adjustment, a repair assessment or a larger alteration.",
+      "hierarchy": "The middle card widens the uncertain repair decision so it can explain preservation and visible changes. Its neighbors are short, specific alternatives. The compact selector ends after the three choices; no support cells are added to fill space.",
+      "originality": "A single 3/6/3 row puts the largest decision in item two. Featured-deck promotes the first card, service-matrix uses label/body rows, and partner-spotlight puts its lead on the left across rows. This selector uses none of those mechanisms."
+    },
+    "composition-12_3-6-3": {
+      "task": "Convert a professional project brief into an agreed scope before reviewing or delivering work.",
+      "hierarchy": "A full-width outcome brief establishes the basis for the decision. In the following ordered trio, checking the material leads into the wide scope choice, then recording the agreement closes the sequence. The central step needs room to distinguish deliverables, exclusions and responsibilities.",
+      "originality": "A briefing row leads to a centered approval checkpoint, rather than a continuous timeline or an equal training circuit. This four-step sample ends at a recorded scope; it is not the opening prefix of the separate decoration workflow."
+    },
+    "composition-3-6-3_6-6": {
+      "task": "Choose a volunteer route, then check that its commitment and access arrangements fit everyday life.",
+      "hierarchy": "A coordinator conversation occupies the wide center between remote and local routes because matching an uncertain interest takes more explanation. The equal lower pair covers the two checks that apply to every route: availability and access.",
+      "originality": "A three-route decision is followed by a shared two-part suitability check. The second row is not another set of roles. That decision/check structure differs from the compact service selector, and the widened middle item differs from first-card-led named layouts."
+    },
+    "composition-3-6-3_6-3-3": {
+      "task": "Decide whether an accommodation choice supports the visitor’s routes, room requirements and personal equipment.",
+      "hierarchy": "The wide middle arrival fact asks the reader to confirm a workable route before choosing the stay. The lower row shifts to a leading movement check with two concise dependencies, room features and equipment. Both rows serve the same access decision at different levels of detail.",
+      "originality": "The emphasis changes from a centered booking check to leading movement guidance and two practical conditions. It does not repeat property-stripe’s equal thirds or ledger’s label/body rows. The previously proposed shorter access variant is excluded."
+    },
+    "composition-12_3-6-3_12": {
+      "task": "Approve the finish and extent of a room-decoration job, then prepare the room for that specific agreed work.",
+      "hierarchy": "A broad room brief comes first. Sample viewing and the recorded selection flank the wide finish-approval step. A final full-width preparation stage applies the approved plan to access, belongings, furniture and protection, completing the decision before physical work begins.",
+      "originality": "Opening and closing stages contain one centered approval group. The closing stage is an operational consequence of the decision, not a generic extra item. Its sample is independent of the professional scope workflow and does not reuse that workflow’s prefix."
+    },
+    "composition-3-6-3_12_6-6": {
+      "task": "Choose a starting route for a maker project, converge on a workable plan, and settle materials and bench setup.",
+      "hierarchy": "Sketching, first-project planning and returning to unfinished work are genuine alternatives; the uncertain first project receives the wide center. All three converge on the full-width bench-ready plan. The final equal pair separates materials/tool requirements from access/setup requirements.",
+      "originality": "The reading structure moves from alternatives to one shared planning gate and then two practical checks. The full-width middle card unites the routes; it is not a first-card feature, an arbitrary amenity or a left-side spanning spotlight."
+    },
+    "composition-12_8-4_3-6-3": {
+      "task": "Evaluate a course against a learning goal and choose whether to shortlist independently, seek advice or start with an introduction.",
+      "hierarchy": "A full-width goal sets the comparison criteria. The weighted pair gives curriculum fit more room than the format check. The final trio puts advice in the wide center because discussing competing goals needs more explanation than the two self-directed starting routes.",
+      "originality": "Emphasis moves through framing, evaluation and a final centered support decision. The broad opening is not the only lead, and the last three cards are decisions made after comparison rather than spare feature cells. This does not reproduce featured-deck or partner-spotlight."
+    }
+  }
+}

@@ -1,0 +1,1748 @@
+{
+  "version": 1,
+  "target": 1000,
+  "baselineHead": "7bf6f912ebee0fbc924d7dc61af6f4f2dbef83b8",
+  "baselineTree": "dc101be440623ad94b4aff6a2d5d588737564da8",
+  "catalogSha256": "96b52e9b01238263bf8c4fa265ee6f86850ecca6c41ee71d554cef808a25ab71",
+  "runtimeCompositions": 124,
+  "newVerified": 39,
+  "strictAuditVerifiedFloor": 39,
+  "remainingFromVerifiedFloor": 961,
+  "previouslyReportedCount": 104,
+  "previouslyNamedDesigns": 21,
+  "countNote": "The prior21 named designs are preserved but not re-counted as newly verified in this strict sample-content audit. The legacy85 require the dispositions below. Do not add104+39 and present143 as a fully verified handcrafted total.",
+  "validation": {
+    "widths": [
+      320,
+      768,
+      1200
+    ],
+    "outputs": [
+      "saved-draft-preview",
+      "checked-release"
+    ],
+    "expandedFaq": true,
+    "completeSampleText": true,
+    "noOverflow": true,
+    "visibleColumnGutters": true,
+    "containedFeatureMarkers": true,
+    "keyboardInsertionUndo": 39,
+    "libraryBrowserScenarios": 28,
+    "phpScenarios": 22,
+    "composerTests": 15,
+    "syntheticFixturesCounted": 0
+  },
+  "newDesigns": [
+    {
+      "id": "composition-3-6-3",
+      "family": "centered-decision-sections",
+      "type": "cards",
+      "industry": "Retail",
+      "name": "Garment service selector",
+      "entries": 3,
+      "rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Choose the appropriate starting service for a garment: a small adjustment, a repair assessment or a larger alteration.",
+        "hierarchy": "The middle card widens the uncertain repair decision so it can explain preservation and visible changes. Its neighbors are short, specific alternatives. The compact selector ends after the three choices; no support cells are added to fill space.",
+        "originality": "A single 3/6/3 row puts the largest decision in item two. Featured-deck promotes the first card, service-matrix uses label/body rows, and partner-spotlight puts its lead on the left across rows. This selector uses none of those mechanisms."
+      }
+    },
+    {
+      "id": "composition-12_3-6-3",
+      "family": "centered-decision-sections",
+      "type": "process",
+      "industry": "Professional services",
+      "name": "Project scope agreement",
+      "entries": 4,
+      "rows": [
+        [
+          12
+        ],
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Convert a professional project brief into an agreed scope before reviewing or delivering work.",
+        "hierarchy": "A full-width outcome brief establishes the basis for the decision. In the following ordered trio, checking the material leads into the wide scope choice, then recording the agreement closes the sequence. The central step needs room to distinguish deliverables, exclusions and responsibilities.",
+        "originality": "A briefing row leads to a centered approval checkpoint, rather than a continuous timeline or an equal training circuit. This four-step sample ends at a recorded scope; it is not the opening prefix of the separate decoration workflow."
+      }
+    },
+    {
+      "id": "composition-3-6-3_6-6",
+      "family": "centered-decision-sections",
+      "type": "cards",
+      "industry": "Nonprofit",
+      "name": "Volunteer role matching",
+      "entries": 5,
+      "rows": [
+        [
+          3,
+          6,
+          3
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Choose a volunteer route, then check that its commitment and access arrangements fit everyday life.",
+        "hierarchy": "A coordinator conversation occupies the wide center between remote and local routes because matching an uncertain interest takes more explanation. The equal lower pair covers the two checks that apply to every route: availability and access.",
+        "originality": "A three-route decision is followed by a shared two-part suitability check. The second row is not another set of roles. That decision/check structure differs from the compact service selector, and the widened middle item differs from first-card-led named layouts."
+      }
+    },
+    {
+      "id": "composition-3-6-3_6-3-3",
+      "family": "centered-decision-sections",
+      "type": "facts",
+      "industry": "Hospitality",
+      "name": "Access planning",
+      "entries": 6,
+      "rows": [
+        [
+          3,
+          6,
+          3
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Decide whether an accommodation choice supports the visitor’s routes, room requirements and personal equipment.",
+        "hierarchy": "The wide middle arrival fact asks the reader to confirm a workable route before choosing the stay. The lower row shifts to a leading movement check with two concise dependencies, room features and equipment. Both rows serve the same access decision at different levels of detail.",
+        "originality": "The emphasis changes from a centered booking check to leading movement guidance and two practical conditions. It does not repeat property-stripe’s equal thirds or ledger’s label/body rows. The previously proposed shorter access variant is excluded."
+      }
+    },
+    {
+      "id": "composition-12_3-6-3_12",
+      "family": "centered-decision-sections",
+      "type": "process",
+      "industry": "Home services",
+      "name": "Decoration finish approval",
+      "entries": 5,
+      "rows": [
+        [
+          12
+        ],
+        [
+          3,
+          6,
+          3
+        ],
+        [
+          12
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Approve the finish and extent of a room-decoration job, then prepare the room for that specific agreed work.",
+        "hierarchy": "A broad room brief comes first. Sample viewing and the recorded selection flank the wide finish-approval step. A final full-width preparation stage applies the approved plan to access, belongings, furniture and protection, completing the decision before physical work begins.",
+        "originality": "Opening and closing stages contain one centered approval group. The closing stage is an operational consequence of the decision, not a generic extra item. Its sample is independent of the professional scope workflow and does not reuse that workflow’s prefix."
+      }
+    },
+    {
+      "id": "composition-3-6-3_12_6-6",
+      "family": "centered-decision-sections",
+      "type": "cards",
+      "industry": "Making and workshops",
+      "name": "Maker project planning",
+      "entries": 6,
+      "rows": [
+        [
+          3,
+          6,
+          3
+        ],
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Choose a starting route for a maker project, converge on a workable plan, and settle materials and bench setup.",
+        "hierarchy": "Sketching, first-project planning and returning to unfinished work are genuine alternatives; the uncertain first project receives the wide center. All three converge on the full-width bench-ready plan. The final equal pair separates materials/tool requirements from access/setup requirements.",
+        "originality": "The reading structure moves from alternatives to one shared planning gate and then two practical checks. The full-width middle card unites the routes; it is not a first-card feature, an arbitrary amenity or a left-side spanning spotlight."
+      }
+    },
+    {
+      "id": "composition-12_8-4_3-6-3",
+      "family": "centered-decision-sections",
+      "type": "cards",
+      "industry": "Education",
+      "name": "Course decision guide",
+      "entries": 6,
+      "rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Evaluate a course against a learning goal and choose whether to shortlist independently, seek advice or start with an introduction.",
+        "hierarchy": "A full-width goal sets the comparison criteria. The weighted pair gives curriculum fit more room than the format check. The final trio puts advice in the wide center because discussing competing goals needs more explanation than the two self-directed starting routes.",
+        "originality": "Emphasis moves through framing, evaluation and a final centered support decision. The broad opening is not the only lead, and the last three cards are decisions made after comparison rather than spare feature cells. This does not reproduce featured-deck or partner-spotlight."
+      }
+    },
+    {
+      "id": "composition-12_6-6_3-3-3-3",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Professional services",
+      "name": "Project enquiry questions",
+      "entries": 7,
+      "rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Project scoping",
+        "hierarchy": "Brief first; scope and budget as linked approvals; dates, materials, reviewers and access as compact readiness checks.",
+        "originality": "The lead establishes the problem, while the equal middle pair prevents either price or deliverables being agreed in isolation. The final checklist supports a specific scoping conversation."
+      }
+    },
+    {
+      "id": "composition-12_8-4_3-3-3-3",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Education",
+      "name": "Workshop booking questions",
+      "entries": 7,
+      "rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Workshop suitability",
+        "hierarchy": "Learning goal first; experience as the main eligibility check beside equipment; four short booking and participation questions.",
+        "originality": "The wide suitability answer explains the threshold for joining. The compact final questions support attendance after that threshold has been considered."
+      }
+    },
+    {
+      "id": "composition-12_4-4-4_6-3-3",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Events",
+      "name": "Group booking questions",
+      "entries": 7,
+      "rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Group booking coordination",
+        "hierarchy": "Shared plan first; dates, numbers and access as peer inputs; revised-plan approval prioritized over invoice and cancellation mechanics.",
+        "originality": "The closing emphasis belongs to one coordinator’s version of the plan. It addresses changes across a group rather than merely repeating venue availability questions."
+      }
+    },
+    {
+      "id": "composition-12_6-3-3_4-4-4",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Education",
+      "name": "Online course questions",
+      "entries": 7,
+      "rows": [
+        [
+          12
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Online learning readiness",
+        "hierarchy": "Enrollment fit first; independent practice weighted beside technology and timing; help, inclusions and learning records as continuing-study topics.",
+        "originality": "The primary middle question addresses how a learner will do the work. That separates course commitment from the logistics of gaining access."
+      }
+    },
+    {
+      "id": "composition-12_4-4-4_3-3-3-3",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Hospitality",
+      "name": "Venue planning questions",
+      "entries": 8,
+      "rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Venue feasibility",
+        "hierarchy": "Whole-event brief first; availability, capacity and supplier fit together; four compact coordination checks.",
+        "originality": "The planning row establishes whether the proposed use fits the space. The final row deals with arrangements after that feasibility discussion."
+      }
+    },
+    {
+      "id": "composition-12_6-3-3_3-3-3-3",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Nonprofit",
+      "name": "Volunteer onboarding questions",
+      "entries": 8,
+      "rows": [
+        [
+          12
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Volunteer role readiness",
+        "hierarchy": "Role fit first; completion of role prerequisites as the main gate; availability and experience beside it; induction and shift questions afterward.",
+        "originality": "The weighted gate makes clear that interest in a role is not completion of its preparation. The final questions support an agreed volunteering arrangement."
+      }
+    },
+    {
+      "id": "composition-6-6_12_3-3-3-3",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Repair services",
+      "name": "Repair booking questions",
+      "entries": 7,
+      "rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Repair authorization",
+        "hierarchy": "Fault description and assessment booking as equal intake tasks; repair approval as a full-width gate; practical handling questions after it.",
+        "originality": "The central answer separates permission to assess from permission to repair, including how further work is approved. It gives the wide row a concrete decision to resolve."
+      }
+    },
+    {
+      "id": "composition-8-4_12_3-3-3-3",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Digital products",
+      "name": "Workspace setup questions",
+      "entries": 7,
+      "rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Workspace sharing review",
+        "hierarchy": "Migration plan and format compatibility first; ownership and permissions reviewed across the full width; short account operations afterward.",
+        "originality": "The central question makes sharing conditional on a permissions review rather than a successful import. The final row supports team administration after that gate."
+      }
+    },
+    {
+      "id": "composition-6-6_4-4-4_6-6",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Retail",
+      "name": "Return preparation questions",
+      "entries": 7,
+      "rows": [
+        [
+          6,
+          6
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Return or exchange preparation",
+        "hierarchy": "Eligibility and route first; packaging, proof and condition as peer checks; refund and exchange as distinct closing outcomes.",
+        "originality": "The opening pair resolves whether and how to send the item. The closing pair distinguishes two outcomes without implying that dispatching a return confirms either one."
+      }
+    },
+    {
+      "id": "composition-6-6_6-3-3_6-6",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Community services",
+      "name": "Program participation questions",
+      "entries": 7,
+      "rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Community participation access",
+        "hierarchy": "Program fit and application first; access arrangements receive priority beside documents and costs; progress and changed circumstances close.",
+        "originality": "The central answer treats participation arrangements as a condition to resolve before attendance, with supporting paperwork kept subordinate to that conversation."
+      }
+    },
+    {
+      "id": "composition-8-4_4-4-4_8-4",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Home services",
+      "name": "Renovation planning questions",
+      "entries": 7,
+      "rows": [
+        [
+          8,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Home project handover",
+        "hierarchy": "Brief weighted beside site access; materials, permissions and storage as peer dependencies; documented handover weighted beside scope changes.",
+        "originality": "The two emphasized answers bookend different approvals: what the household needs and what has been completed. The handover answer ties acceptance to scope, changes and outstanding work."
+      }
+    },
+    {
+      "id": "composition-8-4_6-3-3_8-4",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Workspaces",
+      "name": "Coworking membership questions",
+      "entries": 7,
+      "rows": [
+        [
+          8,
+          4
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Coworking access lifecycle",
+        "hierarchy": "Membership fit weighted beside a viewing; first-visit readiness beside guests and deliveries; plan revision weighted beside problem reporting.",
+        "originality": "The emphasized questions follow choosing, beginning and revising access. They address different member decisions instead of treating every facility question as interchangeable."
+      }
+    },
+    {
+      "id": "composition-6-6_4-4-4_6-3-3",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Wholesale",
+      "name": "Wholesale order questions",
+      "entries": 8,
+      "rows": [
+        [
+          6,
+          6
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Wholesale order approval",
+        "hierarchy": "Trade fit and comparable pricing first; product, sample and specification checks as peers; written-order readiness weighted beside delivery and reorders.",
+        "originality": "The final main answer brings references, quantities and unresolved choices into one approval decision. It connects product evaluation to a specific order rather than a generic purchasing checklist."
+      }
+    },
+    {
+      "id": "composition-6-6_6-3-3_4-4-4",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Libraries",
+      "name": "Library account questions",
+      "entries": 8,
+      "rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Library loan management",
+        "hierarchy": "Joining and borrowing first; the loan record prioritized beside renewal and reservation actions; three additional services last.",
+        "originality": "The central question explains the account as the record used to manage loans. Renewals and reservations are subordinate actions, while optional library services remain a separate final group."
+      }
+    },
+    {
+      "id": "composition-8-4_4-4-4_6-3-3",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Food services",
+      "name": "Catering planning questions",
+      "entries": 8,
+      "rows": [
+        [
+          8,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Catering requirements agreement",
+        "hierarchy": "Dietary requirements weighted beside portions; packaging, delivery and equipment as peers; revised-order agreement weighted beside billing and remaining food.",
+        "originality": "The first main answer establishes an agreed requirements and communication plan. The later weighted answer controls changes to that plan before service instructions are distributed."
+      }
+    },
+    {
+      "id": "composition-8-4_6-3-3_4-4-4",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Equipment hire",
+      "name": "Equipment hire questions",
+      "entries": 8,
+      "rows": [
+        [
+          8,
+          4
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Equipment hire readiness",
+        "hierarchy": "Equipment fit weighted beside duration; operating readiness prioritized beside collection and return; deposit, damage and extension as follow-ups.",
+        "originality": "The second main answer is a handover readiness gate: a booking is not the knowledge needed to operate the item. The supporting questions handle movement and the hire agreement."
+      }
+    },
+    {
+      "id": "composition-4-4-4_12_3-3-3-3",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Arts and culture",
+      "name": "Submission preparation questions",
+      "entries": 8,
+      "rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Arts submission permission",
+        "hierarchy": "Fit, accepted media and applicant eligibility as peer screens; permission review across the full width; four submission mechanics afterward.",
+        "originality": "The central answer joins permission to provide the work with the uses being accepted. This is the decision gate between suitability checks and the act of submitting."
+      }
+    },
+    {
+      "id": "composition-6-3-3_12_3-3-3-3",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Home services",
+      "name": "Organizing session questions",
+      "entries": 8,
+      "rows": [
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          12
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Consent-led home organizing",
+        "hierarchy": "A practical goal prioritized beside privacy and access; agreed boundaries and readiness across the full width; four short ownership and maintenance questions.",
+        "originality": "The central answer prevents preparation being confused with pressure to discard belongings. The final row keeps decisions with the owner and connects removal choices to a workable routine."
+      }
+    },
+    {
+      "id": "composition-12_6-6_12_4-4-4",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Associations",
+      "name": "Membership decision questions",
+      "entries": 7,
+      "rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Association joining decision",
+        "hierarchy": "Purpose first; eligibility and application as equal entry tasks; active-membership confirmation as a full-width gate; fees, updates and leaving afterward.",
+        "originality": "The second full-width answer separates an application acknowledgment from the confirmation needed to treat membership as active. The closing questions belong to the ensuing membership lifecycle."
+      }
+    },
+    {
+      "id": "composition-12_8-4_12_6-3-3",
+      "family": "faq-extended-reading",
+      "type": "faq",
+      "industry": "Professional development",
+      "name": "Team training questions",
+      "entries": 7,
+      "rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Team training delivery readiness",
+        "hierarchy": "Outcome first; adaptation weighted beside group size; participant and tool readiness across the full width; access arrangements prioritized beside dates and feedback.",
+        "originality": "The full-width gate resolves prerequisites and setup before delivery. The closing emphasis makes access part of the agreed format rather than an administrative afterthought."
+      }
+    },
+    {
+      "id": "composition-4-4-4_6-3-3_3-3-3-3",
+      "family": "feature-editorial-sequences",
+      "type": "features",
+      "industry": "Libraries",
+      "name": "Choose a library service",
+      "entries": 10,
+      "rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Choose between three collection formats, get deeper research help, then take a practical next action.",
+        "hierarchy": "Three collection formats → research help with preparation and visit notes → four independent actions.",
+        "originality": "A service directory with an expanded assistance tier; the closing four items are actions rather than another set of collection categories."
+      }
+    },
+    {
+      "id": "composition-8-4_6-3-3_3-3-3-3",
+      "family": "feature-editorial-sequences",
+      "type": "features",
+      "industry": "Education",
+      "name": "Explore a practical writing course",
+      "entries": 9,
+      "rows": [
+        [
+          8,
+          4
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Assess the writing outcome, understand the main project and check the four learning arrangements.",
+        "hierarchy": "Course outcome with entry context → personal project with topic and draft notes → feedback, peers, materials and booking.",
+        "originality": "The two-thirds outcome and half-width project establish two different levels of commitment before a compact course-detail band."
+      }
+    },
+    {
+      "id": "composition-12_4-4-4_6-6_3-3-3-3",
+      "family": "feature-editorial-sequences",
+      "type": "features",
+      "industry": "Museums and culture",
+      "name": "Choose a museum route",
+      "entries": 10,
+      "rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Choose a collection theme, decide between a trail and a slower visit, then find practical help.",
+        "hierarchy": "Whole-visit invitation → three collection routes → trail or close looking → four visitor services.",
+        "originality": "The full-width invitation governs the whole section; the pair is a genuine comparison of visiting approaches between subject choices and logistics."
+      }
+    },
+    {
+      "id": "composition-12_6-3-3_8-4_3-3-3-3",
+      "family": "feature-editorial-sequences",
+      "type": "features",
+      "industry": "Digital products",
+      "name": "Evaluate project collaboration",
+      "entries": 10,
+      "rows": [
+        [
+          12
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Evaluate two central collaboration jobs before checking the everyday controls.",
+        "hierarchy": "Shared-project purpose → task creation with owner and action notes → contextual review with decision aside → four controls.",
+        "originality": "The middle tiers feature two distinct jobs: creating work and reviewing it. Their supporting notes belong to those jobs rather than a generic feature list."
+      }
+    },
+    {
+      "id": "composition-12_3-3-3-3_6-6_6-3-3",
+      "family": "feature-editorial-sequences",
+      "type": "features",
+      "industry": "Food and drink",
+      "name": "Choose a cafe visit",
+      "entries": 10,
+      "rows": [
+        [
+          12
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Browse menu categories, choose between staying and takeaway, then resolve ingredient questions.",
+        "hierarchy": "Visit invitation → four menu categories → stay or takeaway → ingredient enquiry with two supporting notes.",
+        "originality": "The equal pair makes an actual visit choice, while the half-width closing item gives the ingredient conversation priority over its two details."
+      }
+    },
+    {
+      "id": "composition-6-6_12_6-3-3_3-3-3-3",
+      "family": "feature-editorial-sequences",
+      "type": "features",
+      "industry": "Nonprofit",
+      "name": "Find a volunteer role",
+      "entries": 10,
+      "rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Choose an individual or group route, find a suitable role and prepare for joining.",
+        "hierarchy": "Individual or group → full-width matching principle → introductory conversation with time and support notes → four joining actions.",
+        "originality": "The full-width third item is the decision hinge shared by both entry routes; it is followed by a deliberately expanded conversation rather than more role categories."
+      }
+    },
+    {
+      "id": "composition-12_6-3-3_3-3-3-3_4-4-4",
+      "family": "feature-editorial-sequences",
+      "type": "features",
+      "industry": "Home services",
+      "name": "Prepare for a booked repair",
+      "entries": 11,
+      "rows": [
+        [
+          12
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Prepare an already booked visit: identify the item, arrange arrival and retain the work record.",
+        "hierarchy": "Booked-visit context → item identification with model and symptom notes → four arrival arrangements → estimate, record and follow-up.",
+        "originality": "The four-up band is a bounded arrival checklist. The broader closing thirds shift to the customer’s decisions and records after the technician arrives."
+      }
+    },
+    {
+      "id": "composition-8-4_3-3-3-3_4-4-4_6-3-3",
+      "family": "feature-editorial-sequences",
+      "type": "features",
+      "industry": "Nonprofit",
+      "name": "Support a community pantry",
+      "entries": 12,
+      "rows": [
+        [
+          8,
+          4
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Choose a contribution to a community pantry and arrange a coordinated handover.",
+        "hierarchy": "Current-needs priority with travel aside → four contribution routes → three sources of coordination → confirmed handover with contents and contact notes.",
+        "originality": "This is a contribution decision followed by coordination and handover. It has a separate task and complete copy from volunteer recruitment; the final priority governs a concrete handover."
+      }
+    },
+    {
+      "id": "composition-4-4-4_3-3-3-3_6-6_6-3-3",
+      "family": "feature-editorial-sequences",
+      "type": "features",
+      "industry": "Events",
+      "name": "Build a conference day",
+      "entries": 12,
+      "rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Choose a participation style, explore the wider programme and check the day’s practical plan.",
+        "hierarchy": "Three participation styles → four programme anchors → quiet pause or shared break → session-plan check with map and booking notes.",
+        "originality": "The thirds are modes of participation, the quarters are programme anchors, and the pair gives two equally weighted ways to spend a break; each band answers a different planning question."
+      }
+    },
+    {
+      "id": "composition-12_8-4_6-3-3_6-6_4-4-4",
+      "family": "feature-editorial-sequences",
+      "type": "features",
+      "industry": "Making and workshops",
+      "name": "Plan a workshop project",
+      "entries": 11,
+      "rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Assess workspace, tool and material needs before booking a workshop session.",
+        "hierarchy": "Project context → work area with space aside → tool plan with introduction and booking notes → two material routes → storage, access and reservation.",
+        "originality": "The unequal tiers distinguish physical space from tool planning; the later pair makes a material-sourcing choice before a compact booking checklist."
+      }
+    },
+    {
+      "id": "composition-8-4_12_4-4-4_6-6_6-3-3",
+      "family": "feature-editorial-sequences",
+      "type": "features",
+      "industry": "Retail",
+      "name": "Arrange an item repair",
+      "entries": 11,
+      "rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Enquire about a retail repair, agree a handover route and review the proposal.",
+        "hierarchy": "Repair enquiry with identification aside → full-width confirmation gate → three handover routes → two purchase histories → proposal review with question and reference notes.",
+        "originality": "The full-width gate explicitly applies to all three handover routes. The later pair is about item provenance, making this a repair-intake decision rather than a duplicate home-visit checklist."
+      }
+    },
+    {
+      "id": "composition-4-4-4_12_6-3-3_6-6_12",
+      "family": "feature-editorial-sequences",
+      "type": "features",
+      "industry": "Education",
+      "name": "Return to learning",
+      "entries": 10,
+      "rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "status": "locally-verified",
+      "editorial": {
+        "task": "Compare routes back to study, discuss personal circumstances and support, then make an informed enrollment choice.",
+        "hierarchy": "Three learning routes → full-width personal-fit conversation → support priority with access and attendance notes → fees and conditions → full-width adviser action.",
+        "originality": "The two full-width items have separate content roles: a shared decision lens after the route choices and a concrete closing contact action after support and booking details."
+      }
+    }
+  ],
+  "legacyCompositionAudit": [
+    {
+      "id": "composition-12_4-4-4",
+      "status": "excluded-named-overlap",
+      "reason": "Reversal of fulfillment-runbook footprint."
+    },
+    {
+      "id": "composition-12_6-3-3",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-6-6_6-6",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-6-6_8-4",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-8-4_6-6",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-6-6_8-4."
+    },
+    {
+      "id": "composition-8-4_8-4",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-4-4-4_12",
+      "status": "excluded-named-overlap",
+      "reason": "Same footprint as fulfillment-runbook."
+    },
+    {
+      "id": "composition-6-3-3_12",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-12_6-3-3."
+    },
+    {
+      "id": "composition-12_12_6-6",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-12_12_8-4",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-12_6-6_12",
+      "status": "excluded-named-overlap",
+      "reason": "Same cyclic four-entry footprint as workshop-board."
+    },
+    {
+      "id": "composition-12_8-4_12",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-6-6_12_12",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-8-4_12_12",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-12_3-3-3-3",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-6-6_4-4-4",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-6-6_6-3-3",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-8-4_4-4-4",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-8-4_6-3-3",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-4-4-4_6-6",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-6-6_4-4-4."
+    },
+    {
+      "id": "composition-4-4-4_8-4",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-8-4_4-4-4."
+    },
+    {
+      "id": "composition-6-3-3_6-6",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-6-6_6-3-3."
+    },
+    {
+      "id": "composition-6-3-3_8-4",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-8-4_6-3-3."
+    },
+    {
+      "id": "composition-3-3-3-3_12",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-12_3-3-3-3."
+    },
+    {
+      "id": "composition-12_12_4-4-4",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-12_12_6-3-3",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-12_6-6_6-6",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-12_6-6_8-4",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-12_8-4_6-6",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-12_8-4_8-4",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-12_4-4-4_12",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-12_6-3-3_12",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-6-6_12_6-6",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-6-6_12_8-4",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-6-6_6-6_12",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-6-6_8-4_12",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-12_8-4_6-6."
+    },
+    {
+      "id": "composition-8-4_12_6-6",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-6-6_12_8-4."
+    },
+    {
+      "id": "composition-8-4_12_8-4",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-8-4_6-6_12",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-12_6-6_8-4."
+    },
+    {
+      "id": "composition-8-4_8-4_12",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-4-4-4_12_12",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-6-3-3_12_12",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-6-6_3-3-3-3",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-8-4_3-3-3-3",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-4-4-4_4-4-4",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-4-4-4_6-3-3",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-6-3-3_4-4-4",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-4-4-4_6-3-3."
+    },
+    {
+      "id": "composition-6-3-3_6-3-3",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-3-3-3-3_6-6",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-6-6_3-3-3-3."
+    },
+    {
+      "id": "composition-3-3-3-3_8-4",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-8-4_3-3-3-3."
+    },
+    {
+      "id": "composition-12_12_3-3-3-3",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-12_6-6_4-4-4",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-12_6-6_6-3-3",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-12_8-4_4-4-4",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-12_8-4_6-3-3",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-12_4-4-4_6-6",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-12_4-4-4_8-4",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-12_6-3-3_6-6",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-12_6-3-3_8-4",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-12_3-3-3-3_12",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-6-6_12_4-4-4",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-6-6_12_6-3-3",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-6-6_6-6_6-6",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-6-6_6-6_8-4",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-6-6_8-4_6-6",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-6-6_8-4_8-4",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-6-6_4-4-4_12",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-12_4-4-4_6-6."
+    },
+    {
+      "id": "composition-6-6_6-3-3_12",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-12_6-3-3_6-6."
+    },
+    {
+      "id": "composition-8-4_12_4-4-4",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-8-4_12_6-3-3",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-8-4_6-6_6-6",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-8-4_6-6_8-4",
+      "status": "editorial-hold",
+      "reason": "Rotating sample prefix does not establish a handcrafted task-specific hierarchy."
+    },
+    {
+      "id": "composition-8-4_8-4_6-6",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-8-4_8-4_8-4",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    },
+    {
+      "id": "composition-8-4_4-4-4_12",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-12_4-4-4_8-4."
+    },
+    {
+      "id": "composition-8-4_6-3-3_12",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-12_6-3-3_8-4."
+    },
+    {
+      "id": "composition-4-4-4_12_6-6",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-6-6_12_4-4-4."
+    },
+    {
+      "id": "composition-4-4-4_12_8-4",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-8-4_12_4-4-4."
+    },
+    {
+      "id": "composition-4-4-4_6-6_12",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-12_6-6_4-4-4."
+    },
+    {
+      "id": "composition-4-4-4_8-4_12",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-12_8-4_4-4-4."
+    },
+    {
+      "id": "composition-6-3-3_12_6-6",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-6-6_12_6-3-3."
+    },
+    {
+      "id": "composition-6-3-3_12_8-4",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-8-4_12_6-3-3."
+    },
+    {
+      "id": "composition-6-3-3_6-6_12",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-12_6-6_6-3-3."
+    },
+    {
+      "id": "composition-6-3-3_8-4_12",
+      "status": "excluded-reversal",
+      "reason": "Reversed/reflected partner of composition-12_8-4_6-3-3."
+    },
+    {
+      "id": "composition-3-3-3-3_12_12",
+      "status": "excluded-repeated-grid",
+      "reason": "Adjacent identical rows extend a repeated grid."
+    }
+  ],
+  "rejectedNewCandidates": [
+    {
+      "id": "composition-8-4_3-3-3-3_4-4-4",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-3-3-3-3_6-6_4-4-4",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-6-3-3_4-4-4_6-3-3",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-8-4_4-4-4_12_3-3-3-3",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-4-4-4_12_6-6_3-3-3-3",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-6-3-3_6-6_12_3-3-3-3",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-3-3-3-3_12_8-4_4-4-4",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-6-6_4-4-4_12_6-3-3",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-8-4_6-3-3_12_4-4-4",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-4-4-4_6-6_6-3-3_12",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-6-3-3_8-4_4-4-4_12",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-3-3-3-3_6-6_12_6-3-3",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-6-6_3-3-3-3_8-4_6-3-3",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-12_6-6_4-4-4_12_6-3-3",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-6-6_12_3-3-3-3_12_4-4-4",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-6-3-3_12_6-6_8-4_4-4-4",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-3-3-3-3_12_6-6_6-3-3_12",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-12_3-3-3-3_8-4_12_4-4-4",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    },
+    {
+      "id": "composition-3-6-3_8-4",
+      "status": "excluded-editorial",
+      "reason": "Content did not justify an independent priority/transition or repeated an existing task variant."
+    }
+  ]
+}

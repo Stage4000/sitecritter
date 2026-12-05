@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 // One generated catalog of original editorial compositions for the Builder.
 // Geometry signatures are global: industry, copy, colors and mirrors do not qualify as another layout.
+import {readFileSync,readdirSync,existsSync} from 'node:fs';
+import {dirname,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
 const widths = [[12],[6,6],[8,4],[4,4,4],[6,3,3],[3,3,3,3]];
 const labels = ['full-width','equal pair','feature and aside','equal thirds','feature and two notes','four-up'];
 const kits = [
@@ -85,6 +89,8 @@ const kits = [
   ['Get answers','Say where pricing and support details are available.'],
  ]],
 ];
+// Preserve the legacy geometry inventory. Raw entry count is not editorial acceptance;
+// the strict design ledger records reviewed blocks separately.
 const layouts = [];
 function build(rows, cells) {
  if (cells >= 4 && rows.length >= 2 && rows.some(r=>r.length>1)) layouts.push(rows);
@@ -102,4 +108,19 @@ const entries=layouts.map((rows,i)=>{
 if (entries.length!==85 || new Set(entries.map(x=>x.id)).size!==entries.length) {
  throw new Error('Composition inventory changed; review the catalog count and collision rules.');
 }
-process.stdout.write(JSON.stringify({version:1,kits,designs:entries})+'\n');
+// Design families live in separate source files; the editor still consumes one catalog.
+const catalog = {version:1,kits,designs:entries};
+const seen = new Set(entries.map(entry=>entry.id));
+const directory = resolve(dirname(fileURLToPath(import.meta.url)),'../config/builder-contributions');
+if (!process.argv.includes('--baseline-only') && existsSync(directory)) for (const file of readdirSync(directory).filter(name=>/^[a-z0-9-]+\.json$/.test(name)).sort()) {
+ const fragment=JSON.parse(readFileSync(resolve(directory,file),'utf8'));
+ if(fragment.version!==1 || !Array.isArray(fragment.kits) || !Array.isArray(fragment.designs)) throw new Error('Invalid contribution: '+file);
+ const offset=catalog.kits.length;
+ for(const design of fragment.designs){
+  const id='composition-'+design.rows.map(row=>row.join('-')).join('_');
+  if(design.id!==id || seen.has(id) || !Number.isInteger(design.kit) || design.kit<0 || design.kit>=fragment.kits.length) throw new Error('Unstable, duplicate or unbound design: '+design.id);
+  seen.add(id);catalog.designs.push({...design,kit:offset+design.kit});
+ }
+ catalog.kits.push(...fragment.kits);
+}
+process.stdout.write(JSON.stringify(catalog)+'\n');

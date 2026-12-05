@@ -2,21 +2,34 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync,writeFileSync,mkdirSync,mkdtempSync,rmSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {tmpdir} from 'node:os';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE
  ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 
-test('85 structured block compositions have unique verified desktop footprints',async t=>{
+test('all authored structured block compositions parse and render in saved preview and checked output at three widths',async t=>{
  const source=readFileSync(resolve(root,'config/builder-compositions.json'),'utf8');
  const rebuilt=execFileSync(process.execPath,[resolve(root,'bin/build-builder-compositions.mjs')],{encoding:'utf8'});
  assert.equal(rebuilt,source,'the catalog must regenerate exactly');
  const {designs,kits}=JSON.parse(source);
- assert.equal(designs.length,85);
- assert.equal(new Set(designs.map(d=>d.id)).size,85);
- assert.equal(new Set(kits.map(k=>k[0])).size,10);
+ const baseline=JSON.parse(execFileSync(process.execPath,[resolve(root,'bin/build-builder-compositions.mjs'),'--baseline-only'],{encoding:'utf8'}));
+ const contributions=readdirSync(resolve(root,'config/builder-contributions')).filter(f=>f.endsWith('.json')).sort().flatMap(f=>JSON.parse(readFileSync(resolve(root,'config/builder-contributions',f),'utf8')).designs);
+ assert.deepEqual(designs.slice(0,baseline.designs.length),baseline.designs,'Critter baseline must be retained exactly');
+ assert.deepEqual(kits.slice(0,baseline.kits.length),baseline.kits,'Critter sample content must be retained exactly');
+ assert.equal(designs.length,baseline.designs.length+contributions.length);
+ assert.equal(new Set(designs.map(d=>d.id)).size,designs.length);
+ const auditDirectory=mkdtempSync(resolve(tmpdir(),'builder-contribution-audit-'));
+ try {
+  const baselinePath=resolve(auditDirectory,'baseline.json'),output=resolve(auditDirectory,'catalog.json');
+  writeFileSync(baselinePath,JSON.stringify(baseline)+'\n');
+  const fragments=readdirSync(resolve(root,'config/builder-contributions')).filter(f=>f.endsWith('.json')).sort().flatMap(f=>['--fragment',resolve(root,'config/builder-contributions',f)]);
+  execFileSync(process.env.PYTHON_BINARY||'python3',[resolve(root,'bin/compose-builder-contributions.py'),'--baseline',baselinePath,...fragments,'--output',output,'--report',resolve(auditDirectory,'audit.json')],{cwd:root});
+  assert.equal(readFileSync(output,'utf8'),source,'strict identity/reflection/content audit must agree with the generated source');
+ } finally {rmSync(auditDirectory,{recursive:true,force:true});}
+
  const php=`
   require 'tests/bootstrap.php';
   require 'tests/Support/BuilderSectionLibraryFixture.php';
@@ -42,53 +55,85 @@ test('85 structured block compositions have unique verified desktop footprints',
     $records[]=$record;
    }
    $pages=[];
+   $ordinary=['type'=>'content','heading'=>'Independent workshop notes','body'=>'Bring your measurements and discuss the next step.'];
+   $ordinaryBefore=$builder->sectionPreviewHtml(1,10,$ordinary);
+   foreach($records as $record){
+    $wrong=['type'=>'content','heading'=>'A plain note','body'=>'Keep the default styling.','style'=>['layout'=>$record['style']['layout']]];
+    $parsed=App\\Services\\BuilderBlockStack::parse(json_encode([$wrong],JSON_THROW_ON_ERROR),[],'https://panel.example.test');
+    if($parsed[0]['style']['layout']!=='stacked')throw new RuntimeException('Cross-type geometry was accepted');
+   }
    foreach(array_chunk($records,18) as $blocks){
+    $blocks[]=$ordinary;
     $builder->saveDraft(1,10,$id,['title'=>'Composition audit','slug'=>'/','is_homepage'=>1,'content_mode'=>'blocks',
      'block_stack_json'=>json_encode($blocks,JSON_THROW_ON_ERROR)],1);
+    $response=$fixture->dispatch('GET','/services/10/builder/pages/'.$id.'/preview');
+    if($response['status']!==200)throw new RuntimeException('Saved preview unavailable');
     $artifact=$builder->buildWebsiteRelease(1,10,'https://site.customer-1.invalid','');
     App\\Services\\BuilderReleaseAssets::verify($artifact);
-    $pages[]=$artifact['files']['index.html'];
+    if($builder->sectionPreviewHtml(1,10,$ordinary)!==$ordinaryBefore)throw new RuntimeException('Default block bytes changed');
+    $pages[]=['preview'=>$response['body'],'checked'=>$artifact['files']['index.html']];
    }
-   $one=$records[0];
-   $one['type']=$one['type']==='cards'?'process':'cards';
-   $parsed=App\\Services\\BuilderBlockStack::parse(json_encode([$one],JSON_THROW_ON_ERROR),[],'https://panel.example.test');
-   if($parsed[0]['style']['layout']!=='stacked')throw new RuntimeException('Cross-type geometry was accepted');
    echo json_encode($pages,JSON_THROW_ON_ERROR);
   } finally {$fixture->close();}
  `;
  const pages=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',php],{cwd:root,encoding:'utf8',maxBuffer:8*1024*1024}));
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});
  t.after(()=>browser.close());
- for(const width of [320,1200]){
+ const report={compositions:designs.length,newCandidates:contributions.length,widths:[320,768,1200],outputs:[]};
+ for(const width of report.widths) for(const kind of ['preview','checked']){
   const page=await browser.newPage({viewport:{width,height:900},javaScriptEnabled:false});
   await page.route('**/*',route=>route.abort());
   const footprints=new Set();
   let index=0;
-  for(const html of pages){
-   await page.setContent(html);
+  for(const output of pages){
+   await page.setContent(output[kind]);
+   if(width===1200 && kind==='checked' && process.env.BUILDER_CONTRIBUTION_EVIDENCE){
+    mkdirSync(resolve(process.env.BUILDER_CONTRIBUTION_EVIDENCE,'designs'),{recursive:true});
+    for(const d of contributions){
+     const block=page.locator('[data-builder-block][data-layout="'+d.id+'"]');
+     if(await block.count())await block.screenshot({path:resolve(process.env.BUILDER_CONTRIBUTION_EVIDENCE,'designs',d.id+'.png')});
+    }
+   }
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'collapsed output fits '+width);
+   await page.locator('[data-builder-composition] > details').evaluateAll(items=>items.forEach(item=>item.open=true));
    const read=await page.evaluate(()=>({
     fits:document.documentElement.scrollWidth<=innerWidth,
+    factsReadable:Array.from(document.querySelectorAll('.builder-fact-list[data-builder-composition] span')).every(item=>parseFloat(getComputedStyle(item).lineHeight)>=parseFloat(getComputedStyle(item).fontSize)*1.5),
     designs:Array.from(document.querySelectorAll('[data-builder-composition]')).map(grid=>{
      const box=grid.getBoundingClientRect();
-     const groups=[];
+     const groups=[];let last=null,minGutter=Infinity;
      for(const item of grid.children){
       const pos=item.getBoundingClientRect(),y=Math.round(pos.top);
+      if(last && Math.round(last.top)===y)minGutter=Math.min(minGutter,pos.left-last.right);
+      last=pos;
       if(groups.at(-1)?.y!==y)groups.push({y,cols:[]});
       groups.at(-1).cols.push(Math.round(pos.width*12/box.width));
      }
-     return {id:grid.closest('[data-builder-block]').dataset.layout,rows:groups.map(r=>r.cols)};
+     return {id:grid.closest('[data-builder-block]').dataset.layout,markers:grid.classList.contains('feature-list')?Array.from(grid.children).map(item=>getComputedStyle(item).listStylePosition):null,rows:groups.map(r=>r.cols),text:Array.from(grid.children).map(item=>item.textContent.replace(/\s+/g,' ').trim()),minGutter:Number.isFinite(minGutter)?minGutter:null,cellsFit:Array.from(grid.children).every(item=>item.scrollWidth<=item.clientWidth+1)};
     })
    }));
+   assert.equal(read.factsReadable,true,'qualitative fact explanations keep readable leading');
    assert.equal(read.fits,true,'mixed page horizontal overflow at '+width);
    for(const actual of read.designs){
     const d=designs[index++];
     assert.equal(actual.id,d.id);
+    if(kits[d.kit][3]==='features')assert.ok(actual.markers.every(position=>position==='inside'),'feature markers stay inside their own column '+d.id);
+    if(actual.minGutter!==null)assert.ok(actual.minGutter>=15,'visible horizontal gutter '+d.id+' at '+width+': '+actual.minGutter);
+    assert.equal(actual.cellsFit,true,'editable content fits cells '+d.id+' at '+width);
+    const pairs=kits[d.kit][4].slice(0,d.rows.flat().length);
+    for(let i=0;i<pairs.length;i++)for(const text of pairs[i])assert.ok(actual.text[i].includes(text.replace(/\s+/g,' ').trim()),'complete authored copy reaches '+kind+' '+d.id+': '+text);
     assert.deepEqual(actual.rows,width===320?d.rows.flat().map(()=>[12]):d.rows,d.id+' at '+width);
     footprints.add(JSON.stringify(actual.rows));
    }
   }
-  assert.equal(index,85,'every layout must reach checked public output');
-  if(width===1200)assert.equal(footprints.size,85);
+  assert.equal(index,designs.length,'every layout must reach checked public output');
+  if(width>=768)assert.equal(footprints.size,designs.length);
+  report.outputs.push({kind,width,rendered:index,distinctFootprints:footprints.size,noOverflow:true});
   await page.close();
  }
+ if(process.env.BUILDER_CONTRIBUTION_EVIDENCE){
+  mkdirSync(process.env.BUILDER_CONTRIBUTION_EVIDENCE,{recursive:true});
+  writeFileSync(resolve(process.env.BUILDER_CONTRIBUTION_EVIDENCE,'composition-render-audit.json'),JSON.stringify(report,null,2)+'\n');
+ }
+ t.diagnostic(JSON.stringify(report));
 });

@@ -67,7 +67,20 @@ final class BuilderCatalogGrid
 /* Layout-specific composition, independent of the framework. */
 [data-builder-block] [data-builder-bootstrap-grid].row{margin-inline:0;margin-block-start:0;gap:0}
 [data-builder-block] [data-builder-composition].row{padding-inline:0}
-[data-builder-block] [data-builder-composition].row > *{margin-inline:0}
+/* Composition items carry their own card/details surfaces. Reserve real space between
+   surfaces instead of using column padding as a gutter inside their borders. */
+[data-builder-block] [data-builder-composition].row{column-gap:1rem;row-gap:1rem;margin:0}
+[data-builder-block] [data-builder-composition].row > *{margin:0;min-width:0}
+[data-builder-block] .feature-list[data-builder-composition] > li{list-style-position:inside}
+[data-builder-block] .builder-fact-list[data-builder-composition] strong{font-size:clamp(1.55rem,3vw,2.15rem);line-height:1.15}
+[data-builder-block] .builder-fact-list[data-builder-composition] span{margin-block-start:.75rem;line-height:1.6}
+@media (min-width:768px){
+[data-builder-block] [data-builder-composition] > .col-md-3{width:calc(25% - .75rem)}
+[data-builder-block] [data-builder-composition] > .col-md-4{width:calc(33.33333333% - .66666667rem)}
+[data-builder-block] [data-builder-composition] > .col-md-6{width:calc(50% - .5rem)}
+[data-builder-block] [data-builder-composition] > .col-md-8{width:calc(66.66666667% - .33333333rem)}
+[data-builder-block] [data-builder-composition] > .col-md-12{width:100%}
+}
 [data-layout="portfolio-mosaic"] .builder-entry{border:0;border-radius:0;background:transparent}
 [data-layout="portfolio-mosaic"] .builder-entry-copy{border-block-start:2px solid currentColor;padding:1rem .25rem}
 [data-layout="portfolio-mosaic"] .col-md-8 h3{font-size:clamp(1.25rem,4vw,2.1rem)}
