@@ -6,13 +6,13 @@ declare(strict_types=1);
 // actual registered routes on an injected synthetic application; no live accounts or providers.
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
+require_once __DIR__ . '/screenshot-builder-section-contexts.php';
 require_once __DIR__ . '/screenshot-workspace-contexts.php';
 require_once __DIR__ . '/screenshot-forum-publication-contexts.php';
 require_once __DIR__ . '/screenshot-operator-alert-contexts.php';
 require_once __DIR__ . '/screenshot-store-catalog-contexts.php';
 require_once __DIR__ . '/screenshot-site-connection-contexts.php';
 require_once __DIR__ . '/screenshot-paid-member-contexts.php';
-require_once __DIR__ . '/screenshot-builder-section-contexts.php';
 
 set_error_handler(static function (int $severity, string $message, string $file, int $line): never {
     throw new ErrorException($message, 0, $severity, $file, $line);
@@ -162,12 +162,12 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/my-access/{portalKey}', 'member/downloads', 'public'],
         ['/my-access/{portalKey}/pages/{pageId}', 'member/private-page', 'public'],
     ];
+    $builderSectionScreens = screenshot_builder_section_screens();
     $forumPublicationScreens = screenshot_forum_publication_screens();
     $operatorAlertScreens = screenshot_operator_alert_screens();
     $storeCatalogScreens = screenshot_store_catalog_screens();
     $connectionScreens = screenshot_site_connection_screens();
     $paidMemberScreens = screenshot_paid_member_screens();
-    $builderSectionScreens = screenshot_builder_section_screens();
     $imageAssets = [];
     foreach ($storeCatalogScreens['images'] as $image) {
         $file = 'catalog-photo-' . $image['sha256'] . '.' . $image['extension'];
@@ -334,6 +334,11 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     }
     $save('state-forum-publication-review', $forumPublicationScreens['review'],
         ['kind' => 'state', 'view' => 'customer/forum-publication-review', 'role' => 'customer']);
+    foreach ($builderSectionScreens['states'] as $state => $screen) {
+        $save('state-' . $state, $screen['html'],
+            ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'],
+                'renderer'=>'actual routed Builder section library on disposable SQL']);
+    }
     foreach ($operatorAlertScreens['states'] as $state => $screen) {
         $save('state-operator-alert-' . $state, $screen['html'],
             ['kind' => 'state', 'view' => $screen['view'], 'role' => $screen['role']]);
@@ -350,11 +355,6 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     foreach ($paidMemberScreens['states'] as $state => $screen) {
         $save('state-paid-member-' . $state, $screen['html'],
             ['kind' => 'state', 'role' => $screen['role'], 'view' => $screen['view']]);
-    }
-    foreach ($builderSectionScreens['states'] as $state => $screen) {
-        $save('state-' . $state, $screen['html'],
-            ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'],
-                'renderer'=>'actual routed Builder section library on disposable SQL']);
     }
     // The service page also renders a separate mailbox setup state. Include the real view
     // with saved synthetic settings so coverage observes its contextual help partial.
