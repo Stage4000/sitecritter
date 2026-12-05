@@ -32,20 +32,27 @@ final class ForumReportService
     }
 
     /** @return array<mixed> */
-    public function queue(int $customerId, int $serviceId, bool $resolved, ?int $before): array
+    public function queue(int $customerId, int $serviceId, bool $resolved, ?int $before, ?ForumReportSearch $search = null): array
     {
         $context = $this->app->forumCategories()->workspace($customerId, $serviceId);
+        $search ??= ForumReportSearch::fromInput();
         $params = ['service' => $serviceId, 'customer' => $customerId, 'resolved' => (int) $resolved];
         $cursor = '';
         if ($before !== null) {
             $cursor = ' AND r.id < :before';
             $params['before'] = $before;
         }
-        $reports = $this->query(
+        $matching = '';
+        if ($search->term !== '') {
+            $matching = " AND (t.title LIKE :title_search ESCAPE '!' OR r.reason LIKE :reason_search ESCAPE '!')";
+            $params['title_search'] = $search->pattern();
+            $params['reason_search'] = $search->pattern();
+        }
+        $reports = $search->error !== '' ? [] : $this->query(
             'SELECT r.id, r.reason, r.created_at, t.title AS thread_title'
             . ForumWorkspaceRules::SITE_JOINS . self::REPORT_SCOPE . self::CURRENT_DECISION
             . ' WHERE ' . ForumWorkspaceRules::SITE_SCOPE . ' AND COALESCE(d.is_resolved, 0) = :resolved'
-            . $cursor . ' ORDER BY r.id DESC LIMIT ' . (self::PAGE_SIZE + 1),
+            . $matching . $cursor . ' ORDER BY r.id DESC LIMIT ' . (self::PAGE_SIZE + 1),
             $params
         )->fetchAll(PDO::FETCH_ASSOC);
         $next = count($reports) > self::PAGE_SIZE ? (int) $reports[self::PAGE_SIZE - 1]['id'] : null;
@@ -53,6 +60,7 @@ final class ForumReportService
         return [
             'service' => $context['service'], 'website' => $context['website'], 'canEdit' => true,
             'reports' => array_slice($reports, 0, self::PAGE_SIZE), 'resolved' => $resolved, 'before' => $before, 'nextBefore' => $next,
+            'reportSearch' => $search,
         ];
     }
 

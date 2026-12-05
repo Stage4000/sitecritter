@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import { registerForumReportSearchCases } from './forum-report-search-cases.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
@@ -85,6 +86,7 @@ async function keyboard(page, target) {
     await page.keyboard.press('Enter');
 }
 async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+registerForumReportSearchCases({test,assert,environment,keyboard,fits,origin,root});
 for (const width of [390, 1280]) {
     test(`owner hide/restore, stale and interrupted decisions at ${width}px`, { timeout: 90000 }, async t => {
         const { page, context, fixture, responses } = await environment(t, width);
