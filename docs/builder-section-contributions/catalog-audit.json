@@ -1,10 +1,10 @@
 {
   "version": 2,
-  "verificationBase": "0297a68b17cfd732821bc4c7e181ba2a97638fcb",
-  "acceptedFloor": 200,
-  "remainingTo1000": 800,
-  "registryDefinitions": 197,
-  "verifiedOriginalSectionDesigns": 115,
+  "verificationBase": "67025517a36b6c63e4ba3be109ae5b205ac52f19",
+  "acceptedFloor": 201,
+  "remainingTo1000": 799,
+  "registryDefinitions": 198,
+  "verifiedOriginalSectionDesigns": 116,
   "verifiedHeroes": 28,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
@@ -15,7 +15,7 @@
     "content": 18,
     "cta": 8,
     "facts": 16,
-    "faq": 15,
+    "faq": 16,
     "features": 15,
     "form": 10,
     "gallery": 10,
@@ -419,8 +419,15 @@
         "content": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/faq-question-opening.json": {
+      "entries": 1,
+      "types": {
+        "faq": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "Only the 200 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
+  "policy": "Only the 201 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
 }

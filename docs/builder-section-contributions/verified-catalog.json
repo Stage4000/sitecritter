@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "verifiedDesigns": 200,
+  "verifiedDesigns": 201,
   "target": 1000,
-  "remaining": 800,
-  "verificationBase": "0297a68b17cfd732821bc4c7e181ba2a97638fcb",
+  "remaining": 799,
+  "verificationBase": "67025517a36b6c63e4ba3be109ae5b205ac52f19",
   "policy": "Each stable ID counts once after real parser/render/responsive/picker checks of this candidate. Excludes runtime variants, copied/reversed recipes, item-count-only changes, stress fixtures and unresolved curations. All use the same editable picker. No merge or deployment.",
   "designs": [
     {
@@ -750,6 +750,12 @@
     {
       "id": "section-faq-order-topic-folio",
       "source": "config/builder-media-contributions/service-decision-pages.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-question-opening-reading",
+      "source": "config/builder-section-contributions/faq-question-opening.json",
       "type": "faq",
       "kind": "typed-section"
     },

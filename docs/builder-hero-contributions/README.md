@@ -1,6 +1,6 @@
 # Editable header and hero library
 
-Twenty-eight original designs use existing typed hero fields and the shared Add block picker. The integrated verified catalog contains 200 distinct designs; see `../builder-section-contributions/verified-catalog.json` for the exact single-count inventory.
+Twenty-eight original designs use existing typed hero fields and the shared Add block picker. The integrated verified catalog contains 201 distinct designs; see `../builder-section-contributions/verified-catalog.json` for the exact single-count inventory.
 
 The newest two are a title bridge crossing the seam between an opaque reading panel and illustration, and a practical brief whose complete prose flows through two reading columns beside its opening context. Both retain complete no-image introductions, site typography/accent and meaningful h1/h2 levels. Default artwork is approved local full-resolution media and remains editable through the existing controls.
 

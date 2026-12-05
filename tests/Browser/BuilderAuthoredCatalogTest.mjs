@@ -330,6 +330,10 @@ test('canonical authored sections survive typed parsing batched saves immutable 
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,label+' native scroll stays internal');
      await gallery.evaluate(element=>element.scrollLeft=0);
     }
+    if(item.id==='section-faq-question-opening-reading'&&width===1200){
+     const recovery=await block.evaluate(section=>{if(!CSS.supports('selector(details::details-content)'))return null;return [...section.querySelectorAll('details')].map(detail=>{const q=detail.querySelector('summary').getBoundingClientRect(),answer=detail.querySelector('.content-copy'),box=answer.getBoundingClientRect(),ranges=[];const walk=document.createTreeWalker(answer,NodeFilter.SHOW_TEXT);let node;while(node=walk.nextNode()){const range=document.createRange();range.selectNodeContents(node);for(const r of range.getClientRects())if(r.width>1&&r.height>1)ranges.push({left:r.left,top:r.top});}return{beside:ranges.some(r=>r.top<q.bottom&&r.left>=q.right),recovered:ranges.some(r=>r.top>q.bottom+1&&Math.abs(r.left-(box.left+parseFloat(getComputedStyle(answer).paddingLeft)))<1)};});});
+     if(recovery)for(const answer of recovery){assert.ok(answer.beside,'answer begins beside its own question');assert.ok(answer.recovered,'answer recovers its full reading measure below the question');}
+    }
     if(item.id==='section-content-handover-marginal-record'&&width===1200){
      const correspondence=await block.evaluate(section=>{const record=node=>{const r=node.getBoundingClientRect();return{top:r.top,left:r.left,right:r.right,font:parseFloat(getComputedStyle(node).fontSize)};};return{main:[...section.querySelectorAll('.builder-reading-before>p')].map(record),notes:[...section.querySelectorAll('.builder-reading-after>p')].map(record)};});
      assert.equal(correspondence.main.length,3);assert.equal(correspondence.notes.length,3);

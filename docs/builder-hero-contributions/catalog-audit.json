@@ -1,8 +1,8 @@
 {
   "version": 2,
   "verifiedHeroDesigns": 28,
-  "currentVerifiedCatalog": 200,
-  "remainingTo1000": 800,
+  "currentVerifiedCatalog": 201,
+  "remainingTo1000": 799,
   "integration": "All 28 use the integrated shared picker, approved local or owned media workflow and immutable releases.",
   "sources": [
     {
