@@ -33,7 +33,7 @@
     let reorderTarget = null;
     let dragFrom = null;
     let paletteButton = null;
-    let paletteAfter = null;
+    let palettePlacement = null;
     let activeBlock = stack[0] || null;
     // This tab's block content only. Form metadata, authority and save receipts
     // deliberately remain outside the history, including after a draft save.
@@ -159,16 +159,23 @@
         paletteEmpty.hidden = count > 0;
         if (announce) setStatus(count === 1 ? '1 matching block.' : count + ' matching blocks.');
     }
-    function setPalette(open, initiator = null, after = null) {
+    const stalePlacement = 'The insertion position changed. Choose Add block again. Your draft is kept.';
+    function paletteInsertionIndex() {
+        if (palettePlacement === null) return stack.length;
+        const anchor = stack.indexOf(palettePlacement.block);
+        return anchor < 0 ? null : anchor + (palettePlacement.side === 'after' ? 1 : 0);
+    }
+    function setPalette(open, initiator = null, placement = null) {
         palette.hidden = !open;
         if (!open) sectionGeneration++;
         if (open) setSectionSource(false);
         paletteTriggers.forEach(trigger => trigger.setAttribute('aria-expanded', String(open)));
-        list.querySelectorAll('[data-insert-after]').forEach(trigger => trigger.setAttribute('aria-expanded', String(open && trigger === initiator)));
-        paletteAfter = open ? after : null;
+        list.querySelectorAll('[data-insert-before], [data-insert-after]').forEach(trigger => trigger.setAttribute('aria-expanded', String(open && trigger === initiator)));
+        palettePlacement = open ? placement : null;
         if (open) {
             paletteButton = initiator;
-            paletteHeading.textContent = after === null ? 'Choose a block' : 'Choose a block to add after block ' + (stack.indexOf(after) + 1);
+            paletteHeading.textContent = placement === null ? 'Choose a block'
+                : 'Choose a block to add ' + placement.side + ' block ' + (stack.indexOf(placement.block) + 1);
             paletteSearch.value = '';
             if (paletteCategory) paletteCategory.value = '';
             filterPalette();
@@ -459,6 +466,18 @@
         };
         render(); return editor;
     }
+    const fontChoices = [['','Inherit page typography'], ['display','Display'], ['heading','Heading'], ['subheading','Subheading'], ['body','Body'], ['small','Small']];
+    function fontStyle(owner, label, key) {
+        const field = select(label, owner.text_styles?.[key] || '', fontChoices, value => {
+            const fonts = {...owner.text_styles};
+            if (value) fonts[key] = value;
+            else delete fonts[key];
+            if (Object.keys(fonts).length) owner.text_styles = fonts;
+            else delete owner.text_styles;
+        });
+        field.querySelector('select').setAttribute('aria-label', label);
+        return field;
+    }
     function pricingEditor(block) {
         if (!Array.isArray(block.plans)) block.plans = [];
         const editor = node('div', 'studio-structured studio-pricing');
@@ -480,6 +499,12 @@
                 action.append(field('Package ' + n + ' button text', plan.button?.label, value => { plan.button = {...plan.button,label:value}; }, {max:60}),
                     field('Package ' + n + ' button link', plan.button?.url, value => { plan.button = {...plan.button,url:value}; }, {max:1000,placeholder:'/contact or https://…'}));
                 fields.append(action);
+                const typography = node('details', 'studio-plan-typography');
+                typography.append(node('summary', '', 'Package ' + n + ' text styles'));
+                for (const [label, key] of [['Name','heading'],['Price','price'],['Price note','unit'],['Description','body'],['Features','features'],['Badge','badge'],['Button text','button']]) {
+                    typography.append(fontStyle(plan, 'Package ' + n + ' ' + label.toLowerCase() + ' style', key));
+                }
+                fields.append(typography);
                 const actions = node('div', 'studio-item-actions');
                 const move = target => { const [moved] = block.plans.splice(index,1);block.plans.splice(target,0,moved);sync();render(target);setStatus('Package moved.'); };
                 const up = button('Move package ' + n + ' up', () => move(index-1));up.disabled = index === 0;
@@ -507,6 +532,7 @@
             select('Spacing', block.style?.spacing || defaults.spacing, [['normal','Standard'],['compact','Compact'],['roomy','Roomy']], value => update('spacing', value)),
             select('Layout', block.style?.layout || (block.type === 'form' ? block.layout : defaults.layout), (block.type === 'gallery' ? [['stacked','Photo grid'],['split','Project showcase']] : [['stacked','Stacked'],['split','Split']]), value => update('layout', value))
         );
+        grid.append(select('Page-load animation', block.style?.animation || 'none', [['none','None'],['soft-fade','Soft fade'],['rise','Gentle rise']], value => update('animation', value)));
         if (block.type === 'hero') {
             grid.append(field('Button text', block.button?.label, value => { block.button = {...block.button, label: value}; }, {max: 26}),
                 field('Button link', block.button?.url, value => { block.button = {...block.button, url: value}; }, {max: 1000}));
@@ -571,12 +597,15 @@
             else studio.querySelector('[data-open-palette]').focus();
             setStatus(names[block.type] + ' removed. Use Undo remove to restore a recent block before saving.');
         });
-        const insert = button('Add after', () => setPalette(palette.hidden || paletteAfter !== block, insert, block));
-        insert.disabled = stack.length >= 30;
-        insert.dataset.insertAfter = '';
-        insert.setAttribute('aria-label', 'Add after block ' + (index + 1));
-        insert.setAttribute('aria-controls', palette.id);
-        insert.setAttribute('aria-expanded', 'false');
+        const insertionControl = side => {
+            const insert = button('Add ' + side, () => setPalette(palette.hidden || paletteButton !== insert, insert, {block, side}));
+            insert.disabled = stack.length >= 30;
+            insert.setAttribute('data-insert-' + side, '');
+            insert.setAttribute('aria-label', 'Add ' + side + ' block ' + (index + 1));
+            insert.setAttribute('aria-controls', palette.id);
+            insert.setAttribute('aria-expanded', 'false');
+            return insert;
+        };
         if (index > 1) {
             const first = button('Move to top', () => move(index, 0));
             first.setAttribute('aria-label', 'Move block ' + (index + 1) + ' to top');
@@ -588,7 +617,7 @@
             last.setAttribute('aria-label', 'Move block ' + (index + 1) + ' to bottom');
             controls.append(last);
         }
-        controls.append(insert, copy, remove);
+        controls.append(insertionControl('before'), insertionControl('after'), copy, remove);
         bar.append(drag, controls);
         const canvas = node('div', 'studio-canvas studio-' + block.type);
         Object.entries({...defaults, ...block.style}).forEach(([key, value]) => canvas.dataset[key] = value);
@@ -601,6 +630,14 @@
         }, {className:'studio-heading-field', max:96, placeholder:'Add a heading'}));
         if (block.type === 'hero') copyFields.append(field('Subheading', block.subheading, value => { block.subheading = value; }, {max:220, placeholder:'A short introduction'}));
         if (block.type === 'hero' || block.type === 'content' || block.type === 'cta') copyFields.append(field('Body text', block.body, value => { block.body = value; }, {area:true,max:5000,placeholder:'Add your own text'}));
+        const typography = node('details', 'studio-entry');
+        typography.append(node('summary', '', 'Text styles'));
+        typography.append(fontStyle(block, 'Heading style', 'heading'));
+        if (block.type === 'hero') typography.append(fontStyle(block, 'Subheading style', 'subheading'));
+        if (['hero','content','cta'].includes(block.type)) typography.append(fontStyle(block, 'Body style', 'body'));
+        if (block.type === 'pricing') typography.append(fontStyle(block, 'Introduction style', 'body'));
+        if (block.type === 'form') typography.append(fontStyle(block, 'Introduction style', 'intro'));
+        copyFields.append(typography);
         if (block.type === 'cta') copyFields.append(
             field('Button text', block.button?.label, value => { block.button = {...block.button, label:value}; }, {max:26,placeholder:'Tell visitors what to do next'}),
             field('Button link', block.button?.url, value => { block.button = {...block.button, url:value}; }, {max:1000,placeholder:'/contact or https://…'})
@@ -699,9 +736,8 @@
                 if (stack.length >= 30) { sectionMessage.textContent = 'This page already has 30 blocks. Remove one before inserting. Your selected section and draft are kept.'; return; }
                 if (block.type === 'form' && stack.some(current => current.type === 'form')) { sectionMessage.textContent = 'This page already has a contact form. Remove it before inserting another. Your selected section and draft are kept.'; return; }
                 if (form.querySelector('[name="access_visibility"]')?.value === 'members' && sectionPublicOnly(block)) { sectionMessage.textContent = 'This section has public-only images, links or a contact form. It cannot be inserted into a members-only page. Your draft is kept.'; return; }
-                const anchor = stack.indexOf(paletteAfter);
-                if (paletteAfter !== null && anchor < 0) { sectionMessage.textContent = 'The insertion position changed. Choose Add block again. Your draft is kept.'; return; }
-                const index = anchor < 0 ? stack.length : anchor + 1;
+                const index = paletteInsertionIndex();
+                if (index === null) { sectionMessage.textContent = stalePlacement; return; }
                 stack.splice(index, 0, JSON.parse(JSON.stringify(block)));
                 setPalette(false); sync(); draw(); focusCard(index);
                 setStatus(summary.name + ' inserted as an independent unsaved copy. Save the page when ready.');
@@ -758,8 +794,8 @@
     presets.forEach(([type, title, description, preview, content]) => {
         const item = button('', () => {
             if (stack.length >= 30 || (type === 'form' && stack.some(block => block.type === 'form'))) return;
-            const anchor = stack.indexOf(paletteAfter);
-            const index = anchor < 0 ? stack.length : anchor + 1;
+            const index = paletteInsertionIndex();
+            if (index === null) { setStatus(stalePlacement); return; }
             stack.splice(index, 0, {type, ...JSON.parse(JSON.stringify(content))});
             setPalette(false); sync(); draw(); focusCard(index);
             setStatus(title + ' added at position ' + (index + 1) + '.');
@@ -774,7 +810,7 @@
         item.append(graphic, node('strong', '', title), node('small', '', description));
         paletteOptions.append(item);
     });
-    paletteTriggers.forEach(control => control.addEventListener('click', () => setPalette(palette.hidden || paletteAfter !== null, control)));
+    paletteTriggers.forEach(control => control.addEventListener('click', () => setPalette(palette.hidden || palettePlacement !== null, control)));
     studio.querySelector('[data-close-palette]').addEventListener('click', () => setPalette(false));
     paletteSearch.addEventListener('input', () => filterPalette(true));
     paletteCategory?.addEventListener('change', () => filterPalette(true));

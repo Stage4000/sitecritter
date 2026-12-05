@@ -134,8 +134,31 @@ test('an unknown typography acknowledgement preserves the original revision and 
  assert.equal(await page.locator('[name=settings_version]').inputValue(),revision);assert.equal(await page.getByLabel('Page typography',{exact:true}).inputValue(),'editorial');
 });
 
-test('Google Fonts catalog is lazy, keyboard accessible, and local at 320px', async t => {
+test('five reusable styles can save independent fonts and sizes', async t => {
  const {page,posts}=await environment(t,{width:320});
+ const panel=page.locator('details').filter({has:page.getByText('Reusable text styles',{exact:true})}).last();
+ await panel.locator(':scope > summary').click();
+ assert.deepEqual(await panel.locator('legend').allTextContents(),['Display','Heading','Subheading','Body','Small']);
+ await panel.getByLabel('Display font',{exact:true}).selectOption('georgia');
+ await panel.getByLabel('Body font',{exact:true}).selectOption('system-sans');
+ await panel.getByLabel('Body size',{exact:true}).selectOption('generous');
+ await save(page);
+ await waitStatus(page,'Settings saved. No unsaved');
+ assert.equal(posts.at(-1).text_display_family,'georgia');
+ assert.equal(posts.at(-1).text_body_family,'system-sans');
+ assert.equal(posts.at(-1).text_body_size,'generous');
+ await page.reload();
+ const tools=page.locator('.builder-tools-panel');
+ if(!await tools.evaluate(el=>el.open))await tools.locator(':scope>summary').click();
+ await panel.locator(':scope > summary').click();
+ assert.equal(await panel.getByLabel('Display font',{exact:true}).inputValue(),'georgia');
+ assert.equal(await panel.getByLabel('Body font',{exact:true}).inputValue(),'system-sans');
+ assert.equal(await panel.getByLabel('Body size',{exact:true}).inputValue(),'generous');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+});
+
+test('Google Fonts catalog is lazy, keyboard accessible, and local at 320px', async t => {
+ const {page,posts,responses}=await environment(t,{width:320});
  const catalog=page.locator('[data-builder-font-catalog]');
  const requests=[];
  page.on('request',req=>requests.push(req.url()));
@@ -149,7 +172,12 @@ test('Google Fonts catalog is lazy, keyboard accessible, and local at 320px', as
  await catalog.getByRole('button',{name:'Next 20'}).click();
  await status.getByText('21–40 of 1,961 font families').waitFor();
  const search=catalog.getByRole('searchbox');
+ await page.getByLabel('Website name',{exact:true}).fill('Unsaved while browsing fonts');
  await search.fill('noto naskh arabic');
+ assert.equal(await search.evaluate(el=>el.form),null);
+ await search.press('Enter');
+ assert.match(await page.locator('#builder-settings-status').textContent(),/Unsaved settings changes/);
+ assert.equal(await page.getByLabel('Website name',{exact:true}).inputValue(),'Unsaved while browsing fonts');
  const link=catalog.getByRole('link',{name:'Noto Naskh Arabic specimen on Google Fonts (opens in a new tab)',exact:true});
  await link.waitFor();
  assert.equal(await link.getAttribute('href'),'https://fonts.google.com/specimen/Noto+Naskh+Arabic');
@@ -160,6 +188,10 @@ test('Google Fonts catalog is lazy, keyboard accessible, and local at 320px', as
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  assert.ok(requests.every(url=>new URL(url).origin===origin));
  assert.equal(posts.length,0);
+ await save(page);
+ await waitStatus(page,'No unsaved settings');
+ assert.equal(posts.length,1);
+ assert.equal(responses.at(-1).state.name,'Unsaved while browsing fonts');
 });
 
 test('Google Fonts browsing leaves the native device typography form working', async t => {

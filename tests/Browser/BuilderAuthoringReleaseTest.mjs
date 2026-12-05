@@ -119,3 +119,26 @@ for(const width of [390,1440])test(`release decisions and native disclosures rem
  assert.equal(await page.getByLabel('Same-site redirects',{exact:true}).isVisible(),true);assert.equal(await page.getByRole('button',{name:'Save redirect draft',exact:true}).isVisible(),true);
  assert.deepEqual(unexpected,[]);
 });
+
+test('animation picked in the block editor survives save and reload and appears in saved preview',async t=>{
+ const call=fixture(t);await save(call);
+ const {context}=await mount(t,call,{width:1440,js:true,dark:false});
+ const page=await context.newPage();page.setDefaultTimeout(7000);await page.goto(origin+base+'/pages/1');
+ const drawer=page.locator('details').filter({has:page.locator(':scope > summary.studio-block-summary')}).filter({hasText:'Our services'}).last();
+ if(await drawer.getAttribute('open')===null) await drawer.locator(':scope > summary').click();
+ await drawer.getByText('Block settings',{exact:true}).click();
+ const select=drawer.locator('label').filter({hasText:'Page-load animation'}).locator('select');
+ assert.equal(await select.inputValue(),'none');
+ await select.selectOption('rise');
+ const [saveResponse]=await Promise.all([
+  page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===base+'/pages/1'),
+  page.locator('#builder-save-button').click(),
+ ]);
+ assert.ok([200,302].includes(saveResponse.status()));
+ await page.goto(origin+base+'/pages/1');
+ assert.equal(await page.locator('label').filter({hasText:'Page-load animation'}).locator('select').first().inputValue(),'rise');
+ await page.goto(origin+base+'/pages/1/preview');
+ const block=page.locator('[data-builder-block]').filter({has:page.getByRole('heading',{name:'Our services',exact:true})});
+ assert.equal(await block.getAttribute('data-animation'),'rise');
+ assert.equal(await block.evaluate(el=>getComputedStyle(el).animationName),'none');
+});
