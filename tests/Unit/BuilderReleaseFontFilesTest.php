@@ -4,6 +4,7 @@ declare(strict_types=1);
 use App\Hosting\CheckedBuilderReleaseHttp;
 use App\Http\Response;
 use App\Services\BuilderReleaseAssets;
+use App\Services\BuilderReleaseCandidate;
 use App\Services\BuilderReleaseFontFiles as Fonts;
 use Tests\Support\BuilderPublicationFixture;
 
@@ -32,22 +33,20 @@ return [
         $fixture = new BuilderPublicationFixture();
         try {
             $first = $fixture->publish();
-            $artifact = $fixture->publication->selected(1,10);
             // Structural byte fixture for the transport contract; browser decoding is tested at ingestion.
             $face = 'wOF2' . pack('NNnnNN',65536,52,1,0,32,3) . str_repeat("\0", 24) . "abcd";
             $notice = "Synthetic test font notice\n";
             $path = 'fonts/' . hash('sha256',$face) . '.woff2';
             $license = 'fonts/' . hash('sha256',$notice) . '.txt';
-            $manifest = json_decode($artifact['manifestJson'],true,512,JSON_THROW_ON_ERROR);
-            $add = static function (array $files) use ($artifact,$manifest): array {
-                $files += $artifact['files'];
-                ksort($files,SORT_STRING);
-                $manifest['files'] = array_map(static fn ($bytes) => ['size'=>strlen($bytes),'sha256'=>hash('sha256',$bytes)],$files);
-                $json = json_encode($manifest,JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
-                return ['id'=>hash('sha256',$json),'manifestJson'=>$json,'files'=>$files];
-            };
-            test_assert_throws(fn()=>BuilderReleaseAssets::verify($add([$path=>$face])),RuntimeException::class,'notice');
-            $second = $add([$path=>$face,$license=>$notice]);
+            $website = $fixture->app->builder()->websiteForCustomerService(1, 10)['website'];
+            $release = new BuilderReleaseCandidate($fixture->app->managedContentPaths());
+            $build = static fn (array $files): array => $release->build(
+                20, 10, 1, 'https://site.customer-1.invalid', $website['pages'], '',
+                static fn (): string => '<style>@font-face{font-family:Fixture;src:url(/' . $path . ')}</style>',
+                fontFiles: $files,
+            );
+            test_assert_throws(fn () => $build([$path => $face]), RuntimeException::class, 'notices');
+            $second = $build([$path => $face, $license => $notice]);
             BuilderReleaseAssets::verify($second);
             $encoded = $second;
             $encoded['files'] = array_map('base64_encode',$second['files']);
