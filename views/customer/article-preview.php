@@ -139,7 +139,8 @@ $servicePath = '/services/' . (int) $service['id'];
             <?php endif; ?>
         </div>
         <?php if (($content['summary'] ?? '') !== ''): ?><p><?= e((string) $content['summary']) ?></p><?php endif; ?>
-        <div class="article-preview-body"><?= e((string) ($content['body'] ?? '')) ?></div>
+        <?php if(is_array($content['body']??null)): ?><link rel="stylesheet" href="/assets/article-body.css?v=structured-body-1"><?php endif; ?>
+        <div class="<?= is_array($content['body']??null)?'article-body-structured':'article-preview-body' ?>"><?= \App\Services\BlogArticleBody::html($content['body']??'', $inlinePhotos??[]) ?></div>
     </article>
     <details class="site-module-help">
         <summary>Plan and review publication</summary>

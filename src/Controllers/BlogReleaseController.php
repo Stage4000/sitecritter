@@ -58,6 +58,17 @@ final class BlogReleaseController
             return new Response('The Blog release review is temporarily unavailable.', 503, ['Cache-Control' => 'private, no-store']);
         }
 
+        if(!$confirm && $request->input('photo')!==null) {
+            $headers=['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff','Referrer-Policy'=>'no-referrer'];
+            try {
+                $filename=$request->input('photo');$expected=$request->input('preview_release');$previous=$request->input('previous');$rawRevision=$request->input('revision');
+                if(!is_string($filename)||!is_string($expected)||($previous!==null&&!is_string($previous))||!is_string($rawRevision)
+                    ||$rawRevision!==(string)$context['article']['revision'])throw new DomainException('Reviewed photo unavailable.');
+                $photo=$release->previewMedia($customer,$service,$actor,$article,(int)$rawRevision,$expected,$filename,$previous);
+                return new Response($photo['bytes'],200,$headers+['Content-Type'=>$photo['mime'],'Content-Length'=>(string)strlen($photo['bytes'])]);
+            }catch(BlogConflict|DomainException) {return new Response('',404,$headers);}
+            catch(\Throwable) {return new Response('',503,$headers);}
+        }
         $revision = (int) $context['article']['revision'];
         $path = '/services/' . $service . '/articles/' . $article . '/release';
         $binding = [$customer, $service, $actor, $article, $revision];

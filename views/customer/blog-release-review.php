@@ -95,7 +95,12 @@ $describeLayout = static function (?array $layout): string {
                 <details class="article-form mb-3">
                     <summary class="d-flex align-items-center">Read this article version</summary>
                     <?php if ($candidate['article']['summary'] !== ''): ?><p><?= e($candidate['article']['summary']) ?></p><?php endif; ?>
-                    <p class="article-preview-body"><?= e($candidate['article']['body']) ?></p>
+                    <?php if(is_array($candidate['article']['body'])): ?>
+                        <link rel="stylesheet" href="/assets/article-body.css?v=structured-body-1">
+                        <?php $reviewPhotos=[];foreach($candidate['article']['inlinePhotos'] as $photoId=>$photoPath) {$reviewPhotos[$photoId]=$reviewPath.'?'.http_build_query(['preview_release'=>$candidate['id'],'photo'=>basename($photoPath),'revision'=>$article['revision']]+($rollback?['previous'=>$candidate['id']]:[]));} ?>
+                        <div class="article-body-structured"><?= \App\Services\BlogArticleBody::html($candidate['article']['body'],$reviewPhotos,true) ?></div>
+                        <p>These inline photos are checked against the exact reviewed release. A changed source requires a fresh review.</p>
+                    <?php else: ?><p class="article-preview-body"><?= e($candidate['article']['body']) ?></p><?php endif; ?>
                 </details>
                 <p>Blog index <code class="text-break"><?= e($candidate['origin'] . '/blog/') ?></code></p>
                 <ul>

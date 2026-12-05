@@ -9,6 +9,7 @@ require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
 require_once __DIR__ . '/screenshot-workspace-contexts.php';
 require_once __DIR__ . '/screenshot-media-description-contexts.php';
 require_once __DIR__ . '/screenshot-forum-publication-contexts.php';
+require_once __DIR__ . '/screenshot-blog-body-contexts.php';
 require_once __DIR__ . '/screenshot-operator-alert-contexts.php';
 require_once __DIR__ . '/screenshot-store-catalog-contexts.php';
 require_once __DIR__ . '/screenshot-store-variant-batch-contexts.php';
@@ -174,6 +175,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $controllerExtensions += $mediaDescriptionScreens['routes'];
     array_push($ownedImages, ...$mediaDescriptionScreens['images']);
     $operatorAlertScreens = screenshot_operator_alert_screens();
+    $blogBodyScreens = screenshot_blog_body_screens();
+    array_push($ownedFixtureSources, 'tests/Browser/screenshot-blog-body-contexts.php', 'tests/Browser/screenshot-owned-images.mjs', 'public/assets/article-body.css');
+    $controllerExtensions += $blogBodyScreens['routes'];
+    array_push($ownedImages, ...$blogBodyScreens['images']);
     $storeCatalogScreens = screenshot_store_catalog_screens();
     $variantBatchScreens = screenshot_store_variant_batch_screens();
     $ownedFixtureSources[] = 'tests/Browser/screenshot-store-variant-batch-contexts.php';
@@ -368,6 +373,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $metadata = ['kind' => 'state', 'role' => $screen['role']];
         if (isset($screen['view'])) { $metadata['view'] = $screen['view']; }
         $save('state-store-catalog-' . $state, $screen['html'], $metadata);
+    }
+    foreach ($blogBodyScreens['states'] as $state => $screen) {
+        $save('state-blog-body-' . $state, $screen['html'],
+            ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'], 'renderer'=>'actual routed structured Blog on disposable SQL']);
     }
     foreach ($connectionScreens['states'] as $state => $screen) {
         $save('state-site-connection-' . $state, $screen['html'],
