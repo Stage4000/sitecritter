@@ -92,7 +92,7 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']])test(`invalid capture a
 
 registerBuilderHistoryTests({environment, origin, builder, base, keyboard, capture, openLibraryPicker, shot});
 
-test('eleven catalog layouts render distinctly at phone and desktop widths', async () => {
+test('fourteen catalog layouts render distinctly and mix on one page at phone and desktop widths', async () => {
  const php=String.raw`
   require 'tests/bootstrap.php';
   require 'tests/Support/BuilderSectionLibraryFixture.php';
@@ -110,13 +110,22 @@ test('eleven catalog layouts render distinctly at phone and desktop widths', asy
     ['type'=>'facts','heading'=>'Property','style'=>['layout'=>'property-stripe'],'facts'=>[['value'=>'2','label'=>'Bedrooms'],['value'=>'1','label'=>'Bathrooms'],['value'=>'1200','label'=>'Square feet']]],
     ['type'=>'process','heading'=>'Fitness','style'=>['layout'=>'training-circuit'],'steps'=>[['heading'=>'Warm up','body'=>'Walk at an easy pace.'],['heading'=>'Train','body'=>'Complete the planned movement.'],['heading'=>'Recover','body'=>'Take a break.']]],
     ['type'=>'cta','heading'=>'Home repair','style'=>['layout'=>'repair-callout'],'body'=>'Describe the problem.','button'=>['label'=>'Request help','url'=>'/contact']],
+    ['type'=>'cards','heading'=>'Studio mosaic','style'=>['layout'=>'portfolio-mosaic'],'items'=>[['heading'=>'Project 1','body'=>'First'],['heading'=>'Project 2','body'=>'Second'],['heading'=>'Project 3','body'=>'Third'],['heading'=>'Project 4','body'=>'Fourth']]],
+    ['type'=>'facts','heading'=>'Outcomes','style'=>['layout'=>'outcome-ledger'],'facts'=>[['value'=>'People','label'=>'2026 count'],['value'=>'Services','label'=>'Verified count'],['value'=>'Method','label'=>'Reporting notes']]],
+    ['type'=>'process','heading'=>'Your order','style'=>['layout'=>'fulfillment-runbook'],'steps'=>[['heading'=>'Confirm','body'=>'First'],['heading'=>'Pack','body'=>'Second'],['heading'=>'Deliver','body'=>'Third'],['heading'=>'Exceptions','body'=>'Get help']]],
     ['type'=>'features','heading'=>'Highlights','items'=>['One useful feature','Another feature']],
    ];
-   echo json_encode(array_map(fn($b)=>$fixture->app->builder()->sectionPreviewHtml(1,10,$b),$variants),JSON_THROW_ON_ERROR);
+   $samples=array_map(fn($b)=>$fixture->app->builder()->sectionPreviewHtml(1,10,$b),$variants);
+   $page=$fixture->source->source->homePageId;
+   $mixed=[$variants[11],$variants[0],$variants[13],$variants[12],$variants[14]];
+   $fixture->app->builder()->saveDraft(1,10,$page,['title'=>'Mixed industries','slug'=>'/','is_homepage'=>1,'content_mode'=>'blocks','block_stack_json'=>json_encode($mixed,JSON_THROW_ON_ERROR)],1);
+   $response=$fixture->dispatch('GET','/services/10/builder/pages/'.$page.'/preview');
+   if($response['status']!==200)throw new RuntimeException('Mixed page preview unavailable');
+   echo json_encode(['samples'=>$samples,'mixed'=>$response['body']],JSON_THROW_ON_ERROR);
   } finally {$fixture->close();}
  `;
  const {execFileSync}=await import('node:child_process');
- const html=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',php],{cwd:root,encoding:'utf8'}));
+ const {samples:html,mixed}=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',php],{cwd:root,encoding:'utf8'}));
  for(const width of [320,1200]){
   const context=await browser.newContext({viewport:{width,height:900},javaScriptEnabled:false});
   try {
@@ -130,7 +139,7 @@ test('eleven catalog layouts render distinctly at phone and desktop widths', asy
      const list=block.querySelector('ul,ol,.builder-structured-list');
      const children=Array.from(list?.children||[]);
      const detail=children[0]?.querySelector('strong + span');
-     return {overflow:document.documentElement.scrollWidth>innerWidth,layout:block.dataset.layout,
+     return {overflow:document.documentElement.scrollWidth>innerWidth,layout:block.dataset.layout,bootstrap:!!list?.hasAttribute('data-builder-bootstrap-grid'),
       list:list?box(list):null,rows:children.map(box), detail:detail?box(detail):null,
       shellColumns:getComputedStyle(block.querySelector('.shell')).gridTemplateColumns.split(' ').length,
       itemColumns:children[0]?getComputedStyle(children[0]).gridTemplateColumns.split(' ').length:null,
@@ -154,8 +163,41 @@ test('eleven catalog layouts render distinctly at phone and desktop widths', asy
     if(i===8){assert.equal(metrics.layout,'property-stripe');assert.equal(metrics.rows[0].top===metrics.rows[1].top,width===1200);}
     if(i===9){assert.equal(metrics.layout,'training-circuit');assert.equal(metrics.rows[0].top===metrics.rows[1].top,width===1200);assert.equal(metrics.itemColumns,width===1200?1:2);}
     if(i===10){assert.equal(metrics.layout,'repair-callout');assert.equal(metrics.shellBorder,'8px');assert.equal(metrics.shellColumns,1);}
-    if(i===11){assert.equal(metrics.layout,'stacked');assert.notEqual(metrics.position,'absolute');assert.equal(metrics.rail,'0px');}
+    if(i===11){assert.equal(metrics.layout,'portfolio-mosaic');assert.equal(metrics.bootstrap,true);assert.equal(metrics.rows[0].width>metrics.rows[1].width,width===1200);assert.equal(metrics.rows[3].width>metrics.rows[2].width,width===1200);}
+    if(i===12){assert.equal(metrics.layout,'outcome-ledger');assert.equal(metrics.bootstrap,true);assert.equal(metrics.rows[2].width>metrics.rows[0].width,width===1200);}
+    if(i===13){assert.equal(metrics.layout,'fulfillment-runbook');assert.equal(metrics.bootstrap,true);assert.equal(metrics.rows[0].top===metrics.rows[2].top,width===1200);assert.equal(metrics.rows[3].width>metrics.rows[0].width,width===1200);}
+    if(i===14){assert.equal(metrics.layout,'stacked');assert.equal(metrics.bootstrap,false);assert.notEqual(metrics.position,'absolute');assert.equal(metrics.rail,'0px');}
    }
+   await page.setContent(mixed);
+   assert.deepEqual(await page.locator('[data-builder-block]').evaluateAll(blocks=>blocks.map(b=>b.dataset.layout)),['portfolio-mosaic','ledger','fulfillment-runbook','outcome-ledger','stacked']);
+   assert.equal(await page.locator('[data-builder-bootstrap-grid]').count(),3);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   }finally{await context.close();}
  }
+});
+
+test('one Builder library mixes industry starters without replacing prior editable content',async t=>{
+ const e=await environment(t,390,'light',true);
+ await e.page.goto(origin+builder+'/pages/'+e.ready.contact);
+ const studio=e.page.locator('#block-studio');
+ await studio.waitFor({state:'visible'});
+ const input=studio.locator('[data-stack-input]');
+ const starting=JSON.parse(await input.inputValue());
+ const library=[
+  ['Studio portfolio mosaic','portfolio-mosaic','Creative studio'],
+  ['Retail fulfillment runbook','fulfillment-runbook','Retail'],
+  ['Insurance and payment at a clinic','ledger','Healthcare'],
+ ];
+ for(const [name,layout,industry] of library){
+  await e.page.getByRole('button',{name:'Add block',exact:true}).click();
+  const search=studio.locator('[data-palette-search]');
+  await search.fill(industry);
+  await e.page.getByRole('button',{name:new RegExp(name)}).click();
+  const current=JSON.parse(await input.inputValue());
+  assert.equal(current.at(-1).style.layout,layout);
+ }
+ const mixed=JSON.parse(await input.inputValue());
+ assert.deepEqual(mixed.slice(0,starting.length),starting);
+ assert.deepEqual(mixed.slice(-3).map(block=>block.style.layout),library.map(entry=>entry[1]));
+ assert.equal(e.posts.length,0,'Inserting from the shared catalog stays in the current unsaved draft.');
 });

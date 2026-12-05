@@ -1631,6 +1631,10 @@ HTML;
             $sectionsHtml = '<h1 class="builder-page-title">' . e((string) ($page['title'] ?? 'Page')) . '</h1>' . $sectionsHtml;
         }
 
+        if (str_contains($sectionsHtml, 'data-builder-bootstrap-grid=""')) {
+            $blocksCss .= BuilderCatalogGrid::css();
+        }
+
         $footerHtml = '';
         if ($footerText !== '' || $businessInfoHtml !== '' || $socialLinksHtml !== '') {
             $footerCopy = $footerText !== '' ? '<div>' . $footerText . '</div>' : '';
@@ -1737,7 +1741,7 @@ HTML;
     {
         $type = strtolower(trim((string) ($section['type'] ?? '')));
 
-        return match ($type) {
+        $html = match ($type) {
             'hero' => $this->renderHeroSectionHtml($section, $page, $website, $blockHeading, $demo),
             'content' => $this->renderTextSectionHtml($section, $blockHeading === null ? null : $website),
             'features' => $this->renderFeaturesSectionHtml($section),
@@ -1749,6 +1753,7 @@ HTML;
             'cards', 'process', 'testimonials' => $blockHeading === null ? '' : $this->renderStructuredBlock($section, $website),
             default => '',
         };
+        return $blockHeading === null ? $html : BuilderCatalogGrid::decorate($html, $type, $section['style']['layout'] ?? null);
     }
 
     /**
