@@ -34,6 +34,7 @@ final class BuilderReleaseCandidate
         callable $render,
         ?array $appearance = null,
         array $fontFiles = [],
+        ?BuilderReleaseSelectedFonts $selectedFonts = null,
     ): array {
         if ($websiteId < 1 || $serviceId < 1 || $customerId < 1) {
             throw new RuntimeException('The release must belong to a single website and customer.');
@@ -111,16 +112,17 @@ final class BuilderReleaseCandidate
         if ($hasFace !== $hasNotice) {
             throw new RuntimeException('A Builder font release must include font faces and license notices together.');
         }
-        $files = $fontFiles;
+        $pageFiles = [];
         $bindings = [];
         $sitemap = '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
         foreach ($records as $path => ['page' => $page, 'revision' => $revision, 'schema' => $schema]) {
             $canonical = $origin . $page['slug'];
             $relative = ltrim($page['slug'], '/') . 'index.html';
-            $files[$relative] = $render($page, $schema, $navigation, $canonical);
+            $pageFiles[$relative] = $render($page, $schema, $navigation, $canonical);
             $bindings[] = ['page_id' => $page['id'], 'revision_id' => $revision, 'path' => $path, 'canonical' => $canonical];
             $sitemap .= '  <url><loc>' . htmlspecialchars($canonical, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</loc></url>' . "\n";
         }
+        $files = ($selectedFonts?->apply($pageFiles) ?? $pageFiles) + $fontFiles;
         $files['sitemap.xml'] = $sitemap . "</urlset>\n";
         ksort($files, SORT_STRING);
 
