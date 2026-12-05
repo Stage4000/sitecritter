@@ -12,6 +12,15 @@ import urllib.request
 
 PIN = '4662aa00aa3cbe69de11428b65ead922c2ab9683'
 LICENSES = {'ofl': 'OFL.txt', 'apache': 'LICENSE.txt', 'ufl': 'UFL.txt'}
+# Exact OFL notices for families whose Google mirror omits the notice.
+# Upstream repositories/revisions are bound by the family's pinned METADATA.pb.
+NOTICE_SOURCES = {
+    'kumar-one-outline': ('google/fonts', PIN, 'ofl/kumarone/OFL.txt', '1c8d1256b2e6e016a247c175cef111130fd5ccc2'),
+    'm-plus-rounded-1c': ('coz-m/MPLUS_FONTS', 'eb604901d6f04b6f7f2a84b0378c58df84a9dba6', 'OFL.txt', 'b038fd111aff94bffc3fc21f239a556a84209a07'),
+    'playwrite-nz-basic-guides': ('googlefonts/Playwrite', 'fbc8d9790feeba3a5d0c0b4ccdcf246d3c41526e', 'OFL.txt', '1efea058d1f0a4b42bfb660f2077256bc43d6079'),
+    'tinos': ('googlefonts/tinos', '3b4482a99b80ea5fc75f187b1be3120a3f5905b3', 'OFL.txt', 'e91137c77e543b84502bc37822aadff61b2de4e8'),
+}
+UFL_ALTERNATE = {'ubuntu-sans', 'ubuntu-sans-mono'}
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / 'public/assets/builder-google-fonts.json'
 MAX_FACE = 32 * 1024 * 1024
@@ -52,7 +61,9 @@ def list_family(slug, family):
             continue
         if not re.search(r'^license:\s*"' + folder.upper() + r'"\s*$', metadata, re.MULTILINE):
             raise ValueError('Upstream family license does not match the allowed directory')
-        if license_name not in entries:
+        if folder == 'ufl' and slug in UFL_ALTERNATE and 'LICENCE.txt' in entries:
+            license_name = 'LICENCE.txt'
+        if license_name not in entries and not (folder == 'ofl' and slug in NOTICE_SOURCES):
             raise ValueError('Upstream license notice is missing')
         return directory, license_name, entries
     raise ValueError('No pinned, licensed upstream directory matched this catalog family')
@@ -66,10 +77,24 @@ def source_file(directory, entry, limit):
         raise ValueError('Invalid upstream file path or size')
     path = urllib.parse.quote(entry['path'], safe='/')
     data = read(f'https://raw.githubusercontent.com/google/fonts/{PIN}/{path}', limit)
-    blob = hashlib.sha1(f'blob {len(data)}\0'.encode() + data).hexdigest()
+    blob = git_blob(data)
     if len(data) != entry['size'] or blob != entry['sha']:
         raise ValueError('Pinned upstream blob did not match its size and Git hash')
     return data
+
+
+def git_blob(data):
+    return hashlib.sha1(f'blob {len(data)}\0'.encode() + data).hexdigest()
+
+
+def source_notice(slug, directory, license_name, entries):
+    if license_name in entries:
+        return source_file(directory, entries[license_name], 256 * 1024), f'google/fonts/{PIN}/{directory}/{license_name}'
+    repository, commit, path, expected_blob = NOTICE_SOURCES[slug]
+    data = read(f'https://raw.githubusercontent.com/{repository}/{commit}/{path}', 256 * 1024)
+    if git_blob(data) != expected_blob or b'SIL OPEN FONT LICENSE' not in data.upper():
+        raise ValueError('Pinned exceptional OFL notice did not pass validation')
+    return data, f'{repository}/{commit}/{path}'
 
 
 def install(slug, output):
@@ -88,7 +113,7 @@ def install(slug, output):
     with tempfile.TemporaryDirectory(prefix='.font-', dir=output) as temp:
         pack = Path(temp) / slug
         pack.mkdir()
-        notice = source_file(directory, entries[license_name], 256 * 1024)
+        notice, notice_source = source_notice(slug, directory, license_name, entries)
         (pack / license_name).write_bytes(notice)
         assets = []
         for name in faces:
@@ -100,7 +125,7 @@ def install(slug, output):
             (pack / local).write_bytes(data)
             assets.append({'upstream_name': name, 'file': local, 'sha256': sha, 'bytes': len(data)})
         manifest = {'family_id': slug, 'family_name': family, 'source_commit': PIN, 'source_directory': directory,
-                    'license': license_name, 'license_sha256': hashlib.sha256(notice).hexdigest(), 'faces': assets}
+                    'license': license_name, 'license_source': notice_source, 'license_sha256': hashlib.sha256(notice).hexdigest(), 'faces': assets}
         (pack / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
         pack.rename(target)
     return target
