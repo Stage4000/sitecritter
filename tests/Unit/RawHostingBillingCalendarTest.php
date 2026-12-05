@@ -23,4 +23,17 @@ return [
         test_assert_same('2027-03-01 00:00:00', $schedule['bridge_end']->format('Y-m-d H:i:s'));
         test_assert_same(321, $schedule['bridge_cents']);
     },
+    'Tiny partial months keep the same next first regardless of amount' => static function (): void {
+        $cases = [
+            '2027-01-31T23:59:59Z' => 0,
+            '2027-01-31T22:00:00Z' => 27,
+            '2027-01-31T20:16:00Z' => 50,
+        ];
+        foreach ($cases as $available => $cents) {
+            $schedule = RawHostingBillingCalendar::schedule(new DateTimeImmutable($available), 9000);
+            test_assert_same('2027-03-01 00:00:00', $schedule['bridge_end']->format('Y-m-d H:i:s'));
+            test_assert_true($schedule['first_end'] < $schedule['bridge_end']);
+            test_assert_same($cents, $schedule['bridge_cents']);
+        }
+    },
 ];
