@@ -96,3 +96,12 @@ required. Browser checks do not establish human novice/AT/device/cross-browser o
 actual-host acceptance. Migration043 submission/page-replacement write pause,
 verified backup/recovery, source044/045 and release safeguards remain unchanged;
 no live sender/provider activation or production migration is authorized here.
+
+
+## Sample email preview
+
+The email-alert settings screen has a native, keyboard-accessible preview of a
+synthetic contact alert. It uses the same fixed subject and plain-text formatter
+as delivery, but never loads customer submissions, sends mail, queues work, or
+saves settings. It does not test deliverability. Contacts and message text in the
+sample are fictional; actual alerts can contain the visitor's contact details.
