@@ -20,8 +20,8 @@
     const undoButton = studio.querySelector('[data-undo-remove]');
     const historyUndo = studio.querySelector('[data-history-undo]');
     const historyRedo = studio.querySelector('[data-history-redo]');
-    const allowed = ['hero', 'content', 'features', 'gallery', 'cta', 'faq', 'facts', 'form', 'cards', 'process', 'testimonials'];
-    const names = {hero: 'Hero', content: 'Text', features: 'Highlights', gallery: 'Gallery', cta: 'Call to action', faq: 'FAQ', facts: 'Quick facts', form: 'Contact form', cards: 'Service cards', process: 'Process steps', testimonials: 'Testimonials'};
+    const allowed = ['hero', 'content', 'features', 'gallery', 'cta', 'faq', 'facts', 'form', 'cards', 'process', 'testimonials', 'pricing'];
+    const names = {hero: 'Hero', content: 'Text', features: 'Highlights', gallery: 'Gallery', cta: 'Call to action', faq: 'FAQ', facts: 'Quick facts', form: 'Contact form', cards: 'Service cards', process: 'Process steps', testimonials: 'Testimonials', pricing: 'Pricing cards'};
     const defaults = {tone: 'light', spacing: 'normal', layout: 'stacked'};
     const parse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
     const lineList = value => value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
@@ -456,6 +456,40 @@
         };
         render(); return editor;
     }
+    function pricingEditor(block) {
+        if (!Array.isArray(block.plans)) block.plans = [];
+        const editor = node('div', 'studio-structured studio-pricing');
+        const render = (focus = null) => {
+            editor.replaceChildren(node('p', 'studio-item-guidance', 'Describe your own packages and prices. A package appears publicly after its name and price are filled in. Buttons link to an existing page or contact form.'));
+            block.plans.forEach((plan, index) => {
+                const n = index + 1, group = node('details', 'studio-entry');
+                group.open = focus === index || (focus === null && index === 0);
+                const summary = node('summary', '', 'Package ' + n + (plan.heading ? ': ' + plan.heading : ' · Add details'));
+                const fields = node('div', 'studio-entry-fields');
+                fields.append(field('Package ' + n + ' name', plan.heading, value => { plan.heading = value; summary.textContent = 'Package ' + n + (value ? ': ' + value : ' · Add details'); }, {max:120}),
+                    field('Package ' + n + ' price', plan.price, value => { plan.price = value; }, {max:60,placeholder:'e.g. $99 or Contact for a quote'}),
+                    field('Package ' + n + ' price note (optional)', plan.unit, value => { plan.unit = value; }, {max:60,placeholder:'e.g. per session or one-time'}),
+                    field('Package ' + n + ' description (optional)', plan.body, value => { plan.body = value; }, {area:true,max:1000}),
+                    field('Package ' + n + ' features (one per line, up to 12)', Array.isArray(plan.features) ? plan.features.join('\n') : '', value => { plan.features = value.split('\n').filter(line => line.trim() !== ''); }, {area:true,max:4000}),
+                    check('Highlight package ' + n, plan.featured === true, value => { plan.featured = value; }),
+                    field('Package ' + n + ' badge (optional)', plan.badge, value => { plan.badge = value; }, {max:60,placeholder:'e.g. For growing teams'}));
+                const action = node('details', 'studio-entry-action');action.append(node('summary', '', 'Optional package link'));
+                action.append(field('Package ' + n + ' button text', plan.button?.label, value => { plan.button = {...plan.button,label:value}; }, {max:60}),
+                    field('Package ' + n + ' button link', plan.button?.url, value => { plan.button = {...plan.button,url:value}; }, {max:1000,placeholder:'/contact or https://…'}));
+                fields.append(action);
+                const actions = node('div', 'studio-item-actions');
+                const move = target => { const [moved] = block.plans.splice(index,1);block.plans.splice(target,0,moved);sync();render(target);setStatus('Package moved.'); };
+                const up = button('Move package ' + n + ' up', () => move(index-1));up.disabled = index === 0;
+                const down = button('Move package ' + n + ' down', () => move(index+1));down.disabled = index === block.plans.length-1;
+                actions.append(up,down,button('Remove package ' + n, () => { block.plans.splice(index,1);sync();render(Math.min(index,block.plans.length-1));setStatus('Package removed.'); }));
+                fields.append(actions);group.append(summary,fields);editor.append(group);
+            });
+            const add = button('Add package', () => { if(block.plans.length>=6)return;block.plans.push({heading:'',price:'',unit:'',body:'',features:[],featured:false,badge:'',button:{label:'',url:''}});sync();render(block.plans.length-1);setStatus('Package added.'); });
+            add.disabled = block.plans.length >= 6;editor.append(add);
+            if(focus!==null)(editor.children[focus+1]?.querySelector('input')||add).focus();
+        };
+        render();return editor;
+    }
     function settings(block, canvas) {
         const panel = node('details', 'studio-settings');
         panel.append(node('summary', '', 'Block settings'));
@@ -570,6 +604,9 @@
         );
         if (block.type === 'faq') copyFields.append(faqEditor(block));
         if (block.type === 'facts') copyFields.append(factsEditor(block));
+        if (block.type === 'pricing') {
+            copyFields.append(field('Introduction (optional)', block.body, value => { block.body = value; }, {area:true,max:1000}), pricingEditor(block));
+        }
         if (['cards','process','testimonials'].includes(block.type)) copyFields.append(structuredEditor(block));
         if (block.type === 'features') copyFields.append(field('Bullet points, one per line (up to 12)', (block.items || []).join('\n'), value => { block.items = lineList(value); }, {area:true,max:2000,lines:4,placeholder:'Add a key point on each line'}));
         if (block.type === 'form') copyFields.append(field('Introduction', block.intro, value => { block.intro = value; }, {area:true,max:1000}), node('p', 'studio-form-example', 'Name · Email · Message'));
@@ -710,6 +747,7 @@
         ['faq', 'Frequently asked questions', 'A list visitors can open one answer at a time', 'faq', {heading:'',entries:[{question:'',answer:''}],style:{tone:'tint',spacing:'normal',layout:'stacked'}}],
         ['facts', 'Quick facts', 'Give key numbers or short facts their own cards', 'facts', {heading:'Quick facts',facts:[{value:'',label:''}],style:{tone:'tint',spacing:'compact',layout:'split'}}],
         ['cards', 'Service or project cards', 'Explain your services with photos, descriptions and optional links', 'cards', {heading:'',items:[{heading:'',body:'',image_url:'',image_alt:'',button:{label:'',url:''}}],style:{tone:'light',spacing:'normal',layout:'split'}}],
+        ['pricing', 'Pricing cards', 'Present your packages, features and links side by side', 'pricing', {heading:'Packages and pricing',body:'',plans:[{heading:'',price:'',unit:'',body:'',features:[],featured:false,badge:'',button:{label:'',url:''}}],style:{tone:'light',spacing:'normal',layout:'split'}}],
         ['process', 'How it works', 'Help visitors understand the steps before getting in touch', 'process', {heading:'',steps:[{heading:'',body:''}],style:{tone:'tint',spacing:'normal',layout:'stacked'}}],
         ['testimonials', 'Testimonials', 'Real quotations with clear attribution and optional portraits', 'testimonials', {heading:'',quotes:[{quote:'',name:'',role:'',image_url:'',image_alt:''}],style:{tone:'light',spacing:'normal',layout:'split'}}],
         ['form', 'Contact form', 'A message form for your visitors', 'form', {heading:'Get in touch',intro:'Tell us what you need and how we can help.',enabled:true,collect_phone:false,submit_label:'Send message',success_message:'Thanks for your message.',layout:'split',style:{tone:'light',spacing:'normal',layout:'split'}}],
