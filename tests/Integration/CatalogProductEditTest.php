@@ -261,7 +261,9 @@ CHILD;
             $workers[$second]=$spawn($second,$racePid,$racePlan,$raceVersion);
             // The second writer must remain inside its catalog locking read
             // while the first holds the row, not merely complete afterwards.
-            $prefix = $second==='order' ? 'SELECT p.id FROM products' : 'SELECT id AS product_id';
+            // The locked order read now includes current plan fields for raw-offer admission.
+            // Its distinct prefix plus FOR UPDATE still excludes the preliminary catalog read.
+            $prefix = $second==='order' ? 'SELECT pl.*, p.service_type%FROM products' : 'SELECT id AS product_id';
             $waitFor("SELECT COUNT(*) FROM information_schema.PROCESSLIST
                 WHERE ID<>CONNECTION_ID() AND TIME>=1 AND INFO LIKE '$prefix%' AND INFO LIKE '%FOR UPDATE%'");
         } finally {

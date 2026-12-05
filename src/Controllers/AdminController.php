@@ -146,8 +146,20 @@ class AdminController
         $freePlans = $customer['status'] === 'active' && (new \App\Services\PlatformSuperAdmin($this->app))->currentAccess() !== null
             ? array_filter($this->app->catalog()->listPlans(), [\App\Services\FreeWebsiteSignup::class, 'eligible'])
             : [];
-        $response = $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans'));
-        return $supportEnabled ? $response->withHeaders(['Cache-Control' => 'private, no-store, max-age=0']) : $response;
+        $rawHostingAccess = null;
+        $rawHostingOfferState = null;
+        if (\App\Services\PlatformSuperAdmin::isDirectSession()) {
+            try {
+                $rawHostingAccess = (new \App\Services\RawHostingAccess($this->app))->approved((int) $customer['id']);
+                if ($rawHostingAccess || $customer['status'] === 'active') {
+                    $rawHostingOfferState = (new \App\Services\RawHostingPurchasePolicy($this->app))->staffOfferState();
+                }
+            } catch (\PDOException) {
+                // Before the migration is applied, the approval control is unavailable.
+            }
+        }
+        return $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess', 'rawHostingOfferState'))
+            ->withHeaders(['Cache-Control' => 'private, no-store, max-age=0']);
     }
 
     public function products(Request $request): Response

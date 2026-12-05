@@ -29,6 +29,7 @@ class BillingService
     private function createOrder(int $customerId, int $planId, ?int $actorUserId, ?int $parentServiceId, ?int $quantity): int
     {
         $pdo = $this->app->db()->pdo();
+        $rawPilot = new RawHostingPurchasePolicy($this->app);
 
         $planStatement = $pdo->prepare(
             'SELECT pl.*, p.name AS product_name, p.service_type
@@ -63,11 +64,21 @@ class BillingService
             // Serialize final admission with product retirement. An order that has
             // not reserved the active offer cannot proceed after it leaves sale.
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-            $available = $pdo->prepare('SELECT p.id FROM products p INNER JOIN plans pl ON pl.product_id = p.id
+            $available = $pdo->prepare('SELECT pl.*, p.service_type
+                FROM products p INNER JOIN plans pl ON pl.product_id = p.id
                 WHERE pl.id = ? AND p.is_active = 1 AND pl.is_active = 1' . $lock);
             $available->execute([$planId]);
-            if ($available->fetchColumn() === false) {
+            $lockedPlan = $available->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($lockedPlan)) {
                 throw new RuntimeException('The selected plan is not available.');
+            }
+            $rawOnly = $rawPilot->restricted($lockedPlan);
+            if ($rawOnly) {
+                if ($quantity !== null || $parentServiceId !== null
+                    || RecurringPrice::forOrder($lockedPlan, null) !== $price || $lockedPlan['currency'] !== $plan['currency']) {
+                    throw new RuntimeException('The selected hosting plan changed or is not available.');
+                }
+                $rawPilot->assertMayOrder($pdo, $lockedPlan, $customerId, $lock);
             }
             $orderStatement = $pdo->prepare(
                 'INSERT INTO orders (customer_id, order_type, status, total_amount, currency, created_at, updated_at)
@@ -131,7 +142,7 @@ class BillingService
                 (string) $plan['currency'],
                 (string) $price['total'],
                 $this->invoiceDueAt(),
-                $this->app->config('billing.initial_invoice_waivers_enabled', false) === true ? 0 : null
+                !$rawOnly && $this->app->config('billing.initial_invoice_waivers_enabled', false) === true ? 0 : null
             );
 
             $subscriptionStatement = $pdo->prepare(
@@ -544,6 +555,11 @@ class BillingService
                AND sub.next_invoice_at IS NOT NULL
                AND sub.next_invoice_at <= NOW()
                AND s.status <> 'terminated'
+               AND pl.raw_hosting_pilot = 0
+               AND NOT EXISTS (
+                    SELECT 1 FROM service_events flag
+                    WHERE flag.service_id = s.id AND flag.event_type = 'raw_hosting_prepaid'
+               )
                AND NOT EXISTS (
                     SELECT 1
                     FROM order_items oi
@@ -689,10 +705,10 @@ class BillingService
         }
         if ($driver === 'mysql') {
             $engines = $pdo->prepare("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
-                AND TABLE_NAME IN ('invoices','orders','order_items','payments','services','subscriptions','service_events','audit_logs','notifications','jobs')");
+                AND TABLE_NAME IN ('invoices','orders','order_items','payments','services','subscriptions','service_events','audit_logs','notifications','jobs','plans')");
             $engines->execute();
             $tables = $engines->fetchAll(PDO::FETCH_COLUMN);
-            if (count($tables) !== 10 || array_filter($tables, static fn ($engine): bool => strtoupper((string) $engine) !== 'INNODB') !== []) {
+            if (count($tables) !== 11 || array_filter($tables, static fn ($engine): bool => strtoupper((string) $engine) !== 'INNODB') !== []) {
                 throw new RuntimeException('Invoice settlement requires transactional InnoDB tables.');
             }
         }
@@ -737,9 +753,11 @@ class BillingService
             }
 
             $serviceStatement = $pdo->prepare(
-                'SELECT oi.service_id, s.customer_id AS service_customer_id, s.status AS service_status, s.suspension_reason
+                'SELECT oi.service_id, s.customer_id AS service_customer_id, s.status AS service_status,
+                        s.suspension_reason, pl.raw_hosting_pilot
                  FROM order_items oi
                  INNER JOIN services s ON s.id = oi.service_id
+                 LEFT JOIN plans pl ON pl.id = s.plan_id
                  WHERE oi.order_id = :order_id
                  ORDER BY s.id' . ($driver === 'mysql' ? ' FOR UPDATE' : '')
             );
@@ -792,7 +810,11 @@ class BillingService
 
                 if ($invoice['order_type'] === 'initial') {
                     $this->app->serviceLifecycle()->queueProvisioning($serviceId, $actorUserId);
-                    $this->activateSubscription($pdo, $serviceId, $invoiceId);
+                    if ((int) $service['raw_hosting_pilot'] === 1) {
+                        $this->recordRawHostingPrepayment($pdo, $serviceId, $invoiceId, (int) $invoice['customer_id']);
+                    } else {
+                        $this->activateSubscription($pdo, $serviceId, $invoiceId);
+                    }
                     continue;
                 }
 
@@ -827,7 +849,7 @@ class BillingService
                 'Payment received',
                 $invoice['order_type'] === 'renewal'
                     ? 'We received your renewal payment and updated your subscription.'
-                    : 'We received your payment and started service provisioning.',
+                    : 'We received your payment and queued setup. Your service is not ready yet.',
                 [
                     'invoice_id' => $invoiceId,
                     'order_id' => $invoice['order_id'],
@@ -905,6 +927,26 @@ class BillingService
         }
         $this->app->serviceLifecycle()->markReactivating($serviceId);
         $this->app->queue()->dispatch('service.reactivate', $payload, $actorUserId);
+    }
+
+    /** Payment admits setup; it does not start a raw-hosting service period. */
+    private function recordRawHostingPrepayment(PDO $pdo, int $serviceId, int $invoiceId, int $customerId): void
+    {
+        $sub = $this->requireSubscription($pdo, $serviceId);
+        if ((int) $sub['customer_id'] !== $customerId || $sub['status'] !== 'pending_activation'
+            || $sub['activated_at'] !== null || $sub['current_period_starts_at'] !== null
+            || $sub['current_period_ends_at'] !== null || $sub['next_invoice_at'] !== null
+            || $sub['last_invoice_id'] !== null) {
+            throw new RuntimeException('Raw hosting prepayment requires an unstarted subscription.');
+        }
+        $this->stripe()->normalizeCurrency((string) $sub['currency']);
+        $update = $pdo->prepare('UPDATE subscriptions SET last_invoice_id = ?, updated_at = NOW() WHERE id = ?');
+        $update->execute([$invoiceId, (int) $sub['id']]);
+        if ($update->rowCount() !== 1) {
+            throw new RuntimeException('Raw hosting prepayment could not be linked to the subscription.');
+        }
+        $event = $pdo->prepare('INSERT INTO service_events (service_id, event_type, message, created_at) VALUES (?, ?, ?, NOW())');
+        $event->execute([$serviceId, 'raw_hosting_prepaid', 'Initial payment received. Service period awaits verified availability.']);
     }
 
     private function activateSubscription(PDO $pdo, int $serviceId, int $invoiceId): void
