@@ -731,7 +731,7 @@
     }
     function sectionPublicOnly(block) {
         if (block.image_url || block.button?.url || (block.type === 'gallery' && block.items?.length) || (block.type === 'form' && block.enabled)) return true;
-        const entries = block.type === 'cards' ? block.items : block.type === 'testimonials' ? block.quotes : [];
+        const entries = block.type === 'pricing' ? block.plans : block.type === 'cards' ? block.items : block.type === 'testimonials' ? block.quotes : [];
         return (entries || []).some(entry => entry.image_url || entry.button?.url);
     }
     async function chooseSection(summary) {
@@ -857,15 +857,28 @@
             compositionOptions.set(design.id, {type, title: 'Composition: ' + design.rhythm});
         }
     }
-    // Authored heroes follow the same typed picker and insertion path.
-    let heroDesigns;
-    try { heroDesigns = JSON.parse(studio.querySelector('[data-builder-hero-catalog]')?.textContent || '[]'); }
-    catch { heroDesigns = []; }
-    if (Array.isArray(heroDesigns)) for (const design of heroDesigns) {
-        if (design?.content?.type !== 'hero' || design.content.style?.layout !== design.id) continue;
-        compositions.push({type:'hero', title:design.name, description:design.industry + ' · ' + design.description,
-            preview:'hero-split', content:design.content, rows:design.preview_rows});
-        compositionOptions.set(design.id, {type:'hero', title:design.name});
+    // All authored sections use the same existing typed blocks and picker.
+    let authoredDesigns;
+    try { authoredDesigns = JSON.parse(studio.querySelector('[data-builder-authored-catalog]')?.textContent || '[]'); }
+    catch { authoredDesigns = []; }
+    if (Array.isArray(authoredDesigns)) for (const design of authoredDesigns) {
+        const type = design?.content?.type;
+        if (!allowed.includes(type) || design.content.style?.layout !== design.id) continue;
+        const description = design.industry + ' · ' + design.description;
+        const existing = compositions.find(entry => entry.type === type && entry.content?.style?.layout === design.id);
+        if (existing) {
+            Object.assign(existing, {title:design.name, description, content:design.content, rows:design.preview_rows});
+            compositionOptions.set(design.id, {type, title:design.name});
+            continue;
+        }
+        const preset = presets.find(entry => entry[0] === type && entry[4]?.style?.layout === design.id);
+        if (preset) {
+            preset[1] = design.name; preset[2] = description; preset[4] = design.content;
+            continue;
+        }
+        if (compositionOptions.has(design.id)) continue;
+        compositions.push({type, title:design.name, description, preview:'composition', content:design.content, rows:design.preview_rows});
+        if (!design.replaces_existing) compositionOptions.set(design.id, {type, title:design.name});
     }
     const catalog = presets.map(([type,title,description,preview,content])=>({type,title,description,preview,content}))
         .concat(compositions).map(({type,title,description,preview,content,rows})=>({
@@ -877,6 +890,10 @@
     function makePreset({type, title, description, preview, content, rows}) {
         const item = button('', () => {
             if (stack.length >= 30 || (type === 'form' && stack.some(block => block.type === 'form'))) return;
+            if (form.querySelector('[name="access_visibility"]')?.value === 'members' && sectionPublicOnly({type, ...content})) {
+                setStatus('This block has public-only images, links or a contact form. It cannot be inserted into a members-only page. Your draft is kept.');
+                return;
+            }
             const index = paletteInsertionIndex();
             if (index === null) { setStatus(stalePlacement); return; }
             stack.splice(index, 0, {type, ...JSON.parse(JSON.stringify(content))});

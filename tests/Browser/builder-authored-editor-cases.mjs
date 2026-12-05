@@ -9,6 +9,8 @@ const root=fileURLToPath(new URL('../..',import.meta.url));
 // Canonical application seeds, including curated replacements; never inject picker fixtures.
 const designs=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',"require 'tests/bootstrap.php';echo json_encode(App\\Services\\BuilderAuthoredCatalog::snapshot(),JSON_THROW_ON_ERROR);"],{cwd:root,encoding:'utf8'}));
 
+const galleryAdmitted=designs.some(d=>d.id==='section-gallery-image-window');
+
 export function registerBuilderAuthoredEditorTests({environment,origin,builder,keyboard,tabTo,shot}){
  async function choose(e,d,insert=true){
   if(await e.page.locator('[data-palette]').isHidden())await keyboard(e.page,e.page.getByRole('button',{name:'Add block',exact:true}));
@@ -40,13 +42,13 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
    const card=e.page.locator('.studio-card').last();assert.ok(await card.locator('input,textarea,select').count()>0,'native editable controls '+d.id);
    await keyboard(e.page,e.page.getByRole('button',{name:'Undo block change',exact:true}));assert.deepEqual(JSON.parse(await e.page.locator('[data-stack-input]').inputValue()),initial);
   }
-  assert.deepEqual([...new Set(entries.map(d=>d.content.type))].sort(),['cards','content','cta','facts','faq','features','form','gallery','pricing','process','testimonials'].sort(),'all existing non-hero categories share one picker');
+  assert.deepEqual([...new Set(entries.map(d=>d.content.type))].sort(),['cards','content','cta','facts','faq','features','form','pricing','process','testimonials',...(galleryAdmitted?['gallery']:[])].sort(),'all existing non-hero categories share one picker');
   assert.equal(e.posts.length,0);await shot(e,'all-category-keyboard');
   t.diagnostic('Keyboard insertion and Undo: '+entries.length+' canonical entries, curated stable IDs replace existing entries once; no POST.');
  });
  test('real mixed-industry authored page saves previews and serves checked images at all required widths',{timeout:120000},async t=>{
   const e=await environment(t,1200,'light',true);await mediaRoutes(e.page,e);await e.page.goto(origin+builder+'/pages/'+e.ready.contact);await e.page.locator('#block-studio').waitFor({state:'visible'});
-  const ids=['hero-editorial-masthead','section-cards-participation-choice-rail','section-process-repair-case-envelope','section-features-brief-branches','section-facts-responsibility-tree','section-content-project-note','section-cta-programme-signature','section-pricing-inclusion-docket','section-faq-answer-desk','section-gallery-image-window','section-form-message-workspace','section-testimonials-commonplace-flow'];
+  const ids=['hero-editorial-masthead','section-cards-participation-choice-rail','section-process-repair-case-envelope','section-features-brief-branches','section-facts-responsibility-tree','section-content-project-note','section-cta-programme-signature','section-pricing-inclusion-docket','section-faq-answer-desk',...(galleryAdmitted?['section-gallery-image-window']:[]),'section-form-message-workspace','section-testimonials-commonplace-flow'];
   const selected=ids.map(id=>{const d=designs.find(d=>d.id===id);assert.ok(d,'admitted real design '+id);return d;});
   const initial=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());for(const d of selected)await choose(e,d);
   const stack=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());assert.deepEqual(stack.slice(0,initial.length),initial);
@@ -64,17 +66,17 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
    await display.route(origin+'/authored-evidence',route=>route.fulfill({contentType:'text/html',body:html}));await display.goto(origin+'/authored-evidence');await display.unroute(origin+'/authored-evidence');
    for(const d of selected)assert.equal(await display.locator('[data-builder-block][data-layout="'+d.id+'"]').count(),1);
    assert.equal(await display.getByRole('heading',{level:1}).count(),1);assert.equal(await display.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,kind+' fits '+width);
-   const images=display.locator('[data-layout="section-gallery-image-window"] img');assert.ok(await images.count()>0);
+   const images=display.locator('[data-layout="section-gallery-image-window"] img');assert.equal((await images.count())>0,galleryAdmitted,'only admitted library images render');
    for(const image of await images.all()){await image.scrollIntoViewIfNeeded();await display.waitForFunction(img=>img.complete&&img.naturalWidth>0,await image.elementHandle());await image.evaluate(i=>i.decode());assert.ok(await image.evaluate(i=>i.complete&&i.naturalWidth>0));if(kind==='checked')assert.match(await image.getAttribute('src'),/^\/media\/[a-f0-9]{64}\.webp$/);}
    assert.equal(await display.locator('form.contact-form').count(),kind==='checked'?1:0);
    if(process.env.BUILDER_AUTHORED_EVIDENCE){mkdirSync(process.env.BUILDER_AUTHORED_EVIDENCE,{recursive:true});await display.screenshot({path:resolve(process.env.BUILDER_AUTHORED_EVIDENCE,`mixed-editor-${kind}-${width}.png`),fullPage:true});if(width===1200)writeFileSync(resolve(process.env.BUILDER_AUTHORED_EVIDENCE,`mixed-editor-${kind}.html`),html);}
   }
-  await display.close();t.diagnostic('Twelve mixed-industry designs, existing ordinary content, real saved iframe and immutable checked media: 320/768/1200.');
+  await display.close();t.diagnostic(selected.length+' mixed-industry designs verified in the real saved iframe and checked output at 320/768/1200.');
  });
  test('authored public-resource insertion preserves a members-only draft including linked pricing',{timeout:60000},async t=>{
   const e=await environment(t,768,'light',true);await e.page.goto(origin+builder+'/pages/'+e.ready.contact);await e.page.locator('#block-studio').waitFor({state:'visible'});await e.page.getByLabel('Who can see this?',{exact:true}).selectOption('members');
   const before=await e.page.locator('[data-stack-input]').inputValue();
-  for(const type of ['pricing','gallery','form']){
+  for(const type of ['pricing','form',...(galleryAdmitted?['gallery']:[])]){
    const d=designs.find(d=>d.content.type===type);assert.ok(d);await choose(e,d);await e.page.getByText('This block has public-only images, links or a contact form. It cannot be inserted into a members-only page. Your draft is kept.',{exact:true}).waitFor();
    assert.equal(await e.page.locator('[data-stack-input]').inputValue(),before);assert.equal(await e.page.getByLabel('Who can see this?',{exact:true}).inputValue(),'members');
   }

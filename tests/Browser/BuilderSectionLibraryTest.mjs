@@ -1,3 +1,4 @@
+import {registerBuilderAuthoredEditorTests} from './builder-authored-editor-cases.mjs';
 import {registerBuilderHeroEditorTests} from './builder-hero-editor-cases.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';import {once} from 'node:events';import {createInterface} from 'node:readline';
@@ -331,3 +332,5 @@ test('a block composition diagram previews the structure before it is inserted',
 registerBuilderContributionTests({environment,origin,builder,keyboard,tabTo,shot});
 
 registerBuilderHeroEditorTests({environment,origin,builder,keyboard,tabTo,shot});
+
+registerBuilderAuthoredEditorTests({environment,origin,builder,keyboard,tabTo,shot});
