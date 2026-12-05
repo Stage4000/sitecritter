@@ -168,6 +168,51 @@ try {
     test_assert_true(is_array($subscription));
     test_assert_same('pending_activation', $subscription['status']);
     test_assert_same($invoice, (int) $subscription['last_invoice_id']);
+    // The pilot-only coverage ledger is an insert-once snapshot, not a renewal writer.
+    // Roll this isolated probe back so the rest of the paid-admission fixture is unchanged.
+    $pdo->beginTransaction();
+    try {
+        $pdo->exec('INSERT INTO raw_hosting_invoice_coverage
+            (subscription_id,invoice_id,starts_at_utc,ends_at_utc,period_kind,amount_cents,currency,created_at_utc)
+            VALUES (' . (int) $subscription['id'] . ',' . $invoice .
+            ",'2027-01-20 12:34:56.123456','2027-02-20 12:34:56.123456','first',1250,'USD',UTC_TIMESTAMP(6))");
+        $pdo->exec('INSERT INTO invoices (customer_id,order_id,status,total_amount,currency,due_at,created_at,updated_at)
+            SELECT customer_id,order_id,status,total_amount,currency,due_at,created_at,updated_at
+            FROM invoices WHERE id=' . $invoice);
+        $otherInvoice = (int) $pdo->lastInsertId();
+        $insertCoverage = static function (int $targetInvoice, string $start, string $end) use ($pdo, $subscription): void {
+            $stmt = $pdo->prepare('INSERT INTO raw_hosting_invoice_coverage
+                (subscription_id,invoice_id,starts_at_utc,ends_at_utc,period_kind,amount_cents,currency,created_at_utc)
+                VALUES (?,?,?,? ,?,?,?,UTC_TIMESTAMP(6))');
+            $stmt->execute([(int) $subscription['id'], $targetInvoice, $start, $end, 'bridge', 2893, 'USD']);
+        };
+        try {
+            $insertCoverage($otherInvoice, '2027-01-20 12:34:56.123456', '2027-03-01 00:00:00');
+            throw new LogicException('A second invoice must not claim the same subscription/start.');
+        } catch (PDOException $error) {
+            test_assert_same('23000', $error->getCode());
+        }
+        try {
+            $insertCoverage($otherInvoice, '2027-02-20 12:34:56.123456', '2027-02-20 12:34:56.123456');
+            throw new LogicException('A zero-length coverage period must be refused.');
+        } catch (PDOException $error) {
+            test_assert_same('23000', $error->getCode());
+        }
+        try {
+            $pdo->exec('UPDATE raw_hosting_invoice_coverage SET amount_cents=1 WHERE invoice_id=' . $invoice);
+            throw new LogicException('An invoiced coverage snapshot must not be mutable.');
+        } catch (PDOException $error) {
+            test_assert_same('45000', $error->getCode());
+        }
+        try {
+            $pdo->exec('DELETE FROM raw_hosting_invoice_coverage WHERE invoice_id=' . $invoice);
+            throw new LogicException('An invoiced coverage snapshot must not be deletable.');
+        } catch (PDOException $error) {
+            test_assert_same('45000', $error->getCode());
+        }
+    } finally {
+        $pdo->rollBack();
+    }
     foreach (['activated_at','current_period_starts_at','current_period_ends_at','next_invoice_at'] as $field) {
         test_assert_same(null, $subscription[$field]);
     }
