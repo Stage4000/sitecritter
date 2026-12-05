@@ -1,3 +1,4 @@
+import {registerBuilderHeroEditorTests} from './builder-hero-editor-cases.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';import {once} from 'node:events';import {createInterface} from 'node:readline';
 import {readFileSync,mkdirSync} from 'node:fs';import {resolve} from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';import {test,before,after} from 'node:test';
@@ -103,6 +104,60 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']])test(`invalid capture a
  await e.page.getByRole('alert').first().waitFor();await rename.getByLabel('Section name',{exact:true}).waitFor({state:'visible'});assert.equal(e.posts.at(-1).response.status,422);assert.equal(await rename.getByLabel('Section name',{exact:true}).inputValue(),'😀'.repeat(101));assert.deepEqual(e.posts.at(-1).response.state,saved.state);
  const renameRetained=await rename.locator('form').evaluate(f=>Object.fromEntries(new FormData(f)));for(const field of ['revision','operation_key','action'])assert.equal(renameRetained[field],renameOriginal[field]);assert.equal(await rename.evaluate(d=>d.open),true);
  await e.page.evaluate(()=>document.documentElement.style.fontSize='200%');await shot(e,'rename-name-correction');await rename.getByLabel('Section name',{exact:true}).fill('Corrected section 😀');await keyboard(e.page,rename.getByRole('button',{name:'Save section name',exact:true}));await e.page.getByRole('heading',{name:'Section name saved',exact:true}).waitFor();assert.equal(e.posts.at(-1).response.status,303);assert.equal(e.posts.at(-1).response.state.operations,2);assert.equal(e.posts.at(-1).response.state.sections,1);assert.deepEqual(e.posts.at(-1).response.state.pages,before.state.pages);assert.equal(e.posts.at(-1).response.state.releases,before.state.releases);
+});
+
+for (const width of [390, 1280]) test(`insert before the first block and between blocks without reordering at ${width}px`, async t => {
+ const e=await environment(t,width,'light',true);
+ if(width===390) await capture(e);
+ const path=builder+'/pages/'+e.ready.home;
+ await e.page.goto(origin+path);
+ const stack=e.page.locator('[data-stack-input]');
+ const read=async()=>JSON.parse(await stack.inputValue());
+ const original=await read(), posts=e.posts.length;
+ const before=e.page.getByRole('button',{name:'Add before block 1',exact:true});
+ const after=e.page.getByRole('button',{name:'Add after block 1',exact:true});
+ await before.press('Enter');
+ assert.equal(await before.getAttribute('aria-expanded'),'true');
+ assert.equal(await after.getAttribute('aria-expanded'),'false');
+ let heading=e.page.getByRole('heading',{name:'Choose a block to add before block 1',exact:true});
+ assert.equal(await heading.evaluate(el=>el===document.activeElement),true);
+ await after.press('Enter');
+ assert.equal(await before.getAttribute('aria-expanded'),'false');
+ heading=e.page.getByRole('heading',{name:'Choose a block to add after block 1',exact:true});
+ await heading.press('Escape');
+ assert.equal(await after.evaluate(el=>el===document.activeElement),true);
+ assert.deepEqual(await read(),original);
+ await before.press('Enter');
+ await e.page.locator('[data-insert="facts"]').filter({has:e.page.getByText('Quick facts',{exact:true})}).press('Enter');
+ const inserted=await read();
+ assert.equal(inserted[0].type,'facts');
+ assert.deepEqual(inserted.slice(1),original);
+ if (width===390){
+  const target=e.page.locator('.studio-card').nth(1);
+  await target.locator(':scope > summary').press('Enter');
+  await target.getByRole('button',{name:'Add before block 2',exact:true}).press('Enter');
+  await e.page.getByRole('button',{name:'My sections',exact:true}).press('Enter');
+  await e.page.getByRole('button',{name:/Our reusable services/}).press('Enter');
+  await e.page.getByRole('button',{name:'Insert section into draft',exact:true}).press('Enter');
+  const mixed=await read();
+  assert.equal(mixed.length,inserted.length+1);
+  assert.deepEqual(mixed[0],inserted[0]);
+  assert.equal(mixed[1].type,original[0].type);
+  assert.equal(mixed[1].items[0].body,original[0].items[0].body);
+  assert.deepEqual(mixed.slice(2),original);
+  await e.page.locator('[data-history-undo]').press('Enter');
+  assert.deepEqual(await read(),inserted);
+ }
+ const first=e.page.locator('.studio-card').first();
+ const addAfter=first.getByRole('button',{name:'Add after block 1',exact:true});
+ if (!await addAfter.isVisible()) await first.locator(':scope > summary').press('Enter');
+ await addAfter.press('Enter');
+ await e.page.locator('[data-insert="pricing"]').filter({has:e.page.getByText('Pricing cards',{exact:true})}).press('Enter');
+ const final=await read();
+ assert.equal(final[1].type,'pricing');
+ assert.deepEqual([final[0],...final.slice(2)],inserted);
+ assert.equal(e.posts.length,posts,'positioning never saves or publishes');
+ await shot(e,'positional-insert');
 });
 
 registerBuilderHistoryTests({environment, origin, builder, base, keyboard, capture, openLibraryPicker, shot});
@@ -273,3 +328,5 @@ test('a block composition diagram previews the structure before it is inserted',
 });
 
 registerBuilderContributionTests({environment,origin,builder,keyboard,tabTo,shot});
+
+registerBuilderHeroEditorTests({environment,origin,builder,keyboard,tabTo,shot});

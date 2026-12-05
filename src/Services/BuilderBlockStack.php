@@ -66,6 +66,8 @@ final class BuilderBlockStack
                 'heading' => self::text($row->heading ?? '', 300, $position),
                 'style' => $style,
             ];
+            $fonts = BuilderTextTypography::normalize($type, $row->text_styles ?? null);
+            if ($fonts !== []) $block['text_styles'] = $fonts;
             if ($type === 'hero' || $type === 'content' || $type === 'cta' || $type === 'pricing') {
                 $block['body'] = self::text($row->body ?? '', 16000, $position);
             }
@@ -194,6 +196,8 @@ final class BuilderBlockStack
                     $url = self::text($button->url ?? '', 2048, $position);
                     if ($url !== '' && !self::safeLink($url)) self::invalid('Use a valid web link, page path, email address, or phone link in block ' . $position . '.');
                     $item['button'] = ['label'=>self::text($button->label ?? '',120,$position), 'url'=>$url];
+                    $planStyles = BuilderTextTypography::normalize('pricing-plan', $plan->text_styles ?? null);
+                    if ($planStyles !== []) $item['text_styles'] = $planStyles;
                     $block['plans'][] = $item;
                 }
             }
@@ -216,14 +220,22 @@ final class BuilderBlockStack
 
     /** Only fixed tokens are ever used to construct attributes or CSS selectors.
      * @param array<mixed> $raw
-     * @return array{layout:string,tone:string,spacing:string} */
+     * @return array{layout:string,tone:string,spacing:string,animation?:'soft-fade'|'rise'} */
     public static function options(array $raw, ?string $type = null): array
     {
         return [
             'layout' => (in_array($raw['layout'] ?? null, ['stacked', 'split', 'ledger', 'timeline', 'featured-deck', 'policy-sidebar', 'editorial-columns', 'action-ticket', 'service-matrix', 'property-stripe', 'training-circuit', 'menu-index', 'repair-callout', 'portfolio-mosaic', 'outcome-ledger', 'fulfillment-runbook', 'margin-notes', 'quote-casebook', 'workshop-board', 'inquiry-sheet', 'partner-spotlight', 'archive-storyboard', 'briefing-ribbon'], true) || BuilderCompositionCatalog::supports($raw['layout'] ?? null, $type)) ? $raw['layout'] : 'stacked',
             'tone' => in_array($raw['tone'] ?? null, ['light', 'tint', 'dark'], true) ? $raw['tone'] : 'light',
             'spacing' => in_array($raw['spacing'] ?? null, ['compact', 'normal', 'roomy'], true) ? $raw['spacing'] : 'normal',
-        ];
+        ] + self::motionOptions($raw);
+    }
+
+    /** @param array<mixed> $raw
+     * @return array{animation?:'soft-fade'|'rise'} */
+    private static function motionOptions(array $raw): array
+    {
+        $animation = $raw['animation'] ?? null;
+        return in_array($animation, ['soft-fade', 'rise'], true) ? ['animation' => $animation] : [];
     }
 
     /** @param list<array<string, mixed>> $blocks */
@@ -261,6 +273,8 @@ final class BuilderBlockStack
                 continue;
             }
             $block = ['type' => $row->type, 'style' => self::options(($row->style ?? null) instanceof \stdClass ? (array) $row->style : [], $row->type)];
+            $fonts = BuilderTextTypography::normalize($row->type, $row->text_styles ?? null);
+            if ($fonts !== []) $block['text_styles'] = $fonts;
             foreach (['heading', 'body', 'subheading', 'image_url', 'image_alt', 'intro', 'submit_label', 'success_message'] as $key) {
                 if (is_string($row->{$key} ?? null)) {
                     $block[$key] = $row->{$key};
@@ -335,6 +349,8 @@ final class BuilderBlockStack
                     $item['featured'] = is_bool($plan->featured ?? null) ? $plan->featured : false;
                     $button = ($plan->button ?? null) instanceof \stdClass ? $plan->button : new \stdClass();
                     $item['button'] = ['label'=>is_string($button->label ?? null) ? $button->label : '', 'url'=>is_string($button->url ?? null) ? $button->url : ''];
+                    $planStyles = BuilderTextTypography::normalize('pricing-plan', $plan->text_styles ?? null);
+                    if ($planStyles !== []) $item['text_styles'] = $planStyles;
                     $block['plans'][] = $item;
                 }
             }

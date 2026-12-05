@@ -16,12 +16,12 @@ return [
             $builder = $fixture->application()->builder();
             $raw = [
                 ['type' => 'hero', 'heading' => 'First headline', 'body' => 'Start with text.',
-                    'style' => ['layout' => 'split', 'tone' => 'dark', 'spacing' => 'roomy'], 'image_url' => $image, 'image_alt' => 'Author "alternative"'],
+                    'style' => ['layout' => 'split', 'tone' => 'dark', 'spacing' => 'roomy', 'animation' => 'rise'], 'image_url' => $image, 'image_alt' => 'Author "alternative"'],
                 ['type' => 'content', 'heading' => 'Second block', 'body' => 'A <script> tag is text, not markup.'],
                 ['type' => 'hero', 'heading' => 'Third headline', 'body' => 'Another hero below the first.'],
-                ['type' => 'content', 'heading' => 'Fourth block', 'body' => 'Another text block.'],
+                ['type' => 'content', 'heading' => 'Fourth block', 'body' => 'Another text block.', 'style' => ['animation' => 'url(example.invalid)']],
                 ['type' => 'gallery', 'heading' => 'Gallery', 'items' => ['https://images.example.test/second.jpg', $image],
-                    'style' => ['layout' => 'split']],
+                    'style' => ['layout' => 'split', 'animation' => 'soft-fade']],
                 ['type' => 'form', 'heading' => 'Contact us', 'enabled' => true, 'collect_phone' => false, 'layout' => 'stacked'],
             ];
             $input = [
@@ -57,6 +57,10 @@ return [
                 test_assert_true(strpos($html, 'Second block') < strpos($html, 'Third headline'));
                 test_assert_true(strpos($html, 'Third headline') < strpos($html, 'Fourth block'));
                 test_assert_true(str_contains($html, 'data-layout="split" data-tone="dark" data-spacing="roomy"'));
+                test_assert_same(1, substr_count($html, '<section data-builder-block data-layout="split" data-tone="dark" data-spacing="roomy" data-animation="rise"'));
+                test_assert_same(1, substr_count($html, '<section data-builder-block data-layout="split" data-tone="light" data-spacing="normal" data-animation="soft-fade"'));
+                test_assert_true(str_contains($html, '@media (prefers-reduced-motion: no-preference)'));
+                test_assert_true(!str_contains($html, 'url(example.invalid)'));
                 test_assert_true(str_contains($html, 'alt="Author &quot;alternative&quot;"'));
                 test_assert_true(str_contains($html, '.gallery-card:first-child { grid-column: 1 / -1; }'));
                 $gallery = strstr($html, '<h2>Gallery</h2>');

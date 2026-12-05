@@ -36,6 +36,7 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
     <input type="hidden" name="block_stack_json" data-stack-input value="<?= e((string) json_encode($displayStack, $studioJson)) ?>">
     <script type="application/json" data-studio-media><?= json_encode($mediaChoices, $studioJson) ?></script>
     <script type="application/json" data-builder-composition-catalog><?= json_encode(\App\Services\BuilderCompositionCatalog::snapshot(), $studioJson) ?></script>
+    <script type="application/json" data-builder-hero-catalog><?= json_encode(\App\Services\BuilderHeroCatalog::snapshot(), $studioJson) ?></script>
     <div class="studio-intro">
         <div><h2 id="block-studio-title">Page content</h2>
             <p>Add a block, open it to edit, then save your draft. Move buttons work with keyboard and touch.</p></div>
@@ -62,7 +63,16 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
             <span class="studio-label">Search blocks</span>
             <input type="search" data-palette-search autocomplete="off" placeholder="Try gallery, FAQ or contact">
         </label>
-        <label class="studio-field" data-starter-control><span class="studio-label">Block purpose</span><select data-palette-category><option value="">All blocks</option><option value="start">Start the page</option><option value="explain">Explain your work</option><option value="trust">Build trust and answer questions</option><option value="act">Help visitors act</option></select></label>
+        <label class="studio-field" data-starter-control>
+            <span class="studio-label">Block category</span>
+            <select data-palette-category aria-describedby="block-category-help">
+                <option value="">All blocks</option>
+                <?php foreach (\App\Services\BuilderBlockCategories::all() as $category => $definition): ?>
+                    <option value="<?= e($category) ?>" data-block-types="<?= e(implode(',', $definition['types'])) ?>" data-search-aliases="<?= e($definition['keywords']) ?>"><?= e($definition['label']) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+        <p id="block-category-help" class="studio-item-guidance" data-starter-control>Categories help you browse. Mix and match blocks from any category on the same page.</p>
         <p hidden data-palette-empty>No blocks match. Try a different search.</p>
         <p role="status" aria-live="polite" tabindex="-1" data-palette-result-status></p>
         <div class="studio-palette-grid" data-palette-options></div>
@@ -76,6 +86,12 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
     <p class="studio-help">Edits stay private until you save and publish. Open one block at a time; use the outline to jump between them.</p>
     <details class="border rounded p-2 mb-3" data-stack-outline hidden>
         <summary class="p-2" data-stack-outline-label>Page outline</summary>
+        <label class="studio-field mb-2">
+            <span class="studio-label">Find a block on this page</span>
+            <input type="search" data-outline-search maxlength="120" autocomplete="off" aria-describedby="studio-outline-help" aria-keyshortcuts="Alt+Shift+J">
+        </label>
+        <p class="studio-help" id="studio-outline-help">Search by heading, block type, or position. Enter jumps to the first match. From within the editor, Alt+Shift+J opens this search.</p>
+        <p class="studio-help" role="status" aria-live="polite" data-outline-results></p>
         <ol class="d-grid gap-2 mb-0 ps-4" data-stack-outline-list></ol>
     </details>
     <div class="studio-list" id="block-studio-list" data-stack-list></div>
@@ -91,4 +107,5 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=builder-compositions-1" defer></script>
+<script src="/assets/block-studio.js?v=builder-shared-heroes-1" defer></script>
+<?php require __DIR__ . '/builder-outline-search.php'; ?>
