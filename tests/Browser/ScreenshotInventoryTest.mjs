@@ -24,8 +24,10 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
     const addedHtmlGets = (existsSync(resolve(root, 'src/Controllers/MediaDescriptionsController.php')) ? 2 : 0)
-        + (existsSync(resolve(root, 'src/Controllers/StoreVariantBatchesController.php')) ? 2 : 0);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 118 + addedHtmlGets);
+        + (existsSync(resolve(root, 'src/Controllers/StoreVariantBatchesController.php')) ? 2 : 0)
+        + (existsSync(resolve(root, 'src/Controllers/StoreStockCountsController.php')) ? 2 : 0)
+        + (existsSync(resolve(root, 'src/Controllers/BuilderSectionsController.php')) ? 5 : 0);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 119 + addedHtmlGets);
     assert.equal(actual.routes.filter(isHtmlRoute).length, 108 + addedHtmlGets);
     for (const suffix of ['', '/{memberId}', '/{memberId}/access', '/{memberId}/code', '/{memberId}/remove']) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/paid-access/members' + suffix && isHtmlRoute(r)));
@@ -72,6 +74,8 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.views.includes('customer/builder-support-widget'));
     assert.ok(actual.routes.some(r => r.route === '/services/{id}/builder/releases'));
     assert.ok(actual.views.includes('customer/builder-publication'));
+    assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/builder/content-export' && !isHtmlRoute(r)));
+    assert.ok(actual.partials.includes('customer/partials/builder-content-export'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/statistics'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/articles/time-preview'));
     assert.ok(actual.views.includes('customer/article-time-preview'));
@@ -251,4 +255,52 @@ test('Stock worksheet CSV exclusion requires the exact guarded download controll
         assert.equal(validateCoverage(actual, fixture())[0].status, 'excluded-text-download');
     });
     assert.throws(() => withRouteSource(prefix + "[App\\Controllers\\StoreProductsController::class, 'variants']);", () => {}), /Text download route handler changed/);
+});
+
+
+test('Saved Builder content JSON attachment exclusion requires its exact handler and path', () => {
+    const route = '/services/{id}/builder/content-export';
+    const prefix = "$app->router()->get('/', $handler);\n$app->router()->get('" + route + "', ";
+    const handler = "[App\\Controllers\\BuilderController::class, 'downloadContent']";
+    withRouteSource(prefix + handler + ');', actual => {
+        const excluded = validateCoverage(actual, fixture());
+        assert.equal(excluded.length, 1);
+        assert.equal(excluded[0].route, route);
+        assert.equal(excluded[0].status, 'excluded-json-download');
+        assert.match(excluded[0].reason, /Private saved Builder content JSON attachment/);
+        assert.match(excluded[0].reason, /direct-customer authority/);
+        assert.match(excluded[0].reason, /failure responses/);
+        const substituted = fixture();
+        substituted.routes[0] = route;
+        assert.throws(() => validateCoverage(actual, substituted), /GET route inventory omission or substitution/);
+        const inventedCapture = fixture();
+        inventedCapture.entries[0].route = route;
+        assert.throws(() => validateCoverage(actual, inventedCapture), /Uncaptured GET route/);
+    });
+    for (const changed of [
+        "[App\\Controllers\\OtherController::class, 'downloadContent']",
+        "[App\\Controllers\\BuilderController::class, 'index']",
+        "[App\\Controllers\\BuilderController::class, 'supportWidget']",
+        '$handler',
+    ]) {
+        assert.throws(() => withRouteSource(prefix + changed + ');', () => {}), /JSON download route handler changed/);
+    }
+    for (const unregistered of [route + '.json', route + '/preview', '/services/{id}/builder/other-export']) {
+        const source = "$app->router()->get('/', $handler);\n$app->router()->get('" + unregistered + "', " + handler + ');';
+        withRouteSource(source, actual => {
+            assert.equal(isHtmlRoute(actual.routes[1]), true);
+            assert.throws(() => validateCoverage(actual, fixture()), /GET route inventory omission/);
+        });
+    }
+});
+
+test('Builder content export partial cannot be omitted or replaced by another included partial', () => {
+    const inv = { ...inventory, partials: ['customer/partials/builder-content-export'] };
+    assert.throws(() => validateCoverage(inv, fixture()), /Unrendered shared PHP partial/);
+    const substituted = fixture();
+    substituted.rendered_partials = ['customer/partials/site-navigation'];
+    assert.throws(() => validateCoverage(inv, substituted), /Unrendered shared PHP partial/);
+    const complete = fixture();
+    complete.rendered_partials = [...inv.partials];
+    assert.equal(validateCoverage(inv, complete).length, 1);
 });
