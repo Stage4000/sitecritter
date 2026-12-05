@@ -46,8 +46,9 @@ human novice, assistive-tech, physical-device and actual-host acceptance remain
 separate.
 
 The existing disposable MariaDB workflow fixture additionally checks Magazine
-receipts, repeat behavior, a second connection, checked artifact bytes, and
-unchanged selected Blog/Builder releases and jobs. Native checks run only in
+receipts, repeat behavior, a second connection, private preparation, explicit
+fixture selection, checked bytes and exact rollback to the original Blog release,
+with unchanged Builder release and jobs. Native checks run only in
 hosted disposable CI; no local service is started. No provider, permission,
 schema, listener, live website or deployment change is introduced. SiteCritter
 mascot artwork is not added to customer-owned published pages.

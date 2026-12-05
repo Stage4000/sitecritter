@@ -13,6 +13,25 @@ function blog_magazine_seed(Tests\Support\BlogStructuredBodyFixture $f): void
 }
 
 return [
+    'Magazine preparation stays private and its explicit fixture selection rolls back to exact original bytes' => static function (): void {
+        $f=new Tests\Support\BlogStructuredBodyFixture();
+        try {
+            blog_magazine_seed($f);
+            $original=$f->source->blog->prepare(1,10,1,1,1);
+            $f->source->blog->select(1,10,1,1,1,$original['generation'],$original['id']);
+            $before=$f->source->blog->selectedDelivery(1,10);$builder=$f->source->builder->selectedDelivery(1,10);
+            $f->app->blog()->saveLayout(1,10,0,'magazine',true,1);
+            $candidate=$f->source->blog->prepare(1,10,1,2,1);
+            test_assert_same($before,$f->source->blog->selectedDelivery(1,10));
+            $f->source->blog->select(1,10,1,2,1,$candidate['generation'],$candidate['id']);
+            $selected=$f->source->blog->selectedDelivery(1,10);
+            test_assert_true(str_contains($selected['files']['blog/index.html'],'class="blog-index blog-index-magazine"'));
+            $f->source->blog->rollback(1,10,1,$candidate['generation']+1,$before['id']);
+            test_assert_same($before,$f->source->blog->selectedDelivery(1,10));
+            test_assert_same($builder,$f->source->builder->selectedDelivery(1,10));
+            test_assert_same([], $f->state()['jobs']);
+        } finally {$f->close();}
+    },
     'Magazine saves through native routes and preview reads preserve content and release state' => static function (): void {
         $f=new Tests\Support\BlogStructuredBodyFixture();
         try {
