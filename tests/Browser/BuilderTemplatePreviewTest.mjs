@@ -1,0 +1,228 @@
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {after, before, test} from 'node:test';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+
+const {chromium} = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const origin = 'https://platform.example.test';
+const fixturePath = fileURLToPath(new URL('./template-preview-fixture.php', import.meta.url));
+const output = process.env.BUILDER_TEMPLATE_PREVIEW_SCREENSHOTS;
+const reports = [];
+let browser;
+before(async () => {
+    browser = await chromium.launch({executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium', headless: true});
+    if (output) mkdirSync(output, {recursive: true});
+});
+after(async () => {
+    await browser?.close();
+    if (output) writeFileSync(resolve(output, 'renderer-report.json'), JSON.stringify(reports, null, 2) + '\n');
+});
+
+function render(category, tone, mode, accent = '#123456') {
+    const result = spawnSync(process.env.PHP_BINARY || 'php', [fixturePath], {
+        input: JSON.stringify({category, tone, mode, accent}), encoding: 'utf8', maxBuffer: 4 * 1024 * 1024,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    const fixture = JSON.parse(result.stdout);
+    assert.equal(fixture.inputUnchanged, true, 'preview must not modify stored/applied template data');
+    for (const page of Object.values(fixture.pages)) {
+        page.body = Buffer.from(page.bodyBase64, 'base64');
+        assert.equal(createHash('sha256').update(page.body).digest('hex'), page.sha256);
+        assert.doesNotMatch(page.body.toString(), /PRIVATE_TEMPLATE_CANARY|private\.example\.invalid/);
+    }
+    return fixture;
+}
+
+async function mount(t, fixture, width, scheme) {
+    const context = await browser.newContext({viewport: {width, height: 960}, colorScheme: scheme, javaScriptEnabled: false});
+    t.after(() => context.close());
+    const requests = [], unexpected = [];
+    await context.route('**/*', async route => {
+        const request = route.request(), url = new URL(request.url());
+        requests.push({url: url.href, method: request.method()});
+        if (url.origin !== origin || request.method() !== 'GET') {
+            unexpected.push({url: url.href, method: request.method()});
+            return route.abort();
+        }
+        if (url.pathname === '/templates/12/preview' && [...url.searchParams.keys()].every(key => key === 'page')) {
+            const page = fixture.pages[url.searchParams.get('page') || '33'];
+            if (page) return route.fulfill({contentType: 'text/html', body: page.body, headers: {
+                'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
+                'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer',
+            }});
+        }
+        if (/^\/assets\/builder-demos\/(?:auto|stay|advisory|table|studio)-(?:hero|detail)\.webp$/.test(url.pathname) && !url.search) {
+            return route.fulfill({contentType: 'image/webp', body: readFileSync(resolve(root, 'public', '.' + url.pathname))});
+        }
+        if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
+        unexpected.push({url: url.href, method: request.method()});
+        return route.abort();
+    });
+    t.after(() => {
+        assert.deepEqual(unexpected, [], 'the fixture must never hide unexpected/external requests');
+        assert.ok(requests.every(request => request.method === 'GET'), 'sample interactions must never submit');
+    });
+    return {page: await context.newPage(), requests};
+}
+
+// Measure computed ink against the actual composited ancestor surface, including alpha colors.
+async function palette(locator, focus = false) {
+    return locator.evaluate((element, focused) => {
+        const rgb = value => {const channels = value.match(/[\d.]+/g).map(Number); return [channels[0], channels[1], channels[2], channels[3] ?? 1];};
+        const background = node => {
+            if (!node) return [255, 255, 255];
+            const color = rgb(getComputedStyle(node).backgroundColor), parent = background(node.parentElement);
+            return color.slice(0, 3).map((channel, index) => channel * color[3] + parent[index] * (1 - color[3]));
+        };
+        const luminance = color => color.slice(0, 3).map(channel => channel / 255).map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4).reduce((sum, channel, index) => sum + channel * [.2126, .7152, .0722][index], 0);
+        const style = getComputedStyle(element), surface = background(focused ? element.parentElement : element);
+        const ink = rgb(focused ? style.outlineColor : style.color), a = luminance(ink), b = luminance(surface);
+        return {text: element.textContent.trim().slice(0, 90), contrast: (Math.max(a, b) + .05) / (Math.min(a, b) + .05),
+            outlineStyle: style.outlineStyle, outlineWidth: parseFloat(style.outlineWidth), outlineOffset: parseFloat(style.outlineOffset),
+            height: element.getBoundingClientRect().height, focused: document.activeElement === element};
+    }, focus);
+}
+
+async function keyboardFocus(page, target) {
+    for (let i = 0; i < 80 && !await target.evaluate(element => document.activeElement === element); i++) await page.keyboard.press('Tab');
+    const result = await palette(target, true);
+    assert.equal(result.focused, true, 'native Tab must reach the real control');
+    assert.ok(result.height >= 44, `44px control: ${JSON.stringify(result)}`);
+    assert.notEqual(result.outlineStyle, 'none');
+    assert.ok(result.outlineWidth >= 2 && result.outlineOffset >= 2, `visible outside focus indicator: ${JSON.stringify(result)}`);
+    assert.ok(result.contrast >= 3, `focus indicator contrast: ${JSON.stringify(result)}`);
+    return result;
+}
+
+async function inspect(page, fixture, profile, tone) {
+    const types = await page.locator('main > [data-builder-block]').evaluateAll(elements => elements.map(element => {
+        if (element.id === 'contact') return 'form';
+        if (element.classList.contains('hero')) return 'hero';
+        for (const type of ['cards', 'faq', 'process', 'cta', 'facts', 'testimonials']) if (element.classList.contains('builder-' + type)) return type;
+        if (element.querySelector('.gallery-grid')) return 'gallery';
+        if (element.querySelector('.feature-list')) return 'features';
+        return 'content';
+    }));
+    assert.deepEqual(types, fixture.inputTypes, 'every supported type retains its authored order');
+    assert.deepEqual(await page.locator('main > [data-builder-block]').evaluateAll(elements => elements.map(element => ({
+        tone: element.dataset.tone, layout: element.dataset.layout, spacing: element.dataset.spacing,
+    }))), fixture.styles);
+    const expectedSurface = {light: 'rgb(255, 255, 255)', tint: 'rgb(237, 245, 250)', dark: 'rgb(21, 42, 54)'}[tone];
+    assert.deepEqual(await page.locator('main > [data-builder-block]').evaluateAll(elements => elements.map(element => getComputedStyle(element).backgroundColor)),
+        fixture.inputTypes.map(() => expectedSurface), 'authored section tone must win over each demo skin');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'content/footer must reflow without page overflow');
+    if (page.viewportSize().width === 320) {
+        const entries = await page.locator('.builder-process .builder-entry').evaluateAll(elements => elements.map(element => {
+            const style = getComputedStyle(element), copy = element.querySelector('.builder-entry-copy');
+            return {direction: style.flexDirection, copyWidth: copy.getBoundingClientRect().width,
+                available: element.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth),
+                fontSize: parseFloat(getComputedStyle(copy).fontSize)};
+        }));
+        assert.ok(entries.length > 0);
+        for (const entry of entries) {
+            assert.equal(entry.direction, 'column', 'narrow ordered steps must stack their marker above copy');
+            assert.ok(entry.copyWidth >= entry.available - 1, `process copy uses the full inner width: ${JSON.stringify(entry)}`);
+            assert.ok(entry.copyWidth >= entry.fontSize * 4, `process copy cannot collapse to one to three characters per line: ${JSON.stringify(entry)}`);
+        }
+    }
+    if (page.viewportSize().width === 1440) {
+        assert.deepEqual(await page.locator('.builder-process .builder-entry').evaluateAll(elements => elements.map(element => getComputedStyle(element).flexDirection)),
+            ['row', 'row'], 'desktop ordered steps retain their horizontal marker/copy layout');
+    }
+    for (const image of await page.locator('img').all()) {
+        await image.scrollIntoViewIfNeeded();
+        await image.evaluate(element => element.decode());
+        const details = await image.evaluate(element => ({src: element.src, loaded: element.complete && element.naturalWidth > 0}));
+        assert.equal(details.loaded, true);
+        assert.match(details.src, new RegExp('^' + origin.replaceAll('.', '\\.') + '/assets/builder-demos/' + profile + '-(?:hero|detail)\\.webp$'));
+    }
+    assert.ok(await page.locator('img').count() > 0, 'real demo art must be decoded');
+    const ratios = [];
+    for (const selector of ['.hero h1', '.hero .lead', '.builder-entry-action', '.builder-cta-button', '.hero .button']) {
+        const targets = page.locator(selector);
+        assert.ok(await targets.count() > 0, `meaningful contrast target ${selector}`);
+        for (const target of await targets.all()) {
+            const value = await palette(target);
+            assert.ok(value.contrast >= 4.5, `${tone} ${selector} text contrast: ${JSON.stringify(value)}`);
+            ratios.push(value);
+        }
+    }
+    for (const target of await page.locator('footer p, footer .business-list li, footer .business-card-title, footer a').all()) {
+        const value = await palette(target);
+        assert.ok(value.contrast >= 4.5, `visible footer text contrast: ${JSON.stringify(value)}`);
+        ratios.push(value);
+    }
+    assert.equal(await page.locator('form, button[type=submit]').count(), 0);
+    const submit = page.locator('.contact-form button');
+    assert.equal(await submit.count(), 1);
+    assert.equal(await submit.isDisabled(), true);
+    assert.equal(await submit.getAttribute('type'), 'button');
+    const location = page.url();
+    const field = page.locator('.contact-form input:not([type=hidden])').first();
+    if (await field.isEnabled()) {await field.fill('Synthetic visitor'); await field.press('Enter');}
+    assert.equal(page.url(), location, 'Enter in sample fields cannot navigate/submit');
+    assert.doesNotMatch(await page.content(), /PRIVATE_TEMPLATE_CANARY|private\.example\.invalid/);
+    for (const anchor of await page.locator('a[href]').all()) {
+        const href = await anchor.getAttribute('href');
+        if (href.startsWith('#') || href === 'mailto:hello@example.invalid') continue;
+        const target = new URL(href, origin);
+        assert.equal(target.origin, origin);
+        if (fixture.mode === 'normal' && href === '/') continue; // Normal renderer's genuine site-brand home link.
+        assert.equal(target.pathname, '/templates/12/preview');
+        assert.ok(!target.search || ['33', '34'].includes(target.searchParams.get('page')));
+        assert.ok([...target.searchParams.keys()].every(key => key === 'page'));
+    }
+    return ratios;
+}
+
+const variants = [
+    ['automotive', 'auto'], ['lodging', 'stay'], ['consulting', 'advisory'], ['restaurant', 'table'], ['portfolio', 'studio'],
+];
+for (const [category, profile] of variants) test(`fictional ${profile} preview keeps all eleven blocks readable in light/tint/dark tones`, async t => {
+    // Each skin gets every tone; width/text-size/device-theme assignments avoid a redundant Cartesian matrix.
+    for (const [tone, width, scheme, scale] of [['light', 320, 'light', 100], ['tint', 1440, 'dark', 100], ['dark', 320, 'dark', 200]]) {
+        const fixture = render(category, tone, 'demo');
+        const {page, requests} = await mount(t, fixture, width, scheme);
+        await page.goto(origin + '/templates/12/preview?page=33');
+        await page.evaluate(value => document.documentElement.style.fontSize = value + '%', scale);
+        const ratios = await inspect(page, fixture, profile, tone);
+        assert.match(await page.locator('.preview-banner').textContent(), /Fictional sample content/);
+        assert.match(await page.locator('footer').textContent(), /Fictional business, shown for template preview only/);
+        const focus = [];
+        for (const selector of ['.builder-entry-action', '.hero .button', '.builder-cta-button', '.builder-faq summary']) {
+            focus.push(await keyboardFocus(page, page.locator(selector).first()));
+        }
+        const question = page.locator('.builder-faq summary').first();
+        await question.press('Enter');
+        assert.equal(await question.evaluate(element => element.parentElement.open), true, 'native FAQ keyboard disclosure works');
+        await question.press('Enter');
+        assert.equal(await question.evaluate(element => element.parentElement.open), false);
+        if (output) await page.screenshot({path: resolve(output, `${profile}-${tone}-${width}-${scale}.png`), fullPage: true});
+        // Native navigation, not script dispatch, must load the other preview page.
+        const other = page.locator('header nav a[href="/templates/12/preview?page=34"]');
+        for (let i = 0; i < 80 && !await other.evaluate(element => document.activeElement === element); i++) await page.keyboard.press('Tab');
+        assert.equal(await other.evaluate(element => document.activeElement === element), true);
+        await Promise.all([page.waitForURL(origin + '/templates/12/preview?page=34'), page.keyboard.press('Enter')]);
+        assert.equal(await page.locator('.builder-cards, .builder-process, .builder-testimonials').count(), 3);
+        assert.equal(await page.locator('.gallery-grid').count(), 1, 'a spare-slot preview gallery supplements the structured-only sample, without changing stored content');
+        reports.push({category, tone, width, scheme, scale, fixtureHashes: Object.fromEntries(Object.entries(fixture.pages).map(([id, value]) => [id, value.sha256])), ratios, focus, requests: requests.length});
+    }
+});
+
+for (const [width, scale, tone, accent] of [[1440, 200, 'dark', '#ffff00'], [320, 200, 'light', '#ffffff']]) test(`shared non-demo Builder renderer preserves action contrast and native reflow ${width}/${scale} ${accent}`, async t => {
+    const fixture = render('consulting', tone, 'normal', accent);
+    const {page, requests} = await mount(t, fixture, width, 'dark');
+    await page.goto(origin + '/templates/12/preview?page=33');
+    await page.evaluate(value => document.documentElement.style.fontSize = value + '%', scale);
+    assert.equal(await page.locator('body.template-demo').count(), 0, 'must exercise shared renderer without catalog skin');
+    const ratios = await inspect(page, fixture, 'advisory', tone);
+    const focus = [];
+    for (const selector of ['.builder-entry-action', '.hero .button', '.builder-cta-button']) focus.push(await keyboardFocus(page, page.locator(selector).first()));
+    if (output) await page.screenshot({path: resolve(output, `normal-${tone}-${width}-${scale}.png`), fullPage: true});
+    reports.push({mode: 'normal', width, scale, tone, accent, ratios, focus, fixtureHashes: Object.fromEntries(Object.entries(fixture.pages).map(([id, value]) => [id, value.sha256])), requests: requests.length});
+});

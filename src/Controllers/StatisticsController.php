@@ -27,7 +27,7 @@ final class StatisticsController
             $service = filter_var($request->route('id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
             $customer = (int) ($user['customer_id'] ?? 0);
             if ($service === false || $customer < 1) { throw new DomainException(); }
-            $query = $this->app->db()->pdo()->prepare("SELECT s.id,s.name,s.service_type,p.builder_enabled,w.builder_enrolled,w.id AS website_id,w.name AS website_name FROM services s INNER JOIN websites w ON w.service_id=s.id LEFT JOIN plans p ON p.id=s.plan_id WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting' LIMIT 1");
+            $query = $this->app->db()->pdo()->prepare("SELECT s.id,s.name,s.service_type,p.builder_enabled,w.builder_enrolled,w.id AS website_id,w.name AS website_name FROM services s LEFT JOIN websites w ON w.service_id=s.id LEFT JOIN plans p ON p.id=s.plan_id WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting' LIMIT 1");
             $query->execute(['service'=>$service,'customer'=>$customer]);
             $site = $query->fetch(PDO::FETCH_ASSOC);
             if (!$site) { throw new DomainException(); }
@@ -42,6 +42,7 @@ final class StatisticsController
         catch (DomainException $error) { $period = new StatisticsPeriod([], $now); $notice = $error->getMessage() . ' Showing the default last 7 completed days in UTC.'; $status = 422; }
         // There is deliberately no live source adapter, sample-data switch or query override.
         return $this->app->render('customer/statistics', ['site'=>$site, 'service'=>$site, 'workspaceSection'=>'statistics',
+            'workspaceHasSiteRecord'=>$site['website_id'] !== null,
             'canEdit'=>BuilderEnrollmentPolicy::allows($site + ['website'=>['builder_enrolled'=>$site['builder_enrolled']]]), 'period'=>$period,
             'report'=>StatisticsAggregate::unavailable($period), 'notice'=>$notice], $status);
     }
