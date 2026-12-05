@@ -91,7 +91,7 @@
         const field = document.getElementById(button.dataset.fontChoose);
         if (!available.size || !(field instanceof HTMLSelectElement)) continue;
         button.hidden = false;
-        button.addEventListener('click', async () => {
+        button.addEventListener('click', () => {
             trigger = button;
             select = field;
             target.textContent = 'Choose a Google font for ' + button.dataset.fontRole;
@@ -99,8 +99,8 @@
             query.value = category.value = '';
             root.open = true;
             changed();
-            await openCatalog();
-            if (trigger === button) (query.disabled ? cancel : query).focus();
+            openCatalog();
+            query.focus();
         });
     }
     cancel.addEventListener('click', returnToStyle);
@@ -128,7 +128,9 @@
     async function openCatalog() {
         if (!root.open || families || loading) return;
         controls.hidden = false;
-        query.disabled = category.disabled = previous.disabled = next.disabled = true;
+        // Let keyboard users focus and type on the first frame, even on a slow
+        // connection; refresh applies their input once the catalog arrives.
+        category.disabled = previous.disabled = next.disabled = true;
         status.textContent = 'Loading font catalog…';
         loading = true;
         try {
@@ -141,7 +143,7 @@
                 throw new Error('Invalid font catalog');
             }
             families = entries;
-            query.disabled = category.disabled = false;
+            category.disabled = false;
             refresh();
         } catch {
             status.textContent = 'The catalog couldn’t load. Close and reopen to retry, or browse on Google Fonts.';

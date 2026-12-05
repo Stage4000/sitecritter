@@ -11,7 +11,7 @@ const origin='https://settings.example.test',path='/services/10/builder',assetRo
 const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,{width=390,theme='light',javascript=true,fetch=true,intercept,blockFirstEnhancement=false,fontCatalog=false}={}){
+async function environment(t,{width=390,theme='light',javascript=true,fetch=true,intercept,blockFirstEnhancement=false,fontCatalog=false,fontCatalogGate}={}){
  const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./settings-save-fixture.php',import.meta.url)),...(fontCatalog?['font-catalog']:[])]);
  const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');assert.equal(JSON.parse((await lines.next()).value).ready,true);
  let pending=Promise.resolve();const fixture=input=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value);});pending=next.catch(()=>{});return next;};
@@ -24,6 +24,7 @@ async function environment(t,{width=390,theme='light',javascript=true,fetch=true
   if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
   assert.equal(url.origin,origin);
   if(url.pathname==='/assets/settings-save.js'&&blockFirstEnhancement){blockFirstEnhancement=false;return route.abort();}
+  if(url.pathname==='/assets/builder-google-fonts.json'&&fontCatalogGate)await fontCatalogGate;
   if(/^\/assets\/[a-z0-9.-]+$/.test(url.pathname)){const file=resolve(fileURLToPath(assetRoot),'.'+url.pathname);assert.ok(existsSync(file),file);return route.fulfill({contentType:url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':'image/webp',body:readFileSync(file)});}
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
   const raw=req.postData()||'';const form=req.headers()['content-type']?.includes('multipart/form-data')?Object.fromEntries([...raw.matchAll(/name="([^"]+)"\r\n\r\n([\s\S]*?)\r\n--/g)].map(m=>[m[1],m[2]])):Object.fromEntries(new URLSearchParams(raw));
@@ -208,7 +209,9 @@ test('Google Fonts browsing leaves the native device typography form working', a
 
 
 test('one searchable catalog assigns an installed font to the active role without submitting other edits', async t => {
- const {page,posts,responses}=await environment(t,{width:320,fontCatalog:true});
+ let releaseCatalog;
+ const fontCatalogGate = new Promise(resolve => { releaseCatalog = resolve; });
+ const {page,posts,responses}=await environment(t,{width:320,fontCatalog:true,fontCatalogGate});
  const panel=page.getByText('Reusable text styles',{exact:true});
  await panel.press('Enter');
  const display=page.getByLabel('Display font',{exact:true}),body=page.getByLabel('Body font',{exact:true});
@@ -217,14 +220,20 @@ test('one searchable catalog assigns an installed font to the active role withou
  const search=catalog.getByRole('searchbox');
  assert.equal(await display.locator('option').count(),4);
  await page.getByLabel('Website name',{exact:true}).fill('Keep this pending edit');
- await trigger.press('Enter');
- await search.waitFor();
+ try {
+  await trigger.press('Enter');
+  await search.waitFor();
+  assert.equal(await search.evaluate(el=>el===document.activeElement),true);
+  assert.match(await catalog.getByRole('status').textContent(),/Loading font catalog/);
+  await search.fill('noto naskh arabic');
+  await search.press('Enter');
+  assert.equal(posts.length,0);
+ } finally {
+  releaseCatalog();
+ }
+ await catalog.getByText('Not installed for use on this site').waitFor();
+ assert.equal(await search.inputValue(),'noto naskh arabic');
  assert.equal(await search.evaluate(el=>el===document.activeElement),true);
- assert.match(await catalog.getByRole('status').textContent(),/1,961/);
- await search.fill('noto naskh arabic');
- await search.press('Enter');
- assert.equal(posts.length,0);
- assert.equal(await catalog.getByText('Not installed for use on this site').isVisible(),true);
  await search.fill('atkinson hyperlegible');
  await catalog.getByRole('button',{name:'Use Atkinson Hyperlegible',exact:true}).press('Enter');
  assert.equal(await trigger.evaluate(el=>el===document.activeElement),true);
