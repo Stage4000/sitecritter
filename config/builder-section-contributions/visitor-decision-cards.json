@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-cards-comparison-bench",
+      "name": "Learning format comparison bench",
+      "industry": "Education",
+      "description": "Compare learning formats across aligned title, decision and action bands.",
+      "task": "Choose a learning format by how you want to practise and the kind of support you need.",
+      "hierarchy": "Three peer options share heading, explanation and action tracks. The reader can compare the same level of information across the bench; a longer title does not push only that option’s explanation or action out of alignment. An optional small image belongs to the title band, never replaces the decision copy.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose how you want to learn",
+        "items": [
+          {
+            "heading": "Learn with a class",
+            "body": "Choose a taught session when you want someone to introduce a subject and guide the practice. Check the starting knowledge, class format and equipment before joining.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss a class",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Build through a project",
+            "body": "Choose a project when you learn best by making something you can review and improve. Bring an idea and discuss the skills it needs, the materials involved and where guidance would help.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss a project",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Study around your day",
+            "body": "Choose independent study when you want to work through material in your own routine. Check how questions are handled and which activities need a shared session.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss independent study",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-comparison-bench",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-library-route-hub",
+      "name": "Library route hub",
+      "industry": "Libraries",
+      "description": "Four useful routes surround the section’s actual question at wide widths.",
+      "task": "Identify the library service that fits the reason for a visit, without treating one route as the preferred choice.",
+      "hierarchy": "The section heading becomes the center of a four-route board. Each surrounding card is a peer with a concrete next action. At narrower widths the question returns above the routes in normal source order. This is a heading-centered navigation board, not a featured card or a widened central item.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "What brings you to the library?",
+        "items": [
+          {
+            "heading": "Find something to read",
+            "body": "Start with a subject, an author or the kind of reading you enjoy. Ask about finding a title and which formats may suit you.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about reading",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Work on a question",
+            "body": "Describe the question you are researching and what you have already checked. Ask which collections or reference services could help you take it further.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about research",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Make space to study",
+            "body": "Explain whether you need a quiet place, a shared table or space for a small group. Check the arrangements before planning your visit.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about study space",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Join a shared activity",
+            "body": "Look for an activity that matches your interests and starting experience. Ask what participation involves and discuss any arrangements that would help you join.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about activities",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-library-route-hub",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-visit-enquiry-register",
+      "name": "Visit enquiry register",
+      "industry": "Museums and culture",
+      "description": "Titles and their enquiry actions share a top band above practical preparation notes.",
+      "task": "Find the right kind of visit enquiry quickly, then understand what information makes that conversation useful.",
+      "hierarchy": "Each entry pairs its subject and action first, with a full-width preparation brief beneath. The action is not buried after a varying amount of prose. An optional thumbnail sits beside the preparation note. At narrow widths the original subject, explanation and action order is preserved.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Bring the right details to your visit enquiry",
+        "items": [
+          {
+            "heading": "Change an existing booking",
+            "body": "Have the booking reference and the change you want to discuss ready. Explain whether the group, activity or access arrangements would also change, and wait for confirmation before changing your plans.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a booking",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Plan a group visit",
+            "body": "Describe the group, the purpose of the visit and the collections or activities that interest you. Mention how you expect the group to explore together so the practical arrangements can be discussed.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Plan a group visit",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Discuss access for a visit",
+            "body": "Describe the parts of a visit you want to take part in and the arrangements that would help. Ask about routes, interpretation or quieter spaces before choosing your visit plan.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss visit access",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-visit-enquiry-register",
+          "tone": "light",
+          "spacing": "compact"
+        }
+      }
+    }
+  ]
+}

@@ -33,7 +33,7 @@ final class BuilderCompositionCatalog
 
     public static function supports(mixed $id, ?string $type = null): bool
     {
-        if (BuilderHeroCatalog::supports($id, $type)) return true;
+        if (BuilderHeroCatalog::supports($id, $type) || BuilderAuthoredCatalog::supports($id, $type)) return true;
         $design = self::recipe($id);
         return $design !== null && ($type === null || $design['type'] === $type);
     }

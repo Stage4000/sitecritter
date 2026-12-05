@@ -9,6 +9,7 @@ final class BuilderCatalogGrid
 {
     public static function decorate(string $html, string $type, mixed $layout): string
     {
+        if (BuilderAuthoredCatalog::supports($layout, $type)) return BuilderAuthoredCatalog::decorate($html, $type, $layout);
         if ($type === 'hero' && BuilderHeroCatalog::supports($layout, 'hero')) return BuilderHeroCatalog::decorate($html, $layout);
         if ($type === 'content' && $layout === 'margin-notes') {
             $root = '<div class="builder-block-copy">';

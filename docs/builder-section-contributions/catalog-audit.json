@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "baseHead": "42fe9dae176974e6225717bbe44719583ba24d44",
+  "acceptedFloor": 51,
+  "remainingTo1000": 949,
+  "proposedDefinitions": 94,
+  "existingIdCurations": 54,
+  "definitionsByType": {
+    "cards": 18,
+    "content": 3,
+    "cta": 5,
+    "facts": 8,
+    "faq": 11,
+    "features": 9,
+    "form": 4,
+    "gallery": 4,
+    "hero": 12,
+    "pricing": 5,
+    "process": 12,
+    "testimonials": 3
+  },
+  "families": {
+    "config/builder-hero-contributions/campaign-heroes.json": {
+      "entries": 4,
+      "types": {
+        "hero": 4
+      },
+      "replacesExisting": false,
+      "acceptedIncrement": 0
+    },
+    "config/builder-hero-contributions/editorial-headers.json": {
+      "entries": 4,
+      "types": {
+        "hero": 4
+      },
+      "replacesExisting": false,
+      "acceptedIncrement": 0
+    },
+    "config/builder-hero-contributions/media-heroes.json": {
+      "entries": 4,
+      "types": {
+        "hero": 4
+      },
+      "replacesExisting": false,
+      "acceptedIncrement": 0
+    },
+    "config/builder-section-contributions/contact-conversations.json": {
+      "entries": 3,
+      "types": {
+        "form": 3
+      },
+      "replacesExisting": false,
+      "acceptedIncrement": 0
+    },
+    "config/builder-section-contributions/facts-and-answers.json": {
+      "entries": 4,
+      "types": {
+        "facts": 2,
+        "faq": 2
+      },
+      "replacesExisting": false,
+      "acceptedIncrement": 0
+    },
+    "config/builder-section-contributions/ordered-journeys.json": {
+      "entries": 4,
+      "types": {
+        "process": 4
+      },
+      "replacesExisting": false,
+      "acceptedIncrement": 0
+    },
+    "config/builder-section-contributions/quotation-voices.json": {
+      "entries": 2,
+      "types": {
+        "testimonials": 2
+      },
+      "replacesExisting": false,
+      "acceptedIncrement": 0
+    },
+    "config/builder-section-contributions/reading-and-action.json": {
+      "entries": 4,
+      "types": {
+        "content": 1,
+        "cta": 3
+      },
+      "replacesExisting": false,
+      "acceptedIncrement": 0
+    },
+    "config/builder-section-contributions/service-pricing-decisions.json": {
+      "entries": 5,
+      "types": {
+        "pricing": 5
+      },
+      "replacesExisting": false,
+      "acceptedIncrement": 0
+    },
+    "config/builder-section-contributions/visitor-decision-cards.json": {
+      "entries": 3,
+      "types": {
+        "cards": 3
+      },
+      "replacesExisting": false,
+      "acceptedIncrement": 0
+    },
+    "config/builder-media-contributions/gallery-stories.json": {
+      "entries": 3,
+      "types": {
+        "gallery": 3
+      },
+      "replacesExisting": false,
+      "acceptedIncrement": 0
+    },
+    "config/builder-curated-contributions/compositions-a.json": {
+      "entries": 17,
+      "types": {
+        "cards": 4,
+        "faq": 5,
+        "facts": 1,
+        "process": 2,
+        "features": 5
+      },
+      "replacesExisting": true,
+      "acceptedIncrement": 0
+    },
+    "config/builder-curated-contributions/compositions-b.json": {
+      "entries": 16,
+      "types": {
+        "cards": 7,
+        "features": 2,
+        "faq": 3,
+        "facts": 2,
+        "process": 2
+      },
+      "replacesExisting": true,
+      "acceptedIncrement": 0
+    },
+    "config/builder-curated-contributions/named-layouts.json": {
+      "entries": 21,
+      "types": {
+        "facts": 3,
+        "process": 4,
+        "cards": 4,
+        "faq": 1,
+        "content": 2,
+        "cta": 2,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": true,
+      "acceptedIncrement": 0
+    }
+  },
+  "countPolicy": "No duplicate IDs. Curations replace existing picker entries once and do not create new designs. No pending entry increases the accepted floor until authored hierarchy, full content, rendering, visual, same-picker and exact-head integration gates pass. Existing 39 accepted contributions are outside this pending registry inventory.",
+  "coreOwnerGate": "Generic picker and closed local-media parser/snapshot hooks are proposed patches, applied only to disposable test checkouts."
+}

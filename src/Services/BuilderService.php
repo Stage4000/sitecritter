@@ -1657,6 +1657,9 @@ CSS;
         if (str_contains($sectionsHtml, 'data-builder-bootstrap-grid=""')) {
             $blocksCss .= BuilderCatalogGrid::css();
         }
+        if (str_contains($sectionsHtml, 'data-builder-authored-design=""')) {
+            $blocksCss .= BuilderAuthoredCatalog::css($sectionsHtml);
+        }
         if (str_contains($sectionsHtml, 'data-builder-hero-design=""')) {
             $blocksCss .= BuilderHeroCatalog::css();
         }

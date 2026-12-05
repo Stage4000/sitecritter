@@ -1,0 +1,41 @@
+--- a/src/Services/BuilderBlockStack.php
++++ b/src/Services/BuilderBlockStack.php
+@@ -363,6 +363,7 @@
+     private static function image(mixed $value, array $owned, string $platformUrl, int $position): string
+     {
+         $value = self::text($value, 2048, $position);
++        if (BuilderLibraryMedia::supports($value)) return $value;
+         if ($value === '' || isset($owned[$value])) {
+             return $value;
+         }
+--- a/src/Services/BuilderReleaseAssets.php
++++ b/src/Services/BuilderReleaseAssets.php
+@@ -32,6 +32,18 @@
+             foreach ($images as $index => $image) {
+                 $source = $image['source'];
+                 $path = parse_url($source, PHP_URL_PATH);
++                // Closed, pinned package illustrations are public assets, not tenant uploads.
++                if (is_string($path) && BuilderLibraryMedia::known($path)) {
++                    $libraryHost = parse_url($source, PHP_URL_HOST);
++                    if ($libraryHost === null || $libraryHost === parse_url((string) $this->app->config('url'), PHP_URL_HOST)) {
++                        $bytes = BuilderLibraryMedia::read($path);
++                        $relative = 'media/' . hash('sha256', $bytes) . '.webp';
++                        $artifact['files'][$relative] = $bytes;
++                        $replacements[] = ['offset'=>$image['offset'],'length'=>$image['length'],'value'=>'/' . $relative];
++                        $expectedSources[$index] = '/' . $relative;
++                        continue;
++                    }
++                }
+                 if (!is_string($path) || !str_starts_with($path, '/uploads/')) { continue; }
+                 $host = parse_url($source, PHP_URL_HOST);
+                 if ($host !== null && $host !== parse_url((string) $this->app->config('url'), PHP_URL_HOST)) {
+--- a/src/Services/BuilderService.php
++++ b/src/Services/BuilderService.php
+@@ -2411,6 +2411,7 @@
+     /** @param array<mixed> $website */
+     private function imageAlternative(string $path, array $website): string
+     {
++        if (BuilderLibraryMedia::known($path)) return BuilderLibraryMedia::alternative($path);
+         $websiteId = (int) ($website['id'] ?? 0);
+         if ($websiteId < 1 || $path === '') {
+             return '';

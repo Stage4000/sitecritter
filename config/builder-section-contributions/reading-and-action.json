@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-run-in-story",
+      "name": "Run-in object story",
+      "industry": "Museums and culture",
+      "description": "An opening heading shares the start of a reading passage; the prose returns beneath it.",
+      "task": "Understand which personal context helps a museum interpret an object before discussing a possible contribution.",
+      "hierarchy": "At wide widths the actual heading occupies the start of the reading area. Prose first runs beside it, then returns to the full measure underneath. The heading is not a sidebar lasting the whole passage. An optional object image follows the complete reading stage; on phones the title returns above the prose.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "content",
+        "heading": "Every object carries a human story",
+        "body": "An object can tell us about the people who made, used or kept it. A name, a place or a memory can help explain why something mattered in everyday life. The details do not have to form a polished account: a clear distinction between what you know and what you are unsure about is useful.\n\nIf you are considering a contribution, gather the story that belongs with the object. Note who used it, how it came to you and which people or events it connects to. Keep any related photographs or notes with that account, and explain where the information came from.\n\nA first conversation helps establish whether the object and its story relate to the collection. It also creates room to discuss condition, handling and the information that would be needed before any decision. An enquiry begins that discussion; it does not mean an object has been accepted.",
+        "image_url": "",
+        "image_alt": "",
+        "style": {
+          "layout": "section-content-run-in-story",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-product-question-bridge",
+      "name": "Product question bridge",
+      "industry": "Retail",
+      "description": "The enquiry action forms a bridge between the question and the details needed to answer it.",
+      "task": "Ask a useful product question before choosing an item or option.",
+      "hierarchy": "The heading identifies the decision, the central action is the route forward, and a separate preparation zone explains which details to include. On small screens the natural question, preparation and action order remains intact. The action is neither a right-hand ticket nor an oversized hero statement.",
+      "preview_rows": [
+        [
+          4,
+          3,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Have a question about an item?",
+        "body": "Include the product name and the option you are considering. Explain what you need to check, such as size, material or compatibility, so the conversation starts with the right item.",
+        "button": {
+          "label": "Ask a product question",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-product-question-bridge",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-group-enquiry-close",
+      "name": "Group enquiry closing band",
+      "industry": "Nonprofit",
+      "description": "A purpose-and-preparation brief closes with one full-width action band.",
+      "task": "Prepare a group participation enquiry that makes the group’s interests and practical needs clear.",
+      "hierarchy": "The heading and preparation note form two parts of one brief. A full-width action closes both parts rather than sitting beside the copy or being attached to one reading column. The band is the shared next step after the group has considered its purpose and arrangements.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Bring your group into a local activity",
+        "body": "Share what the group hopes to contribute and the kinds of activities that interest you. Describe the mix of experience, how the group expects to take part and any access arrangements that would help.\n\nUse the first conversation to check whether a suitable activity is available and what preparation would be needed before the group commits.",
+        "button": {
+          "label": "Discuss a group activity",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-group-enquiry-close",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-reference-conversation",
+      "name": "Reference conversation close",
+      "industry": "Libraries",
+      "description": "The action continues the final reading line instead of becoming a separate button panel.",
+      "task": "Start a reference enquiry by explaining the question and the research already attempted.",
+      "hierarchy": "The heading introduces one short reading passage. The action completes its final invitation inline, preserving a continuous question-to-conversation flow instead of creating a separate rail, ticket or signoff block. It can wrap naturally to the next line on phones while retaining a full target.",
+      "preview_rows": [
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Not sure which source to try?",
+        "body": "Describe the question you are exploring and the sources you have already checked. Mention whether you need an introduction to the subject, help locating a particular record or ideas for taking the research further. To begin a reference enquiry,",
+        "button": {
+          "label": "ask a librarian",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-reference-conversation",
+          "tone": "light",
+          "spacing": "compact"
+        }
+      }
+    }
+  ]
+}

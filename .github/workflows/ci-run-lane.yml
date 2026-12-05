@@ -308,7 +308,7 @@ jobs:
           node --test tests/Browser/BuilderPublicationTest.mjs
           node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs
           node --test tests/Browser/BuilderSectionLibraryTest.mjs
-          node --test tests/Browser/BuilderCompositionCatalogTest.mjs tests/Browser/BuilderHeroCatalogTest.mjs
+          node --test tests/Browser/BuilderCompositionCatalogTest.mjs tests/Browser/BuilderHeroCatalogTest.mjs tests/Browser/BuilderAuthoredCatalogTest.mjs
           node --test tests/Browser/BuilderTemplatePreviewTest.mjs
           node --test tests/Browser/PaidAccessOfferTest.mjs
           node --test tests/Browser/PaidMemberWorkspaceTest.mjs
@@ -553,7 +553,7 @@ jobs:
           node --test tests/Browser/MediaDescriptionWorkflowTest.mjs
           node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs
           node --test tests/Browser/BuilderSectionLibraryTest.mjs
-          node --test tests/Browser/BuilderCompositionCatalogTest.mjs tests/Browser/BuilderHeroCatalogTest.mjs
+          node --test tests/Browser/BuilderCompositionCatalogTest.mjs tests/Browser/BuilderHeroCatalogTest.mjs tests/Browser/BuilderAuthoredCatalogTest.mjs
           node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
           node --test tests/Browser/BlogStructuredBodyTest.mjs
           node --test tests/Browser/SiteConnectionWorkspaceTest.mjs

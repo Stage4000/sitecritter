@@ -1,0 +1,220 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-process-enquiry-register",
+      "name": "Research enquiry register",
+      "industry": "Libraries and archives",
+      "description": "A numbered register separates the enquiry action from the information needed to carry it out.",
+      "task": "Prepare a useful research enquiry without overlooking the question, clues or contact route.",
+      "hierarchy": "Four ordered rows share three aligned columns: step number, action heading and supporting preparation. The consistent register makes the needed information easy to scan down the page.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Put your research question in good order",
+        "steps": [
+          {
+            "heading": "Set the question",
+            "body": "Write down what you want to find out and why it matters to your project. A focused question gives the library team a useful starting point."
+          },
+          {
+            "heading": "Gather your clues",
+            "body": "Keep relevant names, dates and references together. Include sources you have already checked, and mark any details you are unsure about."
+          },
+          {
+            "heading": "Choose a contact route",
+            "body": "Use the enquiry form for a written question, or contact the desk to discuss an in-person visit. Mention any access arrangements you would like to discuss."
+          },
+          {
+            "heading": "Send the enquiry",
+            "body": "Include the question, your starting references and a way to contact you. Keep a copy so you can refer to the same details when the team replies."
+          }
+        ],
+        "style": {
+          "layout": "section-process-enquiry-register",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-print-approval-gate",
+      "name": "Print approval gate",
+      "industry": "Printing and design",
+      "description": "Preparation leads into one shared approval checkpoint before collection and order review.",
+      "task": "Understand the point at which a print proof and specification must be agreed before production.",
+      "hierarchy": "Two open preparation steps lead to a full-width, strongly bounded approval gate. Two quieter follow-through steps sit beyond the gate. The central emphasis marks an actual permission to proceed, not a decorative featured card.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "From artwork to an agreed print order",
+        "steps": [
+          {
+            "heading": "Send the artwork and specification",
+            "body": "Share the artwork, intended size, quantity and paper preferences. The print team can then check what is needed for the order."
+          },
+          {
+            "heading": "Review the proof",
+            "body": "Check the proof against your intended wording and layout. Raise any changes with the team before giving approval."
+          },
+          {
+            "heading": "Approve the proof for production",
+            "body": "Confirm the final proof and agreed specification with the print team. Production follows that approval, so settle any outstanding changes before this point."
+          },
+          {
+            "heading": "Arrange the handover",
+            "body": "Confirm whether the finished order will be collected or delivered. Keep the agreed handover details with your order reference."
+          },
+          {
+            "heading": "Check the finished order",
+            "body": "Compare the items with the confirmed specification. Contact the team with the order reference if anything needs a closer review."
+          }
+        ],
+        "style": {
+          "layout": "section-process-print-approval-gate",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-brief-exchange",
+      "name": "Client and studio exchange",
+      "industry": "Professional services",
+      "description": "Three joined exchanges show a client contribution followed by the studio response.",
+      "task": "Know who contributes what while agreeing, delivering and handing over a small studio project.",
+      "hierarchy": "Six numbered steps form three joined pairs. The left part records a client contribution; the right part records the studio response. Reading order stays client then studio in each exchange, including on narrow screens.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Build a clear brief together",
+        "steps": [
+          {
+            "heading": "You share the project goals",
+            "body": "Tell the studio what you want to make, who it is for and the constraints already known. Existing examples can help explain the direction."
+          },
+          {
+            "heading": "The studio confirms the brief",
+            "body": "The studio brings the goals, proposed deliverables and open questions into a written brief for you to review."
+          },
+          {
+            "heading": "You agree the scope",
+            "body": "Review what is included, the proposed review points and how changes will be handled. Resolve questions with the studio before the work begins."
+          },
+          {
+            "heading": "The studio prepares the work",
+            "body": "The studio develops the agreed work and brings it to the planned review points. Feedback stays connected to the brief and the current version."
+          },
+          {
+            "heading": "You review the handover",
+            "body": "Check the delivered files and accompanying notes against the agreed scope. Bring any missing item or access question to the handover conversation."
+          },
+          {
+            "heading": "The studio completes the record",
+            "body": "The studio records the agreed handover and explains where to find the final materials. Keep that record for later questions or additional work."
+          }
+        ],
+        "style": {
+          "layout": "section-process-brief-exchange",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-museum-visit-folio",
+      "name": "Museum group visit folio",
+      "industry": "Museums and education",
+      "description": "A two-column folio reads down the preparation column, then down the visit and reflection column.",
+      "task": "Plan a group museum visit that connects preparation, the gallery experience and a later discussion.",
+      "hierarchy": "Steps one to three form the preparation column. Steps four to six continue in a separate visit-and-reflection column. A dividing rule and explicit numbering support column-by-column reading; phones return to one continuous ordered list.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Bring a group with a question to explore",
+        "steps": [
+          {
+            "heading": "Before the visit: choose a focus",
+            "body": "Choose a topic or question the group can explore through the collection. Share the focus with the museum team when discussing the visit."
+          },
+          {
+            "heading": "Arrange the group booking",
+            "body": "Contact the visits team with your group details and preferred dates. Discuss the route, available sessions and access arrangements before confirming."
+          },
+          {
+            "heading": "Prepare the group",
+            "body": "Explain the visit focus and what the group will do at the museum. Share arrival details and agree how people will stay together."
+          },
+          {
+            "heading": "At the museum: meet the team",
+            "body": "Use the agreed entrance and check in with the welcome team. Confirm the route and any practical changes before entering the galleries."
+          },
+          {
+            "heading": "Explore the collection",
+            "body": "Give the group time to look closely, ask questions and collect observations connected to the visit focus. Leave room for unexpected discoveries."
+          },
+          {
+            "heading": "Afterward: share what you found",
+            "body": "Return to the starting question with the group. Compare observations and choose an object or idea to explore further."
+          }
+        ],
+        "style": {
+          "layout": "section-process-museum-visit-folio",
+          "tone": "dark",
+          "spacing": "roomy"
+        }
+      }
+    }
+  ]
+}

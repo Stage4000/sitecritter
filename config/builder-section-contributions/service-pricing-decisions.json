@@ -1,0 +1,424 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-pricing-scope-comparison",
+      "name": "Scope comparison matrix",
+      "industry": "Professional services",
+      "description": "Three engagement scopes share aligned comparison bands for the brief, working mode and next decision.",
+      "task": "Compare exploratory, project and continuing work before requesting the right kind of proposal.",
+      "hierarchy": "Plan headings, quote basis, descriptions, inclusion lists and actions align across columns; matching inclusion labels support an informed comparison.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare ways to commission the work",
+        "body": "Start with how clearly the work is defined. These routes separate a question to explore, a project to deliver and a continuing responsibility. The written scope determines the proposal.",
+        "plans": [
+          {
+            "heading": "Clarity session",
+            "price": "Session quote",
+            "unit": "For a defined question",
+            "body": "Explore an unresolved question before committing to a larger piece of work.",
+            "features": [
+              "Scope: one business question",
+              "Working mode: review and discussion",
+              "Output: written next-step notes",
+              "Next decision: whether a project is needed"
+            ],
+            "featured": false,
+            "badge": "Explore",
+            "button": {
+              "label": "Discuss the question",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Defined project",
+            "price": "Project quote",
+            "unit": "Against an agreed brief",
+            "body": "Commission a specific result with deliverables, review points and boundaries agreed in writing.",
+            "features": [
+              "Scope: agreed project deliverables",
+              "Working mode: delivery and review",
+              "Output: the agreed handover",
+              "Next decision: approve the project brief"
+            ],
+            "featured": false,
+            "badge": "Deliver",
+            "button": {
+              "label": "Discuss a project",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Continuing support",
+            "price": "Agreement quote",
+            "unit": "For a recurring scope",
+            "body": "Set out a continuing responsibility, how requests are prioritized and what remains outside the agreement.",
+            "features": [
+              "Scope: a recurring responsibility",
+              "Working mode: planned requests",
+              "Output: the agreed ongoing work",
+              "Next decision: confirm the support scope"
+            ],
+            "featured": false,
+            "badge": "Maintain",
+            "button": {
+              "label": "Discuss ongoing work",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-scope-comparison",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-consultation-menu",
+      "name": "Consultation menu",
+      "industry": "Interior design",
+      "description": "Service-led menu rows pair a practical consultation brief with a separate quote-and-enquiry zone.",
+      "task": "Choose whether a first conversation, second opinion or scoped design brief fits the decision currently facing a homeowner.",
+      "hierarchy": "Each open menu row leads with the consultation purpose and preparation; quote basis and action sit together beside that particular service.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Choose the kind of design input you need",
+        "body": "You may need to clarify the problem, test a direction or prepare the next phase. Choose the conversation around the decision you want to make; fees follow the agreed scope.",
+        "plans": [
+          {
+            "heading": "Planning conversation",
+            "price": "By agreement",
+            "unit": "For an initial discussion",
+            "body": "Begin with how the room is used and the choices that currently feel difficult.",
+            "features": [
+              "Discuss the room and everyday routines",
+              "Identify decisions needing further work",
+              "Bring photos or a simple room outline"
+            ],
+            "featured": false,
+            "badge": "Starting point",
+            "button": {
+              "label": "Discuss initial ideas",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Design review",
+            "price": "Review quote",
+            "unit": "For an existing direction",
+            "body": "Take a second look at a layout, material choice or design direction before committing to it.",
+            "features": [
+              "Review the options already prepared",
+              "Explain the question behind the choice",
+              "Record the points needing a decision"
+            ],
+            "featured": false,
+            "badge": "Second look",
+            "button": {
+              "label": "Ask about a review",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Project brief",
+            "price": "Scope quote",
+            "unit": "For a defined next phase",
+            "body": "Turn an intended direction into a brief that separates required work from optional choices.",
+            "features": [
+              "Agree the intended result",
+              "Identify approvals and responsibilities",
+              "Record scope and exclusions"
+            ],
+            "featured": false,
+            "badge": "Next phase",
+            "button": {
+              "label": "Build a project brief",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-consultation-menu",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-bundle-and-support",
+      "name": "Bundle with focused support",
+      "industry": "Digital projects",
+      "description": "A complete project scope occupies the main panel beside two smaller, independently useful starting routes.",
+      "task": "Choose a full website project or commission discovery or review without treating focused work as a complete build.",
+      "hierarchy": "The combined scope spans the height of two supporting offers; its inclusion list is prominent, while the smaller offers state their narrower boundaries.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Choose a complete brief or focused help",
+        "body": "A full project and a focused piece of advice solve different problems. Start with the result you need now, then agree the work, responsibilities and exclusions before authorizing delivery.",
+        "plans": [
+          {
+            "heading": "Complete website project",
+            "price": "Project proposal",
+            "unit": "For the agreed launch scope",
+            "body": "Connect planning, content preparation and delivery through one written brief. The proposal identifies the result, responsibilities and review points for the whole project.",
+            "features": [
+              "Project goals and intended audience",
+              "Page structure and navigation outline",
+              "Content preparation responsibilities",
+              "Design review and approval points",
+              "Build scope and readiness checks",
+              "Handover materials and access",
+              "Ownership of continuing updates",
+              "Changes agreed before extra work"
+            ],
+            "featured": true,
+            "badge": "Combined scope",
+            "button": {
+              "label": "Discuss the full project",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Discovery only",
+            "price": "Discovery quote",
+            "unit": "Before authorizing delivery",
+            "body": "Clarify the work before deciding whether to commission a build.",
+            "features": [
+              "Goals and constraints",
+              "Proposed scope outline",
+              "No delivery work included"
+            ],
+            "featured": false,
+            "badge": "Focused starting point",
+            "button": {
+              "label": "Explore discovery",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Existing-site review",
+            "price": "Review quote",
+            "unit": "For a site already in use",
+            "body": "Understand a current site and identify work worth considering next.",
+            "features": [
+              "Agreed pages and visitor tasks",
+              "Observations and priorities",
+              "Implementation scoped separately"
+            ],
+            "featured": false,
+            "badge": "Focused review",
+            "button": {
+              "label": "Ask about a site review",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-bundle-and-support",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-engagement-ledger",
+      "name": "Engagement ledger",
+      "industry": "Commercial photography",
+      "description": "A shared ledger aligns assignment type, estimate basis, scope details and enquiry actions in separate columns.",
+      "task": "Compare how a portrait session, product set, location assignment or recurring commission should be scoped for an estimate.",
+      "hierarchy": "Each assignment is a complete ledger entry, with a dedicated estimate-basis column, an adjacent brief-and-inclusions column and its own action at the end.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          3,
+          2,
+          5,
+          2
+        ],
+        [
+          3,
+          2,
+          5,
+          2
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Match the estimate to the assignment",
+        "body": "A useful photography estimate starts with the subject, setting, delivery and intended use. These enquiry routes distinguish the unit of work before a proposal is prepared.",
+        "plans": [
+          {
+            "heading": "Portrait brief",
+            "price": "Session estimate",
+            "unit": "For an agreed portrait session",
+            "body": "For portraits planned around the people, setting and intended use of the photographs.",
+            "features": [
+              "Subjects and setting confirmed",
+              "Image selection agreed",
+              "Usage scope recorded"
+            ],
+            "featured": false,
+            "badge": "People",
+            "button": {
+              "label": "Discuss portraits",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Product brief",
+            "price": "Batch estimate",
+            "unit": "For an agreed product set",
+            "body": "For a defined group of products with a consistent treatment and delivery brief.",
+            "features": [
+              "Product list and variations confirmed",
+              "Styling responsibilities agreed",
+              "Output requirements recorded"
+            ],
+            "featured": false,
+            "badge": "Products",
+            "button": {
+              "label": "Discuss product work",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Assignment brief",
+            "price": "Project estimate",
+            "unit": "For a location-based story",
+            "body": "For work shaped by a location, activity or story rather than a repeated product treatment.",
+            "features": [
+              "Location and access discussed",
+              "Essential subjects identified",
+              "Delivery and intended use agreed"
+            ],
+            "featured": false,
+            "badge": "Location",
+            "button": {
+              "label": "Discuss an assignment",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Continuing brief",
+            "price": "Agreement estimate",
+            "unit": "For repeat commissions",
+            "body": "For related assignments that need an agreed process for briefing and reviewing each commission.",
+            "features": [
+              "Recurring requirements defined",
+              "Request and approval process agreed",
+              "Each assignment remains documented"
+            ],
+            "featured": false,
+            "badge": "Continuing work",
+            "button": {
+              "label": "Discuss repeat work",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-engagement-ledger",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-quotation-sheet",
+      "name": "Quotation scope sheet",
+      "industry": "Editorial services",
+      "description": "A single review is presented as a scope sheet: brief and quote basis above an itemized inclusion area and action footer.",
+      "task": "Establish what a website-copy review covers before requesting a written proposal.",
+      "hierarchy": "The review heading and description face a separate proposal-basis panel; the inclusion list spans beneath them and the enquiry action closes the sheet.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Define the review before discussing a fee",
+        "body": "The pages, intended readers and questions you want answered belong in the same brief. A written proposal can then identify the review, the material it covers and what the handover includes.",
+        "plans": [
+          {
+            "heading": "Website copy review",
+            "price": "Written proposal",
+            "unit": "For the agreed review scope",
+            "body": "A focused review of structure, clarity and consistency. Agree the pages and the questions that matter before work starts; rewriting and implementation can be scoped separately.",
+            "features": [
+              "Page inventory and intended readers",
+              "Structure and navigation observations",
+              "Repetition and missing-information notes",
+              "Terminology and tone observations",
+              "Priority changes for the next revision",
+              "Final scope and exclusions in writing"
+            ],
+            "featured": false,
+            "badge": "Scope before cost",
+            "button": {
+              "label": "Discuss the review",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-quotation-sheet",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}
