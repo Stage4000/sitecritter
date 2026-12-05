@@ -43,6 +43,15 @@ $recipientInvalid = $recipientInvalid ?? false;
     <script type="application/json" data-settings-snapshot><?= json_encode($settingsSnapshot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
     <script src="/assets/email-alert-save.js?v=5" defer></script>
     <script src="/assets/forms-settings.js?v=inline-1" defer></script>
+    <details class="email-alert-preview">
+        <summary>Preview a sample email alert</summary>
+        <p id="email-alert-preview-note">This is a sample, not a test email. Opening it does not send mail or save settings.</p>
+        <p>Real alerts include the visitor’s message and any contact details they provided. Choose a mailbox you control and only share alerts with people who should see them.</p>
+        <div class="email-alert-preview-message" role="group" aria-label="Sample email message" aria-describedby="email-alert-preview-note">
+            <p><strong>Subject:</strong> <?= e(\App\Services\FormsAlertMessage::SUBJECT) ?></p>
+            <pre><?= e(\App\Services\FormsAlertMessage::sampleBody()) ?></pre>
+        </div>
+    </details>
     <h2>How to check an alert</h2>
     <p>Open a message to see its email status. “Accepted by the mail system” does not guarantee it reached the inbox. If the outcome is unknown, check the receiving inbox before considering another email.</p>
 </div>
@@ -64,5 +73,10 @@ $recipientInvalid = $recipientInvalid ?? false;
 .site-alert-settings .email-settings-form input[aria-invalid=true] { border: 2px solid var(--dash-danger); }
 .site-alert-settings .site-link { display: inline-flex; align-items: center; min-height: 44px; }
 .site-alert-settings [hidden] { display: none !important; }
-@media (forced-colors: active) { .site-alert-settings :is(a, button, input):focus-visible { outline-color: Highlight; } }
+.site-alert-settings .email-alert-preview { margin-block: 1.5rem; max-width: 44rem; }
+.site-alert-settings .email-alert-preview summary { min-height: 44px; padding-block: .55rem; cursor: pointer; }
+.site-alert-settings .email-alert-preview summary:focus-visible { outline: 3px solid var(--dash-action); outline-offset: 4px; }
+.site-alert-settings .email-alert-preview-message { padding: .85rem; border: 1px solid var(--dash-muted); border-radius: .5rem; }
+.site-alert-settings .email-alert-preview-message pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+@media (forced-colors: active) { .site-alert-settings :is(a, button, input, summary):focus-visible { outline-color: Highlight; } }
 </style>

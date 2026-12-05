@@ -286,3 +286,26 @@ test('A delayed validation response preserves a newer address and off preference
     assert.equal(await e.page.locator('[data-forms-settings]').getAttribute('data-unsaved'),'false');
     if(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR){mkdirSync(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR,{recursive:true});await e.page.screenshot({path:resolve(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR,'delayed-fields-off-1200-dark.png'),fullPage:true});}
 });
+
+test('A keyboard-only sample email preview is read-only and fits 320px with 200 percent text',async t=>{
+    const e=await environment(t,{width:320,javascript:false,theme:'dark',textScale:2});
+    const summary=e.page.locator('.email-alert-preview summary');
+    const sample=e.page.getByRole('group',{name:'Sample email message'});
+    const before=await e.fixture({});
+    assert.equal(await sample.isVisible(),false);
+    await e.recipient.fill('private-draft@example.invalid');
+    await summary.focus();
+    await summary.press('Enter');
+    assert.equal(await sample.isVisible(),true);
+    assert.match(await sample.innerText(),/Subject: New website contact message/);
+    assert.match(await sample.locator('pre').innerText(),/Email: visitor@example\.invalid/);
+    assert.doesNotMatch(await sample.innerText(),/private-draft@example\.invalid/);
+    assert.match(await e.page.locator('#email-alert-preview-note').innerText(),/does not send mail or save settings/);
+    assert.equal(await e.recipient.inputValue(),'private-draft@example.invalid');
+    assert.equal(e.controls.posts.length,0);
+    assert.equal(e.controls.documents,1);
+    assert.deepEqual((await e.fixture({})).settings,before.settings);
+    assert.equal(await e.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await summary.press('Enter');
+    assert.equal(await sample.isVisible(),false);
+});

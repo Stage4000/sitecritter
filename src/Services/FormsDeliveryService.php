@@ -145,7 +145,8 @@ final class FormsDeliveryService
             $update=$this->app->db()->pdo()->prepare("UPDATE form_delivery_intents SET state='sending',attempts=attempts+1,claim_token=:token,updated_at=NOW() WHERE id=:id AND state='queued'");$update->execute(['token'=>$token,'id'=>(int)$intent['id']]);
             if($update->rowCount()!==1){return null;}
             return ['id'=>(int)$intent['id'],'recipient'=>(string)$intent['recipient'],'token'=>$token,
-                'body'=>"A visitor submitted a website contact form.\n\nName: ".$message['submitted_name']."\nEmail: ".$message['submitted_email']."\nPhone: ".$message['submitted_phone']."\n\n".$message['submitted_message']];
+                'body'=>FormsAlertMessage::body((string)$message['submitted_name'],(string)$message['submitted_email'],
+                    (string)$message['submitted_phone'],(string)$message['submitted_message'])];
         });
         if($claim===null){return;}
         try{$outcome=$transport->send($claim['recipient'],$claim['body']);if(!in_array($outcome,['recorded','accepted'],true)){$outcome='unknown';}}catch(Throwable $error){$outcome='unknown';}
