@@ -33,7 +33,7 @@
     let reorderTarget = null;
     let dragFrom = null;
     let paletteButton = null;
-    let paletteAfter = null;
+    let palettePlacement = null;
     let activeBlock = stack[0] || null;
     // This tab's block content only. Form metadata, authority and save receipts
     // deliberately remain outside the history, including after a draft save.
@@ -159,16 +159,23 @@
         paletteEmpty.hidden = count > 0;
         if (announce) setStatus(count === 1 ? '1 matching block.' : count + ' matching blocks.');
     }
-    function setPalette(open, initiator = null, after = null) {
+    const stalePlacement = 'The insertion position changed. Choose Add block again. Your draft is kept.';
+    function paletteInsertionIndex() {
+        if (palettePlacement === null) return stack.length;
+        const anchor = stack.indexOf(palettePlacement.block);
+        return anchor < 0 ? null : anchor + (palettePlacement.side === 'after' ? 1 : 0);
+    }
+    function setPalette(open, initiator = null, placement = null) {
         palette.hidden = !open;
         if (!open) sectionGeneration++;
         if (open) setSectionSource(false);
         paletteTriggers.forEach(trigger => trigger.setAttribute('aria-expanded', String(open)));
-        list.querySelectorAll('[data-insert-after]').forEach(trigger => trigger.setAttribute('aria-expanded', String(open && trigger === initiator)));
-        paletteAfter = open ? after : null;
+        list.querySelectorAll('[data-insert-before], [data-insert-after]').forEach(trigger => trigger.setAttribute('aria-expanded', String(open && trigger === initiator)));
+        palettePlacement = open ? placement : null;
         if (open) {
             paletteButton = initiator;
-            paletteHeading.textContent = after === null ? 'Choose a block' : 'Choose a block to add after block ' + (stack.indexOf(after) + 1);
+            paletteHeading.textContent = placement === null ? 'Choose a block'
+                : 'Choose a block to add ' + placement.side + ' block ' + (stack.indexOf(placement.block) + 1);
             paletteSearch.value = '';
             if (paletteCategory) paletteCategory.value = '';
             filterPalette();
@@ -589,12 +596,15 @@
             else studio.querySelector('[data-open-palette]').focus();
             setStatus(names[block.type] + ' removed. Use Undo remove to restore a recent block before saving.');
         });
-        const insert = button('Add after', () => setPalette(palette.hidden || paletteAfter !== block, insert, block));
-        insert.disabled = stack.length >= 30;
-        insert.dataset.insertAfter = '';
-        insert.setAttribute('aria-label', 'Add after block ' + (index + 1));
-        insert.setAttribute('aria-controls', palette.id);
-        insert.setAttribute('aria-expanded', 'false');
+        const insertionControl = side => {
+            const insert = button('Add ' + side, () => setPalette(palette.hidden || paletteButton !== insert, insert, {block, side}));
+            insert.disabled = stack.length >= 30;
+            insert.setAttribute('data-insert-' + side, '');
+            insert.setAttribute('aria-label', 'Add ' + side + ' block ' + (index + 1));
+            insert.setAttribute('aria-controls', palette.id);
+            insert.setAttribute('aria-expanded', 'false');
+            return insert;
+        };
         if (index > 1) {
             const first = button('Move to top', () => move(index, 0));
             first.setAttribute('aria-label', 'Move block ' + (index + 1) + ' to top');
@@ -606,7 +616,7 @@
             last.setAttribute('aria-label', 'Move block ' + (index + 1) + ' to bottom');
             controls.append(last);
         }
-        controls.append(insert, copy, remove);
+        controls.append(insertionControl('before'), insertionControl('after'), copy, remove);
         bar.append(drag, controls);
         const canvas = node('div', 'studio-canvas studio-' + block.type);
         Object.entries({...defaults, ...block.style}).forEach(([key, value]) => canvas.dataset[key] = value);
@@ -725,9 +735,8 @@
                 if (stack.length >= 30) { sectionMessage.textContent = 'This page already has 30 blocks. Remove one before inserting. Your selected section and draft are kept.'; return; }
                 if (block.type === 'form' && stack.some(current => current.type === 'form')) { sectionMessage.textContent = 'This page already has a contact form. Remove it before inserting another. Your selected section and draft are kept.'; return; }
                 if (form.querySelector('[name="access_visibility"]')?.value === 'members' && sectionPublicOnly(block)) { sectionMessage.textContent = 'This section has public-only images, links or a contact form. It cannot be inserted into a members-only page. Your draft is kept.'; return; }
-                const anchor = stack.indexOf(paletteAfter);
-                if (paletteAfter !== null && anchor < 0) { sectionMessage.textContent = 'The insertion position changed. Choose Add block again. Your draft is kept.'; return; }
-                const index = anchor < 0 ? stack.length : anchor + 1;
+                const index = paletteInsertionIndex();
+                if (index === null) { sectionMessage.textContent = stalePlacement; return; }
                 stack.splice(index, 0, JSON.parse(JSON.stringify(block)));
                 setPalette(false); sync(); draw(); focusCard(index);
                 setStatus(summary.name + ' inserted as an independent unsaved copy. Save the page when ready.');
@@ -784,8 +793,8 @@
     presets.forEach(([type, title, description, preview, content]) => {
         const item = button('', () => {
             if (stack.length >= 30 || (type === 'form' && stack.some(block => block.type === 'form'))) return;
-            const anchor = stack.indexOf(paletteAfter);
-            const index = anchor < 0 ? stack.length : anchor + 1;
+            const index = paletteInsertionIndex();
+            if (index === null) { setStatus(stalePlacement); return; }
             stack.splice(index, 0, {type, ...JSON.parse(JSON.stringify(content))});
             setPalette(false); sync(); draw(); focusCard(index);
             setStatus(title + ' added at position ' + (index + 1) + '.');
@@ -800,7 +809,7 @@
         item.append(graphic, node('strong', '', title), node('small', '', description));
         paletteOptions.append(item);
     });
-    paletteTriggers.forEach(control => control.addEventListener('click', () => setPalette(palette.hidden || paletteAfter !== null, control)));
+    paletteTriggers.forEach(control => control.addEventListener('click', () => setPalette(palette.hidden || palettePlacement !== null, control)));
     studio.querySelector('[data-close-palette]').addEventListener('click', () => setPalette(false));
     paletteSearch.addEventListener('input', () => filterPalette(true));
     paletteCategory?.addEventListener('change', () => filterPalette(true));
