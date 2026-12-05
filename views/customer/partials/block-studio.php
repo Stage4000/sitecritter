@@ -76,6 +76,12 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
     <p class="studio-help">Edits stay private until you save and publish. Open one block at a time; use the outline to jump between them.</p>
     <details class="border rounded p-2 mb-3" data-stack-outline hidden>
         <summary class="p-2" data-stack-outline-label>Page outline</summary>
+        <label class="studio-field mb-2">
+            <span class="studio-label">Find a block on this page</span>
+            <input type="search" data-outline-search maxlength="120" autocomplete="off" aria-describedby="studio-outline-help" aria-keyshortcuts="Alt+Shift+J">
+        </label>
+        <p class="studio-help" id="studio-outline-help">Search by heading, block type, or position. Enter jumps to the first match. From within the editor, Alt+Shift+J opens this search.</p>
+        <p class="studio-help" role="status" aria-live="polite" data-outline-results></p>
         <ol class="d-grid gap-2 mb-0 ps-4" data-stack-outline-list></ol>
     </details>
     <div class="studio-list" id="block-studio-list" data-stack-list></div>
@@ -92,3 +98,4 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
 <?php endif; ?>
 <script src="/assets/block-studio.js?v=builder-block-categories-1" defer></script>
+<?php require __DIR__ . '/builder-outline-search.php'; ?>
