@@ -805,6 +805,20 @@ class BuilderService
         );
     }
 
+    /** The library uses the real block renderer, with the current same-site theme.
+     * @param array<string,mixed> $section
+     */
+    public function sectionPreviewHtml(int $customerId,int $serviceId,array $section):string
+    {
+        $context=$this->websiteForCustomerService($customerId,$serviceId);$website=$context['website'];
+        $blocks=BuilderBlockStack::parse(json_encode([$section],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),
+            (array)($website['assets']??[]),(string)$this->app->config('url',''));
+        $website['support_component']=null;
+        return $this->renderPageHtml((string)$website['name'],$website,
+            ['id'=>0,'title'=>'Saved section preview','seo_title'=>'Saved section preview','seo_description'=>'','slug'=>'/'],
+            ['version'=>2,'sections'=>$blocks],[],true);
+    }
+
     /**
      * @param array<mixed> $context Owned Builder context from websiteForCustomerService.
      * @return Report
@@ -1680,8 +1694,10 @@ HTML;
         .business-card-title { color: var(--ink); font-weight: 700; margin-bottom: 0.75rem; }
         .business-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
         .business-list li { color: var(--muted); line-height: 1.6; }
-        {$blocksCss}
+        .footer-shell > * { min-width: 0; max-width: 100%; }
+        .footer-shell .business-list { min-width: 0; overflow-wrap: anywhere; }
         {$demoStyles}
+        {$blocksCss}
     </style>
 </head>
 <body{$demoBody}>
@@ -1730,6 +1746,7 @@ HTML;
             'cta' => $blockHeading === null ? '' : $this->renderCallToActionBlock($section),
             'faq' => $blockHeading === null ? '' : $this->renderFaqBlock($section),
             'facts' => $blockHeading === null ? '' : $this->renderFactsBlock($section),
+            'cards', 'process', 'testimonials' => $blockHeading === null ? '' : $this->renderStructuredBlock($section, $website),
             default => '',
         };
     }
@@ -2051,6 +2068,56 @@ HTML;
 HTML;
     }
 
+    /**
+     * Structured entries use normal links and images so existing link review and immutable media capture apply.
+     * @param array<mixed> $section
+     * @param array<mixed> $website
+     */
+    private function renderStructuredBlock(array $section, array $website): string
+    {
+        $type = $section['type'];
+        $field = match ($type) { 'cards' => 'items', 'process' => 'steps', default => 'quotes' };
+        $entries = '';
+        foreach (array_slice((array) ($section[$field] ?? []), 0, 6) as $entry) {
+            if (!is_array($entry)) { continue; }
+            $first = trim((string) ($entry[$type === 'testimonials' ? 'quote' : 'heading'] ?? ''));
+            $second = trim((string) ($entry[$type === 'testimonials' ? 'name' : 'body'] ?? ''));
+            if ($first === '' || $second === '') { continue; }
+            $image = '';
+            $source = (string) ($entry['image_url'] ?? '');
+            if ($source !== '' && $type !== 'process') {
+                $portrait = $type === 'testimonials';
+                $description = $entry['image_alt'] ?? null;
+                $alt = is_string($description) ? $description : $this->imageAlternative($source, $website);
+                $image = '<img class="builder-entry-image" src="' . e($this->assetUrl($source)) . '" alt="' . e($alt)
+                    . '" width="' . ($portrait ? '96' : '640') . '" height="' . ($portrait ? '96' : '400') . '" loading="lazy" decoding="async">';
+            }
+            if ($type === 'testimonials') {
+                $role = trim((string) ($entry['role'] ?? ''));
+                $caption = '<strong>' . e($second) . '</strong>' . ($role === '' ? '' : '<span>' . e($role) . '</span>');
+                $entries .= '<figure class="builder-entry">' . $image . '<blockquote><p>' . nl2br(e($first))
+                    . '</p></blockquote><figcaption>' . $caption . '</figcaption></figure>';
+            } else {
+                $action = '';
+                if ($type === 'cards') {
+                    $label = trim((string) ($entry['button']['label'] ?? ''));
+                    $url = $this->safePublicUrl((string) ($entry['button']['url'] ?? ''));
+                    if ($label !== '' && $url !== '') {
+                        $action = '<a class="button builder-entry-action" href="' . e($url) . '">' . e($label) . '</a>';
+                    }
+                }
+                $tag = $type === 'process' ? 'li' : 'article';
+                $entries .= '<' . $tag . ' class="builder-entry">' . $image . '<div class="builder-entry-copy"><h3>' . e($first)
+                    . '</h3><div class="content-copy">' . nl2br(e($second)) . '</div>' . $action . '</div></' . $tag . '>';
+            }
+        }
+        if ($entries === '') { return ''; }
+        $heading = trim((string) ($section['heading'] ?? ''));
+        $headingHtml = $heading === '' ? '' : '<h2>' . e($heading) . '</h2>';
+        $list = $type === 'process' ? '<ol class="builder-structured-list" role="list">' . $entries . '</ol>' : '<div class="builder-structured-list">' . $entries . '</div>';
+        return '<section class="builder-' . $type . '"><div class="shell">' . $headingHtml . $list . '</div></section>';
+    }
+
     private function blockStyles(): string
     {
         return <<<'CSS'
@@ -2058,9 +2125,11 @@ HTML;
         [data-builder-block] { padding-block: clamp(2rem, 6vw, 4rem); overflow-wrap: anywhere; }
         [data-builder-block][data-spacing="compact"] { padding-block: clamp(1rem, 3vw, 2rem); }
         [data-builder-block][data-spacing="roomy"] { padding-block: clamp(3rem, 10vw, 7rem); }
-        [data-builder-block][data-tone="light"] { background: #fff; color: #172c3a; --muted: #40596b; }
-        [data-builder-block][data-tone="tint"] { background: #edf5fa; color: #172c3a; --muted: #40596b; }
-        [data-builder-block][data-tone="dark"] { background: #152a36; color: #f1f7fb; --muted: #d4e2eb; }
+        [data-builder-block][data-tone="light"] { background: #fff; color: #172c3a; --builder-ink: #172c3a; --muted: #40596b; }
+        [data-builder-block][data-tone="tint"] { background: #edf5fa; color: #172c3a; --builder-ink: #172c3a; --muted: #40596b; }
+        [data-builder-block][data-tone="dark"] { background: #152a36; color: #f1f7fb; --builder-ink: #f1f7fb; --muted: #d4e2eb; }
+        [data-builder-block][data-tone] :is(h1, h2, h3) { color: var(--builder-ink); }
+        [data-builder-block][data-tone] :is(.lead, .content-copy, .feature-list) { color: var(--muted); }
         [data-builder-block] .contact-form { --muted: #40596b; color: #172c3a; }
         [data-builder-block] .button { color: var(--accent-text); }
         [data-builder-block] .builder-block-copy { min-width: 0; }
@@ -2075,7 +2144,33 @@ HTML;
         .builder-faq details { border: 1px solid currentColor; border-radius: .75rem; min-width: 0; padding-inline: 1rem; }
         .builder-faq summary { cursor: pointer; min-height: 44px; padding-block: .75rem; font-weight: 650; }
         .builder-faq details .content-copy { padding-block: .125rem 1rem; }
-        .builder-cta-button:focus-visible, .builder-faq summary:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+        [data-builder-block] .button:focus-visible, .builder-faq summary:focus-visible { outline: 3px solid var(--builder-ink); outline-offset: 3px; }
+        .builder-structured-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(1rem, 3vw, 2rem); margin: 1.5rem 0 0; padding: 0; }
+        .builder-entry { min-width: 0; margin: 0; border: 1px solid currentColor; border-radius: 1rem; overflow: hidden; }
+        .builder-entry-copy, .builder-testimonials .builder-entry { padding: clamp(1.25rem, 3vw, 2rem); }
+        .builder-entry h3 { margin: 0 0 .75rem; font-size: 1.25rem; line-height: 1.35; }
+        .builder-entry .content-copy { max-width: 65ch; }
+        .builder-entry-image { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; }
+        .builder-entry-action { display: inline-flex; margin-top: 1.25rem; min-height: 44px; align-items: center; max-width: 100%; white-space: normal; padding: .65rem 1.25rem; border: 1px solid transparent; border-radius: .75rem; background: var(--accent); text-decoration: none; font-weight: 700; }
+        .builder-process .builder-structured-list { list-style: none; counter-reset: builder-step; }
+        .builder-process .builder-entry { display: flex; align-items: flex-start; gap: 1rem; padding: clamp(1.25rem, 3vw, 2rem); counter-increment: builder-step; }
+        .builder-process .builder-entry::before { content: counter(builder-step, decimal-leading-zero); font-size: 1.5rem; font-weight: 700; line-height: 1.35; flex: 0 0 2ch; }
+        .builder-process .builder-entry-copy { padding: 0; min-width: 0; }
+        @media (max-width: 30rem) {
+            .builder-process .builder-entry { flex-direction: column; gap: .75rem; }
+            .builder-process .builder-entry::before { flex-basis: auto; }
+            .builder-process .builder-entry-copy { width: 100%; }
+        }
+        .builder-testimonials .builder-entry-image { width: 4rem; height: 4rem; aspect-ratio: 1; border-radius: 50%; margin-bottom: 1.25rem; }
+        .builder-testimonials blockquote { margin: 0 0 1.5rem; font-size: 1.125rem; }
+        .builder-testimonials blockquote p { margin: 0; }
+        .builder-testimonials figcaption { display: grid; gap: .25rem; }
+        @media (min-width: 48rem) {
+            [data-builder-block][data-layout="split"] .builder-structured-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (min-width: 72rem) {
+            [data-builder-block][data-layout="split"] .builder-structured-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
         @media (min-width: 48rem) {
             [data-builder-block][data-layout="split"] > .shell:has(> .builder-block-copy):has(> .hero-image) {
                 display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 2rem;

@@ -22,32 +22,44 @@ foreach (array_slice((array) ($website['assets'] ?? []), 0, 75) as $asset) {
         $mediaChoices[] = ['path' => $asset['public_path'], 'label' => is_string($asset['original_name'] ?? null) ? $asset['original_name'] : basename($asset['public_path'])];
     }
 }
+$sectionLibraryAllowed = is_array($authUser ?? null)
+    && in_array('customer', (array) ($authUser['roles'] ?? []), true)
+    && array_intersect((array) ($authUser['roles'] ?? []), ['admin', 'support', 'support_agent']) === []
+    && ($authUser['support_mode'] ?? null) !== 'admin_switch'
+    && !array_key_exists(\App\Services\CustomerSupportGrants::SESSION_KEY, $_SESSION ?? []);
+$sectionLibraryPath = '/services/' . (int) $service['id'] . '/builder/sections';
 $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 ?>
-<link rel="stylesheet" href="/assets/block-studio.css?v=6">
-<section id="block-studio" class="block-studio" data-media-service="<?= isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY]) ? '0' : e((string) $service['id']) ?>" aria-labelledby="block-studio-title" hidden>
+<link rel="stylesheet" href="/assets/block-studio.css?v=builder-sections-1">
+<section id="block-studio" class="block-studio" data-media-service="<?= isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY]) ? '0' : e((string) $service['id']) ?>" <?= $sectionLibraryAllowed ? 'data-section-library="' . e($sectionLibraryPath) . '"' : '' ?> aria-labelledby="block-studio-title" hidden>
     <input type="hidden" name="content_mode" data-stack-mode value="<?= $hasStack ? 'blocks' : '' ?>">
     <input type="hidden" name="block_stack_json" data-stack-input value="<?= e((string) json_encode($displayStack, $studioJson)) ?>">
     <script type="application/json" data-studio-media><?= json_encode($mediaChoices, $studioJson) ?></script>
     <div class="studio-intro">
-        <div><p class="studio-kicker">SiteCritter Builder</p><h2 id="block-studio-title">Build with blocks</h2>
-            <p>Add a design, then click its text or image to make it yours. Drag blocks to reorder on desktop, or use the move buttons.</p></div>
+        <div><h2 id="block-studio-title">Page content</h2>
+            <p>Add a block, open it to edit, then save your draft. Move buttons work with keyboard and touch.</p></div>
         <button class="studio-button studio-primary" type="button" aria-controls="block-studio-palette" aria-expanded="false" data-open-palette>Add block</button>
     </div>
     <div class="studio-palette" id="block-studio-palette" data-palette hidden>
         <div class="studio-palette-head"><h3 tabindex="-1" data-palette-heading>Choose a block</h3><button class="studio-button" type="button" data-close-palette>Close</button></div>
-        <label class="studio-field">
+        <?php if ($sectionLibraryAllowed): ?>
+        <div class="studio-library-tabs" role="group" aria-label="Block sources"><button class="studio-button" type="button" data-section-builtins aria-pressed="true">Starter blocks</button><button class="studio-button" type="button" data-section-library-open aria-pressed="false">My sections</button></div>
+        <div data-section-library-panel hidden>
+            <p>Insert an independent copy into this draft. Nothing is saved or published until you save the page.</p>
+            <label class="studio-field"><span class="studio-label">Find my sections</span><input type="search" data-section-search maxlength="80" autocomplete="off"></label>
+            <div class="studio-actions"><button class="studio-button" type="button" data-section-search-button>Search my sections</button><a class="studio-button" href="<?= e($sectionLibraryPath) ?>" target="_blank" rel="noopener noreferrer">Manage library in another tab</a></div>
+            <p role="status" aria-live="polite" data-section-message></p><div class="studio-library-results" data-section-results></div><button class="studio-button" type="button" data-section-older hidden>Older sections</button>
+        </div>
+        <?php endif; ?>
+        <label class="studio-field" data-starter-control>
             <span class="studio-label">Search blocks</span>
             <input type="search" data-palette-search autocomplete="off" placeholder="Try gallery, FAQ or contact">
         </label>
+        <label class="studio-field" data-starter-control><span class="studio-label">Block purpose</span><select data-palette-category><option value="">All blocks</option><option value="start">Start the page</option><option value="explain">Explain your work</option><option value="trust">Build trust and answer questions</option><option value="act">Help visitors act</option></select></label>
         <p hidden data-palette-empty>No blocks match. Try a different search.</p>
         <div class="studio-palette-grid" data-palette-options></div>
     </div>
-    <p class="studio-help">Only saving updates the draft. Use Undo remove to restore recently removed blocks before saving. Use the responsive preview below to see the saved page before publishing.
-        <?php if (!empty($service['id'])): ?>
-            <a href="/services/<?= (int) $service['id'] ?>/builder#builder-media" target="_blank" rel="noopener">Open the media library (new tab)</a>.
-        <?php endif; ?>
-    </p>
+    <p class="studio-help">Edits stay private until you save and publish. Open one block at a time; use the outline to jump between them.</p>
     <details class="border rounded p-2 mb-3" data-stack-outline hidden>
         <summary class="p-2" data-stack-outline-label>Page outline</summary>
         <ol class="d-grid gap-2 mb-0 ps-4" data-stack-outline-list></ol>
@@ -59,7 +71,10 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
         <button class="studio-button" type="button" data-undo-remove hidden>Undo remove</button>
     </div>
 </section>
-<?php if ($hasStack): ?>
-    <noscript><p class="alert alert-info">This page uses the block editor. Turn on JavaScript to edit its blocks. Other page settings can still be saved.</p></noscript>
+<?php if ($sectionLibraryAllowed): ?>
+    <p class="studio-library-native">Keep useful sections for this site: <a href="<?= e($sectionLibraryPath) ?>" target="_blank" rel="noopener noreferrer">Open My sections in another tab</a>. Native library management works without JavaScript; inserting a section needs the enhanced block editor. Save this page before capturing a section from its saved revision.</p>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=15" defer></script>
+<?php if ($hasStack): ?>
+    <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
+<?php endif; ?>
+<script src="/assets/block-studio.js?v=builder-sections-1" defer></script>

@@ -455,6 +455,17 @@ final class StoreProducts
                 'website_store_estimate_copies', 'website_store_estimate_copy_lines', 'website_store_estimate_operations'], $save);
     }
 
+    /** Stock counts share the established actor/site lock order and add their receipt participant.
+     * @template T
+     * @param callable(PDO,int):T $save
+     * @return T
+     */
+    public function stockCountWrite(int $customerId, int $serviceId, int $actorId, callable $save): mixed
+    {
+        return $this->writeForOwnedSite($customerId, $serviceId, $actorId,
+            [...self::CATALOG_TABLES, 'website_store_stock_count_operations'], $save);
+    }
+
     /** @template T
      * @param list<string> $tables
      * @param callable(PDO,int):T $save

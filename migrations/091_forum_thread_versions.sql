@@ -1,0 +1,22 @@
+CREATE TABLE forum_thread_versions (
+    website_id BIGINT UNSIGNED NOT NULL,
+    customer_id BIGINT UNSIGNED NOT NULL,
+    service_id BIGINT UNSIGNED NOT NULL,
+    thread_id BIGINT UNSIGNED NOT NULL,
+    revision INT UNSIGNED NOT NULL,
+    category_id BIGINT UNSIGNED NOT NULL,
+    category_revision INT UNSIGNED NOT NULL,
+    is_locked TINYINT(1) NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    body_text TEXT NOT NULL,
+    mutation VARCHAR(16) NOT NULL,
+    source_revision INT UNSIGNED NULL,
+    actor_user_id BIGINT UNSIGNED NULL,
+    recorded_at DATETIME NOT NULL,
+    snapshot_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    PRIMARY KEY (website_id, customer_id, service_id, thread_id, revision),
+    KEY idx_forum_thread_versions_thread (thread_id, revision),
+    CONSTRAINT fk_forum_version_website FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE,
+    CONSTRAINT fk_forum_version_thread FOREIGN KEY (thread_id) REFERENCES forum_threads(id) ON DELETE CASCADE,
+    CONSTRAINT fk_forum_version_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

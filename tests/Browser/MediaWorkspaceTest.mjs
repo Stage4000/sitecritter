@@ -25,7 +25,7 @@ test('Media navigation pairs readable dark surfaces and keyboard outlines at bot
         const nav=page.getByRole('navigation',{name:'Website navigation'});
         if(width===390)await nav.locator('summary').click();
         const link=nav.getByRole('link',{name:'Media',exact:true}).filter({visible:true});await page.keyboard.press('Tab');await link.focus();
-        assert.deepEqual(await link.evaluate(el=>{const s=getComputedStyle(el);return[s.color,s.backgroundColor,s.outlineColor]}),['rgb(255, 255, 255)','rgb(41, 68, 80)','rgb(166, 219, 255)']);
+        assert.deepEqual(await link.evaluate(el=>{const s=getComputedStyle(el);return[s.color,s.backgroundColor,s.outlineColor]}),['rgb(140, 229, 211)','rgb(33, 63, 66)','rgb(140, 229, 211)']);
     }
 });
 
@@ -222,7 +222,7 @@ for (const width of [390, 1440]) {
         await page.locator('.media-card img').evaluate(image => image.decode());
         assert.equal(await page.locator('.media-card img').evaluate(img => img.complete && img.naturalWidth > 0), true);
         await fits(page);
-        assert.equal(await page.locator('.media-workspace').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(20, 40, 50)');
+        assert.equal(await page.locator('.media-workspace').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(25, 47, 58)');
         if (process.env.MEDIA_SCREENSHOT_DIR) {
             mkdirSync(process.env.MEDIA_SCREENSHOT_DIR, {recursive: true});
             await page.screenshot({path: resolve(process.env.MEDIA_SCREENSHOT_DIR, `media-dark-${width}.png`), fullPage: true});

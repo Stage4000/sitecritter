@@ -9,10 +9,19 @@ $freshMedia = $mediaBase . ($nativeProduct !== null ? '?native_product=' . (int)
 $newestMedia = $search === '' ? $freshMedia : $mediaBase . '?' . http_build_query($pageQuery, '', '&', PHP_QUERY_RFC3986);
 ?>
 <section class="site-workspace media-workspace" aria-labelledby="media-heading" data-media-library data-service-id="<?= e((string) $service['id']) ?>">
-    <p class="text-body-secondary"><?= e((string) $website['name']) ?></p>
-    <h1 id="media-heading">Media</h1>
+    <header class="media-header">
+        <div>
+            <p class="text-body-secondary mb-1"><?= e((string) $website['name']) ?></p>
+            <h1 id="media-heading">Media</h1>
+            <p class="media-introduction">Your website’s image library. Upload once, then choose an image in Builder, Articles or a product draft.</p>
+        </div>
+        <?php if ($assets === [] && $search === '' && $notice === ''): ?>
+            <img class="media-welcome-scene" src="/assets/scenes/sitecritter-media-scene-v1-640.webp" alt="" width="640" height="427" decoding="async">
+        <?php endif; ?>
+    </header>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
-    <p>Upload an image once, then use it in this website’s page design, articles and product drafts. Adding an image does not save or publish that content.</p>
+    <p><a class="site-link" href="<?= e($mediaBase . '/descriptions') ?>" target="_blank" rel="noopener noreferrer">Review descriptions for existing images (new tab)</a></p>
+    <p class="media-draft-note">Choosing an image keeps you in control: save the content draft to keep it, then review before publishing.</p>
     <p class="media-public-note"><strong>Website images are public files.</strong> Upload images you have permission to share. Do not upload private documents or personal records.</p>
     <?php if ($notice !== ''): ?><div role="alert" class="alert alert-warning"><?= e($notice) ?></div><?php endif; ?>
     <?php if (!empty($checkLatest)): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($mediaBase) ?>">Check latest images (new tab)</a><?php endif; ?>
@@ -87,5 +96,5 @@ $newestMedia = $search === '' ? $freshMedia : $mediaBase . '?' . http_build_quer
         <a class="site-link" data-media-page-link href="<?= e($newestMedia) ?>">Newest images</a>
     </nav>
 </section>
-<link rel="stylesheet" href="/assets/media-library.css?v=appearance-1">
+<link rel="stylesheet" href="/assets/media-library.css?v=builder-flow-1">
 <script src="/assets/media-picker.js?v=3" defer></script>

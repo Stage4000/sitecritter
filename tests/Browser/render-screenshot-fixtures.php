@@ -6,12 +6,18 @@ declare(strict_types=1);
 // actual registered routes on an injected synthetic application; no live accounts or providers.
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
+require_once __DIR__ . '/screenshot-builder-section-contexts.php';
 require_once __DIR__ . '/screenshot-workspace-contexts.php';
+require_once __DIR__ . '/screenshot-media-description-contexts.php';
 require_once __DIR__ . '/screenshot-forum-publication-contexts.php';
+require_once __DIR__ . '/screenshot-blog-body-contexts.php';
 require_once __DIR__ . '/screenshot-operator-alert-contexts.php';
 require_once __DIR__ . '/screenshot-store-catalog-contexts.php';
+require_once __DIR__ . '/screenshot-store-variant-batch-contexts.php';
 require_once __DIR__ . '/screenshot-site-connection-contexts.php';
 require_once __DIR__ . '/screenshot-paid-member-contexts.php';
+require_once __DIR__ . '/screenshot-store-stock-count-contexts.php';
+require_once __DIR__ . '/screenshot-forum-thread-version-contexts.php';
 
 set_error_handler(static function (int $severity, string $message, string $file, int $line): never {
     throw new ErrorException($message, 0, $severity, $file, $line);
@@ -24,6 +30,7 @@ $root = dirname(__DIR__, 2);
 $fixture = new Tests\Support\BuilderSocialLinksFixture();
 $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, string $directory, string $root): void {
     $entries = [];
+    $ownedFixtureSources = []; $controllerExtensions = []; $ownedImages = [];
     $app = $fixture->application();$pdo = $app->db()->pdo();
     // Render owner-only controls through the real policy on this disposable DB.
     // This injected view identity is not live authentication or permission proof.
@@ -130,6 +137,8 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/store/products/{productId}/preview', 'customer/store-product-preview', 'customer'],
         ['/services/{id}/store/products/{productId}', 'customer/store-product-editor', 'customer'],
         ['/services/{id}/store/products/{productId}/variants', 'customer/store-variant-list', 'customer'],
+        ['/services/{id}/store/products/{productId}/stock-count', 'customer/store-stock-count', 'customer'],
+        ['/services/{id}/store/products/{productId}/stock-count/receipts/{operationKey}', 'customer/store-stock-count', 'customer'],
         ['/services/{id}/store/products/{productId}/variants/new', 'customer/store-variant-editor', 'customer'],
         ['/services/{id}/store/products/{productId}/variants/{variantId}', 'customer/store-variant-editor', 'customer'],
         ['/services/{id}/store/products/{productId}/variants/{variantId}/stock-history', 'customer/store-stock-history', 'customer'],
@@ -161,11 +170,27 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/my-access/{portalKey}', 'member/downloads', 'public'],
         ['/my-access/{portalKey}/pages/{pageId}', 'member/private-page', 'public'],
     ];
+    $builderSectionScreens = screenshot_builder_section_screens();
     $forumPublicationScreens = screenshot_forum_publication_screens();
+    $mediaDescriptionScreens = screenshot_media_description_screens();
+    array_push($ownedFixtureSources, 'tests/Browser/screenshot-media-description-contexts.php', 'tests/Browser/screenshot-owned-images.mjs', 'public/assets/media-descriptions.css');
+    $controllerExtensions += $mediaDescriptionScreens['routes'];
+    array_push($ownedImages, ...$mediaDescriptionScreens['images']);
     $operatorAlertScreens = screenshot_operator_alert_screens();
+    $blogBodyScreens = screenshot_blog_body_screens();
+    array_push($ownedFixtureSources, 'tests/Browser/screenshot-blog-body-contexts.php', 'tests/Browser/screenshot-owned-images.mjs', 'public/assets/article-body.css');
+    $controllerExtensions += $blogBodyScreens['routes'];
+    array_push($ownedImages, ...$blogBodyScreens['images']);
     $storeCatalogScreens = screenshot_store_catalog_screens();
+    $variantBatchScreens = screenshot_store_variant_batch_screens();
+    $ownedFixtureSources[] = 'tests/Browser/screenshot-store-variant-batch-contexts.php';
+    $ownedFixtureSources[] = 'public/assets/store-variant-batch.css';
+    $controllerExtensions += $variantBatchScreens['routes'];
+    array_push($ownedImages, ...$variantBatchScreens['images']);
     $connectionScreens = screenshot_site_connection_screens();
     $paidMemberScreens = screenshot_paid_member_screens();
+    $stockCountContexts = screenshot_store_stock_count_contexts($base);
+    $forumThreadVersionScreens = screenshot_forum_thread_version_screens();
     $imageAssets = [];
     foreach ($storeCatalogScreens['images'] as $image) {
         $file = 'catalog-photo-' . $image['sha256'] . '.' . $image['extension'];
@@ -173,7 +198,22 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $imageAssets[] = ['path' => $image['path'], 'file' => $file, 'mime' => $image['mime'], 'sha256' => $image['sha256'],
             'status' => 'synthetic-approved-image-fixture'];
     }
+    foreach ($builderSectionScreens['images'] as $image) {
+        $file = 'builder-photo-' . $image['sha256'] . '.' . $image['extension'];
+        if (file_put_contents($directory . '/' . $file, $image['bytes'], LOCK_EX) === false) { throw new RuntimeException('Synthetic Builder photo write failed.'); }
+        $imageAssets[] = ['origin'=>$image['origin'], 'path'=>$image['path'], 'file'=>$file, 'mime'=>$image['mime'], 'sha256'=>$image['sha256'],
+            'status'=>'synthetic-builder-image-fixture'];
+    }
+    foreach ($ownedImages as $image) {
+        if (!is_string($image['bytes']) || strlen($image['bytes']) < 1 || strlen($image['bytes']) > 2097152 || hash('sha256', $image['bytes']) !== $image['sha256']) { throw new RuntimeException('Frozen owned photo could not be verified.'); }
+        $file = 'owned-photo-' . $image['sha256'] . '.' . $image['extension'];
+        if (file_put_contents($directory . '/' . $file, $image['bytes'], LOCK_EX) === false) { throw new RuntimeException('Frozen owned photo write failed.'); }
+        $metadata = ['path'=>$image['path'], 'file'=>$file, 'mime'=>$image['mime'], 'sha256'=>$image['sha256'], 'status'=>'synthetic-owned-image-fixture'];
+        if (array_key_exists('origin', $image)) { $metadata['origin'] = $image['origin']; }
+        $imageAssets[] = $metadata;
+    }
     $controllerScreens = $forumPublicationScreens['routes'] + $operatorAlertScreens['routes'] + $storeCatalogScreens['routes'] + $connectionScreens['routes'] + $paidMemberScreens['routes'];
+    $controllerScreens += $controllerExtensions + $builderSectionScreens['routes'];
     foreach ($controllerScreens as $controllerRoute => $controllerScreen) {
         $routes[] = [$controllerRoute, $controllerScreen['view'] ?? '', $controllerScreen['role']];
     }
@@ -184,10 +224,15 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 'renderer' => 'actual application controllers on disposable SQL',
                 'authentication' => 'synthetic injected identities; not live login acceptance'];
             if (isset($screen['view'])) { $metadata['view'] = $screen['view']; }
+            foreach (['preview_path','capture_preview_path'] as $previewField) { if (isset($screen[$previewField])) { $metadata[$previewField] = $screen[$previewField]; } }
             $save('page-' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), $screen['html'], $metadata);
             continue;
         }
         $data = screenshot_workspace_context($view, $route, $base);
+        if ($view === 'customer/store-stock-count') {
+            $state = str_ends_with($route, '/receipts/{operationKey}') ? 'receipt' : 'entry';
+            $data = $stockCountContexts[$state]['data'];
+        }
         if ($view === 'customer/article-topics') {
             // Render saved draft/topic context only; never dispatch review or confirmation.
             $data = array_replace($data, [
@@ -294,7 +339,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         if ($view === 'admin/customer-preview') {
             $data = array_merge($data, ['name' => 'Synthetic Customer', 'expires' => '12:10:00 UTC', 'services' => [], 'invoices' => []]);
         }
-        if ($view === 'customer/builder-index') { $data = array_merge($data, $context); }
+        if ($view === 'customer/builder-index') { $data = array_merge($data, $context, ['builder_content_export_allowed' => true]); }
         if ($view === 'customer/builder-publication') {
             $data = array_merge($data, $context, ['redirect_state' => ['revision' => 0, 'rules_text' => '', 'omitted_json' => '[]', 'selected_release_id' => null],
                 'releases' => [], 'suggestions' => [], 'candidate' => null, 'release_error' => 'Synthetic review only. No publication destination is bound.',
@@ -325,22 +370,50 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     }
     $save('state-forum-publication-review', $forumPublicationScreens['review'],
         ['kind' => 'state', 'view' => 'customer/forum-publication-review', 'role' => 'customer']);
+    foreach ($builderSectionScreens['states'] as $state => $screen) {
+        $save('state-' . $state, $screen['html'],
+            ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'],
+                'renderer'=>'actual routed Builder section library on disposable SQL']);
+    }
     foreach ($operatorAlertScreens['states'] as $state => $screen) {
         $save('state-operator-alert-' . $state, $screen['html'],
             ['kind' => 'state', 'view' => $screen['view'], 'role' => $screen['role']]);
+    }
+    foreach ($mediaDescriptionScreens['states'] as $state => $screen) {
+        $save('state-media-description-' . $state, $screen['html'],
+            ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'], 'renderer'=>'actual routed media descriptions on disposable SQL']);
     }
     foreach ($storeCatalogScreens['states'] as $state => $screen) {
         $metadata = ['kind' => 'state', 'role' => $screen['role']];
         if (isset($screen['view'])) { $metadata['view'] = $screen['view']; }
         $save('state-store-catalog-' . $state, $screen['html'], $metadata);
     }
+    foreach ($blogBodyScreens['states'] as $state => $screen) {
+        $save('state-blog-body-' . $state, $screen['html'],
+            ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'], 'renderer'=>'actual routed structured Blog on disposable SQL']);
+    }
     foreach ($connectionScreens['states'] as $state => $screen) {
         $save('state-site-connection-' . $state, $screen['html'],
             ['kind' => 'state', 'role' => $screen['role'], 'view' => $screen['view']]);
     }
+    foreach ($variantBatchScreens['states'] as $state => $screen) {
+        $save('state-variant-batch-' . $state, $screen['html'],
+            ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'], 'renderer'=>'actual routed variant batch on disposable SQL']);
+    }
     foreach ($paidMemberScreens['states'] as $state => $screen) {
         $save('state-paid-member-' . $state, $screen['html'],
             ['kind' => 'state', 'role' => $screen['role'], 'view' => $screen['view']]);
+    }
+    foreach (['review', 'paused', 'unavailable'] as $state) {
+        $screen = $stockCountContexts[$state];
+        $save('state-store-stock-count-' . $state, $render($screen['view'], $screen['data'], 'customer'),
+            ['kind'=>'state', 'role'=>'customer', 'view'=>$screen['view'],
+                'renderer'=>'actual PHP view with explicit synthetic DTO; no stock mutation acceptance claim']);
+    }
+    foreach ($forumThreadVersionScreens['states'] as $state => $screen) {
+        $save('state-forum-thread-' . $state, $screen['html'],
+            ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'],
+                'renderer'=>'actual routed Forum history on disposable SQL']);
     }
     // The service page also renders a separate mailbox setup state. Include the real view
     // with saved synthetic settings so coverage observes its contextual help partial.
@@ -385,7 +458,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $partials = array_values(array_map(static fn (string $file): string => substr($file, strlen($viewRoot), -4),
         array_filter($included, static fn (string $file): bool => str_starts_with($file, $viewRoot) && str_contains($file, '/partials/'))));
     file_put_contents($directory . '/manifest.json', json_encode(['version' => 1, 'scope' => 'synthetic views and disposable builder SQL, no live services',
-        'routes' => array_column($routes, 0), 'rendered_partials' => $partials,
+        'routes' => array_column($routes, 0), 'rendered_partials' => $partials, 'owned_fixture_sources' => array_values(array_unique($ownedFixtureSources)),
         'templates' => $templateInventory, 'entries' => $entries, 'image_assets' => $imageAssets], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
 };
 try {

@@ -703,10 +703,10 @@ class BillingService
         }
         if ($driver === 'mysql') {
             $engines = $pdo->prepare("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
-                AND TABLE_NAME IN ('invoices','orders','order_items','payments','services','subscriptions','service_events','audit_logs','notifications','jobs')");
+                AND TABLE_NAME IN ('invoices','orders','order_items','payments','services','subscriptions','service_events','audit_logs','notifications','jobs','plans')");
             $engines->execute();
             $tables = $engines->fetchAll(PDO::FETCH_COLUMN);
-            if (count($tables) !== 10 || array_filter($tables, static fn ($engine): bool => strtoupper((string) $engine) !== 'INNODB') !== []) {
+            if (count($tables) !== 11 || array_filter($tables, static fn ($engine): bool => strtoupper((string) $engine) !== 'INNODB') !== []) {
                 throw new RuntimeException('Invoice settlement requires transactional InnoDB tables.');
             }
         }
@@ -751,9 +751,11 @@ class BillingService
             }
 
             $serviceStatement = $pdo->prepare(
-                'SELECT oi.service_id, s.customer_id AS service_customer_id, s.status AS service_status, s.suspension_reason
+                'SELECT oi.service_id, s.customer_id AS service_customer_id, s.status AS service_status,
+                        s.suspension_reason, pl.raw_hosting_pilot
                  FROM order_items oi
                  INNER JOIN services s ON s.id = oi.service_id
+                 LEFT JOIN plans pl ON pl.id = s.plan_id
                  WHERE oi.order_id = :order_id
                  ORDER BY s.id' . ($driver === 'mysql' ? ' FOR UPDATE' : '')
             );
@@ -806,7 +808,11 @@ class BillingService
 
                 if ($invoice['order_type'] === 'initial') {
                     $this->app->serviceLifecycle()->queueProvisioning($serviceId, $actorUserId);
-                    $this->activateSubscription($pdo, $serviceId, $invoiceId);
+                    if ((int) $service['raw_hosting_pilot'] === 1) {
+                        $this->recordRawHostingPrepayment($pdo, $serviceId, $invoiceId, (int) $invoice['customer_id']);
+                    } else {
+                        $this->activateSubscription($pdo, $serviceId, $invoiceId);
+                    }
                     continue;
                 }
 
@@ -919,6 +925,26 @@ class BillingService
         }
         $this->app->serviceLifecycle()->markReactivating($serviceId);
         $this->app->queue()->dispatch('service.reactivate', $payload, $actorUserId);
+    }
+
+    /** Payment admits setup; it does not start a raw-hosting service period. */
+    private function recordRawHostingPrepayment(PDO $pdo, int $serviceId, int $invoiceId, int $customerId): void
+    {
+        $sub = $this->requireSubscription($pdo, $serviceId);
+        if ((int) $sub['customer_id'] !== $customerId || $sub['status'] !== 'pending_activation'
+            || $sub['activated_at'] !== null || $sub['current_period_starts_at'] !== null
+            || $sub['current_period_ends_at'] !== null || $sub['next_invoice_at'] !== null
+            || $sub['last_invoice_id'] !== null) {
+            throw new RuntimeException('Raw hosting prepayment requires an unstarted subscription.');
+        }
+        $this->stripe()->normalizeCurrency((string) $sub['currency']);
+        $update = $pdo->prepare('UPDATE subscriptions SET last_invoice_id = ?, updated_at = NOW() WHERE id = ?');
+        $update->execute([$invoiceId, (int) $sub['id']]);
+        if ($update->rowCount() !== 1) {
+            throw new RuntimeException('Raw hosting prepayment could not be linked to the subscription.');
+        }
+        $event = $pdo->prepare('INSERT INTO service_events (service_id, event_type, message, created_at) VALUES (?, ?, ?, NOW())');
+        $event->execute([$serviceId, 'raw_hosting_prepaid', 'Initial payment received. Service period awaits verified availability.']);
     }
 
     private function activateSubscription(PDO $pdo, int $serviceId, int $invoiceId): void

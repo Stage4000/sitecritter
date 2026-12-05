@@ -261,7 +261,7 @@ jobs:
           SCREENSHOT_FIXTURE_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
           SCREENSHOT_SOURCE_REVISION: ${{ github.sha }}
         run: |
-          node --test tests/Browser/ScreenshotInventoryTest.mjs tests/Browser/ScreenshotCoverageCheckTest.mjs tests/Browser/ScreenshotHeadRoutesTest.mjs tests/Browser/ScreenshotFixtureImagesTest.mjs
+          node --test tests/Browser/ScreenshotInventoryTest.mjs tests/Browser/ScreenshotCoverageCheckTest.mjs tests/Browser/ScreenshotHeadRoutesTest.mjs tests/Browser/ScreenshotFixtureImagesTest.mjs tests/Browser/ScreenshotOwnedImagesTest.mjs
           mkdir "$SCREENSHOT_FIXTURE_DIR"
           php tests/Browser/render-screenshot-fixtures.php "$SCREENSHOT_FIXTURE_DIR"
           node tests/Browser/ScreenshotCoverageCheck.mjs
@@ -305,6 +305,9 @@ jobs:
           node --test tests/Browser/ArticleHistoryTest.mjs
           node --test tests/Browser/ArticleTimePreviewTest.mjs
           node --test tests/Browser/BuilderPublicationTest.mjs
+          node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs
+          node --test tests/Browser/BuilderSectionLibraryTest.mjs
+          node --test tests/Browser/BuilderTemplatePreviewTest.mjs
           node --test tests/Browser/PaidAccessOfferTest.mjs
           node --test tests/Browser/PaidMemberWorkspaceTest.mjs
           node --test tests/Browser/ContextGuideTest.mjs
@@ -407,11 +410,16 @@ jobs:
           node --test --test-concurrency=2 tests/Browser/BuilderDraftInlineTest.mjs tests/Browser/ArticleDraftInlineTest.mjs tests/Browser/BlogCopyStartTest.mjs
           node --test --test-concurrency=2 tests/Browser/SignupFunnelTest.mjs tests/Browser/FormsReceiptWorkflowTest.mjs
           node --test tests/Browser/StoreProductInlineTest.mjs
+          node --test tests/Browser/StoreVariantBatchWorkflowTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
+          node --test tests/Browser/MediaDescriptionWorkflowTest.mjs
+          node --test tests/Browser/PlatformIllustrationLayoutTest.mjs
           node --test --test-concurrency=2 tests/Browser/StoreWorkflowTest.mjs tests/Browser/BlogReleaseReviewTest.mjs tests/Browser/ForumReplyTest.mjs
           node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
+          node --test tests/Browser/BlogStructuredBodyTest.mjs
           node --test tests/Browser/SiteConnectionWorkspaceTest.mjs
           node --test tests/Browser/StoreEstimatesTest.mjs
+          node --test tests/Browser/StoreStockCountWorkflowTest.mjs
 
       - name: Retain synthetic panel field label evidence
         if: inputs.profile == 'standard' && (always() && inputs.lane == 'Browser Appearance')
@@ -534,8 +542,13 @@ jobs:
           node --test --test-concurrency=2 tests/Browser/BuilderDraftInlineTest.mjs tests/Browser/ArticleDraftInlineTest.mjs tests/Browser/BlogCopyStartTest.mjs
           node --test tests/Browser/SignupFunnelTest.mjs
           node --test tests/Browser/StoreProductInlineTest.mjs
+          node --test tests/Browser/StoreVariantBatchWorkflowTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
+          node --test tests/Browser/MediaDescriptionWorkflowTest.mjs
+          node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs
+          node --test tests/Browser/BuilderSectionLibraryTest.mjs
           node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
+          node --test tests/Browser/BlogStructuredBodyTest.mjs
           node --test tests/Browser/SiteConnectionWorkspaceTest.mjs
 
       - name: Retain synthetic panel field label evidence
@@ -588,6 +601,7 @@ jobs:
             node --test tests/Browser/MediaWorkspaceTest.mjs
             node --test tests/Browser/StoreMediaTest.mjs
           fi
+          php tests/Integration/MediaDescriptionTransactionTest.php
 
       - name: Verify signup trial consent, invoicing, setup and native admission
         if: inputs.lane == 'Backend'
@@ -713,7 +727,9 @@ jobs:
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
-        run: php tests/Integration/BuilderSettingsTransactionTest.php
+        run: |
+          php tests/Integration/BuilderSettingsTransactionTest.php
+          php tests/Integration/BuilderSectionLibraryTransactionTest.php
 
       - name: Run atomic MariaDB Store settings and Forum category regressions
         if: inputs.lane == 'Backend'
@@ -725,7 +741,9 @@ jobs:
         run: |
           php tests/Integration/StoreSettingsTransactionTest.php
           php tests/Integration/StoreStockHistoryTest.php
+          php tests/Integration/StoreStockCountTransactionTest.php
           php tests/Integration/StoreEstimatesTransactionTest.php
+          php tests/Integration/StoreVariantBatchTransactionTest.php
           php tests/Integration/ForumCategoryTransactionTest.php
           php tests/Integration/ForumPublicationTransactionTest.php
           php tests/Integration/OperatorAlertQueueTransactionTest.php
@@ -763,6 +781,15 @@ jobs:
           php tests/Integration/SupportRecoveryEnrollmentTest.php
           php tests/Integration/PaidAccessMemberWorkspaceTest.php
           php tests/Integration/SupportBuilderWidgetTest.php
+
+      - name: Run structured article body transaction regressions
+        if: inputs.lane == 'Backend'
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/BlogStructuredBodyTransactionTest.php
 
       - name: Run MariaDB article draft and rollback regressions
         if: inputs.profile == 'standard' && (inputs.lane == 'Backend')

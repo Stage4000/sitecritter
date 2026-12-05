@@ -60,7 +60,9 @@ final class BlogService
             $history=$this->revisionPage((int)$site['id'], $articleId, null);
             foreach($assets as $asset){if($asset['id']===$content['asset_id']){$selected=['public_path'=>$asset['public_path'],'alt_text'=>$content['alt_text']];}}
         }
-        $workspace = ['service'=>['id'=>$serviceId,'name'=>$site['service_name']],'website'=>['id'=>(int)$site['id'],'name'=>$site['name'],'theme_json'=>$site['theme_json']], 'canEdit'=>true,'articles'=>$articles,'article'=>$article,'assets'=>array_map(static fn(array $a):array=>['id'=>$a['id'],'original_name'=>$a['original_name']],$assets),'revisions'=>$history['revisions'],'nextVersionBefore'=>$history['nextVersionBefore'],'versionsBefore'=>null,'nextBefore'=>$more?(int)$articles[count($articles)-1]['id']:null,'selectedAsset'=>$selected];
+        $inlinePhotos=[];foreach($assets as $asset)$inlinePhotos[$asset['id']]=$asset['public_path'];
+        if($includeLayout && $article!==null)$inlinePhotos=$this->availableInlinePhotos($article['content']['body'],(int)$site['id'],$serviceId,$inlinePhotos);
+        $workspace = ['inlinePhotos'=>$inlinePhotos,'service'=>['id'=>$serviceId,'name'=>$site['service_name']],'website'=>['id'=>(int)$site['id'],'name'=>$site['name'],'theme_json'=>$site['theme_json']], 'canEdit'=>true,'articles'=>$articles,'article'=>$article,'assets'=>array_map(static fn(array $a):array=>['id'=>$a['id'],'original_name'=>$a['original_name']],$assets),'revisions'=>$history['revisions'],'nextVersionBefore'=>$history['nextVersionBefore'],'versionsBefore'=>null,'nextBefore'=>$more?(int)$articles[count($articles)-1]['id']:null,'selectedAsset'=>$selected];
         if ($includeTopics) {
             $categoryJson = "JSON_EXTRACT(r.content_json, '$.category')";
             $mysql = $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
@@ -306,6 +308,11 @@ final class BlogService
         $context['currentRevision']=$context['article']['revision'];$context['sourceRevision']=$sourceRevision;
         $context['article']=['id'=>$articleId,'revision'=>$sourceRevision,'content'=>$content];
         $context['selectedAsset']=$selected;$context['sourcePhotoUnavailable']=$content['asset_id']!==null && $selected===null;
+        $context['inlinePhotos']=$this->availableInlinePhotos($content['body'],(int)$context['website']['id'],$serviceId,$context['inlinePhotos']);
+        $context['inlinePhotos']=$this->availableInlinePhotos($context['currentArticleContent']['body'],(int)$context['website']['id'],$serviceId,$context['inlinePhotos']);
+        $context['sourceCoverUnavailable']=$context['sourcePhotoUnavailable'];$context['sourceInlinePhotosUnavailable']=false;
+        foreach(BlogArticleBody::imageIds($content['body']) as $id)if(!isset($context['inlinePhotos'][$id]))$context['sourceInlinePhotosUnavailable']=true;
+        $context['sourcePhotoUnavailable']=$context['sourceCoverUnavailable']||$context['sourceInlinePhotosUnavailable'];
         return $context;
     }
     public function restoreDraft(int $customerId,int $serviceId,int $articleId,int $sourceRevision,int $expectedCurrentRevision,int $actor):int
@@ -320,7 +327,7 @@ final class BlogService
             $source=$this->rows('SELECT content_json FROM website_article_revisions WHERE article_id=:article AND revision=:revision'.$this->lock(),['article'=>$articleId,'revision'=>$sourceRevision])[0]??null;
             if(!$source){throw new DomainException('Saved version unavailable.');}
             $content=$this->decode((string)$source['content_json']);
-            if($content['asset_id']!==null){$valid=false;foreach($this->assets((int)$site['id'],$serviceId,true) as $asset){if($asset['id']===$content['asset_id']){$valid=true;}}if(!$valid){throw new DomainException('The saved photo is no longer available on this website.');}}
+            $this->requireArticlePhotos($content,(int)$site['id'],$serviceId);
             $revision=$expectedCurrentRevision+1;
             $this->execute('INSERT INTO website_article_revisions(article_id,revision,content_json,created_at) VALUES(:article,:revision,:json,NOW())',['article'=>$articleId,'revision'=>$revision,'json'=>(string)$source['content_json']]);
             $query=$this->app->db()->pdo()->prepare('UPDATE website_articles SET revision=:new,updated_at=NOW() WHERE id=:id AND website_id=:website AND revision=:old');
@@ -349,16 +356,21 @@ final class BlogService
             if ($authorize !== null) $authorize();
             $site=$this->owned($customerId,$serviceId,true);
             if ($websiteIdentity !== null && $websiteIdentity !== (int)$site['id']) throw new DomainException('Article website changed.');
-            if($content['asset_id']!==null){$valid=false;foreach($this->assets((int)$site['id'],$serviceId,true) as $asset){if($asset['id']===$content['asset_id']){$valid=true;}}if(!$valid){throw new BlogDraftValidation('Choose a photo from this website.');}}
+            $this->requireArticlePhotos($content,(int)$site['id'],$serviceId);
             $id=$articleId;
             if($id===null){if($expectedRevision!==0){throw new BlogConflict('Draft changed.');}$this->execute('INSERT INTO website_articles(website_id,revision,created_at,updated_at) VALUES(:website,0,NOW(),NOW())',['website'=>(int)$site['id']]);$id=(int)$this->app->db()->pdo()->lastInsertId();}
             else{$row=$this->rows('SELECT revision FROM website_articles WHERE id=:id AND website_id=:website'.$this->lock(),['id'=>$id,'website'=>(int)$site['id']])[0]??null;if(!$row){throw new DomainException('Article unavailable.');}if((int)$row['revision']!==$expectedRevision){throw new BlogConflict('Draft changed.');}}
+            if($articleId!==null && is_string($content['body'])) {
+                $previous=$this->rows('SELECT content_json FROM website_article_revisions WHERE article_id=:id AND revision=:revision'.$this->lock(),['id'=>$id,'revision'=>$expectedRevision])[0]??null;
+                if($previous!==null && is_array($this->decode((string)$previous['content_json'])['body']))throw new BlogDraftValidation('Keep every section by reopening this article in its structured editor. An older plain-text form cannot replace it.');
+            }
             $revision=$expectedRevision+1;
             $this->execute('INSERT INTO website_article_revisions(article_id,revision,content_json,created_at) VALUES(:id,:revision,:json,NOW())',['id'=>$id,'revision'=>$revision,'json'=>json_encode($content,JSON_THROW_ON_ERROR)]);
             $query=$this->app->db()->pdo()->prepare('UPDATE website_articles SET revision=:new,updated_at=NOW() WHERE id=:id AND website_id=:website AND revision=:old');$query->execute(['new'=>$revision,'id'=>$id,'website'=>(int)$site['id'],'old'=>$expectedRevision]);if($query->rowCount()!==1){throw new BlogConflict('Draft changed.');}
             $this->app->audit()->log($actor,'blog.draft_saved','website_article',$id,['revision'=>$revision]);
             $values=[];
-            foreach ($content as $field=>$value) $values[(string)$field]=$value===null?'':(string)$value;
+            foreach ($content as $field=>$value) $values[(string)$field]=$field==='body'&&is_array($value)?BlogArticleBody::json($value):($value===null?'':(string)$value);
+            if(is_array($content['body']))$values['body_mode']='structured';
             return ['service_id'=>(string)$serviceId,'article_id'=>(string)$id,'previous_revision'=>(string)$expectedRevision,
                 'revision'=>(string)$revision,'values'=>$values];
         });
@@ -551,14 +563,42 @@ final class BlogService
      */
     private function normalize(array $input):array
     {
-        $out=[];foreach(['title'=>200,'slug'=>150,'summary'=>500,'body'=>50000,'seo_title'=>200,'seo_description'=>500,'author_name'=>120,'category'=>80,'alt_text'=>255] as $key=>$limit){$value=array_key_exists($key,$input)?$input[$key]:'';if(!is_string($value)||strlen($value)>$limit||preg_match('//u',$value)!==1||preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/',$value)){throw new DomainException('Invalid article text.');}$out[$key]=trim($value);}
+        $out=[];foreach(['title'=>200,'slug'=>150,'summary'=>500,'seo_title'=>200,'seo_description'=>500,'author_name'=>120,'category'=>80,'alt_text'=>255] as $key=>$limit){$value=array_key_exists($key,$input)?$input[$key]:'';if(!is_string($value)||strlen($value)>$limit||preg_match('//u',$value)!==1||preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/',$value)){throw new DomainException('Invalid article text.');}$out[$key]=trim($value);}
         if($out['title']===''){throw new DomainException('Enter an article title.');}
         if($out['slug']===''){$out['slug']=substr(trim((string)preg_replace('/[^a-z0-9]+/','-',strtolower($out['title'])),'-'),0,150);$out['slug']=rtrim($out['slug'],'-');}
         if(!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',$out['slug'])){throw new DomainException('Enter a short web address using letters and numbers.');}
+        $body=BlogArticleBody::normalize($input['body']??'');
+        if(is_string($body))$body=trim($body);
+        $out=array_slice($out,0,3,true)+['body'=>$body]+array_slice($out,3,null,true);
         $asset=$input['asset_id']??'';if($asset===''){$out['asset_id']=null;}else{if((!is_int($asset)&&!is_string($asset))||filter_var($asset,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]])===false){throw new DomainException('Choose a valid photo.');}$out['asset_id']=(int)$asset;}return $out;
     }
     /** @return array<mixed> */
     private function decode(string $json):array{$value=json_decode($json,true,512,JSON_THROW_ON_ERROR);if(!is_array($value)){throw new RuntimeException('Invalid stored article.');}return $this->normalize($value);}
+    /** @param array<mixed> $content */
+    private function requireArticlePhotos(array $content,int $website,int $service):void
+    {
+        $ids=BlogArticleBody::imageIds($content['body']);
+        if($content['asset_id']!==null)$ids[]=$content['asset_id'];
+        if($ids===[])return;
+        $owned=array_column($this->assets($website,$service,true),'id');
+        foreach(array_unique($ids) as $id)if(!in_array($id,$owned,true))throw new BlogDraftValidation('Choose a photo from this website. A saved article photo may no longer be available.');
+        foreach(BlogArticleBody::imageIds($content['body']) as $id) {
+            try {(new BlogReleaseMedia($this->app))->snapshot($id,$website,$service,$this->lock());}
+            catch(RuntimeException $error) {throw new BlogDraftValidation('An inline photo is unavailable or invalid. Keep its description and choose another photo from this website.',0,$error);}
+        }
+    }
+    /** Private preview keeps unavailable photo descriptions instead of broken or foreign references.
+     * @param array<int,string> $photos
+     * @return array<int,string> */
+    private function availableInlinePhotos(mixed $body,int $website,int $service,array $photos):array
+    {
+        foreach(BlogArticleBody::imageIds($body) as $id) {
+            if(!isset($photos[$id]))continue;
+            try {(new BlogReleaseMedia($this->app))->snapshot($id,$website,$service,'');}
+            catch(RuntimeException) {unset($photos[$id]);}
+        }
+        return $photos;
+    }
     private function lock():string{return $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?' FOR UPDATE':'';}
     /** @param array<mixed> $params
      * @return list<array<mixed>>

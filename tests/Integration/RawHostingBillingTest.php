@@ -163,7 +163,15 @@ try {
     $rawService = $pdo->query('SELECT * FROM services WHERE plan_id=2')->fetch(PDO::FETCH_ASSOC);
     test_assert_true(is_array($rawService));
     test_assert_same('queued', $rawService['status']);
-    test_assert_same('current', $rawService['billing_status']);
+    test_assert_same('paid', $rawService['billing_status']);
+    $subscription = $pdo->query('SELECT * FROM subscriptions WHERE service_id=' . (int) $rawService['id'])->fetch(PDO::FETCH_ASSOC);
+    test_assert_true(is_array($subscription));
+    test_assert_same('pending_activation', $subscription['status']);
+    test_assert_same($invoice, (int) $subscription['last_invoice_id']);
+    foreach (['activated_at','current_period_starts_at','current_period_ends_at','next_invoice_at'] as $field) {
+        test_assert_same(null, $subscription[$field]);
+    }
+    test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='raw_hosting_prepaid'")->fetchColumn());
     $setup = (new App\Services\OnboardingService())->serviceChecklist($rawService + ['builder_enabled' => 0]);
     test_assert_same('Website setup is in progress', $setup['next_step']['title']);
     test_assert_same('/services/' . $rawService['id'] . '#website', $setup['next_step']['action_url']);
@@ -186,7 +194,7 @@ try {
     $pdo->exec("UPDATE services SET status='suspended' WHERE plan_id=2");
     $app->billing()->handleRenewalSweep([]);
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
-    // Synthetic transition only: the billing test does not launch a site.
+    // A status edit alone must not start billing, even if an invoice date was forced due.
     $pdo->exec("UPDATE services SET status='active' WHERE plan_id=2;
         UPDATE plans SET price_monthly=33.00 WHERE id=2;
         DELETE FROM customer_raw_hosting_access WHERE customer_id=1");
@@ -194,16 +202,12 @@ try {
     $app->billing()->handleRenewalSweep([]);
     $renewal = $pdo->query("SELECT i.id,i.status,i.total_amount FROM invoices i JOIN orders o ON o.id=i.order_id
         WHERE o.order_type='renewal' AND i.customer_id=1")->fetchAll(PDO::FETCH_ASSOC);
-    test_assert_same(1, count($renewal));
-    test_assert_same('unpaid', $renewal[0]['status']);
-    test_assert_same('12.50', (string) $renewal[0]['total_amount']);
-    $pay('paid', 1250, (int) $renewal[0]['id']);
-    $pay('paid', 1250, (int) $renewal[0]['id']);
-    test_assert_same(2, (int) $pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
+    test_assert_same([], $renewal);
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
     test_assert_same('active', $pdo->query('SELECT status FROM services WHERE plan_id=2')->fetchColumn());
     test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
     test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.reactivate'")->fetchColumn());
-    echo "PASS raw paid admission, payment replay, pre-availability renewal hold and existing active service renewal.\n";
+    echo "PASS raw paid admission, payment replay and renewal hold until verified availability.\n";
 } finally {
     $server->exec('DROP DATABASE `' . $database . '`');
 }

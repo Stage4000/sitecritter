@@ -97,7 +97,8 @@
                 uncertain = false;
                 comparison.hidden = true;
             } else if (response.status === 422 && result?.ok === false && typeof result.errors?.recipient === 'string') {
-                if (recipient.value === sent.recipient) {
+                // Required-address errors depend on the enabled preference as well as the address.
+                if (equal(read(), sent)) {
                     recipient.setAttribute('aria-invalid', 'true');
                     recipient.setAttribute('aria-describedby', 'recipient-error recipient-help forms-settings-status');
                     errorLink.hidden = false;

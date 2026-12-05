@@ -1,0 +1,186 @@
+<?php
+
+declare(strict_types=1);
+namespace App\Controllers;
+
+use App\Application;
+use App\Http\Request;
+use App\Http\Response;
+use App\Services\BuilderSectionLibrary;
+use App\Services\BuilderSectionAccessChanged;
+use App\Services\BuilderSectionConflict;
+use App\Services\BuilderSectionValidationException;
+use App\Services\CustomerSupportGrants;
+use DomainException;
+use Throwable;
+
+final class BuilderSectionsController
+{
+    private const HEADERS=['Cache-Control'=>'private, no-store, max-age=0','Referrer-Policy'=>'no-referrer','X-Content-Type-Options'=>'nosniff'];
+    public function __construct(private readonly Application $app) {}
+    public function index(Request $request):Response { return $this->respond($request,'index'); }
+    public function capture(Request $request):Response { return $this->respond($request,'capture'); }
+    public function detail(Request $request):Response { return $this->respond($request,'detail'); }
+    public function preview(Request $request):Response { return $this->respond($request,'preview'); }
+    public function receipt(Request $request):Response { return $this->respond($request,'receipt'); }
+
+    private function respond(Request $request,string $mode):Response
+    {
+        $service=null;$id=null;$identity=null;$authorize=null;$input=[];$base='/dashboard';$json=$request->input('format')==='json';
+        try {
+            $user=$this->app->auth()->refreshUser();
+            if($user===null)return $this->app->redirect('/login')->withHeaders(self::HEADERS);
+            if(!$this->direct($user))throw new BuilderSectionAccessChanged('Use your direct customer account for My sections.');
+            $customer=$this->id($user['customer_id']??null);$actor=$this->id($user['id']??null);$service=$this->id($request->route('id'));
+            $identity=[$customer,$actor];$base='/services/'.$service.'/builder/sections';
+            $authorize=function()use($customer,$actor):void {
+                $fresh=$this->app->auth()->refreshUser();
+                if($fresh===null || !$this->direct($fresh) || (int)($fresh['id']??0)!==$actor || (int)($fresh['customer_id']??0)!==$customer)throw new BuilderSectionAccessChanged('Your library access changed.');
+            };
+            $model=new BuilderSectionLibrary($this->app);$post=$request->method()==='POST';
+            if($post) {
+                foreach(['source_page','source_revision','position','source_hash','name','operation_key','confirm','action','revision'] as $field)$input[$field]=$request->bodyInput($field);
+                $csrf=$request->bodyInput('_csrf');if(!is_string($csrf) || !verify_csrf($csrf))throw new BuilderSectionAccessChanged('Your session needs refreshing. Keep your work and reopen My sections.');
+            }
+            if($mode==='index') {
+                $search=$request->input('q','');if(!is_string($search))throw new BuilderSectionValidationException('Use a section name search.');
+                $context=$model->workspace($customer,$service,$actor,$search,$this->optionalId($request->input('before')),$authorize);
+                if($json)return $this->json(['ok'=>true,'sections'=>$context['sections'],'nextBefore'=>$context['nextBefore'],'websiteId'=>$context['website']['id']]);
+                return $this->page('builder-sections',$context,$base);
+            }
+            if($mode==='receipt') {
+                $key=$request->route('operationKey');if(!is_string($key))throw new DomainException('Receipt unavailable.');
+                $receipt=$model->operation($customer,$service,$actor,$key,$authorize);$context=$model->workspace($customer,$service,$actor,'',null,$authorize);
+                return $this->page('builder-section-receipt',$context+['receipt'=>$receipt,'replayed'=>false],$base);
+            }
+            if($mode==='capture') {
+                if($post) {
+                    $key=$this->scalar($input['operation_key']);
+                    $model->capture($customer,$service,$actor,$this->id($input['source_page']),$this->id($input['source_revision']),$this->id($input['position'],0),
+                        $this->scalar($input['source_hash']),$this->scalar($input['name']),$key,$input['confirm']==='1',$authorize);
+                    return $this->app->redirect($base.'/receipts/'.$key,303)->withHeaders(self::HEADERS);
+                }
+                $context=$model->captureContext($customer,$service,$actor,$this->optionalId($request->input('page')),$this->optionalId($request->input('position'),0),$this->optionalId($request->input('page_before')),$authorize);
+                if($request->input('format')==='preview') {
+                    if($context['source']===null || $context['candidate']===null || (string)$context['source']['currentRevisionId']!==$this->scalar($request->input('source_revision'))
+                        || !hash_equals((string)$context['candidate']['hash'],$this->scalar($request->input('source_hash'))))throw new BuilderSectionConflict('The saved section changed. Return to review its current saved version.');
+                    return $this->previewResponse($this->app->builder()->sectionPreviewHtml($customer,$service,$context['candidate']['block']));
+                }
+                return $this->page('builder-section-capture',$context,$base);
+            }
+            $id=$this->id($request->route('sectionId'));
+            if($post) {
+                $key=$this->scalar($input['operation_key']);$revision=$this->id($input['revision']);
+                if($input['action']==='rename')$model->rename($customer,$service,$actor,$id,$revision,$this->scalar($input['name']),$key,$authorize);
+                elseif($input['action']==='delete')$model->delete($customer,$service,$actor,$id,$revision,$key,$input['confirm']==='1',$authorize);
+                else throw new BuilderSectionValidationException('Choose a library action.');
+                return $this->app->redirect($base.'/receipts/'.$key,303)->withHeaders(self::HEADERS);
+            }
+            if($mode==='preview' || $json) {
+                $revision=$this->id($request->input('revision'));$context=$model->load($customer,$service,$actor,$id,$revision,$authorize);
+                if($json)return $this->json(['ok'=>true,'section'=>$context['section']]);
+                return $this->previewResponse($this->app->builder()->sectionPreviewHtml($customer,$service,$context['section']['block']));
+            }
+            return $this->page('builder-section-detail',$model->manage($customer,$service,$actor,$id,$authorize),$base);
+        }catch(BuilderSectionAccessChanged $error) { return $json?$this->json(['ok'=>false,'message'=>$error->getMessage()],403):$this->unavailable($base,403,$error->getMessage()); }
+        catch(BuilderSectionConflict $error) { $status=409;$notice=$error->getMessage(); }
+        catch(BuilderSectionValidationException $error) { $status=422;$notice=$error->getMessage(); }
+        catch(DomainException) { return $json?$this->json(['ok'=>false,'message'=>'This library entry or website is unavailable.'],404):$this->unavailable($base,404,'This library entry or website is unavailable.'); }
+        catch(Throwable) { $status=503;$notice='We could not confirm this library operation. Keep the original form and check its receipt before trying again.'; }
+        if($json)return $this->json(['ok'=>false,'message'=>$notice],$status);
+        $retained=$this->retained($input);
+        if($identity!==null && $service!==null && $input!==[]) {
+            try {
+                $model=new BuilderSectionLibrary($this->app);$context=$mode==='detail' && $id!==null
+                    ?$model->manage($identity[0],$service,$identity[1],$id,$authorize)
+                    :$model->workspace($identity[0],$service,$identity[1],'',null,$authorize);
+                $view=$mode==='capture'?'builder-section-capture':'builder-section-detail';
+                if($status===422) {
+                    try {
+                        $editable=$this->nameCorrectionContext($model,$identity[0],$service,$identity[1],$id,$mode,$input,$retained,$authorize);
+                        if($editable!==null)return $this->page($view,$editable+['mode'=>'validation','retained'=>$retained,'notice'=>$notice],$base,422);
+                    } catch(BuilderSectionConflict $error) { $status=409;$notice=$error->getMessage(); }
+                    catch(DomainException) { /* An unverifiable original reference stays in same-request recovery. */ }
+                }
+                if($mode==='capture')$context+=['source'=>null,'candidate'=>null,'blocks'=>[],'sourcePages'=>[],'nextPageBefore'=>null,'pageBefore'=>null];
+                return $this->page($view,$context+['mode'=>'paused','retained'=>$retained,'notice'=>$notice],$base,$status);
+            }catch(BuilderSectionAccessChanged) { return $this->unavailable($base,403,'Your current account cannot use this library.'); }
+            catch(Throwable) { /* Retain only request scalars after a fresh site/actor read below. */
+                try { (new BuilderSectionLibrary($this->app))->workspace($identity[0],$service,$identity[1],'',null,$authorize);
+                    return $this->unavailable($base,$status,$notice,$retained);
+                }catch(Throwable) { return $this->unavailable($base,403,'Your current account cannot use this library.'); }
+            }
+        }
+        return $this->unavailable($base,$status,$notice);
+    }
+
+    /** Definitive name errors may be edited only against their exact original review.
+     * @param array<mixed> $input
+     * @param array<string,string> $retained
+     * @return array<mixed>|null */
+    private function nameCorrectionContext(BuilderSectionLibrary $model,int $customer,int $service,int $actor,?int $id,string $mode,array $input,array $retained,?callable $authorize):?array
+    {
+        if(!isset($retained['name']) || ($input['name']??null)!==$retained['name'])return null;
+        try { BuilderSectionLibrary::validateName($retained['name']);return null; }
+        catch(BuilderSectionValidationException) { /* This submitted name cannot have been committed. */ }
+        $fields=$mode==='capture'?['source_page','source_revision','position','source_hash','operation_key']
+            :($mode==='detail' && ($input['action']??null)==='rename'?['action','revision','operation_key']:[]);
+        if($fields===[])return null;
+        foreach($fields as $field)if(!isset($retained[$field]) || ($input[$field]??null)!==$retained[$field])return null;
+        if(preg_match('/\A[a-f0-9]{64}\z/D',$retained['operation_key'])!==1)return null;
+        if($mode==='capture') {
+            if(preg_match('/\A[a-f0-9]{64}\z/D',$retained['source_hash'])!==1)return null;
+            $context=$model->captureContext($customer,$service,$actor,$this->id($retained['source_page']),$this->id($retained['position'],0),null,$authorize);
+            if($context['source']===null || $context['candidate']===null || (int)$context['source']['currentRevisionId']!==$this->id($retained['source_revision'])
+                || !hash_equals((string)$context['candidate']['hash'],$retained['source_hash']))throw new BuilderSectionConflict('The saved page changed. Keep the name and review its current section before saving.');
+            return $context;
+        }
+        if($id===null)return null;
+        $context=$model->manage($customer,$service,$actor,$id,$authorize);
+        if((string)$context['section']['revision']!==(string)$this->id($retained['revision']))throw new BuilderSectionConflict('The library entry changed. Compare its current name before trying again.');
+        return $context;
+    }
+
+    /** @param array<mixed> $user */
+    private function direct(array $user):bool
+    {
+        return in_array('customer',(array)($user['roles']??[]),true) && array_intersect((array)($user['roles']??[]),['admin','support','support_agent'])===[]
+            && !array_key_exists(CustomerSupportGrants::SESSION_KEY,(array)($_SESSION??[])) && ($user['support_mode']??null)!=='admin_switch' && !$this->app->auth()->inCustomerSupport();
+    }
+    /** @param array<mixed> $context */
+    private function page(string $view,array $context,string $base,int $status=200):Response
+    {
+        return $this->app->render('customer/'.$view,$context+['basePath'=>$base,'notice'=>'','retained'=>[],'operationKey'=>bin2hex(random_bytes(32)),
+            'deleteOperationKey'=>bin2hex(random_bytes(32)),'mode'=>'normal'],$status)->withHeaders(self::HEADERS);
+    }
+    /** @param array<mixed> $retained */
+    private function unavailable(string $base,int $status,string $notice,array $retained=[]):Response
+    {
+        return $this->app->render('customer/builder-sections-unavailable',['basePath'=>$base,'backUrl'=>$base,'notice'=>$notice,'retained'=>$retained],$status)->withHeaders(self::HEADERS);
+    }
+    /** @param array<mixed> $data */
+    private function json(array $data,int $status=200):Response
+    {
+        return new Response(json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),$status,['Content-Type'=>'application/json; charset=utf-8']+self::HEADERS);
+    }
+    private function previewResponse(string $html):Response
+    {
+        return new Response($html,200,['Content-Type'=>'text/html; charset=utf-8','Content-Security-Policy'=>"default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-same-origin"]+self::HEADERS);
+    }
+    private function id(mixed $value,int $min=1):int
+    {
+        if((!is_string($value)&&!is_int($value)) || preg_match('/\A(?:0|[1-9][0-9]*)\z/D',(string)$value)!==1
+            || ($id=filter_var($value,FILTER_VALIDATE_INT,['options'=>['min_range'=>$min]]))===false)throw new BuilderSectionValidationException('Use a valid saved section or page reference.');return $id;
+    }
+    private function optionalId(mixed $value,int $min=1):?int { return $value===null?null:$this->id($value,$min); }
+    private function scalar(mixed $value):string { if(!is_string($value))throw new BuilderSectionValidationException('Keep the original form and review its fields.');return $value; }
+    /** @param array<mixed> $input
+     * @return array<string,string> */
+    private function retained(array $input):array
+    {
+        $values=[];foreach(['source_page','source_revision','position','source_hash','name','operation_key','confirm','action','revision'] as $field) {
+            $value=$input[$field]??null;$limit=$field==='name'?4096:128;
+            if(is_string($value) && strlen($value)<=$limit && mb_check_encoding($value,'UTF-8') && preg_match('/[\x00-\x1F\x7F]/',$value)!==1)$values[$field]=$value;
+        }return $values;
+    }
+}

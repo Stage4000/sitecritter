@@ -69,6 +69,8 @@ async function editor(t, mode = 'edit', { pending = false, fixture = mode, block
     // Synthetic image URLs may be attempted by the browser but are always aborted.
     assert.ok(external.every(url => url.startsWith('https://images.example.test/')
         || url === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css'));
+    const tools=page.locator('.builder-tools-panel'); if(await tools.count()&&!await tools.evaluate(el=>el.open))await tools.locator(':scope>summary').click();
+    const pageAppearance=page.getByText('Search listing and page appearance',{exact:true});if(await pageAppearance.count())await pageAppearance.click();
     return { page, requests, external, path, release };
 }
 

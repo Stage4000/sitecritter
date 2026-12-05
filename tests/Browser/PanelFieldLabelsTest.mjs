@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { loadFixtureImages } from './screenshot-fixture-images.mjs';
+import { loadFixtureImages } from './screenshot-owned-images.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 const directory = process.env.PANEL_FIELD_LABELS_HTML_DIR;
 assert.ok(directory, 'Generate the real panel view fixtures first.');
@@ -25,16 +25,23 @@ async function open(t, entry, width = 390) {
     await context.route('**/*', route => {
         const req = route.request(), url = new URL(req.url()); assert.equal(req.method(), 'GET', 'Label checks do not submit any action');
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
+        if (fixtureImages.has(url.href)) return route.fulfill(fixtureImages.get(url.href));
         assert.equal(url.origin, 'https://labels.example.test');
-        if (fixtureImages.has(url.pathname)) return route.fulfill(fixtureImages.get(url.pathname));
+        if (fixtureImages.has(url.pathname + url.search)) return route.fulfill(fixtureImages.get(url.pathname + url.search));
         if (url.pathname === '/' + entry.file) return route.fulfill({ contentType: 'text/html', body: entry.html ?? readFileSync(resolve(directory, entry.file)) });
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: css });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url))});
+        if (url.pathname === '/assets/store-variant-batch.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/store-variant-batch.css', import.meta.url))});
         if (url.pathname === '/assets/forum-publication.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/forum-publication.css', import.meta.url))});
         if (url.pathname === '/assets/operator-alerts.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/operator-alerts.css', import.meta.url))});
         if (url.pathname === '/assets/store-catalog-publication.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/store-catalog-publication.css', import.meta.url))});
+        if (url.pathname === '/assets/media-descriptions.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/media-descriptions.css', import.meta.url))});
         if (url.pathname === '/assets/site-connection.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/site-connection.css', import.meta.url))});
+        if (url.pathname === '/assets/article-body.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/article-body.css', import.meta.url))});
         if (url.pathname === '/assets/paid-member-workspace.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/paid-member-workspace.css', import.meta.url))});
+        if (url.pathname === '/assets/builder-sections.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/builder-sections.css', import.meta.url))});
+        if (['/assets/block-studio.css', '/assets/media-library.css'].includes(url.pathname)) return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+        if (['/assets/scenes/sitecritter-builder-scene-v1-640.webp', '/assets/scenes/sitecritter-media-scene-v1-640.webp', '/assets/scenes/sitecritter-release-scene-v1-640.webp'].includes(url.pathname)) return route.fulfill({contentType:'image/webp', body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         return route.abort();
     });
     const page = await context.newPage(); await page.goto('https://labels.example.test/' + entry.file);
@@ -89,7 +96,7 @@ test('Site import label activates the native file chooser and keeps its format h
 test('Builder distinguishes body fields and associates existing writing guidance', async t => {
     const page = await open(t, entries.find(e => e.view === 'customer/builder-page-form'));
     for (const [name, field] of [['Hero body', 'hero_body'], ['Content body', 'content_body']]) assert.equal(await page.getByRole('textbox', { name, exact: true }).getAttribute('name'), field);
-    for (const name of ['Slug', 'Feature items', 'Gallery image URLs']) {
+    for (const name of ['Page address', 'Feature items', 'Gallery image URLs']) {
         const input = page.getByRole('textbox', { name, exact: true }), refs = (await input.getAttribute('aria-describedby')).split(/\s+/);
         for (const id of refs) assert.ok((await page.locator('#' + id).textContent()).trim());
     }
@@ -97,8 +104,8 @@ test('Builder distinguishes body fields and associates existing writing guidance
 assert.ok(process.env.BUILDER_TEST_HTML_DIR, 'Generate the native Builder failure fixtures too.');
 for (const mode of ['create', 'edit']) test(`Builder ${mode} failure retains the slug hint, server error and typed values`, async t => {
     const page = await open(t, { file: 'builder-' + mode + '-failed.html', html: readFileSync(resolve(process.env.BUILDER_TEST_HTML_DIR, mode + '-failed.html')) });
-    const slug = page.getByRole('textbox', { name: 'Slug', exact: true });
-    assert.equal(await slug.inputValue(), '/'); assert.equal(await slug.getAttribute('aria-invalid'), 'true');
+    const slug = page.getByRole('textbox', { name: 'Page address', exact: true });
+    assert.equal(await slug.getAttribute('name'), 'slug'); assert.equal(await slug.inputValue(), '/'); assert.equal(await slug.getAttribute('aria-invalid'), 'true');
     assert.deepEqual((await slug.getAttribute('aria-describedby')).split(/\s+/), ['builder-page-slug-help', 'draft-slug-error']);
     assert.match(await page.locator('#builder-page-slug-help').textContent(), /homepage/); assert.ok((await page.locator('#draft-slug-error').textContent()).trim());
     assert.equal(await page.getByRole('textbox', { name: 'Title', exact: true }).inputValue(), 'Retained ' + mode);

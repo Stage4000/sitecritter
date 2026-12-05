@@ -1,10 +1,17 @@
-.media-workspace { max-width: 1120px; background: #fff; color: #192b38; padding: clamp(1rem, 3vw, 1.5rem); border: 1px solid #d8e2e9; border-radius: 1.25rem; }
+.media-workspace { max-width: 1120px; background: var(--dash-surface, #fff); color: var(--dash-ink, #172c3a); padding: clamp(1rem, 3vw, 1.5rem); border: 1px solid var(--dash-edge, #c9d7df); border-radius: 1.25rem; }
+.media-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.media-header > div { min-width: 0; max-width: 66ch; }
+.media-header h1 { margin-block: 0 .5rem; }
+.media-introduction { margin-bottom: 0; }
+.media-welcome-scene { width: clamp(6rem, 20vw, 11rem); max-width: 180px; height: auto; flex: 0 0 auto; }
+.media-draft-note { max-width: 72ch; }
+@media (max-width: 40rem) { .media-header { display: block; } .media-welcome-scene { width: 8rem; margin-block: .5rem 0; } }
 .media-workspace label { display: block; font-weight: 650; margin-block: 1rem .35rem; }
 .media-workspace input, .media-workspace button { min-height: 44px; max-width: 100%; }
 .media-workspace small { display: block; margin-top: .4rem; }
 .media-workspace button { margin-top: .75rem; white-space: normal; }
 .media-workspace summary { cursor: pointer; min-height: 44px; padding-block: .65rem; font-weight: 650; }
-.media-workspace :is(a, button, input, summary):focus-visible { outline: 3px solid var(--bs-emphasis-color, #172338); outline-offset: 3px; }
+.media-workspace :is(a, button, input, summary):focus-visible { outline: 3px solid var(--dash-action, #086760); outline-offset: 3px; }
 .media-upload, .media-search, .media-empty { border: 1px solid var(--bs-border-color, #63758a); border-radius: 1rem; padding: 1rem; margin-block: 1.25rem; }
 .media-upload form { max-width: 44rem; }
 .media-public-note { max-width: 72ch; }
@@ -14,24 +21,3 @@
 .media-card h2 { font-size: 1rem; line-height: 1.5; margin-block: .8rem .4rem; }
 .media-preview-missing { min-height: 180px; display: grid; place-items: center; background: var(--bs-tertiary-bg, #eef1f5); padding: 1rem; border-radius: .5rem; }
 .media-pages { display: flex; flex-wrap: wrap; gap: .75rem; }
-@media (prefers-color-scheme: dark) {
-:root:not([data-bs-theme]) .media-workspace{ color-scheme: dark; color: #f0f7fb; background: #142832; border-color: #456170; --bs-body-color: #f0f7fb; --bs-emphasis-color: #f0f7fb; --bs-secondary-color: #bdd0dc; --bs-tertiary-bg: #203844; --bs-border-color: #5d7989; }
-:root:not([data-bs-theme]) .media-workspace .form-control{ color: #f0f7fb; background: #203844; border-color: #7794a5; }
-:root:not([data-bs-theme]) .media-workspace .form-control::placeholder{ color: #bdd0dc; opacity: 1; }
-:root:not([data-bs-theme]) .media-workspace .site-navigation .site-link,
-:root:not([data-bs-theme]) .media-workspace .site-navigation-compact summary{ color: #a6dbff; background: #203844; border-color: #7794a5; }
-:root:not([data-bs-theme]) .media-workspace .site-link{ color: #a6dbff; }
-:root:not([data-bs-theme]) .media-workspace .site-link:hover{ background: #294450; }
-:root:not([data-bs-theme]) .media-workspace .site-link[aria-current]{ color: #fff; background: #294450; }
-:root:not([data-bs-theme]) .site-workspace.media-workspace :is(a, button, input, summary):focus-visible{ outline-color: #a6dbff; }
-}
-
-:root[data-bs-theme="dark"] .media-workspace{ color-scheme: dark; color: #f0f7fb; background: #142832; border-color: #456170; --bs-body-color: #f0f7fb; --bs-emphasis-color: #f0f7fb; --bs-secondary-color: #bdd0dc; --bs-tertiary-bg: #203844; --bs-border-color: #5d7989; }
-:root[data-bs-theme="dark"] .media-workspace .form-control{ color: #f0f7fb; background: #203844; border-color: #7794a5; }
-:root[data-bs-theme="dark"] .media-workspace .form-control::placeholder{ color: #bdd0dc; opacity: 1; }
-:root[data-bs-theme="dark"] .media-workspace .site-navigation .site-link,
-:root[data-bs-theme="dark"] .media-workspace .site-navigation-compact summary{ color: #a6dbff; background: #203844; border-color: #7794a5; }
-:root[data-bs-theme="dark"] .media-workspace .site-link{ color: #a6dbff; }
-:root[data-bs-theme="dark"] .media-workspace .site-link:hover{ background: #294450; }
-:root[data-bs-theme="dark"] .media-workspace .site-link[aria-current]{ color: #fff; background: #294450; }
-:root[data-bs-theme="dark"] .site-workspace.media-workspace :is(a, button, input, summary):focus-visible{ outline-color: #a6dbff; }
