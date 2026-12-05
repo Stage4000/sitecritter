@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "verifiedDesigns": 182,
+  "verifiedDesigns": 188,
   "target": 1000,
-  "remaining": 818,
-  "verificationBase": "98e766700c5817fb84a36ecc33da450112ba7737",
+  "remaining": 812,
+  "verificationBase": "c335385e06fab2893b32d1a3f5192ae31eb7cc20",
   "policy": "Each stable ID counts once after real parser/render/responsive/picker checks of this candidate. Excludes runtime variants, copied/reversed recipes, item-count-only changes, stress fixtures and unresolved curations. All use the same editable picker. No merge or deployment.",
   "designs": [
     {
@@ -346,6 +346,12 @@
       "kind": "hero"
     },
     {
+      "id": "hero-practical-reading-spread",
+      "source": "config/builder-hero-contributions/hero-reading-joins.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
       "id": "hero-product-stage",
       "source": "config/builder-hero-contributions/media-heroes.json",
       "type": "hero",
@@ -378,6 +384,12 @@
     {
       "id": "hero-standfirst-compass",
       "source": "config/builder-hero-contributions/hero-entryways.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-title-bridge",
+      "source": "config/builder-hero-contributions/hero-reading-joins.json",
       "type": "hero",
       "kind": "hero"
     },
@@ -622,6 +634,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-nested-work-boundaries",
+      "source": "config/builder-section-contributions/scope-relationships.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-opening-term-notes",
       "source": "config/builder-section-contributions/reference-and-action.json",
       "type": "facts",
@@ -724,6 +742,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-shared-brief-intersection",
+      "source": "config/builder-section-contributions/scope-relationships.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-delivery-brief-desk",
       "source": "config/builder-section-contributions/visitor-conversations.json",
       "type": "form",
@@ -792,6 +816,12 @@
     {
       "id": "section-gallery-context-reading-rail",
       "source": "config/builder-media-contributions/gallery-reading.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-facing-context-spreads",
+      "source": "config/builder-media-contributions/facing-context-spreads.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -960,6 +990,12 @@
     {
       "id": "section-process-enquiry-register",
       "source": "config/builder-section-contributions/ordered-journeys.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-gathering-planning-cycle",
+      "source": "config/builder-section-contributions/gathering-cycle.json",
       "type": "process",
       "kind": "typed-section"
     },

@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-process-gathering-planning-cycle",
+      "name": "Gathering planning cycle",
+      "industry": "Nonprofit and community",
+      "description": "A numbered planning cycle surrounds its shared purpose at wide sizes, then returns to one ordered reading sequence on phones.",
+      "task": "Plan, host and review a community gathering while carrying the learning into the next conversation.",
+      "hierarchy": "Six native ordered stages follow a clockwise circuit around the real section heading. The closing review explicitly returns to the shared purpose; the surrounding rule connects a cycle, rather than depicting independent routes. Narrow and enlarged-text views retain one complete source-ordered list.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Keep the purpose at the centre of the gathering",
+        "steps": [
+          {
+            "heading": "Agree the purpose",
+            "body": "Name the people the gathering is for and what they should be able to take away. Keep that purpose with the planning notes so later choices have a shared reference."
+          },
+          {
+            "heading": "Prepare the hosts",
+            "body": "Agree who welcomes people, answers practical questions and keeps track of changes. Give each host the information they need and a clear person to contact when something needs a decision."
+          },
+          {
+            "heading": "Confirm the arrangements",
+            "body": "Check the place, timing, access information and materials against the agreed purpose. Distinguish confirmed arrangements from questions still waiting for a reply before sharing joining details."
+          },
+          {
+            "heading": "Host the gathering",
+            "body": "Use the agreed plan while making room for the people who attend. Keep useful observations and any follow-up commitments together, without turning a passing comment into an agreed action."
+          },
+          {
+            "heading": "Collect the observations",
+            "body": "Bring host notes and participant feedback into one record. Keep what happened separate from ideas about why it happened, and note whose perspective each observation represents."
+          },
+          {
+            "heading": "Plan the next conversation",
+            "body": "Review the observations against the original purpose. Agree what to keep, what to reconsider and who will take the next decision. Carry that record into the purpose of any future gathering."
+          }
+        ],
+        "style": {
+          "layout": "section-process-gathering-planning-cycle",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

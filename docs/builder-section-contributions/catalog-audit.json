@@ -1,11 +1,11 @@
 {
   "version": 2,
-  "verificationBase": "98e766700c5817fb84a36ecc33da450112ba7737",
-  "acceptedFloor": 182,
-  "remainingTo1000": 818,
-  "registryDefinitions": 179,
-  "verifiedOriginalSectionDesigns": 99,
-  "verifiedHeroes": 26,
+  "verificationBase": "c335385e06fab2893b32d1a3f5192ae31eb7cc20",
+  "acceptedFloor": 188,
+  "remainingTo1000": 812,
+  "registryDefinitions": 185,
+  "verifiedOriginalSectionDesigns": 103,
+  "verifiedHeroes": 28,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
@@ -14,14 +14,14 @@
     "cards": 29,
     "content": 9,
     "cta": 8,
-    "facts": 15,
+    "facts": 16,
     "faq": 15,
-    "features": 14,
+    "features": 15,
     "form": 10,
-    "gallery": 8,
-    "hero": 26,
+    "gallery": 9,
+    "hero": 28,
     "pricing": 17,
-    "process": 23,
+    "process": 24,
     "testimonials": 5
   },
   "families": {
@@ -333,8 +333,37 @@
         "form": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-hero-contributions/hero-reading-joins.json": {
+      "entries": 2,
+      "types": {
+        "hero": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/gathering-cycle.json": {
+      "entries": 1,
+      "types": {
+        "process": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/scope-relationships.json": {
+      "entries": 2,
+      "types": {
+        "features": 1,
+        "facts": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/facing-context-spreads.json": {
+      "entries": 1,
+      "types": {
+        "gallery": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "Only the 182 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
+  "policy": "Only the 188 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
 }

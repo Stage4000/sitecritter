@@ -1,11 +1,11 @@
 # Editable header and hero library
 
-Twenty-six original designs use existing typed hero fields and the shared Add block picker. The integrated verified catalog contains 182 distinct designs; see `../builder-section-contributions/verified-catalog.json` for the exact single-count inventory.
+Twenty-eight original designs use existing typed hero fields and the shared Add block picker. The integrated verified catalog contains 188 distinct designs; see `../builder-section-contributions/verified-catalog.json` for the exact single-count inventory.
 
-The newest nine add a sticky reference companion, inset illustration, picture/action stage, enquiry triptych, frontispiece brief, standfirst compass, captioned reference, checking console and afterword invitation. They inherit site typography/accent, retain meaningful h1/h2 levels and work without media. Default artwork is local, full resolution and editable through the existing media workflow.
+The newest two are a title bridge crossing the seam between an opaque reading panel and illustration, and a practical brief whose complete prose flows through two reading columns beside its opening context. Both retain complete no-image introductions, site typography/accent and meaningful h1/h2 levels. Default artwork is approved local full-resolution media and remains editable through the existing controls.
 
-These nine passed 486 actual saved/checked renders at 320/768/1200, three tones and no-image/owned/approved-seed states. All nine passed native keyboard search/insertion/Undo. A new owned-image hero and illustrated h2 header passed the saved iframe and checked mixed-industry release. Compact prototypes additionally cover long 200% text and h1/h2. All images and Bootstrap remain local.
+The two passed 108 actual saved/checked renders at 320/768/1200 across three tones and no-image/owned/approved-seed states. Native keyboard search/insertion/Undo and mixed saved-iframe/checked output verify both new designs and their h1/h2 roles. Prototype checks additionally cover long 200% copy and focus. Actual-output seeded/no-image visuals at 320/1200 pass.
 
-`BUILDER_HERO_IDS` and `BUILDER_EDITOR_HERO_IDS` focus local checks on real stable IDs and fail on unknown IDs; CI leaves them unset and checks the complete catalog. The earlier 17-design head passed full CI before this batch. The earlier core-editor-handoff.patch is historical and must not be reapplied. No merge or deployment is implied.
+`BUILDER_HERO_IDS` and `BUILDER_EDITOR_HERO_IDS` focus local checks on real stable IDs and reject unknown IDs. CI leaves them unset and checks the complete catalog. The preceding 26-design head passed full hosted CI. Fixture transport interns repeated actual styles and verifies every restored document against the original PHP SHA256; the 32 MiB limit and rendering assertions remain intact. Bootstrap and images stay local.
 
-The complete 26-design local rerun passes 1,152 saved/checked renders. The previous head hit its fixture output buffer in CI; repeated renderer styles now travel once and each restored document must match its PHP SHA256. The 32 MiB limit and complete-catalog CI checks remain unchanged.
+The earlier core-editor-handoff.patch is historical and must not be reapplied. No merge or deployment is implied.

@@ -33,6 +33,9 @@ use App\Services\BuilderSectionStyles\ReferenceAndAction;
 use App\Services\BuilderSectionStyles\ChoiceRecords;
 use App\Services\BuilderSectionStyles\IllustratedDocument;
 use App\Services\BuilderSectionStyles\VisitorSupportNotes;
+use App\Services\BuilderSectionStyles\GatheringCycle;
+use App\Services\BuilderSectionStyles\ScopeRelationships;
+use App\Services\BuilderSectionStyles\FacingContextSpreads;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -54,6 +57,9 @@ final class BuilderAuthoredCatalog
         'choice-records' => ChoiceRecords::class,
         'illustrated-document' => IllustratedDocument::class,
         'visitor-support-notes' => VisitorSupportNotes::class,
+        'gathering-cycle' => GatheringCycle::class,
+        'scope-relationships' => ScopeRelationships::class,
+        'facing-context-spreads' => FacingContextSpreads::class,
         'features-and-facts-expansion' => FeaturesAndFactsExpansion::class,
         'decision-and-journey-expansion' => DecisionAndJourneyExpansion::class,
         'reading-and-action-expansion' => ReadingAndActionExpansion::class,

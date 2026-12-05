@@ -1,9 +1,9 @@
 {
   "version": 2,
-  "verifiedHeroDesigns": 26,
-  "currentVerifiedCatalog": 182,
-  "remainingTo1000": 818,
-  "integration": "All 26 use the integrated shared picker, approved local or owned media workflow and immutable releases.",
+  "verifiedHeroDesigns": 28,
+  "currentVerifiedCatalog": 188,
+  "remainingTo1000": 812,
+  "integration": "All 28 use the integrated shared picker, approved local or owned media workflow and immutable releases.",
   "sources": [
     {
       "path": "config/builder-hero-contributions/campaign-heroes.json",
@@ -24,6 +24,10 @@
     {
       "path": "config/builder-hero-contributions/hero-openings.json",
       "sha256": "eaabd262c56e71cd7dfe7dc64222e49a6508227a186e1e25a4358222678f600f"
+    },
+    {
+      "path": "config/builder-hero-contributions/hero-reading-joins.json",
+      "sha256": "62a3ba138e9249870fe53129b532d839dfe64605f287b8d7d9579a8c9dc5732b"
     },
     {
       "path": "config/builder-hero-contributions/hero-scene-expansion.json",
@@ -154,6 +158,18 @@
       "name": "Frontispiece brief",
       "industry": "Retail and ecommerce",
       "hierarchy": "A broad image opens the desktop composition. Its standfirst forms a caption-like lane beneath, while the actual title, practical body and action form a complete adjacent brief. The headline belongs to the lower reading stage rather than sitting above or inside the picture."
+    },
+    {
+      "id": "hero-title-bridge",
+      "name": "Title bridge",
+      "industry": "Restaurants and hospitality",
+      "hierarchy": "The heading alone bridges the seam between the reading panel and an adjoining image field. The invitation, practical brief and action remain entirely on paper underneath. This is an opaque title crossing the picture edge, not a complete overlay introduction or a title plaque inside the picture. Narrow and enlarged-text layouts put the whole image between the invitation and brief; without an image the complete introduction uses a normal reading measure."
+    },
+    {
+      "id": "hero-practical-reading-spread",
+      "name": "Practical reading spread",
+      "industry": "SaaS and IT services",
+      "hierarchy": "A compact opening and optional reference illustration form one introductory margin. The complete practical body flows continuously down two reading columns in the adjoining spread, with one action after that reading. These are source-ordered text columns within one editable body, not independent cards, multiple briefs or a title/photo split. At narrow widths and enlarged text the reading is linear. Removing the image leaves the complete opening and reading spread without an empty picture compartment."
     },
     {
       "id": "hero-scene-reading-room",

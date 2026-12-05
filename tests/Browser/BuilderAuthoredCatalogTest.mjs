@@ -330,6 +330,20 @@ test('canonical authored sections survive typed parsing batched saves immutable 
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,label+' native scroll stays internal');
      await gallery.evaluate(element=>element.scrollLeft=0);
     }
+    if(item.id==='section-process-gathering-planning-cycle'){
+     assert.equal(await block.getByRole('list').count(),1,'cycle retains a native ordered list');
+     assert.equal(await block.getByRole('listitem').count(),6,'six real stages remain accessible');
+     const geometry=await block.evaluate(section=>{const box=node=>{const r=node.getBoundingClientRect();return{left:r.left,top:r.top,right:r.right,bottom:r.bottom,cx:(r.left+r.right)/2};};return{heading:box(section.querySelector('h2')),stages:[...section.querySelectorAll('.builder-entry')].map(box)};});
+     const q=geometry.stages;
+     if(width===1200){
+      assert.ok(q[0].top<q[1].top&&q[1].top<q[2].top&&q[2].top<q[3].top,'cycle proceeds down its right side');
+      assert.ok(Math.abs(q[4].top-q[2].top)<1&&Math.abs(q[5].top-q[1].top)<1,'review returns up the left side');
+      assert.ok(q[5].right<q[0].left&&q[0].right<q[1].left,'stages surround the shared purpose');
+      assert.ok(Math.abs(geometry.heading.cx-q[0].cx)<1,'purpose and opening stage share the cycle centre');
+     }else{
+      for(let step=1;step<q.length;step++){assert.ok(q[step].top>=q[step-1].bottom,'narrow stages read in source order');assert.ok(Math.abs(q[step].left-q[0].left)<1,'narrow cycle is one reading sequence');}
+     }
+    }
     if(item.id==='section-cards-outline-enquiry-pockets'){
      const images=await block.locator('.builder-entry-image').evaluateAll(nodes=>nodes.map(image=>{const bounds=image.getBoundingClientRect();const unit=parseFloat(getComputedStyle(document.documentElement).fontSize);return{width:bounds.width,height:bounds.height,unit,fit:getComputedStyle(image).objectFit};}));
      for(const image of images){assert.ok(image.width<=22*image.unit+1,'enquiry reference remains compact');assert.ok(image.height<=14*image.unit+1,'reference image cannot dominate the enquiry choices');assert.equal(image.fit,'contain','complete uploaded reference remains visible');}

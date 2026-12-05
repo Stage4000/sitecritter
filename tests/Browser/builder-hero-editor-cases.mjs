@@ -46,7 +46,7 @@ export function registerBuilderHeroEditorTests({environment,origin,builder,keybo
  test('owned-image heroes mix with other industries through the saved editor iframe and checked release',async t=>{
   const e=await environment(t,1200,'light',true);await e.page.goto(origin+builder+'/pages/'+e.ready.contact);await e.page.locator('#block-studio').waitFor({state:'visible'});
   const starting=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());
-  const hero=heroes.find(d=>d.id==='hero-picture-action-stage'),header=heroes.find(d=>d.id==='hero-frontispiece-brief');
+  const hero=heroes.find(d=>d.id==='hero-title-bridge'),header=heroes.find(d=>d.id==='hero-practical-reading-spread');
   const card=await choose(e,hero.name);
   await keyboard(e.page,card.getByText('Edit image',{exact:true}));
   await card.getByLabel('Choose from your media library').selectOption(e.ready.photo);

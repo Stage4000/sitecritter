@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-gallery-facing-context-spreads",
+      "name": "Facing context spreads",
+      "industry": "Hospitality planning",
+      "description": "A complete setting and its closer detail share each native horizontal reading spread.",
+      "task": "Inspect the setting and detail together before moving to the next illustrated hospitality concept.",
+      "hierarchy": "At comfortable widths a larger setting and a smaller detail fit together in one reader view. The next context/detail pair continues horizontally in source order. Keyboard focus enables ordinary native scrolling; phones and enlarged text use the complete vertical sequence.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "native_scroll": true,
+      "media_alt_provenance": "Pinned BuilderLibraryMedia illustrations with exact helper alternatives; concept illustrations, not photographs of delivered venues.",
+      "content": {
+        "type": "gallery",
+        "heading": "Illustrated hospitality: each setting beside a closer look",
+        "items": [
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/table-detail.webp",
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/stay-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-facing-context-spreads",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}
