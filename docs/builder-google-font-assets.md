@@ -45,3 +45,33 @@ may display such a family, but it is not yet installed or publishable.
 The catalog remains searchable independently of acquisition. This foundation
 does not claim all families are installed or implement the publication
 consumer.
+
+## Optional full-coverage WOFF2 packages
+
+Use a disposable virtual environment (Python 3.12, Linux x86_64 for the
+checked wheel hashes). No system-wide package installation is required:
+
+```sh
+env="$(mktemp -d)"
+python3.12 -m venv "$env"
+"$env/bin/python" -m pip install --only-binary=:all: --require-hashes \
+  -r bin/builder-google-font-woff2-requirements.txt
+"$env/bin/python" bin/install-builder-google-font.py --woff2 inter "$stage"
+```
+
+Use a fresh staging directory rather than overwriting the original package.
+The original license notice is included unchanged, and font family/name
+tables are not edited. Conversion is to WOFF2 without subsetting. The
+installer compares the decoded font table inventory, glyph order, character
+mapping, default outlines and horizontal advances with the source. This
+does not replace font-specific license review if a later step changes
+glyphs, naming, or other font data.
+
+Manifest version 2 records the stable family ID, exact source pin,
+license filename/provenance/hash and optional transform. Each face has its
+upstream filename, source SHA-256, output filename/format/hash/byte size.
+WOFF2 faces also declare `css_style` and bounded `weight_min`/`weight_max`,
+plus source variable axis triples (min/default/max). The checked release
+should accept only a supported manifest version and use verified WOFF2
+face metadata, not the upstream filename, to generate CSS. Uncompressed
+TTF staging remains supported, but lacks the optional CSS descriptors.

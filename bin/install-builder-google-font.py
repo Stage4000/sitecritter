@@ -2,6 +2,8 @@
 """Acquire one catalog family from a pinned official source, for operator use only."""
 import argparse
 import hashlib
+import io
+import math
 import json
 from pathlib import Path
 import re
@@ -97,7 +99,44 @@ def source_notice(slug, directory, license_name, entries):
     return data, f'{repository}/{commit}/{path}'
 
 
-def install(slug, output):
+def encode_woff2(data):
+    try:
+        import brotli
+        import fontTools
+        from fontTools.ttLib import TTFont
+    except ImportError as err:
+        raise ValueError('WOFF2 requires pinned FontTools and Brotli in an isolated environment') from err
+    if fontTools.__version__ != '4.62.1' or brotli.__version__ != '1.2.0':
+        raise ValueError('Unexpected FontTools or Brotli version')
+    with TTFont(io.BytesIO(data), recalcTimestamp=False) as original:
+        css_style = 'italic' if (original['OS/2'].fsSelection & 1) else 'normal'
+        axes = {axis.axisTag: [axis.minValue, axis.defaultValue, axis.maxValue]
+                for axis in original['fvar'].axes} if 'fvar' in original else {}
+        min_weight, default_weight, max_weight = axes.get('wght', [original['OS/2'].usWeightClass] * 3)
+        if not all(math.isfinite(w) for w in (min_weight, default_weight, max_weight)) or not 1 <= min_weight <= default_weight <= max_weight <= 1000:
+            raise ValueError('Unsupported CSS weight range')
+        original.flavor = 'woff2'
+        out = io.BytesIO()
+        original.save(out)
+        encoded = out.getvalue()
+        with TTFont(io.BytesIO(encoded), recalcTimestamp=False) as check:
+            if (set(original.keys()) != set(check.keys())
+                    or original.getGlyphOrder() != check.getGlyphOrder()
+                    or original.getBestCmap() != check.getBestCmap()):
+                raise ValueError('WOFF2 conversion changed the font inventory')
+            before, after = original.getGlyphSet(), check.getGlyphSet()
+            from fontTools.pens.recordingPen import RecordingPen
+            # Compare every default glyph program and its horizontal metrics.
+            for glyph in original.getGlyphOrder():
+                old, new = RecordingPen(), RecordingPen()
+                before[glyph].draw(old)
+                after[glyph].draw(new)
+                if old.value != new.value or before[glyph].width != after[glyph].width:
+                    raise ValueError('WOFF2 conversion changed a glyph outline or advance')
+    return encoded, {'css_style': css_style, 'weight_min': min_weight, 'weight_max': max_weight, 'axes': axes}
+
+
+def install(slug, output, woff2=False):
     catalog = json.loads(CATALOG.read_bytes())['families']
     if not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', slug) or slug not in catalog:
         raise ValueError('Choose an exact stable family ID from the local catalog')
@@ -120,12 +159,21 @@ def install(slug, output):
             data = source_file(directory, entries[name], MAX_FACE)
             if data[:4] != b'\x00\x01\x00\x00':
                 raise ValueError('Unexpected TrueType font header')
+            source_sha = hashlib.sha256(data).hexdigest()
+            descriptor = {}
+            if woff2:
+                data, descriptor = encode_woff2(data)
             sha = hashlib.sha256(data).hexdigest()
-            local = f'{sha}.ttf'
+            extension = 'woff2' if woff2 else 'ttf'
+            local = f'{sha}.{extension}'
             (pack / local).write_bytes(data)
-            assets.append({'upstream_name': name, 'file': local, 'sha256': sha, 'bytes': len(data)})
-        manifest = {'family_id': slug, 'family_name': family, 'source_commit': PIN, 'source_directory': directory,
-                    'license': license_name, 'license_source': notice_source, 'license_sha256': hashlib.sha256(notice).hexdigest(), 'faces': assets}
+            assets.append({'upstream_name': name, 'source_sha256': source_sha, 'file': local, 'format': extension,
+                           'sha256': sha, 'bytes': len(data), **descriptor})
+        manifest = {'version': 2, 'family_id': slug, 'family_name': family, 'source_commit': PIN,
+                    'source_directory': directory, 'license': license_name, 'license_source': notice_source,
+                    'license_sha256': hashlib.sha256(notice).hexdigest(), 'faces': assets,
+                    'transform': {'format': 'woff2', 'fonttools': '4.62.1', 'brotli': '1.2.0', 'subset': False}
+                    if woff2 else None}
         (pack / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
         pack.rename(target)
     return target
@@ -135,9 +183,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('family_id')
     parser.add_argument('output', type=Path, help='Operator-controlled staging directory, not a public document root')
+    parser.add_argument('--woff2', action='store_true', help='Optionally compress the full font with pinned dependencies')
     args = parser.parse_args()
     try:
-        print(install(args.family_id, args.output))
+        print(install(args.family_id, args.output, args.woff2))
     except (ValueError, KeyError, OSError) as err:
         parser.exit(1, f'Font acquisition failed: {err}\n')
 
