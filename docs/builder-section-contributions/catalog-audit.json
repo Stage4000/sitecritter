@@ -1,28 +1,28 @@
 {
   "version": 2,
-  "verificationBase": "3b86557f3ad2406bdbc9b740160e90960436bd4f",
-  "acceptedFloor": 154,
-  "remainingTo1000": 846,
-  "registryDefinitions": 151,
-  "verifiedOriginalSectionDesigns": 80,
-  "verifiedHeroes": 17,
+  "verificationBase": "d71ab33b0d85f9b9183adbc935cebe8540e77d78",
+  "acceptedFloor": 174,
+  "remainingTo1000": 826,
+  "registryDefinitions": 171,
+  "verifiedOriginalSectionDesigns": 91,
+  "verifiedHeroes": 26,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
     "cards": 26,
-    "content": 7,
-    "cta": 7,
-    "facts": 14,
-    "faq": 13,
-    "features": 12,
-    "form": 8,
-    "gallery": 7,
-    "hero": 17,
-    "pricing": 14,
+    "content": 8,
+    "cta": 8,
+    "facts": 15,
+    "faq": 14,
+    "features": 14,
+    "form": 9,
+    "gallery": 8,
+    "hero": 26,
+    "pricing": 16,
     "process": 22,
-    "testimonials": 4
+    "testimonials": 5
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -262,8 +262,55 @@
         "gallery": 2
       },
       "replacesExisting": false
+    },
+    "config/builder-hero-contributions/hero-openings.json": {
+      "entries": 5,
+      "types": {
+        "hero": 5
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/hero-entryways.json": {
+      "entries": 4,
+      "types": {
+        "hero": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/quotation-reading.json": {
+      "entries": 1,
+      "types": {
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reading-relationships.json": {
+      "entries": 2,
+      "types": {
+        "features": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reference-and-action.json": {
+      "entries": 3,
+      "types": {
+        "facts": 1,
+        "cta": 1,
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/service-decision-pages.json": {
+      "entries": 5,
+      "types": {
+        "pricing": 2,
+        "faq": 1,
+        "form": 1,
+        "gallery": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "Only the 154 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
+  "policy": "Only the 174 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
 }

@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "verifiedDesigns": 154,
+  "verifiedDesigns": 174,
   "target": 1000,
-  "remaining": 846,
-  "verificationBase": "3b86557f3ad2406bdbc9b740160e90960436bd4f",
+  "remaining": 826,
+  "verificationBase": "d71ab33b0d85f9b9183adbc935cebe8540e77d78",
   "policy": "Each stable ID counts once after real parser/render/responsive/picker checks of this candidate. Excludes runtime variants, copied/reversed recipes, item-count-only changes, stress fixtures and unresolved curations. All use the same editable picker. No merge or deployment.",
   "designs": [
     {
@@ -232,6 +232,12 @@
       "kind": "qualified-existing-id"
     },
     {
+      "id": "hero-afterword-invitation",
+      "source": "config/builder-hero-contributions/hero-entryways.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
       "id": "hero-brief-islands",
       "source": "config/builder-hero-contributions/hero-decision-scenes.json",
       "type": "hero",
@@ -240,6 +246,18 @@
     {
       "id": "hero-campaign-poster",
       "source": "config/builder-hero-contributions/campaign-heroes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-captioned-reference",
+      "source": "config/builder-hero-contributions/hero-entryways.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-checking-console",
+      "source": "config/builder-hero-contributions/hero-entryways.json",
       "type": "hero",
       "kind": "hero"
     },
@@ -280,14 +298,32 @@
       "kind": "hero"
     },
     {
+      "id": "hero-enquiry-triptych",
+      "source": "config/builder-hero-contributions/hero-openings.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
       "id": "hero-event-billboard",
       "source": "config/builder-hero-contributions/campaign-heroes.json",
       "type": "hero",
       "kind": "hero"
     },
     {
+      "id": "hero-frontispiece-brief",
+      "source": "config/builder-hero-contributions/hero-openings.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
       "id": "hero-image-reading-plate",
       "source": "config/builder-hero-contributions/hero-scene-expansion.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-inset-illustration",
+      "source": "config/builder-hero-contributions/hero-openings.json",
       "type": "hero",
       "kind": "hero"
     },
@@ -304,6 +340,12 @@
       "kind": "hero"
     },
     {
+      "id": "hero-picture-action-stage",
+      "source": "config/builder-hero-contributions/hero-openings.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
       "id": "hero-product-stage",
       "source": "config/builder-hero-contributions/media-heroes.json",
       "type": "hero",
@@ -316,6 +358,12 @@
       "kind": "hero"
     },
     {
+      "id": "hero-reference-companion",
+      "source": "config/builder-hero-contributions/hero-openings.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
       "id": "hero-scene-reading-room",
       "source": "config/builder-hero-contributions/hero-scene-expansion.json",
       "type": "hero",
@@ -324,6 +372,12 @@
     {
       "id": "hero-setting-title-plaque",
       "source": "config/builder-hero-contributions/hero-decision-scenes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-standfirst-compass",
+      "source": "config/builder-hero-contributions/hero-entryways.json",
       "type": "hero",
       "kind": "hero"
     },
@@ -454,6 +508,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-chapter-working-spread",
+      "source": "config/builder-section-contributions/reference-and-action.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-decision-reading-spread",
       "source": "config/builder-section-contributions/illustrated-reading.json",
       "type": "content",
@@ -486,6 +546,12 @@
     {
       "id": "section-cta-group-enquiry-close",
       "source": "config/builder-section-contributions/reading-and-action.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-headline-conversation",
+      "source": "config/builder-section-contributions/reference-and-action.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -532,6 +598,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-opening-term-notes",
+      "source": "config/builder-section-contributions/reference-and-action.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-operating-folio",
       "source": "config/builder-section-contributions/commerce-service-expansion.json",
       "type": "facts",
@@ -574,6 +646,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-order-topic-folio",
+      "source": "config/builder-media-contributions/service-decision-pages.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-question-ribbon",
       "source": "config/builder-section-contributions/answer-navigation-expansion.json",
       "type": "faq",
@@ -600,6 +678,18 @@
     {
       "id": "section-features-clause-flow",
       "source": "config/builder-section-contributions/features-and-facts-expansion.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-handover-cause-spine",
+      "source": "config/builder-section-contributions/reading-relationships.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-premise-reading-flow",
+      "source": "config/builder-section-contributions/reading-relationships.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -646,6 +736,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-service-case-folio",
+      "source": "config/builder-media-contributions/service-decision-pages.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-connected-essay",
       "source": "config/builder-section-contributions/media-and-contact-expansion.json",
       "type": "gallery",
@@ -682,6 +778,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-whole-image-reader",
+      "source": "config/builder-media-contributions/service-decision-pages.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-agency-foundation-routes",
       "source": "config/builder-section-contributions/offer-decisions.json",
       "type": "pricing",
@@ -696,6 +798,12 @@
     {
       "id": "section-pricing-catalog-acceptance-board",
       "source": "config/builder-section-contributions/offer-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-commercial-sidenote",
+      "source": "config/builder-media-contributions/service-decision-pages.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -744,6 +852,12 @@
     {
       "id": "section-pricing-quotation-sheet",
       "source": "config/builder-section-contributions/service-pricing-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-scope-action-reader",
+      "source": "config/builder-media-contributions/service-decision-pages.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -847,6 +961,12 @@
       "id": "section-process-workshop-reading-steps",
       "source": "config/builder-section-contributions/decision-and-journey-expansion.json",
       "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-annotated-columns",
+      "source": "config/builder-section-contributions/quotation-reading.json",
+      "type": "testimonials",
       "kind": "typed-section"
     },
     {

@@ -21,7 +21,12 @@ export function registerBuilderHeroEditorTests({environment,origin,builder,keybo
  test('authored heroes are keyboard searchable editable and reversible in the same shared picker',async t=>{
   const e=await environment(t,768,'dark',true);await e.page.goto(origin+builder+'/pages/'+e.ready.contact);await e.page.locator('#block-studio').waitFor({state:'visible'});
   const initial=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());
-  for(const design of heroes){
+  const requested=[...new Set((process.env.BUILDER_EDITOR_HERO_IDS||'').split(',').filter(Boolean))];
+  const missing=requested.filter(id=>!heroes.some(design=>design.id===id));
+  assert.deepEqual(missing,[],'focused hero picker IDs must exist in the real catalog');
+  const selected=requested.length?heroes.filter(design=>requested.includes(design.id)):heroes;
+  assert.ok(selected.length>0,'at least one real hero is checked');
+  for(const design of selected){
    const card=await choose(e,design.name);
    const stack=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());
    assert.deepEqual(stack.slice(0,-1),initial,'insertion preserves unrelated industry content');
@@ -36,12 +41,12 @@ export function registerBuilderHeroEditorTests({environment,origin,builder,keybo
    assert.deepEqual(JSON.parse(await e.page.locator('[data-stack-input]').inputValue()),initial);
   }
   assert.equal(e.posts.length,0,'search insert settings and Undo never save or publish');
-  await shot(e,'hero-picker-keyboard');t.diagnostic('Native keyboard insertion and Undo verified '+heroes.length+' authored heroes.');
+  await shot(e,'hero-picker-keyboard');t.diagnostic('Native keyboard insertion and Undo verified '+selected.length+' authored heroes.');
  });
  test('owned-image heroes mix with other industries through the saved editor iframe and checked release',async t=>{
   const e=await environment(t,1200,'light',true);await e.page.goto(origin+builder+'/pages/'+e.ready.contact);await e.page.locator('#block-studio').waitFor({state:'visible'});
   const starting=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());
-  const hero=heroes.find(d=>d.id==='hero-setting-title-plaque'),header=heroes.find(d=>d.id==='hero-choice-working-stage');
+  const hero=heroes.find(d=>d.id==='hero-picture-action-stage'),header=heroes.find(d=>d.id==='hero-frontispiece-brief');
   const card=await choose(e,hero.name);
   await keyboard(e.page,card.getByText('Edit image',{exact:true}));
   await card.getByLabel('Choose from your media library').selectOption(e.ready.photo);

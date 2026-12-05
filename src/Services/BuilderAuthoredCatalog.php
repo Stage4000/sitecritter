@@ -26,6 +26,10 @@ use App\Services\BuilderSectionStyles\OfferDecisions;
 use App\Services\BuilderSectionStyles\VisitorConversations;
 use App\Services\BuilderSectionStyles\IllustratedReading;
 use App\Services\BuilderSectionStyles\GalleryReading;
+use App\Services\BuilderSectionStyles\QuotationReading;
+use App\Services\BuilderSectionStyles\ReadingRelationships;
+use App\Services\BuilderSectionStyles\ServiceDecisionPages;
+use App\Services\BuilderSectionStyles\ReferenceAndAction;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -40,6 +44,10 @@ final class BuilderAuthoredCatalog
         'gallery-stories' => GalleryStories::class,
         'contact-conversations' => ContactConversations::class,
         'quotation-voices' => QuotationVoices::class,
+        'quotation-reading' => QuotationReading::class,
+        'reading-relationships' => ReadingRelationships::class,
+        'service-decision-pages' => ServiceDecisionPages::class,
+        'reference-and-action' => ReferenceAndAction::class,
         'features-and-facts-expansion' => FeaturesAndFactsExpansion::class,
         'decision-and-journey-expansion' => DecisionAndJourneyExpansion::class,
         'reading-and-action-expansion' => ReadingAndActionExpansion::class,

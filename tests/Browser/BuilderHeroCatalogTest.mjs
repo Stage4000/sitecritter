@@ -14,7 +14,13 @@ test('authored hero designs retain typed copy owned media and accessible respons
  $fixture=new Tests\Support\BuilderSectionLibraryFixture();
  try {
   $catalog=App\Services\BuilderHeroCatalog::snapshot();
-  if(count($catalog)!==17)throw new RuntimeException('Review changed hero inventory');
+  if(count($catalog)!==26)throw new RuntimeException('Review changed hero inventory');
+  $requested=array_values(array_unique(array_filter(explode(',',getenv('BUILDER_HERO_IDS')?:''))));
+  if($requested!==[]){
+   $missing=array_diff($requested,array_column($catalog,'id'));
+   if($missing!==[])throw new RuntimeException('Unknown focused hero IDs: '.implode(',',$missing));
+   $catalog=array_values(array_filter($catalog,static fn($design)=>in_array($design['id'],$requested,true)));
+  }
   $path='/uploads/service-10/hero-fixture.webp';
   $target=$fixture->source->source->root.$path;
   $media=file_get_contents('public/assets/builder-demos/studio-hero.webp');
@@ -68,7 +74,10 @@ test('authored hero designs retain typed copy owned media and accessible respons
  `;
  const data=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',php],{cwd:root,encoding:'utf8',maxBuffer:32*1024*1024}));
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});t.after(()=>browser.close());
- const ids=new Set(data.rows.map(r=>r.id));assert.equal(ids.size,17);
+ const ids=new Set(data.rows.map(r=>r.id));
+ const requested=[...new Set((process.env.BUILDER_HERO_IDS||'').split(',').filter(Boolean))];
+ if(requested.length)assert.deepEqual([...ids].sort(),requested.sort(),'only the requested real hero designs were verified');
+ else assert.equal(ids.size,26);
  const report={designs:ids.size,widths:[320,768,1200],tones:['light','tint','dark'],imageModes:['none','owned-upload','approved-library-seed'],renders:0,screenshots:[],editorIntegration:'separate editor workflow suite; not claimed by this render test'};
  for(const width of report.widths){
   const page=await browser.newPage({viewport:{width,height:900}});let current='';const unexpected=[];

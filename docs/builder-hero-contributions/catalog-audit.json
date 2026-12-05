@@ -1,9 +1,9 @@
 {
   "version": 2,
-  "verifiedHeroDesigns": 17,
-  "currentVerifiedCatalog": 154,
-  "remainingTo1000": 846,
-  "integration": "All 17 use the integrated shared picker, approved local or owned media workflow and immutable releases.",
+  "verifiedHeroDesigns": 26,
+  "currentVerifiedCatalog": 174,
+  "remainingTo1000": 826,
+  "integration": "All 26 use the integrated shared picker, approved local or owned media workflow and immutable releases.",
   "sources": [
     {
       "path": "config/builder-hero-contributions/campaign-heroes.json",
@@ -14,16 +14,24 @@
       "sha256": "bce7c4fc605dec6c5ec3cfec50637d15702423dc438da2176224ee993fd2e646"
     },
     {
+      "path": "config/builder-hero-contributions/hero-decision-scenes.json",
+      "sha256": "9232c7b70435380995ddb2264013e07e7989a23d5085a95dd5b6735f4ab696a8"
+    },
+    {
+      "path": "config/builder-hero-contributions/hero-entryways.json",
+      "sha256": "94efb431439ec75a2365a6c8e01cde1bee3ed4679f921b89a1f5a69c1cb8acbd"
+    },
+    {
+      "path": "config/builder-hero-contributions/hero-openings.json",
+      "sha256": "eaabd262c56e71cd7dfe7dc64222e49a6508227a186e1e25a4358222678f600f"
+    },
+    {
       "path": "config/builder-hero-contributions/hero-scene-expansion.json",
       "sha256": "db1c9fbdbbf0f6e6438ae8ca501167df453b24ac8eb91681c176c418f36f190f"
     },
     {
       "path": "config/builder-hero-contributions/media-heroes.json",
       "sha256": "946a9e8172690e9d8f1a6deb38ae212036bbed20bc50ab70d8b4e74945f93161"
-    },
-    {
-      "path": "config/builder-hero-contributions/hero-decision-scenes.json",
-      "sha256": "9232c7b70435380995ddb2264013e07e7989a23d5085a95dd5b6735f4ab696a8"
     }
   ],
   "designs": [
@@ -76,6 +84,78 @@
       "hierarchy": "The upper cover introduces the story; the lower footer explains what an enquiry should contain. An optional image joins only the upper cover, while the practical brief stays below. With no image, the heading and standfirst span the cover and the footer remains a separate band."
     },
     {
+      "id": "hero-setting-title-plaque",
+      "name": "Setting title plaque",
+      "industry": "Restaurants and hospitality",
+      "hierarchy": "Only the title sits on an opaque plaque inside the image stage. The invitation and practical enquiry brief follow outside that scene in separate reading lanes; the whole introduction is not an overlay card."
+    },
+    {
+      "id": "hero-choice-working-stage",
+      "name": "Choice working stage",
+      "industry": "Retail and ecommerce",
+      "hierarchy": "The title and standfirst form a complete opening. Below them the practical reading and image share a working stage; one full-width action closes both, rather than belonging to a text-only split column."
+    },
+    {
+      "id": "hero-brief-islands",
+      "name": "Brief islands",
+      "industry": "SaaS and IT",
+      "hierarchy": "An image connects two independently protected reading islands: title and standfirst introduce the purpose above; practical brief and action close below on the other side. Without media the islands become two complete adjacent reading zones with no reserved scene gap."
+    },
+    {
+      "id": "hero-standfirst-compass",
+      "name": "Standfirst compass",
+      "industry": "Automotive services",
+      "hierarchy": "A practical standfirst holds a full-height preparation margin. The headline, image, detailed brief and action form the adjoining main record; the margin summarizes what to bring rather than repeating the title."
+    },
+    {
+      "id": "hero-captioned-reference",
+      "name": "Captioned reference",
+      "industry": "Travel and accommodation",
+      "hierarchy": "The image and its practical reading note share one reference column. The headline and invitation form a separate introduction beside it, and a shared action closes both columns."
+    },
+    {
+      "id": "hero-checking-console",
+      "name": "Checking console",
+      "industry": "Retail and ecommerce",
+      "hierarchy": "A complete title and standfirst open the header. The lower decision stage has independent preparation, image and action compartments, making the next step adjacent to the evidence rather than attaching it to the introduction."
+    },
+    {
+      "id": "hero-afterword-invitation",
+      "name": "Afterword invitation",
+      "industry": "Restaurants and hospitality",
+      "hierarchy": "The headline and preparation lead into the image. The standfirst becomes a concise afterword beside the final enquiry action, turning the visual pause into a closing invitation instead of putting the invitation before the reading."
+    },
+    {
+      "id": "hero-reference-companion",
+      "name": "Reference companion",
+      "industry": "Travel",
+      "hierarchy": "A complete heading and standfirst precede a reading stage. The reference image remains beside the practical reading as it scrolls, while the action belongs to the reading column. It is a native sticky companion, not a fixed backdrop or an image beside the entire introduction."
+    },
+    {
+      "id": "hero-inset-illustration",
+      "name": "Inset illustration",
+      "industry": "Home services",
+      "hierarchy": "The image occupies an inset inside the body reading stage. Opening lines flow beside it and later prose recovers the full measure underneath; heading, standfirst and final action remain outside that changing reading measure."
+    },
+    {
+      "id": "hero-picture-action-stage",
+      "name": "Picture action stage",
+      "industry": "Restaurants and hospitality",
+      "hierarchy": "The complete introductory reading comes before the image. The enquiry action is an opaque closing bar inside that image stage, so the visual pause leads directly to the next conversation rather than following an already completed call to action."
+    },
+    {
+      "id": "hero-enquiry-triptych",
+      "name": "Enquiry triptych",
+      "industry": "SaaS and IT",
+      "hierarchy": "Image, complete introduction and action are three independent full-height zones. The action has its own end compartment beside the whole reading, while the image remains a separate reference; it is not the title/image/support split used by the launch design."
+    },
+    {
+      "id": "hero-frontispiece-brief",
+      "name": "Frontispiece brief",
+      "industry": "Retail and ecommerce",
+      "hierarchy": "A broad image opens the desktop composition. Its standfirst forms a caption-like lane beneath, while the actual title, practical body and action form a complete adjacent brief. The headline belongs to the lower reading stage rather than sitting above or inside the picture."
+    },
+    {
       "id": "hero-scene-reading-room",
       "name": "Scene reading room",
       "industry": "Hospitality",
@@ -110,24 +190,6 @@
       "name": "Workshop workbench",
       "industry": "Making and workshops",
       "hierarchy": "Left column holds the title and image; right column holds a ruled lead, practical preparation brief and session enquiry action across the stage height."
-    },
-    {
-      "id": "hero-setting-title-plaque",
-      "name": "Setting title plaque",
-      "industry": "Restaurants and hospitality",
-      "hierarchy": "Only the title sits on an opaque plaque inside the image stage. The invitation and practical enquiry brief follow outside that scene in separate reading lanes; the whole introduction is not an overlay card."
-    },
-    {
-      "id": "hero-choice-working-stage",
-      "name": "Choice working stage",
-      "industry": "Retail and ecommerce",
-      "hierarchy": "The title and standfirst form a complete opening. Below them the practical reading and image share a working stage; one full-width action closes both, rather than belonging to a text-only split column."
-    },
-    {
-      "id": "hero-brief-islands",
-      "name": "Brief islands",
-      "industry": "SaaS and IT",
-      "hierarchy": "An image connects two independently protected reading islands: title and standfirst introduce the purpose above; practical brief and action close below on the other side. Without media the islands become two complete adjacent reading zones with no reserved scene gap."
     }
   ]
 }

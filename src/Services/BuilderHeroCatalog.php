@@ -9,6 +9,8 @@ use App\Services\BuilderHeroStyles\EditorialHeaders;
 use App\Services\BuilderHeroStyles\MediaHeroes;
 use App\Services\BuilderHeroStyles\HeroSceneExpansion;
 use App\Services\BuilderHeroStyles\HeroDecisionScenes;
+use App\Services\BuilderHeroStyles\HeroOpenings;
+use App\Services\BuilderHeroStyles\HeroEntryways;
 use LogicException;
 
 /** Authored hero definitions. Industry labels are search metadata, never access rules.
@@ -105,6 +107,6 @@ final class BuilderHeroCatalog
 
     public static function css(): string
     {
-        return EditorialHeaders::css() . MediaHeroes::css() . CampaignHeroes::css() . HeroSceneExpansion::css() . HeroDecisionScenes::css();
+        return EditorialHeaders::css() . MediaHeroes::css() . CampaignHeroes::css() . HeroSceneExpansion::css() . HeroDecisionScenes::css() . HeroOpenings::css() . HeroEntryways::css();
     }
 }

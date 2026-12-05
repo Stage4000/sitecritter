@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-features-handover-cause-spine",
+      "name": "Handover cause spine",
+      "industry": "Professional services",
+      "description": "Six contributing records join one shared handover result along a single static spine.",
+      "task": "Prepare a handover that a colleague can understand without reconstructing the project history.",
+      "hierarchy": "Six independent inputs attach directly to one shared spine and result; there are no intermediate branches or implied sequence. The result is a distinct closing field that spans the input groups.",
+      "preview_rows": [[3, 3, 3, 3], [3, 3, 3, 3]],
+      "content": {
+        "type": "features",
+        "heading": "Give the handover the context it needs",
+        "items": [
+          "Purpose: record the question the work was intended to answer.",
+          "Material: identify the files and information the work used.",
+          "Choices: keep the decisions and their reasons with the work.",
+          "Limits: distinguish agreed work from questions still open.",
+          "Ownership: name who looks after each continuing responsibility.",
+          "Next step: state what needs a decision and who takes it forward.",
+          "The result: a handover another colleague can follow, with the work, its context and its remaining decisions in the same record."
+        ],
+        "style": {"layout": "section-features-handover-cause-spine", "tone": "tint", "spacing": "normal"}
+      }
+    },
+    {
+      "id": "section-features-premise-reading-flow",
+      "name": "Premise and reading flow",
+      "industry": "Public services",
+      "description": "A governing premise shares the opening reading measure with practical review notes that later regain the complete width.",
+      "task": "Prepare a service review around one shared decision rather than a collection of unrelated comments.",
+      "hierarchy": "The first complete entry states the premise as a substantial opening callout. The following notes initially read beside it, then continue at full measure once that premise ends; it is not a permanent sidebar or an equal card grid.",
+      "preview_rows": [[5, 7], [12], [12]],
+      "content": {
+        "type": "features",
+        "heading": "Keep one question at the centre of the review",
+        "items": [
+          "The shared premise: a review is useful when the people taking part are deciding the same question. Keep that question visible while the material is being considered.",
+          "Begin with the task a visitor needs to complete. Explain where the task starts, what the person is trying to do and what would count as a useful result.",
+          "Bring the material that helps explain the present experience. Existing records, observations and examples can each reveal a different part of the task.",
+          "Separate an observation from an explanation for it. A repeated question can identify something to explore without establishing why that question keeps arising.",
+          "Keep the proposed change connected to the shared question. Related ideas can be recorded for later without silently expanding the decision the review needs to make.",
+          "Finish by recording the choice, the questions still open and the next person responsible. Another colleague should be able to understand the decision from that record."
+        ],
+        "style": {"layout": "section-features-premise-reading-flow", "tone": "light", "spacing": "normal"}
+      }
+    }
+  ]
+}

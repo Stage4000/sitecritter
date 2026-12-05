@@ -48,7 +48,7 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
  });
  test('real mixed-industry authored page saves previews and serves checked images at all required widths',{timeout:120000},async t=>{
   const e=await environment(t,1200,'light',true);await mediaRoutes(e.page,e);await e.page.goto(origin+builder+'/pages/'+e.ready.contact);await e.page.locator('#block-studio').waitFor({state:'visible'});
-  const ids=['hero-brief-islands','section-cards-account-routing-column','section-process-itinerary-axis','section-features-brief-branches','section-facts-product-fit-hub','section-content-workspace-field-note','section-cta-programme-signature','section-pricing-agency-foundation-routes','section-faq-group-order-reading-room','section-gallery-sticky-image-leaves','section-form-property-enquiry-workbench','section-testimonials-commonplace-flow'];
+  const ids=['hero-captioned-reference','section-cards-account-routing-column','section-process-itinerary-axis','section-features-handover-cause-spine','section-facts-opening-term-notes','section-content-chapter-working-spread','section-cta-headline-conversation','section-pricing-commercial-sidenote','section-faq-order-topic-folio','section-gallery-whole-image-reader','section-form-service-case-folio','section-testimonials-annotated-columns'];
   const selected=ids.map(id=>{const d=designs.find(d=>d.id===id);assert.ok(d,'admitted real design '+id);return d;});
   const initial=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());for(const d of selected)await choose(e,d);
   const stack=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());assert.deepEqual(stack.slice(0,initial.length),initial);
