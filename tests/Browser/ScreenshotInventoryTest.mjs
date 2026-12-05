@@ -87,6 +87,12 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.views.includes('customer/blog-release-review'));
     assert.ok(actual.views.includes('customer/statistics') && actual.views.includes('customer/statistics-error'));
     assert.ok(actual.views.includes('customer/service-detail') && actual.views.includes('errors/404'));
+    for (const suffix of ['', '/receipts/{operationKey}']) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/store/products/{productId}/stock-count' + suffix && isHtmlRoute(r)));
+    }
+    for (const view of ['customer/store-stock-count', 'customer/store-stock-count-unavailable']) {
+        assert.ok(actual.views.includes(view));
+    }
     assert.equal(actual.routes.filter(r => r.method === 'HEAD').length, 11);
     assert.ok(actual.routes.some(r => r.route === '/services/{id}/paid-access/private-pages'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forum/threads/{threadId}/replies'));
