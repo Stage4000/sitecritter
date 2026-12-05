@@ -31,6 +31,10 @@ final class ForumThreadController
 
     public function thread(Request $request): Response
     {
+        if(($request->method()==='GET' && $request->input('view')==='versions')
+            || ($request->method()==='POST' && in_array($request->bodyInput('action'),['review-version','restore-version'],true))) {
+            return (new ForumThreadVersionsController($this->app))->workspace($request);
+        }
         return $this->workspace($request, 'edit');
     }
 

@@ -4,6 +4,43 @@ if (PHP_SAPI !== 'cli') { exit(1); }
 require dirname(__DIR__).'/bootstrap.php';
 require dirname(__DIR__).'/Support/BuilderSocialLinksFixture.php';
 require dirname(__DIR__).'/Support/StatisticsFixture.php';
+$mode=$argv[2] ?? 'unavailable';
+if ($mode === 'custom-hosting') {
+    require dirname(__DIR__) . '/Support/SiteConnectionFixture.php';
+    $custom = new Tests\Support\SiteConnectionFixture();
+    try {
+        $custom->pdo->exec('CREATE TABLE plans(id INTEGER PRIMARY KEY,builder_enabled INTEGER);
+            INSERT INTO plans VALUES(1,0);
+            ALTER TABLE services ADD COLUMN plan_id INTEGER DEFAULT 1;
+            ALTER TABLE websites ADD COLUMN builder_enrolled INTEGER DEFAULT 0;');
+        $uri = $argv[1] ?? '/services/10';
+        $path = (string) parse_url($uri, PHP_URL_PATH);
+        parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
+        $before = $custom->pdo->query('SELECT total_changes()')->fetchColumn();
+        $custom->pdo->exec('PRAGMA query_only=ON');
+        if ($path === '/services/10') {
+            // Actual overview view/navigation with explicit synthetic hosting data;
+            // Statistics and connection requests below use their production routes.
+            $service = $custom->pdo->query('SELECT * FROM services WHERE id=10 AND customer_id=1')->fetch(PDO::FETCH_ASSOC);
+            $service += ['product_name'=>'Website Hosting','plan_name'=>'Custom hosting','storage_gb'=>5,
+                'email_accounts'=>0,'builder_enabled'=>0,'website'=>null,'billing_status'=>'paid',
+                'suspension_reason'=>null,'suspended_at'=>null,'parent_service'=>null,
+                'mail_settings'=>['hostname'=>'mail.example.invalid','imap_port'=>993,'pop_port'=>995,'smtp_port'=>465,'security'=>'SSL/TLS']];
+            foreach (['domains','certificates','backups','backup_restores','events','dns_records','child_services','mailboxes','mail_forwarders','dns_nameservers','provisioning_steps'] as $key) { $service[$key]=[]; }
+            $html = $custom->app->view()->render('customer/service-detail', ['service'=>$service,
+                'onboarding'=>(new App\Services\OnboardingService())->serviceChecklist($service)]);
+            $status = 200;
+        } elseif (preg_match('~^/services/[0-9]+/(statistics|connection)$~D', $path)) {
+            [$status, $headers, $html] = $custom->dispatch('GET', $path, query: $query);
+        } else { throw new RuntimeException('Only read-only custom-site fixture routes are allowed.'); }
+        if ($before !== $custom->pdo->query('SELECT total_changes()')->fetchColumn() || $custom->observer->calls !== 0
+            || (int) $custom->pdo->query('SELECT COUNT(*) FROM websites')->fetchColumn() !== 0) {
+            throw new RuntimeException('Custom-site read changed storage or invoked an observation.');
+        }
+        echo json_encode(['html'=>$html,'status'=>$status,'noWebsiteRecord'=>true,'writes'=>0,'observations'=>0], JSON_THROW_ON_ERROR);
+    } finally { $custom->close(); }
+    exit;
+}
 $fixture=new Tests\Support\BuilderSocialLinksFixture();
 try {
     $real=$fixture->application();

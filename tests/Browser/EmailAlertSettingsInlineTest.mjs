@@ -237,3 +237,52 @@ test('Native settings show the confirmed preference after reloading without Java
     assert.equal(await e.page.locator('[data-sending-inactive]').isVisible(),true);
     assert.equal(e.controls.posts[0].state.jobs,0);
 });
+
+
+test('A delayed required-address error cannot contradict returning alerts to their saved off state',async t=>{
+    const e=await environment(t,{width:390,theme:'light'});
+    const checkbox=e.page.getByRole('checkbox',{name:'Request email alerts for new messages'});
+    let release;e.controls.hold=new Promise(resolve=>release=resolve);
+    try {
+        await checkbox.check();await e.save.click();await waitPosts(e.controls,1);
+        assert.equal(e.controls.posts[0].status,422);assert.equal(await e.save.isDisabled(),true);
+        assert.equal(await checkbox.isEnabled(),true,'newer preference changes remain possible while saving');
+        await checkbox.uncheck();
+    } finally {release();e.controls.hold=null;}
+    await e.saved();
+    assert.equal(await checkbox.isChecked(),false);assert.equal(await e.recipient.inputValue(),'');
+    assert.equal(await e.page.locator('[data-settings-feedback]').isVisible(),false,'validation for the former enabled preference cannot describe the current off preference');
+    assert.equal(await e.recipient.getAttribute('aria-invalid'),null);
+    assert.equal(await e.page.locator('[data-settings-recovery]').isVisible(),false);
+    assert.equal(await e.page.locator('[data-forms-settings]').getAttribute('data-unsaved'),'false');
+    assert.equal(await e.page.locator('[data-confirmed-alert-preference]').innerText(),'Email alerts off');
+    assert.equal(await e.save.isEnabled(),true);assert.equal(e.controls.posts.length,1);
+    assert.equal(e.controls.posts[0].settingsAudits,0);assert.equal(e.controls.posts[0].state.jobs,0);
+    const current=await e.fixture({});assert.deepEqual(current.settings,[]);assert.equal(current.settingsAudits,0);
+    assert.match(await e.page.locator('script[src^="/assets/email-alert-save.js"]').getAttribute('src'),/\?v=5$/,'HTML requests the updated validation script');
+    if(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR){mkdirSync(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR,{recursive:true});await e.page.screenshot({path:resolve(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR,'delayed-checkbox-off-390.png'),fullPage:true});}
+});
+
+test('A delayed validation response preserves a newer address and off preference until their explicit save',async t=>{
+    const e=await environment(t,{width:1200,theme:'dark'});
+    const checkbox=e.page.getByRole('checkbox',{name:'Request email alerts for new messages'});
+    let release;e.controls.hold=new Promise(resolve=>release=resolve);
+    try {
+        await checkbox.check();await e.save.click();await waitPosts(e.controls,1);
+        assert.equal(e.controls.posts[0].status,422);
+        await e.recipient.fill('newer-off@example.invalid');await checkbox.uncheck();
+    } finally {release();e.controls.hold=null;}
+    await e.saved('You have unsaved email settings. Choose Save email settings when ready.');
+    assert.equal(await e.recipient.inputValue(),'newer-off@example.invalid');assert.equal(await checkbox.isChecked(),false);
+    assert.equal(await e.page.locator('[data-settings-feedback]').isVisible(),false);
+    assert.equal(await e.recipient.getAttribute('aria-invalid'),null);
+    assert.equal(await e.page.locator('[data-forms-settings]').getAttribute('data-unsaved'),'true');
+    assert.equal(e.controls.posts.length,1);assert.equal(e.controls.posts[0].settingsAudits,0);
+    await e.save.click();await e.saved();
+    assert.equal(e.controls.posts.length,2);assert.equal(e.controls.posts[1].status,200);
+    assert.equal(e.controls.posts[1].settings[0].recipient,'newer-off@example.invalid');assert.equal(e.controls.posts[1].settings[0].enabled,0);
+    assert.equal(e.controls.posts[1].settingsAudits,1);assert.equal(e.controls.posts[1].state.jobs,0);
+    assert.equal(await e.recipient.inputValue(),'newer-off@example.invalid');assert.equal(await checkbox.isChecked(),false);
+    assert.equal(await e.page.locator('[data-forms-settings]').getAttribute('data-unsaved'),'false');
+    if(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR){mkdirSync(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR,{recursive:true});await e.page.screenshot({path:resolve(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR,'delayed-fields-off-1200-dark.png'),fullPage:true});}
+});
