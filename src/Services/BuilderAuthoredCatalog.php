@@ -16,6 +16,10 @@ use App\Services\BuilderSectionStyles\FeaturesAndFactsExpansion;
 use App\Services\BuilderSectionStyles\DecisionAndJourneyExpansion;
 use App\Services\BuilderSectionStyles\ReadingAndActionExpansion;
 use App\Services\BuilderSectionStyles\OffersAndVoicesExpansion;
+use App\Services\BuilderSectionStyles\MediaAndContactExpansion;
+use App\Services\BuilderSectionStyles\AnswerNavigationExpansion;
+use App\Services\BuilderSectionStyles\CommerceServiceExpansion;
+use App\Services\BuilderSectionStyles\BusinessConversionExpansion;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -33,6 +37,10 @@ final class BuilderAuthoredCatalog
         'features-and-facts-expansion' => FeaturesAndFactsExpansion::class,
         'decision-and-journey-expansion' => DecisionAndJourneyExpansion::class,
         'reading-and-action-expansion' => ReadingAndActionExpansion::class,
+        'media-and-contact-expansion' => MediaAndContactExpansion::class,
+        'answer-navigation-expansion' => AnswerNavigationExpansion::class,
+        'commerce-service-expansion' => CommerceServiceExpansion::class,
+        'business-conversion-expansion' => BusinessConversionExpansion::class,
         'offers-and-voices-expansion' => OffersAndVoicesExpansion::class,
     ];
 

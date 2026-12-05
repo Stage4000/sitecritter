@@ -1,11 +1,9 @@
 {
-  "version": 1,
-  "baselineHead": "dd9fa604e87cadbb85f9d7ac8ef46fa132b0c774",
-  "newHeroDesigns": 12,
-  "newCountedOnActiveBranch": 0,
-  "strictVerifiedFloor": 39,
-  "remainingFromVerifiedFloor": 961,
-  "afterOwnerIntegrationVerifiedFloor": 51,
+  "version": 2,
+  "verifiedHeroDesigns": 14,
+  "currentVerifiedCatalog": 130,
+  "remainingTo1000": 870,
+  "integration": "All14 use the integrated shared picker and owned media workflow.",
   "sources": [
     {
       "path": "config/builder-hero-contributions/campaign-heroes.json",
@@ -14,6 +12,10 @@
     {
       "path": "config/builder-hero-contributions/editorial-headers.json",
       "sha256": "bce7c4fc605dec6c5ec3cfec50637d15702423dc438da2176224ee993fd2e646"
+    },
+    {
+      "path": "config/builder-hero-contributions/hero-scene-expansion.json",
+      "sha256": "db1c9fbdbbf0f6e6438ae8ca501167df453b24ac8eb91681c176c418f36f190f"
     },
     {
       "path": "config/builder-hero-contributions/media-heroes.json",
@@ -25,271 +27,85 @@
       "id": "hero-campaign-poster",
       "name": "Campaign poster",
       "industry": "Nonprofit and community",
-      "task": "Turn interest in a reuse campaign into an enquiry about a particular item.",
-      "hierarchy": "The campaign statement fills the opening row. A smaller brief and action sit below to one side; optional artwork occupies the opposite lower area.",
-      "previewRows": [
-        [
-          12
-        ],
-        [
-          5,
-          7
-        ]
-      ],
-      "status": "rendered-and-visually-reviewed; editor-owner-integration-pending",
-      "countedOnActiveBranch": false
+      "hierarchy": "The campaign statement fills the opening row. A smaller brief and action sit below to one side; optional artwork occupies the opposite lower area."
     },
     {
       "id": "hero-event-billboard",
       "name": "Event billboard",
       "industry": "Arts and culture",
-      "task": "Help a visitor ask whether a making session suits their project and participation needs.",
-      "hierarchy": "The title and short invitation lead together. A ruled band separates practical participation copy from the enquiry action; optional media follows the whole invitation.",
-      "previewRows": [
-        [
-          12
-        ],
-        [
-          8,
-          4
-        ],
-        [
-          12
-        ]
-      ],
-      "status": "rendered-and-visually-reviewed; editor-owner-integration-pending",
-      "countedOnActiveBranch": false
+      "hierarchy": "The title and short invitation lead together. A ruled band separates practical participation copy from the enquiry action; optional media follows the whole invitation."
     },
     {
       "id": "hero-launch-three-zone",
       "name": "Three-zone launch",
       "industry": "Education and training",
-      "task": "Introduce a learning space and help a prospective participant plan an informed first visit.",
-      "hierarchy": "At wide sizes the launch title, optional image and supporting brief form separate zones. The enquiry action closes the brief. Without media, the title and brief become two complete text zones.",
-      "previewRows": [
-        [
-          4,
-          4,
-          4
-        ]
-      ],
-      "status": "rendered-and-visually-reviewed; editor-owner-integration-pending",
-      "countedOnActiveBranch": false
+      "hierarchy": "At wide sizes the launch title, optional image and supporting brief form separate zones. The enquiry action closes the brief. Without media, the title and brief become two complete text zones."
     },
     {
       "id": "hero-opening-letter",
       "name": "Opening letter",
       "industry": "Professional services",
-      "task": "Make a first project enquiry feel approachable while explaining what the opening conversation should resolve.",
-      "hierarchy": "A modest title introduces a team note. The prose remains one reading column, with a signoff-style action below; an optional portrait sits beside the opening rather than becoming a hero backdrop.",
-      "previewRows": [
-        [
-          9,
-          3
-        ]
-      ],
-      "status": "rendered-and-visually-reviewed; editor-owner-integration-pending",
-      "countedOnActiveBranch": false
+      "hierarchy": "A modest title introduces a team note. The prose remains one reading column, with a signoff-style action below; an optional portrait sits beside the opening rather than becoming a hero backdrop."
     },
     {
       "id": "hero-editorial-masthead",
       "name": "Editorial masthead",
       "industry": "Professional services",
-      "task": "Help a visitor with an early project idea understand what to bring to the first conversation.",
-      "hierarchy": "The masthead establishes the purpose before the visitor reaches a lower explanatory band. At desktop width, the action occupies a separate rail beside the brief. An optional image follows the complete masthead rather than forming a standard text/photo split.",
-      "previewRows": [
-        [
-          12
-        ],
-        [
-          6,
-          6
-        ]
-      ],
-      "status": "rendered-and-visually-reviewed; editor-owner-integration-pending",
-      "countedOnActiveBranch": false
+      "hierarchy": "The masthead establishes the purpose before the visitor reaches a lower explanatory band. At desktop width, the action occupies a separate rail beside the brief. An optional image follows the complete masthead rather than forming a standard text/photo split."
     },
     {
       "id": "hero-consultation-title-rail",
       "name": "Consultation title rail",
       "industry": "Home services",
-      "task": "Help someone planning a room explain how they use it and prepare a practical consultation brief.",
-      "hierarchy": "The title holds the left rail while the lead, practical brief and action form one reading column on the right. The optional image sits beneath both rails, so the title and its supporting information remain together with or without a photo.",
-      "previewRows": [
-        [
-          5,
-          7
-        ],
-        [
-          12
-        ]
-      ],
-      "status": "rendered-and-visually-reviewed; editor-owner-integration-pending",
-      "countedOnActiveBranch": false
+      "hierarchy": "The title holds the left rail while the lead, practical brief and action form one reading column on the right. The optional image sits beneath both rails, so the title and its supporting information remain together with or without a photo."
     },
     {
       "id": "hero-compact-directory-header",
       "name": "Compact directory header",
       "industry": "Education",
-      "task": "Orient visitors before they compare workshop listings and give uncertain learners a clear route to help.",
-      "hierarchy": "The desktop top band puts the title and help action together. A short orientation and a separated comparison note sit below it. On small screens, the natural heading, explanation and action order remains readable without a fixed-height banner.",
-      "previewRows": [
-        [
-          9,
-          3
-        ],
-        [
-          12
-        ]
-      ],
-      "status": "rendered-and-visually-reviewed; editor-owner-integration-pending",
-      "countedOnActiveBranch": false
+      "hierarchy": "The desktop top band puts the title and help action together. A short orientation and a separated comparison note sit below it. On small screens, the natural heading, explanation and action order remains readable without a fixed-height banner."
     },
     {
       "id": "hero-document-cover",
       "name": "Exhibition brief cover",
       "industry": "Museums and culture",
-      "task": "Help a prospective exhibition partner organize a story, audience and space before making an enquiry.",
-      "hierarchy": "The upper cover introduces the story; the lower footer explains what an enquiry should contain. An optional image joins only the upper cover, while the practical brief stays below. With no image, the heading and standfirst span the cover and the footer remains a separate band.",
-      "previewRows": [
-        [
-          7,
-          5
-        ],
-        [
-          12
-        ]
-      ],
-      "status": "rendered-and-visually-reviewed; editor-owner-integration-pending",
-      "countedOnActiveBranch": false
+      "hierarchy": "The upper cover introduces the story; the lower footer explains what an enquiry should contain. An optional image joins only the upper cover, while the practical brief stays below. With no image, the heading and standfirst span the cover and the footer remains a separate band."
+    },
+    {
+      "id": "hero-scene-reading-room",
+      "name": "Scene reading room",
+      "industry": "Hospitality",
+      "hierarchy": "The optional image occupies the whole section behind the introduction, including its padding. All copy and the action share one fully opaque reading surface inside that scene; the surface does not cross an image edge. Its height follows the complete copy. Without an image the reading surface becomes a plain, complete introduction, with no empty scene reserved."
+    },
+    {
+      "id": "hero-image-reading-plate",
+      "name": "Image reading plate",
+      "industry": "Retail and ecommerce",
+      "hierarchy": "The title stands above an optional full-width image shown without cropping. Below that image, the short invitation occupies a left reading lane while the practical preparation and its action share the right lane. The image is between the title and the complete supporting reading stage, rather than beside a title or after a finished introduction. Without an image, the same two reading roles follow the title directly. Phones read title, image when present, invitation, preparation and action in one column."
     },
     {
       "id": "hero-product-stage",
       "name": "Product stage",
       "industry": "Retail",
-      "task": "Help a shopper understand the item and check practical details before asking a product question.",
-      "hierarchy": "Centered heading, short value statement and enquiry action; a separate full-width product stage follows the complete introduction.",
-      "previewRows": [
-        [
-          12
-        ],
-        [
-          12
-        ]
-      ],
-      "status": "rendered-and-visually-reviewed; editor-owner-integration-pending",
-      "countedOnActiveBranch": false
+      "hierarchy": "Centered heading, short value statement and enquiry action; a separate full-width product stage follows the complete introduction."
     },
     {
       "id": "hero-cover-note",
       "name": "Guest cover note",
       "industry": "Hospitality",
-      "task": "Help a guest picture a stay while keeping arrival and access questions easy to act on.",
-      "hierarchy": "Photograph first; a solid, contrast-protected invitation overlaps its bottom edge and contains the complete introduction and action.",
-      "previewRows": [
-        [
-          12
-        ],
-        [
-          4,
-          8
-        ]
-      ],
-      "status": "rendered-and-visually-reviewed; editor-owner-integration-pending",
-      "countedOnActiveBranch": false
+      "hierarchy": "Photograph first; a solid, contrast-protected invitation overlaps its bottom edge and contains the complete introduction and action."
     },
     {
       "id": "hero-project-brief",
       "name": "Project introduction",
       "industry": "Design and professional services",
-      "task": "Introduce a specific space-planning brief before inviting a conversation about similar work.",
-      "hierarchy": "Image left and heading with lead right; a ruled project brief and action form a separate full-width lower reading stage.",
-      "previewRows": [
-        [
-          8,
-          4
-        ],
-        [
-          12
-        ]
-      ],
-      "status": "rendered-and-visually-reviewed; editor-owner-integration-pending",
-      "countedOnActiveBranch": false
+      "hierarchy": "Image left and heading with lead right; a ruled project brief and action form a separate full-width lower reading stage."
     },
     {
       "id": "hero-workbench-intro",
       "name": "Workshop workbench",
       "industry": "Making and workshops",
-      "task": "Help a maker bring the right starting information to a workshop conversation.",
-      "hierarchy": "Left column holds the title and image; right column holds a ruled lead, practical preparation brief and session enquiry action across the stage height.",
-      "previewRows": [
-        [
-          7,
-          5
-        ],
-        [
-          7,
-          5
-        ]
-      ],
-      "status": "rendered-and-visually-reviewed; editor-owner-integration-pending",
-      "countedOnActiveBranch": false
+      "hierarchy": "Left column holds the title and image; right column holds a ruled lead, practical preparation brief and session enquiry action across the stage height."
     }
-  ],
-  "renderChecks": {
-    "widths": [
-      320,
-      768,
-      1200
-    ],
-    "tones": [
-      "light",
-      "tint",
-      "dark"
-    ],
-    "imageModes": [
-      "none",
-      "owned-upload"
-    ],
-    "outputs": [
-      "saved-preview",
-      "checked-release"
-    ],
-    "expectedRenderCases": 432,
-    "completeTypedCopy": true,
-    "contrast": true,
-    "visibleFocus": true,
-    "actionTargets44px": true,
-    "imageOwnershipAndAltPrivacy": true,
-    "ordinaryBlockPreserved": true,
-    "noExternalRequests": true
-  },
-  "editorHandoff": {
-    "owner": "Critter",
-    "patch": "docs/builder-hero-contributions/core-editor-handoff.patch",
-    "actualActiveEditorSourcesChanged": false,
-    "testedOnlyInDisposableCheckout": true,
-    "gates": [
-      "native shared-picker search/insertion/Undo for all12",
-      "real owned-image mixed-industry editor iframe and checked output",
-      "core-owner integration on the PR branch",
-      "exact-head CI"
-    ],
-    "patchSha256": "c4a6624842bcee2fbc2616b751c5a7c88a73aa694ae1b65781a00561a9d324f1",
-    "localTests": {
-      "keyboardAndMixedEditorCases": 2,
-      "productAuthoringCases": 26,
-      "nativeInsertions": 12,
-      "disposableCheckoutOnly": true
-    }
-  },
-  "fixtureMediaNote": "Existing repository studio illustration copied into disposable owned media. It is not bespoke imagery or another block.",
-  "backendLocalTests": {
-    "compositionRenderSuite": true,
-    "heroRenderCases": 432,
-    "focusedPhp": 22,
-    "composerTests": 15,
-    "phpstanLevel": 7,
-    "actionlint": true
-  }
+  ]
 }

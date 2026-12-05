@@ -1,23 +1,27 @@
 {
-  "version": 1,
-  "baseHead": "0642599489b42a1524860efaff87a179c39d347d",
-  "acceptedFloor": 51,
-  "remainingTo1000": 949,
-  "proposedDefinitions": 109,
+  "version": 2,
+  "verificationBase": "4c2f49301e3f254ead96d7630467b6fae8718c62",
+  "acceptedFloor": 130,
+  "remainingTo1000": 870,
+  "registryDefinitions": 127,
+  "verifiedOriginalSectionDesigns": 59,
+  "verifiedHeroes": 14,
+  "verifiedExistingIds": 18,
+  "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
-  "pendingOriginalSectionDesigns": 43,
+  "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 20,
+    "cards": 23,
     "content": 4,
     "cta": 7,
-    "facts": 10,
-    "faq": 11,
+    "facts": 12,
+    "faq": 12,
     "features": 12,
-    "form": 4,
-    "gallery": 4,
-    "hero": 12,
-    "pricing": 6,
-    "process": 15,
+    "form": 6,
+    "gallery": 5,
+    "hero": 14,
+    "pricing": 10,
+    "process": 18,
     "testimonials": 4
   },
   "families": {
@@ -26,32 +30,58 @@
       "types": {
         "hero": 4
       },
-      "replacesExisting": false,
-      "acceptedIncrement": 0
+      "replacesExisting": false
     },
     "config/builder-hero-contributions/editorial-headers.json": {
       "entries": 4,
       "types": {
         "hero": 4
       },
-      "replacesExisting": false,
-      "acceptedIncrement": 0
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/hero-scene-expansion.json": {
+      "entries": 2,
+      "types": {
+        "hero": 2
+      },
+      "replacesExisting": false
     },
     "config/builder-hero-contributions/media-heroes.json": {
       "entries": 4,
       "types": {
         "hero": 4
       },
-      "replacesExisting": false,
-      "acceptedIncrement": 0
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/answer-navigation-expansion.json": {
+      "entries": 1,
+      "types": {
+        "faq": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/business-conversion-expansion.json": {
+      "entries": 4,
+      "types": {
+        "pricing": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/commerce-service-expansion.json": {
+      "entries": 8,
+      "types": {
+        "cards": 3,
+        "process": 3,
+        "facts": 2
+      },
+      "replacesExisting": false
     },
     "config/builder-section-contributions/contact-conversations.json": {
       "entries": 3,
       "types": {
         "form": 3
       },
-      "replacesExisting": false,
-      "acceptedIncrement": 0
+      "replacesExisting": false
     },
     "config/builder-section-contributions/decision-and-journey-expansion.json": {
       "entries": 5,
@@ -59,8 +89,7 @@
         "cards": 2,
         "process": 3
       },
-      "replacesExisting": false,
-      "acceptedIncrement": 0
+      "replacesExisting": false
     },
     "config/builder-section-contributions/facts-and-answers.json": {
       "entries": 4,
@@ -68,8 +97,7 @@
         "facts": 2,
         "faq": 2
       },
-      "replacesExisting": false,
-      "acceptedIncrement": 0
+      "replacesExisting": false
     },
     "config/builder-section-contributions/features-and-facts-expansion.json": {
       "entries": 5,
@@ -77,8 +105,15 @@
         "features": 3,
         "facts": 2
       },
-      "replacesExisting": false,
-      "acceptedIncrement": 0
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/media-and-contact-expansion.json": {
+      "entries": 3,
+      "types": {
+        "gallery": 1,
+        "form": 2
+      },
+      "replacesExisting": false
     },
     "config/builder-section-contributions/offers-and-voices-expansion.json": {
       "entries": 2,
@@ -86,24 +121,21 @@
         "pricing": 1,
         "testimonials": 1
       },
-      "replacesExisting": false,
-      "acceptedIncrement": 0
+      "replacesExisting": false
     },
     "config/builder-section-contributions/ordered-journeys.json": {
       "entries": 4,
       "types": {
         "process": 4
       },
-      "replacesExisting": false,
-      "acceptedIncrement": 0
+      "replacesExisting": false
     },
     "config/builder-section-contributions/quotation-voices.json": {
       "entries": 2,
       "types": {
         "testimonials": 2
       },
-      "replacesExisting": false,
-      "acceptedIncrement": 0
+      "replacesExisting": false
     },
     "config/builder-section-contributions/reading-and-action-expansion.json": {
       "entries": 3,
@@ -111,8 +143,7 @@
         "content": 1,
         "cta": 2
       },
-      "replacesExisting": false,
-      "acceptedIncrement": 0
+      "replacesExisting": false
     },
     "config/builder-section-contributions/reading-and-action.json": {
       "entries": 4,
@@ -120,32 +151,28 @@
         "content": 1,
         "cta": 3
       },
-      "replacesExisting": false,
-      "acceptedIncrement": 0
+      "replacesExisting": false
     },
     "config/builder-section-contributions/service-pricing-decisions.json": {
       "entries": 5,
       "types": {
         "pricing": 5
       },
-      "replacesExisting": false,
-      "acceptedIncrement": 0
+      "replacesExisting": false
     },
     "config/builder-section-contributions/visitor-decision-cards.json": {
       "entries": 3,
       "types": {
         "cards": 3
       },
-      "replacesExisting": false,
-      "acceptedIncrement": 0
+      "replacesExisting": false
     },
     "config/builder-media-contributions/gallery-stories.json": {
       "entries": 3,
       "types": {
         "gallery": 3
       },
-      "replacesExisting": false,
-      "acceptedIncrement": 0
+      "replacesExisting": false
     },
     "config/builder-curated-contributions/compositions-a.json": {
       "entries": 17,
@@ -156,8 +183,7 @@
         "process": 2,
         "features": 5
       },
-      "replacesExisting": true,
-      "acceptedIncrement": 0
+      "replacesExisting": true
     },
     "config/builder-curated-contributions/compositions-b.json": {
       "entries": 16,
@@ -168,8 +194,7 @@
         "facts": 2,
         "process": 2
       },
-      "replacesExisting": true,
-      "acceptedIncrement": 0
+      "replacesExisting": true
     },
     "config/builder-curated-contributions/named-layouts.json": {
       "entries": 21,
@@ -185,17 +210,9 @@
         "gallery": 1,
         "testimonials": 1
       },
-      "replacesExisting": true,
-      "acceptedIncrement": 0
+      "replacesExisting": true
     }
   },
-  "countPolicy": "Stable IDs are unique. Existing-ID curations replace picker entries once. Neither copy replacement, raw availability nor an owner-overlay pass increases the accepted floor. Originality, complete content, renderer/visual/responsive tests and exact-head owner integration are all required. Existing39 accepted composition contributions are outside this registry inventory.",
-  "coreOwnerGate": "Generic picker and pinned local-media parser/snapshot proposals are tested only in disposable owner overlays.",
-  "existingIdOriginalityAudit": {
-    "qualifiedPendingOwnerIntegration": 18,
-    "excluded": 28,
-    "unresolved": 8,
-    "acceptedIncrement": 0,
-    "report": "docs/builder-section-contributions/legacy-originality-audit.json"
-  }
+  "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
+  "policy": "Only the130 explicit stable IDs count. Runtime compatibility variants and the28 excluded/eight unresolved curations do not."
 }

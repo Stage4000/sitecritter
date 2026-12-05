@@ -14,7 +14,7 @@ test('authored hero designs retain typed copy owned media and accessible respons
  $fixture=new Tests\Support\BuilderSectionLibraryFixture();
  try {
   $catalog=App\Services\BuilderHeroCatalog::snapshot();
-  if(count($catalog)!==12)throw new RuntimeException('Review changed hero inventory');
+  if(count($catalog)!==14)throw new RuntimeException('Review changed hero inventory');
   $path='/uploads/service-10/hero-fixture.webp';
   $target=$fixture->source->source->root.$path;
   $media=file_get_contents('public/assets/builder-demos/studio-hero.webp');
@@ -58,8 +58,8 @@ test('authored hero designs retain typed copy owned media and accessible respons
  `;
  const data=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',php],{cwd:root,encoding:'utf8',maxBuffer:32*1024*1024}));
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});t.after(()=>browser.close());
- const ids=new Set(data.rows.map(r=>r.id));assert.equal(ids.size,12);
- const report={designs:ids.size,widths:[320,768,1200],tones:['light','tint','dark'],imageModes:['none','owned-upload'],renders:0,screenshots:[],editorIntegration:'separate core-owner gate; not claimed by this render test'};
+ const ids=new Set(data.rows.map(r=>r.id));assert.equal(ids.size,14);
+ const report={designs:ids.size,widths:[320,768,1200],tones:['light','tint','dark'],imageModes:['none','owned-upload'],renders:0,screenshots:[],editorIntegration:'separate editor workflow suite; not claimed by this render test'};
  for(const width of report.widths){
   const page=await browser.newPage({viewport:{width,height:900}});let current='';const unexpected=[];
   await page.route('**/*',route=>{

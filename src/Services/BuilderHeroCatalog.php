@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Services\BuilderHeroStyles\CampaignHeroes;
 use App\Services\BuilderHeroStyles\EditorialHeaders;
 use App\Services\BuilderHeroStyles\MediaHeroes;
+use App\Services\BuilderHeroStyles\HeroSceneExpansion;
 use LogicException;
 
 /** Authored hero definitions. Industry labels are search metadata, never access rules.
@@ -99,6 +100,6 @@ final class BuilderHeroCatalog
 
     public static function css(): string
     {
-        return EditorialHeaders::css() . MediaHeroes::css() . CampaignHeroes::css();
+        return EditorialHeaders::css() . MediaHeroes::css() . CampaignHeroes::css() . HeroSceneExpansion::css();
     }
 }

@@ -1,26 +1,6 @@
 {
   "version": 1,
-  "acceptedIncrement": 0,
-  "qualifiedPendingOwnerIntegration": [
-    "ledger",
-    "timeline",
-    "featured-deck",
-    "policy-sidebar",
-    "editorial-columns",
-    "action-ticket",
-    "menu-index",
-    "service-matrix",
-    "training-circuit",
-    "inquiry-sheet",
-    "partner-spotlight",
-    "archive-storyboard",
-    "margin-notes",
-    "quote-casebook",
-    "workshop-board",
-    "portfolio-mosaic",
-    "outcome-ledger",
-    "fulfillment-runbook"
-  ],
+  "acceptedIncrement": 18,
   "excludedFromCount": [
     "briefing-ribbon",
     "composition-12_3-3-3-3_12",
@@ -61,5 +41,25 @@
     "composition-12_8-4_6-3-3",
     "composition-6-6_8-4_6-6"
   ],
-  "policy": "These statuses never change runtime availability. Existing IDs count at most once. Full renderer/visual/picker and exact-head owner integration gates apply before any acceptance; the accepted floor remains51."
+  "policy": "The18 qualified existing IDs now count once after integrated renderer/picker verification. Excluded/held entries remain uncounted. Current accepted inventory is verified-catalog.json.",
+  "qualifiedExistingIds": [
+    "ledger",
+    "timeline",
+    "featured-deck",
+    "policy-sidebar",
+    "editorial-columns",
+    "action-ticket",
+    "menu-index",
+    "service-matrix",
+    "training-circuit",
+    "inquiry-sheet",
+    "partner-spotlight",
+    "archive-storyboard",
+    "margin-notes",
+    "quote-casebook",
+    "workshop-board",
+    "portfolio-mosaic",
+    "outcome-ledger",
+    "fulfillment-runbook"
+  ]
 }

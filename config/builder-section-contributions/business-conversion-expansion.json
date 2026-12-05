@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-pricing-hosting-notebook",
+      "name": "Hosting notebook",
+      "industry": "Restaurants",
+      "description": "A hosting proposal keeps the occasion and quotation in a narrow margin beside the meal brief, with the enquiry closing the whole offer.",
+      "task": "Prepare a restaurant group-meal enquiry around the guests and service arrangements.",
+      "hierarchy": "Occasion and quote basis form a margin reference; the meal brief and preparation list share the reading area; a full-width action closes each complete proposal.",
+      "preview_rows": [[4, 8], [4, 8], [12]],
+      "content": {
+        "type": "pricing",
+        "heading": "Start with the occasion, then plan the meal",
+        "body": "A group meal works best when the food and the practical arrangements are discussed together. These enquiry routes help the restaurant prepare a proposal for the gathering you have in mind.",
+        "plans": [
+          {
+            "heading": "A meal together",
+            "price": "Group proposal",
+            "unit": "For your date and guest list",
+            "badge": "Around one table",
+            "body": "Bring the group size, preferred date and a sense of the occasion. The first conversation can establish a suitable menu format and the arrangements that need checking before the booking is confirmed.",
+            "features": ["Date, arrival time and expected guest count", "Dietary requirements to discuss with the restaurant", "A shared menu or individual choices", "Seating, access and space for the group"],
+            "featured": false,
+            "button": {"label": "Discuss a group meal", "url": "/contact/"}
+          },
+          {
+            "heading": "A hosted occasion",
+            "price": "Event proposal",
+            "unit": "For an agreed service brief",
+            "badge": "More to coordinate",
+            "body": "For a gathering with a welcome, speeches or other plans around the meal, share the running order early. Agree the food service, room arrangements and responsibilities in the same booking conversation.",
+            "features": ["The occasion and the people attending", "A running order for food and other activities", "Room use and any equipment to discuss", "The person coordinating final arrangements"],
+            "featured": false,
+            "button": {"label": "Discuss an occasion", "url": "/contact/"}
+          }
+        ],
+        "style": {"layout": "section-pricing-hosting-notebook", "tone": "light", "spacing": "normal"}
+      }
+    },
+    {
+      "id": "section-pricing-software-purchase-brief",
+      "name": "Software purchase brief",
+      "industry": "Software",
+      "description": "One purchase decision separates the working need, the agreed scope and the commercial next step into three connected areas.",
+      "task": "Prepare a software proposal request without mistaking a demonstration for a deployment agreement.",
+      "hierarchy": "The product conversation is named above three distinct zones: intended use, scope questions and quotation with its action. The quote stays visibly tied to the boundaries being discussed.",
+      "preview_rows": [[12], [4, 5, 3]],
+      "content": {
+        "type": "pricing",
+        "heading": "Give the software proposal a useful brief",
+        "body": "A demonstration can answer whether a workflow makes sense. A proposal also needs the people, data and responsibilities that make that workflow usable in your organization.",
+        "plans": [
+          {
+            "heading": "A proposal for your working setup",
+            "price": "Scoped proposal",
+            "unit": "For the agreed use and rollout",
+            "badge": "Before purchase",
+            "body": "Explain the work you want the software to support, who will use it and what needs to connect with it. Use the conversation to separate product capability from configuration, migration and continuing administration.",
+            "features": ["User roles and the tasks each role needs", "Data sources and import responsibilities", "Connections to existing systems", "Configuration and rollout boundaries", "Training and ongoing administration"],
+            "featured": false,
+            "button": {"label": "Discuss the software brief", "url": "/contact/"}
+          }
+        ],
+        "style": {"layout": "section-pricing-software-purchase-brief", "tone": "tint", "spacing": "normal"}
+      }
+    },
+    {
+      "id": "section-pricing-property-instruction-strip",
+      "name": "Property instruction strip",
+      "industry": "Property",
+      "description": "A property instruction is read from the intended work through the preparation checklist to a compact commission-and-enquiry strip.",
+      "task": "Prepare a property marketing instruction with the property details and service boundaries in one place.",
+      "hierarchy": "Name and purpose introduce the instruction; a full-width ruled preparation list is the main reading task; quotation basis and enquiry share the final horizontal strip.",
+      "preview_rows": [[12], [12], [8, 4]],
+      "content": {
+        "type": "pricing",
+        "heading": "Prepare the property before agreeing the instruction",
+        "body": "A useful first conversation connects the property, your intended move and the work you want the agent to undertake. The instruction can then record the service scope and the agreed commercial terms.",
+        "plans": [
+          {
+            "heading": "Property marketing instruction",
+            "price": "Written terms",
+            "unit": "For the agreed agency service",
+            "badge": "An informed starting point",
+            "body": "Bring the property address, its current use and your intended timing. Discuss the marketing work, viewing arrangements and communication responsibilities before deciding whether to proceed.",
+            "features": ["Property information and the material already available", "Photography, floor plans and description responsibilities", "Access and arrangements for viewings", "How enquiries and feedback will be shared", "Marketing scope, fees and instruction terms to review"],
+            "featured": false,
+            "button": {"label": "Discuss the instruction", "url": "/contact/"}
+          }
+        ],
+        "style": {"layout": "section-pricing-property-instruction-strip", "tone": "light", "spacing": "normal"}
+      }
+    },
+    {
+      "id": "section-pricing-deliverable-canvas",
+      "name": "Deliverable canvas",
+      "industry": "Professional services",
+      "description": "The proposed handover is the dominant central area; the named commission and quotation close the scope beneath it.",
+      "task": "Agree what a research commission hands over before requesting a proposal.",
+      "hierarchy": "Purpose leads into an expansive deliverable area. The commission name, quote basis and action sit together below the work, keeping the commercial decision after the scope.",
+      "preview_rows": [[12], [6, 6], [4, 4, 4]],
+      "content": {
+        "type": "pricing",
+        "heading": "Agree the handover before commissioning the research",
+        "body": "A useful research brief names the decision the work should inform. The handover should make the evidence, interpretation and unresolved questions available to the people making that decision.",
+        "plans": [
+          {
+            "heading": "Research and findings brief",
+            "price": "Commission proposal",
+            "unit": "Against the agreed research question",
+            "badge": "The proposed handover",
+            "body": "Begin with the question, the audience for the findings and the information already available. Agree the research methods, access and limits alongside the material you expect to receive.",
+            "features": ["A record of the agreed question and research boundaries", "An account of the methods and material considered", "Findings with their supporting evidence", "Interpretation separated from unresolved questions", "Practical implications for the decision at hand", "A handover discussion with the people using the findings"],
+            "featured": false,
+            "button": {"label": "Discuss the research brief", "url": "/contact/"}
+          }
+        ],
+        "style": {"layout": "section-pricing-deliverable-canvas", "tone": "tint", "spacing": "normal"}
+      }
+    }
+  ]
+}

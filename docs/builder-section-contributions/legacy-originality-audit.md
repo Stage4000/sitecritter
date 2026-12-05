@@ -1,5 +1,7 @@
 # Independent originality audit of 54 existing-ID curations
 
+Current status: the18 qualified IDs have now passed integrated picker/render verification and count once in `verified-catalog.json`. The frozen recommendation below records the earlier audit stage; exclusions and holds remain uncounted.
+
 Frozen read-only review, 2026-12-05. This is an editorial recommendation, not an accepted-count or runtime-source mutation. The 18 qualifications remain conditional on exact-head owner integration, complete sample availability and normal acceptance gates. The accepted floor remains 51.
 
 **Strict result: 18 qualified existing experiences, 28 recommended exclusions, 8 unresolved holds. Of the 33 generic composition curations: 0 unambiguous qualifications, 27 exclusions, 6 holds. Of the 21 named curations: 18 qualifications, 1 exclusion, 2 holds.** Do not add these 18 again if their IDs are already included in a previous unique count. This review introduces zero new IDs and does not remove or recount runtime 85.
