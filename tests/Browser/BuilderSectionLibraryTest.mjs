@@ -92,7 +92,7 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']])test(`invalid capture a
 
 registerBuilderHistoryTests({environment, origin, builder, base, keyboard, capture, openLibraryPicker, shot});
 
-test('catalog ledger, timeline, and featured deck render distinctly at phone and desktop widths', async () => {
+test('six catalog layouts render distinctly at phone and desktop widths', async () => {
  const php=String.raw`
   require 'tests/bootstrap.php';
   require 'tests/Support/BuilderSectionLibraryFixture.php';
@@ -102,6 +102,9 @@ test('catalog ledger, timeline, and featured deck render distinctly at phone and
     ['type'=>'facts','heading'=>'Payment','style'=>['layout'=>'ledger'],'facts'=>[['value'=>'Insurance','label'=>'Ask us about coverage.'],['value'=>'Self-pay','label'=>'Request an estimate.']]],
     ['type'=>'process','heading'=>'Enroll','style'=>['layout'=>'timeline'],'steps'=>[['heading'=>'Apply','body'=>'Provide the forms.'],['heading'=>'Confirm','body'=>'Read your decision.']]],
     ['type'=>'cards','heading'=>'Project scope','style'=>['layout'=>'featured-deck'],'items'=>[['heading'=>'Included work','body'=>'Review the estimate.'],['heading'=>'Options','body'=>'Discuss upgrades.'],['heading'=>'Preparation','body'=>'Get the site ready.']]],
+    ['type'=>'faq','heading'=>'Wedding policies','style'=>['layout'=>'policy-sidebar'],'entries'=>[['question'=>'How do I book?','answer'=>'Arrange a visit first.']]],
+    ['type'=>'content','heading'=>'Access information','style'=>['layout'=>'editorial-columns'],'body'=>str_repeat('Details about accessible entrances and stair-free routes. ',12)],
+    ['type'=>'cta','heading'=>'Get a library card','style'=>['layout'=>'action-ticket'],'body'=>'Apply at your nearest branch.','button'=>['label'=>'How to apply','url'=>'/library']],
     ['type'=>'features','heading'=>'Highlights','items'=>['One useful feature','Another feature']],
    ];
    echo json_encode(array_map(fn($b)=>$fixture->app->builder()->sectionPreviewHtml(1,10,$b),$variants),JSON_THROW_ON_ERROR);
@@ -120,18 +123,24 @@ test('catalog ledger, timeline, and featured deck render distinctly at phone and
      const block=document.querySelector('[data-builder-block]');
      const box=e=>{const r=e.getBoundingClientRect();return {width:r.width,left:r.left,top:r.top};};
      const list=block.querySelector('ul,ol,.builder-structured-list');
-     const children=Array.from(list.children);
+     const children=Array.from(list?.children||[]);
      const detail=children[0]?.querySelector('strong + span');
      return {overflow:document.documentElement.scrollWidth>innerWidth,layout:block.dataset.layout,
-      list:box(list),rows:children.map(box), detail:detail?box(detail):null,
-      position:getComputedStyle(children[0],'::before').position,
-      rail:getComputedStyle(list).borderInlineStartWidth};
+      list:list?box(list):null,rows:children.map(box), detail:detail?box(detail):null,
+      shellColumns:getComputedStyle(block.querySelector('.shell')).gridTemplateColumns.split(' ').length,
+      copyColumns:block.querySelector('.content-copy')?getComputedStyle(block.querySelector('.content-copy')).columnCount:null,
+      actionRule:block.querySelector('.builder-cta-button')?getComputedStyle(block.querySelector('.builder-cta-button')).borderInlineStartStyle:null,
+      position:children[0]?getComputedStyle(children[0],'::before').position:null,
+      rail:list?getComputedStyle(list).borderInlineStartWidth:null};
     });
     assert.equal(metrics.overflow,false,'Fits viewport '+width);
     if(i===0){assert.equal(metrics.layout,'ledger');assert.equal(metrics.detail.left>metrics.rows[0].left+30,width===1200);}
     if(i===1){assert.equal(metrics.layout,'timeline');assert.equal(metrics.position,'absolute');assert.equal(metrics.rail,'2px');assert.ok(metrics.rows[1].top>metrics.rows[0].top);}
     if(i===2){assert.equal(metrics.layout,'featured-deck');assert.equal(metrics.rows[0].width>metrics.rows[1].width,width===1200);assert.equal(metrics.rows[1].top===metrics.rows[2].top,width===1200);}
-    if(i===3){assert.equal(metrics.layout,'stacked');assert.notEqual(metrics.position,'absolute');assert.equal(metrics.rail,'0px');}
+    if(i===3){assert.equal(metrics.layout,'policy-sidebar');assert.equal(metrics.shellColumns,width===1200?2:1);}
+    if(i===4){assert.equal(metrics.layout,'editorial-columns');assert.equal(metrics.copyColumns,width===1200?'2':'auto');}
+    if(i===5){assert.equal(metrics.layout,'action-ticket');assert.equal(metrics.shellColumns,width===1200?2:1);assert.equal(metrics.actionRule,width===1200?'dashed':'none');}
+    if(i===6){assert.equal(metrics.layout,'stacked');assert.notEqual(metrics.position,'absolute');assert.equal(metrics.rail,'0px');}
    }
   }finally{await context.close();}
  }

@@ -193,7 +193,7 @@ final class BuilderBlockStack
     public static function options(array $raw): array
     {
         return [
-            'layout' => in_array($raw['layout'] ?? null, ['stacked', 'split', 'ledger', 'timeline', 'featured-deck'], true) ? $raw['layout'] : 'stacked',
+            'layout' => in_array($raw['layout'] ?? null, ['stacked', 'split', 'ledger', 'timeline', 'featured-deck', 'policy-sidebar', 'editorial-columns', 'action-ticket'], true) ? $raw['layout'] : 'stacked',
             'tone' => in_array($raw['tone'] ?? null, ['light', 'tint', 'dark'], true) ? $raw['tone'] : 'light',
             'spacing' => in_array($raw['spacing'] ?? null, ['compact', 'normal', 'roomy'], true) ? $raw['spacing'] : 'normal',
         ];

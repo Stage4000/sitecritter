@@ -26,6 +26,18 @@ final class BuilderCatalogLayouts
             .builder-cards[data-layout="featured-deck"] .builder-structured-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
             .builder-cards[data-layout="featured-deck"] .builder-entry:first-child { grid-column:1/-1; }
         }
+        .builder-faq[data-layout="policy-sidebar"] > .shell { display:grid; gap:1.25rem; align-items:start; }
+        .builder-faq[data-layout="policy-sidebar"] .builder-faq-entries { border-block-start:2px solid currentColor; gap:0; }
+        .builder-faq[data-layout="policy-sidebar"] details { border:0; border-block-end:1px solid currentColor; border-radius:0; padding-inline:0; }
+        [data-builder-block][data-layout="editorial-columns"] .content-copy { max-width:none; }
+        .builder-cta[data-layout="action-ticket"] > .shell { padding:clamp(1rem,4vw,2rem); border:1px solid currentColor; border-radius:1rem; }
+        .builder-cta[data-layout="action-ticket"] .builder-cta-button { border-block-start:1px dashed currentColor; justify-content:center; width:100%; box-sizing:border-box; }
+        @media (min-width: 48rem) {
+            .builder-faq[data-layout="policy-sidebar"] > .shell { grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:clamp(2rem,6vw,5rem); }
+            [data-builder-block][data-layout="editorial-columns"] .content-copy { column-count:2; column-gap:clamp(2rem,6vw,4rem); column-rule:1px solid currentColor; }
+            .builder-cta[data-layout="action-ticket"] > .shell:has(> .builder-cta-button) { grid-template-columns:minmax(0,3fr) minmax(0,2fr); }
+            .builder-cta[data-layout="action-ticket"] .builder-cta-button { border-block-start:0; border-inline-start:1px dashed currentColor; min-height:5rem; }
+        }
 CSS;
     }
 }
