@@ -324,6 +324,24 @@ class OnboardingService
         $status = (string) ($service['status'] ?? '');
         $serviceId = (int) ($service['id'] ?? 0);
 
+        if (($service['service_type'] ?? null) === 'website_hosting') {
+            if ($status === 'runtime_ready') {
+                return $this->step('Public delivery is still on hold', 'waiting',
+                    'Hosting is prepared, but this website is not public yet. Review the saved launch checks before sharing your address.',
+                    'Review launch checks', '/services/' . $serviceId . '#site-health');
+            }
+            if (in_array($status, ['failed', 'provisioning_failed', 'activation_failed'], true)) {
+                return $this->step('Website setup needs attention', 'blocked',
+                    'Website setup did not complete. Contact SiteCritter support with the service name before placing a new order.',
+                    'Review website details', '/services/' . $serviceId . '#website');
+            }
+            if (in_array($service['billing_status'] ?? null, ['paid', 'current'], true) && in_array($status, ['queued', 'provisioning'], true)) {
+                return $this->step('Website setup is in progress', 'waiting',
+                    'No new order or domain change is needed. Check your service for updates; the website is not ready yet.',
+                    'Check setup status', '/services/' . $serviceId . '#website');
+            }
+        }
+
         return match ($status) {
             'active' => $this->step('Finish service setup', 'complete', 'The service is provisioned and ready for launch tasks.'),
             'awaiting_payment' => $this->step('Finish service setup', 'action', 'Pay the invoice first so the platform can provision the service.', 'Open billing', '/dashboard'),

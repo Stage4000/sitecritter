@@ -118,6 +118,7 @@ function frontend_activation_fixture(?ActivationFixturePDO $pdo=null): array
         ALTER TABLE job_attempts ADD COLUMN started_at TEXT; ALTER TABLE job_attempts ADD COLUMN finished_at TEXT; ALTER TABLE job_attempts ADD COLUMN error_message TEXT;
         ALTER TABLE websites ADD COLUMN builder_enrolled INTEGER DEFAULT 0; ALTER TABLE hosting_admission_fences ADD COLUMN generation_floor INTEGER DEFAULT 0;
         CREATE TABLE hosting_admission_acceptance(service_id INTEGER PRIMARY KEY,customer_id INTEGER,job_id INTEGER,attempt_id INTEGER,generation INTEGER,target_fingerprint TEXT,hosts_sha256 TEXT,intent_epoch INTEGER);
+        CREATE TABLE service_events(service_id INTEGER NOT NULL,event_type TEXT NOT NULL);
         CREATE TABLE hosting_frontend_activation_notices(activation_id INTEGER PRIMARY KEY,status TEXT NOT NULL,payload_json TEXT NOT NULL);
         CREATE TABLE hosting_frontend_activations(id INTEGER PRIMARY KEY,service_id INTEGER NOT NULL,job_id INTEGER NOT NULL,attempt_id INTEGER NOT NULL,phase TEXT NOT NULL,context_json TEXT NOT NULL,receipt_json TEXT,notified INTEGER NOT NULL DEFAULT 0,renewal_state TEXT NOT NULL DEFAULT 'clear',lease_sequence INTEGER NOT NULL DEFAULT 0,lease_json TEXT,UNIQUE(job_id,attempt_id));
         UPDATE services SET status='runtime_ready'; UPDATE jobs SET status='completed',reserved_by=NULL; UPDATE job_attempts SET status='completed';

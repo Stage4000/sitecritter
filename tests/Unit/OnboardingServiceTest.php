@@ -5,6 +5,28 @@ declare(strict_types=1);
 use App\Services\OnboardingService;
 
 return [
+    'website onboarding distinguishes paid setup, runtime hold and failure without suggesting another order' => static function (): void {
+        $onboarding = new OnboardingService();
+        $base = ['id' => 93, 'name' => 'Existing website', 'service_type' => 'website_hosting', 'builder_enabled' => 0, 'billing_status' => 'paid'];
+        foreach ([
+            'queued' => ['Website setup is in progress', 'waiting', '#website'],
+            'provisioning' => ['Website setup is in progress', 'waiting', '#website'],
+            'runtime_ready' => ['Public delivery is still on hold', 'waiting', '#site-health'],
+            'failed' => ['Website setup needs attention', 'blocked', '#website'],
+        ] as $state => [$title, $status, $fragment]) {
+            $service = ['status' => $state, 'last_error' => 'private provider diagnostic'] + $base;
+            $service['onboarding'] = $onboarding->serviceChecklist($service);
+            $step = $service['onboarding']['next_step'];
+            test_assert_same([$title, $status, '/services/93' . $fragment], [$step['title'], $step['status'], $step['action_url']]);
+            test_assert_same($step['action_url'], $onboarding->dashboardSummary([$service])['action_url']);
+            test_assert_true(!str_contains($step['description'], 'private provider diagnostic'));
+        }
+        $waived = $onboarding->serviceChecklist(array_replace($base, ['status' => 'queued', 'billing_status' => 'current']));
+        test_assert_same('Website setup is in progress', $waived['next_step']['title']);
+        test_assert_true(!str_contains($waived['next_step']['description'], 'payment recorded'));
+        $email = $onboarding->serviceChecklist(array_replace($base, ['status' => 'queued', 'service_type' => 'email_service']));
+        test_assert_same('Finish service setup', $email['next_step']['title']);
+    },
     'hosting-only onboarding does not require builder enrollment' => static function (): void {
         $service = ['id'=>1,'service_type'=>'website_hosting','status'=>'active','builder_enabled'=>0,
             'website'=>['publish_status'=>'published'],'domains'=>[],'certificates'=>[],'child_services'=>[]];

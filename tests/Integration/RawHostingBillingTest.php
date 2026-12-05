@@ -1,0 +1,464 @@
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/bootstrap.php';
+require_once dirname(__DIR__) . '/Support/FrontendActivationFixture.php';
+
+use App\Application;
+use App\Hosting\ClaimedJobAttempt;
+use App\Hosting\HostingRuntimeAdapter;
+use App\Hosting\RuntimeCapabilities;
+use App\Hosting\RuntimeReceipt;
+use App\Hosting\RuntimeTarget;
+use App\Services\AuthService;
+use App\Services\RawHostingPurchasePolicy;
+
+$dsn = getenv('MIGRATION_TEST_DSN');
+if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn) || $dsn === '' || preg_match('/(?:^|;)dbname\s*=/i', $dsn)) {
+    fwrite(STDERR, "Explicit disposable MariaDB fixture configuration is required.\n");
+    exit(1);
+}
+$user = (string) getenv('MIGRATION_TEST_USER');
+$password = (string) getenv('MIGRATION_TEST_PASSWORD');
+if (($argv[1] ?? '') === '--renewal-worker') {
+    $db = trim((string) fgets(STDIN));
+    if (preg_match('/\Asitecritter_raw_order_[a-f0-9]{16}\z/D', $db) !== 1) exit(2);
+    $worker = new Application([
+        'db'=>['dsn'=>$dsn . ';dbname=' . $db, 'user'=>$user, 'pass'=>$password, 'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]],
+        'billing'=>['raw_hosting_recurring_enabled'=>true],
+    ]);
+    $workerPdo = $worker->db()->pdo();
+    $workerPdo->exec('SET timestamp=1794744000, innodb_lock_wait_timeout=8');
+    echo 'ready:' . $workerPdo->query('SELECT CONNECTION_ID()')->fetchColumn() . "\n";
+    flush();
+    $worker->billing()->handleRenewalSweep([]);
+    echo "done\n";
+    exit;
+}
+$server = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$database = 'sitecritter_raw_order_' . bin2hex(random_bytes(8));
+$server->exec('CREATE DATABASE `' . $database . '`');
+try {
+    $_SESSION = [];
+    $adapter = new class implements HostingRuntimeAdapter {
+        public function capabilities(): RuntimeCapabilities
+        {
+            return new RuntimeCapabilities(isolated: true, provision: true, suspend: true, reactivate: true,
+                filesRecovery: true, databaseRecovery: true);
+        }
+        public function reconcile(RuntimeTarget $target, string $state, string $operationId, ?ClaimedJobAttempt $attempt = null): RuntimeReceipt
+        {
+            throw new RuntimeException('Billing fixtures never execute an actual hosting operation.');
+        }
+    };
+    $config = ['url' => 'https://raw-fixture.invalid', 'db' => [
+        'dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password,
+        'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
+        'stripe' => ['webhook_secret' => 'whsec_raw_fixture'], 'notifications' => ['email_transport' => 'log'],
+        'billing' => ['raw_hosting_pilot_plan_id' => 2, 'raw_hosting_pilot_sales_enabled' => true, 'initial_invoice_waivers_enabled' => true]];
+    $app = new Application($config, $adapter);
+    $pdo = $app->db()->pdo();
+    foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
+        $sql = file_get_contents($migration);
+        test_assert_true(is_string($sql));
+        $pdo->exec($sql);
+    }
+    $pdo->exec("INSERT INTO customers(id,name,billing_email,status,created_at,updated_at)
+        VALUES(1,'Selected','one@example.invalid','active',NOW(),NOW()),(2,'Unselected','two@example.invalid','active',NOW(),NOW());
+        INSERT INTO products(id,name,service_type,created_at,updated_at) VALUES(1,'Synthetic hosting','website_hosting',NOW(),NOW());
+        INSERT INTO plans(id,product_id,name,price_monthly,currency,builder_enabled,free_website_signup,created_at,updated_at)
+        VALUES(1,1,'Ordinary plan',90,'USD',1,0,NOW(),NOW()),(2,1,'Raw hosting fixture',12.50,'USD',0,0,NOW(),NOW());
+        UPDATE plans SET raw_hosting_pilot=1 WHERE id=2;
+        INSERT INTO customer_raw_hosting_access(customer_id,approved_at) VALUES(1,NOW())");
+    $ids = static fn (Application $candidate, ?int $customerId): array => array_map('intval', array_column($candidate->catalog()->listPlans($customerId), 'id'));
+    test_assert_same([1], $ids($app, null));
+    test_assert_same([1], $ids($app, 2));
+    test_assert_same([2, 1], $ids($app, 1));
+    $disabled = new Application(array_replace($config, ['billing' => ['raw_hosting_pilot_plan_id' => 2]]), $adapter);
+    $unavailable = new Application($config);
+    $removed = new Application(array_replace($config, ['billing' => ['raw_hosting_pilot_sales_enabled' => true]]), $adapter);
+    $changed = new Application(array_replace($config, ['billing' => ['raw_hosting_pilot_plan_id' => 999, 'raw_hosting_pilot_sales_enabled' => true]]), $adapter);
+    $staffState = static function (array $settings, ?HostingRuntimeAdapter $runtime = null, string $role = 'admin'): string {
+        $staffApp = new class($settings, $runtime, $role) extends Application {
+            /** @param array<mixed> $settings */
+            public function __construct(array $settings, ?HostingRuntimeAdapter $runtime, private readonly string $fixtureRole)
+            {
+                parent::__construct($settings, $runtime);
+            }
+            public function auth(): AuthService
+            {
+                return new class($this, $this->fixtureRole) extends AuthService {
+                    public function __construct(Application $app, private readonly string $fixtureRole) { parent::__construct($app); }
+                    public function user(): ?array { return ['id' => 9, 'roles' => [$this->fixtureRole]]; }
+                };
+            }
+        };
+        return (new RawHostingPurchasePolicy($staffApp))->staffOfferState();
+    };
+    test_assert_same('paused', $staffState(array_replace($config, ['billing' => ['raw_hosting_pilot_plan_id' => 2]]), $adapter));
+    test_assert_same('plan_unavailable', $staffState(array_replace($config, ['billing' => ['raw_hosting_pilot_sales_enabled' => true]]), $adapter));
+    test_assert_same('configuration_incomplete', $staffState($config));
+    test_assert_same('unknown', $staffState($config, $adapter, 'customer'));
+    $_SESSION['admin_customer_preview'] = ['id' => 1];
+    test_assert_same('unknown', $staffState($config, $adapter));
+    unset($_SESSION['admin_customer_preview']);
+    test_assert_same('configured', $staffState($config, $adapter));
+    foreach (['plans' => 2, 'products' => 1] as $table => $record) {
+        $pdo->exec("UPDATE $table SET is_active=0 WHERE id=$record");
+        test_assert_same('configuration_incomplete', $staffState($config, $adapter));
+        test_assert_true(!in_array(2, $ids($app, 1), true));
+        $pdo->exec("UPDATE $table SET is_active=1 WHERE id=$record");
+    }
+    $pdo->exec('UPDATE plans SET raw_hosting_pilot=0 WHERE id=2');
+    test_assert_same('configuration_incomplete', $staffState($config, $adapter));
+    test_assert_true(!in_array(2, $ids($app, 1), true));
+    $pdo->exec('UPDATE plans SET raw_hosting_pilot=1 WHERE id=2');
+    foreach ([
+        "currency='EUR'",
+        "price_monthly=0.00",
+        "price_monthly=0.49",
+        "price_monthly=1000000.00",
+        "billing_model='domain_annual', billing_unit_amount=12.50",
+    ] as $unsupported) {
+        $pdo->exec("UPDATE plans SET $unsupported WHERE id=2");
+        test_assert_same('configuration_incomplete', $staffState($config, $adapter));
+        test_assert_same([1], $ids($app, 1));
+        try {
+            $app->billing()->createOrderFromPlan(1, 2, null);
+            throw new LogicException('An unpayable private plan must not create an invoice.');
+        } catch (RuntimeException) {
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM orders')->fetchColumn());
+        }
+        $pdo->exec("UPDATE plans SET currency='USD', price_monthly=12.50, billing_model=NULL, billing_unit_amount=NULL WHERE id=2");
+    }
+    test_assert_same('configured', $staffState($config, $adapter));
+    test_assert_same([2, 1], $ids($app, 1));
+    test_assert_same([1], $ids($disabled, 1));
+    test_assert_same([1], $ids($unavailable, 1));
+    test_assert_same([1], $ids($removed, 1));
+    test_assert_same([1], $ids($changed, 1));
+    foreach ([[$app, 2], [$disabled, 1], [$unavailable, 1], [$removed, 1], [$changed, 1]] as [$candidate, $customerId]) {
+        try {
+            $candidate->billing()->createOrderFromPlan($customerId, 2, null);
+            throw new LogicException('Restricted purchase should have failed.');
+        } catch (RuntimeException $error) {
+            test_assert_same('The selected hosting plan is not available.', $error->getMessage());
+        }
+    }
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM services')->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+    $invoice = $app->billing()->createOrderFromPlan(1, 2, null);
+    test_assert_same('unpaid', $pdo->query('SELECT status FROM invoices WHERE id=' . $invoice)->fetchColumn());
+    test_assert_same('12.50', (string) $pdo->query('SELECT total_amount FROM invoices WHERE id=' . $invoice)->fetchColumn());
+    test_assert_same(null, $pdo->query('SELECT stripe_checkout_exposure FROM invoices WHERE id=' . $invoice)->fetchColumn());
+    test_assert_same('awaiting_payment', $pdo->query('SELECT status FROM services WHERE plan_id=2')->fetchColumn());
+    test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
+    $pay = static function (string $paymentStatus, int $amount, ?int $invoiceToPay = null) use ($app, $invoice): void {
+        $invoice = $invoiceToPay ?? $invoice;
+        $payload = json_encode(['type' => 'checkout.session.completed', 'data' => ['object' => [
+            'id' => 'cs_disposable_raw_' . $invoice, 'object' => 'checkout.session', 'mode' => 'payment',
+            'status' => 'complete', 'payment_status' => $paymentStatus, 'amount_total' => $amount, 'currency' => 'usd',
+            'client_reference_id' => (string) $invoice, 'metadata' => ['invoice_id' => (string) $invoice, 'customer_id' => '1'],
+        ]]], JSON_THROW_ON_ERROR);
+        $now = time();
+        $app->billing()->handleStripeWebhook($payload, 't=' . $now . ',v1=' . hash_hmac('sha256', $now . '.' . $payload, 'whsec_raw_fixture'));
+    };
+    $pay('unpaid', 1250);
+    try {
+        $pay('paid', 1249);
+        throw new LogicException('A mismatched signed payment must not settle.');
+    } catch (RuntimeException $error) {
+        test_assert_same('Stripe payment does not match the invoice.', $error->getMessage());
+    }
+    test_assert_same('unpaid', $pdo->query('SELECT status FROM invoices WHERE id=' . $invoice)->fetchColumn());
+    test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
+    $pdo->exec('SET timestamp = 1793444400'); // Paid one hour before the fixture becomes available.
+    $pay('paid', 1250);
+    $pay('paid', 1250);
+    $pdo->exec('SET timestamp = DEFAULT');
+    test_assert_same('paid', $pdo->query('SELECT status FROM invoices WHERE id=' . $invoice)->fetchColumn());
+    $rawService = $pdo->query('SELECT * FROM services WHERE plan_id=2')->fetch(PDO::FETCH_ASSOC);
+    test_assert_true(is_array($rawService));
+    test_assert_same('queued', $rawService['status']);
+    test_assert_same('paid', $rawService['billing_status']);
+    $subscription = $pdo->query('SELECT * FROM subscriptions WHERE service_id=' . (int) $rawService['id'])->fetch(PDO::FETCH_ASSOC);
+    test_assert_true(is_array($subscription));
+    test_assert_same('pending_activation', $subscription['status']);
+    test_assert_same($invoice, (int) $subscription['last_invoice_id']);
+    // The pilot-only coverage ledger is an insert-once snapshot, not a renewal writer.
+    // Roll this isolated probe back so the rest of the paid-admission fixture is unchanged.
+    $pdo->beginTransaction();
+    try {
+        $pdo->exec('INSERT INTO raw_hosting_invoice_coverage
+            (subscription_id,invoice_id,starts_at_utc,ends_at_utc,period_kind,amount_cents,currency,created_at_utc)
+            VALUES (' . (int) $subscription['id'] . ',' . $invoice .
+            ",'2027-01-20 12:34:56.123456','2027-02-20 12:34:56.123456','first',1250,'USD',UTC_TIMESTAMP(6))");
+        $pdo->exec('INSERT INTO invoices (customer_id,order_id,status,total_amount,currency,due_at,created_at,updated_at)
+            SELECT customer_id,order_id,status,total_amount,currency,due_at,created_at,updated_at
+            FROM invoices WHERE id=' . $invoice);
+        $otherInvoice = (int) $pdo->lastInsertId();
+        $insertCoverage = static function (int $targetInvoice, string $start, string $end) use ($pdo, $subscription): void {
+            $stmt = $pdo->prepare('INSERT INTO raw_hosting_invoice_coverage
+                (subscription_id,invoice_id,starts_at_utc,ends_at_utc,period_kind,amount_cents,currency,created_at_utc)
+                VALUES (?,?,?,? ,?,?,?,UTC_TIMESTAMP(6))');
+            $stmt->execute([(int) $subscription['id'], $targetInvoice, $start, $end, 'bridge', 2893, 'USD']);
+        };
+        try {
+            $insertCoverage($otherInvoice, '2027-01-20 12:34:56.123456', '2027-03-01 00:00:00');
+            throw new LogicException('A second invoice must not claim the same subscription/start.');
+        } catch (PDOException $error) {
+            test_assert_same('23000', $error->getCode());
+        }
+        try {
+            $insertCoverage($otherInvoice, '2027-02-20 12:34:56.123456', '2027-02-20 12:34:56.123456');
+            throw new LogicException('A zero-length coverage period must be refused.');
+        } catch (PDOException $error) {
+            test_assert_same('23000', $error->getCode());
+        }
+        try {
+            $pdo->exec('UPDATE raw_hosting_invoice_coverage SET amount_cents=1 WHERE invoice_id=' . $invoice);
+            throw new LogicException('An invoiced coverage snapshot must not be mutable.');
+        } catch (PDOException $error) {
+            test_assert_same('45000', $error->getCode());
+        }
+        try {
+            $pdo->exec('DELETE FROM raw_hosting_invoice_coverage WHERE invoice_id=' . $invoice);
+            throw new LogicException('An invoiced coverage snapshot must not be deletable.');
+        } catch (PDOException $error) {
+            test_assert_same('45000', $error->getCode());
+        }
+        // Existing parent deletion must still work; InnoDB cascades bypass row triggers.
+        $pdo->exec('DELETE FROM invoices WHERE id=' . $invoice);
+        test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM raw_hosting_invoice_coverage WHERE invoice_id=' . $invoice)->fetchColumn());
+    } finally {
+        $pdo->rollBack();
+    }
+    foreach (['activated_at','current_period_starts_at','current_period_ends_at','next_invoice_at'] as $field) {
+        test_assert_same(null, $subscription[$field]);
+    }
+    test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='raw_hosting_prepaid'")->fetchColumn());
+    $setup = (new App\Services\OnboardingService())->serviceChecklist($rawService + ['builder_enabled' => 0]);
+    test_assert_same('Website setup is in progress', $setup['next_step']['title']);
+    test_assert_same('/services/' . $rawService['id'] . '#website', $setup['next_step']['action_url']);
+    test_assert_same('We received your payment and queued setup. Your service is not ready yet.',
+        $pdo->query("SELECT message FROM notifications WHERE customer_id=1 AND event_type='billing.invoice_paid'")->fetchColumn());
+    test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM notifications WHERE customer_id=1 AND event_type='billing.invoice_paid'")->fetchColumn());
+    test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM websites')->fetchColumn());
+    $pdo->exec("UPDATE subscriptions SET next_invoice_at=DATE_SUB(NOW(), INTERVAL 1 DAY)");
+    $removed->billing()->handleRenewalSweep([]);
+    $changed->billing()->handleRenewalSweep([]);
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
+    $pdo->exec("UPDATE services SET status='runtime_ready' WHERE plan_id=2");
+    $held = (new App\Services\OnboardingService())->serviceChecklist(array_replace($rawService, ['status' => 'runtime_ready']));
+    test_assert_same('Public delivery is still on hold', $held['next_step']['title']);
+    test_assert_same('waiting', $held['next_step']['status']);
+    $app->billing()->handleRenewalSweep([]);
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
+    $pdo->exec("UPDATE services SET status='suspended' WHERE plan_id=2");
+    $app->billing()->handleRenewalSweep([]);
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
+    // A status edit alone must not start billing, even if an invoice date was forced due.
+    $pdo->exec("UPDATE services SET status='active' WHERE plan_id=2;
+        UPDATE plans SET price_monthly=33.00 WHERE id=2;
+        DELETE FROM customer_raw_hosting_access WHERE customer_id=1");
+    $app->billing()->handleRenewalSweep([]);
+    $app->billing()->handleRenewalSweep([]);
+    // Even a due, active subscription must not fall into generic renewal until raw quoting is wired.
+    $pdo->exec("UPDATE subscriptions SET status='active' WHERE service_id=" . (int) $rawService['id']);
+    $app->billing()->handleRenewalSweep([]);
+    // The durable prepayment marker still holds the service if the current plan is reclassified.
+    $pdo->exec("UPDATE plans SET raw_hosting_pilot=0 WHERE id=2");
+    $app->billing()->handleRenewalSweep([]);
+    $renewal = $pdo->query("SELECT i.id,i.status,i.total_amount FROM invoices i JOIN orders o ON o.id=i.order_id
+        WHERE o.order_type='renewal' AND i.customer_id=1")->fetchAll(PDO::FETCH_ASSOC);
+    test_assert_same([], $renewal);
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
+    test_assert_same('active', $pdo->query('SELECT status FROM services WHERE plan_id=2')->fetchColumn());
+    test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
+    test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.reactivate'")->fetchColumn());
+    // Exercise the native admission/billing boundary against the original signed fixture payment.
+    $pdo->exec("UPDATE subscriptions SET status='pending_activation',next_invoice_at=NULL WHERE id=" . $subscription['id']);
+    $clock = new App\Services\RawHostingAvailabilityBilling();
+    $serviceId = (int) $rawService['id'];
+    $apply = static fn (int $customer = 1) => App\Services\ServiceLifecycleTransaction::run($pdo, $serviceId,
+        static fn (array $locked) => $clock->start($pdo, $locked, $customer, 77));
+    test_assert_throws(fn () => $clock->start($pdo, $rawService, 1, 77), RuntimeException::class, 'locked');
+    test_assert_throws(fn () => $apply(2), RuntimeException::class, 'locked');
+    $pdo->exec("UPDATE services SET status='runtime_ready' WHERE id=" . $serviceId);
+    test_assert_throws(fn () => $apply(), RuntimeException::class, 'locked');
+    $pdo->exec("UPDATE services SET status='active' WHERE id=" . $serviceId);
+    // Roll back a successful effect before commit, as a failed admission transaction would.
+    test_assert_throws(fn () => App\Services\ServiceLifecycleTransaction::run($pdo, $serviceId,
+        static function (array $locked) use ($pdo, $clock): void {
+            $clock->start($pdo, $locked, 1, 77);
+            throw new RuntimeException('simulated subsequent write failure');
+        }), RuntimeException::class, 'simulated subsequent write failure');
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM raw_hosting_invoice_coverage')->fetchColumn());
+    test_assert_same(null, $pdo->query('SELECT activated_at FROM subscriptions WHERE id=' . $subscription['id'])->fetchColumn());
+    // Real MariaDB ledger, service lock and billing adapter. Only runtime setup
+    // and frontend observations are synthetic; no listener or provider is touched.
+    $pdo->exec((string) file_get_contents(dirname(__DIR__, 2) . '/native/frontend-activation-schema.sql'));
+    $q = $pdo->prepare("INSERT INTO websites(service_id,name,site_path,builder_enrolled,created_at,updated_at)
+        VALUES(?,'Raw fixture',?,0,NOW(),NOW())");
+    $q->execute([$serviceId, "/var/lib/sitecritter/tenants/service-$serviceId/public"]);
+    $q = $pdo->prepare("INSERT INTO domains(service_id,customer_id,domain_name,status,is_primary,created_at,updated_at)
+        VALUES(?,1,'site.customer.invalid','dns_ready',1,NOW(),NOW())");
+    $q->execute([$serviceId]);
+    // Leave unrelated email delivery queued without executing it in this fixture.
+    $pdo->exec("UPDATE jobs SET available_at='2099-01-01' WHERE type='notification.deliver'");
+    $origin = $app->queue()->claimNext('synthetic-raw-provision');
+    test_assert_same('service.provision', $origin['type'] ?? null);
+    $originAttempt = App\Hosting\ClaimedJobAttempt::fromJob($origin);
+    test_assert_true($originAttempt !== null);
+    test_assert_true($app->queue()->complete($originAttempt->jobId, $originAttempt->attemptId));
+    $pdo->exec("UPDATE services SET status='runtime_ready' WHERE id=" . $serviceId);
+    $maintenance = new SiteCritter\Native\FrontendMaintenance($app, new class implements SiteCritter\Native\FrontendMaintenanceExecutor {
+        public function assertAvailable(): void {}
+        public function publish(ClaimedJobAttempt $claim): array { throw new LogicException('Fixture uses the activation observer.'); }
+    });
+    $frontendJobId = $maintenance->enqueue($serviceId, $originAttempt);
+    $frontendJob = $app->queue()->claimNext('synthetic-raw-frontend');
+    test_assert_same($frontendJobId, (int) ($frontendJob['id'] ?? 0));
+    $observer = new ActivationFixtureObserver($pdo);
+    $withoutBilling = new SiteCritter\Native\FrontendActivation($app, $observer);
+    test_assert_throws(fn () => $withoutBilling->run($frontendJob), RuntimeException::class, 'raw_hosting_activation_billing_unavailable');
+    test_assert_same('runtime_ready', $pdo->query('SELECT status FROM services WHERE id=' . $serviceId)->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM hosting_frontend_activations')->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM raw_hosting_invoice_coverage')->fetchColumn());
+    test_assert_same(false, in_array('publish', $observer->events, true));
+    $activation = new SiteCritter\Native\FrontendActivation($app, $observer, rawBilling: $clock);
+    $observer->hook = static function (string $stage) use ($pdo, $frontendJobId): void {
+        if ($stage === 'available' && $pdo->query('SELECT status FROM jobs WHERE id=' . $frontendJobId)->fetchColumn() === 'completed') {
+            throw new RuntimeException('simulate worker loss before notice');
+        }
+    };
+    $pdo->exec('SET timestamp = 1793448000'); // 2026-10-31 12:00:00 UTC
+    test_assert_throws(fn () => $activation->run($frontendJob), RuntimeException::class, 'simulate worker loss before notice');
+    $observer->hook = null;
+    test_assert_same('accepted', $pdo->query('SELECT phase FROM hosting_frontend_activations')->fetchColumn());
+    test_assert_same('completed', $pdo->query('SELECT status FROM jobs WHERE id=' . $frontendJobId)->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+    $pdo->exec('SET timestamp = 1793534400'); // A later notice retry must not move the clock.
+    $activationId = (int) $pdo->query('SELECT id FROM hosting_frontend_activations')->fetchColumn();
+    test_assert_same('2026-10-31 12:00:00', $pdo->query('SELECT activated_at FROM subscriptions WHERE id=' . $subscription['id'])->fetchColumn());
+    $pdo->exec("UPDATE services SET status='suspended' WHERE id=" . $serviceId);
+    test_assert_throws(fn () => $activation->releaseNotice($activationId), RuntimeException::class);
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+    $pdo->exec("UPDATE services SET status='active' WHERE id=" . $serviceId);
+    // Returning to active does not make the superseded proof current again.
+    test_assert_throws(fn () => $activation->releaseNotice($activationId), RuntimeException::class);
+    $pdo->exec('SET timestamp = DEFAULT');
+    $covered = $pdo->query('SELECT * FROM raw_hosting_invoice_coverage')->fetch(PDO::FETCH_ASSOC);
+    test_assert_same($invoice, (int) $covered['invoice_id']);
+    test_assert_same('first', $covered['period_kind']);
+    test_assert_same('2026-10-31 12:00:00.000000', $covered['starts_at_utc']);
+    test_assert_same('2026-11-30 12:00:00.000000', $covered['ends_at_utc']);
+    test_assert_same(1250, (int) $covered['amount_cents']);
+    test_assert_same('USD', $covered['currency']);
+    test_assert_same('2026-11-30 12:00:00', $pdo->query('SELECT next_invoice_at FROM subscriptions WHERE id=' . $subscription['id'])->fetchColumn());
+    test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='raw_hosting_coverage_started'")->fetchColumn());
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
+    // The default worker still does not produce raw invoices.
+    $pdo->exec('SET timestamp = 1796040000'); // November 30 at 12:00 UTC.
+    $app->billing()->handleRenewalSweep([]);
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
+    $rawEnabled = $config;
+    $rawEnabled['billing']['raw_hosting_recurring_enabled'] = true;
+    $recurring = new Application($rawEnabled, $adapter);
+    $recurring->db()->pdo()->exec('SET timestamp = 1796040000');
+    test_assert_throws(fn () => $recurring->billing()->handleRenewalSweep([]), RuntimeException::class, 'require review');
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM invoices')->fetchColumn()); // $0.21 is not rounded up.
+    $pdo->exec("UPDATE services SET status='suspended' WHERE id=" . $serviceId);
+    $pdo->exec("UPDATE plans SET raw_hosting_pilot=1,price_monthly=12.50 WHERE id=2;
+        INSERT INTO customer_raw_hosting_access(customer_id,approved_at) VALUES(1,NOW())");
+    $pdo->exec('SET timestamp = 1792062000'); // October 15 at 11:00 UTC.
+    $initialTwo = $app->billing()->createOrderFromPlan(1, 2, null);
+    $pay('paid', 1250, $initialTwo);
+    $other = (int) $pdo->query('SELECT service_id FROM subscriptions WHERE last_invoice_id=' . $initialTwo)->fetchColumn();
+    test_assert_true($other > $serviceId);
+    $pdo->exec("UPDATE services SET status='active' WHERE id=" . $other);
+    $pdo->exec('SET timestamp = 1792065600'); // October 15 at 12:00 UTC.
+    App\Services\ServiceLifecycleTransaction::run($pdo, $other, static fn (array $locked) => $clock->start($pdo, $locked, 1, 78));
+    // Both sweeps see the due subscription before either has its service lock.
+    // Observe only our own workers on the explicitly disposable fixture server.
+    $pdo->beginTransaction();
+    $q = $pdo->prepare('SELECT id FROM services WHERE id=? FOR UPDATE');
+    $q->execute([$other]);
+    test_assert_same($other, (int) $q->fetchColumn());
+    $workers = [];
+    try {
+        foreach ([1,2] as $_worker) {
+            $process = proc_open([PHP_BINARY, __FILE__, '--renewal-worker'], [['pipe','r'],['pipe','w'],['pipe','w']], $pipes);
+            test_assert_true(is_resource($process));
+            $workers[] = [$process,$pipes];
+            fwrite($pipes[0], $database . "\n");
+            fclose($pipes[0]);
+            stream_set_timeout($pipes[1], 8);
+            stream_set_timeout($pipes[2], 8);
+            test_assert_same(1, preg_match('/\Aready:(\d+)\s*\z/D', (string) fgets($pipes[1]), $match));
+            $deadline = microtime(true)+3;
+            do {
+                $probe = $server->prepare('SELECT COMMAND,INFO,TIME_MS FROM information_schema.PROCESSLIST WHERE ID=? AND DB=?');
+                $probe->execute([(int) $match[1], $database]);
+                $observed = $probe->fetch(PDO::FETCH_ASSOC);
+                $probe->closeCursor();
+                $waiting = is_array($observed) && in_array($observed['COMMAND'], ['Query','Execute'], true)
+                    && (float) $observed['TIME_MS'] >= 50 && str_starts_with(ltrim((string) $observed['INFO']), 'SELECT * FROM services')
+                    && str_contains((string) $observed['INFO'], 'FOR UPDATE');
+                if (!$waiting) usleep(20_000);
+            } while (!$waiting && microtime(true) < $deadline);
+            test_assert_true($waiting, 'Expected both raw sweeps to reach the service lock.');
+        }
+        $pdo->commit();
+        foreach ($workers as [$process,$pipes]) {
+            test_assert_same("done\n", stream_get_contents($pipes[1]));
+            test_assert_same('', stream_get_contents($pipes[2]));
+            fclose($pipes[1]); fclose($pipes[2]);
+            test_assert_same(0, proc_close($process));
+        }
+    } finally {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        foreach ($workers as [$process,$pipes]) {
+            if (is_resource($process)) proc_terminate($process);
+            foreach ($pipes as $pipe) if (is_resource($pipe)) fclose($pipe);
+            if (is_resource($process)) proc_close($process);
+        }
+    }
+    $recurring->db()->pdo()->exec('SET timestamp = 1794744000');
+    $recurring->billing()->handleRenewalSweep([]);
+    $quotes = $pdo->query("SELECT c.*,i.total_amount,i.status FROM raw_hosting_invoice_coverage c
+        JOIN subscriptions sub ON sub.id=c.subscription_id JOIN invoices i ON i.id=c.invoice_id
+        WHERE sub.service_id=".$other." AND c.period_kind<>'first' ORDER BY c.id")->fetchAll(PDO::FETCH_ASSOC);
+    test_assert_same(1, count($quotes));
+    $bridge = $quotes[0];
+    test_assert_same('bridge', $bridge['period_kind']);
+    test_assert_same('2026-11-15 12:00:00.000000', $bridge['starts_at_utc']);
+    test_assert_same('2026-12-01 00:00:00.000000', $bridge['ends_at_utc']);
+    test_assert_same('6.46', (string) $bridge['total_amount']);
+    test_assert_same(646, (int) $bridge['amount_cents']);
+    test_assert_same('unpaid', $bridge['status']);
+    $pdo->exec('SET timestamp = 1796299200'); // December 3 at 12:00 UTC.
+    $pay('paid', 646, (int) $bridge['invoice_id']);
+    $pay('paid', 646, (int) $bridge['invoice_id']);
+    $afterBridge = $pdo->query('SELECT current_period_starts_at,current_period_ends_at,next_invoice_at FROM subscriptions WHERE service_id=' . $other)->fetch(PDO::FETCH_ASSOC);
+    test_assert_same(['current_period_starts_at'=>'2026-11-15 12:00:00', 'current_period_ends_at'=>'2026-12-01 00:00:00',
+        'next_invoice_at'=>'2026-12-01 00:00:00'], $afterBridge);
+    $recurring->db()->pdo()->exec('SET timestamp = 1796299200');
+    $recurring->billing()->handleRenewalSweep([]);
+    $regular = $pdo->query("SELECT c.*,i.total_amount,i.status FROM raw_hosting_invoice_coverage c
+        JOIN subscriptions sub ON sub.id=c.subscription_id JOIN invoices i ON i.id=c.invoice_id
+        WHERE sub.service_id=".$other." AND c.period_kind='monthly'")->fetch(PDO::FETCH_ASSOC);
+    test_assert_same('2026-12-01 00:00:00.000000', $regular['starts_at_utc']);
+    test_assert_same('2027-01-01 00:00:00.000000', $regular['ends_at_utc']);
+    test_assert_same('12.50', (string) $regular['total_amount']);
+    $pay('paid', 1250, (int) $regular['invoice_id']);
+    test_assert_same('2027-01-01 00:00:00', $pdo->query('SELECT next_invoice_at FROM subscriptions WHERE service_id='.$other)->fetchColumn());
+    echo "PASS raw paid admission, first availability, guarded subminimum and fixed late-settled calendar renewals.\n";
+} finally {
+    $server->exec('DROP DATABASE `' . $database . '`');
+}

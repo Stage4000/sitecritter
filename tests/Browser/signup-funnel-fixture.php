@@ -4,10 +4,21 @@ if (PHP_SAPI !== 'cli') exit(1);
 require dirname(__DIR__) . '/bootstrap.php';
 $root = sys_get_temp_dir() . '/sitecritter-signup-' . bin2hex(random_bytes(8));
 mkdir($root, 0700);
+$pilotRuntime = new class implements App\Hosting\HostingRuntimeAdapter {
+    public function capabilities(): App\Hosting\RuntimeCapabilities {
+        return new App\Hosting\RuntimeCapabilities(isolated: true, provision: true, suspend: true, reactivate: true,
+            filesRecovery: true, databaseRecovery: true);
+    }
+    public function reconcile(App\Hosting\RuntimeTarget $target, string $state, string $operationId,
+        ?App\Hosting\ClaimedJobAttempt $attempt = null): App\Hosting\RuntimeReceipt {
+        throw new RuntimeException('Signup fixtures never execute hosting operations.');
+    }
+};
 $app = new class(['name'=>'SiteCritter', 'url'=>'https://signup.example.test',
     'paths'=>['views'=>dirname(__DIR__,2).'/views','storage'=>$root],
     'db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]],
-    'security'=>['auth_rate_limit'=>['login_attempts'=>20,'register_attempts'=>20]]]) extends App\Application {
+    'security'=>['auth_rate_limit'=>['login_attempts'=>20,'register_attempts'=>20]],
+    'billing'=>['raw_hosting_pilot_sales_enabled'=>true,'raw_hosting_pilot_plan_id'=>28]], $pilotRuntime) extends App\Application {
     public function auth(): App\Services\AuthService {
         return new class($this) extends App\Services\AuthService {
             public function __construct(private readonly App\Application $fixture) { parent::__construct($fixture); }
@@ -41,6 +52,10 @@ INSERT INTO services VALUES(701,1,22,'Existing site','active','website_hosting')
 $freePlanMigration = file_get_contents(dirname(__DIR__, 2).'/migrations/062_free_website_signup.sql');
 if (!is_string($freePlanMigration)) { throw new RuntimeException('Free plan fixture migration is missing'); }
 $pdo->exec($freePlanMigration);
+$pdo->exec('ALTER TABLE plans ADD COLUMN raw_hosting_pilot INTEGER NOT NULL DEFAULT 0');
+$pdo->exec("CREATE TABLE customer_raw_hosting_access(customer_id INTEGER PRIMARY KEY);
+INSERT INTO plans(id,product_id,name,price_monthly,currency,storage_gb,email_accounts,builder_enabled,is_active,free_website_signup,raw_hosting_pilot)
+VALUES(28,1,'Raw web hosting','12.50','USD',25,0,0,1,0,1)");
 $q=$pdo->prepare('INSERT INTO users VALUES(1,1,?,?,?,1,NOW(),NOW())');
 $q->execute(['Existing Owner','existing@example.invalid',password_hash('SYNTHETIC-FUNNEL-PASSWORD',PASSWORD_DEFAULT)]);
 $app->router()->get('/',[App\Controllers\HomeController::class,'index']);
@@ -59,6 +74,14 @@ try {
             elseif($input['control']==='remove-all-plans')$pdo->exec('UPDATE plans SET is_active=0 WHERE product_id=1');
             elseif($input['control']==='price')$pdo->exec("UPDATE plans SET price_monthly='19.25' WHERE id=22");
             elseif($input['control']==='long-name')$pdo->exec("UPDATE plans SET name='A very long <script>window.badPlan=true</script> website plan name that needs to wrap safely' WHERE id=22");
+            elseif ($input['control'] === 'approve-raw' || $input['control'] === 'revoke-raw') {
+                $customer = (int) ($app->auth()->user()['customer_id'] ?? 0);
+                if ($customer < 1) throw new RuntimeException('Sign in to a fixture account first.');
+                $statement = $pdo->prepare($input['control'] === 'approve-raw'
+                    ? 'INSERT INTO customer_raw_hosting_access (customer_id) VALUES (?)'
+                    : 'DELETE FROM customer_raw_hosting_access WHERE customer_id = ?');
+                $statement->execute([$customer]);
+            }
             else throw new RuntimeException('Unknown fixture control');
             echo json_encode(['controlled'=>true])."\n";continue;
         }
