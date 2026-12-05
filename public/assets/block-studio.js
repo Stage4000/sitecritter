@@ -142,6 +142,9 @@
         setStatus(names[block.type] + ' moved to position ' + (target + 1) + '.');
     }
     function focusCard(index) { const card = list.children[index]; if (card instanceof HTMLDetailsElement) { card.open = true; activeBlock = stack[index]; } card?.querySelector('[data-card-focus]')?.focus(); }
+    function pickerCategory(type) {
+        return Array.from(paletteCategory?.options || []).find(option => option.dataset.blockTypes?.split(',').includes(type));
+    }
     function filterPalette(announce = false) {
         const terms = paletteSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
         let count = 0;
@@ -762,8 +765,9 @@
             setStatus(title + ' added at position ' + (index + 1) + '.');
         }, 'studio-preset');
         item.dataset.insert = type;
-        item.dataset.category = ['hero','content','gallery'].includes(type) ? 'start' : ['features','facts','cards','process'].includes(type) ? 'explain' : ['faq','testimonials'].includes(type) ? 'trust' : 'act';
-        item.dataset.search = [type, names[type], title, description].join(' ').toLowerCase();
+        const category = pickerCategory(type);
+        item.dataset.category = category?.value || '';
+        item.dataset.search = [type, names[type], title, description, category?.textContent, category?.dataset.searchAliases].join(' ').toLowerCase();
         const graphic = node('span', 'studio-preset-graphic studio-tile-' + preview);
         graphic.setAttribute('aria-hidden', 'true');
         for (let i = 0; i < 3; i++) graphic.append(node('i'));
