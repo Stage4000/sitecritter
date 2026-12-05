@@ -2,12 +2,32 @@
 declare(strict_types=1);
 require_once __DIR__.'/WebsiteMediaFixture.php';
 
-/** Only the new disposable description fixture gets one-shot commit fault semantics. */
-class MediaDescriptionsFixturePDO extends WebsiteMediaFixturePDO
+/** SQLite grammar and one-shot acknowledgement faults for this fixture only. */
+trait MediaDescriptionsFixturePDOSemantics
 {
+    public ?string $commitFault=null;
+    public function prepare(string $query,array $options=[]):PDOStatement|false
+    {
+        $query=str_replace('GROUP_CONCAT(r.name ORDER BY r.name SEPARATOR ",")','GROUP_CONCAT(r.name, ",")',$query);
+        return parent::prepare($query,$options);
+    }
     public function commit():bool
     {
-        try{return parent::commit();}finally{if($this->commitFault!==null && is_file($this->commitFault))unlink($this->commitFault);}
+        try {
+            $result=parent::commit();
+            if($this->commitFault!==null && is_file($this->commitFault))throw new RuntimeException('Synthetic post-commit acknowledgement fault.');
+            return $result;
+        } finally {if($this->commitFault!==null && is_file($this->commitFault))unlink($this->commitFault);}
+    }
+}
+class MediaDescriptionsFixturePDO extends PDO
+{
+    use MediaDescriptionsFixturePDOSemantics;
+}
+if(class_exists(\Pdo\Sqlite::class)) {
+    class MediaDescriptionsFixtureSqlite extends \Pdo\Sqlite
+    {
+        use MediaDescriptionsFixturePDOSemantics;
     }
 }
 class MediaDescriptionsFixtureApplication extends App\Application
@@ -17,7 +37,14 @@ class MediaDescriptionsFixtureApplication extends App\Application
     {
         parent::__construct($config);$this->fixtureDatabase=new class($config['db'],$root) extends App\Database\Database{
             private PDO $connection;
-            public function __construct(array $config,string $root){parent::__construct($config);$pdo=new MediaDescriptionsFixturePDO($config['dsn'],'','',$config['options']);$pdo->sqliteCreateFunction('NOW',static fn():string=>gmdate('Y-m-d H:i:s'));$pdo->commitFault=$root.'/commit-fault';$this->connection=$pdo;}
+            public function __construct(array $config,string $root)
+            {
+                parent::__construct($config);
+                $pdo=class_exists(\Pdo\Sqlite::class)?new MediaDescriptionsFixtureSqlite($config['dsn'],'','',$config['options']):new MediaDescriptionsFixturePDO($config['dsn'],'','',$config['options']);
+                if($pdo instanceof \Pdo\Sqlite){$pdo->createFunction('NOW',static fn():string=>gmdate('Y-m-d H:i:s'));}
+                else{$pdo->sqliteCreateFunction('NOW',static fn():string=>gmdate('Y-m-d H:i:s'));}
+                $pdo->commitFault=$root.'/commit-fault';$this->connection=$pdo;
+            }
             public function pdo():PDO{return $this->connection;}
         };
     }

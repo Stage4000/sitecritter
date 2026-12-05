@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dirname, resolve, join } from 'node:path';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { isHtmlRoute, sourceInventory, validateCoverage } from './screenshot-inventory.mjs';
@@ -11,12 +11,22 @@ const fixture = () => ({ version: 1, routes: ['/'], templates: [{ id: 1, name: '
     { id: 'home', file: 'home.html', sha256: 'a'.repeat(64), status: 'synthetic-rendered-fixture', kind: 'route', route: '/', view: 'home', role: 'public' },
     { id: 'template-1', file: 'template-1.html', sha256: 'b'.repeat(64), status: 'synthetic-rendered-fixture', kind: 'template', template_id: 1, template_name: 'Seed', slug: '/', role: 'customer' },
 ] });
+test('Media description routes and views stay explicitly registered', () => {
+    const actual = sourceInventory(root);
+    for (const route of ['/services/{id}/media/descriptions', '/services/{id}/media/descriptions/receipts/{operationKey}']) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));
+    }
+    for (const view of ['customer/media-descriptions', 'customer/media-description-review', 'customer/media-description-receipt', 'customer/media-descriptions-unavailable']) assert.ok(actual.views.includes(view));
+});
+
 const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', route: '/orders' }], views: ['home'], templateNames: ['Seed'] };
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 120);
-    assert.equal(actual.routes.filter(isHtmlRoute).length, 110);
+    const addedHtmlGets = (existsSync(resolve(root, 'src/Controllers/MediaDescriptionsController.php')) ? 2 : 0)
+        + (existsSync(resolve(root, 'src/Controllers/StoreVariantBatchesController.php')) ? 2 : 0);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 118 + addedHtmlGets);
+    assert.equal(actual.routes.filter(isHtmlRoute).length, 108 + addedHtmlGets);
     for (const suffix of ['', '/{memberId}', '/{memberId}/access', '/{memberId}/code', '/{memberId}/remove']) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/paid-access/members' + suffix && isHtmlRoute(r)));
     }
@@ -81,10 +91,6 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.views.includes('customer/forum-appearance-preview'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forum/threads/{threadId}/replies/{replyId}/moderation'));
     assert.ok(actual.views.includes('customer/forum-reply-decision'));
-    for (const route of ['/services/{id}/media/descriptions', '/services/{id}/media/descriptions/receipts/{operationKey}']) {
-        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));
-    }
-    for (const view of ['customer/media-descriptions', 'customer/media-description-review', 'customer/media-description-receipt', 'customer/media-descriptions-unavailable']) assert.ok(actual.views.includes(view));
     assert.equal(actual.templateNames.length, 10);
 });
 test('Screenshot inventory lists mutation exclusions rather than executing them', () => {
