@@ -3,26 +3,26 @@
   "designs": [
     {
       "id": "hero-product-stage",
-      "name": "Product stage",
-      "industry": "Retail",
-      "description": "A centered product introduction above a wide, contained product photograph.",
-      "task": "Help a shopper understand the item and check practical details before asking a product question.",
-      "hierarchy": "Centered heading, short value statement and enquiry action; a separate full-width product stage follows the complete introduction.",
+      "name": "Gather round the table",
+      "industry": "Restaurants and neighbourhood dining",
+      "description": "An oversized centred dining invitation above a panoramic restaurant scene with a graphic checked edge.",
+      "task": "Help visitors picture the dining room and start a table or group enquiry.",
+      "hierarchy": "A compact eyebrow, oversized centred heading, concise dining invitation and native table enquiry precede a separate panoramic image stage. A stepped graphic edge frames the scene without introducing extra controls or factual claims. Mobile keeps the full invitation before a taller, legible image; the image is optional and all fields remain editable.",
       "content": {
         "type": "hero",
-        "heading": "One bag for the working day",
-        "subheading": "Room for a notebook, your daily essentials and the things you pick up on the way.",
-        "body": "Compare the dimensions, materials and pocket layout before choosing a colour. Ask the shop if you need help checking what will fit.",
-        "image_url": "",
-        "image_alt": "",
+        "heading": "Good food. Great company.",
+        "subheading": "A place at the table",
+        "body": "Seasonal plates, a room full of conversation and time for one more course. Tell us who’s coming and we’ll help you plan a table, a catch-up or a special gathering.",
+        "image_url": "/assets/builder-demos/table-hero.webp",
+        "image_alt": "Illustrated terracotta dining room with round tables, upholstered booths, pendant lights and an arched window.",
         "button": {
-          "label": "Ask about the carryall",
+          "label": "Let’s make a plan",
           "url": "/contact/"
         },
         "style": {
           "layout": "hero-product-stage",
           "tone": "light",
-          "spacing": "roomy"
+          "spacing": "normal"
         }
       },
       "preview_rows": [
@@ -36,25 +36,25 @@
     },
     {
       "id": "hero-cover-note",
-      "name": "Guest cover note",
+      "name": "The slow weekend",
       "industry": "Hospitality",
-      "description": "A large destination photograph with a solid copy card crossing its lower edge.",
+      "description": "A panoramic forest retreat above an inset editorial invitation with an oversized headline and a separate practical booking lane.",
       "task": "Help a guest picture a stay while keeping arrival and access questions easy to act on.",
-      "hierarchy": "Photograph first; a solid, contrast-protected invitation overlaps its bottom edge and contains the complete introduction and action.",
+      "hierarchy": "A wide destination scene leads into a centred opaque paper invitation that crosses the lower image edge. Its eyebrow and oversized headline occupy an editorial column; complete practical copy and a native enquiry action occupy the adjoining lane. The whole introduction remains on the solid paper surface. Mobile moves to one deliberate reading column, while removing the image removes the overlap rather than leaving an empty stage.",
       "content": {
         "type": "hero",
-        "heading": "Make room for a slower weekend",
-        "subheading": "A comfortable base for time outdoors, a good book and a change of pace.",
-        "body": "Start with a room that suits your visit, then plan time for the garden, shared lounge and nearby walking routes. Our team can help with arrival details and access questions.",
-        "image_url": "",
-        "image_alt": "",
+        "heading": "A slower kind of getaway.",
+        "subheading": "A little closer to nature",
+        "body": "Morning light, a favourite book and a path into the trees. Find your own pace, then ask us about the room, arrival or access details that will make the stay work for you.",
+        "image_url": "/assets/builder-demos/stay-hero.webp",
+        "image_alt": "Illustrated timber cabin with a stone terrace, lit windows and a garden beside a misty forest.",
         "button": {
           "label": "Plan your stay",
           "url": "/contact/"
         },
         "style": {
           "layout": "hero-cover-note",
-          "tone": "tint",
+          "tone": "light",
           "spacing": "normal"
         }
       },

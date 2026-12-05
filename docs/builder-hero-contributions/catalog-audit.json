@@ -43,7 +43,7 @@
     },
     {
       "path": "config/builder-hero-contributions/media-heroes.json",
-      "sha256": "946a9e8172690e9d8f1a6deb38ae212036bbed20bc50ab70d8b4e74945f93161"
+      "sha256": "771b06870ae721b21ba83329547245b6ddbaa63583024135a21e16dacfe860e3"
     },
     {
       "path": "config/builder-hero-contributions/visual-direction-review.json",
@@ -215,15 +215,15 @@
     },
     {
       "id": "hero-product-stage",
-      "name": "Product stage",
-      "industry": "Retail",
-      "hierarchy": "Centered heading, short value statement and enquiry action; a separate full-width product stage follows the complete introduction."
+      "name": "Gather round the table",
+      "industry": "Restaurants and neighbourhood dining",
+      "hierarchy": "A compact eyebrow, oversized centred heading, concise dining invitation and native table enquiry precede a separate panoramic image stage. A stepped graphic edge frames the scene without introducing extra controls or factual claims. Mobile keeps the full invitation before a taller, legible image; the image is optional and all fields remain editable."
     },
     {
       "id": "hero-cover-note",
-      "name": "Guest cover note",
+      "name": "The slow weekend",
       "industry": "Hospitality",
-      "hierarchy": "Photograph first; a solid, contrast-protected invitation overlaps its bottom edge and contains the complete introduction and action."
+      "hierarchy": "A wide destination scene leads into a centred opaque paper invitation that crosses the lower image edge. Its eyebrow and oversized headline occupy an editorial column; complete practical copy and a native enquiry action occupy the adjoining lane. The whole introduction remains on the solid paper surface. Mobile moves to one deliberate reading column, while removing the image removes the overlap rather than leaving an empty stage."
     },
     {
       "id": "hero-project-brief",

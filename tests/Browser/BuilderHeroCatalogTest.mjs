@@ -1,4 +1,5 @@
 import {fixtureDocumentReader} from './builder-fixture-documents.mjs';
+import {registerHeroReflowTests} from './builder-hero-reflow-cases.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -7,6 +8,7 @@ import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
+registerHeroReflowTests(chromium);
 
 test('authored hero designs retain typed copy owned media and accessible responsive checked output',async t=>{
  const php=String.raw`
@@ -140,6 +142,22 @@ test('authored hero designs retain typed copy owned media and accessible respons
     const composition=await hero.evaluate(el=>{const h=el.querySelector('h1,h2'),image=el.querySelector('.hero-image'),a=h.getBoundingClientRect(),b=image.getBoundingClientRect();return{headingRight:a.right,imageLeft:b.left,font:parseFloat(getComputedStyle(h).fontSize),titleBackground:getComputedStyle(h).backgroundColor,imageClip:getComputedStyle(image).clipPath};});
     if(row.id==='hero-invitation-running-start')assert.ok(composition.headingRight<composition.imageLeft&&composition.font>=60,'the approved studio composition keeps oversized type beside its image');
     else{assert.ok(composition.headingRight>composition.imageLeft&&composition.font>=80,'the approved workshop headline crosses its image field');assert.notEqual(composition.titleBackground,'rgba(0, 0, 0, 0)','the crossing headline has an opaque reading surface');assert.notEqual(composition.imageClip,'none','the workshop retains its angled image frame');}
+   }
+   if(width===1200&&row.photo&&['hero-product-stage','hero-cover-note'].includes(row.id)){
+    const composition=await hero.evaluate(el=>{
+     const box=selector=>{const element=el.querySelector(selector),r=element.getBoundingClientRect();return{left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
+     const image=el.querySelector('.hero-image>img');
+     return{heading:box('h1,h2'),body:box('.content-copy'),copy:box('.builder-block-copy'),image:box('.hero-image>img'),font:parseFloat(getComputedStyle(el.querySelector('h1,h2')).fontSize),fit:getComputedStyle(image).objectFit,paper:getComputedStyle(el.querySelector('.builder-block-copy')).backgroundColor};
+    });
+    assert.equal(composition.fit,'cover','the hospitality scene fills its authored image field');
+    if(row.id==='hero-product-stage'){
+     assert.ok(composition.font>=80&&composition.image.width>1000&&composition.image.width/composition.image.height>2.5,'the dining invitation retains oversized type and a panoramic lower stage');
+     assert.ok(composition.copy.bottom<composition.image.top,'the complete dining invitation precedes the image');
+    }else{
+     assert.ok(composition.copy.top>composition.image.top&&composition.copy.top<composition.image.bottom,'the opaque lodge invitation overlaps the scene edge');
+     assert.ok(composition.heading.right<composition.body.left&&composition.font>=60,'the lodge headline and practical copy retain separate reading lanes');
+     assert.notEqual(composition.paper,'rgba(0, 0, 0, 0)','the lodge reading surface stays opaque');
+    }
    }
    await action.focus();
    assert.ok(await action.evaluate(el=>parseFloat(getComputedStyle(el).outlineWidth)>=3&&getComputedStyle(el).outlineStyle!=='none'),'visible keyboard focus '+row.id);
