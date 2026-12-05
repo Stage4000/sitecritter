@@ -60,7 +60,16 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
             <span class="studio-label">Search blocks</span>
             <input type="search" data-palette-search autocomplete="off" placeholder="Try gallery, FAQ or contact">
         </label>
-        <label class="studio-field" data-starter-control><span class="studio-label">Block purpose</span><select data-palette-category><option value="">All blocks</option><option value="start">Start the page</option><option value="explain">Explain your work</option><option value="trust">Build trust and answer questions</option><option value="act">Help visitors act</option></select></label>
+        <label class="studio-field" data-starter-control>
+            <span class="studio-label">Block category</span>
+            <select data-palette-category aria-describedby="block-category-help">
+                <option value="">All blocks</option>
+                <?php foreach (\App\Services\BuilderBlockCategories::all() as $category => $definition): ?>
+                    <option value="<?= e($category) ?>" data-block-types="<?= e(implode(',', $definition['types'])) ?>" data-search-aliases="<?= e($definition['keywords']) ?>"><?= e($definition['label']) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+        <p id="block-category-help" class="studio-item-guidance" data-starter-control>Categories help you browse. Mix and match blocks from any category on the same page.</p>
         <p hidden data-palette-empty>No blocks match. Try a different search.</p>
         <div class="studio-palette-grid" data-palette-options></div>
     </div>
@@ -82,4 +91,4 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=pricing-cards-1" defer></script>
+<script src="/assets/block-studio.js?v=builder-block-categories-1" defer></script>
