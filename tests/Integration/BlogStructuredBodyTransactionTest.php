@@ -125,7 +125,8 @@ try {
     $pass('stale SQL writers cannot overwrite newer structured content or immutable source revision');
 
     $router=(static fn()=>(require dirname(__DIR__,2).'/bootstrap/app.php'))()->router();
-    $form=['_csrf'=>'native-structured','revision'=>'1','title'=>'Retained title','slug'=>'native-article','body_mode'=>'structured','body_blocks'=>BlogArticleBody::editorRows($document),'body_action'=>'add:h3'];
+    $form=['_csrf'=>'native-structured','revision'=>'1','title'=>'Retained title','slug'=>'native-article','body_mode'=>'structured','body_blocks'=>BlogArticleBody::editorRows($document),'body_action'=>'add:h3']
+        +array_fill_keys(['summary','seo_title','seo_description','author_name','category','asset_id','alt_text'],'');
     $response=$router->dispatch(new App\Http\Request('POST','/services/10/articles/'.$id,[],$form,'',[]),$app);$html=(new ReflectionProperty($response,'body'))->getValue($response);
     test_assert_same(200,(new ReflectionProperty($response,'status'))->getValue($response));test_assert_true(str_contains($html,'name="revision" value="1"'));test_assert_same($before,$state());
     unset($form['body_action']);$response=$router->dispatch(new App\Http\Request('POST','/services/10/articles/'.$id,[],$form,'',[]),$app);test_assert_same(409,(new ReflectionProperty($response,'status'))->getValue($response));test_assert_same($before,$state());

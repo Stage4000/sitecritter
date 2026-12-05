@@ -2,10 +2,19 @@
 
 The website overview links to `/services/{id}/statistics`, outside the builder.
 The controller refreshes the actor on every GET, requires the customer role and
-joins the website to an owned hosting service. Administrators go to their own
-workspace; member-only roles, foreign services, non-hosting services and missing
-websites cannot read the dashboard. Custom hosting does not require builder
-enrollment. Shared navigation and existing permissions are unchanged.
+an owned hosting service. Website metadata is optional: custom hosting without a
+Builder website record can open Statistics using the service name. Administrators
+go to their own workspace; member-only roles, foreign services, non-hosting
+services and missing services cannot read the dashboard. Custom hosting does not
+require Builder enrollment or create a website record.
+
+The custom site's Website menu includes Statistics, while Builder and content
+modules that require a website record remain hidden. Its report keeps unknown
+traffic as dashes and explains that collection is not connected. Same-site links
+return to the hosting checklist or open Website connection; DNS/HTTPS checks do
+not supply visitor statistics. Dates, timezone and previous/next completed-period
+navigation work on this screen without JavaScript. Existing owner-role menu
+restrictions and non-hosting-service restrictions remain in place.
 
 ## Inventory and live state
 
