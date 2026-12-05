@@ -65,7 +65,8 @@ final class BlogService
         if ($includeLayout) {
             foreach ($articles as &$entry) {
                 $photo = $articlePhotos[$entry['id']];
-                $entry['photo'] = isset($inlinePhotos[$photo['asset']]) ? ['path' => $inlinePhotos[$photo['asset']], 'alt' => $photo['alt']] : null;
+                $entry['photo'] = is_int($photo['asset']) && isset($inlinePhotos[$photo['asset']])
+                    ? ['path' => $inlinePhotos[$photo['asset']], 'alt' => $photo['alt']] : null;
             }
             unset($entry);
         }
