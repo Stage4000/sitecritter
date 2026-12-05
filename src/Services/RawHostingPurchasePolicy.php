@@ -11,6 +11,9 @@ use RuntimeException;
 /** A dedicated paid-only pilot offer, invisible and unavailable by default. */
 final class RawHostingPurchasePolicy
 {
+    // USD Stripe minimum for the existing one-time card checkout.
+    public const MIN_CARD_CENTS = 50;
+
     public function __construct(private readonly Application $app) {}
 
     /**
@@ -110,7 +113,8 @@ final class RawHostingPurchasePolicy
         }
         // Do not advertise an offer the existing invoice rules cannot price.
         try {
-            RecurringPrice::forOrder($plan, null);
+            $quote = RecurringPrice::forOrder($plan, null);
+            if (UsdAmount::minorUnits($quote['total'], $plan['currency']) < self::MIN_CARD_CENTS) return false;
         } catch (RuntimeException) {
             return false;
         }

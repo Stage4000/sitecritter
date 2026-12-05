@@ -80,3 +80,11 @@ coverage; rollback leaves neither the period nor a started subscription.
 Do not enable customer sales from this slice. The protected worker still
 needs scoped commissioning and the next-period invoice/late-settlement
 path must be verified separately.
+
+The separate raw renewal sweep is disabled unless the protected billing
+configuration explicitly opts in. It requires first paid coverage, issues
+only unpaid invoices, and serializes quotes on the service row. The second
+invoice covers the remaining fraction of the calendar month; the next
+invoice starts on the first. Settling late uses the frozen period, never the
+payment date. An amount below the USD card minimum requires manual review;
+this code does not round it up, waive it, or change the billing dates.

@@ -574,9 +574,48 @@ class BillingService
         foreach ($subscriptions as $subscription) {
             $this->createRenewalInvoice($subscription);
         }
+        if ($this->app->config('billing.raw_hosting_recurring_enabled', false) === true) {
+            $this->sweepRawHostingRenewals();
+        }
         if ($trialFailure !== null) {
             throw new RuntimeException($trialFailureCount.' signup trial conversions failed; completed billing work remains committed.',0,$trialFailure);
         }
+    }
+
+    /** Protected opt-in sweep. Every raw subscription is rechecked under its service lock. */
+    private function sweepRawHostingRenewals(): void
+    {
+        $pdo = $this->app->db()->pdo();
+        $ids = $pdo->query("SELECT sub.service_id FROM subscriptions sub JOIN services s ON s.id=sub.service_id
+            WHERE sub.status='active' AND sub.next_invoice_at<=UTC_TIMESTAMP() AND s.status='active'
+            AND EXISTS (SELECT 1 FROM raw_hosting_invoice_coverage c WHERE c.subscription_id=sub.id AND c.period_kind='first')
+            ORDER BY sub.next_invoice_at,sub.service_id");
+        $failure = null;
+        $count = 0;
+        foreach ($ids === false ? [] : $ids->fetchAll(PDO::FETCH_COLUMN) as $id) {
+            try {
+                ServiceLifecycleTransaction::run($pdo, (int) $id, function (array $service) use ($pdo): void {
+                    if ($service['status'] !== 'active' || $service['service_type'] !== 'website_hosting'
+                        || !in_array($service['billing_status'], ['paid', 'current'], true)) return;
+                    $query = $pdo->prepare("SELECT sub.*,p.name AS product_name,pl.name AS plan_name
+                        FROM subscriptions sub JOIN services s ON s.id=sub.service_id
+                        JOIN plans pl ON pl.id=s.plan_id JOIN products p ON p.id=pl.product_id
+                        JOIN customers c ON c.id=sub.customer_id AND c.id=s.customer_id
+                        WHERE sub.service_id=? AND sub.status='active' AND c.status='active'
+                        AND NOT EXISTS (SELECT 1 FROM order_items oi JOIN invoices i ON i.order_id=oi.order_id
+                            WHERE oi.service_id=sub.service_id AND i.status IN ('unpaid','overdue'))");
+                    $query->execute([$service['id']]);
+                    $sub = $query->fetch(PDO::FETCH_ASSOC);
+                    if (!is_array($sub)) return;
+                    $period = RawHostingRecurringBilling::due($pdo, $sub);
+                    if ($period !== null) $this->writeRenewalInvoice($pdo, $sub, $period);
+                });
+            } catch (\Throwable $error) {
+                $failure ??= $error;
+                ++$count;
+            }
+        }
+        if ($failure !== null) throw new RuntimeException($count.' raw hosting renewals require review; other renewal work remains committed.', 0, $failure);
     }
 
     /** Convert an admitted, expired trial once. Pending/held/canceled trials never generate a bill. */
@@ -998,7 +1037,9 @@ class BillingService
     private function settleRenewalPayment(PDO $pdo, int $serviceId, int $invoiceId, int $customerId): bool
     {
         $statement = $pdo->prepare(
-            'SELECT sub.*, s.status AS service_status, s.suspension_reason
+            'SELECT sub.*, s.status AS service_status, s.suspension_reason,
+                    EXISTS (SELECT 1 FROM service_events ev WHERE ev.service_id=sub.service_id
+                        AND ev.event_type=\'raw_hosting_prepaid\') AS raw_prepaid
              FROM subscriptions sub
              INNER JOIN services s ON s.id = sub.service_id
              WHERE sub.service_id = :service_id
@@ -1015,16 +1056,18 @@ class BillingService
         }
         $this->stripe()->normalizeCurrency((string) $subscription['currency']);
 
-        $periodStart = $subscription['current_period_ends_at']
-            ? new DateTimeImmutable((string) $subscription['current_period_ends_at'])
-            : new DateTimeImmutable();
-        $now = new DateTimeImmutable();
-
-        if ($periodStart < $now) {
-            $periodStart = $now;
+        if ((int) ($subscription['raw_prepaid'] ?? 0) === 1) {
+            $period = RawHostingRecurringBilling::settling($pdo, $subscription, $invoiceId, $customerId);
+            $periodStart = $period['starts_at'];
+            $periodEnd = $period['ends_at'];
+        } else {
+            $periodStart = $subscription['current_period_ends_at']
+                ? new DateTimeImmutable((string) $subscription['current_period_ends_at'])
+                : new DateTimeImmutable();
+            $now = new DateTimeImmutable();
+            if ($periodStart < $now) $periodStart = $now;
+            $periodEnd = $this->addBillingInterval($periodStart, (string) $subscription['billing_interval'], (int) $subscription['interval_count']);
         }
-
-        $periodEnd = $this->addBillingInterval($periodStart, (string) $subscription['billing_interval'], (int) $subscription['interval_count']);
 
         $update = $pdo->prepare(
             'UPDATE subscriptions
@@ -1072,87 +1115,105 @@ class BillingService
      */
     private function createRenewalInvoice(array $subscription): void
     {
-        $price = RecurringPrice::forRenewal($subscription);
-        $subscription['current_amount'] = $price['total'];
         $pdo = $this->app->db()->pdo();
         $pdo->beginTransaction();
-
         try {
-            $orderStatement = $pdo->prepare(
-                'INSERT INTO orders (customer_id, order_type, status, total_amount, currency, created_at, updated_at)
-                 VALUES (:customer_id, :order_type, :status, :total_amount, :currency, NOW(), NOW())'
-            );
-            $orderStatement->execute([
-                'customer_id' => $subscription['customer_id'],
-                'order_type' => 'renewal',
-                'status' => 'pending',
-                'total_amount' => $subscription['current_amount'],
-                'currency' => $subscription['currency'],
-            ]);
-            $orderId = (int) $pdo->lastInsertId();
-
-            $description = 'Renewal - ' . $subscription['product_name'] . ' / ' . $subscription['plan_name'];
-            if (($subscription['billing_model'] ?? null) === RecurringPrice::EMAIL) {
-                $description .= sprintf(' (%d × $%s per inbox/month)', $price['quantity'], $price['unit']);
-            }
-            $orderItem = $pdo->prepare(
-                'INSERT INTO order_items (order_id, service_id, description, unit_amount, quantity, total_amount, created_at)
-                 VALUES (:order_id, :service_id, :description, :unit_amount, :quantity, :total_amount, NOW())'
-            );
-            $orderItem->execute([
-                'order_id' => $orderId,
-                'service_id' => $subscription['service_id'],
-                'description' => $description,
-                'unit_amount' => $price['unit'],
-                'quantity' => $price['quantity'],
-                'total_amount' => $subscription['current_amount'],
-            ]);
-
-            $invoiceId = $this->insertInvoice(
-                $pdo,
-                (int) $subscription['customer_id'],
-                $orderId,
-                $description,
-                (string) $subscription['currency'],
-                (string) $subscription['current_amount'],
-                $this->invoiceDueAt()
-            );
-
-            $serviceUpdate = $pdo->prepare(
-                'UPDATE services SET billing_status = :billing_status, updated_at = NOW() WHERE id = :id'
-            );
-            $serviceUpdate->execute([
-                'billing_status' => 'unpaid',
-                'id' => $subscription['service_id'],
-            ]);
-
-            $event = $pdo->prepare(
-                'INSERT INTO service_events (service_id, event_type, message, created_at)
-                 VALUES (:service_id, :event_type, :message, NOW())'
-            );
-            $event->execute([
-                'service_id' => $subscription['service_id'],
-                'event_type' => 'renewal_invoice_created',
-                'message' => 'Renewal invoice #' . $invoiceId . ' created for the next billing period.',
-            ]);
-
-            $this->app->notifications()->notifyCustomer(
-                (int) $subscription['customer_id'],
-                'billing.renewal_invoice_created',
-                'Renewal invoice created',
-                'A renewal invoice is ready for your active subscription.',
-                [
-                    'invoice_id' => $invoiceId,
-                    'service_id' => (int) $subscription['service_id'],
-                    'subscription_id' => (int) $subscription['id'],
-                ]
-            );
-
+            $this->writeRenewalInvoice($pdo, $subscription);
             $pdo->commit();
         } catch (\Throwable $throwable) {
             $pdo->rollBack();
             throw $throwable;
         }
+    }
+
+    /**
+     * @param array<mixed> $subscription
+     * @param array{kind:'bridge'|'monthly',starts_at:string,ends_at:string,amount_cents:int,currency:string}|null $raw
+     */
+    private function writeRenewalInvoice(PDO $pdo, array $subscription, ?array $raw = null): void
+    {
+        if ($raw === null) {
+            $price = RecurringPrice::forRenewal($subscription);
+        } else {
+            $amount = sprintf('%d.%02d', intdiv($raw['amount_cents'],100), $raw['amount_cents']%100);
+            $price = ['unit'=>$amount, 'total'=>$amount, 'quantity'=>1];
+        }
+        $subscription['current_amount'] = $price['total'];
+        $orderStatement = $pdo->prepare(
+            'INSERT INTO orders (customer_id, order_type, status, total_amount, currency, created_at, updated_at)
+             VALUES (:customer_id, :order_type, :status, :total_amount, :currency, NOW(), NOW())'
+        );
+        $orderStatement->execute([
+            'customer_id' => $subscription['customer_id'],
+            'order_type' => 'renewal',
+            'status' => 'pending',
+            'total_amount' => $subscription['current_amount'],
+            'currency' => $subscription['currency'],
+        ]);
+        $orderId = (int) $pdo->lastInsertId();
+
+        $description = 'Renewal - ' . $subscription['product_name'] . ' / ' . $subscription['plan_name'];
+        if ($raw !== null) {
+            $description = 'Raw hosting '.($raw['kind'] === 'bridge' ? 'prorated renewal' : 'monthly renewal')
+                .' ('.$raw['starts_at'].' to '.$raw['ends_at'].' UTC)';
+        } elseif (($subscription['billing_model'] ?? null) === RecurringPrice::EMAIL) {
+            $description .= sprintf(' (%d × $%s per inbox/month)', $price['quantity'], $price['unit']);
+        }
+        $orderItem = $pdo->prepare(
+            'INSERT INTO order_items (order_id, service_id, description, unit_amount, quantity, total_amount, created_at)
+             VALUES (:order_id, :service_id, :description, :unit_amount, :quantity, :total_amount, NOW())'
+        );
+        $orderItem->execute([
+            'order_id' => $orderId,
+            'service_id' => $subscription['service_id'],
+            'description' => $description,
+            'unit_amount' => $price['unit'],
+            'quantity' => $price['quantity'],
+            'total_amount' => $subscription['current_amount'],
+        ]);
+
+        $invoiceId = $this->insertInvoice(
+            $pdo,
+            (int) $subscription['customer_id'],
+            $orderId,
+            $description,
+            (string) $subscription['currency'],
+            (string) $subscription['current_amount'],
+            $this->invoiceDueAt()
+        );
+
+        if ($raw !== null) RawHostingRecurringBilling::freeze($pdo, $subscription, $invoiceId, $raw);
+
+        $serviceUpdate = $pdo->prepare(
+            'UPDATE services SET billing_status = :billing_status, updated_at = NOW() WHERE id = :id'
+        );
+        $serviceUpdate->execute([
+            'billing_status' => 'unpaid',
+            'id' => $subscription['service_id'],
+        ]);
+
+        $event = $pdo->prepare(
+            'INSERT INTO service_events (service_id, event_type, message, created_at)
+             VALUES (:service_id, :event_type, :message, NOW())'
+        );
+        $event->execute([
+            'service_id' => $subscription['service_id'],
+            'event_type' => 'renewal_invoice_created',
+            'message' => 'Renewal invoice #' . $invoiceId . ' created for the next billing period.',
+        ]);
+
+        $this->app->notifications()->notifyCustomer(
+            (int) $subscription['customer_id'],
+            'billing.renewal_invoice_created',
+            'Renewal invoice created',
+            'A renewal invoice is ready for your active subscription.',
+            [
+                'invoice_id' => $invoiceId,
+                'service_id' => (int) $subscription['service_id'],
+                'subscription_id' => (int) $subscription['id'],
+            ]
+        );
+
     }
 
     private function markInvoicesOverdue(): void

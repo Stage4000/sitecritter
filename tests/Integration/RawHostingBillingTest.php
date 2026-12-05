@@ -20,6 +20,21 @@ if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn) || $dsn ==
 }
 $user = (string) getenv('MIGRATION_TEST_USER');
 $password = (string) getenv('MIGRATION_TEST_PASSWORD');
+if (($argv[1] ?? '') === '--renewal-worker') {
+    $db = trim((string) fgets(STDIN));
+    if (preg_match('/\Asitecritter_raw_order_[a-f0-9]{16}\z/D', $db) !== 1) exit(2);
+    $worker = new Application([
+        'db'=>['dsn'=>$dsn . ';dbname=' . $db, 'user'=>$user, 'pass'=>$password, 'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]],
+        'billing'=>['raw_hosting_recurring_enabled'=>true],
+    ]);
+    $workerPdo = $worker->db()->pdo();
+    $workerPdo->exec('SET timestamp=1794744000, innodb_lock_wait_timeout=8');
+    echo 'ready:' . $workerPdo->query('SELECT CONNECTION_ID()')->fetchColumn() . "\n";
+    flush();
+    $worker->billing()->handleRenewalSweep([]);
+    echo "done\n";
+    exit;
+}
 $server = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $database = 'sitecritter_raw_order_' . bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE `' . $database . '`');
@@ -101,6 +116,7 @@ try {
     foreach ([
         "currency='EUR'",
         "price_monthly=0.00",
+        "price_monthly=0.49",
         "price_monthly=1000000.00",
         "billing_model='domain_annual', billing_unit_amount=12.50",
     ] as $unsupported) {
@@ -299,7 +315,102 @@ try {
     test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='raw_hosting_coverage_started'")->fetchColumn());
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
-    echo "PASS raw paid admission, payment replay, renewal hold and first coverage after availability.\n";
+    // The default worker still does not produce raw invoices.
+    $pdo->exec('SET timestamp = 1796040000'); // November 30 at 12:00 UTC.
+    $app->billing()->handleRenewalSweep([]);
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
+    $rawEnabled = $config;
+    $rawEnabled['billing']['raw_hosting_recurring_enabled'] = true;
+    $recurring = new Application($rawEnabled, $adapter);
+    $recurring->db()->pdo()->exec('SET timestamp = 1796040000');
+    test_assert_throws(fn () => $recurring->billing()->handleRenewalSweep([]), RuntimeException::class, 'require review');
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM invoices')->fetchColumn()); // $0.21 is not rounded up.
+    $pdo->exec("UPDATE services SET status='suspended' WHERE id=" . $serviceId);
+    $pdo->exec("UPDATE plans SET raw_hosting_pilot=1,price_monthly=12.50 WHERE id=2;
+        INSERT INTO customer_raw_hosting_access(customer_id,approved_at) VALUES(1,NOW())");
+    $pdo->exec('SET timestamp = 1792062000'); // October 15 at 11:00 UTC.
+    $initialTwo = $app->billing()->createOrderFromPlan(1, 2, null);
+    $pay('paid', 1250, $initialTwo);
+    $other = (int) $pdo->query('SELECT service_id FROM subscriptions WHERE last_invoice_id=' . $initialTwo)->fetchColumn();
+    test_assert_true($other > $serviceId);
+    $pdo->exec("UPDATE services SET status='active' WHERE id=" . $other);
+    $pdo->exec('SET timestamp = 1792065600'); // October 15 at 12:00 UTC.
+    App\Services\ServiceLifecycleTransaction::run($pdo, $other, static fn (array $locked) => $clock->start($pdo, $locked, 1, 78));
+    // Both sweeps see the due subscription before either has its service lock.
+    // Observe only our own workers on the explicitly disposable fixture server.
+    $pdo->beginTransaction();
+    $q = $pdo->prepare('SELECT id FROM services WHERE id=? FOR UPDATE');
+    $q->execute([$other]);
+    test_assert_same($other, (int) $q->fetchColumn());
+    $workers = [];
+    try {
+        foreach ([1,2] as $_worker) {
+            $process = proc_open([PHP_BINARY, __FILE__, '--renewal-worker'], [['pipe','r'],['pipe','w'],['pipe','w']], $pipes);
+            test_assert_true(is_resource($process));
+            $workers[] = [$process,$pipes];
+            fwrite($pipes[0], $database . "\n");
+            fclose($pipes[0]);
+            stream_set_timeout($pipes[1], 8);
+            stream_set_timeout($pipes[2], 8);
+            test_assert_same(1, preg_match('/\Aready:(\d+)\s*\z/D', (string) fgets($pipes[1]), $match));
+            $deadline = microtime(true)+3;
+            do {
+                $probe = $server->prepare('SELECT COMMAND,INFO,TIME_MS FROM information_schema.PROCESSLIST WHERE ID=? AND DB=?');
+                $probe->execute([(int) $match[1], $database]);
+                $observed = $probe->fetch(PDO::FETCH_ASSOC);
+                $probe->closeCursor();
+                $waiting = is_array($observed) && in_array($observed['COMMAND'], ['Query','Execute'], true)
+                    && (float) $observed['TIME_MS'] >= 50 && str_starts_with(ltrim((string) $observed['INFO']), 'SELECT * FROM services')
+                    && str_contains((string) $observed['INFO'], 'FOR UPDATE');
+                if (!$waiting) usleep(20_000);
+            } while (!$waiting && microtime(true) < $deadline);
+            test_assert_true($waiting, 'Expected both raw sweeps to reach the service lock.');
+        }
+        $pdo->commit();
+        foreach ($workers as [$process,$pipes]) {
+            test_assert_same("done\n", stream_get_contents($pipes[1]));
+            test_assert_same('', stream_get_contents($pipes[2]));
+            fclose($pipes[1]); fclose($pipes[2]);
+            test_assert_same(0, proc_close($process));
+        }
+    } finally {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        foreach ($workers as [$process,$pipes]) {
+            if (is_resource($process)) proc_terminate($process);
+            foreach ($pipes as $pipe) if (is_resource($pipe)) fclose($pipe);
+            if (is_resource($process)) proc_close($process);
+        }
+    }
+    $recurring->db()->pdo()->exec('SET timestamp = 1794744000');
+    $recurring->billing()->handleRenewalSweep([]);
+    $quotes = $pdo->query("SELECT c.*,i.total_amount,i.status FROM raw_hosting_invoice_coverage c
+        JOIN subscriptions sub ON sub.id=c.subscription_id JOIN invoices i ON i.id=c.invoice_id
+        WHERE sub.service_id=".$other." AND c.period_kind<>'first' ORDER BY c.id")->fetchAll(PDO::FETCH_ASSOC);
+    test_assert_same(1, count($quotes));
+    $bridge = $quotes[0];
+    test_assert_same('bridge', $bridge['period_kind']);
+    test_assert_same('2026-11-15 12:00:00.000000', $bridge['starts_at_utc']);
+    test_assert_same('2026-12-01 00:00:00.000000', $bridge['ends_at_utc']);
+    test_assert_same('6.46', (string) $bridge['total_amount']);
+    test_assert_same(646, (int) $bridge['amount_cents']);
+    test_assert_same('unpaid', $bridge['status']);
+    $pdo->exec('SET timestamp = 1796299200'); // December 3 at 12:00 UTC.
+    $pay('paid', 646, (int) $bridge['invoice_id']);
+    $pay('paid', 646, (int) $bridge['invoice_id']);
+    $afterBridge = $pdo->query('SELECT current_period_starts_at,current_period_ends_at,next_invoice_at FROM subscriptions WHERE service_id=' . $other)->fetch(PDO::FETCH_ASSOC);
+    test_assert_same(['current_period_starts_at'=>'2026-11-15 12:00:00', 'current_period_ends_at'=>'2026-12-01 00:00:00',
+        'next_invoice_at'=>'2026-12-01 00:00:00'], $afterBridge);
+    $recurring->db()->pdo()->exec('SET timestamp = 1796299200');
+    $recurring->billing()->handleRenewalSweep([]);
+    $regular = $pdo->query("SELECT c.*,i.total_amount,i.status FROM raw_hosting_invoice_coverage c
+        JOIN subscriptions sub ON sub.id=c.subscription_id JOIN invoices i ON i.id=c.invoice_id
+        WHERE sub.service_id=".$other." AND c.period_kind='monthly'")->fetch(PDO::FETCH_ASSOC);
+    test_assert_same('2026-12-01 00:00:00.000000', $regular['starts_at_utc']);
+    test_assert_same('2027-01-01 00:00:00.000000', $regular['ends_at_utc']);
+    test_assert_same('12.50', (string) $regular['total_amount']);
+    $pay('paid', 1250, (int) $regular['invoice_id']);
+    test_assert_same('2027-01-01 00:00:00', $pdo->query('SELECT next_invoice_at FROM subscriptions WHERE service_id='.$other)->fetchColumn());
+    echo "PASS raw paid admission, first availability, guarded subminimum and fixed late-settled calendar renewals.\n";
 } finally {
     $server->exec('DROP DATABASE `' . $database . '`');
 }
