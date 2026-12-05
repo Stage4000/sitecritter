@@ -188,7 +188,15 @@ try {
         $pdo->exec('INSERT INTO body_revision_shadow SELECT * FROM website_article_revisions');
         $pdo->exec('RENAME TABLE website_article_revisions TO body_revision_original,body_revision_shadow TO website_article_revisions');$swapped=true;
         test_assert_same('MyISAM',$pdo->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='website_article_revisions'")->fetchColumn());
-        test_assert_throws(fn()=>$blog->saveDraft(1,10,$id,$input,$next,1),RuntimeException::class,'Article draft requires all article tables to use InnoDB.');test_assert_same($before,$state());
+        $guardFailure=null;
+        try {$blog->saveDraft(1,10,$id,$input,$next,1);} catch (RuntimeException $error) {$guardFailure=$error;}
+        test_assert_true($guardFailure instanceof RuntimeException,'Nontransactional article storage must refuse the save.');
+        test_assert_same('Article draft could not be confirmed; do not retry automatically.',$guardFailure->getMessage());
+        $guardCause=$guardFailure->getPrevious();
+        test_assert_true($guardCause instanceof RuntimeException,'The safe refusal must retain its storage-guard cause.');
+        test_assert_same(RuntimeException::class,$guardCause::class);
+        test_assert_same('Article draft requires all article tables to use InnoDB.',$guardCause->getMessage());
+        test_assert_same($before,$state());
     } finally {
         if($swapped) {$pdo->exec('DROP TABLE website_article_revisions');$pdo->exec('RENAME TABLE body_revision_original TO website_article_revisions');}
         else {$pdo->exec('DROP TABLE IF EXISTS body_revision_shadow');}
