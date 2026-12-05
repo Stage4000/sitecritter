@@ -35,12 +35,25 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
   const requested=(process.env.BUILDER_EDITOR_DESIGN_IDS||'').split(',').filter(Boolean);
   const entries=designs.filter(d=>d.content.type!=='hero'&&(!requested.length||requested.includes(d.id)));
   if(requested.length)assert.deepEqual(entries.map(d=>d.id).sort(),[...new Set(requested)].sort(),'focused IDs all exist in the real catalog');
-  for(const d of entries){
-   await choose(e,d);const stack=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());
+  for(const [index,d] of entries.entries()){
+   const trigger=e.page.getByRole('button',{name:'Add block',exact:true});
+   if(index===0)await tabTo(e.page,trigger);
+   // Exercise native activation without tabbing through the entire editor on
+   // every catalog entry, or replaying the same per-character search work.
+   await trigger.press('Enter');
+   const search=e.page.locator('[data-palette-search]');
+   if(index===0){await tabTo(e.page,search);await search.pressSequentially(d.name);}
+   else await search.fill(d.name);
+   await search.press('Enter');
+   const choice=e.page.locator('.studio-preset').filter({has:e.page.getByText(d.name,{exact:true})});
+   assert.equal(await choice.count(),1,'exactly one shared-picker entry: '+d.id);
+   if(index===0)await keyboard(e.page,choice);
+   else await choice.press('Enter');
+   const stack=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());
    assert.deepEqual(stack.slice(0,-1),initial,'insertion preserves the existing draft');
    assert.deepEqual(stack.at(-1),d.content,'complete canonical editable seed '+d.id);
    const card=e.page.locator('.studio-card').last();assert.ok(await card.locator('input,textarea,select').count()>0,'native editable controls '+d.id);
-   await keyboard(e.page,e.page.getByRole('button',{name:'Undo block change',exact:true}));assert.deepEqual(JSON.parse(await e.page.locator('[data-stack-input]').inputValue()),initial);
+   await e.page.getByRole('button',{name:'Undo block change',exact:true}).press('Enter');assert.deepEqual(JSON.parse(await e.page.locator('[data-stack-input]').inputValue()),initial);
   }
   if(!requested.length)assert.deepEqual([...new Set(entries.map(d=>d.content.type))].sort(),['cards','content','cta','facts','faq','features','form','gallery','pricing','process','testimonials'].sort(),'all existing non-hero categories share one picker');
   assert.equal(e.posts.length,0);await shot(e,'all-category-keyboard');
