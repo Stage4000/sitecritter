@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "verifiedDesigns": 130,
+  "verifiedDesigns": 146,
   "target": 1000,
-  "remaining": 870,
-  "verificationBase": "4c2f49301e3f254ead96d7630467b6fae8718c62",
+  "remaining": 854,
+  "verificationBase": "d55f527577598eac030949beab4b6113eddd9977",
   "policy": "Each stable ID counts once after real parser/render/responsive/picker checks of this candidate. Excludes runtime variants, copied/reversed recipes, item-count-only changes, stress fixtures and unresolved curations. All use the same editable picker. No merge or deployment.",
   "designs": [
     {
@@ -370,6 +370,12 @@
       "kind": "qualified-existing-id"
     },
     {
+      "id": "section-cards-account-routing-column",
+      "source": "config/builder-section-contributions/transaction-journeys.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-comparison-bench",
       "source": "config/builder-section-contributions/visitor-decision-cards.json",
       "type": "cards",
@@ -402,6 +408,18 @@
     {
       "id": "section-cards-question-signatures",
       "source": "config/builder-section-contributions/commerce-service-expansion.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-repair-reference-panels",
+      "source": "config/builder-section-contributions/transaction-journeys.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-travel-enquiry-passes",
+      "source": "config/builder-section-contributions/transaction-journeys.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -472,6 +490,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-collection-route-brief",
+      "source": "config/builder-section-contributions/reference-decisions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-operating-folio",
       "source": "config/builder-section-contributions/commerce-service-expansion.json",
       "type": "facts",
@@ -480,6 +504,12 @@
     {
       "id": "section-facts-parcel-case",
       "source": "config/builder-section-contributions/commerce-service-expansion.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-product-fit-hub",
+      "source": "config/builder-section-contributions/reference-decisions.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -498,6 +528,12 @@
     {
       "id": "section-faq-answer-desk",
       "source": "config/builder-section-contributions/facts-and-answers.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-group-order-reading-room",
+      "source": "config/builder-section-contributions/visitor-conversations.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -532,6 +568,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-delivery-brief-desk",
+      "source": "config/builder-section-contributions/visitor-conversations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-enquiry-ledger",
       "source": "config/builder-section-contributions/contact-conversations.json",
       "type": "form",
@@ -552,6 +594,12 @@
     {
       "id": "section-form-message-workspace",
       "source": "config/builder-section-contributions/contact-conversations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-property-enquiry-workbench",
+      "source": "config/builder-section-contributions/visitor-conversations.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -586,8 +634,20 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-agency-foundation-routes",
+      "source": "config/builder-section-contributions/offer-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-bundle-and-support",
       "source": "config/builder-section-contributions/service-pricing-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-catalog-acceptance-board",
+      "source": "config/builder-section-contributions/offer-decisions.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -606,6 +666,12 @@
     {
       "id": "section-pricing-engagement-ledger",
       "source": "config/builder-section-contributions/service-pricing-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-home-work-record",
+      "source": "config/builder-section-contributions/offer-decisions.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -640,6 +706,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-software-commission-folio",
+      "source": "config/builder-section-contributions/offer-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-software-purchase-brief",
       "source": "config/builder-section-contributions/business-conversion-expansion.json",
       "type": "pricing",
@@ -658,6 +730,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-case-reading-register",
+      "source": "config/builder-section-contributions/transaction-journeys.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-consignment-running-margin",
+      "source": "config/builder-section-contributions/transaction-journeys.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-dispatch-route",
       "source": "config/builder-section-contributions/commerce-service-expansion.json",
       "type": "process",
@@ -672,6 +756,12 @@
     {
       "id": "section-process-installation-closeout",
       "source": "config/builder-section-contributions/commerce-service-expansion.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-itinerary-axis",
+      "source": "config/builder-section-contributions/transaction-journeys.json",
       "type": "process",
       "kind": "typed-section"
     },
@@ -696,6 +786,12 @@
     {
       "id": "section-process-repair-case-envelope",
       "source": "config/builder-section-contributions/decision-and-journey-expansion.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-repair-return-loop",
+      "source": "config/builder-section-contributions/transaction-journeys.json",
       "type": "process",
       "kind": "typed-section"
     },

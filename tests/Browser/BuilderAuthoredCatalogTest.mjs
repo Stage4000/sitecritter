@@ -34,6 +34,12 @@ test('canonical authored sections survive typed parsing batched saves immutable 
  $fixture=new Tests\Support\BuilderSectionLibraryFixture();
  try {
   $catalog=App\Services\BuilderAuthoredCatalog::snapshot();
+  $requested=array_values(array_unique(array_filter(explode(',',getenv('BUILDER_AUTHORED_IDS')?:''))));
+  if($requested!==[]){
+   $missing=array_diff($requested,array_column($catalog,'id'));
+   if($missing!==[])throw new RuntimeException('Unknown focused authored IDs: '.implode(',',$missing));
+   $catalog=array_values(array_filter($catalog,static fn($design)=>in_array($design['id'],$requested,true)));
+  }
   $builder=$fixture->app->builder();$pageId=$fixture->source->source->homePageId;
   $ownedPath='/uploads/service-10/authored-fixture.webp';
   $private='AUTHORED_PRIVATE_MEDIA_DESCRIPTION';
@@ -152,7 +158,7 @@ test('canonical authored sections survive typed parsing batched saves immutable 
    $pages[]=['cases'=>$batch['cases'],'preview'=>$preview['body'],'checked'=>$artifact['files']['index.html']];
   }
   if($builder->sectionPreviewHtml(1,10,$plain)!==$plainBefore)throw new RuntimeException('Ordinary block bytes changed');
-  echo json_encode(['pages'=>$pages,'media'=>$media,'platformOrigin'=>$fixture->app->config('url'),'pageId'=>$pageId,'types'=>$types,'designs'=>array_sum($types),'cases'=>count($cases),'skippedHeroes'=>$skippedHeroes,'galleryAdmitted'=>$libraryAdmitted,'namedCompatibility'=>$compatibility,'negativeCases'=>$negativeCount,'fieldLimits'=>App\Services\FormService::FIELD_LIMITS,'plain'=>$plain],JSON_THROW_ON_ERROR);
+  echo json_encode(['pages'=>$pages,'media'=>$media,'platformOrigin'=>$fixture->app->config('url'),'pageId'=>$pageId,'types'=>$types,'designs'=>array_sum($types),'cases'=>count($cases),'skippedHeroes'=>$skippedHeroes,'galleryAdmitted'=>$libraryAdmitted,'namedCompatibility'=>$compatibility,'negativeCases'=>$negativeCount,'fieldLimits'=>App\Services\FormService::FIELD_LIMITS,'plain'=>$plain,'selection'=>$requested],JSON_THROW_ON_ERROR);
  }finally{$fixture->close();}
  `;
  const data=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',php],{
@@ -161,11 +167,13 @@ test('canonical authored sections survive typed parsing batched saves immutable 
  const ids=new Set(data.pages.flatMap(batch=>batch.cases.map(item=>item.id)));
  assert.equal(ids.size,data.designs);
  assert.equal(data.pages.reduce((sum,batch)=>sum+batch.cases.length,0),data.cases);
- for(const type of ['cards','process','pricing','content','cta','facts','faq','features','form','testimonials'])assert.ok(data.types[type]>0,'actual catalog covers '+type);
- assert.equal(Boolean(data.types.gallery),data.galleryAdmitted,'gallery admission is an explicit owner gate');
+ if(!data.selection.length){
+  for(const type of ['cards','process','pricing','content','cta','facts','faq','features','form','testimonials'])assert.ok(data.types[type]>0,'actual catalog covers '+type);
+  assert.equal(Boolean(data.types.gallery),data.galleryAdmitted,'gallery admission is an explicit owner gate');
+ }else assert.deepEqual([...ids].sort(),data.selection.slice().sort(),'every requested real design is tested');
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});
  t.after(()=>browser.close());
- const report={designs:data.designs,cases:data.cases,batches:data.pages.length,types:data.types,
+ const report={designs:data.designs,cases:data.cases,batches:data.pages.length,types:data.types,selection:data.selection,
   widths:[320,768,1200],tones:['light','tint','dark'],outputs:['preview','checked'],renders:0,
   skippedHeroes:data.skippedHeroes,galleryAdmitted:data.galleryAdmitted,immutableMediaFiles:Object.keys(data.media).filter(path=>path.startsWith('/media/')).length,
   sourceNegativeCases:data.negativeCases,namedCompatibility:data.namedCompatibility,
@@ -205,6 +213,18 @@ test('canonical authored sections survive typed parsing batched saves immutable 
     const first=blocks.nth(index).locator('summary').first();
     await first.focus();await first.press('Enter');
     assert.equal(await first.evaluate(summary=>summary.parentElement.open),true,'native Enter opens '+item.id);
+    const mixed=await blocks.nth(index).evaluate(block=>{
+     const fields=Array.from(block.querySelectorAll('summary,.builder-faq-entries .content-copy')).map(field=>{
+      if(!field.matches('summary')&&!field.closest('details')?.open)return[];
+      const range=document.createRange();range.selectNodeContents(field);
+      return Array.from(range.getClientRects()).filter(r=>r.width&&r.height).map(r=>({left:r.left,right:r.right,top:r.top,bottom:r.bottom}));
+     });
+     const collisions=[];
+     for(let a=0;a<fields.length;a++)for(let b=a+1;b<fields.length;b++)for(const x of fields[a])for(const y of fields[b])if(Math.min(x.right,y.right)-Math.max(x.left,y.left)>1&&Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top)>1)collisions.push([a,b]);
+     return{collisions,overflow:fields.flat().some(r=>r.left<0||r.right>innerWidth+1)};
+    });
+    assert.deepEqual(mixed,{collisions:[],overflow:false},'mixed disclosure text fits without collisions '+item.id+' '+width);
+    if(process.env.BUILDER_AUTHORED_EVIDENCE&&kind==='checked'&&item.variant==='base'&&item.tone===item.defaultTone&&width!==768){mkdirSync(process.env.BUILDER_AUTHORED_EVIDENCE,{recursive:true});await blocks.nth(index).screenshot({path:resolve(process.env.BUILDER_AUTHORED_EVIDENCE,`${item.id}-mixed-${width}.png`)});}
     await first.press('Space');
     assert.equal(await first.evaluate(summary=>summary.parentElement.open),false,'native Space closes '+item.id);
    }

@@ -1,6 +1,6 @@
 # Editable header and hero library
 
-Fourteen original designs use the existing typed hero fields and shared Add block picker. The integrated verified catalog contains 130 distinct designs; see `../builder-section-contributions/verified-catalog.json` for the exact single-count inventory.
+Fourteen original designs use the existing typed hero fields and shared Add block picker. The integrated verified catalog contains 146 distinct designs; see `../builder-section-contributions/verified-catalog.json` for the exact single-count inventory.
 
 The newest two are a hospitality scene with an opaque reading surface and an ecommerce reading plate with an uncropped image. Both work without media, inherit site typography/accent, and retain meaningful h1/h2 levels. The narrow scene surface was corrected for readable 320px/200% text.
 

@@ -1,27 +1,27 @@
 {
   "version": 2,
-  "verificationBase": "4c2f49301e3f254ead96d7630467b6fae8718c62",
-  "acceptedFloor": 130,
-  "remainingTo1000": 870,
-  "registryDefinitions": 127,
-  "verifiedOriginalSectionDesigns": 59,
+  "verificationBase": "d55f527577598eac030949beab4b6113eddd9977",
+  "acceptedFloor": 146,
+  "remainingTo1000": 854,
+  "registryDefinitions": 143,
+  "verifiedOriginalSectionDesigns": 75,
   "verifiedHeroes": 14,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 23,
+    "cards": 26,
     "content": 4,
     "cta": 7,
-    "facts": 12,
-    "faq": 12,
+    "facts": 14,
+    "faq": 13,
     "features": 12,
-    "form": 6,
+    "form": 8,
     "gallery": 5,
     "hero": 14,
-    "pricing": 10,
-    "process": 18,
+    "pricing": 14,
+    "process": 22,
     "testimonials": 4
   },
   "families": {
@@ -115,6 +115,13 @@
       },
       "replacesExisting": false
     },
+    "config/builder-section-contributions/offer-decisions.json": {
+      "entries": 4,
+      "types": {
+        "pricing": 4
+      },
+      "replacesExisting": false
+    },
     "config/builder-section-contributions/offers-and-voices-expansion.json": {
       "entries": 2,
       "types": {
@@ -153,10 +160,33 @@
       },
       "replacesExisting": false
     },
+    "config/builder-section-contributions/reference-decisions.json": {
+      "entries": 2,
+      "types": {
+        "facts": 2
+      },
+      "replacesExisting": false
+    },
     "config/builder-section-contributions/service-pricing-decisions.json": {
       "entries": 5,
       "types": {
         "pricing": 5
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/transaction-journeys.json": {
+      "entries": 7,
+      "types": {
+        "cards": 3,
+        "process": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/visitor-conversations.json": {
+      "entries": 3,
+      "types": {
+        "faq": 1,
+        "form": 2
       },
       "replacesExisting": false
     },
@@ -214,5 +244,5 @@
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "Only the130 explicit stable IDs count. Runtime compatibility variants and the28 excluded/eight unresolved curations do not."
+  "policy": "Only the146 explicit stable IDs count. Runtime compatibility variants and the28 excluded/eight unresolved curations do not."
 }

@@ -20,6 +20,10 @@ use App\Services\BuilderSectionStyles\MediaAndContactExpansion;
 use App\Services\BuilderSectionStyles\AnswerNavigationExpansion;
 use App\Services\BuilderSectionStyles\CommerceServiceExpansion;
 use App\Services\BuilderSectionStyles\BusinessConversionExpansion;
+use App\Services\BuilderSectionStyles\ReferenceDecisions;
+use App\Services\BuilderSectionStyles\TransactionJourneys;
+use App\Services\BuilderSectionStyles\OfferDecisions;
+use App\Services\BuilderSectionStyles\VisitorConversations;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -41,6 +45,10 @@ final class BuilderAuthoredCatalog
         'answer-navigation-expansion' => AnswerNavigationExpansion::class,
         'commerce-service-expansion' => CommerceServiceExpansion::class,
         'business-conversion-expansion' => BusinessConversionExpansion::class,
+        'transaction-journeys' => TransactionJourneys::class,
+        'offer-decisions' => OfferDecisions::class,
+        'visitor-conversations' => VisitorConversations::class,
+        'reference-decisions' => ReferenceDecisions::class,
         'offers-and-voices-expansion' => OffersAndVoicesExpansion::class,
     ];
 

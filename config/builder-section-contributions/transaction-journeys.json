@@ -1,0 +1,410 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-cards-travel-enquiry-passes",
+      "name": "Travel enquiry passes",
+      "industry": "Travel",
+      "description": "The complete trip brief and optional image occupy the main pass; its enquiry action owns a separate full-height end stub, rather than sitting inside the explanation.",
+      "task": "Choose the conversation your trip needs",
+      "hierarchy": "The complete trip brief and optional image occupy the main pass; its enquiry action owns a separate full-height end stub, rather than sitting inside the explanation.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose the conversation your trip needs",
+        "items": [
+          {
+            "heading": "One destination",
+            "body": "Bring your preferred dates, departure point and the people travelling. Identify any arrival, room or access detail that should be checked before you decide which arrangement to book.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss one destination",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Several stops",
+            "body": "List the places you want to connect and the order you are considering. Include the parts of the journey that are fixed and the transfers or overnight stops you want help checking.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Plan several stops",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Travel arrangements",
+            "body": "Explain the equipment, communication or practical assistance you want to discuss. Keep those requirements with your trip reference so they can be considered alongside the actual itinerary.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about arrangements",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-travel-enquiry-passes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-account-routing-column",
+      "name": "Account routing column",
+      "industry": "SaaS and IT",
+      "description": "The section question holds a persistent left reading column while complete account routes stack on the right; no route is promoted into a featured card.",
+      "task": "Find the owner of the next account decision",
+      "hierarchy": "The section question holds a persistent left reading column while complete account routes stack on the right; no route is promoted into a featured card.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the owner of the next account decision",
+        "items": [
+          {
+            "heading": "Joining a workspace",
+            "body": "Identify the workspace and the team you expect to join. Ask the responsible owner which invitation or account route applies rather than creating another account to work around an unclear step.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about joining",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Changing a role",
+            "body": "Describe the responsibility you need to carry out and the area you expected to reach. Keep credentials out of the enquiry and ask the authorized owner to review the relevant role.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss a role change",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Leaving a team",
+            "body": "Explain which working responsibilities and records need a new owner before access changes. Keep the departure question connected to the workspace and the people responsible for its ongoing work.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Plan a team handover",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-account-routing-column",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-repair-reference-panels",
+      "name": "Repair reference panels",
+      "industry": "Repair services",
+      "description": "An optional reference image stays beside the entire item brief and its action as a fixed evidence panel; prose never flows under the image as it does in a dossier.",
+      "task": "Connect the item description to the right reference",
+      "hierarchy": "An optional reference image stays beside the entire item brief and its action as a fixed evidence panel; prose never flows under the image as it does in a dossier.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Connect the item description to the right reference",
+        "items": [
+          {
+            "heading": "Item context",
+            "body": "Describe the item, its ordinary use and the question you want an assessor to consider. A wider owned image can help locate the item in its setting without replacing a written description.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss the item",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Model reference",
+            "body": "Use the model or product reference available in your records. If you provide an image of a label or document, avoid including unrelated personal information and keep the exact reference in the enquiry.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Check the reference",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Visible condition",
+            "body": "Describe what you have actually observed and when you noticed it. An owned image may help explain the visible condition; it should not be treated as a diagnosis or a promise that a repair is possible.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Describe the condition",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-repair-reference-panels",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-itinerary-axis",
+      "name": "Itinerary axis",
+      "industry": "Travel",
+      "description": "Stage headings form a scan column on one side of a central numbered axis; their preparation notes occupy the other side. The axis connects stages without making the titles compete with the instructions.",
+      "task": "Keep each travel stage connected to its arrangements",
+      "hierarchy": "Stage headings form a scan column on one side of a central numbered axis; their preparation notes occupy the other side. The axis connects stages without making the titles compete with the instructions.",
+      "preview_rows": [
+        [
+          4,
+          2,
+          6
+        ],
+        [
+          4,
+          2,
+          6
+        ],
+        [
+          4,
+          2,
+          6
+        ],
+        [
+          4,
+          2,
+          6
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Keep each travel stage connected to its arrangements",
+        "steps": [
+          {
+            "heading": "Before choosing",
+            "body": "Identify the people travelling, the dates you are considering and the part of the journey that is fixed. Record the practical questions that would affect your choice."
+          },
+          {
+            "heading": "Before booking",
+            "body": "Read the details for the exact arrangement and ask about anything that needs confirmation. Distinguish an enquiry or quotation from a completed booking."
+          },
+          {
+            "heading": "Before travelling",
+            "body": "Keep the applicable booking and joining information together. Check the departure, arrival and contact details against the record you intend to use."
+          },
+          {
+            "heading": "When plans change",
+            "body": "Use the responsible service contact and the relevant booking reference. Keep the requested change and its applicable confirmation with the original itinerary."
+          }
+        ],
+        "style": {
+          "layout": "section-process-itinerary-axis",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-repair-return-loop",
+      "name": "Repair return loop",
+      "industry": "Repair services",
+      "description": "The opening request and final return occupy the same customer-side column; assessment, agreement and collection checks form a continuous working column beside them. Numbering makes the return path explicit.",
+      "task": "Bring the item back with its case record intact",
+      "hierarchy": "The opening request and final return occupy the same customer-side column; assessment, agreement and collection checks form a continuous working column beside them. Numbering makes the return path explicit.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Bring the item back with its case record intact",
+        "steps": [
+          {
+            "heading": "Open the item record",
+            "body": "Identify the item and describe the assessment question. Keep the ownership, contact and reference information needed to connect later conversations to the same case."
+          },
+          {
+            "heading": "Discuss the assessment",
+            "body": "Ask what the assessment covers and which information is needed before it can proceed. Separate an observation from an explanation that has not been confirmed."
+          },
+          {
+            "heading": "Agree the proposed work",
+            "body": "Review the proposed scope, exclusions and applicable terms with the responsible contact. Record the decision before treating a proposal as authorization to carry out work."
+          },
+          {
+            "heading": "Arrange the handover",
+            "body": "Confirm the collection or return arrangement and ask how any remaining question should be recorded. Review the applicable work record with the same item reference."
+          },
+          {
+            "heading": "Keep the return file",
+            "body": "Retain the assessment, authorized work record and information supplied at handover. The next conversation should begin from that record rather than reconstructing the case."
+          }
+        ],
+        "style": {
+          "layout": "section-process-repair-return-loop",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-case-reading-register",
+      "name": "Case reading register",
+      "industry": "SaaS and IT",
+      "description": "Each step has a narrow permanent index gutter; its title runs directly into the explanation as one reading paragraph. The body does not return beneath the index, and stages remain separate records.",
+      "task": "Build a support case another person can follow",
+      "hierarchy": "Each step has a narrow permanent index gutter; its title runs directly into the explanation as one reading paragraph. The body does not return beneath the index, and stages remain separate records.",
+      "preview_rows": [
+        [
+          3,
+          9
+        ],
+        [
+          3,
+          9
+        ],
+        [
+          3,
+          9
+        ],
+        [
+          3,
+          9
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Build a support case another person can follow",
+        "steps": [
+          {
+            "heading": "Identify the context",
+            "body": "Name the workspace, task and role involved. Distinguish a live working area from a test example, and keep credentials or another person’s private information out of the enquiry."
+          },
+          {
+            "heading": "Describe the observation",
+            "body": "State what happened and what you expected instead. Preserve relevant error wording when it is shown, while keeping an untested explanation separate from the observed result."
+          },
+          {
+            "heading": "Record the sequence",
+            "body": "List the actions in the order you took them and identify where the result changed. Say whether you repeated the same sequence and what happened on that attempt."
+          },
+          {
+            "heading": "Keep the update connected",
+            "body": "Use the existing case reference when one has been supplied. Add the new observation and its context to the same record so the next person can follow the investigation."
+          }
+        ],
+        "style": {
+          "layout": "section-process-case-reading-register",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-consignment-running-margin",
+      "name": "Consignment running margin",
+      "industry": "Logistics",
+      "description": "A compact stage number and heading remain together in the margin; long supporting records flow in a separate wide reading column. Each heading is vertically centered against its own record, making stage boundaries readable without a third index lane.",
+      "task": "Keep the handoff title beside the record it explains",
+      "hierarchy": "A compact stage number and heading remain together in the margin; long supporting records flow in a separate wide reading column. Each heading is vertically centered against its own record, making stage boundaries readable without a third index lane.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Keep the handoff title beside the record it explains",
+        "steps": [
+          {
+            "heading": "Describe the shipment",
+            "body": "Identify the consignment and the item descriptions used by the sender and recipient. Keep the references together so the service conversation concerns the intended shipment."
+          },
+          {
+            "heading": "Confirm the receiving point",
+            "body": "Record the destination and the contact route needed for the selected arrangement. Ask the responsible team to confirm an unclear delivery instruction before depending on it."
+          },
+          {
+            "heading": "Retain the transfer",
+            "body": "Keep the applicable handover acknowledgment with the consignment reference. A prepared label and the actual transfer to another handler describe different points in the record."
+          },
+          {
+            "heading": "Close the enquiry",
+            "body": "Store the receiving update and any outstanding question with the original shipment file. Use the same reference if a later conversation needs to revisit the arrangement."
+          }
+        ],
+        "style": {
+          "layout": "section-process-consignment-running-margin",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}
