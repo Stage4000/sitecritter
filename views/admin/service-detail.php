@@ -15,7 +15,7 @@
     <div class="row g-4 mb-4">
         <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Status</div><div class="<?= e(status_class($service['status'])) ?> mt-2"><?= e($service['status']) ?></div></div></div></div>
         <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Billing</div><div class="<?= e(status_class($service['billing_status'])) ?> mt-2"><?= e($service['billing_status']) ?></div></div></div></div>
-        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Builder</div><div class="h4 mt-2 mb-0"><?= (int) $service['builder_enabled'] === 1 ? 'Enabled' : 'Off' ?></div></div></div></div>
+        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Builder in plan</div><div class="h4 mt-2 mb-0"><?= (int) $service['builder_enabled'] === 1 ? 'Included' : 'Not included' ?></div></div></div></div>
         <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Customer</div><div class="h4 mt-2 mb-0"><?= e($service['customer_name']) ?></div></div></div></div>
     </div>
 
@@ -23,7 +23,8 @@
         <section class="card table-card mb-4" aria-labelledby="initial-waiver-title">
             <div class="card-body">
                 <h2 class="h5" id="initial-waiver-title">Waive initial invoice</h2>
-                <p>Invoice #<?= (int) $initialWaiverInvoice['id'] ?>: <?= format_money($initialWaiverInvoice['total_amount']) ?>. This queues service setup without collecting payment. Future renewals are not waived.</p>
+                <p>Invoice #<?= (int) $initialWaiverInvoice['id'] ?>: <?= format_money($initialWaiverInvoice['total_amount']) ?>. Waiving this invoice queues service setup without collecting payment. Future renewals are not waived.</p>
+                <?php if ($fullAdminPanel): ?>
                 <form method="post" action="/admin/services/<?= (int) $service['id'] ?>/waive-initial-invoice">
                     <?= csrf_input() ?>
                     <input type="hidden" name="invoice_id" value="<?= (int) $initialWaiverInvoice['id'] ?>">
@@ -35,6 +36,9 @@
                     </label>
                     <button class="btn btn-outline-danger" type="submit">Waive this invoice</button>
                 </form>
+                <?php else: ?>
+                    <p class="mb-0">Your current staff access can review this invoice but cannot waive it. A platform owner or authorized administrator must make that decision.</p>
+                <?php endif; ?>
             </div>
         </section>
     <?php endif; ?>
@@ -76,9 +80,10 @@
         <div class="col-lg-6">
             <div class="card table-card mb-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Website</h2>
+                    <h2 class="h5 mb-2">Saved website records</h2>
+                    <p class="small text-muted">These are saved platform records, not a live delivery check.</p>
                     <?php if ($service['website']): ?>
-                        <p class="mb-2"><strong>Publish status:</strong> <?= e($service['website']['publish_status']) ?></p>
+                        <p class="mb-2"><strong>Recorded publish state:</strong> <?= e($service['website']['publish_status']) ?></p>
                         <p class="mb-3"><strong>Site path:</strong> <code><?= e($service['website']['site_path']) ?></code></p>
                         <div class="table-responsive" tabindex="0" role="region" aria-label="Website pages table">
                             <table class="table align-middle mb-0">
@@ -95,7 +100,7 @@
                             </table>
                         </div>
                     <?php else: ?>
-                        <p class="text-muted mb-0">No website output has been provisioned yet.</p>
+                        <p class="text-muted mb-0">No saved website record is attached. This does not determine whether an existing custom site is served by this hosting service.</p>
                     <?php endif; ?>
                 </div>
             </div>

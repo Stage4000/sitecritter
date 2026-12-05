@@ -1,11 +1,17 @@
 <?php
 $forumPath = '/services/' . (int) $service['id'] . '/forum';
 $queuePath = $forumPath . '/reports';
-$filterPath = $queuePath . '?state=' . ($resolved ? 'resolved' : 'open');
+$reportSearch = $reportSearch ?? \App\Services\ForumReportSearch::fromInput();
+$filterQuery = ['state' => $resolved ? 'resolved' : 'open'];
+if ($reportSearch->term !== '') $filterQuery['q'] = $reportSearch->term;
+$filterPath = $queuePath . '?' . http_build_query($filterQuery);
+$openPath = $queuePath . ($reportSearch->term === '' ? '' : '?' . http_build_query(['q' => $reportSearch->term]));
+$resolvedPath = $queuePath . '?' . http_build_query(['state' => 'resolved'] + ($reportSearch->term === '' ? [] : ['q' => $reportSearch->term]));
 $detailQuery = ['queue_state' => $resolved ? 'resolved' : 'open'];
 if ($before !== null) {
     $detailQuery['queue_before'] = (int) $before;
 }
+if ($reportSearch->term !== '') $detailQuery['queue_q'] = $reportSearch->term;
 $detailSuffix = '?' . http_build_query($detailQuery);
 ?>
 <div class="site-workspace forum-workspace">
@@ -13,22 +19,42 @@ $detailSuffix = '?' . http_build_query($detailQuery);
     $forumWorkspaceTitle = 'Owner reports';
     $forumWorkspaceDescription = 'Review issues awaiting a decision, or revisit resolved reports.';
     $forumWorkspaceSection = 'reports';
+    $forumBackToWebsiteTools = true;
     $forumReportsUrl = $filterPath . ($before === null ? '' : '&before=' . (int) $before);
     require __DIR__ . '/partials/forum-workspace.php';
     ?>
-    <p>Open reports need a review. Resolved reports keep the saved decision available for reference.</p>
+    <details class="site-module-help">
+        <summary>What happens when I resolve a report?</summary>
+        <p>Resolving moves the saved report to the Resolved queue and records your decision. It does not lock the thread or change what visitors can see. Reopen the report if it needs another review.</p>
+        <p>Search matches thread titles and report reasons. Punctuation is literal; discussion messages and private decision notes are excluded.</p>
+    </details>
 
     <nav class="site-module-tabs forum-report-filters" aria-label="Report status">
-        <a class="site-link" href="<?= e($queuePath) ?>"<?= !$resolved ? ' aria-current="page"' : '' ?>>Open reports</a>
-        <a class="site-link" href="<?= e($queuePath) ?>?state=resolved"<?= $resolved ? ' aria-current="page"' : '' ?>>Resolved reports</a>
+        <a class="site-link" href="<?= e($openPath) ?>"<?= !$resolved ? ' aria-current="page"' : '' ?>>Open reports</a>
+        <a class="site-link" href="<?= e($resolvedPath) ?>"<?= $resolved ? ' aria-current="page"' : '' ?>>Resolved reports</a>
     </nav>
 
-    <?php if ($reports === []): ?>
+    <form method="get" action="<?= e($queuePath) ?>" class="d-grid gap-2 mb-3" role="search" aria-label="Search owner reports">
+        <input type="hidden" name="state" value="<?= $resolved ? 'resolved' : 'open' ?>">
+        <label for="report-search" class="form-label mb-0">Search thread titles or report reasons</label>
+        <input type="search" id="report-search" name="q" class="form-control" maxlength="120" value="<?= e($reportSearch->value) ?>" aria-describedby="report-search-hint<?= $reportSearch->error !== '' ? ' report-search-error' : '' ?>"<?= $reportSearch->error !== '' ? ' aria-invalid="true"' : '' ?>>
+        <p id="report-search-hint" class="mb-0">Search this website's <?= $resolved ? 'resolved' : 'open' ?> reports.</p>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <button type="submit" class="btn btn-primary">Search reports</button>
+            <?php if ($reportSearch->term !== '' || $reportSearch->error !== ''): ?><a class="site-link" href="<?= e($queuePath . '?state=' . ($resolved ? 'resolved' : 'open')) ?>">Clear search</a><?php endif; ?>
+        </div>
+    </form>
+
+    <?php if ($reportSearch->error !== ''): ?>
+        <div class="alert alert-warning" role="alert" id="report-search-error"><?= e($reportSearch->error) ?> No report results are shown until the search is corrected.</div>
+    <?php elseif ($reports === []): ?>
         <section class="site-empty-state" aria-labelledby="report-queue-empty">
-            <h2 class="h5" id="report-queue-empty"><?= $before !== null ? 'No older reports' : ($resolved ? 'No resolved reports' : 'No open reports') ?></h2>
+            <h2 class="h5" id="report-queue-empty"><?= $before !== null ? ($reportSearch->term !== '' ? 'No older matching reports' : 'No older reports') : ($reportSearch->term !== '' ? 'No matching reports' : ($resolved ? 'No resolved reports' : 'No open reports')) ?></h2>
             <?php if ($before !== null): ?>
                 <p>There are no more reports in this group. You can return to the newest ones without changing the filter.</p>
                 <div><a class="site-link" href="<?= e($filterPath) ?>">Newest reports</a></div>
+            <?php elseif ($reportSearch->term !== ''): ?>
+                <p>No <?= $resolved ? 'resolved' : 'open' ?> reports match this search. Try a shorter title or reason, clear the search, or check the other status above.</p>
             <?php elseif ($resolved): ?>
                 <p>Reports appear here after a decision is saved.</p>
                 <div><a class="site-link" href="<?= e($queuePath) ?>">View open reports</a></div>
@@ -41,7 +67,10 @@ $detailSuffix = '?' . http_build_query($detailQuery);
         <ul class="list-unstyled d-grid gap-3">
             <?php foreach ($reports as $item): ?>
                 <li class="card card-body d-grid gap-2">
-                    <h2 class="h5 mb-0"><?= e($item['thread_title']) ?></h2>
+                    <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2">
+                        <h2 class="h5 mb-0"><?= e($item['thread_title']) ?></h2>
+                        <span class="badge <?= $resolved ? 'text-bg-secondary' : 'text-bg-primary' ?>"><?= $resolved ? 'Resolved' : 'Open' ?></span>
+                    </div>
                     <p class="forum-description mb-0"><?= e($item['reason']) ?></p>
                     <div><a class="site-link" href="<?= e($queuePath . '/' . (int) $item['id'] . $detailSuffix) ?>" aria-label="Review report for <?= e($item['thread_title']) ?>">Review report</a></div>
                 </li>

@@ -31,6 +31,7 @@ async function open(t, entry, { width = 360, theme = 'light', javascript = true,
         const req = route.request(), url = new URL(req.url()); assert.equal(req.method(), 'GET', 'Appearance checks never submit staff actions');
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
         assert.equal(url.origin, 'https://staff.example.test');
+        if (/^\/assets\/scenes\/sitecritter-(?:builder|guide|workshop)-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: Buffer.concat([css, Buffer.from('\nhtml{font-size:' + textScale * 100 + '%;}')]) });
         if(url.pathname==='/assets/panel-product.css')return route.fulfill({contentType:'text/css',body:productCss});
         if(url.pathname==='/assets/operator-alerts.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/operator-alerts.css',import.meta.url))});
@@ -55,8 +56,8 @@ async function audit(page, theme, { forcedColors = false } = {}) {
         const name = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + ' ' + (el.textContent || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 55);
         const same = (a, b) => a.slice(0, 3).join(',') === b.join(',');
         if (!forcedColors) {
-            if (!same(bg(document.body), theme === 'dark' ? [17, 35, 46] : [246, 248, 250])) issues.push('Canvas differs from the shared panel palette');
-            for (const el of root.querySelectorAll('.card,.bg-white')) if (visible(el) && !same(bg(el), theme === 'dark' ? [25, 47, 58] : [255, 255, 255])) issues.push('Fixed or inconsistent panel surface: ' + name(el));
+            if (!same(bg(document.body), theme === 'dark' ? [24, 23, 26] : [247, 247, 248])) issues.push('Canvas differs from the shared panel palette');
+            for (const el of root.querySelectorAll('.card,.bg-white')) if (visible(el) && !same(bg(el), theme === 'dark' ? [36, 34, 39] : [255, 255, 255])) issues.push('Fixed or inconsistent panel surface: ' + name(el));
             for (const el of root.querySelectorAll('*')) {
                 if (!visible(el) || el.closest(':disabled,[aria-disabled=true]')) continue;
                 const own = [...el.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();

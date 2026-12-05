@@ -854,10 +854,27 @@ class CustomerController
             'user_id' => (int) $user['id'], 'customer_id' => (int) $user['customer_id'],
             'service_id' => $id, 'section' => $section, 'type' => $type, 'message' => $message,
         ];
-        return $this->app->redirect('/services/' . $id . '#' . $section);
+        $mailboxId = filter_var($request->route('mailboxId'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $target = $section;
+        $params = [];
+        if ($section === 'business-email' && $mailboxId !== false) {
+            foreach (['mailbox_search', 'forwarder_search'] as $key) {
+                $query = DashboardServiceSearch::query($request->bodyInput($key));
+                if ($query !== '') {
+                    $params[$key] = $query;
+                }
+            }
+            // A successful operation has already established ownership of this mailbox.
+            if ($type === 'success') {
+                $_SESSION['customer_mail_feedback']['mailbox_id'] = $mailboxId;
+                $target = 'mailbox-address-' . $mailboxId;
+            }
+        }
+        $queryString = $params === [] ? '' : '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+        return $this->app->redirect('/services/' . $id . $queryString . '#' . $target);
     }
 
-    /** @return array{section:string,type:string,message:string}|null */
+    /** @return array{section:string,type:string,message:string,mailbox_id?:int}|null */
     private function takeMailFeedback(int $userId, int $customerId, int $serviceId): ?array
     {
         $feedback = $_SESSION['customer_mail_feedback'] ?? null;
@@ -872,7 +889,12 @@ class CustomerController
             return null;
         }
 
-        return ['section' => $feedback['section'], 'type' => $feedback['type'], 'message' => $feedback['message']];
+        $notice = ['section' => $feedback['section'], 'type' => $feedback['type'], 'message' => $feedback['message']];
+        if ($notice['section'] === 'business-email' && $notice['type'] === 'success'
+            && is_int($feedback['mailbox_id'] ?? null) && $feedback['mailbox_id'] > 0) {
+            $notice['mailbox_id'] = $feedback['mailbox_id'];
+        }
+        return $notice;
     }
 
     /**

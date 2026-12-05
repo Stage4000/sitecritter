@@ -9,7 +9,7 @@ $describeLayout = static function (?array $layout): string {
     if ($layout === null) {
         return 'Original saved appearance';
     }
-    $name = $layout['layout'] === 'feature' ? 'Photo feature' : 'Reading';
+    $name = \App\Services\BlogLayoutSnapshot::LABELS[$layout['layout']] ?? 'Unrecognized layout';
     $version = $layout['revision'] === 0 ? 'Default layout' : 'Layout version ' . $layout['revision'];
     $details = $layout['showDetails'] ? 'Author and topic shown' : 'Author and topic hidden';
     return $name . ' · ' . $version . ' · ' . $details;

@@ -1,0 +1,90 @@
+/* Embedded staff colors match the panel; standalone support and visitor widgets stay independent. */
+body.support-inbox-page:has([data-support-surface="admin-panel"]),
+[data-support-surface="admin-panel"].support-inbox {
+    --bg: #f7f7f8;
+    --panel: #fff;
+    --text: #242126;
+    --muted: #635d66;
+    --line: #d8d3da;
+    --control-line: #817884;
+    --accent: #b42332;
+    --accent-hover: #941c29;
+    --accent-ink: #fff;
+    --tint: #fff0f1;
+    --brand-mark: #fff0f1;
+    --focus: #b42332;
+}
+:root[data-bs-theme="dark"] body.support-inbox-page:has([data-support-surface="admin-panel"]),
+:root[data-bs-theme="dark"] [data-support-surface="admin-panel"].support-inbox {
+    --bg: #18171a;
+    --panel: #242227;
+    --text: #f6f3f5;
+    --muted: #c6bec8;
+    --line: #655c68;
+    --control-line: #9b8e9e;
+    --accent: #ff9ba8;
+    --accent-hover: #ffbdc6;
+    --accent-ink: #32151d;
+    --tint: #35242a;
+    --brand-mark: #35242a;
+    --focus: #ff9ba8;
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-bs-theme]) body.support-inbox-page:has([data-support-surface="admin-panel"]),
+    :root:not([data-bs-theme]) [data-support-surface="admin-panel"].support-inbox {
+        --bg: #18171a;
+        --panel: #242227;
+        --text: #f6f3f5;
+        --muted: #c6bec8;
+        --line: #655c68;
+        --control-line: #9b8e9e;
+        --accent: #ff9ba8;
+        --accent-hover: #ffbdc6;
+        --accent-ink: #32151d;
+        --tint: #35242a;
+        --brand-mark: #35242a;
+        --focus: #ff9ba8;
+    }
+}
+
+/* Only the embedded staff view. The standalone inbox and visitor widgets keep their own layout. */
+[data-support-surface="admin-panel"].staff-support-workspace { max-width: 1280px; min-width: 0; padding-block: 1.5rem 2.5rem; }
+[data-support-surface="admin-panel"] .support-intro { margin-block: 0 1rem; }
+[data-support-surface="admin-panel"] .support-intro h1 { font-size: clamp(1.75rem, 4vw, 2.25rem); margin-block: .25rem .5rem; }
+[data-support-surface="admin-panel"] .staff-inbox-shortcuts { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: 0 .75rem; }
+[data-support-surface="admin-panel"] .staff-inbox-shortcuts .support-app-link { margin: 0; }
+[data-support-surface="admin-panel"] .staff-inbox-scope { color: var(--muted); max-width: 82ch; margin-block: .5rem 1rem; }
+[data-support-surface="admin-panel"] :is(.staff-inbox-guidance, .staff-inbox-preferences) { min-width: 0; }
+[data-support-surface="admin-panel"] .staff-inbox-guidance { border: 1px solid var(--line); border-radius: .75rem; padding-inline: 1rem; margin-block: 0 1rem; background: var(--panel); }
+[data-support-surface="admin-panel"] :is(.staff-inbox-guidance, .staff-inbox-preferences) > summary { min-height: 44px; cursor: pointer; font-weight: 650; padding-block: .65rem; }
+[data-support-surface="admin-panel"] .staff-inbox-guidance :is(ol,p) { max-width: 82ch; line-height: 1.6; }
+[data-support-surface="admin-panel"] .staff-inbox-guidance li { padding-block: .25rem; }
+[data-support-surface="admin-panel"] .support-toolbar { padding: .75rem 1rem; }
+[data-support-surface="admin-panel"] #workspace-form { margin-bottom: .5rem; }
+[data-support-surface="admin-panel"] #status { min-height: 1.5rem; margin: .25rem 0; }
+[data-support-surface="admin-panel"] .staff-inbox-preferences { border-top: 1px solid var(--line); margin-top: .5rem; }
+[data-support-surface="admin-panel"] .staff-inbox-preferences .support-preferences { border: 0; margin: 0; padding: 0 0 .5rem; }
+[data-support-surface="admin-panel"] .support-grid { grid-template-columns: minmax(17rem, .85fr) minmax(0, 1.65fr); gap: 1.25rem; margin-top: 1.25rem; }
+[data-support-surface="admin-panel"] :is(.support-tickets, .support-thread) { min-width: 0; padding: 1rem; }
+[data-support-surface="admin-panel"] #ticket-filter-form { display: grid; grid-template-columns: minmax(0,1fr); gap: .35rem; align-items: end; }
+[data-support-surface="admin-panel"] #ticket-filter-form label { font-size: .875rem; line-height: 1.4; margin-bottom: 0; }
+[data-support-surface="admin-panel"] #ticket-filter-form button { grid-column: 1/-1; justify-self: start; margin-top: .25rem; }
+[data-support-surface="admin-panel"] #ticket-search-form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin-top: 1rem; }
+[data-support-surface="admin-panel"] #ticket-search-form .support-field { flex: 1 1 12rem; }
+[data-support-surface="admin-panel"] #ticket-search-form label { margin-top: 0; }
+[data-support-surface="admin-panel"] #ticket-search-form button { margin: 0; }
+[data-support-surface="admin-panel"] #inbox { max-height: 28rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding-right: .25rem; margin-bottom: .75rem; }
+[data-support-surface="admin-panel"] #messages { max-height: 34rem; min-height: 12rem; }
+[data-support-surface="admin-panel"] #reply textarea { min-height: 10rem; }
+[data-support-surface="admin-panel"] :is(#staff-support-queue,#subject) { scroll-margin-top: 1.25rem; }
+[data-support-surface="admin-panel"] :is(input,textarea,select,button,.support-button,summary) { max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
+[data-support-surface="admin-panel"] .staff-inbox-no-script { border-left: 3px solid var(--accent); padding: .75rem 1rem; background: var(--panel); }
+@media(max-width: 75rem) { [data-support-surface="admin-panel"] .support-grid { grid-template-columns: minmax(0,1fr); } }
+@media(max-width: 40rem) {
+    [data-support-surface="admin-panel"] #ticket-filter-form { grid-template-columns: minmax(0,1fr); }
+    [data-support-surface="admin-panel"] #ticket-filter-form > :is(label,select,button) { grid-column: auto; grid-row: auto; }
+    [data-support-surface="admin-panel"] #inbox { max-height: 20rem; }
+    [data-support-surface="admin-panel"] #ticket-form { grid-template-columns: minmax(0,1fr); }
+    [data-support-surface="admin-panel"] .support-ticket-actions { grid-column: auto; }
+}
+[data-support-surface="admin-panel"] #ticket-form { align-items: start; }

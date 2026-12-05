@@ -27,6 +27,7 @@ async function environment(t,{width=390,theme='light',javascript=true}={}) {
   const request=route.request(),url=new URL(request.url());
   if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
   assert.equal(url.origin,origin,'No external traffic');
+  if (/^\/assets\/scenes\/sitecritter-(?:builder|guide|workshop)-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
   if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:css});
   if(url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
   if(url.pathname==='/assets/catalog-inbox-estimate.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
@@ -195,4 +196,44 @@ for (const javascript of [true,false]) test(`business-email price guidance at 39
  }
  assert.deepEqual(requests.filter(r=>r.method==='POST').map(r=>r.path),['/login']);
  await noOverflow(page);
+});
+
+test('plan categories go to the intended plan, with order and payment explained before any action',async t=>{
+ const {page,requests}=await environment(t,{width:320,theme:'dark',javascript:false});
+ await page.goto(origin+'/register?plan=22');await register(page);await page.waitForURL(origin+'/catalog?plan=22#plan-22');
+ const note=page.getByRole('complementary',{name:'Before you order'});
+ assert.match(await note.innerText(),/Ordering a paid plan creates an invoice\. Setup starts after payment/);
+ assert.match(await note.innerText(),/Approved free websites do not create an invoice/);
+ const categories=page.getByRole('navigation',{name:'Plan categories',exact:true});
+ for(const [name,id] of [['Website hosting',22],['Business email',24],['Domains',25]]){
+  const link=categories.getByRole('link',{name,exact:true});
+  assert.ok((await link.boundingBox()).height>=44);
+  await link.press('Enter');
+  await page.waitForURL(url=>url.hash==='#plan-'+id);
+  assert.equal(await page.locator('#plan-'+id).evaluate(el=>el===document.activeElement),true);
+ }
+ assert.match(await page.locator('#plan-25').innerText(),/\$15\.00\s*\/ year/);
+ await page.locator('html').evaluate(el=>el.style.fontSize='200%');
+ await noOverflow(page);
+ assert.ok(!requests.some(x=>x.method==='POST' && /\/orders|\/billing/.test(x.url??x.path??'')));
+});
+
+test('public setup guidance and account steps remain usable at phone width without JavaScript',async t=>{
+ const {page,requests}=await environment(t,{width:320,theme:'dark',javascript:false});
+ await page.goto(origin);
+ const how=page.getByRole('link',{name:'See how setup works',exact:true});
+ assert.ok((await how.boundingBox()).height>=44);
+ await how.press('Enter');
+ await page.waitForURL(origin+'/#home-start-heading');
+ assert.equal(await page.locator('#home-start-heading').evaluate(el=>el===document.activeElement),true);
+ await page.getByRole('link',{name:'Choose Starter',exact:true}).press('Enter');
+ await page.waitForURL(origin+'/register?plan=22');
+ const steps=page.getByRole('list',{name:'Account setup steps'});
+ assert.match(await steps.innerText(),/Create account[\s\S]*Current step[\s\S]*Review plans[\s\S]*Next, no order yet/);
+ assert.equal(await steps.locator('[aria-current=step]').count(),1);
+ assert.equal(await page.getByRole('group',{name:'About you'}).getByLabel('Full name',{exact:true}).count(),1);
+ assert.equal(await page.getByRole('group',{name:'Sign-in details'}).getByLabel('Password',{exact:true}).getAttribute('autocomplete'),'new-password');
+ await page.locator('html').evaluate(el=>el.style.fontSize='200%');
+ await noOverflow(page);
+ assert.equal(requests.filter(r=>r.method==='POST').length,0);
 });

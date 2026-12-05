@@ -88,3 +88,31 @@ test('uncertain check, expired file, changed domain and held service require exp
     await call({op:'hold',enabled:true});await page.goto(origin+path);await main.getByText(/hosting service is on hold/).waitFor();assert.equal(await main.getByRole('button',{name:'Prepare replacement file',exact:true}).isDisabled(),true);await capture('held-service');
     await call({op:'hold',enabled:false});await call({op:'remove-domain'});await page.goto(origin+path);await main.getByText('No single usable primary domain is available.',{exact:true}).waitFor();assert.equal(await main.getByRole('button').count(),0);assert.equal((await call({op:'state'})).calls,0);await capture('missing-domain');
 });
+
+test('Connection summary downloads a saved observation without rerunning the check', {timeout:60000}, async t=>{
+    const {page,call,origin,requests}=await environment(t,390,'dark');
+    await page.goto(origin+path);
+    const link=page.getByRole('link',{name:'Download connection summary',exact:true});
+    assert.equal(await link.count(),0);
+    await activate(page,page.getByRole('button',{name:'Prepare verification file',exact:true}));
+    await waitNotice(page,'Verification file prepared.');
+    const challenge=await page.getByRole('link',{name:'Download verification file',exact:true}).getAttribute('href');
+    const proof=await (await page.request.get(origin+challenge)).text();
+    await call({op:'observer',mode:'redirect'});
+    await activate(page,page.getByRole('button',{name:'Run check',exact:true}));
+    await link.waitFor();
+    const count=requests.filter(r=>r.method==='POST').length;
+    const downloading=page.waitForEvent('download');
+    await activate(page,link);
+    const download=await downloading;
+    assert.equal(download.suggestedFilename(),'sitecritter-connection-summary.txt');
+    const summary=readFileSync(await download.path(),'utf8');
+    assert.match(summary,/Website: example\.com/);
+    assert.match(summary,/HTTPS connection: Passed/);
+    assert.match(summary,/Verification file: Needs attention/);
+    assert.match(summary,/does not confirm current availability or launch readiness/);
+    assert.equal(summary.includes(proof.trim()),false);
+    assert.equal(summary.includes(challenge.split('/').at(-1)),false);
+    assert.equal((await call({op:'state'})).calls,1);
+    assert.equal(requests.filter(r=>r.method==='POST').length,count);
+});

@@ -49,10 +49,10 @@ final class BlogStructuredBodyFixture
             'author_name'=>'Fixture author','category'=>'Planning','asset_id'=>'','alt_text'=>'','seo_title'=>'Planning guide','seo_description'=>'A synthetic planning article.'];
     }
     /** @return array{status:int,headers:array<mixed>,body:string} */
-    public function dispatch(string $method,string $path,array $body=[],array $query=[]):array
+    public function dispatch(string $method,string $path,array $body=[],array $query=[],array $server=[]):array
     {
         static $router=null;$router??=(static fn()=>(require dirname(__DIR__,2).'/bootstrap/app.php'))()->router();
-        $response=$router->dispatch(new Request($method,$path,$query,$body,'',[]),$this->app);
+        $response=$router->dispatch(new Request($method,$path,$query,$body,'',$server),$this->app);
         $read=static fn(string $name):mixed=>(new \ReflectionProperty(Response::class,$name))->getValue($response);
         return ['status'=>$read('status'),'headers'=>$read('headers'),'body'=>$read('body')];
     }

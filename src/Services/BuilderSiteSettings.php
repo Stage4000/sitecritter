@@ -18,6 +18,7 @@ class BuilderSiteSettings
     {
         return [
             'accent' => '#0d6efd',
+            'font_pair' => 'original',
             'footer_text' => '',
             'default_seo_title' => '',
             'default_seo_description' => '',
@@ -26,7 +27,7 @@ class BuilderSiteSettings
             'business_email' => '',
             'business_address' => '',
             'social_links' => [],
-        ];
+        ] + array_fill_keys(array_keys(BuilderTextTypography::settingChoices()), '');
     }
 
     /**
@@ -47,6 +48,10 @@ class BuilderSiteSettings
         $normalized = [];
 
         foreach ($this->defaults() as $key => $default) {
+            if ($key === 'font_pair') {
+                $normalized[$key] = BuilderTypography::normalize($settings[$key] ?? $default);
+                continue;
+            }
             if ($key === 'social_links') {
                 $normalized[$key] = $this->normalizeSocialLinks($settings[$key] ?? $default);
                 continue;
@@ -62,6 +67,9 @@ class BuilderSiteSettings
             $normalized[$key] = $value;
         }
 
+        foreach (BuilderTextTypography::settingChoices() as $key => $choices) {
+            if (!isset($choices[$normalized[$key]])) $normalized[$key] = '';
+        }
         return $normalized;
     }
 
@@ -73,11 +81,24 @@ class BuilderSiteSettings
     public function fromInput(array $input, array $existing = []): array
     {
         $current = $this->hydrate($existing);
+        $fontPair = array_key_exists('font_pair', $input) ? $input['font_pair'] : $current['font_pair'];
+        if (!BuilderTypography::valid($fontPair)) {
+            throw new \RuntimeException('Choose one of the available typography styles.');
+        }
         $websiteName = trim((string) ($input['website_name'] ?? ''));
         $businessName = trim((string) ($input['business_name'] ?? ''));
 
+        $textStyles = [];
+        foreach (BuilderTextTypography::settingChoices() as $key => $choices) {
+            $selected = array_key_exists($key, $input) ? $input[$key] : $current[$key];
+            if (!is_string($selected) || !isset($choices[$selected])) {
+                throw new \RuntimeException('Choose an available text style font and size.');
+            }
+            $textStyles[$key] = $selected;
+        }
         return [
             'accent' => trim((string) ($input['accent_color'] ?? $current['accent'])) ?: $current['accent'],
+            'font_pair' => $fontPair,
             'footer_text' => trim((string) ($input['footer_text'] ?? $current['footer_text'])),
             'default_seo_title' => trim((string) ($input['default_seo_title'] ?? $current['default_seo_title'])),
             'default_seo_description' => trim((string) ($input['default_seo_description'] ?? $current['default_seo_description'])),
@@ -88,7 +109,7 @@ class BuilderSiteSettings
             'social_links' => array_key_exists('social_links', $input)
                 ? $this->parseSocialLinks(is_string($input['social_links']) ? $input['social_links'] : '')
                 : $current['social_links'],
-        ];
+        ] + $textStyles;
     }
 
     /**

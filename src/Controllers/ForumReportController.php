@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\ForumReportConflict;
+use App\Services\ForumReportSearch;
 use DomainException;
 use InvalidArgumentException;
 use Throwable;
@@ -59,7 +60,10 @@ final class ForumReportController
                 if (!in_array($state, ['open', 'resolved'], true)) {
                     return $this->unavailable(404);
                 }
-                return $this->app->render('customer/forum-reports', $reports->queue($customerId, $serviceId, $state === 'resolved', $before) + $navigation);
+                $search = ForumReportSearch::fromInput($request->input('q'));
+                return $this->app->render('customer/forum-reports',
+                    $reports->queue($customerId, $serviceId, $state === 'resolved', $before, $search) + $navigation,
+                    $search->error === '' ? 200 : 422)->withHeaders(['Cache-Control' => 'private, no-store']);
             }
 
             $new = $screen === 'new';
@@ -182,7 +186,10 @@ final class ForumReportController
         $before = (is_string($cursor) || is_int($cursor))
             ? filter_var($cursor, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
 
-        return $before === false ? ['queue_state' => $state] : ['queue_state' => $state, 'queue_before' => $before];
+        $query = $before === false ? ['queue_state' => $state] : ['queue_state' => $state, 'queue_before' => $before];
+        $search = ForumReportSearch::fromInput($request->input('queue_q'));
+        if ($search->error === '' && $search->term !== '') $query['queue_q'] = $search->term;
+        return $query;
     }
 
     private function id(mixed $value, int $minimum = 1): int

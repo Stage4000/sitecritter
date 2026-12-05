@@ -17,7 +17,10 @@ return [
             $r=settings_inline_request($app,$body);test_assert_same(200,$r['status']);test_assert_same('no-store',$r['headers']['Cache-Control']);
             $receipt=json_decode($r['body'],true,512,JSON_THROW_ON_ERROR);test_assert_same(['ok','snapshot'],array_keys($receipt));
             test_assert_same('7:1:10:20',$receipt['snapshot']['identity']);test_assert_same('Saved site',$receipt['snapshot']['values']['website_name']);
-            test_assert_same('Saved footer',$receipt['snapshot']['values']['footer_text']);test_assert_same(10,count($receipt['snapshot']['values']));
+            test_assert_same('Saved footer',$receipt['snapshot']['values']['footer_text']);test_assert_same(['website_name','accent_color','font_pair','footer_text','default_seo_title','default_seo_description',
+                'business_name','business_phone','business_email','business_address','text_display_family','text_display_size',
+                'text_heading_family','text_heading_size','text_subheading_family','text_subheading_size','text_body_family','text_body_size',
+                'text_small_family','text_small_size','social_links'],array_keys($receipt['snapshot']['values']));
             test_assert_same(false,str_contains($r['body'],'PRIVATE-SMTP'));test_assert_same(false,str_contains(serialize($_SESSION),'PRIVATE-SMTP'));
             $retry=settings_inline_request($app,$body);test_assert_same($receipt,json_decode($retry['body'],true,512,JSON_THROW_ON_ERROR));
             test_assert_same(1,(int)$app->db()->pdo()->query("SELECT COUNT(*) FROM service_events WHERE event_type='website_settings_updated'")->fetchColumn());

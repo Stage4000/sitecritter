@@ -21,12 +21,19 @@ try {
         if(($input['revoke']??null)===true)$f->pdo->exec('DELETE FROM user_roles WHERE user_id=1');
         if(($input['revoke']??null)===false)$f->pdo->exec('INSERT OR IGNORE INTO user_roles VALUES(1,1)');
         if(($input['seed']??false)===true)$f->dispatch('POST','/services/10/articles/new',$f->input());
+        if(($input['magazineSeed']??false)===true) {
+            for($id=1;$id<=3;$id++) {
+                $form=array_replace($f->input(),['title'=>'Magazine story '.$id,'slug'=>'magazine-story-'.$id,'asset_id'=>'1','alt_text'=>'Authored cover '.$id]);
+                $created=$f->dispatch('POST','/services/10/articles/new',$form);
+                test_assert_same(302,$created['status']);test_assert_same('/services/10/articles/'.$id,$created['headers']['Location']);
+            }
+        }
         $url=parse_url($input['path']??'/services/10/articles/new');parse_str($url['query']??'',$query);$body=$input['form']??[];
         if(isset($input['postData']))parse_str($input['postData'],$body);
         $upload='/uploads/service-10/'.basename($f->image);
         if($url['path']===$upload) {
             $response=['status'=>is_file($f->image)?200:404,'headers'=>['Content-Type'=>'image/png'],'body'=>is_file($f->image)?file_get_contents($f->image):''];
-        } else $response=$f->dispatch($input['method']??'GET',$url['path'],$body,$query);
+        } else $response=$f->dispatch($input['method']??'GET',$url['path'],$body,$query,$input['headers']??[]);
         $binary=str_starts_with($response['headers']['Content-Type']??'','image/');
         if($binary){$response['binary']=base64_encode($response['body']);$response['body']='';}
         $response['state']=$f->state();

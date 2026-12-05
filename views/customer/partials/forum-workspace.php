@@ -10,6 +10,9 @@ $forumWorkspaceTabs = [
 <header class="site-module-header forum-workspace-header">
     <div>
         <p class="site-module-eyebrow">Forum <span aria-hidden="true">·</span> <?= e($website['name']) ?></p>
+        <?php if (!empty($forumBackToWebsiteTools)): ?>
+            <a class="site-workspace-home" href="/services/<?= (int) $service['id'] ?>#site-content-hub-heading">Back to website tools</a>
+        <?php endif; ?>
         <h1<?= !empty($forumWorkspaceHeadingId) ? ' id="' . e($forumWorkspaceHeadingId) . '"' : '' ?>><?= e($forumWorkspaceTitle ?? 'Forum') ?></h1>
         <?php if (!empty($forumWorkspaceDescription)): ?><p class="site-module-description"><?= e($forumWorkspaceDescription) ?></p><?php endif; ?>
     </div>

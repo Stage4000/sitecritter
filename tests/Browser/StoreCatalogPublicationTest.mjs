@@ -100,6 +100,13 @@ for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])tes
     const visitor=await context.newPage();await visitor.goto(publicUrl);await publicPrivacy(visitor);
     assert.equal(await visitor.getByRole('list',{name:'Published products',exact:true}).getByRole('listitem').count(),12);
     await capture(visitor,'public-index',width,theme);
+    assert.equal(await visitor.getByText('Page 1 of 2',{exact:true}).isVisible(),true);
+    await visitor.getByLabel('Search product names',{exact:true}).fill('No such synthetic product');
+    await activate(visitor,visitor.getByRole('button',{name:'Search catalog',exact:true}));
+    const empty=visitor.getByRole('region',{name:'No matching products',exact:true});
+    await empty.waitFor();
+    await activate(visitor,empty.getByRole('link',{name:'See all products',exact:true}));
+    assert.equal(await visitor.getByRole('list',{name:'Published products',exact:true}).getByRole('listitem').count(),12);
     await activate(visitor,visitor.getByRole('link',{name:'More products',exact:true}));assert.equal(new URL(visitor.url()).searchParams.get('page'),'2');
     await visitor.getByLabel('Search product names',{exact:true}).fill('<bowl>');await activate(visitor,visitor.getByRole('button',{name:'Search catalog',exact:true}));
     assert.equal(new URL(visitor.url()).searchParams.get('page'),'1');

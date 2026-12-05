@@ -87,6 +87,7 @@ $app->router()->get('/services/{id}/builder/blog-layout/preview', [App\Controlle
 $app->router()->post('/services/{id}/builder/assets', [App\Controllers\BuilderController::class, 'uploadAsset']);
 $app->router()->post('/services/{id}/builder/imports', [App\Controllers\BuilderController::class, 'uploadImport']);
 $app->router()->get('/services/{id}/builder/sections', [App\Controllers\BuilderSectionsController::class, 'index']);
+$app->router()->get('/services/{id}/builder/sections/download', [App\Controllers\BuilderSectionsController::class, 'download']);
 $app->router()->get('/services/{id}/builder/sections/capture', [App\Controllers\BuilderSectionsController::class, 'capture']);
 $app->router()->post('/services/{id}/builder/sections/capture', [App\Controllers\BuilderSectionsController::class, 'capture']);
 $app->router()->get('/services/{id}/builder/sections/receipts/{operationKey}', [App\Controllers\BuilderSectionsController::class, 'receipt']);

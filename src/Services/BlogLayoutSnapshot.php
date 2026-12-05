@@ -5,6 +5,13 @@ namespace App\Services;
 
 final class BlogLayoutSnapshot
 {
+    public const LABELS = ['reading' => 'Reading', 'feature' => 'Photo feature', 'magazine' => 'Magazine'];
+
+    public static function supported(mixed $value): bool
+    {
+        return is_string($value) && isset(self::LABELS[$value]);
+    }
+
     public static function identity(int $actor, int $customer, int $service, int $website): string
     {
         return $actor . ':' . $customer . ':' . $service . ':' . $website;

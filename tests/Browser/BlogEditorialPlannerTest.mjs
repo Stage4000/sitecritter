@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import {registerPlannerCalendarTests} from './blog-planner-calendar-cases.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
@@ -246,3 +247,5 @@ test('native invalid navigation recovers to an explicit UTC month without applyi
     assert.equal(posts.length,0);
     assert.deepEqual(state(),initial.state);
 });
+
+registerPlannerCalendarTests({environment, origin, planner});

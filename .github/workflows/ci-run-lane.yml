@@ -295,6 +295,7 @@ jobs:
           node --test tests/Browser/BuilderEditorFormsTest.mjs
           node --test tests/Browser/BuilderSettingsInlineTest.mjs
           node --test tests/Browser/BlogLayoutInlineTest.mjs
+          node --test tests/Browser/BlogEditorialPlannerTest.mjs
           node --test tests/Browser/StoreSettingsInlineTest.mjs
           node --test tests/Browser/ForumCategoryInlineTest.mjs
           node --test tests/Browser/BuilderQuickFactsTest.mjs
@@ -381,6 +382,9 @@ jobs:
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           node --test tests/Browser/SupportDeskTest.mjs
+          if [[ "$SUPPORT_BROWSER_SHARD" == 1 ]]; then
+            node --test tests/Browser/StaffSupportHandoffTest.mjs
+          fi
 
       - name: Run existing-ticket Support recovery browsers
         if: (inputs.profile == 'standard' && inputs.lane == 'Browser Support') || (inputs.profile == 'compatibility' && inputs.lane == 'Browser B 2')
@@ -482,6 +486,7 @@ jobs:
           node --test tests/Browser/BuilderEditorFormsTest.mjs
           node --test tests/Browser/BuilderSettingsInlineTest.mjs
           node --test tests/Browser/BlogLayoutInlineTest.mjs
+          node --test tests/Browser/BlogEditorialPlannerTest.mjs
           node --test tests/Browser/StoreSettingsInlineTest.mjs
           node --test tests/Browser/ForumCategoryInlineTest.mjs
           node --test tests/Browser/WorkspaceAppearanceTest.mjs
@@ -782,14 +787,16 @@ jobs:
           php tests/Integration/PaidAccessMemberWorkspaceTest.php
           php tests/Integration/SupportBuilderWidgetTest.php
 
-      - name: Run structured article body transaction regressions
+      - name: Run structured article and editorial planner regressions
         if: inputs.lane == 'Backend'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
-        run: php tests/Integration/BlogStructuredBodyTransactionTest.php
+        run: |
+          php tests/Integration/BlogStructuredBodyTransactionTest.php
+          php tests/Integration/BlogEditorialPlannerTest.php
 
       - name: Run MariaDB article draft and rollback regressions
         if: inputs.profile == 'standard' && (inputs.lane == 'Backend')

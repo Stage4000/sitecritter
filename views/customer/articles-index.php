@@ -7,14 +7,17 @@ $previewQuery = '?' . http_build_query(array_filter([
 ], static fn ($value): bool => $value !== null), '', '&', PHP_QUERY_RFC3986);
 $filterQuery = http_build_query(['topic'=>$topic, 'q'=>$titleSearch === '' ? null : $titleSearch], '', '&', PHP_QUERY_RFC3986);
 $filteredPath = $articlesPath . ($filterQuery !== '' ? '?' . $filterQuery : '');
+$newestForTopic = $articlesPath . ($topic === null ? '' : '?topic=' . rawurlencode($topic));
+$olderArticlesPath = $nextBefore === null ? null : $filteredPath . ($filterQuery === '' ? '?' : '&') . 'before=' . (int)$nextBefore;
 $currentListPath = $filteredPath . ($before === null ? '' : ($filterQuery === '' ? '?' : '&') . 'before=' . (int)$before);
 ?>
 <div class="site-workspace">
     <header class="site-module-header">
         <div>
             <p class="site-module-eyebrow"><?= e($website['name']) ?></p>
+            <a class="site-workspace-home" href="/services/<?= (int) $service['id'] ?>#site-content-hub-heading">Back to website tools</a>
             <h1>Articles</h1>
-            <p class="site-module-description">Write and manage private drafts. Review a separate release before publishing.</p>
+            <p class="site-module-description">Write, organize and preview private drafts. Saving a draft does not publish it.</p>
         </div>
         <div class="site-module-actions">
             <a class="btn btn-primary" href="<?= e($articlesPath . '/new') ?>">Write an article</a>
@@ -65,10 +68,12 @@ $currentListPath = $filteredPath . ($before === null ? '' : ($filterQuery === ''
         <section class="site-empty-state" aria-label="Article results">
         <?php if ($titleSearch !== '' && $topic !== null): ?>
             <h2><?= $before !== null ? 'No older matching drafts' : 'No drafts match your filters' ?></h2>
-            <p>Try another title or topic, or clear the filters to see more saved drafts.</p>
+            <p>Try another title or remove the title search to see drafts for this topic.</p>
+            <a class="btn btn-outline-primary" href="<?= e($newestForTopic) ?>">Browse this topic without a title search</a>
         <?php elseif ($titleSearch !== ''): ?>
             <h2>No matching saved titles</h2>
-            <p>Try a shorter title search or clear it to see more drafts.</p>
+            <p>Try a shorter title search or return to your newest saved drafts.</p>
+            <a class="btn btn-outline-primary" href="<?= e($articlesPath) ?>">Return to all saved drafts</a>
         <?php elseif ($before !== null): ?>
             <h2>No older articles</h2>
         <?php elseif ($topic !== null): ?>
@@ -80,6 +85,12 @@ $currentListPath = $filteredPath . ($before === null ? '' : ($filterQuery === ''
         </section>
     <?php else: ?>
         <h2 class="text-break"><?= $topic === null ? 'Saved drafts' : 'Saved drafts for ' . e($topic) ?></h2>
+        <?php if ($before !== null || $olderArticlesPath !== null): ?>
+            <nav class="site-article-list-shortcuts d-flex flex-wrap gap-2 mb-2" aria-label="Draft list shortcuts">
+                <?php if ($before !== null): ?><a class="site-link" href="<?= e($filteredPath) ?>">Back to newest drafts</a><?php endif; ?>
+                <?php if ($olderArticlesPath !== null): ?><a class="site-link" href="<?= e($olderArticlesPath) ?>">Browse older drafts</a><?php endif; ?>
+            </nav>
+        <?php endif; ?>
         <?php foreach ($articles as $item): ?>
             <?php
                 $savedTopic = $item['category'] ?? '';
@@ -122,7 +133,7 @@ $currentListPath = $filteredPath . ($before === null ? '' : ($filterQuery === ''
     <?php if ($before !== null || $nextBefore !== null): ?>
         <nav class="d-flex flex-wrap gap-2" aria-label="Article pages">
             <?php if ($before !== null): ?><a class="site-link" href="<?= e($filteredPath) ?>">Newest articles</a><?php endif; ?>
-            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($filteredPath . ($filterQuery === '' ? '?' : '&') . 'before=' . (int) $nextBefore) ?>">Older articles</a><?php endif; ?>
+            <?php if ($olderArticlesPath !== null): ?><a class="site-link" href="<?= e($olderArticlesPath) ?>">Older articles</a><?php endif; ?>
         </nav>
     <?php endif; ?>
     <details class="site-module-help">

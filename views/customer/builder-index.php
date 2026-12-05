@@ -1,4 +1,4 @@
-<div class="container py-4 site-builder-overview">
+<div class="container py-4 site-workspace site-builder-overview">
     <?php
         $qualitySummary = (array) ($website['quality_summary'] ?? ['errors' => 0, 'warnings' => 0, 'blocking_pages' => 0]);
         $blockingPages = (int) ($qualitySummary['blocking_pages'] ?? 0);
@@ -238,7 +238,7 @@
         <?php require __DIR__ . '/partials/builder-content-export.php'; ?>
     <p class="text-body-secondary">These tools update saved drafts or site settings. Review publication separately.</p>
     <div class="row g-4">
-        <div class="col-lg-5">
+        <div class="col-lg-5" style="flex:1 1 20rem">
             <div class="card table-card mb-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Site settings</h2>
@@ -272,6 +272,19 @@
                             <label class="form-label" for="settings-accent_color">Accent color</label>
                             <input class="form-control form-control-color" type="color" name="accent_color" id="settings-accent_color" value="<?= e((string) ($settingsInput['accent_color'] ?? $settingsSnapshot['values']['accent_color'])) ?>">
                         </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="settings-font_pair">Page typography</label>
+                            <?php $fontInput = (string) ($settingsInput['font_pair'] ?? $settingsSnapshot['values']['font_pair']); ?>
+                            <select class="form-select" name="font_pair" id="settings-font_pair" aria-describedby="settings-font-help<?= isset($settingsErrors['font_pair']) ? ' settings-font-error' : '' ?>"<?= isset($settingsErrors['font_pair']) ? ' aria-invalid="true"' : '' ?>>
+                                <?php if (!\App\Services\BuilderTypography::valid($fontInput)): ?><option value="" selected disabled>Choose an available style</option><?php endif; ?>
+                                <?php foreach (\App\Services\BuilderTypography::choices() as $token => $label): ?>
+                                    <option value="<?= e($token) ?>"<?= $fontInput === $token ? ' selected' : '' ?>><?= e($label) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <div class="form-text" id="settings-font-help">Applies to Builder pages. Uses fonts on your device; no font downloads. Save settings, then preview a page. Publishing stays separate. Blog and other modules keep their own typography.</div>
+                            <?php if (isset($settingsErrors['font_pair'])): ?><div class="invalid-feedback d-block" id="settings-font-error"><?= e((string) $settingsErrors['font_pair']) ?></div><?php endif; ?>
+                        </div>
+                        <?php require __DIR__ . '/partials/builder-text-style-settings.php'; ?>
                         <div class="mb-4">
                             <label class="form-label" for="website-footer-text">Footer text (optional)</label>
                             <textarea class="form-control" id="website-footer-text" name="footer_text" rows="3"><?= e((string) ($settingsInput['footer_text'] ?? ($website['theme']['footer_text'] ?? ''))) ?></textarea>
@@ -312,6 +325,7 @@
                             <a class="btn btn-outline-secondary d-inline-flex align-items-center justify-content-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder" target="_blank" rel="noopener noreferrer">Review saved settings</a>
                         </div>
                     </form>
+                    <?php require __DIR__ . '/partials/builder-font-catalog.php'; ?>
                 </div>
             </div>
 
@@ -380,7 +394,7 @@
             </div>
         </div>
 
-        <div class="col-lg-7">
+        <div class="col-lg-7" style="flex:1 1 20rem">
             <div class="card table-card mb-4">
                 <div class="card-body">
                     <h2 class="h5 mb-2">Start with blocks</h2>
@@ -394,7 +408,7 @@
                         <?php endif; ?>
                         <?php foreach ($website['available_templates'] as $template): ?>
                             <?php $templatePageOptions = array_values((array) ($template['page_options'] ?? [])); ?>
-                            <div class="border rounded p-3 bg-body-tertiary">
+                            <div class="border rounded p-3 site-builder-inset bg-body-tertiary">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e($template['name']) ?></div>
@@ -518,4 +532,5 @@
     })();
 </script>
 
-<script src="/assets/settings-save.js?v=1" defer></script>
+<script src="/assets/settings-save.js?v=3" defer></script>
+<script src="/assets/builder-font-catalog.js?v=1" defer></script>

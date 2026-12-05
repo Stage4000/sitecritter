@@ -27,8 +27,8 @@ class FormsDeliveryTransport
         $this->preflight($recipient);
         if ($this->config['transport'] === 'log') { return 'recorded'; }
         $headers="MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nFrom: ".$this->config['from_address'];
-        $accepted=$this->sender !== null ? ($this->sender)($recipient,'New website contact message',$body,$headers)
-            : mail($recipient,'New website contact message',$body,$headers);
+        $accepted=$this->sender !== null ? ($this->sender)($recipient,FormsAlertMessage::SUBJECT,$body,$headers)
+            : mail($recipient,FormsAlertMessage::SUBJECT,$body,$headers);
         if ($accepted !== true) { throw new \RuntimeException('Mail handoff was not confirmed.'); }
         return 'accepted';
     }

@@ -20,8 +20,14 @@ if ($websiteHint === null && count($emailParents) === 1) {
 $hostingPlanId = null;
 $signupPlanId = $signup_plan_id ?? null;
 $signupPlan = null;
+$planSections = ['website_hosting' => 'Website hosting', 'email_service' => 'Business email', 'domain_service' => 'Domains'];
+$firstPlanBySection = [];
 foreach ($plans as $plan) {
-    if ($plan['service_type'] === 'website_hosting') {
+    $planType = $plan['service_type'];
+    if (isset($planSections[$planType])) {
+        $firstPlanBySection[$planType] ??= (int) $plan['id'];
+    }
+    if ($planType === 'website_hosting') {
         $hostingPlanId ??= $plan['id'];
         if ((string) $plan['id'] === $signupPlanId) $signupPlan = $plan;
     }
@@ -32,10 +38,24 @@ foreach ($plans as $plan) {
         <div>
             <p class="site-catalog-kicker">Your SiteCritter workspace</p>
             <h1>Choose a plan</h1>
-            <p class="text-muted mb-0">Choose a plan to create an invoice. Your service starts setting up after payment. Business email requires an active website hosting service.</p>
+            <p class="text-muted mb-0">Compare website hosting, business email, and domain options for your account.</p>
         </div>
         <a class="btn btn-outline-secondary" href="/dashboard">Back to dashboard</a>
     </div>
+
+    <?php if ($firstPlanBySection !== []): ?>
+        <nav class="site-catalog-sections" aria-label="Plan categories">
+            <?php foreach ($planSections as $type => $label): ?>
+                <?php if (isset($firstPlanBySection[$type])): ?>
+                    <a href="#plan-<?= $firstPlanBySection[$type] ?>"><?= e($label) ?></a>
+                <?php endif; ?>
+            <?php endforeach; ?>
+        </nav>
+        <aside class="site-billing-note" aria-labelledby="plan-order-note">
+            <h2 id="plan-order-note">Before you order</h2>
+            <p>Ordering a paid plan creates an invoice. Setup starts after payment. Approved free websites do not create an invoice. Business email needs an active website hosting service.</p>
+        </aside>
+    <?php endif; ?>
 
     <?php if ($signupPlanId !== null): ?>
         <div class="site-catalog-choice" role="status">
@@ -84,7 +104,7 @@ foreach ($plans as $plan) {
                 $canConfigureEmail = $hasEmailHosting && (!$perInbox || $rateReady);
                 $planFragment = 'plan-' . (string) $plan['id'];
             ?>
-            <div class="col-md-4" id="<?= e($planFragment) ?>"<?= $signupPlan !== null && (string) $plan['id'] === $signupPlanId ? ' data-signup-choice' : '' ?>>
+            <div class="col-md-4 site-catalog-plan" id="<?= e($planFragment) ?>" tabindex="-1"<?= $signupPlan !== null && (string) $plan['id'] === $signupPlanId ? ' data-signup-choice' : '' ?>>
                 <div class="card metric-card h-100">
                     <div class="card-body">
                         <?php if ($signupPlan !== null && (string) $plan['id'] === $signupPlanId): ?><p class="site-catalog-choice-label">Your plan choice</p><?php endif; ?>
@@ -98,7 +118,7 @@ foreach ($plans as $plan) {
                             <p><a href="/trials/<?= e((string)$plan['id']) ?>">Review trial terms</a></p>
                         <?php endif; ?>
                         <?php if ((!$isDomain && !$perInbox) || (($annualDomain || $perInbox) && $rateReady)): ?>
-                            <div class="display-6 fw-bold mb-2"><?= format_money($perInbox || $annualDomain ? $modelRate : $plan['price_monthly']) ?><span class="fs-6 text-muted"><?= $perInbox ? ' per inbox / month' : ($annualDomain ? ' / year' : '/mo') ?></span></div>
+                            <div class="site-catalog-price fw-bold mb-2"><?= format_money($perInbox || $annualDomain ? $modelRate : $plan['price_monthly']) ?><span class="fs-6 text-muted"><?= $perInbox ? ' per inbox / month' : ($annualDomain ? ' / year' : '/mo') ?></span></div>
                         <?php endif; ?>
                         <?php if ($isDomain): ?>
                             <p>Manage domain registration or renewal from your website’s Domains section. Standalone checkout isn’t available here.</p>

@@ -33,7 +33,7 @@ return [
         } finally {$_SESSION=$old;}
     },
     'Backup status help keeps request controls, progress and scope visible when closed' => static function (): void {
-        $service = ['id' => 10, 'backups' => [[
+        $service = ['id' => 10, 'website' => ['id' => 11], 'backups' => [[
             'id' => 42, 'status' => 'completed', 'backup_type' => 'manual', 'storage_path' => '/private/fixture/site.backup',
             'created_at' => '2026-12-02 00:00:00', 'size_bytes' => 123, 'last_error' => null,
         ]]];
@@ -50,25 +50,32 @@ return [
         [$guide, $after] = explode('</details>', $tail, 2);
         test_assert_true(str_contains($before, 'action="/services/10/backups"'));
         test_assert_true(str_contains($before, 'id="backup-request-status"'));
-        test_assert_true(str_contains($after, \App\Services\BackupRecoveryScope::DESCRIPTION));
+        test_assert_true(str_contains($before, \App\Services\BackupRecoveryScope::DESCRIPTION));
         test_assert_true(str_contains($after, 'Backup reference #42'));
         test_assert_true(!str_contains($html, '/private/fixture/site.backup'));
         test_assert_true(str_contains($guide, 'contact support with the backup reference'));
         test_assert_true(str_contains($guide, 'This page does not perform restores.'));
-        test_assert_true(str_contains($guide, 'src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy"'));
+        test_assert_true(str_contains($guide, 'src="/assets/scenes/sitecritter-workshop-red-v2-512.webp"'));
+        test_assert_true(str_contains($guide, 'width="1536" height="1024" alt="" loading="lazy" decoding="async"'));
+        test_assert_true(str_contains($guide, '1536.webp 1536w" sizes="180px"'));
         test_assert_true(!str_contains($guide, '<form') && !str_contains($guide, 'href='));
     },
 
     'Manual backup panel shows pending state without changing the limited recovery scope' => static function(): void {
-        $render=static function(array $backups, bool $manual_backup_pending = false):string {
-            $service=['id'=>10,'backups'=>$backups];ob_start();try{require dirname(__DIR__,2).'/views/customer/partials/service-backups.php';return (string)ob_get_contents();}finally{ob_end_clean();}
+        $render=static function(array $backups, bool $manual_backup_pending = false, ?array $website = ['id' => 11]):string {
+            $service=['id'=>10,'backups'=>$backups,'website'=>$website];ob_start();try{require dirname(__DIR__,2).'/views/customer/partials/service-backups.php';return (string)ob_get_contents();}finally{ob_end_clean();}
         };
         $row=['id'=>1,'backup_type'=>'manual','status'=>'queued','created_at'=>'2026-10-31','storage_path'=>null,'size_bytes'=>null,'last_error'=>null];
-        $html=$render([$row],true);test_assert_true(str_contains($html,'id="backups"')&&str_contains($html,'disabled aria-describedby="backup-request-status"'));test_assert_true(str_contains($html,'role="status"')&&str_contains($html,'queued or running'));
+        $html=$render([$row],true);test_assert_true(str_contains($html,'id="backups"')&&str_contains($html,'aria-describedby="backup-request-coverage backup-request-status" disabled'));test_assert_true(str_contains($html,'role="status"')&&str_contains($html,'queued or running'));
         test_assert_true(str_contains($html,e(App\Services\BackupRecoveryScope::DESCRIPTION)));test_assert_true(str_contains($html,'Back up builder content and settings'));
-        foreach(['failed','completed'] as $status){$row['status']=$status;$html=$render([$row]);test_assert_true(!str_contains($html,'disabled aria-describedby'));}
-        $row['status']='running';$row['backup_type']='daily';test_assert_true(!str_contains($render([$row]),'disabled aria-describedby'));
+        foreach(['failed','completed'] as $status){$row['status']=$status;$html=$render([$row]);test_assert_true(!str_contains($html,'backup-request-coverage backup-request-status'));}
+        $row['status']='running';$row['backup_type']='daily';test_assert_true(!str_contains($render([$row]),'backup-request-coverage backup-request-status'));
         test_assert_true(str_contains($render([]),'No backups yet.'));
+        $recordOnly = $render([], false, null);
+        test_assert_true(str_contains($recordOnly, 'Back up service information'));
+        test_assert_true(str_contains($recordOnly, \App\Services\BackupRecoveryScope::SERVICE_ONLY_DESCRIPTION));
+        test_assert_true(!str_contains($recordOnly, 'Back up builder content and settings'));
+
         $row['last_error']='SQL error at /var/private/backup.sql <script>bad</script>';
         $row['storage_path']='/var/private/backup.sql';$row['id']=42;
         $html=$render([$row]);

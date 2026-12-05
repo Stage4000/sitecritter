@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';import {once} from 'node:events';import {createInterface} from 'node:readline';
 import {readFileSync,mkdirSync} from 'node:fs';import {resolve} from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';import {test,before,after} from 'node:test';
+import {registerBuilderHistoryTests} from './builder-undo-history-cases.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const root=fileURLToPath(new URL('../..',import.meta.url)),origin='https://platform.example.test',builder='/services/10/builder',base=builder+'/sections';let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});after(async()=>{await browser?.close();});
@@ -13,7 +14,7 @@ async function environment(t,width=390,theme='light',javascript=false){
  if(url.origin!==origin){unexpected.push(url.href);return route.abort();}
  if(/^\/assets\/(?:app\.css|panel-product\.css|block-studio\.(?:css|js)|builder-sections\.css|builder-draft-save\.js|media-picker\.js|sitecritter-guide-mascot\.webp|scenes\/sitecritter-(?:builder|release)-scene-v1-640\.webp|builder-demos\/(?:studio-hero|auto-detail|stay-hero|table-detail)-thumb\.webp)$/.test(url.pathname))return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp',body:readFileSync(resolve(root,'public','.'+url.pathname))});
  if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
- if(url.pathname!==ready.photo&&!/^\/services\/(?:10|11)\/builder(?:\/sections(?:\/capture|\/receipts\/[a-f0-9]{64}|\/[1-9][0-9]*(?:\/preview)?)?|\/pages\/(?:create|[1-9][0-9]*(?:\/preview)?)|\/releases)?$/.test(url.pathname)){unexpected.push(url.href);return route.abort();}
+ if(url.pathname!==ready.photo&&!/^\/services\/(?:10|11)\/builder(?:\/sections(?:\/download|\/capture|\/receipts\/[a-f0-9]{64}|\/[1-9][0-9]*(?:\/preview)?)?|\/pages\/(?:create|[1-9][0-9]*(?:\/preview)?)|\/releases)?$/.test(url.pathname)){unexpected.push(url.href);return route.abort();}
  const input=url.pathname===ready.photo?{photo:true}:{method:request.method(),path:url.pathname+url.search,formEncoded:request.postData()||'',headers:{HTTP_ACCEPT:request.headers().accept||'',HTTP_X_REQUESTED_WITH:request.headers()['x-requested-with']||''}};
  const response=await fixture(input),record={...input,response};responses.push(record);if(request.method()==='POST')posts.push(record);
  if(response.headers.Location){const next=new URL(response.headers.Location,url);assert.equal(next.origin,origin);return route.fulfill({status:200,headers:{refresh:'0; url='+next.href},body:''});}
@@ -25,6 +26,15 @@ async function keyboard(page,target,large=true){await tabTo(page,target,large);a
 async function shot(e,name){assert.equal(await e.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'workflow fits the page width');if(process.env.BUILDER_SECTION_SCREENSHOTS){mkdirSync(process.env.BUILDER_SECTION_SCREENSHOTS,{recursive:true});await e.page.screenshot({path:resolve(process.env.BUILDER_SECTION_SCREENSHOTS,`${name}-${e.width}-${e.theme}.png`),fullPage:true});}}
 async function selectCapture(e,position=0){await e.page.goto(origin+base);await keyboard(e.page,e.page.getByRole('link',{name:'Save a section',exact:true}));const legacy=e.page.locator('.section-card').filter({has:e.page.getByRole('heading',{name:'Legacy information',exact:true})});assert.equal(await legacy.getByRole('link').count(),0,'legacy source is explained without a doomed capture action');await keyboard(e.page,e.page.getByRole('link',{name:'Choose sections from Home',exact:true}));await keyboard(e.page,e.page.getByRole('link',{name:'Review this section '+(position+1),exact:true}));await e.page.getByRole('heading',{name:'Review your saved section',exact:true}).waitFor();}
 async function capture(e,name='Our reusable services',position=0){await selectCapture(e,position);await e.page.getByLabel('Section name',{exact:true}).fill(name);const checkbox=e.page.getByRole('checkbox',{name:'I want to save this section from the displayed saved revision.',exact:true});await tabTo(e.page,checkbox,false);await e.page.keyboard.press('Space');await keyboard(e.page,e.page.getByRole('button',{name:'Save section to library',exact:true}));await e.page.getByRole('heading',{name:'Section saved to My sections',exact:true}).waitFor();const post=e.posts.at(-1);assert.equal(post.response.status,303);return post;}
+test('native keyboard downloads a private read-only section reference',async t=>{
+ const e=await environment(t,390,'light');await e.page.goto(origin+base);
+ const before=await e.fixture({path:base});const link=e.page.getByRole('link',{name:'Download My sections reference (JSON)',exact:true});
+ await tabTo(e.page,link);const download=e.page.waitForEvent('download');await e.page.keyboard.press('Enter');const file=await download;
+ assert.equal(file.suggestedFilename(),'sitecritter-sections-reference.json');
+ const record=e.responses.findLast(r=>r.path===base+'/download');assert.equal(record.response.status,200);
+ assert.deepEqual(JSON.parse(record.response.body),{schema:1,kind:'sitecritter-section-reference',sections:[]});
+ assert.deepEqual((await e.fixture({path:base})).state,before.state);
+});
 async function openLibraryPicker(e){await keyboard(e.page,e.page.getByRole('button',{name:'Add block',exact:true}));await keyboard(e.page,e.page.getByRole('button',{name:'My sections',exact:true}));await e.page.getByRole('button',{name:/Our reusable services/}).waitFor();await keyboard(e.page,e.page.getByRole('button',{name:/Our reusable services/}));await e.page.getByRole('button',{name:'Insert section into draft',exact:true}).waitFor();}
 for(const[width,theme]of[[390,'light'],[1440,'dark']])test(`native library capture preview rename delete and historical receipt ${width} ${theme}`,async t=>{
  const e=await environment(t,width,theme);const before=await e.fixture({path:base});await selectCapture(e);const preview=e.page.frameLocator('iframe[title="Saved section preview"]');await preview.getByRole('heading',{name:'Planning',exact:true}).waitFor();assert.equal(await preview.getByAltText('Authored planning photo',{exact:true}).evaluate(i=>i.complete&&i.naturalWidth===160),true);
@@ -88,3 +98,59 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']])test(`invalid capture a
  const renameRetained=await rename.locator('form').evaluate(f=>Object.fromEntries(new FormData(f)));for(const field of ['revision','operation_key','action'])assert.equal(renameRetained[field],renameOriginal[field]);assert.equal(await rename.evaluate(d=>d.open),true);
  await e.page.evaluate(()=>document.documentElement.style.fontSize='200%');await shot(e,'rename-name-correction');await rename.getByLabel('Section name',{exact:true}).fill('Corrected section 😀');await keyboard(e.page,rename.getByRole('button',{name:'Save section name',exact:true}));await e.page.getByRole('heading',{name:'Section name saved',exact:true}).waitFor();assert.equal(e.posts.at(-1).response.status,303);assert.equal(e.posts.at(-1).response.state.operations,2);assert.equal(e.posts.at(-1).response.state.sections,1);assert.deepEqual(e.posts.at(-1).response.state.pages,before.state.pages);assert.equal(e.posts.at(-1).response.state.releases,before.state.releases);
 });
+
+for (const width of [390, 1280]) test(`insert before the first block and between blocks without reordering at ${width}px`, async t => {
+ const e=await environment(t,width,'light',true);
+ if(width===390) await capture(e);
+ const path=builder+'/pages/'+e.ready.home;
+ await e.page.goto(origin+path);
+ const stack=e.page.locator('[data-stack-input]');
+ const read=async()=>JSON.parse(await stack.inputValue());
+ const original=await read(), posts=e.posts.length;
+ const before=e.page.getByRole('button',{name:'Add before block 1',exact:true});
+ const after=e.page.getByRole('button',{name:'Add after block 1',exact:true});
+ await before.press('Enter');
+ assert.equal(await before.getAttribute('aria-expanded'),'true');
+ assert.equal(await after.getAttribute('aria-expanded'),'false');
+ let heading=e.page.getByRole('heading',{name:'Choose a block to add before block 1',exact:true});
+ assert.equal(await heading.evaluate(el=>el===document.activeElement),true);
+ await after.press('Enter');
+ assert.equal(await before.getAttribute('aria-expanded'),'false');
+ heading=e.page.getByRole('heading',{name:'Choose a block to add after block 1',exact:true});
+ await heading.press('Escape');
+ assert.equal(await after.evaluate(el=>el===document.activeElement),true);
+ assert.deepEqual(await read(),original);
+ await before.press('Enter');
+ await e.page.locator('[data-insert="facts"]').press('Enter');
+ const inserted=await read();
+ assert.equal(inserted[0].type,'facts');
+ assert.deepEqual(inserted.slice(1),original);
+ if (width===390){
+  const target=e.page.locator('.studio-card').nth(1);
+  await target.locator(':scope > summary').press('Enter');
+  await target.getByRole('button',{name:'Add before block 2',exact:true}).press('Enter');
+  await e.page.getByRole('button',{name:'My sections',exact:true}).press('Enter');
+  await e.page.getByRole('button',{name:/Our reusable services/}).press('Enter');
+  await e.page.getByRole('button',{name:'Insert section into draft',exact:true}).press('Enter');
+  const mixed=await read();
+  assert.equal(mixed.length,inserted.length+1);
+  assert.deepEqual(mixed[0],inserted[0]);
+  assert.equal(mixed[1].type,original[0].type);
+  assert.equal(mixed[1].items[0].body,original[0].items[0].body);
+  assert.deepEqual(mixed.slice(2),original);
+  await e.page.locator('[data-history-undo]').press('Enter');
+  assert.deepEqual(await read(),inserted);
+ }
+ const first=e.page.locator('.studio-card').first();
+ const addAfter=first.getByRole('button',{name:'Add after block 1',exact:true});
+ if (!await addAfter.isVisible()) await first.locator(':scope > summary').press('Enter');
+ await addAfter.press('Enter');
+ await e.page.locator('[data-insert="pricing"]').press('Enter');
+ const final=await read();
+ assert.equal(final[1].type,'pricing');
+ assert.deepEqual([final[0],...final.slice(2)],inserted);
+ assert.equal(e.posts.length,posts,'positioning never saves or publishes');
+ await shot(e,'positional-insert');
+});
+
+registerBuilderHistoryTests({environment, origin, builder, base, keyboard, capture, openLibraryPicker, shot});

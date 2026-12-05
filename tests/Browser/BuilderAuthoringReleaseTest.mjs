@@ -63,9 +63,9 @@ for(const options of [{width:390,js:false,dark:false},{width:1440,js:true,dark:t
  const illustration=page.locator('.release-review-heading img');assert.equal(await illustration.getAttribute('alt'),'');assert.equal(await illustration.evaluate(image=>image.complete&&image.naturalWidth===640),true);
  assert.equal(await page.getByText('No release selected',{exact:true}).isVisible(),true);
  assert.equal(await page.getByText('https://site.customer-1.invalid',{exact:true}).isVisible(),true);
- const list=page.getByRole('heading',{name:'Saved pages in this review'}),redirect=page.locator('#redirect-draft'),history=page.locator('#release-history');
+ const list=page.getByRole('heading',{name:'Saved pages in this review'}),redirect=page.locator('#redirect-draft-options'),history=page.locator('#release-history');
  assert.equal(await redirect.getAttribute('open'),null);assert.equal(await history.getAttribute('open'),null);
- assert.equal(await list.evaluate(el=>el.getBoundingClientRect().top < document.querySelector('#redirect-draft').getBoundingClientRect().top),true);
+ assert.equal(await list.evaluate(el=>el.getBoundingClientRect().top < document.querySelector('#redirect-draft-options').getBoundingClientRect().top),true);
  const before=await call({path:base+'/releases'});
  const button=page.getByRole('button',{name:'Publish checked release',exact:true});
  await button.click();assert.equal(requests.filter(x=>x.method==='POST').length,0);assert.equal(await page.getByRole('checkbox',{name:'I approve selecting this reviewed release.'}).evaluate(el=>el===document.activeElement&&el.validity.valueMissing),true);
@@ -79,7 +79,11 @@ for(const options of [{width:390,js:false,dark:false},{width:1440,js:true,dark:t
  const original=await call({public:true,path:frozenPhoto});assert.equal(original.status,200);assert.equal(original.headers['Content-Type'],'image/png');
  for(const path of ['/',frozenPhoto]){const head=await call({public:true,path,method:'HEAD'});assert.equal(head.status,200);assert.equal(head.bytes.length,0);assert.equal(Number(head.headers['Content-Length']),(await call({public:true,path})).bytes.length);}
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
- await call({control:'delete_photo'});await page.reload();assert.equal(await page.getByRole('img',{name:'Synthetic project photo',exact:true}).evaluate(image=>image.complete&&image.naturalWidth>0),true);
+ await call({control:'delete_photo'});await page.reload();
+ const reloadedPhoto=page.getByRole('img',{name:'Synthetic project photo',exact:true});
+ assert.equal(await reloadedPhoto.getAttribute('src'),frozenPhoto);
+ await reloadedPhoto.evaluate(image=>image.decode());
+ assert.equal(await reloadedPhoto.evaluate(image=>image.complete&&image.naturalWidth>0),true);
  assert.deepEqual((await call({public:true,path:frozenPhoto})).bytes,original.bytes);
  await call({control:'restore_photo'});await save(call,'Updated studio','Second approved design');await page.goto(origin+base+'/releases');
  await page.getByRole('checkbox',{name:'I approve selecting this reviewed release.'}).check();await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'),page.getByRole('button',{name:'Publish checked release',exact:true}).click()]);
@@ -118,4 +122,27 @@ for(const width of [390,1440])test(`release decisions and native disclosures rem
  const disclosure=page.getByText('Redirect draft and page exclusions',{exact:true});await disclosure.press('Enter');
  assert.equal(await page.getByLabel('Same-site redirects',{exact:true}).isVisible(),true);assert.equal(await page.getByRole('button',{name:'Save redirect draft',exact:true}).isVisible(),true);
  assert.deepEqual(unexpected,[]);
+});
+
+test('animation picked in the block editor survives save and reload and appears in saved preview',async t=>{
+ const call=fixture(t);await save(call);
+ const {context}=await mount(t,call,{width:1440,js:true,dark:false});
+ const page=await context.newPage();page.setDefaultTimeout(7000);await page.goto(origin+base+'/pages/1');
+ const drawer=page.locator('details').filter({has:page.locator(':scope > summary.studio-block-summary')}).filter({hasText:'Our services'}).last();
+ if(await drawer.getAttribute('open')===null) await drawer.locator(':scope > summary').click();
+ await drawer.getByText('Block settings',{exact:true}).click();
+ const select=drawer.locator('label').filter({hasText:'Page-load animation'}).locator('select');
+ assert.equal(await select.inputValue(),'none');
+ await select.selectOption('rise');
+ const [saveResponse]=await Promise.all([
+  page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===base+'/pages/1'),
+  page.locator('#builder-save-button').click(),
+ ]);
+ assert.ok([200,302].includes(saveResponse.status()));
+ await page.goto(origin+base+'/pages/1');
+ assert.equal(await page.locator('label').filter({hasText:'Page-load animation'}).locator('select').first().inputValue(),'rise');
+ await page.goto(origin+base+'/pages/1/preview');
+ const block=page.locator('[data-builder-block]').filter({has:page.getByRole('heading',{name:'Our services',exact:true})});
+ assert.equal(await block.getAttribute('data-animation'),'rise');
+ assert.equal(await block.evaluate(el=>getComputedStyle(el).animationName),'none');
 });

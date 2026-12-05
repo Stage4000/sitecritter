@@ -1,3 +1,4 @@
+import {SupportBatchTriage} from './batch-triage.js?v=1';
 const $=id=>document.getElementById(id);
 const panelSurface=document.querySelector('[data-support-surface=admin-panel]')!==null;
 let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch=0,notify=false,quiet=false,known=new Map(),booted=false,pending=null,activeUser=0,rendered=new Set();
@@ -5,9 +6,11 @@ let ticketDirty=false,ticketConflict=false,editVersion=0;
 let notificationProblem=false,deviceCursor='',deviceBusy=false;
 let moreHistoryRequest=null;
 let inboxBefore=0,nextInboxBefore=0,inboxStatus='',inboxSearch='',inboxAssignment='',inboxReading='';
+const batchTriage=$('support-batch')?new SupportBatchTriage({api,reload:loadInbox,canMutate:()=>!busy&&!pending}):{sync(){},clearPrivate(){}};
 const pendingGuidance='Reply confirmation is pending. Use Send with the original text and Internal note setting to retry safely. Polling does not resend replies.';
 const state=(text,error=false)=>{$('status').textContent=text;$('status').dataset.error=String(error)};
 async function api(action,data={},get=false,operation=null){
+ const requestEpoch=epoch;
  if(navigator.onLine===false)throw Error('You are offline. Reconnect before sending or loading support updates.');
  const payload={action,workspace,...data};
  const options={credentials:'same-origin',cache:'no-store'};
@@ -17,7 +20,7 @@ async function api(action,data={},get=false,operation=null){
  if(panelSurface)options.headers={...options.headers,'X-SiteCritter-Support-Surface':'admin-panel'};
  const response=await fetch(url,options);const result=await response.json();
  if(!response.ok){
- if((response.status===401||response.status===403)&&(!operation||pending===operation)){
+ if((response.status===401||response.status===403)&&requestEpoch===epoch&&(!operation||pending===operation)){
   clearPrivate(response.status===401?'Sign in to continue':'Support access unavailable');state(result.error||'Support unavailable',true);
  }
  const error=Error(result.error||'Support unavailable');error.status=response.status;throw error;
@@ -52,7 +55,7 @@ async function loadInbox(){
  $('inbox-empty').textContent=inboxBefore?'No older tickets match this filter.':'No tickets match this filter.';
  nextInboxBefore=result.tickets.length===100?Math.min(...result.tickets.map(ticket=>Number(ticket.id))):0;
  $('older-tickets').disabled=!nextInboxBefore;$('newest-tickets').disabled=!inboxBefore;
- csrf=result.csrf;const previousButtons=new Map([...$('inbox').children].map(button=>[button.dataset.ticketId,button])),buttons=[];
+ csrf=result.csrf;batchTriage.sync(workspace+':'+activeUser,result.tickets,result.agents);const previousButtons=new Map([...$('inbox').children].map(button=>[button.dataset.ticketId,button])),buttons=[];
  for(const ticket of result.tickets){
   const key=String(ticket.id),button=previousButtons.get(key)||node('button','');
   button.textContent='Ticket #'+ticket.id+' · '+ticket.subject+' · '+ticket.status+' · '+ticket.unread+' unread';
@@ -178,6 +181,7 @@ function clearSearch(){
 $('workspace-form').onsubmit=async e=>{
  e.preventDefault();
  if(!canLeave()){$('workspace').value=workspace?String(workspace):'';return}
+ batchTriage.clearPrivate();
  clearSearch();clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();clearHistoryPage();$('body').value='';$('internal').checked=false;updateReplyMode();$('subject').textContent='Select a ticket';$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
@@ -261,6 +265,7 @@ function deviceControls(result){
  $('support-signin').hidden=result.persistent===false;
 }
 function clearPrivate(heading,forgetLink=true){
+ batchTriage.clearPrivate();
  if(forgetLink)clearTicketLink();
  if($('support-configuration'))$('support-configuration').hidden=true;
  $('reply').querySelector('button').disabled=false;

@@ -16,10 +16,11 @@ final class BuilderSettingsSnapshot
         $theme = $settings->hydrate($website['theme'] ?? $website['theme_json'] ?? null);
         $accent = BuilderSiteSettings::accentColor($theme['accent']) ?? '#0d6efd';
         if (strlen($accent) === 4) $accent = '#' . $accent[1] . $accent[1] . $accent[2] . $accent[2] . $accent[3] . $accent[3];
-        $values = ['website_name' => (string) $website['name'], 'accent_color' => strtolower($accent)];
+        $values = ['website_name' => (string) $website['name'], 'accent_color' => strtolower($accent), 'font_pair' => $theme['font_pair']];
         foreach (['footer_text', 'default_seo_title', 'default_seo_description', 'business_name', 'business_phone', 'business_email', 'business_address'] as $field) {
             $values[$field] = (string) $theme[$field];
         }
+        foreach (BuilderTextTypography::settingChoices() as $key => $choices) $values[$key] = (string) $theme[$key];
         $business = (string) $theme['business_name'];
         $values['business_name'] = $business !== '' ? $business : $values['website_name'];
         $publicLinks = (new BuilderSettingsSubmission())->read(['website_name'=>$values['website_name'], 'social_links'=>$settings->socialLinksToText($theme)]);

@@ -2,7 +2,7 @@
     <section class="site-auth-card" aria-labelledby="login-heading">
         <p class="site-auth-eyebrow">SiteCritter account</p>
         <h1 id="login-heading">Sign in</h1>
-        <p class="site-auth-intro">Open your SiteCritter control panel.</p>
+        <p class="site-auth-intro"><?= isset($signup_plan_id) ? 'Sign in to review your plan. Nothing is ordered when you sign in.' : 'Open your SiteCritter control panel.' ?></p>
         <?php require __DIR__ . '/partials/plan-choice.php'; ?>
         <form class="site-auth-form" method="post" action="/login">
             <?= csrf_input() ?>

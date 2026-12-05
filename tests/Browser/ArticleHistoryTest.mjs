@@ -23,13 +23,25 @@ for (const cache of [true, false]) {
             res.end(req.url === '/services/10/articles/1' ? html : '<h1>Synthetic saved response</h1>');
         });
         await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-        t.after(() => new Promise(resolve => server.close(resolve)));
+        let browser;
+        t.after(async () => {
+            // Stop the browser before waiting for its HTTP connections to close.
+            // Separate FIFO hooks can otherwise leave cleanup waiting forever.
+            try { await browser?.close(); }
+            finally {
+                server.closeAllConnections();
+                await new Promise(resolve => server.close(resolve));
+            }
+        }, { timeout: 10000 });
         const origin = `http://127.0.0.1:${server.address().port}`;
-        const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium',
+        browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium',
             ...(cache ? { ignoreDefaultArgs: ['--disable-back-forward-cache'] } : {}) });
-        t.after(() => browser.close());
         const page = await browser.newPage({ viewport: { width: cache ? 390 : 1440, height: 850 } });
+        // History and dirty-state assertions need only this loopback fixture.
+        // A CDN outage must not turn an isolated browser test into a network wait.
+        await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
         page.setDefaultTimeout(5000);
+        page.setDefaultNavigationTimeout(5000);
         await page.goto(origin + '/services/10/articles/1');
         await page.getByRole('textbox', { name: 'Article title', exact: true }).fill('Restored edited title');
         await page.getByRole('button', { name: 'Save draft', exact: true }).press('Enter');

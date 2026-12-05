@@ -9,6 +9,7 @@ use App\Http\Response;
 use App\Services\BlogConflict;
 use App\Services\BlogEditorialPlanner;
 use App\Services\BlogPlannerQuery;
+use App\Services\BlogPlannerCalendar;
 use App\Services\PlatformSuperAdmin;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -54,6 +55,29 @@ final class BlogPlannerController
         $shiftDays = '7';
         $review = null;
         $canConfirm = false;
+        if ($action === 'browse' && $request->input('format') === 'ical' && $status === 200) {
+            try {
+                $download = $planner->calendar($identity['customer'], $identity['service'], $query, $now);
+                $fresh = $this->identity($request);
+                if ($fresh instanceof Response) return $fresh;
+                if ($fresh !== $identity) return $this->unavailable(404);
+                if (!$download['calendarComplete']) {
+                    $notice = 'The complete month could not be exported. Use title or topic filters to choose at most '
+                        . BlogEditorialPlanner::CALENDAR_LIMIT . ' plans, then try again. No partial calendar was downloaded.';
+                    $status = 422;
+                } else {
+                    $body = BlogPlannerCalendar::render((int)$download['website']['id'], (string)$download['website']['name'],
+                        $download['plans'], $now, (string)($this->app->config()['url'] ?? 'http://localhost:8000'));
+                    return new Response($body, 200, ['Content-Type'=>'text/calendar; charset=utf-8',
+                        'Content-Disposition'=>'attachment; filename="sitecritter-editorial-' . $query->month . '.ics"',
+                        'Cache-Control'=>'private, no-store', 'X-Content-Type-Options'=>'nosniff']);
+                }
+            } catch (DomainException) {
+                return $this->unavailable(404);
+            } catch (\Throwable) {
+                return $this->unavailable(503);
+            }
+        }
         if ($action !== 'browse' && $status === 200) {
             $rawDays = $request->bodyInput('shift_days');
             $shiftDays = is_string($rawDays) && strlen($rawDays) <= 4 ? $rawDays : '';

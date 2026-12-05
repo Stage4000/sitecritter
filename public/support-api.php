@@ -196,6 +196,15 @@ try {
         support_reply($desk->send($workspace,support_int($input,'conversation'),$actor,
             support_string($input,'client_id'),support_string($input,'body'),$action==='note'));
     }
+    if ($action==='batch-update') {
+        $limits->take('agent-batch:'.$workspace.':'.$userId,30);
+        $tickets=$input['tickets']??null;
+        if (!is_array($tickets)) {throw new SupportError('Choose the tickets to update.');}
+        $status=support_string($input,'status');$assignment=$input['assignment']??null;
+        $keepAssignment=$assignment==='keep';
+        $assigned=$keepAssignment||$assignment==='unassigned'?null:support_int($input,'assignment');
+        support_reply($desk->updateBatch($workspace,$actor,$tickets,$status==='keep'?null:$status,$assigned,$keepAssignment));
+    }
     if ($action==='update') {
         $assigned=isset($input['assigned'])?support_int($input,'assigned'):null;
         support_reply($desk->update($workspace,support_int($input,'conversation'),$actor,

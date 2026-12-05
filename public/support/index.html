@@ -10,6 +10,7 @@
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="stylesheet" href="support.css">
     <link rel="stylesheet" href="inbox.css?v=scrollbars-1">
+    <link rel="stylesheet" href="/support/batch-triage.css?v=1">
 </head>
 <body class="support-inbox">
     <a class="support-skip" href="#support-main">Skip to support</a>
@@ -78,6 +79,33 @@
                 </form>
                 <p id="ticket-search-summary" class="support-hint"></p>
                 <p id="empty-inbox" class="support-hint" hidden></p>
+                <details id="support-batch" class="support-batch" hidden>
+                    <summary>Update several tickets</summary>
+                    <p>Select up to 20 tickets in this workspace, then review the exact status or assignment changes.</p>
+                    <p id="batch-count" role="status">No tickets selected.</p>
+                    <form id="batch-form">
+                        <fieldset id="batch-fields">
+                            <legend>Select tickets and changes</legend>
+                            <div id="batch-choices" class="support-batch-choices" role="group" aria-label="Tickets available for batch selection" tabindex="0"></div>
+                            <label for="batch-status">Change selected ticket statuses</label>
+                            <select id="batch-status"><option value="keep">Keep each status</option><option value="open">Open</option><option value="pending">Pending</option><option value="resolved">Resolved</option></select>
+                            <label for="batch-assignment">Change selected ticket assignments</label>
+                            <select id="batch-assignment"><option value="keep">Keep each assignment</option><option value="unassigned">Unassigned</option></select>
+                        </fieldset>
+                        <button id="batch-review" type="submit">Review selected changes</button>
+                        <button id="batch-clear" type="button" disabled>Clear all selections</button>
+                    </form>
+                    <section id="batch-confirmation" aria-labelledby="batch-heading" hidden>
+                        <h3 id="batch-heading" tabindex="-1">Review ticket changes</h3>
+                        <ul id="batch-reviewed"></ul>
+                        <p>If any selected ticket changed, the whole batch is refused.</p>
+                        <details><summary>What does this update affect?</summary><p>Only the reviewed status and assignment changes are saved. Reading state, messages and internal notes are separate.</p></details>
+                        <button id="batch-apply" type="button">Apply reviewed changes</button>
+                        <button id="batch-back" type="button">Back to selection</button>
+                    </section>
+                    <p id="batch-feedback" role="status"></p>
+                    <button id="batch-recover" type="button" hidden>Clear selection and reload queue</button>
+                </details>
                 <div id="inbox"></div>
                 <div role="group" aria-label="Ticket pages">
                     <button id="newest-tickets" type="button" disabled>Newest tickets</button>
@@ -142,6 +170,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=pending-reply-restore-1"></script>
+    <script type="module" src="inbox.js?v=batch-triage-1"></script>
 </body>
 </html>
