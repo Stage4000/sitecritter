@@ -173,6 +173,28 @@ try {
     test_assert_same('draft',$pdo->query('SELECT publish_status FROM websites WHERE id=20')->fetchColumn());
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
     echo "[PASS] MariaDB nontransactional opening history fails closed without jobs or publishing\n";++$passed;
+
+    // The existing disposable native fixture also proves literal report search
+    // with native prepared statements, latest decisions and bounded paging.
+    $reportIds=[];
+    for($index=1;$index<=27;$index++) $reportIds[]=$app->forumReports()->flag(1,10,1,$thread,6,1,
+        'Literal triage 100%_! issue',hash('md5','report-search-'.$index));
+    $app->forumReports()->decide(1,10,1,$reportIds[0],0,6,1,true,'Resolved for search fixture');
+    $app->forumReports()->decide(1,10,1,$reportIds[0],1,6,1,false,'Reopened for search fixture');
+    $before=$state();
+    $literal=\App\Services\ForumReportSearch::fromInput('100%_!');
+    $found=$second->forumReports()->queue(1,10,false,null,$literal);
+    $expected=array_reverse($reportIds);
+    test_assert_same(array_slice($expected,0,25),array_map('intval',array_column($found['reports'],'id')));
+    test_assert_same($expected[24],$found['nextBefore']);
+    test_assert_same(array_slice($expected,25),array_map('intval',array_column($second->forumReports()->queue(1,10,false,$found['nextBefore'],$literal)['reports'],'id')));
+    test_assert_same([],$second->forumReports()->queue(1,10,true,null,$literal)['reports']);
+    test_assert_same([],$second->forumReports()->queue(1,11,false,null,$literal)['reports']);
+    test_assert_same([],$second->forumReports()->queue(1,10,false,null,\App\Services\ForumReportSearch::fromInput('100xZ!'))['reports']);
+    test_assert_same([],$second->forumReports()->queue(1,10,false,null,\App\Services\ForumReportSearch::fromInput('Reopened for search fixture'))['reports']);
+    test_assert_true(count($second->forumReports()->queue(1,10,false,null,\App\Services\ForumReportSearch::fromInput('Original opening'))['reports'])>0);
+    test_assert_same($before,$state());
+    echo "[PASS] MariaDB literal report search preserves latest decision state tenant scope paging and saved rows\n";++$passed;
     echo 'Passed: ' . $passed . "; Failed: 0\n";
 } finally {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }

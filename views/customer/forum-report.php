@@ -12,6 +12,9 @@ $backQuery = $originState === 'resolved' || isset($queueQuery['queue_before']) ?
 if (isset($queueQuery['queue_before'])) {
     $backQuery['before'] = $queueQuery['queue_before'];
 }
+if (isset($queueQuery['queue_q'])) {
+    $backQuery['q'] = $queueQuery['queue_q'];
+}
 $queueReturnPath = $queuePath . ($backQuery === [] ? '' : '?' . http_build_query($backQuery));
 $submittedDecision = match ($submittedAction) {
     'resolve' => 'Resolve report',

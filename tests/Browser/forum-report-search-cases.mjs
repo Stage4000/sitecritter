@@ -1,0 +1,58 @@
+export function registerForumReportSearchCases({test, assert, environment, keyboard, fits, origin, root}) {
+    for (const width of [320,1440]) test(`search, page, resolve and return to matching Forum reports without JavaScript at ${width}px`, {timeout:90000}, async t => {
+        const {page, fixture} = await environment(t,width,false);
+        await page.emulateMedia({colorScheme:width===320?'dark':'light'});
+        const csrf = {_csrf:'forum-browser-token'};
+        assert.equal((await fixture({method:'POST',path:root+'/categories/1/threads/new',form:{...csrf,action:'save',category_revision:'1',create_key:'a'.repeat(32),title:'Triage subject',body:'Opening message'}})).status,303);
+        for(let id=1;id<=28;id++) assert.equal((await fixture({method:'POST',path:root+'/threads/1/report',form:{...csrf,thread_revision:'1',category_revision:'1',create_key:id.toString(16).padStart(32,'0'),reason:id<=27?'Queue needle 100%_! issue':'Unrelated issue'}})).status,303);
+        const reports=origin+root+'/reports';
+        const initial=await fixture({path:root+'/reports'});
+        await page.goto(reports+'?before=5');
+        const search=page.getByRole('searchbox',{name:'Search thread titles or report reasons',exact:true});
+        await search.fill('100%_!');
+        await keyboard(page,page.getByRole('button',{name:'Search reports',exact:true}));
+        await page.waitForURL(reports+'?state=open&q=100%25_%21');
+        assert.equal(await page.getByRole('link',{name:'Review report for Triage subject',exact:true}).count(),25);
+        await fits(page);
+        if(process.env.FORUM_REPORT_SEARCH_EVIDENCE) await page.screenshot({path:process.env.FORUM_REPORT_SEARCH_EVIDENCE+'/queue-'+width+'.png',fullPage:true});
+        await keyboard(page,page.getByRole('link',{name:'Older reports',exact:true}));
+        await page.waitForURL(reports+'?state=open&q=100%25_%21&before=3');
+        assert.equal(await page.getByRole('link',{name:'Review report for Triage subject',exact:true}).count(),2);
+        await keyboard(page,page.getByRole('link',{name:'Review report for Triage subject',exact:true}).first());
+        const detail=reports+'/2?queue_state=open&queue_before=3&queue_q=100%25_%21';
+        await page.waitForURL(detail);
+        await page.getByLabel('Reason for this decision', {exact:true}).fill('Reviewed from filtered results');
+        await keyboard(page,page.getByRole('button',{name:'Resolve report',exact:true}));
+        await page.getByRole('button',{name:'Reopen report',exact:true}).waitFor();
+        assert.equal(page.url(),detail);
+        await keyboard(page,page.getByRole('link',{name:'Back to owner reports',exact:true}));
+        await page.waitForURL(reports+'?state=open&before=3&q=100%25_%21');
+        assert.equal(await page.getByRole('link',{name:'Review report for Triage subject',exact:true}).count(),1);
+        await keyboard(page,page.getByRole('link',{name:'Resolved reports',exact:true}));
+        assert.equal(await search.inputValue(),'100%_!');
+        assert.equal(await page.getByRole('link',{name:'Review report for Triage subject',exact:true}).count(),1);
+        const state=await fixture({path:root+'/reports?state=resolved&q=100%25_%21'});
+        assert.deepEqual(state.reports,initial.reports);
+        assert.equal(state.reportDecisions.length,initial.reportDecisions.length+1);
+        await page.locator('html').evaluate(el=>el.style.fontSize='200%');
+        await fits(page);
+    });
+    test('invalid Forum report search recovers without broad results or unsafe result markup',async t=>{
+        const {page,fixture}=await environment(t,390);
+        const reports=origin+root+'/reports';
+        await page.goto(reports+'?q%5B%5D=bad');
+        await page.getByRole('alert').filter({hasText:'No report results are shown'}).waitFor();
+        assert.equal(await page.getByRole('link',{name:/Review report for/}).count(),0);
+        const search=page.getByRole('searchbox',{name:'Search thread titles or report reasons',exact:true});
+        assert.equal(await search.getAttribute('aria-invalid'),'true');
+        await search.fill('<script>');
+        await keyboard(page,page.getByRole('button',{name:'Search reports',exact:true}));
+        await page.getByRole('heading',{name:'No matching reports',exact:true}).waitFor();
+        assert.equal(await search.inputValue(),'<script>');
+        await keyboard(page,page.getByRole('link',{name:'Clear search',exact:true}));
+        await page.getByRole('heading',{name:'No open reports',exact:true}).waitFor();
+        assert.equal((await fixture({path:root+'/reports?q=private',customer:2})).status,404);
+        assert.equal((await fixture({path:root+'/reports?q=private',roles:['member']})).status,404);
+        await fits(page);
+    });
+}
