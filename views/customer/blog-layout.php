@@ -12,7 +12,7 @@ $previewArticle = $articles[0] ?? null;
     <div class="alert alert-warning site-notice site-notice--warning" role="alert" data-blog-feedback<?= $notice === '' ? ' hidden' : '' ?>>
         <p class="mb-0" id="blog-layout-error"><?= e($notice) ?></p>
     </div>
-    <p data-blog-current<?= $currentLayoutSnapshot === null ? ' hidden' : '' ?>><?php if ($currentLayoutSnapshot !== null): ?>Currently saved: <?= $currentLayoutSnapshot['values']['layout'] === 'feature' ? 'Photo feature' : 'Reading' ?>; author and topic <?= $currentLayoutSnapshot['values']['show_details'] ? 'shown' : 'hidden' ?>. Your choices remain below.<?php endif; ?></p>
+    <p data-blog-current<?= $currentLayoutSnapshot === null ? ' hidden' : '' ?>><?php if ($currentLayoutSnapshot !== null): ?>Currently saved: <?= e(\App\Services\BlogLayoutSnapshot::LABELS[$currentLayoutSnapshot['values']['layout']]) ?>; author and topic <?= $currentLayoutSnapshot['values']['show_details'] ? 'shown' : 'hidden' ?>. Your choices remain below.<?php endif; ?></p>
     <section data-blog-recovery aria-labelledby="blog-layout-recovery-title"<?= !$savePaused ? ' hidden' : '' ?>>
         <h2 class="h5" id="blog-layout-recovery-title">How to finish saving</h2>
         <ol>
@@ -37,6 +37,10 @@ $previewArticle = $articles[0] ?? null;
             <label class="blog-layout-option card d-flex flex-row gap-3 align-items-start p-3 mb-3">
                 <input class="form-check-input mt-1 flex-shrink-0" type="radio" name="layout" value="feature"<?= $blogLayout['layout'] === 'feature' ? ' checked' : '' ?>>
                 <span><strong class="d-block">Photo feature</strong>Place the photo beside the headline on wider screens.</span>
+            </label>
+            <label class="blog-layout-option card d-flex flex-row gap-3 align-items-start p-3 mb-3">
+                <input class="form-check-input mt-1 flex-shrink-0" type="radio" name="layout" value="magazine"<?= $blogLayout['layout'] === 'magazine' ? ' checked' : '' ?>>
+                <span><strong class="d-block">Magazine</strong>Give the first article extra space, followed by a compact grid. Use a wider photo and headline for each story.</span>
             </label>
             <label class="d-flex gap-3 align-items-center py-2 blog-layout-details">
                 <input class="form-check-input m-0 flex-shrink-0" type="checkbox" name="show_details" value="1"<?= $blogLayout['showDetails'] ? ' checked' : '' ?>>
@@ -65,7 +69,7 @@ $previewArticle = $articles[0] ?? null;
         <?php endif; ?>
     </div>
     <script type="application/json" data-blog-snapshot><?= json_encode($layoutSnapshot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-    <script src="/assets/blog-layout-save.js?v=1" defer></script>
+    <script src="/assets/blog-layout-save.js?v=2" defer></script>
 </section>
 <style>
 .site-blog-layout { overflow-wrap: anywhere; }

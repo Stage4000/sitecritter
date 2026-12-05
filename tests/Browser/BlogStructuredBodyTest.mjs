@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import { registerBlogMagazineCases } from './blog-magazine-cases.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8');
@@ -31,13 +32,13 @@ async function environment(t, width, js = true, theme = 'light') {
         const request = route.request(), url = new URL(request.url());
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
         assert.equal(url.origin, origin, 'Every request is fulfilled offnetwork');
-        const assets = ['app.css', 'panel-product.css', 'article-body.css', 'article-body.js', 'article-draft.js', 'article-text-limits.js', 'media-picker.js'];
+        const assets = ['app.css', 'panel-product.css', 'article-body.css', 'article-body.js', 'article-draft.js', 'article-text-limits.js', 'media-picker.js', 'blog-layout-save.js'];
         if (url.pathname.startsWith('/assets/')) {
             const name = url.pathname.slice(8); assert.ok(assets.includes(name), `Unregistered asset ${name}`);
             return route.fulfill({ contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(new URL('../../public/assets/' + name, import.meta.url)) });
         }
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
-        const response = await fixture({ method: request.method(), path: url.pathname + url.search, postData: request.postData() || '' });
+        const response = await fixture({ method: request.method(), path: url.pathname + url.search, postData: request.postData() || '', headers: {HTTP_ACCEPT: request.headers().accept || ''} });
         requests.push({ method: request.method(), path: url.pathname + url.search, response });
         if (response.headers.Location) {
             assert.ok([302, 303].includes(response.status));
@@ -61,6 +62,7 @@ async function keyboard(page, target, activate = 'Enter') {
     await page.keyboard.press(activate);
 }
 async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+registerBlogMagazineCases({test,assert,environment,keyboard,fits,origin,base});
 async function add(page, label) {
     await keyboard(page, page.getByText('Add an article section', { exact: true }));
     await keyboard(page, page.getByRole('button', { name: 'Add ' + label, exact: true }));

@@ -40,12 +40,13 @@ final class BlogService
             $params['title_search'] = '%' . strtr($titleSearch, ['!'=>'!!', '%'=>'!%', '_'=>'!_']) . '%';
         }
         $rows=$this->rows('SELECT a.id,a.revision,a.updated_at,r.content_json FROM website_articles a INNER JOIN website_article_revisions r ON r.article_id=a.id AND r.revision=a.revision WHERE a.website_id=:website'.$where.' ORDER BY a.id DESC LIMIT 26',$params);
-        $more=count($rows)>25;$rows=array_slice($rows,0,25);$articles=[];
+        $more=count($rows)>25;$rows=array_slice($rows,0,25);$articles=[];$articlePhotos=[];
         foreach ($rows as $row) {
             $content = $this->decode((string) $row['content_json']);
             $articleSummary = ['id' => (int) $row['id'], 'title' => $content['title'], 'updated_at' => $row['updated_at']];
             if ($includeLayout) {
                 $articleSummary += ['summary' => $content['summary'], 'author_name' => $content['author_name'], 'category' => $content['category']];
+                $articlePhotos[(int)$row['id']] = ['asset' => $content['asset_id'], 'alt' => $content['alt_text']];
             } elseif ($includeTopics) {
                 $articleSummary['category'] = $content['category'];
                 $articleSummary['summary'] = $content['summary'];
@@ -61,6 +62,14 @@ final class BlogService
             foreach($assets as $asset){if($asset['id']===$content['asset_id']){$selected=['public_path'=>$asset['public_path'],'alt_text'=>$content['alt_text']];}}
         }
         $inlinePhotos=[];foreach($assets as $asset)$inlinePhotos[$asset['id']]=$asset['public_path'];
+        if ($includeLayout) {
+            foreach ($articles as &$entry) {
+                $photo = $articlePhotos[$entry['id']];
+                $entry['photo'] = is_int($photo['asset']) && isset($inlinePhotos[$photo['asset']])
+                    ? ['path' => $inlinePhotos[$photo['asset']], 'alt' => $photo['alt']] : null;
+            }
+            unset($entry);
+        }
         if($includeLayout && $article!==null)$inlinePhotos=$this->availableInlinePhotos($article['content']['body'],(int)$site['id'],$serviceId,$inlinePhotos);
         $workspace = ['inlinePhotos'=>$inlinePhotos,'service'=>['id'=>$serviceId,'name'=>$site['service_name']],'website'=>['id'=>(int)$site['id'],'name'=>$site['name'],'theme_json'=>$site['theme_json']], 'canEdit'=>true,'articles'=>$articles,'article'=>$article,'assets'=>array_map(static fn(array $a):array=>['id'=>$a['id'],'original_name'=>$a['original_name']],$assets),'revisions'=>$history['revisions'],'nextVersionBefore'=>$history['nextVersionBefore'],'versionsBefore'=>null,'nextBefore'=>$more?(int)$articles[count($articles)-1]['id']:null,'selectedAsset'=>$selected];
         if ($includeTopics) {
@@ -231,7 +240,7 @@ final class BlogService
         if ($row === null) {
             return ['layout' => 'reading', 'showDetails' => true, 'revision' => 0];
         }
-        if (!in_array($row['layout'], ['reading', 'feature'], true)
+        if (!BlogLayoutSnapshot::supported($row['layout'])
             || !in_array((string) $row['show_details'], ['0', '1'], true)
             || (int) $row['revision'] < 1
         ) {
@@ -253,7 +262,7 @@ final class BlogService
     public function saveLayout(int $customerId, int $serviceId, int $expectedRevision, string $layout, bool $showDetails, int $actor,
         ?int $websiteIdentity = null, ?callable $authorize = null): array
     {
-        if (!in_array($layout, ['reading', 'feature'], true) || $expectedRevision < 0 || $expectedRevision >= PHP_INT_MAX - 1) {
+        if (!BlogLayoutSnapshot::supported($layout) || $expectedRevision < 0 || $expectedRevision >= PHP_INT_MAX - 1) {
             throw new DomainException('Invalid Blog layout.');
         }
         $this->owned($customerId, $serviceId);

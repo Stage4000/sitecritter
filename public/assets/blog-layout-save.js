@@ -13,11 +13,11 @@
     const error = root.querySelector('#blog-layout-error');
     const recovery = root.querySelector('[data-blog-recovery]');
     const current = root.querySelector('[data-blog-current]');
-    if (!form || choices?.length !== 2 || !details || !revision || !identity || !button || !status || !feedback || !error || !recovery || !current) return;
+    if (!form || choices?.length !== 3 || !details || !revision || !identity || !button || !status || !feedback || !error || !recovery || !current) return;
     const valid = value => value && typeof value === 'object' && value.identity === identity.value
         && typeof value.revision === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value.revision)
         && (value.revision.length < 19 || value.revision <= '9223372036854775807')
-        && value.values && ['reading','feature'].includes(value.values.layout) && typeof value.values.show_details === 'boolean';
+        && value.values && ['reading','feature','magazine'].includes(value.values.layout) && typeof value.values.show_details === 'boolean';
     let saved;
     try { saved = JSON.parse(root.querySelector('[data-blog-snapshot]').textContent); } catch { return; }
     if (!valid(saved) || saved.revision !== revision.value) return;
@@ -41,7 +41,7 @@
         paused = true; uncertain = true;
         feedback.hidden = false; error.textContent = message; recovery.hidden = false;
         if (valid(snapshot)) {
-            current.textContent = 'Currently saved: ' + (snapshot.values.layout === 'feature' ? 'Photo feature' : 'Reading')
+            current.textContent = 'Currently saved: ' + ({reading:'Reading',feature:'Photo feature',magazine:'Magazine'}[snapshot.values.layout])
                 + '; author and topic ' + (snapshot.values.show_details ? 'shown' : 'hidden') + '. Your choices remain below.';
             current.hidden = false;
         }
