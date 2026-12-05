@@ -5,13 +5,18 @@ import {registerBuilderHistoryTests} from './builder-undo-history-cases.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const root=fileURLToPath(new URL('../..',import.meta.url)),origin='https://platform.example.test',builder='/services/10/builder',base=builder+'/sections';let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});after(async()=>{await browser?.close();});
-async function environment(t,width=390,theme='light',javascript=false){
+async function environment(t,width=390,theme='light',javascript=false,syntheticCatalog=false){
  const child=spawn(process.env.PHP_BINARY||'php',[resolve(root,'tests/Browser/builder-section-library-fixture.php')]);const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='',pending=Promise.resolve();child.stderr.on('data',v=>stderr+=v);const complete=once(child,'exit');const ready=JSON.parse((await lines.next()).value);assert.equal(ready.ready,true);
  const fixture=input=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);const result=JSON.parse(line.value);return{...result,body:Buffer.from(result.bodyBase64,'base64').toString('utf8')};});pending=next.catch(()=>{});return next;};
  const context=await browser.newContext({viewport:{width,height:950},colorScheme:theme,javaScriptEnabled:javascript}),responses=[],posts=[],errors=[],unexpected=[];
  t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await complete)[0],0,stderr);assert.equal(stderr,'');assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);});
  await context.route('**/*',async route=>{const request=route.request(),url=new URL(request.url());if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:readFileSync(process.env.FORMS_BOOTSTRAP_CSS)});
  if(url.origin!==origin){unexpected.push(url.href);return route.abort();}
+ if(syntheticCatalog&&url.pathname==='/assets/block-studio.js'){
+  const js=readFileSync(resolve(root,'public/assets/block-studio.js'),'utf8');
+  const entries=Array.from({length:1000},(_,i)=>['content','Synthetic '+String(i+1).padStart(4,'0'),'Stress example only','text',{heading:'Synthetic '+String(i+1).padStart(4,'0'),body:'Fixture only.'}]);
+  return route.fulfill({contentType:'text/javascript',body:js.replace('    const catalog = presets.map','    presets.push(...'+JSON.stringify(entries)+');\n    const catalog = presets.map')});
+ }
  if(/^\/assets\/(?:app\.css|panel-product\.css|block-studio\.(?:css|js)|builder-sections\.css|builder-draft-save\.js|media-picker\.js|sitecritter-guide-mascot\.webp|scenes\/sitecritter-(?:builder|release)-scene-v1-640\.webp|builder-demos\/(?:studio-hero|auto-detail|stay-hero|table-detail)-thumb\.webp)$/.test(url.pathname))return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp',body:readFileSync(resolve(root,'public','.'+url.pathname))});
  if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
  if(url.pathname!==ready.photo&&!/^\/services\/(?:10|11)\/builder(?:\/sections(?:\/capture|\/receipts\/[a-f0-9]{64}|\/[1-9][0-9]*(?:\/preview)?)?|\/pages\/(?:create|[1-9][0-9]*(?:\/preview)?)|\/releases)?$/.test(url.pathname)){unexpected.push(url.href);return route.abort();}
@@ -200,4 +205,34 @@ test('one Builder library mixes industry starters without replacing prior editab
  assert.deepEqual(mixed.slice(0,starting.length),starting);
  assert.deepEqual(mixed.slice(-3).map(block=>block.style.layout),library.map(entry=>entry[1]));
  assert.equal(e.posts.length,0,'Inserting from the shared catalog stays in the current unsaved draft.');
+});
+
+test('the shared picker renders only 24 of 1000 matching blocks and stays keyboard usable',async t=>{
+ const e=await environment(t,320,'light',true,true);
+ await e.page.goto(origin+builder+'/pages/'+e.ready.contact);
+ await keyboard(e.page,e.page.getByRole('button',{name:'Add block',exact:true}));
+ const studio=e.page.locator('#block-studio');
+ const search=studio.locator('[data-palette-search]');
+ const cards=studio.locator('[data-palette-options] [data-insert]');
+ const status=studio.locator('[data-palette-result-status]');
+ await search.fill('synthetic');
+ assert.equal(await cards.count(),24);
+ assert.equal(await status.textContent(),'1–24 of 1000 blocks.');
+ const next=studio.getByRole('button',{name:'Next blocks',exact:true});
+ await next.focus();
+ await e.page.keyboard.press('Enter');
+ assert.equal(await status.textContent(),'25–48 of 1000 blocks.');
+ assert.equal(await status.evaluate(el=>el===document.activeElement),true);
+ assert.equal(await cards.count(),24);
+ assert.match(await cards.first().textContent(),/Synthetic 0025/);
+ await search.fill('synthetic 1000');
+ assert.equal(await cards.count(),1);
+ assert.equal(await status.textContent(),'1–1 of 1 blocks.');
+ await e.page.keyboard.press('Enter');
+ assert.equal(e.posts.length,0);
+ await e.page.keyboard.press('ArrowDown');
+ assert.equal(await cards.first().evaluate(el=>el===document.activeElement),true);
+ await e.page.keyboard.press('Enter');
+ assert.equal(JSON.parse(await studio.locator('[data-stack-input]').inputValue()).at(-1).heading,'Synthetic 1000');
+ assert.equal(e.posts.length,0);
 });

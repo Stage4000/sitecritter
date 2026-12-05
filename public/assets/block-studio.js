@@ -17,6 +17,12 @@
     const paletteSearch = studio.querySelector('[data-palette-search]');
     const paletteEmpty = studio.querySelector('[data-palette-empty]');
     const paletteCategory = studio.querySelector('[data-palette-category]');
+    const paletteResultStatus = studio.querySelector('[data-palette-result-status]');
+    const palettePagination = studio.querySelector('[data-palette-pagination]');
+    const palettePrevious = studio.querySelector('[data-palette-previous]');
+    const paletteNext = studio.querySelector('[data-palette-next]');
+    const palettePageSize = 24;
+    let palettePage = 0;
     const undoButton = studio.querySelector('[data-undo-remove]');
     const historyUndo = studio.querySelector('[data-history-undo]');
     const historyRedo = studio.querySelector('[data-history-redo]');
@@ -144,17 +150,25 @@
     function focusCard(index) { const card = list.children[index]; if (card instanceof HTMLDetailsElement) { card.open = true; activeBlock = stack[index]; } card?.querySelector('[data-card-focus]')?.focus(); }
     function filterPalette(announce = false) {
         const terms = paletteSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-        let count = 0;
-        for (const option of paletteOptions.children) {
-            const text = option.dataset.search;
-            const match = terms.every(term => text.includes(term)) && (!paletteCategory?.value || option.dataset.category === paletteCategory.value);
-            option.hidden = !match;
-            // Explicit display overrides the preset's grid display declaration.
-            option.style.display = match ? '' : 'none';
-            if (match) count++;
-        }
+        const category = paletteCategory?.value || '';
+        const matches = catalog.filter(entry => (!category || entry.category === category) && terms.every(term => entry.search.includes(term)));
+        const count = matches.length;
+        const pages = Math.max(1, Math.ceil(count / palettePageSize));
+        palettePage = Math.max(0, Math.min(palettePage, pages - 1));
+        const start = palettePage * palettePageSize;
+        paletteOptions.replaceChildren(...matches.slice(start, start + palettePageSize).map(makePreset));
         paletteEmpty.hidden = count > 0;
-        if (announce) setStatus(count === 1 ? '1 matching block.' : count + ' matching blocks.');
+        if (paletteResultStatus) paletteResultStatus.textContent = count === 0
+            ? '0 matching blocks.' : String(start + 1) + '–' + Math.min(start + palettePageSize, count) + ' of ' + count + ' blocks.';
+        if (palettePagination) palettePagination.hidden = pages <= 1;
+        if (palettePrevious) palettePrevious.disabled = palettePage === 0;
+        if (paletteNext) paletteNext.disabled = palettePage >= pages - 1;
+        if (announce && !paletteResultStatus) setStatus(count === 1 ? '1 matching block.' : count + ' matching blocks.');
+    }
+    function changePalettePage(offset) {
+        palettePage += offset;
+        filterPalette(true);
+        paletteResultStatus?.focus();
     }
     function setPalette(open, initiator = null, after = null) {
         palette.hidden = !open;
@@ -166,6 +180,7 @@
         if (open) {
             paletteButton = initiator;
             paletteHeading.textContent = after === null ? 'Choose a block' : 'Choose a block to add after block ' + (stack.indexOf(after) + 1);
+            palettePage = 0;
             paletteSearch.value = '';
             if (paletteCategory) paletteCategory.value = '';
             filterPalette();
@@ -624,7 +639,8 @@
         studio.querySelector('[data-section-builtins]').setAttribute('aria-pressed', String(!library));
         palette.querySelectorAll('[data-starter-control]').forEach(control => { control.hidden = library; });
         paletteOptions.hidden = library;
-        if (library) paletteEmpty.hidden = true;
+        if (library) { paletteEmpty.hidden = true; if (paletteResultStatus) paletteResultStatus.hidden = true; }
+        else if (paletteResultStatus) paletteResultStatus.hidden = false;
         if (!library) filterPalette();
     }
     async function sectionJson(path) {
@@ -735,7 +751,12 @@
         ['facts', 'Nonprofit outcome ledger', 'Nonprofit · Put outcome figures next to a full-width measurement note', 'facts', {heading:'What changed',facts:[{value:'People reached',label:'Enter a verified count and period.'},{value:'Services delivered',label:'Enter the verified count and unit.'},{value:'How we measure',label:'Explain your data source and what is not included.'}],style:{layout:'outcome-ledger'}}],
         ['process', 'Retail fulfillment runbook', 'Retail · Separate fulfillment steps from a full-width exception handoff', 'process', {heading:'After you order',steps:[{heading:'Order confirmation',body:'Tell buyers when confirmation arrives.'},{heading:'Pack and dispatch',body:'Describe handling time and tracking.'},{heading:'Delivery',body:'Explain the delivery window and pickup options.'},{heading:'Need to change something?',body:'Give buyers a route for changes, delays or returns.'}],style:{layout:'fulfillment-runbook'}}],
     ];
-    presets.forEach(([type, title, description, preview, content]) => {
+    const catalog = presets.map(([type, title, description, preview, content]) => ({
+        type, title, description, preview, content,
+        category: ['hero','content','gallery'].includes(type) ? 'start' : ['features','facts','cards','process'].includes(type) ? 'explain' : ['faq','testimonials'].includes(type) ? 'trust' : 'act',
+        search: [type, names[type], title, description].join(' ').toLowerCase(),
+    }));
+    function makePreset({type, title, description, preview, content}) {
         const item = button('', () => {
             if (stack.length >= 30 || (type === 'form' && stack.some(block => block.type === 'form'))) return;
             const anchor = stack.indexOf(paletteAfter);
@@ -745,21 +766,26 @@
             setStatus(title + ' added at position ' + (index + 1) + '.');
         }, 'studio-preset');
         item.dataset.insert = type;
-        item.dataset.category = ['hero','content','gallery'].includes(type) ? 'start' : ['features','facts','cards','process'].includes(type) ? 'explain' : ['faq','testimonials'].includes(type) ? 'trust' : 'act';
-        item.dataset.search = [type, names[type], title, description].join(' ').toLowerCase();
+        item.disabled = stack.length >= 30 || (type === 'form' && stack.some(block => block.type === 'form'));
         const graphic = node('span', 'studio-preset-graphic studio-tile-' + preview);
         graphic.setAttribute('aria-hidden', 'true');
         for (let i = 0; i < 3; i++) graphic.append(node('i'));
         item.append(graphic, node('strong', '', title), node('small', '', description));
-        paletteOptions.append(item);
-    });
+        return item;
+    }
     paletteTriggers.forEach(control => control.addEventListener('click', () => setPalette(palette.hidden || paletteAfter !== null, control)));
     studio.querySelector('[data-close-palette]').addEventListener('click', () => setPalette(false));
-    paletteSearch.addEventListener('input', () => filterPalette(true));
-    paletteCategory?.addEventListener('change', () => filterPalette(true));
+    paletteSearch.addEventListener('input', () => { palettePage = 0; filterPalette(true); });
+    paletteCategory?.addEventListener('change', () => { palettePage = 0; filterPalette(true); });
+    palettePrevious?.addEventListener('click', () => changePalettePage(-1));
+    paletteNext?.addEventListener('click', () => changePalettePage(1));
     // The picker lives inside the draft form. Searching must never submit it.
     paletteSearch.addEventListener('keydown', event => {
         if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
+        if (event.key === 'ArrowDown' && !event.isComposing) {
+            const first = paletteOptions.querySelector('button:not(:disabled)');
+            if (first) { event.preventDefault(); first.focus(); }
+        }
     });
     palette.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); setPalette(false); } });
     historyUndo?.addEventListener('click', () => restoreHistory(-1));

@@ -62,7 +62,14 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
         </label>
         <label class="studio-field" data-starter-control><span class="studio-label">Block purpose</span><select data-palette-category><option value="">All blocks</option><option value="start">Start the page</option><option value="explain">Explain your work</option><option value="trust">Build trust and answer questions</option><option value="act">Help visitors act</option></select></label>
         <p hidden data-palette-empty>No blocks match. Try a different search.</p>
+        <p role="status" aria-live="polite" tabindex="-1" data-palette-result-status></p>
         <div class="studio-palette-grid" data-palette-options></div>
+        <div class="studio-actions" data-starter-control>
+            <div class="studio-actions" data-palette-pagination hidden>
+                <button class="studio-button" type="button" data-palette-previous>Previous blocks</button>
+                <button class="studio-button" type="button" data-palette-next>Next blocks</button>
+            </div>
+        </div>
     </div>
     <p class="studio-help">Edits stay private until you save and publish. Open one block at a time; use the outline to jump between them.</p>
     <details class="border rounded p-2 mb-3" data-stack-outline hidden>
@@ -82,4 +89,4 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=builder-designs-4" defer></script>
+<script src="/assets/block-studio.js?v=builder-designs-5" defer></script>
