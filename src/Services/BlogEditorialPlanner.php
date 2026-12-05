@@ -15,12 +15,44 @@ final class BlogEditorialPlanner
 {
     public const PAGE_SIZE = 100;
     public const BATCH_LIMIT = 20;
+    public const CALENDAR_LIMIT = 1000;
 
     public function __construct(private readonly Application $app) {}
 
     /**
      * @return array<mixed> */
     public function overview(int $customer, int $service, BlogPlannerQuery $query, DateTimeImmutable $now): array
+    {
+        return $this->overviewData($customer, $service, $query, $now, self::PAGE_SIZE);
+    }
+
+    /** The complete filtered month, never just the current navigation page.
+     * @return array<mixed> */
+    public function calendar(int $customer, int $service, BlogPlannerQuery $query, DateTimeImmutable $now): array
+    {
+        $month = BlogPlannerQuery::fromInput(['month'=>$query->month, 'timezone'=>$query->timezone,
+            'view'=>$query->view, 'q'=>$query->title, 'topic'=>$query->topic,
+            'cancelled'=>$query->includeCancelled ? '1' : null, 'day'=>$query->day], $now);
+        $data = $this->overviewData($customer, $service, $month, $now, self::CALENDAR_LIMIT);
+        $fresh = $this->owned($customer, $service);
+        if ((int)$fresh['id'] !== (int)$data['website']['id']) throw new DomainException('Planner unavailable.');
+        $range = $month->utcRange();
+        // An inner-joined display can omit damaged revisions. A complete file
+        // must refuse such a month rather than silently present a partial export.
+        $missing = $this->rows('SELECT COUNT(*) AS missing FROM website_blog_publication_plans p
+            INNER JOIN website_articles a ON a.id=p.article_id
+            WHERE a.website_id=:site AND p.planned_at_utc>=:start AND p.planned_at_utc<:end'
+            . ($month->includeCancelled ? '' : ' AND p.cancelled=0')
+            . ' AND (NOT EXISTS (SELECT 1 FROM website_article_revisions r WHERE r.article_id=a.id AND r.revision=a.revision)
+                OR NOT EXISTS (SELECT 1 FROM website_article_revisions v WHERE v.article_id=a.id AND v.revision=p.article_revision))',
+            ['site'=>(int)$fresh['id'], 'start'=>$range['start'], 'end'=>$range['end']])[0]['missing'];
+        if ((int)$missing > 0) throw new RuntimeException('Calendar unavailable.');
+        $data['calendarComplete'] = $data['nextAfter'] === null && count($data['plans']) === $data['total'];
+        return $data;
+    }
+
+    /** @return array<mixed> */
+    private function overviewData(int $customer, int $service, BlogPlannerQuery $query, DateTimeImmutable $now, int $limit): array
     {
         $site = $this->owned($customer, $service);
         [$filters, $parameters] = $this->filters($query);
@@ -42,9 +74,9 @@ final class BlogEditorialPlanner
             p.article_revision,p.plan_version,p.local_time,p.timezone,p.planned_at_utc,p.cancelled,
             s.approval_id,s.status AS approval_status,s.plan_version AS approved_plan_version,s.planned_at_utc AS approved_utc'
             . $join . ' LEFT JOIN website_blog_scheduled_releases s ON s.article_id=a.id AND s.website_id=a.website_id
-            WHERE ' . $where . ' ORDER BY p.planned_at_utc,a.id LIMIT 101', $parameters);
-        $more = count($rows) > self::PAGE_SIZE;
-        $rows = array_slice($rows, 0, self::PAGE_SIZE);
+            WHERE ' . $where . ' ORDER BY p.planned_at_utc,a.id LIMIT ' . ($limit + 1), $parameters);
+        $more = count($rows) > $limit;
+        $rows = array_slice($rows, 0, $limit);
         $plans = [];
         $zone = new DateTimeZone($query->timezone);
         foreach ($rows as $row) {

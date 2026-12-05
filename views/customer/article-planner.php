@@ -79,6 +79,12 @@ $plannerMonthName = (new DateTimeImmutable($query->month . '-01', new DateTimeZo
 <?php if ($query->after !== null): ?><a class="site-link" href="<?= e($query->url((int)$service['id'], ['after'=>null])) ?>">First plan page</a><?php endif; ?>
 </nav>
 <p><?= (int)$total ?> matching private plans in this month. Showing <?= count($plans) ?> on this page, up to 100 at a time. The calendar shows this page’s plans; use More plans for the remainder.</p>
+<?php if ($notice === '' && $plannerActionsAllowed): ?>
+<?php if ($total <= \App\Services\BlogEditorialPlanner::CALENDAR_LIMIT): ?>
+<div class="article-actions"><a class="site-link" href="<?= e($query->url((int)$service['id'], ['after'=>null, 'draft_before'=>null]) . '&format=ical') ?>">Download private calendar (.ics)</a></div>
+<details><summary class="site-link">About calendar downloads</summary><p>This file includes all matching plans in the selected month, including later pages. It contains private article titles and recorded times. Treat it as private. It is a snapshot; later changes do not sync, and it does not confirm publication.</p></details>
+<?php else: ?><p class="article-notice">Use title or topic filters to choose at most <?= \App\Services\BlogEditorialPlanner::CALENDAR_LIMIT ?> plans before downloading the month.</p><?php endif; ?>
+<?php endif; ?>
 <?php if ($plans === []): ?><p class="article-notice"><?= $total > 0 ? 'There are no more plans on this page. Open the first plan page to start again.' : 'No matching plans in this month. Choose a saved draft below, another month, or clear your title and topic filters.' ?></p><?php endif; ?>
 <form class="article-form" method="post" action="<?= e($plannerBase . '/review') ?>">
 <?= csrf_input() ?><?php $plannerHidden($plannerState); ?>
