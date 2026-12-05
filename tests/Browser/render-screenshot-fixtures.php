@@ -13,6 +13,7 @@ require_once __DIR__ . '/screenshot-store-catalog-contexts.php';
 require_once __DIR__ . '/screenshot-site-connection-contexts.php';
 require_once __DIR__ . '/screenshot-paid-member-contexts.php';
 require_once __DIR__ . '/screenshot-store-stock-count-contexts.php';
+require_once __DIR__ . '/screenshot-forum-thread-version-contexts.php';
 
 set_error_handler(static function (int $severity, string $message, string $file, int $line): never {
     throw new ErrorException($message, 0, $severity, $file, $line);
@@ -170,6 +171,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $connectionScreens = screenshot_site_connection_screens();
     $paidMemberScreens = screenshot_paid_member_screens();
     $stockCountContexts = screenshot_store_stock_count_contexts($base);
+    $forumThreadVersionScreens = screenshot_forum_thread_version_screens();
     $imageAssets = [];
     foreach ($storeCatalogScreens['images'] as $image) {
         $file = 'catalog-photo-' . $image['sha256'] . '.' . $image['extension'];
@@ -302,7 +304,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         if ($view === 'admin/customer-preview') {
             $data = array_merge($data, ['name' => 'Synthetic Customer', 'expires' => '12:10:00 UTC', 'services' => [], 'invoices' => []]);
         }
-        if ($view === 'customer/builder-index') { $data = array_merge($data, $context); }
+        if ($view === 'customer/builder-index') { $data = array_merge($data, $context, ['builder_content_export_allowed' => true]); }
         if ($view === 'customer/builder-publication') {
             $data = array_merge($data, $context, ['redirect_state' => ['revision' => 0, 'rules_text' => '', 'omitted_json' => '[]', 'selected_release_id' => null],
                 'releases' => [], 'suggestions' => [], 'candidate' => null, 'release_error' => 'Synthetic review only. No publication destination is bound.',
@@ -355,6 +357,11 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $save('state-store-stock-count-' . $state, $render($screen['view'], $screen['data'], 'customer'),
             ['kind'=>'state', 'role'=>'customer', 'view'=>$screen['view'],
                 'renderer'=>'actual PHP view with explicit synthetic DTO; no stock mutation acceptance claim']);
+    }
+    foreach ($forumThreadVersionScreens['states'] as $state => $screen) {
+        $save('state-forum-thread-' . $state, $screen['html'],
+            ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'],
+                'renderer'=>'actual routed Forum history on disposable SQL']);
     }
     // The service page also renders a separate mailbox setup state. Include the real view
     // with saved synthetic settings so coverage observes its contextual help partial.

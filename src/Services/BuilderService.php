@@ -1680,8 +1680,10 @@ HTML;
         .business-card-title { color: var(--ink); font-weight: 700; margin-bottom: 0.75rem; }
         .business-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
         .business-list li { color: var(--muted); line-height: 1.6; }
-        {$blocksCss}
+        .footer-shell > * { min-width: 0; max-width: 100%; }
+        .footer-shell .business-list { min-width: 0; overflow-wrap: anywhere; }
         {$demoStyles}
+        {$blocksCss}
     </style>
 </head>
 <body{$demoBody}>
@@ -2109,9 +2111,11 @@ HTML;
         [data-builder-block] { padding-block: clamp(2rem, 6vw, 4rem); overflow-wrap: anywhere; }
         [data-builder-block][data-spacing="compact"] { padding-block: clamp(1rem, 3vw, 2rem); }
         [data-builder-block][data-spacing="roomy"] { padding-block: clamp(3rem, 10vw, 7rem); }
-        [data-builder-block][data-tone="light"] { background: #fff; color: #172c3a; --muted: #40596b; }
-        [data-builder-block][data-tone="tint"] { background: #edf5fa; color: #172c3a; --muted: #40596b; }
-        [data-builder-block][data-tone="dark"] { background: #152a36; color: #f1f7fb; --muted: #d4e2eb; }
+        [data-builder-block][data-tone="light"] { background: #fff; color: #172c3a; --builder-ink: #172c3a; --muted: #40596b; }
+        [data-builder-block][data-tone="tint"] { background: #edf5fa; color: #172c3a; --builder-ink: #172c3a; --muted: #40596b; }
+        [data-builder-block][data-tone="dark"] { background: #152a36; color: #f1f7fb; --builder-ink: #f1f7fb; --muted: #d4e2eb; }
+        [data-builder-block][data-tone] :is(h1, h2, h3) { color: var(--builder-ink); }
+        [data-builder-block][data-tone] :is(.lead, .content-copy, .feature-list) { color: var(--muted); }
         [data-builder-block] .contact-form { --muted: #40596b; color: #172c3a; }
         [data-builder-block] .button { color: var(--accent-text); }
         [data-builder-block] .builder-block-copy { min-width: 0; }
@@ -2126,19 +2130,23 @@ HTML;
         .builder-faq details { border: 1px solid currentColor; border-radius: .75rem; min-width: 0; padding-inline: 1rem; }
         .builder-faq summary { cursor: pointer; min-height: 44px; padding-block: .75rem; font-weight: 650; }
         .builder-faq details .content-copy { padding-block: .125rem 1rem; }
-        .builder-cta-button:focus-visible, .builder-faq summary:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+        [data-builder-block] .button:focus-visible, .builder-faq summary:focus-visible { outline: 3px solid var(--builder-ink); outline-offset: 3px; }
         .builder-structured-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(1rem, 3vw, 2rem); margin: 1.5rem 0 0; padding: 0; }
         .builder-entry { min-width: 0; margin: 0; border: 1px solid currentColor; border-radius: 1rem; overflow: hidden; }
         .builder-entry-copy, .builder-testimonials .builder-entry { padding: clamp(1.25rem, 3vw, 2rem); }
         .builder-entry h3 { margin: 0 0 .75rem; font-size: 1.25rem; line-height: 1.35; }
         .builder-entry .content-copy { max-width: 65ch; }
         .builder-entry-image { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; }
-        .builder-entry-action { display: inline-flex; margin-top: 1.25rem; min-height: 44px; align-items: center; max-width: 100%; white-space: normal; }
-        .builder-entry-action:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+        .builder-entry-action { display: inline-flex; margin-top: 1.25rem; min-height: 44px; align-items: center; max-width: 100%; white-space: normal; padding: .65rem 1.25rem; border: 1px solid transparent; border-radius: .75rem; background: var(--accent); text-decoration: none; font-weight: 700; }
         .builder-process .builder-structured-list { list-style: none; counter-reset: builder-step; }
         .builder-process .builder-entry { display: flex; align-items: flex-start; gap: 1rem; padding: clamp(1.25rem, 3vw, 2rem); counter-increment: builder-step; }
         .builder-process .builder-entry::before { content: counter(builder-step, decimal-leading-zero); font-size: 1.5rem; font-weight: 700; line-height: 1.35; flex: 0 0 2ch; }
         .builder-process .builder-entry-copy { padding: 0; min-width: 0; }
+        @media (max-width: 30rem) {
+            .builder-process .builder-entry { flex-direction: column; gap: .75rem; }
+            .builder-process .builder-entry::before { flex-basis: auto; }
+            .builder-process .builder-entry-copy { width: 100%; }
+        }
         .builder-testimonials .builder-entry-image { width: 4rem; height: 4rem; aspect-ratio: 1; border-radius: 50%; margin-bottom: 1.25rem; }
         .builder-testimonials blockquote { margin: 0 0 1.5rem; font-size: 1.125rem; }
         .builder-testimonials blockquote p { margin: 0; }

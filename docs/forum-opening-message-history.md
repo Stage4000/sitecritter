@@ -1,0 +1,15 @@
+# Saved Forum opening-message versions
+
+A thread’s **Saved opening-message versions (new tab)** action opens its private saved titles and messages without leaving an unfinished edit. Open a version to read the authored text and expand the comparison with the current opening. **Review restoring this opening** shows both copies and the current category and lock state. Restoration requires the confirmation checkbox and **Restore title and message**.
+
+Restoring copies only the earlier title and message into a **new** thread revision. It preserves the current category, lock, replies, reply visibility decisions, reports and report decisions. It does not publish or change an approved public Forum snapshot. Older report revision references can be inspected by choosing the corresponding saved opening version when that version is available.
+
+History records future thread creation, editing, locking, unlocking, moving and restoration. Existing threads have no invented past: their next successful mutation records the then-current opening as a clearly labelled baseline before recording the change. Merely opening history does not create a baseline. Earlier messages overwritten before recording began cannot be recovered. Category-only changes do not create thread versions. The original version’s category revision remains historical metadata while restoration checks the current category revision.
+
+The private history is bound to the current website, service, customer and thread. An ownership/service transfer does not grant the new owner access to a prior tenant’s history. Lists show at most 25 versions with an independent older-version cursor. Full saved text is escaped plain text; no author/reply/report text is included in version audit metadata.
+
+A changed thread, category, authority or saved source stops a stale restore. Missing history storage, incompatible storage engines, integrity errors and audit failures fail closed. A save whose transaction outcome cannot be confirmed shows a pause with a fresh-history link; it is never retried automatically. Check the latest versions before reviewing another restore.
+
+Migration `091_forum_thread_versions.sql` adds the empty version table without rewriting existing threads. Version append, current-thread CAS and metadata-only audit share the existing owned Forum transaction. MySQL pins the current actor, website scope, thread/category, saved source and transactional tables. Lock/move revisions remain addressable even when their opening text is unchanged.
+
+Local coverage uses disposable SQLite and intercepted/offnetwork browser fixtures. The existing `tests/Integration/ForumCategoryTransactionTest.php` cohort also covers full migrations, immutable restore/audit rollback, current authority/source contention, a two-PHP-process restore race and a nontransactional-history refusal. It requires the existing explicitly configured disposable MariaDB CI fixture; no production connection or local daemon is needed or permitted by these tests.

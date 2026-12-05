@@ -8,11 +8,13 @@ use App\Http\Response;
 use App\Services\AuthService;
 
 require_once __DIR__ . '/ForumReplyFixture.php';
+require_once __DIR__ . '/ForumThreadHistorySchema.php';
 
-function forum_fixture(AuthService $auth): Application
+function forum_fixture(AuthService $auth, ?PDO $connection = null): Application
 {
-    $app = new class($auth) extends Application {
-        public function __construct(private readonly AuthService $fixtureAuth)
+    $app = new class($auth, $connection) extends Application {
+        private readonly ?App\Database\Database $fixtureDatabase;
+        public function __construct(private readonly AuthService $fixtureAuth, ?PDO $connection)
         {
             parent::__construct([
                 'db' => [
@@ -21,12 +23,17 @@ function forum_fixture(AuthService $auth): Application
                 ],
                 'name' => 'Forum fixture', 'paths' => ['views' => dirname(__DIR__, 2) . '/views'],
             ]);
+            $this->fixtureDatabase=$connection===null?null:new class($connection) extends App\Database\Database {
+                public function __construct(private readonly PDO $connection) {parent::__construct([]);}
+                public function pdo():PDO {return $this->connection;}
+            };
         }
 
         public function auth(): AuthService
         {
             return $this->fixtureAuth;
         }
+        public function db():App\Database\Database {return $this->fixtureDatabase??parent::db();}
     };
     $app->db()->pdo()->exec(<<<'SQL'
         PRAGMA foreign_keys = ON;
@@ -66,6 +73,7 @@ function forum_fixture(AuthService $auth): Application
             (22, 12, 'Other customer', 1), (23, 13, 'No entitlement', 1), (24, 14, 'Not enrolled', 0);
         SQL);
 
+    forum_thread_history_fixture_schema($app->db()->pdo());
     return $app;
 }
 

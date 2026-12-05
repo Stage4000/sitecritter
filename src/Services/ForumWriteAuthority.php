@@ -16,7 +16,7 @@ final class ForumWriteAuthority
      * @param callable(): T $write
      * @return T
      */
-    public static function run(PDO $pdo, int $customerId, int $actorId, callable $write, bool $withThread = false, bool $withReplies = false, bool $withModeration = false): mixed
+    public static function run(PDO $pdo, int $customerId, int $actorId, callable $write, bool $withThread = false, bool $withReplies = false, bool $withModeration = false, bool $withHistory = false): mixed
     {
         $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         if ($pdo->inTransaction() || !in_array($driver, ['mysql', 'sqlite'], true)
@@ -31,7 +31,7 @@ final class ForumWriteAuthority
             }
             $lock = $driver === 'mysql';
             if ($lock) {
-                self::verifyEngines($pdo, $withThread, $withReplies, $withModeration);
+                self::verifyEngines($pdo, $withThread, $withReplies, $withModeration, $withHistory);
             }
             self::requireCurrentActor($pdo, $customerId, $actorId, $lock);
 
@@ -57,14 +57,15 @@ final class ForumWriteAuthority
         }
     }
 
-    private static function verifyEngines(PDO $pdo, bool $withThread, bool $withReplies, bool $withModeration): void
+    private static function verifyEngines(PDO $pdo, bool $withThread, bool $withReplies, bool $withModeration, bool $withHistory): void
     {
         $tables = ['users', 'user_roles', 'roles', 'websites', 'services', 'plans', 'forum_categories'];
-        if ($withThread || $withReplies || $withModeration) {
+        if ($withThread || $withReplies || $withModeration || $withHistory) {
             $tables[] = 'forum_threads';
         }
         if ($withReplies || $withModeration) { $tables[] = 'forum_thread_replies'; }
         if ($withModeration) { $tables[] = 'forum_reply_decisions'; }
+        if ($withHistory) { $tables[] = 'forum_thread_versions'; $tables[] = 'audit_logs'; }
         foreach ($tables as $table) {
             // Hold the table metadata lock until the write finishes.
             $probe = $pdo->query('SELECT 1 FROM ' . $table . ' LIMIT 0');
