@@ -1,0 +1,3 @@
+# Known tested wheel pair: Linux x86_64 and Python 3.12.
+fonttools==4.62.1 --hash=sha256:7487782e2113861f4ddcc07c3436450659e3caa5e470b27dc2177cade2d8e7fd
+Brotli==1.2.0 --hash=sha256:072e7624b1fc4d601036ab3f4f27942ef772887e876beff0301d261210bca97f

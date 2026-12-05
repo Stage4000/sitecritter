@@ -27,7 +27,7 @@ class BuilderSiteSettings
             'business_email' => '',
             'business_address' => '',
             'social_links' => [],
-        ];
+        ] + array_fill_keys(array_keys(BuilderTextTypography::settingChoices()), '');
     }
 
     /**
@@ -67,6 +67,9 @@ class BuilderSiteSettings
             $normalized[$key] = $value;
         }
 
+        foreach (BuilderTextTypography::settingChoices() as $key => $choices) {
+            if (!isset($choices[$normalized[$key]])) $normalized[$key] = '';
+        }
         return $normalized;
     }
 
@@ -85,6 +88,14 @@ class BuilderSiteSettings
         $websiteName = trim((string) ($input['website_name'] ?? ''));
         $businessName = trim((string) ($input['business_name'] ?? ''));
 
+        $textStyles = [];
+        foreach (BuilderTextTypography::settingChoices() as $key => $choices) {
+            $selected = array_key_exists($key, $input) ? $input[$key] : $current[$key];
+            if (!is_string($selected) || !isset($choices[$selected])) {
+                throw new \RuntimeException('Choose an available text style font and size.');
+            }
+            $textStyles[$key] = $selected;
+        }
         return [
             'accent' => trim((string) ($input['accent_color'] ?? $current['accent'])) ?: $current['accent'],
             'font_pair' => $fontPair,
@@ -98,7 +109,7 @@ class BuilderSiteSettings
             'social_links' => array_key_exists('social_links', $input)
                 ? $this->parseSocialLinks(is_string($input['social_links']) ? $input['social_links'] : '')
                 : $current['social_links'],
-        ];
+        ] + $textStyles;
     }
 
     /**
