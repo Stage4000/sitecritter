@@ -186,7 +186,8 @@ try {
         $pdo->exec('ALTER TABLE body_revision_shadow ENGINE=MyISAM');
         $pdo->exec('INSERT INTO body_revision_shadow SELECT * FROM website_article_revisions');
         $pdo->exec('RENAME TABLE website_article_revisions TO body_revision_original,body_revision_shadow TO website_article_revisions');$swapped=true;
-        test_assert_throws(fn()=>$blog->saveDraft(1,10,$id,$input,$next,1),RuntimeException::class);test_assert_same($before,$state());
+        test_assert_same('MyISAM',$pdo->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='website_article_revisions'")->fetchColumn());
+        test_assert_throws(fn()=>$blog->saveDraft(1,10,$id,$input,$next,1),RuntimeException::class,'Article draft requires all article tables to use InnoDB.');test_assert_same($before,$state());
     } finally {
         if($swapped) {$pdo->exec('DROP TABLE website_article_revisions');$pdo->exec('RENAME TABLE body_revision_original TO website_article_revisions');}
         else {$pdo->exec('DROP TABLE IF EXISTS body_revision_shadow');}

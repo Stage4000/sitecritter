@@ -3,7 +3,12 @@ declare(strict_types=1);
 require_once __DIR__.'/BuilderSocialLinksFixture.php';
 function blog_fixture():array
 {
- $fixture=new Tests\Support\BuilderSocialLinksFixture();$app=$fixture->application();$pdo=$app->db()->pdo();$pdo->sqliteCreateFunction('NOW',static fn():string=>'2026-01-01 00:00:00');
+ $fixture=new Tests\Support\BuilderSocialLinksFixture();$app=$fixture->application();$pdo=$app->db()->pdo();
+ if ($pdo instanceof \Pdo\Sqlite) {
+  $pdo->createFunction('NOW',static fn():string=>'2026-01-01 00:00:00');
+ } else {
+  $pdo->sqliteCreateFunction('NOW',static fn():string=>'2026-01-01 00:00:00');
+ }
  $pdo->exec(<<<'SQL'
     ALTER TABLE users ADD COLUMN customer_id INTEGER REFERENCES customers(id);
     ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;

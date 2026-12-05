@@ -146,12 +146,21 @@ test('stale native composition and failed saves retain every body field and neve
 });
 
 test('release reading surface reflows at 1280px dark with 200% text and a native keyboard Website menu', { timeout: 30000 }, async t => {
-    const { page, fixture } = await environment(t, 1280, true, 'dark');
+    const { page, fixture, requests } = await environment(t, 1280, true, 'dark');
     await fixture({ path: base + '/1', seed: true });
     await page.goto(origin + base + '/1/release');
     await page.getByRole('heading', { name: 'Review Blog release', exact: true }).waitFor();
     await keyboard(page, page.getByText('Read this article version', { exact: true }));
-    await page.locator('.article-body-structured img').evaluate(el => el.decode());
+    const image = page.locator('.article-body-structured img');
+    await image.waitFor({ state: 'visible' });
+    await image.scrollIntoViewIfNeeded();
+    await image.evaluate(el => el.decode());
+    assert.ok(await image.evaluate(el => el.complete && el.naturalWidth > 0));
+    const imageUrl = new URL(await image.getAttribute('src'), origin);
+    const imageRequest = requests.find(request => request.path === imageUrl.pathname + imageUrl.search);
+    assert.ok(imageRequest, 'The revealed image was served through the actual private photo handler');
+    assert.equal(imageRequest.response.status, 200);
+    assert.equal(imageRequest.response.headers['Content-Type'], 'image/png');
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     const reading = page.locator('.article-body-structured');
     const measured = await reading.evaluate(el => {
