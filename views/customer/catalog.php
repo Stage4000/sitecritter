@@ -80,6 +80,8 @@ foreach ($plans as $plan) {
             <?php
                 $isEmail = $plan['service_type'] === 'email_service';
                 $isDomain = $plan['service_type'] === 'domain_service';
+                $isRawPilot = $plan['service_type'] === 'website_hosting'
+                    && in_array($plan['raw_hosting_pilot'] ?? null, [1, '1', true], true);
                 $model = $plan['billing_model'] ?? null;
                 $perInbox = $isEmail && $model === 'email_per_inbox_month';
                 $annualDomain = $isDomain && $model === 'domain_annual';
@@ -108,7 +110,11 @@ foreach ($plans as $plan) {
                         <?php if ($signupPlan !== null && (string) $plan['id'] === $signupPlanId): ?><p class="site-catalog-choice-label">Your plan choice</p><?php endif; ?>
                         <p class="text-muted small mb-1"><?= e($plan['product_name']) ?></p>
                         <h2 class="h4"><?= e($plan['name']) ?></h2>
-                        <?php if (in_array((int)$plan['id'],$signup_trial_links['plans'] ?? [],true)): ?>
+                        <?php if ($isRawPilot): ?>
+                            <p class="site-catalog-choice-label">Private hosting pilot</p>
+                            <p>Bring an existing website without converting it to Builder.</p>
+                        <?php endif; ?>
+                        <?php if (!$isRawPilot && in_array((int)$plan['id'],$signup_trial_links['plans'] ?? [],true)): ?>
                             <p><a href="/trials/<?= e((string)$plan['id']) ?>">Review trial terms</a></p>
                         <?php endif; ?>
                         <?php if ((!$isDomain && !$perInbox) || (($annualDomain || $perInbox) && $rateReady)): ?>
@@ -194,8 +200,11 @@ foreach ($plans as $plan) {
                                     </p>
                                 </div>
                             <?php endif; ?>
-                            <button class="btn btn-primary w-100" type="submit" <?= $isEmail && !$canConfigureEmail ? 'disabled' : '' ?>>
-                                <?= $freeWebsiteSignup ? 'Start approved free website' : 'Create order' ?>
+                            <?php if ($isRawPilot): ?>
+                                <p class="small text-muted" id="<?= e($planFragment . '-order-help') ?>">Creating the invoice does not charge you or make your site public. Verified payment queues setup. Check your service status for availability.</p>
+                            <?php endif; ?>
+                            <button class="btn btn-primary w-100" type="submit"<?= $isRawPilot ? ' aria-describedby="' . e($planFragment . '-order-help') . '"' : '' ?><?= $isEmail && !$canConfigureEmail ? ' disabled' : '' ?>>
+                                <?= $isRawPilot ? 'Create raw hosting invoice' : ($freeWebsiteSignup ? 'Start approved free website' : 'Create order') ?>
                             </button>
                         </form>
                         <?php endif; ?>

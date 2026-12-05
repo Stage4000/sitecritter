@@ -51,6 +51,15 @@ return [
         test_assert_throws(static fn()=>(new SiteCritter\Native\FrontendActivation($app))->run($job),RuntimeException::class,'frontend_activation_unavailable');
         test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activations')->fetchColumn());test_assert_same('runtime_ready',$pdo->query('SELECT status FROM services')->fetchColumn());test_assert_same([],$app->messages->notifications);
     },
+    'Paid raw hosting without its billing adapter refuses before frontend effects' => static function(): void {
+        [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();
+        $pdo->exec("INSERT INTO service_events(service_id,event_type) VALUES(1,'raw_hosting_prepaid')");
+        test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'raw_hosting_activation_billing_unavailable');
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activations')->fetchColumn());
+        test_assert_same('runtime_ready',$pdo->query('SELECT status FROM services')->fetchColumn());
+        test_assert_same(false,in_array('hold',$observer->events,true));
+        test_assert_same(false,in_array('publish',$observer->events,true));
+    },
     'Wrong ledger engine metadata refuses before durable activation or effects' => static function(): void {
         [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$pdo->badEngine=true;
         test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'activation_requires_innodb');test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activations')->fetchColumn());test_assert_same(false,in_array('hold',$observer->events,true));

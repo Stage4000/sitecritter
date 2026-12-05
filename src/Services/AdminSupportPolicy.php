@@ -33,6 +33,7 @@ final class AdminSupportPolicy
             'POST /admin/customer-preview/end', 'POST /admin/customer-support/end' => $route === $path,
             'GET /admin/customers/{id}', 'GET /admin/services/{id}',
             'POST /admin/customers/{id}/preview', 'POST /admin/customers/{id}/switch',
+            'POST /admin/customers/{id}/raw-hosting-access',
             'POST /admin/customers/{id}/support/code', 'POST /admin/customers/{id}/support/start' => preg_match(
                 '#\A' . str_replace('\{id\}', '[1-9][0-9]*', preg_quote($route, '#')) . '\z#',
                 $path

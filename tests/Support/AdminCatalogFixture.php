@@ -43,7 +43,7 @@ final class AdminCatalogFixture
             CREATE TABLE platform_owner(singleton INTEGER PRIMARY KEY,user_id INTEGER);
             CREATE TABLE platform_super_admin_grants(user_id INTEGER PRIMARY KEY);
             CREATE TABLE products(id INTEGER PRIMARY KEY,name TEXT,description TEXT,service_type TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT);
-            CREATE TABLE plans(id INTEGER PRIMARY KEY,product_id INTEGER,name TEXT,price_monthly TEXT,currency TEXT,storage_gb INTEGER,email_accounts INTEGER,builder_enabled INTEGER,is_active INTEGER,created_at TEXT,updated_at TEXT,billing_model TEXT,billing_unit_amount TEXT,free_website_signup INTEGER DEFAULT 0);
+            CREATE TABLE plans(id INTEGER PRIMARY KEY,product_id INTEGER,name TEXT,price_monthly TEXT,currency TEXT,storage_gb INTEGER,email_accounts INTEGER,builder_enabled INTEGER,is_active INTEGER,created_at TEXT,updated_at TEXT,billing_model TEXT,billing_unit_amount TEXT,free_website_signup INTEGER DEFAULT 0,raw_hosting_pilot INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE templates(id INTEGER PRIMARY KEY,name TEXT,category TEXT,description TEXT,theme_json TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT);
             CREATE TABLE template_pages(id INTEGER PRIMARY KEY,template_id INTEGER,title TEXT,slug TEXT,seo_title TEXT,seo_description TEXT,is_homepage INTEGER,sort_order INTEGER,content_json TEXT,created_at TEXT,updated_at TEXT);
             CREATE TABLE audit_logs(id INTEGER PRIMARY KEY,actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
