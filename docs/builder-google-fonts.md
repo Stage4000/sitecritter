@@ -2,8 +2,8 @@
 
 This draft checks in a local index of all 1,961 open-source families listed by
 Google Fonts on 2026-12-05. The index contains names and categories only, not
-third-party code, images, font files, or CSS. Accessing the index never contacts
-Google. Builder typography, editor and published sites are unchanged by this
+third-party code, images, font files, or CSS. Accessing the index does not automatically contact
+Google. An opt-in catalog browser appears in website settings; saved typography and published sites are unchanged by this
 first commit.
 
 ## Refresh
@@ -13,8 +13,8 @@ environment. After saving it to a local file, regenerate and review the index:
 
 ```sh
 python3 bin/refresh-builder-google-fonts.py /path/to/google-fonts.json > /tmp/builder-google-fonts.json
-diff -u config/builder-google-fonts.json /tmp/builder-google-fonts.json
-# After reviewing the diff, copy it into config/ and update the expected test count.
+diff -u public/assets/builder-google-fonts.json /tmp/builder-google-fonts.json
+# After reviewing the diff, copy it into public/assets/ and update the expected test count.
 php tests/Unit/BuilderGoogleFontCatalogTest.php
 ```
 

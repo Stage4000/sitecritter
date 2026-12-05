@@ -39,7 +39,7 @@ final class BuilderGoogleFontCatalog
     private static function families(): array
     {
         if (self::$families !== null) return self::$families;
-        $raw = file_get_contents(dirname(__DIR__, 2) . '/config/builder-google-fonts.json');
+        $raw = file_get_contents(dirname(__DIR__, 2) . '/public/assets/builder-google-fonts.json');
         if ($raw === false) throw new \RuntimeException('Unable to read the Builder font index.');
         $snapshot = json_decode($raw, true, 8, JSON_THROW_ON_ERROR);
         if (!is_array($snapshot) || !isset($snapshot['families']) || !is_array($snapshot['families'])) {

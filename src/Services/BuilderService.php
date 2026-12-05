@@ -1592,6 +1592,9 @@ HTML;
         $demo = $sampleHome !== '';
         $demoBody = $demo ? ' class="template-demo template-demo--' . TemplateDemoDesign::variant($schema['theme']['demo_variant'] ?? null) . '"' : '';
         $demoStyles = $demo ? TemplateDemoDesign::styles() : '';
+        $fontPair = BuilderTypography::normalize($websiteTheme['font_pair']);
+        $fontStyles = BuilderTypography::styles($fontPair);
+        $fontBody = $fontPair === 'original' ? '' : ' data-builder-typography="' . $fontPair . '"';
         $previewBanner = $preview ? '<div class="preview-banner">' . ($accessPreview === '' ? 'Preview mode'
             : 'Preview mode · ' . e($accessPreview) . ' simulation') . '</div>' : '';
         if ($sampleHome !== '') {
@@ -1697,10 +1700,10 @@ HTML;
         .footer-shell > * { min-width: 0; max-width: 100%; }
         .footer-shell .business-list { min-width: 0; overflow-wrap: anywhere; }
         {$demoStyles}
-        {$blocksCss}
+        {$blocksCss}{$fontStyles}
     </style>
 </head>
-<body{$demoBody}>
+<body{$demoBody}{$fontBody}>
     {$previewBanner}
     <header>
         <div class="shell">

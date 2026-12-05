@@ -272,6 +272,19 @@
                             <label class="form-label" for="settings-accent_color">Accent color</label>
                             <input class="form-control form-control-color" type="color" name="accent_color" id="settings-accent_color" value="<?= e((string) ($settingsInput['accent_color'] ?? $settingsSnapshot['values']['accent_color'])) ?>">
                         </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="settings-font_pair">Page typography</label>
+                            <?php $fontInput = (string) ($settingsInput['font_pair'] ?? $settingsSnapshot['values']['font_pair']); ?>
+                            <select class="form-select" name="font_pair" id="settings-font_pair" aria-describedby="settings-font-help<?= isset($settingsErrors['font_pair']) ? ' settings-font-error' : '' ?>"<?= isset($settingsErrors['font_pair']) ? ' aria-invalid="true"' : '' ?>>
+                                <?php if (!\App\Services\BuilderTypography::valid($fontInput)): ?><option value="" selected disabled>Choose an available style</option><?php endif; ?>
+                                <?php foreach (\App\Services\BuilderTypography::choices() as $token => $label): ?>
+                                    <option value="<?= e($token) ?>"<?= $fontInput === $token ? ' selected' : '' ?>><?= e($label) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <div class="form-text" id="settings-font-help">Applies to Builder pages. Uses fonts on your device; no font downloads. Save settings, then preview a page. Publishing stays separate. Blog and other modules keep their own typography.</div>
+                            <?php if (isset($settingsErrors['font_pair'])): ?><div class="invalid-feedback d-block" id="settings-font-error"><?= e((string) $settingsErrors['font_pair']) ?></div><?php endif; ?>
+                            <?php require __DIR__ . '/builder-font-catalog.php'; ?>
+                        </div>
                         <div class="mb-4">
                             <label class="form-label" for="website-footer-text">Footer text (optional)</label>
                             <textarea class="form-control" id="website-footer-text" name="footer_text" rows="3"><?= e((string) ($settingsInput['footer_text'] ?? ($website['theme']['footer_text'] ?? ''))) ?></textarea>
@@ -518,4 +531,5 @@
     })();
 </script>
 
-<script src="/assets/settings-save.js?v=1" defer></script>
+<script src="/assets/settings-save.js?v=2" defer></script>
+<script src="/assets/builder-font-catalog.js?v=1" defer></script>
