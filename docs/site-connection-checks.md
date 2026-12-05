@@ -105,3 +105,13 @@ Run `python3 tests/Integration/SiteConnectionTransportTest.py` on Linux with the
 required local namespace, DNS, TLS and PHP tools. Run `php bin/test.php` and the
 dedicated native database and browser suites in the CI lanes. No customer website
 is contacted by these fixture tests or by deploying the release.
+
+
+## Share a saved result when asking for help
+
+From **Latest recorded check**, download a plain-text connection summary. It
+includes the checked hostname, recorded time, freshness note, the three saved
+results, and general next steps. It omits account details and verification-file
+credentials. No new check is run, and the attachment is not proof of current
+availability. Only the same authorized customer who can read the workspace can
+request the summary; SiteCritter does not send or share it automatically.

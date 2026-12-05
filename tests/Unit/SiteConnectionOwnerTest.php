@@ -36,6 +36,39 @@ function connection_owner_prepare(SiteConnectionFixture $fixture): array
 }
 
 return [
+    'saved connection summary is an owner-only download with no new check or verification proof' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            $query = ['summary' => '1'];
+            $path = '/services/10/connection';
+            [$status] = $fixture->dispatch('GET', $path, [], $query);
+            test_assert_same(404, $status);
+            $fixture->prepare();
+            $fixture->check();
+            $fixture->advance(901);
+            $count = (int) $fixture->pdo->query('SELECT COUNT(*) FROM site_connection_operations')->fetchColumn();
+            [$status, $headers, $body] = $fixture->dispatch('GET', $path, [], $query);
+            test_assert_same(200, $status);
+            test_assert_same('attachment; filename="sitecritter-connection-summary.txt"', $headers['Content-Disposition']);
+            test_assert_same('nosniff', $headers['X-Content-Type-Options']);
+            test_assert_true(str_contains($headers['Cache-Control'], 'no-store'));
+            test_assert_true(str_contains($body, 'Website: example.com'));
+            test_assert_true(str_contains($body, 'Public DNS: Passed'));
+            test_assert_true(str_contains($body, 'over 15 minutes old'));
+            test_assert_true(!preg_match('/[a-f0-9]{32}|sitecritter-connection-[a-f0-9]/', $body));
+            test_assert_same((string) strlen($body), $headers['Content-Length']);
+            test_assert_same($count, (int) $fixture->pdo->query('SELECT COUNT(*) FROM site_connection_operations')->fetchColumn());
+            $fixture->actor = 2;
+            [$status, , $foreign] = $fixture->dispatch('GET', $path, [], $query);
+            test_assert_same(404, $status);
+            test_assert_true(!str_contains($foreign, 'example.com'));
+            $fixture->actor = 1;
+            $fixture->pdo->exec("UPDATE domains SET domain_name='example.net' WHERE service_id=10 AND is_primary=1");
+            [$status, , $formerTarget] = $fixture->dispatch('GET', $path, [], $query);
+            test_assert_same(404, $status);
+            test_assert_true(!str_contains($formerTarget, 'example.com'));
+        } finally { $fixture->close(); }
+    },
     'connection workspace GET action query does not create a challenge and custom sites need no Builder row' => static function (): void {
         $fixture = new SiteConnectionFixture();
         try {
