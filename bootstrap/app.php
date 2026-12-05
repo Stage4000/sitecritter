@@ -36,6 +36,11 @@ $app->router()->post('/register', [App\Controllers\AuthController::class, 'regis
 $app->router()->post('/logout', [App\Controllers\AuthController::class, 'logout']);
 
 $app->router()->get('/dashboard', [App\Controllers\CustomerController::class, 'dashboard']);
+$app->router()->get('/services/{id}/media/descriptions', [App\Controllers\MediaDescriptionsController::class, 'index']);
+$app->router()->post('/services/{id}/media/descriptions', [App\Controllers\MediaDescriptionsController::class, 'index']);
+$app->router()->post('/services/{id}/media/descriptions/review', [App\Controllers\MediaDescriptionsController::class, 'review']);
+$app->router()->post('/services/{id}/media/descriptions/apply', [App\Controllers\MediaDescriptionsController::class, 'apply']);
+$app->router()->get('/services/{id}/media/descriptions/receipts/{operationKey}', [App\Controllers\MediaDescriptionsController::class, 'receipt']);
 $app->router()->get('/services/{id}/media', [App\Controllers\MediaController::class, 'index']);
 $app->router()->post('/services/{id}/media', [App\Controllers\MediaController::class, 'upload']);
 $app->router()->get('/services/{id}/media/{assetId}/image', [App\Controllers\MediaController::class, 'image']);

@@ -470,6 +470,7 @@ class Application
             \App\Controllers\StatisticsController::class => new \App\Controllers\StatisticsController($this),
             ProfileController::class => new ProfileController($this),
             \App\Controllers\SignupTrialController::class => new \App\Controllers\SignupTrialController($this),
+            \App\Controllers\MediaDescriptionsController::class => new \App\Controllers\MediaDescriptionsController($this),
             \App\Controllers\MediaController::class => new \App\Controllers\MediaController($this),
             BuilderController::class => new BuilderController($this),
             \App\Controllers\BuilderPublicationController::class => new \App\Controllers\BuilderPublicationController($this),

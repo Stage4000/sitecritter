@@ -11,6 +11,14 @@ const fixture = () => ({ version: 1, routes: ['/'], templates: [{ id: 1, name: '
     { id: 'home', file: 'home.html', sha256: 'a'.repeat(64), status: 'synthetic-rendered-fixture', kind: 'route', route: '/', view: 'home', role: 'public' },
     { id: 'template-1', file: 'template-1.html', sha256: 'b'.repeat(64), status: 'synthetic-rendered-fixture', kind: 'template', template_id: 1, template_name: 'Seed', slug: '/', role: 'customer' },
 ] });
+test('Media description routes and views stay explicitly registered', () => {
+    const actual = sourceInventory(root);
+    for (const route of ['/services/{id}/media/descriptions', '/services/{id}/media/descriptions/receipts/{operationKey}']) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));
+    }
+    for (const view of ['customer/media-descriptions', 'customer/media-description-review', 'customer/media-description-receipt', 'customer/media-descriptions-unavailable']) assert.ok(actual.views.includes(view));
+});
+
 const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', route: '/orders' }], views: ['home'], templateNames: ['Seed'] };
 
 test('Current actual route/view/template registry is readable and nonempty', () => {

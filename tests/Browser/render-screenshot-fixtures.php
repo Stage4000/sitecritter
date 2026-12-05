@@ -7,6 +7,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
 require_once __DIR__ . '/screenshot-workspace-contexts.php';
+require_once __DIR__ . '/screenshot-media-description-contexts.php';
 require_once __DIR__ . '/screenshot-forum-publication-contexts.php';
 require_once __DIR__ . '/screenshot-operator-alert-contexts.php';
 require_once __DIR__ . '/screenshot-store-catalog-contexts.php';
@@ -26,6 +27,7 @@ $root = dirname(__DIR__, 2);
 $fixture = new Tests\Support\BuilderSocialLinksFixture();
 $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, string $directory, string $root): void {
     $entries = [];
+    $ownedFixtureSources = []; $controllerExtensions = []; $ownedImages = [];
     $app = $fixture->application();$pdo = $app->db()->pdo();
     // Render owner-only controls through the real policy on this disposable DB.
     // This injected view identity is not live authentication or permission proof.
@@ -166,6 +168,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/my-access/{portalKey}/pages/{pageId}', 'member/private-page', 'public'],
     ];
     $forumPublicationScreens = screenshot_forum_publication_screens();
+    $mediaDescriptionScreens = screenshot_media_description_screens();
+    array_push($ownedFixtureSources, 'tests/Browser/screenshot-media-description-contexts.php', 'tests/Browser/screenshot-owned-images.mjs', 'public/assets/media-descriptions.css');
+    $controllerExtensions += $mediaDescriptionScreens['routes'];
+    array_push($ownedImages, ...$mediaDescriptionScreens['images']);
     $operatorAlertScreens = screenshot_operator_alert_screens();
     $storeCatalogScreens = screenshot_store_catalog_screens();
     $connectionScreens = screenshot_site_connection_screens();
@@ -179,7 +185,16 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $imageAssets[] = ['path' => $image['path'], 'file' => $file, 'mime' => $image['mime'], 'sha256' => $image['sha256'],
             'status' => 'synthetic-approved-image-fixture'];
     }
+    foreach ($ownedImages as $image) {
+        if (!is_string($image['bytes']) || strlen($image['bytes']) < 1 || strlen($image['bytes']) > 2097152 || hash('sha256', $image['bytes']) !== $image['sha256']) { throw new RuntimeException('Frozen owned photo could not be verified.'); }
+        $file = 'owned-photo-' . $image['sha256'] . '.' . $image['extension'];
+        if (file_put_contents($directory . '/' . $file, $image['bytes'], LOCK_EX) === false) { throw new RuntimeException('Frozen owned photo write failed.'); }
+        $metadata = ['path'=>$image['path'], 'file'=>$file, 'mime'=>$image['mime'], 'sha256'=>$image['sha256'], 'status'=>'synthetic-owned-image-fixture'];
+        if (array_key_exists('origin', $image)) { $metadata['origin'] = $image['origin']; }
+        $imageAssets[] = $metadata;
+    }
     $controllerScreens = $forumPublicationScreens['routes'] + $operatorAlertScreens['routes'] + $storeCatalogScreens['routes'] + $connectionScreens['routes'] + $paidMemberScreens['routes'];
+    $controllerScreens += $controllerExtensions;
     foreach ($controllerScreens as $controllerRoute => $controllerScreen) {
         $routes[] = [$controllerRoute, $controllerScreen['view'] ?? '', $controllerScreen['role']];
     }
@@ -339,6 +354,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $save('state-operator-alert-' . $state, $screen['html'],
             ['kind' => 'state', 'view' => $screen['view'], 'role' => $screen['role']]);
     }
+    foreach ($mediaDescriptionScreens['states'] as $state => $screen) {
+        $save('state-media-description-' . $state, $screen['html'],
+            ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'], 'renderer'=>'actual routed media descriptions on disposable SQL']);
+    }
     foreach ($storeCatalogScreens['states'] as $state => $screen) {
         $metadata = ['kind' => 'state', 'role' => $screen['role']];
         if (isset($screen['view'])) { $metadata['view'] = $screen['view']; }
@@ -406,7 +425,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $partials = array_values(array_map(static fn (string $file): string => substr($file, strlen($viewRoot), -4),
         array_filter($included, static fn (string $file): bool => str_starts_with($file, $viewRoot) && str_contains($file, '/partials/'))));
     file_put_contents($directory . '/manifest.json', json_encode(['version' => 1, 'scope' => 'synthetic views and disposable builder SQL, no live services',
-        'routes' => array_column($routes, 0), 'rendered_partials' => $partials,
+        'routes' => array_column($routes, 0), 'rendered_partials' => $partials, 'owned_fixture_sources' => array_values(array_unique($ownedFixtureSources)),
         'templates' => $templateInventory, 'entries' => $entries, 'image_assets' => $imageAssets], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
 };
 try {
