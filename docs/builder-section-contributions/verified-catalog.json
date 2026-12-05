@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "verifiedDesigns": 146,
+  "verifiedDesigns": 154,
   "target": 1000,
-  "remaining": 854,
-  "verificationBase": "d55f527577598eac030949beab4b6113eddd9977",
+  "remaining": 846,
+  "verificationBase": "3b86557f3ad2406bdbc9b740160e90960436bd4f",
   "policy": "Each stable ID counts once after real parser/render/responsive/picker checks of this candidate. Excludes runtime variants, copied/reversed recipes, item-count-only changes, stress fixtures and unresolved curations. All use the same editable picker. No merge or deployment.",
   "designs": [
     {
@@ -232,8 +232,20 @@
       "kind": "qualified-existing-id"
     },
     {
+      "id": "hero-brief-islands",
+      "source": "config/builder-hero-contributions/hero-decision-scenes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
       "id": "hero-campaign-poster",
       "source": "config/builder-hero-contributions/campaign-heroes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-choice-working-stage",
+      "source": "config/builder-hero-contributions/hero-decision-scenes.json",
       "type": "hero",
       "kind": "hero"
     },
@@ -306,6 +318,12 @@
     {
       "id": "hero-scene-reading-room",
       "source": "config/builder-hero-contributions/hero-scene-expansion.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-setting-title-plaque",
+      "source": "config/builder-hero-contributions/hero-decision-scenes.json",
       "type": "hero",
       "kind": "hero"
     },
@@ -436,6 +454,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-decision-reading-spread",
+      "source": "config/builder-section-contributions/illustrated-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-project-note",
       "source": "config/builder-section-contributions/reading-and-action-expansion.json",
       "type": "content",
@@ -444,6 +468,18 @@
     {
       "id": "section-content-run-in-story",
       "source": "config/builder-section-contributions/reading-and-action.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-shared-work-context",
+      "source": "config/builder-section-contributions/illustrated-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-workspace-field-note",
+      "source": "config/builder-section-contributions/illustrated-reading.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -622,6 +658,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-context-reading-rail",
+      "source": "config/builder-media-contributions/gallery-reading.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-filmstrip",
       "source": "config/builder-media-contributions/gallery-stories.json",
       "type": "gallery",
@@ -630,6 +672,12 @@
     {
       "id": "section-gallery-image-window",
       "source": "config/builder-media-contributions/gallery-stories.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-sticky-image-leaves",
+      "source": "config/builder-media-contributions/gallery-reading.json",
       "type": "gallery",
       "kind": "typed-section"
     },

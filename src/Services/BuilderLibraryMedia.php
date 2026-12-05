@@ -29,11 +29,41 @@ final class BuilderLibraryMedia
             'sha256' => '14dad57abbd08cec90b92e9fba074a8902fc5899edb289660eeeaef44a3301cd',
             'alternative' => 'Illustrated open notebook and fountain pen beside tiles showing a target, bar chart and chess knight.',
         ],
+        '/assets/builder-demos/table-hero.webp' => [
+            'sha256' => 'e4504d69848e671f1de5b0e803f96fd0c03c2fbe4e801e95d7e76c6ee9f3b318',
+            'alternative' => 'Illustrated terracotta restaurant dining room with round tables, upholstered booths, pendant lights and an arched window.',
+        ],
+        '/assets/builder-demos/table-detail.webp' => [
+            'sha256' => 'da5e368aca1def8c06cdbe9139f4c0ac24fb3ab9f97c72fbfba747003c1a117b',
+            'alternative' => 'Illustrated plate of roasted vegetables and herbs on a terracotta table with bowls and an oil jug.',
+        ],
+        '/assets/builder-demos/stay-hero.webp' => [
+            'sha256' => '24286f805470b053c0134bb5f29a3939404212f1c919ca22b5779cfd3a53016c',
+            'alternative' => 'Illustrated timber cabin with a stone terrace, lit windows and a garden beside a misty forest.',
+        ],
+        '/assets/builder-demos/stay-detail.webp' => [
+            'sha256' => '5d4d951f20b69eb4705d4d44f7c6344adfdb9617cadc2023e9a2f149874ca61e',
+            'alternative' => 'Illustrated bedroom with a carved wooden bed, green blanket, armchair and garden-facing window.',
+        ],
+        '/assets/builder-demos/auto-hero.webp' => [
+            'sha256' => '1d4d0192da4a2d2e3d527b53102be97b443161fe7ba65735e9fa87aa4ee0e92e',
+            'alternative' => 'Illustrated dark blue car in a workshop with a lift, tool wall and wheeled yellow cabinet.',
+        ],
+        '/assets/builder-demos/auto-detail.webp' => [
+            'sha256' => 'c256ab822898cb717cc089070bd522f57b1bf3c9c2511236fd244c4c2902256f',
+            'alternative' => 'Illustrated workbench with a brake disc, torque wrench, sockets and a portable inspection lamp.',
+        ],
     ];
 
     private static ?bool $admission = null;
 
     /** Exact whitelist membership; an ordinary string can still be unknown. */
+    /** @return list<string> */
+    public static function paths(): array
+    {
+        return array_keys(self::FILES);
+    }
+
     public static function known(mixed $path): bool
     {
         return is_string($path) && isset(self::FILES[$path]);

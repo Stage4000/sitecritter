@@ -1,25 +1,25 @@
 {
   "version": 2,
-  "verificationBase": "d55f527577598eac030949beab4b6113eddd9977",
-  "acceptedFloor": 146,
-  "remainingTo1000": 854,
-  "registryDefinitions": 143,
-  "verifiedOriginalSectionDesigns": 75,
-  "verifiedHeroes": 14,
+  "verificationBase": "3b86557f3ad2406bdbc9b740160e90960436bd4f",
+  "acceptedFloor": 154,
+  "remainingTo1000": 846,
+  "registryDefinitions": 151,
+  "verifiedOriginalSectionDesigns": 80,
+  "verifiedHeroes": 17,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
     "cards": 26,
-    "content": 4,
+    "content": 7,
     "cta": 7,
     "facts": 14,
     "faq": 13,
     "features": 12,
     "form": 8,
-    "gallery": 5,
-    "hero": 14,
+    "gallery": 7,
+    "hero": 17,
     "pricing": 14,
     "process": 22,
     "testimonials": 4
@@ -241,8 +241,29 @@
         "testimonials": 1
       },
       "replacesExisting": true
+    },
+    "config/builder-hero-contributions/hero-decision-scenes.json": {
+      "entries": 3,
+      "types": {
+        "hero": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/illustrated-reading.json": {
+      "entries": 3,
+      "types": {
+        "content": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/gallery-reading.json": {
+      "entries": 2,
+      "types": {
+        "gallery": 2
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "Only the146 explicit stable IDs count. Runtime compatibility variants and the28 excluded/eight unresolved curations do not."
+  "policy": "Only the 154 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
 }

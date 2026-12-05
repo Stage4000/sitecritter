@@ -54,12 +54,7 @@ return [
         $fixture = new BlogReleaseMediaFixture(true);
         try {
             $app = new Application(['url' => 'https://platform.example.test', 'paths' => ['uploads' => $fixture->configured]]);
-            $paths = [
-                '/assets/builder-demos/studio-hero.webp',
-                '/assets/builder-demos/studio-detail.webp',
-                '/assets/builder-demos/advisory-hero.webp',
-                '/assets/builder-demos/advisory-detail.webp',
-            ];
+            $paths = BuilderLibraryMedia::paths();
             $sourceSpellings = [
                 $paths[0],
                 'https://platform.example.test' . $paths[1],
@@ -71,7 +66,7 @@ return [
             $targets = [];
             $expectedMedia = [];
             foreach ($paths as $index => $path) {
-                $source = $sourceSpellings[$index];
+                $source = $sourceSpellings[$index] ?? ($index % 2 === 0 ? $path : 'https://platform.example.test' . $path);
                 $literal = htmlspecialchars($source, ENT_QUOTES, 'UTF-8');
                 $token = '%LIBRARY_' . $index . '%';
                 $bytes = BuilderLibraryMedia::read($path);
@@ -106,7 +101,7 @@ return [
             BuilderReleaseAssets::verify($release);
             $expectedFiles = ['index.html' => $expectedHtml] + $expectedMedia;
             ksort($expectedFiles, SORT_STRING);
-            test_assert_same(array_keys($expectedFiles), array_keys($release['files']), 'OPEN admission requires the real snapshot owner to capture all four immutable WebPs.');
+            test_assert_same(array_keys($expectedFiles), array_keys($release['files']), 'OPEN admission requires the real snapshot owner to capture all ten immutable WebPs.');
             test_assert_same($expectedHtml, $release['files']['index.html'], 'Only active img src value tokens may change; prose, alt, href, data attributes, scripts and comments must remain byte-identical.');
             foreach ($expectedMedia as $relative => $bytes) {
                 test_assert_true($bytes === $release['files'][$relative], 'Captured library bytes must be exact: ' . $relative);

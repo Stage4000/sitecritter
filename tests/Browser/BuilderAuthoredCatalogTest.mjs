@@ -59,7 +59,7 @@ test('canonical authored sections survive typed parsing batched saves immutable 
    $media[$path]=$record;
   };
   $remember($ownedPath,$bytes);
-  $libraryPaths=['/assets/builder-demos/studio-hero.webp','/assets/builder-demos/studio-detail.webp','/assets/builder-demos/advisory-hero.webp','/assets/builder-demos/advisory-detail.webp'];
+  $libraryPaths=App\Services\BuilderLibraryMedia::paths();
   foreach($libraryPaths as $path)$remember($path,App\Services\BuilderLibraryMedia::read($path));
   $libraryAdmitted=App\Services\BuilderLibraryMedia::admitted();
   $images=static function(array $block)use($ownedPath,$bytes):array{
@@ -119,6 +119,7 @@ test('canonical authored sections survive typed parsing batched saves immutable 
      $variant=$variants['base'];$variant['items'][0]['button']=['label'=>'','url'=>''];$variants['first-action-removed']=$variant;
     }
    }elseif($type==='content'){
+    if($seed['image_url']!=='')$variants['library-seed']=$seed;
     $variants['base']['image_url']='';$variants['base']['image_alt']='';
     $variant=$variants['base'];$variant['image_url']=$ownedPath;$variant['image_alt']=$alt;$variants['owned']=$variant;
    }elseif($type==='testimonials'){
@@ -130,7 +131,7 @@ test('canonical authored sections survive typed parsing batched saves immutable 
    foreach($variants as $mode=>$block)foreach(['light','tint','dark'] as $tone){
     $block['style']['tone']=$tone;
     if($parse($block)!==$block)throw new RuntimeException('Variant typed fields changed for '.$id.' '.$mode);
-    $cases[]=['id'=>$id,'type'=>$type,'variant'=>$mode,'tone'=>$tone,'defaultTone'=>$seed['style']['tone'],'content'=>$block,'images'=>$images($block),'nativeScroll'=>($design['native_scroll']??false)===true];
+    $cases[]=['id'=>$id,'type'=>$type,'variant'=>$mode,'tone'=>$tone,'defaultTone'=>$seed['style']['tone'],'content'=>$block,'images'=>$images($block),'nativeScroll'=>($design['native_scroll']??false)===true,'mediaBeforeBody'=>($design['media_before_body']??false)===true];
    }
   }
   if($cases===[])throw new RuntimeException('No authored cases were tested');
@@ -243,9 +244,10 @@ test('canonical authored sections survive typed parsing batched saves immutable 
      const overflow=[];const contrast=[];const focus=[];
      for(const node of [element,...element.querySelectorAll('*')]){
       const style=getComputedStyle(node);
-      if(!visible(node)||style.display==='contents'||['BR','IMG','INPUT','TEXTAREA'].includes(node.tagName))continue;
+      const inlineContents=style.display==='contents'&&style.visibility!=='hidden'&&Array.from(node.childNodes).some(child=>child.nodeType===Node.TEXT_NODE&&child.textContent.trim());
+      if((!visible(node)&&!inlineContents)||['BR','IMG','INPUT','TEXTAREA'].includes(node.tagName))continue;
       const nativeScroller=style.overflowX==='auto'||style.overflowX==='scroll';
-      if(!nativeScroller&&node.scrollWidth>node.clientWidth+1&&style.display!=='inline')overflow.push({tag:node.tagName,class:node.className,scroll:node.scrollWidth,client:node.clientWidth});
+      if(style.display!=='contents'&&!nativeScroller&&node.scrollWidth>node.clientWidth+1&&style.display!=='inline')overflow.push({tag:node.tagName,class:node.className,scroll:node.scrollWidth,client:node.clientWidth});
       const directText=Array.from(node.childNodes).some(child=>child.nodeType===Node.TEXT_NODE&&child.textContent.trim());
       if(directText&&!node.matches(':disabled')){
        const bg=background(node),fg=blend(rgb(style.color),bg);contrast.push({text:node.textContent.slice(0,100),ratio:ratio(fg,bg),minimum:parseFloat(style.fontSize)>=24||(parseFloat(style.fontSize)>=18.66&&parseFloat(style.fontWeight)>=700)?3:4.5});
@@ -270,6 +272,7 @@ test('canonical authored sections survive typed parsing batched saves immutable 
     assert.equal(result.id,item.id,label+' stable identity at global block index');
     assert.equal(result.tone,item.tone,label+' selected tone');
     if(item.id.startsWith('section-'))assert.equal(await block.locator('[data-builder-authored-design]').count(),1,label+' authored decoration enables its scoped provider CSS');
+    if(item.mediaBeforeBody&&item.images.length){assert.equal(await block.locator('.builder-block-copy > .hero-image').count(),1,label+' reviewed image stays in the reading flow');assert.equal(await block.locator('.builder-block-copy > .content-copy').evaluate(el=>el.previousElementSibling?.classList.contains('hero-image')),true,label+' image precedes prose without changing typed fields');}
     const text=normalize(result.text);for(const value of visibleCopy(item.content))assert.ok(text.includes(value),label+' complete authored text: '+value);
     assert.deepEqual(result.overflow,[],label+' cells and text fit');
     for(const metric of result.contrast)assert.ok(metric.ratio+.01>=metric.minimum,label+' contrast '+JSON.stringify(metric));
@@ -322,6 +325,16 @@ test('canonical authored sections survive typed parsing batched saves immutable 
      }
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,label+' native scroll stays internal');
      await gallery.evaluate(element=>element.scrollLeft=0);
+    }
+    if(item.id==='section-gallery-sticky-image-leaves'&&width===1200&&item.tone===item.defaultTone){
+     await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+     const anchors=await block.locator('.gallery-card').evaluateAll(cards=>cards.map(card=>scrollY+card.getBoundingClientRect().top));
+     for(const [leaf,anchor] of anchors.entries()){
+      await page.evaluate(top=>scrollTo({top:Math.max(0,top-24),behavior:'instant'}),anchor);
+      const exposure=await block.locator('img').nth(leaf).evaluate(img=>{const r=img.getBoundingClientRect();return{whole:r.top>=-1&&r.bottom<=innerHeight+1,topmost:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===img,fit:getComputedStyle(img).objectFit};});
+      assert.deepEqual(exposure,{whole:true,topmost:true,fit:'contain'},label+' each whole leaf is reachable in ordinary document scrolling');
+     }
+     await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
     }
     if(process.env.BUILDER_AUTHORED_EVIDENCE&&kind==='checked'&&item.tone===item.defaultTone&&width!==768&&(item.variant==='base'||screenshotModes.get(item.id)===item.variant)){
      mkdirSync(process.env.BUILDER_AUTHORED_EVIDENCE,{recursive:true});

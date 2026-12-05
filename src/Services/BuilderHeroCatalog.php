@@ -8,6 +8,7 @@ use App\Services\BuilderHeroStyles\CampaignHeroes;
 use App\Services\BuilderHeroStyles\EditorialHeaders;
 use App\Services\BuilderHeroStyles\MediaHeroes;
 use App\Services\BuilderHeroStyles\HeroSceneExpansion;
+use App\Services\BuilderHeroStyles\HeroDecisionScenes;
 use LogicException;
 
 /** Authored hero definitions. Industry labels are search metadata, never access rules.
@@ -69,9 +70,13 @@ final class BuilderHeroCatalog
             $value = $block[$field] ?? null;
             if (!is_string($value) || trim($value) === '' || strlen($value) > $limit) throw new LogicException('Incomplete or oversized hero copy.');
         }
-        // A starter must never smuggle another website's upload or a remote dependency.
-        // Authors select media through the existing owned-image controls after insertion.
-        if (($block['image_url'] ?? null) !== '' || ($block['image_alt'] ?? null) !== '') throw new LogicException('Hero starters must not preselect unowned media.');
+        // Starters may use only the integrity-pinned public illustration set.
+        // Customer uploads and external URLs are never admitted by source metadata.
+        $image = $block['image_url'] ?? null;
+        $alternative = $block['image_alt'] ?? null;
+        if (!is_string($image) || !is_string($alternative) || strlen($alternative) > 400
+            || ($image !== '' && (!BuilderLibraryMedia::supports($image) || trim($alternative) === ''))
+            || ($image === '' && $alternative !== '')) throw new LogicException('Hero starters require approved media and a complete alternative.');
         $button = $block['button'] ?? null;
         if (!is_array($button) || !is_string($button['label'] ?? null) || trim($button['label']) === '' || strlen($button['label']) > 26
             || !is_string($button['url'] ?? null) || !str_starts_with($button['url'], '/') || str_starts_with($button['url'], '//')
@@ -100,6 +105,6 @@ final class BuilderHeroCatalog
 
     public static function css(): string
     {
-        return EditorialHeaders::css() . MediaHeroes::css() . CampaignHeroes::css() . HeroSceneExpansion::css();
+        return EditorialHeaders::css() . MediaHeroes::css() . CampaignHeroes::css() . HeroSceneExpansion::css() . HeroDecisionScenes::css();
     }
 }

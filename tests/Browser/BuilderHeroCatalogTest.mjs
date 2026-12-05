@@ -14,7 +14,7 @@ test('authored hero designs retain typed copy owned media and accessible respons
  $fixture=new Tests\Support\BuilderSectionLibraryFixture();
  try {
   $catalog=App\Services\BuilderHeroCatalog::snapshot();
-  if(count($catalog)!==14)throw new RuntimeException('Review changed hero inventory');
+  if(count($catalog)!==17)throw new RuntimeException('Review changed hero inventory');
   $path='/uploads/service-10/hero-fixture.webp';
   $target=$fixture->source->source->root.$path;
   $media=file_get_contents('public/assets/builder-demos/studio-hero.webp');
@@ -24,13 +24,23 @@ test('authored hero designs retain typed copy owned media and accessible respons
   $builder=$fixture->app->builder();$page=$fixture->source->source->homePageId;
   $plain=['type'=>'content','heading'=>'Useful workshop information','body'=>'Keep ordinary content alongside any industry.'];
   $plainBefore=$builder->sectionPreviewHtml(1,10,$plain);
-  $rows=[];
+  $rows=[];$renderMedia=[];
+  $knownMedia=[$path=>$media];foreach(App\Services\BuilderLibraryMedia::paths() as $publicPath)$knownMedia[$publicPath]=App\Services\BuilderLibraryMedia::read($publicPath);
+  foreach($knownMedia as $source=>$bytes){$renderMedia[$source]=base64_encode($bytes);$renderMedia['/media/'.hash('sha256',$bytes).'.webp']=base64_encode($bytes);}
+
+  $sourceValidator=new ReflectionMethod(App\Services\BuilderHeroCatalog::class,'validate');
   foreach($catalog as $design){
    $seed=$design['content'];
+   foreach(['/uploads/service-11/private.webp','https://foreign.example.invalid/assets/builder-demos/studio-hero.webp','/assets/builder-demos/studio-hero.webp?alias=1'] as $unsafe){$probe=$design;$probe['content']['image_url']=$unsafe;$probe['content']['image_alt']='Untrusted source';try{$sourceValidator->invoke(null,$probe);throw new RuntimeException('Untrusted hero source accepted');}catch(LogicException $expected){}}
    if(!App\Services\BuilderHeroCatalog::supports($design['id'],'hero')||App\Services\BuilderHeroCatalog::supports($design['id'],'cards'))throw new RuntimeException('Type registration escaped its boundary');
-   foreach([false,true] as $photo)foreach(['light','tint','dark'] as $tone){
+   $modes=$seed['image_url']===''?['none','owned']:['none','library','owned'];
+   foreach($modes as $imageMode)foreach(['light','tint','dark'] as $tone){
     $block=$seed;$block['style']['tone']=$tone;
-    if($photo){$block['image_url']=$path;$block['image_alt']='Illustrated studio with a desk, shelving and plants';}
+    if($imageMode==='none'){$block['image_url']='';$block['image_alt']='';}
+    if($imageMode==='owned'){$block['image_url']=$path;$block['image_alt']='Illustrated studio with a desk, shelving and plants';}
+    $photo=$block['image_url']!=='';$imageData=null;
+    if($photo){$selected=$knownMedia[$block['image_url']];$size=getimagesizefromstring($selected);if(!is_array($size))throw new RuntimeException('Unreadable hero media');$imageData=['path'=>$block['image_url'],'checkedPath'=>'/media/'.hash('sha256',$selected).'.webp','width'=>$size[0],'height'=>$size[1]];}
+
     $parsed=App\Services\BuilderBlockStack::parse(json_encode([$block],JSON_THROW_ON_ERROR),[['public_path'=>$path]],'https://platform.example.test');
     if($parsed[0]['style']['layout']!==$design['id'])throw new RuntimeException('Hero layout was discarded');
     foreach(['heading','subheading','body','image_url','image_alt','button'] as $field)if($parsed[0][$field]!==$block[$field])throw new RuntimeException('Hero source changed: '.$field);
@@ -40,9 +50,9 @@ test('authored hero designs retain typed copy owned media and accessible respons
     $artifact=$builder->buildWebsiteRelease(1,10,'https://site.customer-1.invalid','');
     $artifact=(new App\Services\BuilderReleaseAssets($fixture->app))->snapshot($artifact,$builder->websiteForCustomerService(1,10));
     App\Services\BuilderReleaseAssets::verify($artifact);
-    $checkedPath='media/'.hash('sha256',$media).'.webp';
-    if($photo && ($artifact['files'][$checkedPath]??null)!==$media)throw new RuntimeException('Checked hero media was not captured byte-for-byte');
-    $rows[]=['id'=>$design['id'],'content'=>$block,'photo'=>$photo,'tone'=>$tone,'defaultTone'=>$seed['style']['tone'],'preview'=>$preview['body'],'checked'=>$artifact['files']['index.html']];
+    $checkedPath=$photo?ltrim($imageData['checkedPath'],'/'):'';
+    if($photo && ($artifact['files'][$checkedPath]??null)!==$selected)throw new RuntimeException('Checked hero media was not captured byte-for-byte');
+    $rows[]=['id'=>$design['id'],'content'=>$block,'photo'=>$photo,'imageMode'=>$imageMode,'image'=>$imageData,'tone'=>$tone,'defaultTone'=>$seed['style']['tone'],'preview'=>$preview['body'],'checked'=>$artifact['files']['index.html']];
    }
    $wrong=['type'=>'content','heading'=>'Retained plain note','body'=>'No cross-type style.','style'=>['layout'=>$design['id']]];
    $parsed=App\Services\BuilderBlockStack::parse(json_encode([$wrong],JSON_THROW_ON_ERROR),[],'https://platform.example.test');
@@ -53,18 +63,18 @@ test('authored hero designs retain typed copy owned media and accessible respons
   }
   if(App\Services\BuilderHeroCatalog::supports('hero-not-registered','hero'))throw new RuntimeException('Unknown hero accepted');
   if($builder->sectionPreviewHtml(1,10,$plain)!==$plainBefore)throw new RuntimeException('Ordinary block output changed');
-  echo json_encode(['rows'=>$rows,'media'=>base64_encode($media),'mediaPath'=>$path,'checkedMediaPath'=>'/media/'.hash('sha256',$media).'.webp'],JSON_THROW_ON_ERROR);
+  echo json_encode(['rows'=>$rows,'media'=>$renderMedia],JSON_THROW_ON_ERROR);
  }finally{$fixture->close();}
  `;
  const data=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',php],{cwd:root,encoding:'utf8',maxBuffer:32*1024*1024}));
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});t.after(()=>browser.close());
- const ids=new Set(data.rows.map(r=>r.id));assert.equal(ids.size,14);
- const report={designs:ids.size,widths:[320,768,1200],tones:['light','tint','dark'],imageModes:['none','owned-upload'],renders:0,screenshots:[],editorIntegration:'separate editor workflow suite; not claimed by this render test'};
+ const ids=new Set(data.rows.map(r=>r.id));assert.equal(ids.size,17);
+ const report={designs:ids.size,widths:[320,768,1200],tones:['light','tint','dark'],imageModes:['none','owned-upload','approved-library-seed'],renders:0,screenshots:[],editorIntegration:'separate editor workflow suite; not claimed by this render test'};
  for(const width of report.widths){
   const page=await browser.newPage({viewport:{width,height:900}});let current='';const unexpected=[];
   await page.route('**/*',route=>{
    const u=new URL(route.request().url());
-   if(u.pathname===data.mediaPath||u.pathname===data.checkedMediaPath)return route.fulfill({contentType:'image/webp',body:Buffer.from(data.media,'base64')});
+   if(['https://hero-audit.example.test','https://platform.example.test'].includes(u.origin)&&data.media[u.pathname])return route.fulfill({contentType:'image/webp',body:Buffer.from(data.media[u.pathname],'base64')});
    if(u.origin==='https://hero-audit.example.test'&&u.pathname==='/case')return route.fulfill({contentType:'text/html',body:current});
    if(u.pathname==='/favicon.ico')return route.fulfill({status:204});
    unexpected.push(u.href);return route.abort();
@@ -93,14 +103,14 @@ test('authored hero designs retain typed copy owned media and accessible respons
    for(const metric of contrast)assert.ok(metric.ratio+.01>=metric.minimum,row.id+' '+row.tone+' text contrast '+JSON.stringify(metric));
    if(row.photo){
     const image=hero.getByAltText(row.content.image_alt,{exact:true});
-    assert.equal(await image.evaluate(img=>img.complete&&img.naturalWidth===1280),true,'owned local media actually loads');
-    if(kind==='checked')assert.equal(await image.getAttribute('src'),data.checkedMediaPath,'checked media resolves from the immutable release');
+    assert.equal(await image.evaluate((img,width)=>img.complete&&img.naturalWidth===width,row.image.width),true,'owned local media actually loads');
+    if(kind==='checked')assert.equal(await image.getAttribute('src'),row.image.checkedPath,'checked media resolves from the immutable release');
     assert.equal(await hero.getByAltText('Private fixture metadata must never replace authored alternative text',{exact:true}).count(),0);
    }else assert.equal(await hero.locator('img').count(),0,'no empty image frame or image request');
    if(process.env.BUILDER_HERO_EVIDENCE&&kind==='checked'&&row.tone===row.defaultTone&&width!==768){
     mkdirSync(process.env.BUILDER_HERO_EVIDENCE,{recursive:true});
     await action.evaluate(el=>el.blur());
-    const name=`${row.id}-${row.photo?'owned-image':'no-image'}-${width}.png`;
+    const name=`${row.id}-${row.imageMode}-${width}.png`;
     await hero.screenshot({path:resolve(process.env.BUILDER_HERO_EVIDENCE,name)});report.screenshots.push(name);
    }
    report.renders++;

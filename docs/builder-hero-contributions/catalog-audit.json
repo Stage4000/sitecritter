@@ -1,9 +1,9 @@
 {
   "version": 2,
-  "verifiedHeroDesigns": 14,
-  "currentVerifiedCatalog": 146,
-  "remainingTo1000": 854,
-  "integration": "All14 use the integrated shared picker and owned media workflow.",
+  "verifiedHeroDesigns": 17,
+  "currentVerifiedCatalog": 154,
+  "remainingTo1000": 846,
+  "integration": "All 17 use the integrated shared picker, approved local or owned media workflow and immutable releases.",
   "sources": [
     {
       "path": "config/builder-hero-contributions/campaign-heroes.json",
@@ -20,6 +20,10 @@
     {
       "path": "config/builder-hero-contributions/media-heroes.json",
       "sha256": "946a9e8172690e9d8f1a6deb38ae212036bbed20bc50ab70d8b4e74945f93161"
+    },
+    {
+      "path": "config/builder-hero-contributions/hero-decision-scenes.json",
+      "sha256": "9232c7b70435380995ddb2264013e07e7989a23d5085a95dd5b6735f4ab696a8"
     }
   ],
   "designs": [
@@ -106,6 +110,24 @@
       "name": "Workshop workbench",
       "industry": "Making and workshops",
       "hierarchy": "Left column holds the title and image; right column holds a ruled lead, practical preparation brief and session enquiry action across the stage height."
+    },
+    {
+      "id": "hero-setting-title-plaque",
+      "name": "Setting title plaque",
+      "industry": "Restaurants and hospitality",
+      "hierarchy": "Only the title sits on an opaque plaque inside the image stage. The invitation and practical enquiry brief follow outside that scene in separate reading lanes; the whole introduction is not an overlay card."
+    },
+    {
+      "id": "hero-choice-working-stage",
+      "name": "Choice working stage",
+      "industry": "Retail and ecommerce",
+      "hierarchy": "The title and standfirst form a complete opening. Below them the practical reading and image share a working stage; one full-width action closes both, rather than belonging to a text-only split column."
+    },
+    {
+      "id": "hero-brief-islands",
+      "name": "Brief islands",
+      "industry": "SaaS and IT",
+      "hierarchy": "An image connects two independently protected reading islands: title and standfirst introduce the purpose above; practical brief and action close below on the other side. Without media the islands become two complete adjacent reading zones with no reserved scene gap."
     }
   ]
 }

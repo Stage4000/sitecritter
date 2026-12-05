@@ -24,6 +24,8 @@ use App\Services\BuilderSectionStyles\ReferenceDecisions;
 use App\Services\BuilderSectionStyles\TransactionJourneys;
 use App\Services\BuilderSectionStyles\OfferDecisions;
 use App\Services\BuilderSectionStyles\VisitorConversations;
+use App\Services\BuilderSectionStyles\IllustratedReading;
+use App\Services\BuilderSectionStyles\GalleryReading;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -48,6 +50,8 @@ final class BuilderAuthoredCatalog
         'transaction-journeys' => TransactionJourneys::class,
         'offer-decisions' => OfferDecisions::class,
         'visitor-conversations' => VisitorConversations::class,
+        'gallery-reading' => GalleryReading::class,
+        'illustrated-reading' => IllustratedReading::class,
         'reference-decisions' => ReferenceDecisions::class,
         'offers-and-voices-expansion' => OffersAndVoicesExpansion::class,
     ];
@@ -166,6 +170,7 @@ final class BuilderAuthoredCatalog
         $content = $raw['content'] ?? null;
         if (!is_array($content) || !in_array($content['type'] ?? null, ['cards','process','pricing','content','cta','facts','faq','features','gallery','form','testimonials'], true)) throw new LogicException('Unsupported authored block type.');
         $type = $content['type'];
+        if (array_key_exists('media_before_body', $raw) && (!is_bool($raw['media_before_body']) || $type !== 'content')) throw new LogicException('Media reading order is available only for authored prose.');
         $identityValid = $curated ? self::curationIdentity($id, (string) $type, $raw) : preg_match('/^section-' . $type . '-[a-z][a-z0-9-]{1,70}$/D', $id) === 1;
         if (!$identityValid) throw new LogicException('Unstable or cross-type authored identity.');
         if (!is_string($content['heading'] ?? null) || trim($content['heading']) === '' || strlen($content['heading']) > 300) throw new LogicException('A complete authored heading is required.');
@@ -260,6 +265,17 @@ final class BuilderAuthoredCatalog
         $mark = ' row g-3" data-builder-bootstrap-grid="" data-builder-authored-design=""';
         if ($list === null) {
             if ($type === 'form') return preg_replace('/class="contact-shell([^"]*)"/', 'class="contact-shell$1' . $mark, $html, 1) ?? $html;
+            if ($type === 'content') foreach (self::sections() as $design) {
+                if ($design['id'] !== $id || ($design['media_before_body'] ?? false) !== true) continue;
+                // Move only the renderer-owned image wrapper. Escaped authored text
+                // and media attributes remain byte-identical, with no extra fields.
+                if (preg_match('/<div class="hero-image"><img\b[^>]*><\/div>/', $html, $media) === 1
+                    && str_contains($html, 'class="content-copy"')) {
+                    $without = str_replace($media[0], '', $html);
+                    $html = preg_replace_callback('/<div class="content-copy"/', static fn (array $match): string => $media[0] . $match[0], $without, 1) ?? $html;
+                }
+                break;
+            }
             return preg_replace('/class="shell"/', 'class="shell' . $mark, $html, 1) ?? $html;
         }
         $extra = '';

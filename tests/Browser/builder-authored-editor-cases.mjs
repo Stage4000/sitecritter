@@ -21,7 +21,7 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
  async function mediaRoutes(page,e){
   await page.route('**/*',async route=>{
    const u=new URL(route.request().url());
-   if(u.origin===origin&&/^\/assets\/builder-demos\/(studio|advisory)-(hero|detail)\.webp$/.test(u.pathname))return route.fulfill({contentType:'image/webp',body:readFileSync(resolve(root,'public','.'+u.pathname))});
+   if(u.origin===origin&&/^\/assets\/builder-demos\/(studio|advisory|table|stay|auto)-(hero|detail)\.webp$/.test(u.pathname))return route.fulfill({contentType:'image/webp',body:readFileSync(resolve(root,'public','.'+u.pathname))});
    if(u.origin===origin&&/^\/media\/[a-f0-9]{64}\.webp$/.test(u.pathname)){
     const response=await e.fixture({public:true,path:u.pathname,method:'GET'});assert.equal(response.status,200,'checked release serves captured media');
     return route.fulfill({status:response.status,headers:response.headers,body:Buffer.from(response.bodyBase64,'base64')});
@@ -48,7 +48,7 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
  });
  test('real mixed-industry authored page saves previews and serves checked images at all required widths',{timeout:120000},async t=>{
   const e=await environment(t,1200,'light',true);await mediaRoutes(e.page,e);await e.page.goto(origin+builder+'/pages/'+e.ready.contact);await e.page.locator('#block-studio').waitFor({state:'visible'});
-  const ids=['hero-editorial-masthead','section-cards-account-routing-column','section-process-itinerary-axis','section-features-brief-branches','section-facts-product-fit-hub','section-content-project-note','section-cta-programme-signature','section-pricing-agency-foundation-routes','section-faq-group-order-reading-room','section-gallery-connected-essay','section-form-property-enquiry-workbench','section-testimonials-commonplace-flow'];
+  const ids=['hero-brief-islands','section-cards-account-routing-column','section-process-itinerary-axis','section-features-brief-branches','section-facts-product-fit-hub','section-content-workspace-field-note','section-cta-programme-signature','section-pricing-agency-foundation-routes','section-faq-group-order-reading-room','section-gallery-sticky-image-leaves','section-form-property-enquiry-workbench','section-testimonials-commonplace-flow'];
   const selected=ids.map(id=>{const d=designs.find(d=>d.id===id);assert.ok(d,'admitted real design '+id);return d;});
   const initial=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());for(const d of selected)await choose(e,d);
   const stack=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());assert.deepEqual(stack.slice(0,initial.length),initial);
@@ -66,7 +66,7 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
    await display.route(origin+'/authored-evidence',route=>route.fulfill({contentType:'text/html',body:html}));await display.goto(origin+'/authored-evidence');await display.unroute(origin+'/authored-evidence');
    for(const d of selected)assert.equal(await display.locator('[data-builder-block][data-layout="'+d.id+'"]').count(),1);
    assert.equal(await display.getByRole('heading',{level:1}).count(),1);assert.equal(await display.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,kind+' fits '+width);
-   const images=display.locator('[data-layout="'+selected.find(d=>d.content.type==='gallery').id+'"] img');assert.ok(await images.count()>0);
+   const images=display.locator('[data-builder-block] img');assert.ok(await images.count()>0);
    for(const image of await images.all()){await image.scrollIntoViewIfNeeded();await display.waitForFunction(img=>img.complete&&img.naturalWidth>0,await image.elementHandle());await image.evaluate(i=>i.decode());assert.ok(await image.evaluate(i=>i.complete&&i.naturalWidth>0));if(kind==='checked')assert.match(await image.getAttribute('src'),/^\/media\/[a-f0-9]{64}\.webp$/);}
    assert.equal(await display.locator('form.contact-form').count(),kind==='checked'?1:0);
    if(process.env.BUILDER_AUTHORED_EVIDENCE){mkdirSync(process.env.BUILDER_AUTHORED_EVIDENCE,{recursive:true});await display.screenshot({path:resolve(process.env.BUILDER_AUTHORED_EVIDENCE,`mixed-editor-${kind}-${width}.png`),fullPage:true});if(width===1200)writeFileSync(resolve(process.env.BUILDER_AUTHORED_EVIDENCE,`mixed-editor-${kind}.html`),html);}

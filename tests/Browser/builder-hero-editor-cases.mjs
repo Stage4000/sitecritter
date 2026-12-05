@@ -41,7 +41,7 @@ export function registerBuilderHeroEditorTests({environment,origin,builder,keybo
  test('owned-image heroes mix with other industries through the saved editor iframe and checked release',async t=>{
   const e=await environment(t,1200,'light',true);await e.page.goto(origin+builder+'/pages/'+e.ready.contact);await e.page.locator('#block-studio').waitFor({state:'visible'});
   const starting=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());
-  const hero=heroes.find(d=>d.id==='hero-scene-reading-room'),header=heroes.find(d=>d.id==='hero-image-reading-plate');
+  const hero=heroes.find(d=>d.id==='hero-setting-title-plaque'),header=heroes.find(d=>d.id==='hero-choice-working-stage');
   const card=await choose(e,hero.name);
   await keyboard(e.page,card.getByText('Edit image',{exact:true}));
   await card.getByLabel('Choose from your media library').selectOption(e.ready.photo);
@@ -49,26 +49,24 @@ export function registerBuilderHeroEditorTests({environment,origin,builder,keybo
   for(const id of ['composition-3-6-3','composition-12_6-6_3-3-3-3']){
    const d=book.designs.find(x=>x.id===id),kit=book.kits[d.kit];await choose(e,kit[1]+' · '+d.rhythm,kit[1]);
   }
-  const headerCard=await choose(e,header.name);
-  await keyboard(e.page,headerCard.getByText('Edit image',{exact:true}));
-  await headerCard.getByLabel('Choose from your media library').selectOption(e.ready.photo);
-  await headerCard.getByLabel('Image description (alt text)',{exact:true}).fill('Owned image chosen for the product reading plate');
+  await choose(e,header.name);
   const stack=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());assert.deepEqual(stack.slice(0,starting.length),starting);
   const saving=e.page.waitForResponse(r=>r.url()===origin+builder+'/pages/'+e.ready.contact&&r.request().method()==='POST');await keyboard(e.page,e.page.locator('#builder-save-button'));assert.equal((await saving).status(),200);await e.page.getByText(/Draft saved/).first().waitFor();
   await keyboard(e.page,e.page.getByRole('link',{name:'3. Saved preview',exact:true}));await keyboard(e.page,e.page.getByRole('button',{name:'Refresh preview',exact:true}));
   const frame=e.page.frameLocator('iframe[title="Page preview"]');await frame.getByRole('heading',{level:1,name:hero.content.heading,exact:true}).waitFor();await frame.getByRole('heading',{level:2,name:header.content.heading,exact:true}).waitFor();
   await frame.getByAltText('Owned image chosen for the introduction',{exact:true}).waitFor();assert.equal(await frame.getByAltText('Owned image chosen for the introduction',{exact:true}).evaluate(img=>img.complete&&img.naturalWidth===160),true);
+  assert.equal(await frame.getByAltText(header.content.image_alt,{exact:true}).evaluate(img=>img.complete&&img.naturalWidth>0),true,'approved default artwork loads in the saved iframe');
   const saved=await e.fixture({path:builder+'/pages/'+e.ready.contact+'/preview'});assert.equal(saved.state.releases,0,'preview does not publish');
   await e.page.goto(origin+builder+'/releases');const approval=e.page.getByRole('checkbox',{name:'I approve selecting this reviewed release.',exact:true});await tabTo(e.page,approval,false);await e.page.keyboard.press('Space');await keyboard(e.page,e.page.getByRole('button',{name:'Publish checked release',exact:true}));await e.page.getByRole('status').first().waitFor();
   const checked=await e.fixture({public:true,path:'/contact/',method:'GET'});assert.equal(checked.status,200);assert.equal(checked.state.releases,1);
   const page=await e.context.newPage();
-  await page.route('**/*',async route=>{const u=new URL(route.request().url());if(u.origin===origin&&/^\/media\/[a-f0-9]{64}\.png$/.test(u.pathname)){const response=await e.fixture({public:true,path:u.pathname,method:'GET'});assert.equal(response.status,200);return route.fulfill({status:response.status,headers:response.headers,body:Buffer.from(response.bodyBase64,'base64')});}return route.fallback();});
+  await page.route('**/*',async route=>{const u=new URL(route.request().url());if(u.origin===origin&&/^\/media\/[a-f0-9]{64}\.(png|webp)$/.test(u.pathname)){const response=await e.fixture({public:true,path:u.pathname,method:'GET'});assert.equal(response.status,200);return route.fulfill({status:response.status,headers:response.headers,body:Buffer.from(response.bodyBase64,'base64')});}return route.fallback();});
   for(const width of [320,768,1200])for(const [kind,html] of [['saved',saved.body],['checked',checked.body]]){
    await page.setViewportSize({width,height:900});await page.route(origin+'/hero-evidence',route=>route.fulfill({contentType:'text/html',body:html}));await page.goto(origin+'/hero-evidence');await page.unroute(origin+'/hero-evidence');
    for(const id of [hero.id,header.id,'composition-3-6-3','composition-12_6-6_3-3-3-3'])assert.equal(await page.locator('[data-builder-block][data-layout="'+id+'"]').count(),1);
    assert.equal(await page.getByRole('heading',{level:1}).count(),1,'mixed page has one meaningful primary heading');
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,kind+' mixed heroes fit '+width);
-   for(const alt of ['Owned image chosen for the introduction','Owned image chosen for the product reading plate']){const image=page.getByAltText(alt,{exact:true});await image.scrollIntoViewIfNeeded();await page.waitForFunction(img=>img.complete&&img.naturalWidth>0,await image.elementHandle());await image.evaluate(img=>img.decode());if(kind==='checked')assert.match(await image.getAttribute('src'),/^\/media\/[a-f0-9]{64}\.png$/);}
+   for(const alt of ['Owned image chosen for the introduction',header.content.image_alt]){const image=page.getByAltText(alt,{exact:true});await image.scrollIntoViewIfNeeded();await page.waitForFunction(img=>img.complete&&img.naturalWidth>0,await image.elementHandle());await image.evaluate(img=>img.decode());if(kind==='checked')assert.match(await image.getAttribute('src'),/^\/media\/[a-f0-9]{64}\.(png|webp)$/);}
    if(process.env.BUILDER_HERO_EVIDENCE){mkdirSync(process.env.BUILDER_HERO_EVIDENCE,{recursive:true});await page.screenshot({path:resolve(process.env.BUILDER_HERO_EVIDENCE,`mixed-editor-${kind}-${width}.png`),fullPage:true});if(width===1200)writeFileSync(resolve(process.env.BUILDER_HERO_EVIDENCE,`mixed-editor-${kind}.html`),html);}
   }
   await page.close();t.diagnostic('Two hero designs, retail cards, professional-services FAQ and ordinary content verified through real saved iframe and isolated checked delivery at320/768/1200.');

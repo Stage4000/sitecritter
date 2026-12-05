@@ -7,13 +7,20 @@ use App\Services\BuilderLibraryMedia;
 use App\Services\BuilderPageValidationException;
 
 return [
-    'Library media admits exactly four literal public paths and no aliases' => static function (): void {
+    'Library media admits exactly ten literal public paths and no aliases' => static function (): void {
         $paths = [
             '/assets/builder-demos/studio-hero.webp',
             '/assets/builder-demos/studio-detail.webp',
             '/assets/builder-demos/advisory-hero.webp',
             '/assets/builder-demos/advisory-detail.webp',
+            '/assets/builder-demos/table-hero.webp',
+            '/assets/builder-demos/table-detail.webp',
+            '/assets/builder-demos/stay-hero.webp',
+            '/assets/builder-demos/stay-detail.webp',
+            '/assets/builder-demos/auto-hero.webp',
+            '/assets/builder-demos/auto-detail.webp',
         ];
+        test_assert_same($paths, BuilderLibraryMedia::paths());
         foreach ($paths as $path) {
             test_assert_same(true, BuilderLibraryMedia::known($path));
             test_assert_same(true, BuilderLibraryMedia::supports($path));
@@ -49,6 +56,12 @@ return [
             '/assets/builder-demos/studio-detail.webp' => ['681ec621417d35bc628d296ba20369f9b5532e2175b2bb1a21e4e08a67ae39dc', 1040, 693],
             '/assets/builder-demos/advisory-hero.webp' => ['c0870f40ae4dd4950b6ee95c27cbc0a9a09571f778c44a2e301772d4be8fc42d', 1280, 853],
             '/assets/builder-demos/advisory-detail.webp' => ['14dad57abbd08cec90b92e9fba074a8902fc5899edb289660eeeaef44a3301cd', 1040, 693],
+            '/assets/builder-demos/table-hero.webp' => ['e4504d69848e671f1de5b0e803f96fd0c03c2fbe4e801e95d7e76c6ee9f3b318', 1280, 853],
+            '/assets/builder-demos/table-detail.webp' => ['da5e368aca1def8c06cdbe9139f4c0ac24fb3ab9f97c72fbfba747003c1a117b', 1040, 693],
+            '/assets/builder-demos/stay-hero.webp' => ['24286f805470b053c0134bb5f29a3939404212f1c919ca22b5779cfd3a53016c', 1140, 760],
+            '/assets/builder-demos/stay-detail.webp' => ['5d4d951f20b69eb4705d4d44f7c6344adfdb9617cadc2023e9a2f149874ca61e', 1040, 693],
+            '/assets/builder-demos/auto-hero.webp' => ['1d4d0192da4a2d2e3d527b53102be97b443161fe7ba65735e9fa87aa4ee0e92e', 1280, 853],
+            '/assets/builder-demos/auto-detail.webp' => ['c256ab822898cb717cc089070bd522f57b1bf3c9c2511236fd244c4c2902256f', 1040, 693],
         ];
         $alternatives = [];
         foreach ($expected as $path => [$hash, $width, $height]) {
@@ -65,7 +78,7 @@ return [
             test_assert_true(strlen($alternative) < 400 && !str_contains($alternative, '/assets/'));
             $alternatives[] = $alternative;
         }
-        test_assert_same(4, count(array_unique($alternatives)));
+        test_assert_same(10, count(array_unique($alternatives)));
     },
     'Library byte checks reject tampering truncation swapping oversize and path aliases without asset writes' => static function (): void {
         $path = '/assets/builder-demos/studio-hero.webp';
