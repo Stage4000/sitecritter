@@ -36,6 +36,9 @@
 .studio-intro p { margin: 0; max-width: 56ch; }
 .studio-intro .studio-kicker { color: var(--studio-accent); font-weight: 750; font-size: .85rem; letter-spacing: .045em; }
 .studio-help { color: var(--studio-muted); margin-block: 1.1rem .7rem; }
+.studio-history { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .85rem; min-inline-size: 0; }
+.studio-history .studio-button { max-inline-size: 100%; min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; }
+.studio-history p { flex-basis: 100%; margin: 0; color: var(--studio-muted); font-size: .875rem; }
 .studio-palette { padding: 1rem; margin-top: 1rem; background: var(--studio-wash); }
 .studio-palette-head, .studio-toolbar, .studio-actions, .studio-bottom {
     display: flex;

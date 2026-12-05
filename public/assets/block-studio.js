@@ -18,6 +18,8 @@
     const paletteEmpty = studio.querySelector('[data-palette-empty]');
     const paletteCategory = studio.querySelector('[data-palette-category]');
     const undoButton = studio.querySelector('[data-undo-remove]');
+    const historyUndo = studio.querySelector('[data-history-undo]');
+    const historyRedo = studio.querySelector('[data-history-redo]');
     const allowed = ['hero', 'content', 'features', 'gallery', 'cta', 'faq', 'facts', 'form', 'cards', 'process', 'testimonials'];
     const names = {hero: 'Hero', content: 'Text', features: 'Highlights', gallery: 'Gallery', cta: 'Call to action', faq: 'FAQ', facts: 'Quick facts', form: 'Contact form', cards: 'Service cards', process: 'Process steps', testimonials: 'Testimonials'};
     const defaults = {tone: 'light', spacing: 'normal', layout: 'stacked'};
@@ -33,6 +35,76 @@
     let paletteButton = null;
     let paletteAfter = null;
     let activeBlock = stack[0] || null;
+    // This tab's block content only. Form metadata, authority and save receipts
+    // deliberately remain outside the history, including after a draft save.
+    const history = [];
+    const historyLimit = 50;
+    const historyByteLimit = 4 * 1024 * 1024;
+    const composing = new WeakSet();
+    let historyIndex = -1;
+    let historyBytes = 0;
+    let typingGroup = null;
+    let currentState = null;
+
+    function blockState() { return JSON.stringify({stack, removedBlocks}); }
+    function updateHistoryButtons() {
+        if (historyUndo) historyUndo.disabled = historyIndex <= 0;
+        if (historyRedo) historyRedo.disabled = historyIndex < 0 || historyIndex >= history.length - 1;
+    }
+    function remember(typing = null) {
+        const value = blockState();
+        if (value === currentState) return;
+        currentState = value;
+        const bytes = value.length * 2; // Conservative UTF-16 string storage.
+        if (bytes > historyByteLimit) {
+            history.length = 0; historyIndex = -1; historyBytes = 0; typingGroup = null;
+            updateHistoryButtons();
+            setStatus('This draft is too large for block history. Your current edits are kept.');
+            return;
+        }
+        const now = performance.now();
+        const join = typing && typingGroup?.control === typing && typingGroup.index === historyIndex
+            && historyIndex > 0 && (composing.has(typing) || now - typingGroup.time < 750);
+        for (const entry of history.splice(historyIndex + 1)) historyBytes -= entry.bytes;
+        const entry = {value, bytes, focus: Math.max(0, stack.indexOf(activeBlock))};
+        if (join) {
+            historyBytes -= history[historyIndex].bytes;
+            history[historyIndex] = entry;
+        } else {
+            history.push(entry); historyIndex++;
+        }
+        historyBytes += bytes;
+        while (history.length > historyLimit + 1 || historyBytes > historyByteLimit) {
+            historyBytes -= history.shift().bytes; historyIndex--;
+        }
+        typingGroup = typing ? {control: typing, time: now, index: historyIndex} : null;
+        updateHistoryButtons();
+    }
+    function restoreHistory(direction) {
+        const target = historyIndex + direction;
+        if (target < 0 || target >= history.length) return false;
+        const entry = history[target];
+        const state = JSON.parse(entry.value);
+        // Clones and a fresh render invalidate both block ownership references
+        // and detached media inputs. Generation also rejects late library GETs.
+        sectionGeneration++;
+        stack = state.stack;
+        removedBlocks.splice(0, removedBlocks.length, ...state.removedBlocks);
+        activeBlock = stack[Math.min(entry.focus, stack.length - 1)] || null;
+        typingGroup = null; dragFrom = null;
+        reorderTarget?.classList.remove('studio-drop'); reorderTarget = null;
+        historyIndex = target;
+        sync(false);
+        mode.value = 'blocks';
+        draw();
+        currentState = blockState();
+        updateHistoryButtons();
+        form.dispatchEvent(new Event('builder:block-change'));
+        if (stack.length) focusCard(Math.min(entry.focus, stack.length - 1));
+        else paletteTriggers[0].focus();
+        setStatus((direction < 0 ? 'Block change undone.' : 'Block change redone.') + ' Review the draft, then save when ready.');
+        return true;
+    }
 
     const node = (tag, className = '', text = '') => {
         const element = document.createElement(tag);
@@ -47,10 +119,11 @@
         return el;
     }
     function setStatus(message) { status.textContent = message; }
-    function sync(changed = true) {
+    function sync(changed = true, typing = null) {
         payload.value = JSON.stringify(stack);
         if (changed) {
             mode.value = 'blocks';
+            remember(typing);
             form.dispatchEvent(new Event('builder:block-change'));
         }
         undoButton.hidden = removedBlocks.length === 0;
@@ -111,7 +184,16 @@
         input.maxLength = max;
         input.value = value || '';
         if (placeholder) input.placeholder = placeholder;
-        input.addEventListener('input', () => { change(input.value); sync(); });
+        input.addEventListener('compositionstart', () => { typingGroup = null; composing.add(input); });
+        input.addEventListener('compositionend', () => {
+            change(input.value); sync(true, input);
+            composing.delete(input); typingGroup = null;
+        });
+        input.addEventListener('input', event => {
+            change(input.value);
+            sync(true, event.inputType === 'historyUndo' || event.inputType === 'historyRedo' ? null : input);
+        });
+        input.addEventListener('blur', () => { typingGroup = null; });
         label.append(input);
         return label;
     }
@@ -524,6 +606,7 @@
             empty.append(node('strong', '', 'Your page is empty'), node('p', '', 'Start with a hero, a photo gallery, or a simple text block.'));
             list.append(empty);
         } else stack.forEach((block, index) => list.append(createCard(block, index)));
+        currentState = blockState();
     }
     // Library requests only read saved sections. Page saves still use the existing form.
     const sectionPanel = studio.querySelector('[data-section-library-panel]');
@@ -658,6 +741,16 @@
         if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
     });
     palette.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); setPalette(false); } });
+    historyUndo?.addEventListener('click', () => restoreHistory(-1));
+    historyRedo?.addEventListener('click', () => restoreHistory(1));
+    studio.addEventListener('keydown', event => {
+        if (event.defaultPrevented || event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) return;
+        if (!(event.target instanceof Element) || event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]')) return;
+        const key = event.key.toLowerCase();
+        const direction = key === 'z' ? (event.shiftKey ? 1 : -1) : key === 'y' && event.ctrlKey && !event.shiftKey ? 1 : 0;
+        if (direction && restoreHistory(direction)) event.preventDefault();
+    });
+    form.addEventListener('submit', () => { typingGroup = null; });
     undoButton.addEventListener('click', () => {
         if (removedBlocks.length === 0 || stack.length >= 30) return;
         const {block, index} = removedBlocks[removedBlocks.length - 1];
@@ -670,6 +763,7 @@
             (removedBlocks.length > 0 ? ' Undo remove is still available for earlier removals.' : ''));
     });
     sync(false);
+    remember();
     draw();
     // Keep the server-rendered fallback until the editor is fully constructed.
     if (form.action.endsWith('/builder/pages')) mode.value = 'blocks';
