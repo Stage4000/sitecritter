@@ -8,7 +8,7 @@ namespace App\Services;
 class BuilderSettingsSubmission
 {
     public const MAX_BYTES = 65536;
-    private const FIELDS = ['website_name', 'accent_color', 'footer_text', 'default_seo_title', 'default_seo_description',
+    private const FIELDS = ['website_name', 'accent_color', 'font_pair', 'footer_text', 'default_seo_title', 'default_seo_description',
         'business_name', 'business_phone', 'business_email', 'business_address', 'social_links'];
 
     /**
@@ -44,6 +44,9 @@ class BuilderSettingsSubmission
             $errors['website_name'] = 'Use at most 255 characters for the website name.';
         }
         if (isset($values['accent_color']) && BuilderSiteSettings::accentColor($values['accent_color']) === null) $errors['accent_color'] = 'Choose a valid accent color.';
+        if (isset($values['font_pair']) && !BuilderTypography::valid($values['font_pair'])) {
+            $errors['font_pair'] = 'Choose one of the available typography styles.';
+        }
         if (isset($values['business_email']) && trim($values['business_email']) !== ''
             && filter_var(trim($values['business_email']), FILTER_VALIDATE_EMAIL) === false) {
             $errors['business_email'] = 'Enter a valid public business email address.';

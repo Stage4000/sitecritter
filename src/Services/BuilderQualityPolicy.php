@@ -177,6 +177,28 @@ class BuilderQualityPolicy
                     }
                 }
             }
+            if ($type === 'pricing') {
+                $completePricing = false;
+                foreach ((array) ($block['plans'] ?? []) as $entryIndex=>$plan) {
+                    if (!is_array($plan)) continue;
+                    $name = trim((string) ($plan['heading'] ?? ''));
+                    $price = trim((string) ($plan['price'] ?? ''));
+                    $entryLabel = $label . ', package ' . ($entryIndex + 1);
+                    if ($name !== '' && $price !== '') {
+                        $completePricing = true;
+                        foreach (['heading','price','unit','body','badge'] as $key) $pairedText[] = (string) ($plan[$key] ?? '');
+                        foreach ((array) ($plan['features'] ?? []) as $feature) $pairedText[] = (string) $feature;
+                        $pairedText[] = (string) ($plan['button']['label'] ?? '');
+                    } elseif ($name !== '' || $price !== '' || !empty($plan['body']) || !empty($plan['features']) || !empty($plan['button']['url'])) {
+                        $warnings[] = $entryLabel . ': complete its name and price for this package to appear.';
+                    }
+                    if ((trim((string) ($plan['button']['label'] ?? '')) === '') !== (trim((string) ($plan['button']['url'] ?? '')) === '')) {
+                        $warnings[] = $entryLabel . ': complete both the link label and destination to show the button.';
+                    }
+                }
+            }
+            // Pricing's introduction is rendered only alongside a complete package.
+            if ($type === 'pricing' && !$completePricing) $body = '';
             if (in_array($type, ['cards', 'process', 'testimonials'], true)) {
                 $field = match ($type) { 'cards' => 'items', 'process' => 'steps', default => 'quotes' };
                 foreach ((array) ($block[$field] ?? []) as $entryIndex => $entry) {

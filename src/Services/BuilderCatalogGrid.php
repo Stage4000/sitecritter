@@ -66,6 +66,8 @@ final class BuilderCatalogGrid
 }
 /* Layout-specific composition, independent of the framework. */
 [data-builder-block] [data-builder-bootstrap-grid].row{margin-inline:0;margin-block-start:0;gap:0}
+[data-builder-block] [data-builder-composition].row{padding-inline:0}
+[data-builder-block] [data-builder-composition].row > *{margin-inline:0}
 [data-layout="portfolio-mosaic"] .builder-entry{border:0;border-radius:0;background:transparent}
 [data-layout="portfolio-mosaic"] .builder-entry-copy{border-block-start:2px solid currentColor;padding:1rem .25rem}
 [data-layout="portfolio-mosaic"] .col-md-8 h3{font-size:clamp(1.25rem,4vw,2.1rem)}

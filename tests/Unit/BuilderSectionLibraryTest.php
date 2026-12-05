@@ -313,6 +313,47 @@ return [
             $response=$f->dispatch('POST',$base.'/'.$id,$rename);test_assert_same(409,$response['status']);test_assert_same($before,builder_sections_rows($f->pdo));$form=builder_sections_native_form($response['body'],$base.'/'.$id);test_assert_same(false,$form['nameEditable']);test_assert_same('1',$form['values']['revision']);test_assert_same($rename['operation_key'],$form['values']['operation_key']);
         });
     },
+    'Private section reference download is complete deterministic scoped and read-only'=>static function():void {
+        builder_sections_unit(static function($f,$model):void {
+            $base='/services/10/builder/sections';$index=$f->dispatch('GET',$base);
+            test_assert_same(200,$index['status']);test_assert_true(str_contains($index['body'],'href="'.$base.'/download"'));
+            $empty=$f->dispatch('GET',$base.'/download');
+            test_assert_same(['schema'=>1,'kind'=>'sitecritter-section-reference','sections'=>[]],json_decode($empty['body'],true,32,JSON_THROW_ON_ERROR));
+            builder_sections_capture($f,'First section',builder_sections_key('export-1'));
+            builder_sections_capture($f,'Second section 界',builder_sections_key('export-2'),1);
+            $before=builder_sections_rows($f->pdo);$result=$f->dispatch('GET',$base.'/download');test_assert_same(200,$result['status']);
+            test_assert_same('application/json; charset=utf-8',$result['headers']['Content-Type']);
+            test_assert_true(str_contains($result['headers']['Content-Disposition'],'attachment;'));
+            $data=json_decode($result['body'],true,32,JSON_THROW_ON_ERROR);
+            test_assert_same(['schema','kind','sections'],array_keys($data));test_assert_same(['First section','Second section 界'],array_column($data['sections'],'name'));
+            test_assert_same(['name','block'],array_keys($data['sections'][0]));
+            test_assert_true(str_contains($result['body'],'Authored planning details.'));
+            test_assert_true(!str_contains($result['body'],'PRIVATE_LIBRARY_ALT'));
+            test_assert_true(!str_contains($result['body'],'customerId')&&!str_contains($result['body'],'actorId')&&!str_contains($result['body'],'operation_key'));
+            test_assert_same($result['body'],$f->dispatch('GET',$base.'/download')['body']);
+            test_assert_same($before,builder_sections_rows($f->pdo));
+            test_assert_same(404,$f->dispatch('GET','/services/11/builder/sections/download')['status']);
+            $f->identity->actor=2;test_assert_same(404,$f->dispatch('GET',$base.'/download')['status']);
+            $f->identity->actor=3;test_assert_same(403,$f->dispatch('GET',$base.'/download')['status']);
+            $f->identity->actor=null;test_assert_same(302,$f->dispatch('GET',$base.'/download')['status']);
+            $f->identity->actor=1;
+            $f->pdo->exec("UPDATE website_builder_sections SET block_sha256='bad' WHERE name='Second section 界'");
+            $failed=$f->dispatch('GET',$base.'/download');test_assert_true($failed['status']!==200);
+            test_assert_true(!str_contains($failed['body'],'Authored planning details.'),'No partial section export is sent on a corrupt row.');
+        });
+    },
+    'Section reference rejects oversized total without a partial document'=>static function():void {
+        builder_sections_unit(static function($f,$model):void {
+            $id=builder_sections_capture($f,'Capacity seed',builder_sections_key('export-capacity'))['receipt']['sectionId'];
+            $block=json_encode(['type'=>'content','heading'=>'Large authored section','body'=>str_repeat('x',40000)],JSON_THROW_ON_ERROR);
+            $update=$f->pdo->prepare('UPDATE website_builder_sections SET block_json=?,block_sha256=? WHERE id=?');$update->execute([$block,hash('sha256',$block),$id]);
+            $copy=$f->pdo->prepare('INSERT INTO website_builder_sections(website_id,revision,name,block_json,block_sha256,source_page_id,source_revision_id,source_revision_number,source_position,source_title,created_by_user_id,created_at,updated_at) SELECT website_id,revision,?,block_json,block_sha256,source_page_id,source_revision_id,source_revision_number,source_position,source_title,created_by_user_id,created_at,updated_at FROM website_builder_sections WHERE id=?');
+            for($i=1;$i<200;$i++)$copy->execute(['Section '.$i,$id]);
+            $before=builder_sections_rows($f->pdo);$response=$f->dispatch('GET','/services/10/builder/sections/download');
+            test_assert_same(409,$response['status']);test_assert_true(!str_contains($response['body'],str_repeat('x',100)),'No partial JSON was returned.');
+            test_assert_same($before,builder_sections_rows($f->pdo));
+        });
+    },
     'Long Unicode headings suggest a valid name without changing authored source content'=>static function():void {
         builder_sections_unit(static function($f,$model):void {
             $heading=str_repeat('😀',20).str_repeat('界',50).str_repeat('x',50);$context=$model->captureContext(1,10,1,1,0);$raw=$f->pdo->query('SELECT content_json FROM website_page_revisions WHERE id='.(int)$context['source']['currentRevisionId'])->fetchColumn();$blocks=json_decode($raw,true,32,JSON_THROW_ON_ERROR)['sections'];$blocks[0]['heading']=$heading;

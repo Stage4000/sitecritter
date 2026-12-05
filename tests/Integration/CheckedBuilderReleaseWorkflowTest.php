@@ -10,6 +10,7 @@ use App\Services\BuilderRedirectPublication;
 use App\Services\CheckedBuilderReleaseBackup;
 
 require dirname(__DIR__) . '/bootstrap.php';
+require_once dirname(__DIR__) . '/Support/BuilderPricingExample.php';
 
 $dsn = getenv('SITECRITTER_CHECKED_RELEASE_TEST_DSN');
 if (getenv('SITECRITTER_CHECKED_RELEASE_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn)
@@ -88,11 +89,18 @@ try {
     $builder->saveDraft(1, 10, $page, ['title' => 'Contact', 'slug' => '/contact', 'hero_heading' => 'Contact',
         'hero_body' => 'Send a note to this sample site.', 'form_enabled' => '1', 'form_heading' => 'Contact the team',
         'form_intro' => 'Use this form.', 'form_submit_label' => 'Send message', 'form_success_message' => 'Original receipt accepted.'], null);
+    $savePricing = static function(string $price) use ($builder, $home): void {
+        $builder->saveDraft(1,10,$home,['title'=>'Home','slug'=>'/','is_homepage'=>1,'content_mode'=>'blocks',
+            'block_stack_json'=>json_encode([['type'=>'hero','heading'=>'Home','body'=>'Public sample homepage.'],Tests\Support\BuilderPricingExample::block($price)],JSON_THROW_ON_ERROR)],null);
+    };
+    $savePricing('$49');
     $publication = new BuilderRedirectPublication($app);
     $revision = static fn (): int => (int) $publication->context(1, 10)['redirect_state']['revision'];
     $publish = static fn (): string => $publication->publish(1, 10, 1, $revision(), $publication->review(1, 10)['candidate']['id']);
     $first = $publish();
     $originalArtifact = $publication->selected(1, 10);
+    test_assert_true(str_contains($originalArtifact['files']['index.html'], '$49'));
+    test_assert_true(str_contains($originalArtifact['files']['index.html'], 'builder-pricing'));
     $revisionRow = $pdo->query('SELECT r.* FROM website_page_revisions r JOIN website_pages p
         ON p.published_revision_id = r.id WHERE p.id = ' . $page)->fetch();
     $visitor = static fn (string $message): Request => new Request('POST', '/forms/submit/20/' . $page, [],
@@ -124,7 +132,10 @@ try {
     test_assert_throws(fn () => $backups->queueRestore(10, $backupId, 2, $scope), DomainException::class, 'withdraw');
 
     $publication->save(1, 10, 1, $revision(), '/contact/ -> /', [$page]);
+    $savePricing('$79');
+    test_assert_same($originalArtifact, $publication->selected(1,10));
     $second = $publish();
+    test_assert_true(str_contains($publication->selected(1,10)['files']['index.html'], '$79'));
     $selectedArtifact = $publication->selected(1, 10);
     $beforeRepair = $pdo->query('SELECT * FROM website_redirect_drafts WHERE website_id = 20')->fetch();
     $liveHome = $pdo->query('SELECT * FROM website_pages WHERE id = ' . $home)->fetch();
@@ -210,6 +221,9 @@ try {
     test_assert_same($beforeDelivery, $delivery());
     test_assert_same('Original receipt accepted.', $app->forms()->submit(20, $page, $visitor('New receipt after owner rollback.')));
     test_assert_same($detached[0], $receipts()[0]);
+    test_assert_true(str_contains($publication->selected(1,10)['files']['index.html'], '$49'));
+    test_assert_same('$79', $builder->pageForCustomerService(1,10,$home)['page']['current_content']['sections'][1]['plans'][0]['price']);
+    echo "[PASS] MariaDB pricing cards preserve exact selected bytes through later draft edits checked recovery and explicit rollback.\n";
     echo "[PASS] MariaDB captures checked releases, preserves detached receipts and stages repair before explicit rollback.\n";
     echo "[PASS] Native row contention and late audit failure leave no staged rows; retry and replay complete once.\n";
 } finally {

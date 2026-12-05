@@ -13,7 +13,7 @@ final class BuilderBlockStack
     private const MAX_ITEMS = 12;
     private const MAX_FAQ_ENTRIES = 8;
     private const MAX_FACTS = 6;
-    private const TYPES = ['hero', 'content', 'features', 'gallery', 'form', 'cta', 'faq', 'facts', 'cards', 'process', 'testimonials'];
+    private const TYPES = ['hero', 'content', 'features', 'gallery', 'form', 'cta', 'faq', 'facts', 'cards', 'process', 'testimonials', 'pricing'];
 
     /** @param array<mixed> $schema
      * @return list<array<string, mixed>>|null */
@@ -60,13 +60,13 @@ final class BuilderBlockStack
                 self::invalid('Choose a supported type for block ' . $position . '.');
             }
             $type = $row->type;
-            $style = self::options(isset($row->style) && $row->style instanceof \stdClass ? (array) $row->style : []);
+            $style = self::options(isset($row->style) && $row->style instanceof \stdClass ? (array) $row->style : [], $type);
             $block = [
                 'type' => $type,
                 'heading' => self::text($row->heading ?? '', 300, $position),
                 'style' => $style,
             ];
-            if ($type === 'hero' || $type === 'content' || $type === 'cta') {
+            if ($type === 'hero' || $type === 'content' || $type === 'cta' || $type === 'pricing') {
                 $block['body'] = self::text($row->body ?? '', 16000, $position);
             }
             if ($type === 'hero' || $type === 'content') {
@@ -170,6 +170,33 @@ final class BuilderBlockStack
                     $block[$field][] = $item;
                 }
             }
+            if ($type === 'pricing') {
+                $plans = $row->plans ?? [];
+                if (!is_array($plans) || count($plans) > 6) {
+                    self::invalid('Use up to 6 packages in pricing block ' . $position . '.');
+                }
+                $block['plans'] = [];
+                foreach ($plans as $plan) {
+                    if (!$plan instanceof \stdClass) self::invalid('Enter structured packages in block ' . $position . '.');
+                    $item = [];
+                    foreach (['heading'=>240, 'body'=>4000, 'price'=>120, 'unit'=>120, 'badge'=>120] as $field=>$limit) {
+                        $item[$field] = self::text($plan->{$field} ?? '', $limit, $position);
+                    }
+                    $features = $plan->features ?? [];
+                    if (!is_array($features) || count($features) > 12) self::invalid('Use up to 12 features per package in block ' . $position . '.');
+                    $item['features'] = [];
+                    foreach ($features as $feature) $item['features'][] = self::text($feature, 400, $position);
+                    $featured = $plan->featured ?? false;
+                    if (!is_bool($featured)) self::invalid('Choose whether to highlight the package in block ' . $position . '.');
+                    $item['featured'] = $featured;
+                    $button = $plan->button ?? new \stdClass();
+                    if (!$button instanceof \stdClass) self::invalid('Enter a package button in block ' . $position . '.');
+                    $url = self::text($button->url ?? '', 2048, $position);
+                    if ($url !== '' && !self::safeLink($url)) self::invalid('Use a valid web link, page path, email address, or phone link in block ' . $position . '.');
+                    $item['button'] = ['label'=>self::text($button->label ?? '',120,$position), 'url'=>$url];
+                    $block['plans'][] = $item;
+                }
+            }
             if ($type === 'form') {
                 if ($hasForm) {
                     self::invalid('Add only one contact form to each page.');
@@ -190,10 +217,10 @@ final class BuilderBlockStack
     /** Only fixed tokens are ever used to construct attributes or CSS selectors.
      * @param array<mixed> $raw
      * @return array{layout:string,tone:string,spacing:string} */
-    public static function options(array $raw): array
+    public static function options(array $raw, ?string $type = null): array
     {
         return [
-            'layout' => in_array($raw['layout'] ?? null, ['stacked', 'split', 'ledger', 'timeline', 'featured-deck', 'policy-sidebar', 'editorial-columns', 'action-ticket', 'service-matrix', 'property-stripe', 'training-circuit', 'menu-index', 'repair-callout', 'portfolio-mosaic', 'outcome-ledger', 'fulfillment-runbook', 'margin-notes', 'quote-casebook', 'workshop-board', 'inquiry-sheet', 'partner-spotlight', 'archive-storyboard', 'briefing-ribbon'], true) ? $raw['layout'] : 'stacked',
+            'layout' => (in_array($raw['layout'] ?? null, ['stacked', 'split', 'ledger', 'timeline', 'featured-deck', 'policy-sidebar', 'editorial-columns', 'action-ticket', 'service-matrix', 'property-stripe', 'training-circuit', 'menu-index', 'repair-callout', 'portfolio-mosaic', 'outcome-ledger', 'fulfillment-runbook', 'margin-notes', 'quote-casebook', 'workshop-board', 'inquiry-sheet', 'partner-spotlight', 'archive-storyboard', 'briefing-ribbon'], true) || BuilderCompositionCatalog::supports($raw['layout'] ?? null, $type)) ? $raw['layout'] : 'stacked',
             'tone' => in_array($raw['tone'] ?? null, ['light', 'tint', 'dark'], true) ? $raw['tone'] : 'light',
             'spacing' => in_array($raw['spacing'] ?? null, ['compact', 'normal', 'roomy'], true) ? $raw['spacing'] : 'normal',
         ];
@@ -207,7 +234,7 @@ final class BuilderBlockStack
                 || ($block['type'] === 'form' && !empty($block['enabled'])) || !empty($block['button']['url'])) {
                 return true;
             }
-            foreach (($block['type'] === 'cards' ? ($block['items'] ?? []) : ($block['type'] === 'testimonials' ? ($block['quotes'] ?? []) : [])) as $entry) {
+            foreach (($block['type'] === 'pricing' ? ($block['plans'] ?? []) : ($block['type'] === 'cards' ? ($block['items'] ?? []) : ($block['type'] === 'testimonials' ? ($block['quotes'] ?? []) : []))) as $entry) {
                 if (!empty($entry['image_url']) || !empty($entry['button']['url'])) {
                     return true;
                 }
@@ -233,7 +260,7 @@ final class BuilderBlockStack
             if (!$row instanceof \stdClass || !in_array($row->type ?? null, self::TYPES, true)) {
                 continue;
             }
-            $block = ['type' => $row->type, 'style' => self::options(($row->style ?? null) instanceof \stdClass ? (array) $row->style : [])];
+            $block = ['type' => $row->type, 'style' => self::options(($row->style ?? null) instanceof \stdClass ? (array) $row->style : [], $row->type)];
             foreach (['heading', 'body', 'subheading', 'image_url', 'image_alt', 'intro', 'submit_label', 'success_message'] as $key) {
                 if (is_string($row->{$key} ?? null)) {
                     $block[$key] = $row->{$key};
@@ -296,6 +323,19 @@ final class BuilderBlockStack
                         }
                         $block[$field][] = $item;
                     }
+                }
+            }
+            if ($row->type === 'pricing' && is_array($row->plans ?? null)) {
+                $block['plans'] = [];
+                foreach (array_slice($row->plans, 0, 6) as $plan) {
+                    if (!$plan instanceof \stdClass) continue;
+                    $item = [];
+                    foreach (['heading','body','price','unit','badge'] as $key) $item[$key] = is_string($plan->{$key} ?? null) ? $plan->{$key} : '';
+                    $item['features'] = is_array($plan->features ?? null) ? array_slice(array_values(array_filter($plan->features,is_string(...))),0,12) : [];
+                    $item['featured'] = is_bool($plan->featured ?? null) ? $plan->featured : false;
+                    $button = ($plan->button ?? null) instanceof \stdClass ? $plan->button : new \stdClass();
+                    $item['button'] = ['label'=>is_string($button->label ?? null) ? $button->label : '', 'url'=>is_string($button->url ?? null) ? $button->url : ''];
+                    $block['plans'][] = $item;
                 }
             }
             $result[] = $block;

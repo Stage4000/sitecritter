@@ -19,7 +19,7 @@ async function environment(t,width=390,theme='light',javascript=false,syntheticC
  }
  if(/^\/assets\/(?:app\.css|panel-product\.css|block-studio\.(?:css|js)|builder-sections\.css|builder-draft-save\.js|media-picker\.js|sitecritter-guide-mascot\.webp|scenes\/sitecritter-(?:builder|release)-scene-v1-640\.webp|builder-demos\/(?:studio-hero|auto-detail|stay-hero|table-detail)-thumb\.webp)$/.test(url.pathname))return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp',body:readFileSync(resolve(root,'public','.'+url.pathname))});
  if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
- if(url.pathname!==ready.photo&&!/^\/services\/(?:10|11)\/builder(?:\/sections(?:\/capture|\/receipts\/[a-f0-9]{64}|\/[1-9][0-9]*(?:\/preview)?)?|\/pages\/(?:create|[1-9][0-9]*(?:\/preview)?)|\/releases)?$/.test(url.pathname)){unexpected.push(url.href);return route.abort();}
+ if(url.pathname!==ready.photo&&!/^\/services\/(?:10|11)\/builder(?:\/sections(?:\/download|\/capture|\/receipts\/[a-f0-9]{64}|\/[1-9][0-9]*(?:\/preview)?)?|\/pages\/(?:create|[1-9][0-9]*(?:\/preview)?)|\/releases)?$/.test(url.pathname)){unexpected.push(url.href);return route.abort();}
  const input=url.pathname===ready.photo?{photo:true}:{method:request.method(),path:url.pathname+url.search,formEncoded:request.postData()||'',headers:{HTTP_ACCEPT:request.headers().accept||'',HTTP_X_REQUESTED_WITH:request.headers()['x-requested-with']||''}};
  const response=await fixture(input),record={...input,response};responses.push(record);if(request.method()==='POST')posts.push(record);
  if(response.headers.Location){const next=new URL(response.headers.Location,url);assert.equal(next.origin,origin);return route.fulfill({status:200,headers:{refresh:'0; url='+next.href},body:''});}
@@ -31,6 +31,15 @@ async function keyboard(page,target,large=true){await tabTo(page,target,large);a
 async function shot(e,name){assert.equal(await e.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'workflow fits the page width');if(process.env.BUILDER_SECTION_SCREENSHOTS){mkdirSync(process.env.BUILDER_SECTION_SCREENSHOTS,{recursive:true});await e.page.screenshot({path:resolve(process.env.BUILDER_SECTION_SCREENSHOTS,`${name}-${e.width}-${e.theme}.png`),fullPage:true});}}
 async function selectCapture(e,position=0){await e.page.goto(origin+base);await keyboard(e.page,e.page.getByRole('link',{name:'Save a section',exact:true}));const legacy=e.page.locator('.section-card').filter({has:e.page.getByRole('heading',{name:'Legacy information',exact:true})});assert.equal(await legacy.getByRole('link').count(),0,'legacy source is explained without a doomed capture action');await keyboard(e.page,e.page.getByRole('link',{name:'Choose sections from Home',exact:true}));await keyboard(e.page,e.page.getByRole('link',{name:'Review this section '+(position+1),exact:true}));await e.page.getByRole('heading',{name:'Review your saved section',exact:true}).waitFor();}
 async function capture(e,name='Our reusable services',position=0){await selectCapture(e,position);await e.page.getByLabel('Section name',{exact:true}).fill(name);const checkbox=e.page.getByRole('checkbox',{name:'I want to save this section from the displayed saved revision.',exact:true});await tabTo(e.page,checkbox,false);await e.page.keyboard.press('Space');await keyboard(e.page,e.page.getByRole('button',{name:'Save section to library',exact:true}));await e.page.getByRole('heading',{name:'Section saved to My sections',exact:true}).waitFor();const post=e.posts.at(-1);assert.equal(post.response.status,303);return post;}
+test('native keyboard downloads a private read-only section reference',async t=>{
+ const e=await environment(t,390,'light');await e.page.goto(origin+base);
+ const before=await e.fixture({path:base});const link=e.page.getByRole('link',{name:'Download My sections reference (JSON)',exact:true});
+ await tabTo(e.page,link);const download=e.page.waitForEvent('download');await e.page.keyboard.press('Enter');const file=await download;
+ assert.equal(file.suggestedFilename(),'sitecritter-sections-reference.json');
+ const record=e.responses.findLast(r=>r.path===base+'/download');assert.equal(record.response.status,200);
+ assert.deepEqual(JSON.parse(record.response.body),{schema:1,kind:'sitecritter-section-reference',sections:[]});
+ assert.deepEqual((await e.fixture({path:base})).state,before.state);
+});
 async function openLibraryPicker(e){await keyboard(e.page,e.page.getByRole('button',{name:'Add block',exact:true}));await keyboard(e.page,e.page.getByRole('button',{name:'My sections',exact:true}));await e.page.getByRole('button',{name:/Our reusable services/}).waitFor();await keyboard(e.page,e.page.getByRole('button',{name:/Our reusable services/}));await e.page.getByRole('button',{name:'Insert section into draft',exact:true}).waitFor();}
 for(const[width,theme]of[[390,'light'],[1440,'dark']])test(`native library capture preview rename delete and historical receipt ${width} ${theme}`,async t=>{
  const e=await environment(t,width,theme);const before=await e.fixture({path:base});await selectCapture(e);const preview=e.page.frameLocator('iframe[title="Saved section preview"]');await preview.getByRole('heading',{name:'Planning',exact:true}).waitFor();assert.equal(await preview.getByAltText('Authored planning photo',{exact:true}).evaluate(i=>i.complete&&i.naturalWidth===160),true);
@@ -238,4 +247,26 @@ test('the shared picker renders only 24 of 1000 matching blocks and stays keyboa
  await e.page.keyboard.press('Enter');
  assert.equal(JSON.parse(await studio.locator('[data-stack-input]').inputValue()).at(-1).heading,'Synthetic 1000');
  assert.equal(e.posts.length,0);
+});
+
+test('a block composition diagram previews the structure before it is inserted',async t=>{
+ const e=await environment(t,390,'light',true);
+ await e.page.goto(origin+builder+'/pages/'+e.ready.contact);
+ const studio=e.page.locator('#block-studio');
+ const starting=JSON.parse(await studio.locator('[data-stack-input]').inputValue());
+ await e.page.getByRole('button',{name:'Add block',exact:true}).click();
+ const search=studio.locator('[data-palette-search]');
+ await search.fill('Admissions guide full-width equal thirds');
+ const choice=studio.getByRole('button',{name:/Admissions guide · full-width, equal thirds/}).first();
+ const rows=choice.locator('.studio-composition-row');
+ assert.deepEqual(await rows.evaluateAll(nodes=>nodes.map(el=>el.children.length)),[1,3]);
+ await choice.click();
+ const stack=JSON.parse(await studio.locator('[data-stack-input]').inputValue());
+ assert.deepEqual(stack.slice(0,starting.length),starting);
+ assert.equal(stack.at(-1).style.layout,'composition-12_4-4-4');
+ assert.equal(stack.at(-1).steps.length,4);
+ const added=studio.locator('.studio-card').last();
+ await added.locator('.studio-settings > summary').click();
+ assert.equal(await added.locator('select:has(option[value="composition-12_4-4-4"])').inputValue(),'composition-12_4-4-4');
+ assert.equal(e.posts.length,0,'Inspecting and inserting a layout does not publish or save the page.');
 });
