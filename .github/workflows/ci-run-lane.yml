@@ -416,6 +416,7 @@ jobs:
           node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
           node --test tests/Browser/SiteConnectionWorkspaceTest.mjs
           node --test tests/Browser/StoreEstimatesTest.mjs
+          node --test tests/Browser/StoreStockCountWorkflowTest.mjs
 
       - name: Retain synthetic panel field label evidence
         if: inputs.profile == 'standard' && (always() && inputs.lane == 'Browser Appearance')
@@ -731,6 +732,7 @@ jobs:
         run: |
           php tests/Integration/StoreSettingsTransactionTest.php
           php tests/Integration/StoreStockHistoryTest.php
+          php tests/Integration/StoreStockCountTransactionTest.php
           php tests/Integration/StoreEstimatesTransactionTest.php
           php tests/Integration/StoreVariantBatchTransactionTest.php
           php tests/Integration/ForumCategoryTransactionTest.php

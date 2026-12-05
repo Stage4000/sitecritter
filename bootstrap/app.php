@@ -225,6 +225,10 @@ $app->router()->post('/services/{id}/store/products/{productId}/variant-batches/
 $app->router()->get('/services/{id}/store/products/{productId}/variant-batches/receipts/{receiptId}', [App\Controllers\StoreVariantBatchesController::class, 'receipt']);
 $app->router()->get('/services/{id}/store/products/{productId}/variants', [App\Controllers\StoreProductsController::class, 'variants']);
 $app->router()->get('/services/{id}/store/products/{productId}/variants/stock-count', [App\Controllers\StoreProductsController::class, 'stockCountWorksheet']);
+$app->router()->get('/services/{id}/store/products/{productId}/stock-count', [App\Controllers\StoreStockCountsController::class, 'entry']);
+$app->router()->post('/services/{id}/store/products/{productId}/stock-count', [App\Controllers\StoreStockCountsController::class, 'review']);
+$app->router()->post('/services/{id}/store/products/{productId}/stock-count/apply', [App\Controllers\StoreStockCountsController::class, 'apply']);
+$app->router()->get('/services/{id}/store/products/{productId}/stock-count/receipts/{operationKey}', [App\Controllers\StoreStockCountsController::class, 'receipt']);
 $app->router()->get('/services/{id}/store/products/{productId}/variants/new', [App\Controllers\StoreProductsController::class, 'createVariant']);
 $app->router()->post('/services/{id}/store/products/{productId}/variants/new', [App\Controllers\StoreProductsController::class, 'storeVariant']);
 $app->router()->get('/services/{id}/store/products/{productId}/variants/{variantId}/stock-history', [App\Controllers\StoreProductsController::class, 'stockHistory']);

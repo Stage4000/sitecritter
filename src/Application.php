@@ -488,6 +488,7 @@ class Application
             \App\Controllers\ForumReportController::class => new \App\Controllers\ForumReportController($this),
             \App\Controllers\StoreVariantBatchesController::class => new \App\Controllers\StoreVariantBatchesController($this),
             \App\Controllers\StoreProductsController::class => new \App\Controllers\StoreProductsController($this),
+            \App\Controllers\StoreStockCountsController::class => new \App\Controllers\StoreStockCountsController($this),
             \App\Controllers\StoreEstimatesController::class => new \App\Controllers\StoreEstimatesController($this),
             \App\Controllers\StoreCheckoutController::class => new \App\Controllers\StoreCheckoutController($this),
             \App\Controllers\PaidAccessController::class => new \App\Controllers\PaidAccessController($this),
