@@ -43,9 +43,9 @@ final class PaidAccessWebsite
     }
 
     /** @return array<mixed>|null */
-    public function ownedPortal(int $website, int $customer, int $service): ?array
+    public function ownedPortal(int $website, int $customer, int $service, string $lock = ''): ?array
     {
-        $row = $this->query('SELECT service_id, customer_id, portal_key FROM paid_access_member_portals WHERE website_id = :website',
+        $row = $this->query('SELECT service_id, customer_id, portal_key FROM paid_access_member_portals WHERE website_id = :website' . $lock,
             ['website' => $website])->fetch(PDO::FETCH_ASSOC);
         if ($row === false) {
             return null;
@@ -69,7 +69,7 @@ final class PaidAccessWebsite
             PaidAccessActor::requireCurrent($this->app->db()->pdo(), $actor, $customer, $lock);
             $site = $this->ownedSite($customer, $service, $lock);
             $website = (int) $site['id'];
-            $portal = $this->ownedPortal($website, $customer, $service);
+            $portal = $this->ownedPortal($website, $customer, $service, $lock);
 
             return $write($website, $portal !== null);
         });

@@ -182,6 +182,12 @@ test('an owner finds the inbox from Overview and keeps the older page after read
     assert.equal(await owner.getByText('Archived sample visitor', { exact: true }).count(), 0);
     assert.equal(await owner.getByText('sample-visitor@example.test', { exact: true }).count(), 0);
     await owner.goto(overview + '/builder');
+    const builderTools = owner.locator('.builder-tools-panel');
+    const builderToolsToggle = builderTools.locator(':scope > summary');
+    assert.equal(await builderTools.getAttribute('open'), null);
+    await builderToolsToggle.press('Enter');
+    assert.notEqual(await builderTools.getAttribute('open'), null);
+    assert.equal(await builderToolsToggle.evaluate(el => el === document.activeElement), true);
     await owner.getByRole('link', { name: /Sample visitor 27/ }).waitFor();
     assert.equal(await owner.getByText('Archived sample visitor', { exact: true }).count(), 0);
     await owner.goto(overview);
@@ -523,6 +529,13 @@ test('builder saves form choices and preview stays non-submitting even for a liv
     await page.goto(editor);
     await page.getByLabel('Layout', { exact: true }).selectOption('stacked');
     await page.getByLabel('Phone field', { exact: true }).selectOption('hidden');
+    const appearance = page.locator('.builder-secondary');
+    const appearanceToggle = appearance.locator(':scope > summary');
+    assert.equal(await appearanceToggle.innerText(), 'Search listing and page appearance');
+    assert.equal(await appearance.getAttribute('open'), null);
+    await appearanceToggle.press('Enter');
+    assert.notEqual(await appearance.getAttribute('open'), null);
+    assert.equal(await appearanceToggle.evaluate(el => el === document.activeElement), true);
     await page.locator('[name="accent_color"]').fill('#fff4cc');
     const saveDraft = page.locator('#section-form').getByRole('button', { name: 'Save draft', exact: true });
     await Promise.all([

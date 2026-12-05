@@ -34,7 +34,7 @@ async function environment(t,{width=390,theme='light',javascript=true,fetch=true
   return route.fulfill({status:r.status,headers:r.headers,body:r.body});
  });
  const page=await context.newPage();page.setDefaultTimeout(5000);const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
- await page.goto(origin+path);return {page,fixture,posts,responses,documents:()=>documents};
+ await page.goto(origin+path);const tools=page.locator('.builder-tools-panel');if(!await tools.evaluate(el=>el.open))await tools.locator(':scope>summary').click();return {page,fixture,posts,responses,documents:()=>documents};
 }
 const save=page=>page.locator('#builder-site-settings button[type=submit]').click();
 const waitStatus=(page,text)=>page.waitForFunction(text=>document.getElementById('builder-settings-status').textContent.includes(text),text);

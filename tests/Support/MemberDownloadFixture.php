@@ -35,7 +35,12 @@ function member_download_fixture_app(): MemberDownloadFixtureApplication
         'db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '', 'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]],
     ]);
     $db = $app->db()->pdo();
-    $db->sqliteCreateFunction('NOW', static fn (): string => '2026-01-01 00:00:00');
+    $clock = static fn (): string => '2026-01-01 00:00:00';
+    if ($db instanceof \Pdo\Sqlite) {
+        $db->createFunction('NOW', $clock);
+    } else {
+        $db->sqliteCreateFunction('NOW', $clock);
+    }
     $db->exec(<<<'SQL'
         PRAGMA foreign_keys = ON;
         CREATE TABLE plans (id INTEGER PRIMARY KEY, builder_enabled INTEGER);

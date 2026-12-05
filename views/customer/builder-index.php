@@ -30,6 +30,7 @@
         <div><dt>Last published</dt><dd><?= e((string) ($website['published_at'] ?: 'Not published yet')) ?></dd></div>
     </dl>
 
+<link rel="stylesheet" href="/assets/block-studio.css?v=builder-product-1">
     <?php if ($blockingPages > 0): ?>
         <div class="alert alert-danger mb-4">
             Publishing is blocked by responsive guardrails on <?= e((string) $blockingPages) ?> page(s) with <?= e((string) $totalErrors) ?> blocking issue(s).
@@ -39,17 +40,15 @@
         <div class="alert alert-warning mb-4">
             Responsive guardrails found <?= e((string) $totalWarnings) ?> non-blocking recommendation(s). Publishing is allowed, but review warnings for better mobile/desktop quality.
         </div>
-    <?php else: ?>
-        <div class="alert alert-success mb-4">
-            Responsive guardrails report no issues across current drafts.
-        </div>
+    <?php elseif ($website['pages'] !== []): ?>
+        <p class="small text-body-secondary">No blocking content or layout issues were reported for the saved drafts. Preview your pages before publishing.</p>
     <?php endif; ?>
 
-    <div class="card table-card mb-4">
+    <section class="card table-card mb-4" id="builder-pages" aria-labelledby="builder-pages-heading">
         <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h2 class="h5 mb-0">Pages</h2>
-                <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0" id="builder-pages-heading">Pages</h2>
+                <?php if ($website['pages'] !== []): ?><div class="d-flex gap-2">
                     <?php if (!empty($website['checked_release_binding'])): ?>
                     <a class="btn btn-primary btn-sm" href="/services/<?= e((string) $service['id']) ?>/builder/releases">Publish reviewed release</a>
                     <?php else: ?>
@@ -58,7 +57,7 @@
                         <button class="btn btn-primary btn-sm" type="submit">Publish website</button>
                     </form>
                     <?php endif; ?>
-                </div>
+                </div><?php endif; ?>
             </div>
             <?php if (empty($website['checked_release_binding']) && ($website['publish_status'] ?? null) === 'published'): ?>
                 <details class="border rounded bg-body text-body px-3 mb-3" id="unpublish-homepage" style="scroll-margin-top:5rem">
@@ -76,6 +75,7 @@
             <?php endif; ?>
             <?php if (!$website['pages']): ?>
                 <div class="py-3" data-builder-empty-pages>
+                    <?php if (is_file(dirname(__DIR__, 2) . '/public/assets/scenes/sitecritter-builder-scene-v1-640.webp')): ?><img class="builder-welcome-scene" src="/assets/scenes/sitecritter-builder-scene-v1-640.webp" width="640" height="427" alt="" loading="lazy" decoding="async"><?php endif; ?>
                     <p class="fw-semibold mb-1">Start with a homepage</p>
                     <p class="text-muted mb-2">Create a page and save it as a draft. Saving does not change the live site. Preview the page before you publish.</p>
                     <a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create your first page</a>
@@ -114,9 +114,9 @@
                 </div>
             </div>
             <div class="table-responsive">
-                <table class="table align-middle mb-0">
-                    <thead><tr><th>Page</th><th>Slug</th><th>Homepage</th><th>Published</th><th>Quality</th><th>Updated</th></tr></thead>
-                    <tbody>
+                <table class="table align-middle mb-0 builder-page-table" role="table" aria-labelledby="builder-pages-heading">
+                    <thead role="rowgroup"><tr role="row"><th id="builder-page-column-title" scope="col" role="columnheader">Page</th><th id="builder-page-column-slug" scope="col" role="columnheader">Slug</th><th id="builder-page-column-homepage" scope="col" role="columnheader">Homepage</th><th id="builder-page-column-published" scope="col" role="columnheader">Published</th><th id="builder-page-column-quality" scope="col" role="columnheader">Quality</th><th id="builder-page-column-updated" scope="col" role="columnheader">Updated</th></tr></thead>
+                    <tbody role="rowgroup">
                         <?php foreach ($website['pages'] as $page): ?>
                             <?php
                                 $pageQuality = (array) ($page['quality_report'] ?? ['errors' => [], 'warnings' => []]);
@@ -124,8 +124,8 @@
                                 $pageWarningCount = count((array) ($pageQuality['warnings'] ?? []));
                                 $quality = $pageErrorCount > 0 ? 'blocked' : ($pageWarningCount > 0 ? 'warnings' : 'ready');
                             ?>
-                            <tr class="builder-page-row" data-page-quality="<?= e($quality) ?>">
-                                <th scope="row" class="fw-normal">
+                            <tr role="row" class="builder-page-row" data-page-quality="<?= e($quality) ?>">
+                                <th id="builder-page-title-<?= (int) $page['id'] ?>" scope="row" role="rowheader" class="fw-normal">
                                     <span data-page-title class="d-block fw-semibold text-break"><?= e($page['title']) ?></span>
                                     <div class="d-flex flex-wrap gap-2 mt-1">
                                         <a class="btn btn-sm btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" aria-label="Edit page <?= e($page['title']) ?>">Edit</a>
@@ -137,10 +137,10 @@
                                            aria-label="Copy saved draft: <?= e($page['title']) ?>">Copy draft</a>
                                     </div>
                                 </th>
-                                <td data-page-slug><code><?= e($page['slug']) ?></code></td>
-                                <td><?= (int) $page['is_homepage'] === 1 ? 'Yes' : 'No' ?></td>
-                                <td><?= (int) $page['is_published'] === 1 ? 'Yes' : 'No' ?></td>
-                                <td>
+                                <td data-page-slug role="cell" headers="builder-page-column-slug builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Slug</span><code><?= e($page['slug']) ?></code></td>
+                                <td role="cell" headers="builder-page-column-homepage builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Homepage</span><?= (int) $page['is_homepage'] === 1 ? 'Yes' : 'No' ?></td>
+                                <td role="cell" headers="builder-page-column-published builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Published</span><?= (int) $page['is_published'] === 1 ? 'Yes' : 'No' ?></td>
+                                <td role="cell" headers="builder-page-column-quality builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Quality</span>
                                     <?php if ($pageErrorCount > 0): ?>
                                         <span class="badge text-bg-danger">Blocked (<?= e((string) $pageErrorCount) ?>)</span>
                                     <?php elseif ($pageWarningCount > 0): ?>
@@ -149,7 +149,7 @@
                                         <span class="badge text-bg-success">Ready</span>
                                     <?php endif; ?>
                                 </td>
-                                <td><?= e((string) $page['updated_at']) ?></td>
+                                <td role="cell" headers="builder-page-column-updated builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Updated</span><?= e((string) $page['updated_at']) ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
@@ -157,7 +157,7 @@
             </div>
             <?php endif; ?>
         </div>
-    </div>
+    </section>
 
     <section class="card table-card mb-4" id="link-review" aria-labelledby="link-review-heading" tabindex="-1">
         <div class="card-body">
@@ -234,8 +234,10 @@
         </div>
     </section>
 
+    <details class="builder-tools-panel"<?= !empty($settings_unsaved) || !empty($settings_errors) ? ' open' : '' ?>><summary id="builder-tools">Site tools: settings, media and starters</summary>
+    <p class="text-body-secondary">These tools update saved drafts or site settings. Review publication separately.</p>
     <div class="row g-4">
-        <div class="col-lg-5">
+        <div class="col-lg-5" style="flex:1 1 20rem">
             <div class="card table-card mb-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Site settings</h2>
@@ -338,7 +340,7 @@
                             <p class="text-muted mb-0">No imports uploaded yet.</p>
                         <?php endif; ?>
                         <?php foreach ($website['import_jobs'] as $job): ?>
-                            <div class="border rounded p-3 bg-white">
+                            <div class="border rounded p-3 bg-body-tertiary">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e($job['original_filename']) ?></div>
@@ -367,7 +369,7 @@
                             <p class="text-muted mb-0">Your inbox is empty.</p>
                         <?php endif; ?>
                         <?php foreach ($website['recent_submissions'] as $submission): ?>
-                            <a class="border rounded p-3 bg-white d-block text-break" href="/services/<?= (int) $service['id'] ?>/forms/<?= (int) $submission['id'] ?>">
+                            <a class="border rounded p-3 bg-body-tertiary d-block text-break" href="/services/<?= (int) $service['id'] ?>/forms/<?= (int) $submission['id'] ?>">
                                 <strong class="d-block"><?= e($submission['submitted_name']) ?></strong>
                                 <span class="small text-muted"><?= e((string) $submission['created_at']) ?> · <?= e($submission['page_title']) ?></span>
                             </a>
@@ -377,7 +379,7 @@
             </div>
         </div>
 
-        <div class="col-lg-7">
+        <div class="col-lg-7" style="flex:1 1 20rem">
             <div class="card table-card mb-4">
                 <div class="card-body">
                     <h2 class="h5 mb-2">Start with blocks</h2>
@@ -391,7 +393,7 @@
                         <?php endif; ?>
                         <?php foreach ($website['available_templates'] as $template): ?>
                             <?php $templatePageOptions = array_values((array) ($template['page_options'] ?? [])); ?>
-                            <div class="border rounded p-3 site-builder-inset">
+                            <div class="border rounded p-3 site-builder-inset bg-body-tertiary">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e($template['name']) ?></div>
@@ -431,6 +433,7 @@
 
         </div>
     </div>
+    </details>
 </div>
 
 <script>

@@ -305,7 +305,9 @@ jobs:
           node --test tests/Browser/ArticleHistoryTest.mjs
           node --test tests/Browser/ArticleTimePreviewTest.mjs
           node --test tests/Browser/BuilderPublicationTest.mjs
+          node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs
           node --test tests/Browser/PaidAccessOfferTest.mjs
+          node --test tests/Browser/PaidMemberWorkspaceTest.mjs
           node --test tests/Browser/ContextGuideTest.mjs
 
       - name: Run appearance and customer navigation browser suites
@@ -410,6 +412,7 @@ jobs:
           node --test --test-concurrency=2 tests/Browser/SignupFunnelTest.mjs tests/Browser/FormsReceiptWorkflowTest.mjs
           node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
+          node --test tests/Browser/PlatformIllustrationLayoutTest.mjs
           node --test --test-concurrency=2 tests/Browser/StoreWorkflowTest.mjs tests/Browser/BlogReleaseReviewTest.mjs tests/Browser/ForumReplyTest.mjs
           node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
           node --test tests/Browser/SiteConnectionWorkspaceTest.mjs
@@ -505,6 +508,7 @@ jobs:
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
+          node --test tests/Browser/PaidMemberWorkspaceTest.mjs
           node --test --test-concurrency=2 \
             tests/Browser/EmailAlertSettingsInlineTest.mjs \
             tests/Browser/StoreMediaTest.mjs \
@@ -536,6 +540,7 @@ jobs:
           node --test tests/Browser/SignupFunnelTest.mjs
           node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
+          node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs
           node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
           node --test tests/Browser/SiteConnectionWorkspaceTest.mjs
 
@@ -694,6 +699,7 @@ jobs:
         run: |
           php tests/Integration/SupportDeskWorkflowTest.php
           php tests/Integration/SupportRecoveryEnrollmentTest.php
+          php tests/Integration/PaidAccessMemberWorkspaceTest.php
           php tests/Integration/SupportBuilderWidgetTest.php
 
       - name: Verify missing CLI arguments fail before application bootstrap
@@ -761,6 +767,7 @@ jobs:
         run: |
           php tests/Integration/SupportDeskWorkflowTest.php
           php tests/Integration/SupportRecoveryEnrollmentTest.php
+          php tests/Integration/PaidAccessMemberWorkspaceTest.php
           php tests/Integration/SupportBuilderWidgetTest.php
 
       - name: Run MariaDB article draft and rollback regressions

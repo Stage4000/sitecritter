@@ -249,6 +249,15 @@ $app->router()->post('/services/{id}/store/products/{productId}/quote', [App\Con
 $app->router()->get('/services/{id}/store/products/{productId}/variants/{variantId}/quote', [App\Controllers\StoreCheckoutController::class, 'variantQuote']);
 $app->router()->post('/services/{id}/store/products/{productId}/variants/{variantId}/quote', [App\Controllers\StoreCheckoutController::class, 'saveVariantQuote']);
 $app->router()->get('/services/{id}/paid-access', [App\Controllers\PaidAccessController::class, 'index']);
+$app->router()->get('/services/{id}/paid-access/members', [App\Controllers\PaidAccessMembersController::class, 'directory']);
+$app->router()->post('/services/{id}/paid-access/members', [App\Controllers\PaidAccessMembersController::class, 'directory']);
+$app->router()->get('/services/{id}/paid-access/members/{memberId}', [App\Controllers\PaidAccessMembersController::class, 'detail']);
+$app->router()->get('/services/{id}/paid-access/members/{memberId}/access', [App\Controllers\PaidAccessMembersController::class, 'access']);
+$app->router()->post('/services/{id}/paid-access/members/{memberId}/access', [App\Controllers\PaidAccessMembersController::class, 'access']);
+$app->router()->get('/services/{id}/paid-access/members/{memberId}/code', [App\Controllers\PaidAccessMembersController::class, 'code']);
+$app->router()->post('/services/{id}/paid-access/members/{memberId}/code', [App\Controllers\PaidAccessMembersController::class, 'code']);
+$app->router()->get('/services/{id}/paid-access/members/{memberId}/remove', [App\Controllers\PaidAccessMembersController::class, 'remove']);
+$app->router()->post('/services/{id}/paid-access/members/{memberId}/remove', [App\Controllers\PaidAccessMembersController::class, 'remove']);
 $app->router()->get('/services/{id}/paid-access/member-downloads', [App\Controllers\MemberDownloadOwnerController::class, 'workspace']);
 $app->router()->post('/services/{id}/paid-access/member-downloads', [App\Controllers\MemberDownloadOwnerController::class, 'workspace']);
 $app->router()->get('/services/{id}/paid-access/private-pages', [App\Controllers\PrivatePageController::class, 'index']);

@@ -16,9 +16,10 @@
     const paletteOptions = studio.querySelector('[data-palette-options]');
     const paletteSearch = studio.querySelector('[data-palette-search]');
     const paletteEmpty = studio.querySelector('[data-palette-empty]');
+    const paletteCategory = studio.querySelector('[data-palette-category]');
     const undoButton = studio.querySelector('[data-undo-remove]');
-    const allowed = ['hero', 'content', 'features', 'gallery', 'cta', 'faq', 'facts', 'form'];
-    const names = {hero: 'Hero', content: 'Text', features: 'Highlights', gallery: 'Gallery', cta: 'Call to action', faq: 'FAQ', facts: 'Quick facts', form: 'Contact form'};
+    const allowed = ['hero', 'content', 'features', 'gallery', 'cta', 'faq', 'facts', 'form', 'cards', 'process', 'testimonials'];
+    const names = {hero: 'Hero', content: 'Text', features: 'Highlights', gallery: 'Gallery', cta: 'Call to action', faq: 'FAQ', facts: 'Quick facts', form: 'Contact form', cards: 'Service cards', process: 'Process steps', testimonials: 'Testimonials'};
     const defaults = {tone: 'light', spacing: 'normal', layout: 'stacked'};
     const parse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
     const lineList = value => value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
@@ -31,6 +32,7 @@
     let dragFrom = null;
     let paletteButton = null;
     let paletteAfter = null;
+    let activeBlock = stack[0] || null;
 
     const node = (tag, className = '', text = '') => {
         const element = document.createElement(tag);
@@ -66,13 +68,13 @@
         focusCard(target);
         setStatus(names[block.type] + ' moved to position ' + (target + 1) + '.');
     }
-    function focusCard(index) { list.children[index]?.querySelector('[data-card-focus]')?.focus(); }
+    function focusCard(index) { const card = list.children[index]; if (card instanceof HTMLDetailsElement) { card.open = true; activeBlock = stack[index]; } card?.querySelector('[data-card-focus]')?.focus(); }
     function filterPalette(announce = false) {
         const terms = paletteSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
         let count = 0;
         for (const option of paletteOptions.children) {
             const text = option.dataset.search;
-            const match = terms.every(term => text.includes(term));
+            const match = terms.every(term => text.includes(term)) && (!paletteCategory?.value || option.dataset.category === paletteCategory.value);
             option.hidden = !match;
             // Explicit display overrides the preset's grid display declaration.
             option.style.display = match ? '' : 'none';
@@ -90,6 +92,7 @@
             paletteButton = initiator;
             paletteHeading.textContent = after === null ? 'Choose a block' : 'Choose a block to add after block ' + (stack.indexOf(after) + 1);
             paletteSearch.value = '';
+            if (paletteCategory) paletteCategory.value = '';
             filterPalette();
             paletteHeading.focus();
         } else {
@@ -140,7 +143,7 @@
                 && !url.pathname.toLowerCase().endsWith('.svg') ? url.pathname : '';
         } catch { return ''; }
     }
-    function mediaEditor(block) {
+    function mediaEditor(block, owner = block) {
         const target = node('div', 'studio-media');
         const thumbnails = node('div', 'studio-images');
         const controls = node('details', 'studio-media-controls');
@@ -229,7 +232,7 @@
             browse.addEventListener('click', event => {
                 if (!window.SiteCritterMediaPicker) return;
                 const opened = window.SiteCritterMediaPicker.open(service, asset => {
-                    if (!stack.includes(block) || !input.isConnected) return false;
+                    if (!stack.includes(owner) || !input.isConnected) return false;
                     const paths = multi ? lineList(input.value) : [];
                     if (multi && paths.includes(asset.public_path)) return 'gallery-duplicate';
                     if (multi && paths.length >= 12) return 'gallery-full';
@@ -322,6 +325,53 @@
         render();
         return editor;
     }
+    function structuredEditor(block) {
+        const type = block.type;
+        const key = type === 'cards' ? 'items' : type === 'process' ? 'steps' : 'quotes';
+        const singular = type === 'cards' ? 'Card' : type === 'process' ? 'Step' : 'Quote';
+        const blank = () => type === 'cards' ? {heading:'',body:'',image_url:'',image_alt:'',button:{label:'',url:''}}
+            : type === 'process' ? {heading:'',body:''} : {quote:'',name:'',role:'',image_url:'',image_alt:''};
+        if (!Array.isArray(block[key])) block[key] = [];
+        const editor = node('div', 'studio-structured');
+        const render = (focus = null) => {
+            const guidance = type === 'testimonials' ? 'Use real quotations you have permission to publish. A quote needs its text and attribution.'
+                : 'Complete each heading and description. Incomplete entries stay in your draft and do not appear publicly.';
+            editor.replaceChildren(node('p', 'studio-item-guidance', guidance));
+            block[key].forEach((item, index) => {
+                const n = index + 1;
+                const group = node('details', 'studio-entry');
+                group.open = focus === index || (focus === null && index === 0);
+                const summary = node('summary', '', singular + ' ' + n + (item.heading || item.name ? ': ' + (item.heading || item.name) : ' · Add details'));
+                group.append(summary);
+                const fields = node('div', 'studio-entry-fields');
+                if (type === 'testimonials') {
+                    fields.append(field('Quote ' + n + ' text', item.quote, value => { item.quote = value; }, {area:true,max:1000}),
+                        field('Quote ' + n + ' attribution', item.name, value => { item.name = value; summary.textContent = singular + ' ' + n + (value ? ': ' + value : ' · Add details'); }, {max:80}),
+                        field('Quote ' + n + ' role or organization (optional)', item.role, value => { item.role = value; }, {max:120}));
+                } else {
+                    fields.append(field(singular + ' ' + n + ' heading', item.heading, value => { item.heading = value; summary.textContent = singular + ' ' + n + (value ? ': ' + value : ' · Add details'); }, {max:120}),
+                        field(singular + ' ' + n + ' description', item.body, value => { item.body = value; }, {area:true,max:1000}));
+                }
+                if (type === 'cards') {
+                    const action = node('details', 'studio-entry-action'); action.append(node('summary', '', 'Optional card link'));
+                    action.append(field('Card ' + n + ' button text', item.button?.label, value => { item.button = {...item.button,label:value}; }, {max:60}),
+                        field('Card ' + n + ' button link', item.button?.url, value => { item.button = {...item.button,url:value}; }, {max:1000,placeholder:'/contact or https://…'}));
+                    fields.append(action);
+                }
+                if (type !== 'process') fields.append(mediaEditor(item, block));
+                const actions = node('div', 'studio-item-actions');
+                const moveItem = target => { const [moved] = block[key].splice(index,1); block[key].splice(target,0,moved); sync(); render(target); setStatus(singular + ' moved.'); };
+                const up = button('Move ' + singular.toLowerCase() + ' ' + n + ' up', () => moveItem(index-1)); up.disabled = index === 0;
+                const down = button('Move ' + singular.toLowerCase() + ' ' + n + ' down', () => moveItem(index+1)); down.disabled = index === block[key].length-1;
+                actions.append(up, down, button('Remove ' + singular.toLowerCase() + ' ' + n, () => { block[key].splice(index,1); sync(); render(Math.min(index,block[key].length-1)); setStatus(singular + ' removed.'); }));
+                fields.append(actions); group.append(fields); editor.append(group);
+            });
+            const add = button('Add ' + singular.toLowerCase(), () => { if (block[key].length >= 6) return; block[key].push(blank()); sync(); render(block[key].length-1); setStatus(singular + ' added.'); });
+            add.disabled = block[key].length >= 6; editor.append(add);
+            if (focus !== null) (editor.children[focus+1]?.querySelector('input,textarea') || add).focus();
+        };
+        render(); return editor;
+    }
     function settings(block, canvas) {
         const panel = node('details', 'studio-settings');
         panel.append(node('summary', '', 'Block settings'));
@@ -350,7 +400,10 @@
         return panel;
     }
     function createCard(block, index) {
-        const card = node('article', 'studio-card');
+        const card = node('details', 'studio-card');
+        card.name = 'builder-active-block';
+        card.open = block === activeBlock;
+        card.addEventListener('toggle', () => { if (card.isConnected && card.open) activeBlock = block; });
         card.addEventListener('dragover', event => {
             if (dragFrom === null || dragFrom === index) return;
             event.preventDefault();
@@ -364,9 +417,12 @@
             move(dragFrom, index);
         });
         const bar = node('div', 'studio-toolbar');
+        const summary = node('summary', 'studio-block-summary');
+        summary.dataset.cardFocus = '';
         const header = node('h3', '', (index + 1) + '. ' + names[block.type]);
-        header.tabIndex = -1;
-        header.dataset.cardFocus = '';
+        const caption = node('span', 'studio-block-caption', block.heading || 'Open to edit content');
+        summary.append(header, caption);
+        card.append(summary);
         const controls = node('div', 'studio-actions');
         const drag = node('span', 'studio-grip', '⠿');
         drag.draggable = true;
@@ -412,12 +468,13 @@
             controls.append(last);
         }
         controls.append(insert, copy, remove);
-        bar.append(drag, header, controls);
+        bar.append(drag, controls);
         const canvas = node('div', 'studio-canvas studio-' + block.type);
         Object.entries({...defaults, ...block.style}).forEach(([key, value]) => canvas.dataset[key] = value);
         const copyFields = node('div', 'studio-copy');
         copyFields.append(field('Heading', block.heading, value => {
             block.heading = value;
+            caption.textContent = value || 'Open to edit content';
             const jump = outlineList.children[index]?.querySelector('button');
             if (jump) jump.textContent = outlineText(block, index);
         }, {className:'studio-heading-field', max:96, placeholder:'Add a heading'}));
@@ -429,6 +486,7 @@
         );
         if (block.type === 'faq') copyFields.append(faqEditor(block));
         if (block.type === 'facts') copyFields.append(factsEditor(block));
+        if (['cards','process','testimonials'].includes(block.type)) copyFields.append(structuredEditor(block));
         if (block.type === 'features') copyFields.append(field('Bullet points, one per line (up to 12)', (block.items || []).join('\n'), value => { block.items = lineList(value); }, {area:true,max:2000,lines:4,placeholder:'Add a key point on each line'}));
         if (block.type === 'form') copyFields.append(field('Introduction', block.intro, value => { block.intro = value; }, {area:true,max:1000}), node('p', 'studio-form-example', 'Name · Email · Message'));
         canvas.append(copyFields);
@@ -476,6 +534,9 @@
         ['cta', 'Call to action', 'An invitation with one clear button', 'cta', {heading:'',body:'',button:{label:'',url:''},style:{tone:'dark',spacing:'roomy',layout:'stacked'}}],
         ['faq', 'Frequently asked questions', 'A list visitors can open one answer at a time', 'faq', {heading:'',entries:[{question:'',answer:''}],style:{tone:'tint',spacing:'normal',layout:'stacked'}}],
         ['facts', 'Quick facts', 'Give key numbers or short facts their own cards', 'facts', {heading:'Quick facts',facts:[{value:'',label:''}],style:{tone:'tint',spacing:'compact',layout:'split'}}],
+        ['cards', 'Service or project cards', 'Explain your services with photos, descriptions and optional links', 'cards', {heading:'',items:[{heading:'',body:'',image_url:'',image_alt:'',button:{label:'',url:''}}],style:{tone:'light',spacing:'normal',layout:'split'}}],
+        ['process', 'How it works', 'Help visitors understand the steps before getting in touch', 'process', {heading:'',steps:[{heading:'',body:''}],style:{tone:'tint',spacing:'normal',layout:'stacked'}}],
+        ['testimonials', 'Testimonials', 'Real quotations with clear attribution and optional portraits', 'testimonials', {heading:'',quotes:[{quote:'',name:'',role:'',image_url:'',image_alt:''}],style:{tone:'light',spacing:'normal',layout:'split'}}],
         ['form', 'Contact form', 'A message form for your visitors', 'form', {heading:'Get in touch',intro:'Tell us what you need and how we can help.',enabled:true,collect_phone:false,submit_label:'Send message',success_message:'Thanks for your message.',layout:'split',style:{tone:'light',spacing:'normal',layout:'split'}}],
     ];
     presets.forEach(([type, title, description, preview, content]) => {
@@ -488,6 +549,7 @@
             setStatus(title + ' added at position ' + (index + 1) + '.');
         }, 'studio-preset');
         item.dataset.insert = type;
+        item.dataset.category = ['hero','content','gallery'].includes(type) ? 'start' : ['features','facts','cards','process'].includes(type) ? 'explain' : ['faq','testimonials'].includes(type) ? 'trust' : 'act';
         item.dataset.search = [type, names[type], title, description].join(' ').toLowerCase();
         const graphic = node('span', 'studio-preset-graphic studio-tile-' + preview);
         graphic.setAttribute('aria-hidden', 'true');
@@ -498,6 +560,7 @@
     paletteTriggers.forEach(control => control.addEventListener('click', () => setPalette(palette.hidden || paletteAfter !== null, control)));
     studio.querySelector('[data-close-palette]').addEventListener('click', () => setPalette(false));
     paletteSearch.addEventListener('input', () => filterPalette(true));
+    paletteCategory?.addEventListener('change', () => filterPalette(true));
     // The picker lives inside the draft form. Searching must never submit it.
     paletteSearch.addEventListener('keydown', event => {
         if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
@@ -514,9 +577,12 @@
         setStatus(names[block.type] + ' restored at position ' + (target + 1) + '.' +
             (removedBlocks.length > 0 ? ' Undo remove is still available for earlier removals.' : ''));
     });
-    form.classList.add('is-using-stack');
-    studio.hidden = false;
-    if (form.action.endsWith('/builder/pages')) mode.value = 'blocks';
     sync(false);
     draw();
+    // Keep the server-rendered fallback until the editor is fully constructed.
+    if (form.action.endsWith('/builder/pages')) mode.value = 'blocks';
+    form.classList.add('is-using-stack');
+    studio.hidden = false;
+    document.querySelector('[data-builder-content-link]')?.setAttribute('href','#block-studio');
+    document.querySelector('[data-builder-stack-fallback]')?.setAttribute('hidden', '');
 })();

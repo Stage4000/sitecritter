@@ -5,6 +5,7 @@
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <p>Prepare one-time and subscription offers for pages on this website. Saving a draft does not publish it or enable checkout.</p>
     <div class="d-flex flex-wrap gap-2 mb-3">
+        <a class="site-link" href="<?= e($offersPath) ?>/members">Manage members and access</a>
         <?php if ($offers !== [] || $before !== null): ?>
             <a class="site-link" href="<?= e($offersPath) ?>/new">New offer</a>
         <?php endif; ?>

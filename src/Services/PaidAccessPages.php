@@ -139,39 +139,18 @@ final class PaidAccessPages
         });
     }
 
-    public function grant(int $customer, int $service, int $actor, int $page, int $generation, int $member, int $days, ?int $restore = null): void
+    public function grant(int $customer,int $service,int $actor,int $page,int $generation,int $member,int $days,?int $restore=null):void
     {
-        if (!in_array($days, [0, 7, 30], true)) {
-            throw new DomainException('Choose a duration.');
-        }
-        $this->scope->ownerWrite($customer, $service, $actor, self::TABLES, function (int $website) use ($actor, $page, $generation, $member, $days, $restore): void {
-            $params = $this->requirePublication($website, $page, $generation, $member);
-            $now = time();
-            $params['expires'] = $days === 0 ? null : $now + 86_400 * $days;
-            if ($restore === null) {
-                $this->changed($this->scope->query('INSERT INTO paid_access_page_grants (website_id, page_id, generation, member_id, expires_at)
-                    SELECT :website, :page, :generation, :member, :expires WHERE NOT EXISTS (SELECT 1 FROM paid_access_page_grants
-                        WHERE website_id = :old_site AND page_id = :old_page AND generation = :old_generation AND member_id = :old_member)',
-                    $params + ['old_site' => $website, 'old_page' => $page, 'old_generation' => $generation, 'old_member' => $member]),
-                    'An access record already exists for this member. Review its status below.');
-            } else {
-                $this->changed($this->scope->query('UPDATE paid_access_page_grants SET expires_at = :expires, revoked_at = NULL, revision = revision + 1
-                    WHERE website_id = :website AND page_id = :page AND generation = :generation AND member_id = :member
-                        AND revision = :revision AND (revoked_at IS NOT NULL OR (expires_at IS NOT NULL AND expires_at <= :now))',
-                    $params + ['revision' => $restore, 'now' => $now]), 'Access changed. Review this member’s current access before restoring it.');
-            }
-            $this->audit($actor, $website, $page, $restore === null ? 'granted' : 'restored', ['generation' => $generation, 'member' => $member]);
+        PaidAccessGrantWrite::duration($days);
+        $this->scope->ownerWrite($customer,$service,$actor,self::TABLES,function(int $website)use($actor,$page,$generation,$member,$days,$restore):void{
+            (new PaidAccessGrantWrite($this->app))->grantPage($website,$actor,$page,$generation,$member,$days,$restore,time());
         });
     }
 
-    public function revoke(int $customer, int $service, int $actor, int $page, int $generation, int $member, int $revision): void
+    public function revoke(int $customer,int $service,int $actor,int $page,int $generation,int $member,int $revision):void
     {
-        $this->scope->ownerWrite($customer, $service, $actor, self::TABLES, function (int $website) use ($actor, $page, $generation, $member, $revision): void {
-            $params = $this->requirePublication($website, $page, $generation, $member);
-            $this->changed($this->scope->query('UPDATE paid_access_page_grants SET revoked_at = :now, revision = revision + 1
-                WHERE website_id = :website AND page_id = :page AND generation = :generation AND member_id = :member AND revision = :revision AND revoked_at IS NULL',
-                $params + ['revision' => $revision, 'now' => time()]), 'Access changed. Review this member’s current access before removing it.');
-            $this->audit($actor, $website, $page, 'revoked', ['generation' => $generation, 'member' => $member]);
+        $this->scope->ownerWrite($customer,$service,$actor,self::TABLES,function(int $website)use($actor,$page,$generation,$member,$revision):void{
+            (new PaidAccessGrantWrite($this->app))->revokePage($website,$actor,$page,$generation,$member,$revision,time());
         });
     }
 
@@ -221,20 +200,6 @@ final class PaidAccessPages
         }
 
         return $row;
-    }
-
-    /** @return array{website:int,page:int,generation:int,member:int} */
-    private function requirePublication(int $website, int $page, int $generation, int $member): array
-    {
-        $params = ['website' => $website, 'page' => $page, 'generation' => $generation, 'member' => $member];
-        $valid = $this->scope->query('SELECT 1 FROM paid_access_private_pages p' . self::CURRENT_PUBLICATION . '
-            INNER JOIN paid_access_members m ON m.website_id = p.website_id AND m.id = :member AND m.revoked_at IS NULL
-            WHERE p.website_id = :website AND p.id = :page AND p.generation = :generation AND p.is_published = 1', $params)->fetchColumn();
-        if ($valid === false) {
-            throw new DomainException('The publication or member changed. Open the current page before granting access.', 409);
-        }
-
-        return $params;
     }
 
     private function attachmentChoice(mixed $value): ?int

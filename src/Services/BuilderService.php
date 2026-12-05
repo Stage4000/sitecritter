@@ -1730,6 +1730,7 @@ HTML;
             'cta' => $blockHeading === null ? '' : $this->renderCallToActionBlock($section),
             'faq' => $blockHeading === null ? '' : $this->renderFaqBlock($section),
             'facts' => $blockHeading === null ? '' : $this->renderFactsBlock($section),
+            'cards', 'process', 'testimonials' => $blockHeading === null ? '' : $this->renderStructuredBlock($section, $website),
             default => '',
         };
     }
@@ -2051,6 +2052,56 @@ HTML;
 HTML;
     }
 
+    /**
+     * Structured entries use normal links and images so existing link review and immutable media capture apply.
+     * @param array<mixed> $section
+     * @param array<mixed> $website
+     */
+    private function renderStructuredBlock(array $section, array $website): string
+    {
+        $type = $section['type'];
+        $field = match ($type) { 'cards' => 'items', 'process' => 'steps', default => 'quotes' };
+        $entries = '';
+        foreach (array_slice((array) ($section[$field] ?? []), 0, 6) as $entry) {
+            if (!is_array($entry)) { continue; }
+            $first = trim((string) ($entry[$type === 'testimonials' ? 'quote' : 'heading'] ?? ''));
+            $second = trim((string) ($entry[$type === 'testimonials' ? 'name' : 'body'] ?? ''));
+            if ($first === '' || $second === '') { continue; }
+            $image = '';
+            $source = (string) ($entry['image_url'] ?? '');
+            if ($source !== '' && $type !== 'process') {
+                $portrait = $type === 'testimonials';
+                $description = $entry['image_alt'] ?? null;
+                $alt = is_string($description) ? $description : $this->imageAlternative($source, $website);
+                $image = '<img class="builder-entry-image" src="' . e($this->assetUrl($source)) . '" alt="' . e($alt)
+                    . '" width="' . ($portrait ? '96' : '640') . '" height="' . ($portrait ? '96' : '400') . '" loading="lazy" decoding="async">';
+            }
+            if ($type === 'testimonials') {
+                $role = trim((string) ($entry['role'] ?? ''));
+                $caption = '<strong>' . e($second) . '</strong>' . ($role === '' ? '' : '<span>' . e($role) . '</span>');
+                $entries .= '<figure class="builder-entry">' . $image . '<blockquote><p>' . nl2br(e($first))
+                    . '</p></blockquote><figcaption>' . $caption . '</figcaption></figure>';
+            } else {
+                $action = '';
+                if ($type === 'cards') {
+                    $label = trim((string) ($entry['button']['label'] ?? ''));
+                    $url = $this->safePublicUrl((string) ($entry['button']['url'] ?? ''));
+                    if ($label !== '' && $url !== '') {
+                        $action = '<a class="button builder-entry-action" href="' . e($url) . '">' . e($label) . '</a>';
+                    }
+                }
+                $tag = $type === 'process' ? 'li' : 'article';
+                $entries .= '<' . $tag . ' class="builder-entry">' . $image . '<div class="builder-entry-copy"><h3>' . e($first)
+                    . '</h3><div class="content-copy">' . nl2br(e($second)) . '</div>' . $action . '</div></' . $tag . '>';
+            }
+        }
+        if ($entries === '') { return ''; }
+        $heading = trim((string) ($section['heading'] ?? ''));
+        $headingHtml = $heading === '' ? '' : '<h2>' . e($heading) . '</h2>';
+        $list = $type === 'process' ? '<ol class="builder-structured-list" role="list">' . $entries . '</ol>' : '<div class="builder-structured-list">' . $entries . '</div>';
+        return '<section class="builder-' . $type . '"><div class="shell">' . $headingHtml . $list . '</div></section>';
+    }
+
     private function blockStyles(): string
     {
         return <<<'CSS'
@@ -2076,6 +2127,28 @@ HTML;
         .builder-faq summary { cursor: pointer; min-height: 44px; padding-block: .75rem; font-weight: 650; }
         .builder-faq details .content-copy { padding-block: .125rem 1rem; }
         .builder-cta-button:focus-visible, .builder-faq summary:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+        .builder-structured-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(1rem, 3vw, 2rem); margin: 1.5rem 0 0; padding: 0; }
+        .builder-entry { min-width: 0; margin: 0; border: 1px solid currentColor; border-radius: 1rem; overflow: hidden; }
+        .builder-entry-copy, .builder-testimonials .builder-entry { padding: clamp(1.25rem, 3vw, 2rem); }
+        .builder-entry h3 { margin: 0 0 .75rem; font-size: 1.25rem; line-height: 1.35; }
+        .builder-entry .content-copy { max-width: 65ch; }
+        .builder-entry-image { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; }
+        .builder-entry-action { display: inline-flex; margin-top: 1.25rem; min-height: 44px; align-items: center; max-width: 100%; white-space: normal; }
+        .builder-entry-action:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+        .builder-process .builder-structured-list { list-style: none; counter-reset: builder-step; }
+        .builder-process .builder-entry { display: flex; align-items: flex-start; gap: 1rem; padding: clamp(1.25rem, 3vw, 2rem); counter-increment: builder-step; }
+        .builder-process .builder-entry::before { content: counter(builder-step, decimal-leading-zero); font-size: 1.5rem; font-weight: 700; line-height: 1.35; flex: 0 0 2ch; }
+        .builder-process .builder-entry-copy { padding: 0; min-width: 0; }
+        .builder-testimonials .builder-entry-image { width: 4rem; height: 4rem; aspect-ratio: 1; border-radius: 50%; margin-bottom: 1.25rem; }
+        .builder-testimonials blockquote { margin: 0 0 1.5rem; font-size: 1.125rem; }
+        .builder-testimonials blockquote p { margin: 0; }
+        .builder-testimonials figcaption { display: grid; gap: .25rem; }
+        @media (min-width: 48rem) {
+            [data-builder-block][data-layout="split"] .builder-structured-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (min-width: 72rem) {
+            [data-builder-block][data-layout="split"] .builder-structured-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
         @media (min-width: 48rem) {
             [data-builder-block][data-layout="split"] > .shell:has(> .builder-block-copy):has(> .hero-image) {
                 display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 2rem;

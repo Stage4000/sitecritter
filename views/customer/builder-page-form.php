@@ -1,4 +1,5 @@
-<div class="container py-4 site-workspace site-builder-editor-page">
+<div class="container py-4 site-workspace site-builder-editor-page builder-authoring">
+<link rel="stylesheet" href="/assets/block-studio.css?v=builder-product-1">
     <header class="site-module-header site-builder-editor-header">
         <div>
             <p class="site-module-eyebrow">Builder · <?= e($website['name']) ?></p>
@@ -21,6 +22,11 @@
         $workspaceBuilderEditor = true;
         require __DIR__ . '/partials/site-navigation.php';
     ?>
+    <nav class="site-module-tabs builder-task-nav" aria-label="Page editing steps">
+        <a href="#builder-page-identity">1. Page setup</a><a href="<?= is_array($block_stack ?? null) ? '#builder-stack-fallback' : '#section-hero' ?>" data-builder-content-link>2. Content</a><a href="#section-preview">3. Saved preview</a>
+        <?php if ($mode === 'edit'): ?><a href="/services/<?= (int) $service['id'] ?>/builder/releases">4. Publish review</a><?php endif; ?>
+    </nav>
+
 
     <?php
         $templatePageOptions = array_values((array) ($website['template_page_options'] ?? []));
@@ -149,13 +155,15 @@
                 'gallery' => 'Gallery',
                 'form' => 'Contact Form',
             ];
+            $savedRevisionNumber = null;
+            foreach (($page['revisions'] ?? []) as $savedRevision) {
+                if ((int) ($savedRevision['id'] ?? 0) === (int) ($page['current_revision_id'] ?? 0)) { $savedRevisionNumber = (int) $savedRevision['revision_number']; break; }
+            }
             $qualityReport = (array) ($quality_report ?? ['errors' => [], 'warnings' => [], 'publish_blocked' => false]);
             $qualityErrors = array_values((array) ($qualityReport['errors'] ?? []));
             $qualityWarnings = array_values((array) ($qualityReport['warnings'] ?? []));
             $qualityErrorCount = count($qualityErrors);
             $qualityWarningCount = count($qualityWarnings);
-            $qualityScore = max(0, 100 - ($qualityErrorCount * 30) - ($qualityWarningCount * 8));
-            $qualityScoreClass = $qualityScore >= 85 ? 'bg-success' : ($qualityScore >= 65 ? 'bg-warning' : 'bg-danger');
             $previewViewports = array_values(array_filter(
                 (array) ($preview_viewports ?? []),
                 static function (mixed $preset): bool {
@@ -180,6 +188,41 @@
         ?>
         <input type="hidden" name="section_order" id="section_order" value="<?= e(implode(',', $orderedTypes)) ?>">
 
+<section class="card card-body builder-identity mb-3" id="builder-page-identity" aria-labelledby="builder-page-identity-heading">
+<h2 class="h5" id="builder-page-identity-heading">Page setup</h2>
+<p class="small text-body-secondary">Give the page a name and address before adding content. Saving creates a draft; publishing is a separate step.</p>
+<div class="builder-identity-fields">                        <div class="mb-3">
+                            <label class="form-label" for="builder-page-title">Title</label>
+                            <input class="form-control" id="builder-page-title" type="text" name="title" value="<?= e((string) $page['title']) ?>" required <?= isset($draftErrors['title']) ? 'aria-invalid="true" aria-describedby="draft-title-error"' : '' ?>>
+                            <?php if (isset($draftErrors['title'])): ?>
+                                <div class="invalid-feedback d-block" id="draft-title-error"><?= e((string) $draftErrors['title']) ?></div>
+                            <?php endif; ?>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="builder-page-slug">Page address</label>
+                            <input class="form-control" id="builder-page-slug" type="text" name="slug" value="<?= e((string) $page['slug']) ?>" required aria-describedby="builder-page-slug-help<?= isset($draftErrors['slug']) ? ' draft-slug-error' : '' ?>" <?= isset($draftErrors['slug']) ? 'aria-invalid="true"' : '' ?>>
+                            <?php if (isset($draftErrors['slug'])): ?>
+                                <div class="invalid-feedback d-block" id="draft-slug-error"><?= e((string) $draftErrors['slug']) ?></div>
+                            <?php endif; ?>
+                            <div class="form-text" id="builder-page-slug-help">Use `/` for the homepage or `/about` for internal pages.</div>
+                        </div>
+</div>                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="is_homepage" id="is_homepage" value="1" <?= (int) $page['is_homepage'] === 1 ? 'checked' : '' ?>>
+                            <label class="form-check-label" for="is_homepage">Set as homepage</label>
+                        </div>
+<details class="builder-secondary"><summary>Search listing and page appearance</summary>                        <div class="mb-3">
+                            <label class="form-label" for="builder-page-seo-title">SEO title</label>
+                            <input class="form-control" id="builder-page-seo-title" type="text" name="seo_title" value="<?= e((string) $page['seo_title']) ?>">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="builder-page-seo-description">SEO description</label>
+                            <textarea class="form-control" id="builder-page-seo-description" name="seo_description" rows="4"><?= e((string) $page['seo_description']) ?></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="page-accent">Accent color</label>
+                            <input class="form-control form-control-color" type="color" id="page-accent" name="accent_color" value="<?= e((string) $editor['accent_color']) ?>">
+                        </div>
+</details></section>
         <div class="card table-card mb-4 builder-action-bar">
             <div class="card-body py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div class="builder-save-context d-flex flex-wrap align-items-center gap-2 small">
@@ -228,43 +271,6 @@
 
         <div class="row g-4">
             <div class="col-lg-4">
-                <div class="card table-card mb-4">
-                    <div class="card-body">
-                        <h2 class="h5 mb-3">Page settings</h2>
-                        <div class="mb-3">
-                            <label class="form-label" for="page-accent">Accent color</label>
-                            <input class="form-control form-control-color" type="color" id="page-accent" name="accent_color" value="<?= e((string) $editor['accent_color']) ?>">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="builder-page-title">Title</label>
-                            <input class="form-control" id="builder-page-title" type="text" name="title" value="<?= e((string) $page['title']) ?>" required <?= isset($draftErrors['title']) ? 'aria-invalid="true" aria-describedby="draft-title-error"' : '' ?>>
-                            <?php if (isset($draftErrors['title'])): ?>
-                                <div class="invalid-feedback d-block" id="draft-title-error"><?= e((string) $draftErrors['title']) ?></div>
-                            <?php endif; ?>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="builder-page-slug">Slug</label>
-                            <input class="form-control" id="builder-page-slug" type="text" name="slug" value="<?= e((string) $page['slug']) ?>" required aria-describedby="builder-page-slug-help<?= isset($draftErrors['slug']) ? ' draft-slug-error' : '' ?>" <?= isset($draftErrors['slug']) ? 'aria-invalid="true"' : '' ?>>
-                            <?php if (isset($draftErrors['slug'])): ?>
-                                <div class="invalid-feedback d-block" id="draft-slug-error"><?= e((string) $draftErrors['slug']) ?></div>
-                            <?php endif; ?>
-                            <div class="form-text" id="builder-page-slug-help">Use `/` for the homepage or `/about` for internal pages.</div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="builder-page-seo-title">SEO title</label>
-                            <input class="form-control" id="builder-page-seo-title" type="text" name="seo_title" value="<?= e((string) $page['seo_title']) ?>">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="builder-page-seo-description">SEO description</label>
-                            <textarea class="form-control" id="builder-page-seo-description" name="seo_description" rows="4"><?= e((string) $page['seo_description']) ?></textarea>
-                        </div>
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="is_homepage" id="is_homepage" value="1" <?= (int) $page['is_homepage'] === 1 ? 'checked' : '' ?>>
-                            <label class="form-check-label" for="is_homepage">Set as homepage</label>
-                        </div>
-                    </div>
-                </div>
-
                 <?php if ($mode === 'edit' && isset($access_editor)): ?>
                     <section class="card table-card mb-4" aria-labelledby="builder-access-heading">
                         <div class="card-body">
@@ -302,6 +308,7 @@
                     </section>
                 <?php endif; ?>
 
+                <fieldset data-builder-legacy-content class="border-0 p-0 m-0" style="min-width:0"<?= $hasStack ? ' disabled hidden' : '' ?>>
                 <div class="card table-card mb-4 builder-shortcuts legacy-builder-controls">
                     <div class="card-body">
                         <h2 class="h6 text-uppercase text-muted mb-3">Editor shortcuts</h2>
@@ -316,7 +323,9 @@
                         </div>
                     </div>
                 </div>
+                </fieldset>
 
+                <fieldset data-builder-legacy-content class="border-0 p-0 m-0" style="min-width:0"<?= $hasStack ? ' disabled hidden' : '' ?>>
                 <div class="card table-card mb-4 legacy-builder-controls">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Visual Section Layout</h2>
@@ -335,26 +344,19 @@
                         <p class="visually-hidden" id="section-order-status" role="status" aria-live="polite"></p>
                     </div>
                 </div>
+                </fieldset>
 
                 <div class="card table-card mb-4">
                     <div class="card-body">
-                        <h2 class="h5 mb-3">Responsive Guardrails</h2>
+                        <h2 class="h5 mb-3">Saved draft checks</h2>
                         <p data-draft-quality-stale class="text-muted small" hidden>These checks describe the draft loaded when this editor opened. Use the fresh saved copy above to review current quality checks.</p>
                         <div data-draft-quality-report>
-                        <?php if (!empty($draft_unsaved)): ?>
-                            <p class="text-muted small mb-0">Save your draft successfully to refresh quality checks for the retained edits.</p>
+                        <?php if ($mode === 'create' || !empty($draft_unsaved)): ?>
+                            <p class="text-muted small mb-0">Checks are available after a successful save. Unsaved content has not been checked.</p>
                         <?php else: ?>
-                        <div class="mb-3">
-                            <div class="d-flex justify-content-between small mb-1">
-                                <span class="text-muted">Draft quality score</span>
-                                <strong><?= e((string) $qualityScore) ?>/100</strong>
-                            </div>
-                            <div class="progress" role="progressbar" aria-label="Draft quality score" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= e((string) $qualityScore) ?>">
-                                <div class="progress-bar <?= e($qualityScoreClass) ?>" style="width: <?= e((string) $qualityScore) ?>%;"></div>
-                            </div>
-                        </div>
+                        <p class="small text-body-secondary">Checks for <?= $savedRevisionNumber === null ? 'the saved draft' : 'saved revision ' . $savedRevisionNumber ?> loaded when this editor opened. Saving does not publish the page.</p>
                         <?php if ($qualityErrors === [] && $qualityWarnings === []): ?>
-                            <p class="site-builder-quality-ok small mb-0">No responsive risks detected in the current draft.</p>
+                            <p class="site-builder-quality-ok small mb-0">No content or layout issues were reported for this saved draft. Check the saved preview before publishing.</p>
                         <?php endif; ?>
                         <?php if ($qualityErrors !== []): ?>
                             <div class="alert alert-danger py-2 small mb-3">
@@ -449,6 +451,7 @@
                     </div>
                 <?php endif; ?>
 
+                <fieldset data-builder-legacy-content class="border-0 p-0 m-0" style="min-width:0"<?= $hasStack ? ' disabled hidden' : '' ?>>
                 <div class="card table-card mb-4 legacy-builder-controls" id="section-hero">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Hero section</h2>
@@ -519,7 +522,9 @@
                         </div>
                     </div>
                 </div>
+                </fieldset>
 
+                <fieldset data-builder-legacy-content class="border-0 p-0 m-0" style="min-width:0"<?= $hasStack ? ' disabled hidden' : '' ?>>
                 <div class="card table-card mb-4 legacy-builder-controls" id="section-content">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Content section</h2>
@@ -533,7 +538,9 @@
                         </div>
                     </div>
                 </div>
+                </fieldset>
 
+                <fieldset data-builder-legacy-content class="border-0 p-0 m-0" style="min-width:0"<?= $hasStack ? ' disabled hidden' : '' ?>>
                 <div class="card table-card legacy-builder-controls" id="section-features">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Features and gallery</h2>
@@ -565,8 +572,8 @@
                                 <div class="text-muted">No assets uploaded yet.</div>
                             <?php endif; ?>
                             <?php foreach ($website['assets'] as $asset): ?>
-                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border rounded p-2 mb-2 bg-white">
-                                    <code><?= e($asset['public_path']) ?></code>
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border rounded p-2 mb-2 bg-body-tertiary">
+                                    <code class="text-body"><?= e($asset['public_path']) ?></code>
                                     <div class="btn-group btn-group-sm" role="group" aria-label="Asset quick actions">
                                         <button type="button" class="btn btn-outline-secondary builder-asset-btn" data-asset-action="hero" data-asset-path="<?= e($asset['public_path']) ?>">Use as hero</button>
                                         <button type="button" class="btn btn-outline-secondary builder-asset-btn" data-asset-action="gallery" data-asset-path="<?= e($asset['public_path']) ?>">Add to gallery</button>
@@ -576,7 +583,7 @@
                             <?php endforeach; ?>
                         </div>
 
-                        <div class="border rounded p-3 site-builder-inset">
+                        <div class="builder-image-search-panel border rounded p-3 site-builder-inset bg-body-tertiary">
                             <h3 class="h6 mb-2">Pixabay image search</h3>
                             <div class="row g-2 align-items-end mb-3">
                                 <div class="col-md-9">
@@ -591,7 +598,10 @@
 
                             <?php if (!$pixabayEnabled): ?>
                                 <div class="small text-muted mb-0">
-                                    Pixabay search is disabled. You can still use images already in your website’s media library.
+                                    Image search is unavailable. You can keep editing your page and use images already in this website’s media library.
+                                    <?php if (!isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?>
+                                        <a class="site-link mt-2" href="/services/<?= (int) $service['id'] ?>/media" target="_blank" rel="noopener noreferrer">Choose or upload an image in Media (new tab)</a>
+                                    <?php endif; ?>
                                 </div>
                             <?php endif; ?>
 
@@ -633,7 +643,9 @@
                         </div>
                     </div>
                 </div>
+                </fieldset>
 
+                <fieldset data-builder-legacy-content class="border-0 p-0 m-0" style="min-width:0"<?= $hasStack ? ' disabled hidden' : '' ?>>
                 <div class="card table-card mt-4 legacy-builder-controls" id="section-form">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Contact form</h2>
@@ -686,6 +698,7 @@
                         <button class="btn btn-outline-primary mt-2" style="min-height:44px" type="submit"><?= $mode === 'create' ? 'Create page' : 'Save draft' ?></button>
                     </div>
                 </div>
+                </fieldset>
             </div>
         </div>
     </form>

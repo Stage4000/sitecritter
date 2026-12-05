@@ -23,6 +23,7 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  await ctx.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin==='https://platform.example.test'&&url.pathname==='/assets/media-picker.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')});
+  if(url.origin==='https://platform.example.test'&&url.pathname.startsWith('/assets/scenes/'))return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.hostname==='cdn.jsdelivr.net')return route.fulfill({contentType:'text/css',body:bootstrap});
   if(url.origin==='https://platform.example.test'&&url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:styles});
   if(url.origin==='https://platform.example.test'&&url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
@@ -36,6 +37,7 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
   return route.fulfill({status:result.status,contentType:'text/html',body:result.body,headers:{'cache-control':'no-store'}});
  });
  const page=await ctx.newPage();page.setDefaultTimeout(8000);const base='https://platform.example.test/services/10/builder';
+ const openRedirects=async()=>{if(await page.locator('#redirect-draft-options').getAttribute('open')===null)await page.getByText('Redirect draft and page exclusions',{exact:true}).click();};
  const submit=async(button,keyboard=false)=>{const response=page.waitForResponse(r=>r.url()===base+'/releases'&&r.request().method()==='POST');if(keyboard){await button.focus();await page.keyboard.press('Enter');}else{await button.click();}await response;await page.locator(`[data-redirect-revision="${results.at(-1).revision}"]`).waitFor();};
  await page.goto(base+'/releases');
  const steps=page.getByRole('navigation',{name:'Publishing steps',exact:true});
@@ -51,15 +53,15 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  await page.goto(base+'/pages/2');await page.locator('[name=slug]').fill('/reach');
  await Promise.all([page.waitForResponse(r=>r.url()===base+'/pages/2'&&r.request().method()==='POST'),page.locator('#builder-save-button').click()]);
  await page.goto(base+'/releases');await page.getByText('/contact -> /reach',{exact:true}).waitFor();
- await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /reach');await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}),true);await page.getByRole('status').waitFor();
+ await openRedirects();await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /reach');await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}),true);await page.getByRole('status').waitFor();
  assert.equal(results.at(-1).selected.id,first.id);
  await page.getByLabel('I approve selecting this reviewed release.').check();await submit(page.getByRole('button',{name:'Publish checked release'}));await page.getByRole('status').waitFor();const second=results.at(-1).selected;assert.notEqual(second.id,first.id);
  assert.ok(second.files['reach/index.html']);assert.ok(!second.files['contact/index.html']);
- await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /');await page.getByLabel('Leave out Contact (/reach)',{exact:true}).check();await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}));await page.getByRole('status').waitFor();assert.equal(results.at(-1).selected.id,second.id);
- await submit(page.getByRole('button',{name:'Restore selected redirect draft'}));await page.getByRole('status').waitFor();assert.equal(await page.getByLabel('Same-site redirects',{exact:true}).inputValue(),'/contact -> /reach');
- await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /\n/reach -> /');await page.getByLabel('Leave out Contact (/reach)',{exact:true}).check();await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}));await page.getByRole('status').waitFor();
+ await openRedirects();await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /');await page.getByLabel('Leave out Contact (/reach)',{exact:true}).check();await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}));await page.getByRole('status').waitFor();assert.equal(results.at(-1).selected.id,second.id);
+ await openRedirects();await submit(page.getByRole('button',{name:'Restore selected redirect draft'}));await page.getByRole('status').waitFor();await openRedirects();assert.equal(await page.getByLabel('Same-site redirects',{exact:true}).inputValue(),'/contact -> /reach');
+ await openRedirects();await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /\n/reach -> /');await page.getByLabel('Leave out Contact (/reach)',{exact:true}).check();await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}));await page.getByRole('status').waitFor();
  await page.getByLabel('I approve selecting this reviewed release.').check();await submit(page.getByRole('button',{name:'Publish checked release'}));await page.getByRole('status').waitFor();assert.ok(!results.at(-1).selected.files['reach/index.html']);assert.ok(!results.at(-1).selected.files['sitemap.xml'].includes('/reach'));
- await page.getByLabel('Release',{exact:true}).selectOption(first.id);await page.getByLabel('I approve selecting this previous release.').check();await submit(page.getByRole('button',{name:'Select previous release'}),true);await page.getByRole('status').waitFor();assert.equal(results.at(-1).selected.id,first.id);
+ await page.getByText('Previous releases and withdrawal',{exact:true}).click();await page.getByLabel('Release',{exact:true}).selectOption(first.id);await page.getByLabel('I approve selecting this previous release.').check();await submit(page.getByRole('button',{name:'Select previous release'}),true);await page.getByRole('status').waitFor();assert.equal(results.at(-1).selected.id,first.id);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const dir=process.env.BUILDER_RELEASE_SCREENSHOTS;if(dir){mkdirSync(dir,{recursive:true});await page.screenshot({path:resolve(dir,`publication-${width}.png`),fullPage:true});}
  const before=results.at(-1);const denied=await call({method:'POST',path:'/services/10/builder/releases',form:{_csrf:'wrong',action:'save',revision:before.revision,redirects:'/x -> /'}});assert.equal(denied.status,409);assert.equal(denied.revision,before.revision);assert.equal(denied.selected.id,first.id);
@@ -73,6 +75,7 @@ test('no selected release preserves the redirect draft and the link checks remai
  t.after(()=>ctx.close());const methods=[];
  await ctx.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url());
+  if(url.origin===origin&&url.pathname.startsWith('/assets/scenes/'))return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
   if(url.origin!==origin)return route.abort();
   if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:styles});
@@ -95,6 +98,8 @@ test('no selected release preserves the redirect draft and the link checks remai
  assert.equal(rejected.selected,null);
  assert.match(rejected.body,/saved redirect draft was not changed/);
  const page=await ctx.newPage();await page.goto(origin+release);
+ assert.equal(await page.locator('#redirect-draft-options').getAttribute('open'),null);
+ await page.getByText('Redirect draft and page exclusions',{exact:true}).press('Enter');
  assert.equal(await page.getByLabel('Same-site redirects',{exact:true}).inputValue(),rules);
  assert.equal(await page.getByRole('button',{name:'Restore selected redirect draft',exact:true}).count(),0);
  assert.ok(await page.getByText('There is no verified selected release to restore from.',{exact:false}).isVisible());
@@ -148,7 +153,12 @@ test('Builder homepage needs explicit confirmation before the native form submit
     for(const mode of ['checked','draft']){
         await page.goto('https://builder-homepage.example.test/?mode='+mode);
         assert.equal(await disclose.count(),0);
-        assert.equal(await page.getByRole('link',{name:'Publish reviewed release'}).count(),mode==='checked'?1:0);
+        // Empty pages keep creation primary; release review remains a deliberate same-site task.
+        assert.equal(await page.getByRole('link',{name:'Publish reviewed release',exact:true}).count(),0);
+        const review=page.getByRole('link',{name:'Redirects and publish review',exact:true});
+        assert.equal(await review.count(),1);
+        assert.equal(await review.getAttribute('href'),'/services/317/builder/releases');
+        assert.equal(await page.getByRole('button',{name:'Publish website',exact:true}).count(),0);
     }
 });
 
@@ -160,6 +170,7 @@ test('open a saved Builder draft directly from the overview by keyboard without 
  const requests=[];
  await ctx.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());
+  if(url.origin==='https://platform.example.test'&&url.pathname.startsWith('/assets/scenes/'))return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.hostname==='cdn.jsdelivr.net') return route.fulfill({contentType:'text/css',body:bootstrap});
   assert.equal(url.origin,origin);
   if(url.pathname==='/assets/app.css') return route.fulfill({contentType:'text/css',body:styles});

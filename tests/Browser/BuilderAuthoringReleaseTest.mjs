@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {readFileSync,mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {createInterface} from 'node:readline';
+import {before,after,test} from 'node:test';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
+const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
+const root=new URL('../../',import.meta.url),origin='https://platform.example.test',publicOrigin='https://site.customer-1.invalid',base='/services/10/builder';
+let browser;
+before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium',headless:true});});
+after(async()=>{await browser?.close();});
+function fixture(t){
+ const php=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./builder-authoring-release-fixture.php',import.meta.url))],{stdio:['pipe','pipe','pipe']});
+ const lines=createInterface({input:php.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';php.stderr.setEncoding('utf8').on('data',s=>stderr+=s);const done=once(php,'exit');let pending=Promise.resolve();
+ t.after(async()=>{php.stdin.end();const[code]=await done;assert.equal(code,0,stderr);assert.equal(stderr,'');});
+ return input=>{const result=pending.then(async()=>{php.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);const value=JSON.parse(line.value);return {...value,bytes:Buffer.from(value.bodyBase64,'base64'),body:Buffer.from(value.bodyBase64,'base64').toString('utf8')};});pending=result.catch(()=>{});return result;};
+}
+const blocks=(heading='Design with care')=>[
+ {type:'cards',heading:'Our services',items:[{heading,body:'A practical synthetic project.',image_url:'/uploads/service-10/sample.png',image_alt:'Synthetic project photo',button:{label:'Discuss a project',url:'/contact'}}]},
+ {type:'process',heading:'Our process',steps:[{heading:'Listen',body:'Understand the brief.'},{heading:'Create',body:'Review the work together.'}]},
+ {type:'testimonials',heading:'Client notes',quotes:[{quote:'A synthetic authored quotation.',name:'Fixture participant',role:'Demonstration only',image_url:'/uploads/service-10/sample.png',image_alt:'Synthetic portrait'}]},
+];
+async function save(call,title='Design studio',heading='Design with care'){
+ const state=await call({path:base+'/pages/1'}),page=state.pages.find(p=>Number(p.id)===1);
+ const response=await call({method:'POST',path:base+'/pages/1',form:{_csrf:'authoring-release-token',title,slug:'/',is_homepage:'1',access_revision:String(page.current_revision_id),content_mode:'blocks',block_stack_json:JSON.stringify(blocks(heading))}});
+ assert.equal(response.status,302,response.body);assert.equal(response.headers.Location,base+'/pages/1');return response;
+}
+async function mount(t,call,options){
+ const context=await browser.newContext({viewport:{width:options.width,height:950},javaScriptEnabled:options.js,colorScheme:options.dark?'dark':'light',reducedMotion:'reduce'});t.after(()=>context.close());
+ const requests=[],unexpected=[];
+ await context.route('**/*',async route=>{
+  const request=route.request(),url=new URL(request.url());
+  if(url.hostname==='cdn.jsdelivr.net')return route.fulfill({contentType:'text/css',body:bootstrap});
+  if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+  if(url.origin===origin&&url.pathname.startsWith('/assets/')){
+   const path=new URL('public'+url.pathname,root);try{return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.webp')?'image/webp':'image/png',body:readFileSync(path)});}catch{unexpected.push(url.href);return route.abort();}
+  }
+  let result;
+  if(url.origin===publicOrigin)result=await call({public:true,path:url.pathname+url.search,method:request.method()});
+  else if(url.origin===origin&&url.pathname==='/uploads/service-10/sample.png')result=await call({photo:true});
+  else if(url.origin===origin&&/^\/services\/10\/builder(?:\/releases|\/pages\/\d+(?:\/preview)?)?$/.test(url.pathname)){
+   const params=new URLSearchParams(request.postData()||''),form=Object.fromEntries(params);for(const name of ['omitted'])if(params.has(name+'[]'))form[name]=params.getAll(name+'[]');
+   result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams),method:request.method(),form,headers:{HTTP_ACCEPT:request.headers().accept||''}});
+  }else{unexpected.push(url.href);return route.abort();}
+  requests.push({path:url.pathname,method:request.method(),result});
+  return route.fulfill({status:result.status,headers:result.headers,body:result.bytes});
+ });
+ return {context,requests,unexpected};
+}
+for(const options of [{width:390,js:false,dark:false},{width:1440,js:true,dark:true}])test(`saved structured content through preview review exact delivery and rollback ${options.width} ${options.js?'JS dark':'native noJS'}`,async t=>{
+ const call=fixture(t);const saved=await save(call);assert.equal(saved.managedUploads,true);assert.equal(saved.selectedId,null);
+ const {context,requests,unexpected}=await mount(t,call,options);const page=await context.newPage();page.setDefaultTimeout(10000);
+ await page.goto(origin+base+'/pages/1/preview');await page.getByRole('heading',{name:'Our services',exact:true}).waitFor();
+ assert.equal(await page.getByRole('list').count()>0,true);assert.equal(await page.locator('blockquote').count(),1);
+ assert.equal(await page.getByRole('img',{name:'Synthetic project photo',exact:true}).evaluate(image=>image.complete&&image.naturalWidth>0),true);
+ assert.equal(await page.getByRole('link',{name:'Discuss a project',exact:true}).getAttribute('href'),'/contact');
+ await page.goto(origin+base+'/releases');
+ assert.equal(await page.getByRole('heading',{level:1}).textContent(),'Review saved website');
+ assert.ok((await page.getByRole('heading',{level:1}).boundingBox()).y<500,'Review heading must be in the first viewport, including desktop site navigation');
+ const illustration=page.locator('.release-review-heading img');assert.equal(await illustration.getAttribute('alt'),'');assert.equal(await illustration.evaluate(image=>image.complete&&image.naturalWidth===640),true);
+ assert.equal(await page.getByText('No release selected',{exact:true}).isVisible(),true);
+ assert.equal(await page.getByText('https://site.customer-1.invalid',{exact:true}).isVisible(),true);
+ const list=page.getByRole('heading',{name:'Saved pages in this review'}),redirect=page.locator('#redirect-draft-options'),history=page.locator('#release-history');
+ assert.equal(await redirect.getAttribute('open'),null);assert.equal(await history.getAttribute('open'),null);
+ assert.equal(await list.evaluate(el=>el.getBoundingClientRect().top < document.querySelector('#redirect-draft-options').getBoundingClientRect().top),true);
+ const before=await call({path:base+'/releases'});
+ const button=page.getByRole('button',{name:'Publish checked release',exact:true});
+ await button.click();assert.equal(requests.filter(x=>x.method==='POST').length,0);assert.equal(await page.getByRole('checkbox',{name:'I approve selecting this reviewed release.'}).evaluate(el=>el===document.activeElement&&el.validity.valueMissing),true);
+ await page.getByRole('checkbox',{name:'I approve selecting this reviewed release.'}).check();
+ await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===base+'/releases'),button.click()]);
+ await page.getByRole('status').waitFor();const first=await call({path:base+'/releases'});assert.equal(first.releaseCount,1);assert.notEqual(first.selectedId,null);assert.equal(first.audits,before.audits+1);
+ await page.goto(publicOrigin+'/');await page.getByRole('heading',{name:'Design with care',exact:true}).waitFor();
+ const publicHtml=(await call({public:true,path:'/'})).body;assert.equal(publicHtml.includes('Private library metadata'),false);assert.equal(publicHtml.includes('sitecritter-release-scene'),false);
+ assert.equal(await page.getByRole('img',{name:'Synthetic project photo',exact:true}).evaluate(image=>image.complete&&image.naturalWidth>0),true);
+ const frozenPhoto=await page.getByRole('img',{name:'Synthetic project photo',exact:true}).getAttribute('src');assert.match(frozenPhoto,/^\/media\/[a-f0-9]{64}\.png$/);
+ const original=await call({public:true,path:frozenPhoto});assert.equal(original.status,200);assert.equal(original.headers['Content-Type'],'image/png');
+ for(const path of ['/',frozenPhoto]){const head=await call({public:true,path,method:'HEAD'});assert.equal(head.status,200);assert.equal(head.bytes.length,0);assert.equal(Number(head.headers['Content-Length']),(await call({public:true,path})).bytes.length);}
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await call({control:'delete_photo'});await page.reload();assert.equal(await page.getByRole('img',{name:'Synthetic project photo',exact:true}).evaluate(image=>image.complete&&image.naturalWidth>0),true);
+ assert.deepEqual((await call({public:true,path:frozenPhoto})).bytes,original.bytes);
+ await call({control:'restore_photo'});await save(call,'Updated studio','Second approved design');await page.goto(origin+base+'/releases');
+ await page.getByRole('checkbox',{name:'I approve selecting this reviewed release.'}).check();await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'),page.getByRole('button',{name:'Publish checked release',exact:true}).click()]);
+ const second=await call({path:base+'/releases'});assert.notEqual(second.selectedId,first.selectedId);assert.equal(second.releaseCount,2);
+ await page.getByText('Previous releases and withdrawal',{exact:true}).click();await page.getByLabel('Release',{exact:true}).selectOption(first.selectedId);await page.getByRole('checkbox',{name:'I approve selecting this previous release.'}).check();
+ await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'),page.getByRole('button',{name:'Select previous release',exact:true}).click()]);
+ const rolled=await call({path:base+'/releases'});assert.equal(rolled.selectedId,first.selectedId);assert.equal(rolled.pages.find(p=>Number(p.id)===1).title,'Updated studio');
+ await page.goto(publicOrigin+'/');assert.equal(await page.getByRole('heading',{name:'Design with care',exact:true}).isVisible(),true);assert.equal(await page.getByRole('heading',{name:'Second approved design',exact:true}).count(),0);
+ await page.goto(origin+base+'/releases');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ if(options.js)assert.equal(await page.locator('html').getAttribute('data-bs-theme'),'dark');
+ if(process.env.BUILDER_AUTHORING_RELEASE_SCREENSHOTS){mkdirSync(process.env.BUILDER_AUTHORING_RELEASE_SCREENSHOTS,{recursive:true});await page.screenshot({path:resolve(process.env.BUILDER_AUTHORING_RELEASE_SCREENSHOTS,`review-${options.width}.png`),fullPage:true});await page.goto(publicOrigin+'/');await page.screenshot({path:resolve(process.env.BUILDER_AUTHORING_RELEASE_SCREENSHOTS,`visitor-${options.width}.png`),fullPage:true});}
+ assert.deepEqual(unexpected,[]);
+});
+
+test('release review refuses stale images source versions holds current roles and foreign tenants without changing selection',async t=>{
+ const call=fixture(t);await save(call);const initial=await call({path:base+'/releases'});const match=initial.body.match(/name="candidate" value="([a-f0-9]{64})"/);assert.ok(match);const candidate=match[1];
+ const action=revision=>({_csrf:'authoring-release-token',revision:String(revision),candidate,action:'publish',confirm:'1'});
+ const wrong=await call({method:'POST',form:{...action(initial.revision),_csrf:'wrong'}});assert.equal(wrong.status,409);assert.equal(wrong.audits,initial.audits);assert.equal(wrong.selectedId,null);
+ const selected=await call({method:'POST',form:action(initial.revision)});assert.equal(selected.status,200);assert.ok(selected.selectedId);
+ await call({control:'replace_photo'});const drift=await call({method:'POST',form:action(selected.revision)});assert.equal(drift.status,409);assert.equal(drift.selectedId,selected.selectedId);assert.equal(drift.releaseCount,1);assert.equal(drift.audits,selected.audits);
+ await call({control:'delete_photo'});const absent=await call({});assert.match(absent.body,/owned|image|asset|file/i);assert.equal(absent.body.includes('name="candidate"'),false);assert.equal(absent.selectedId,selected.selectedId);assert.equal(absent.audits,selected.audits);
+ await call({control:'restore_photo'});const savedAgain=await save(call,'Changed draft','New source');const stale=await call({method:'POST',form:action(selected.revision)});assert.equal(stale.status,409);assert.equal(stale.releaseCount,1);assert.equal(stale.audits,savedAgain.audits);
+ await call({control:'hold'});const held=await call({method:'POST',form:action(selected.revision)});assert.equal(held.status,409);assert.equal(held.releaseCount,1);await call({control:'unhold'});
+ await call({control:'revoke_role'});const revoked=await call({method:'POST',form:action(selected.revision)});assert.equal(revoked.status,403);assert.equal(revoked.releaseCount,1);await call({control:'restore_role'});
+ for(const actor of [2,3]){const denied=await call({actor,method:'POST',form:action(selected.revision)});assert.equal(denied.status,actor===2?404:403);assert.equal(denied.releaseCount,1);assert.equal(denied.audits,savedAgain.audits);assert.equal(denied.body.includes('Design studio'),false);}
+});
+
+for(const width of [390,1440])test(`release decisions and native disclosures remain usable with failed decorative art and 200 percent text ${width}`,async t=>{
+ const call=fixture(t);await save(call);const {context,unexpected}=await mount(t,call,{width,js:false,dark:false});
+ await context.route('**/assets/scenes/**',route=>route.abort());const page=await context.newPage();await page.goto(origin+base+'/releases');
+ assert.equal(await page.locator('.release-review-heading img').evaluate(image=>image.complete&&image.naturalWidth===0),true);
+ await page.evaluate(()=>{document.documentElement.style.fontSize='200%';});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.equal(await page.getByText('No release selected',{exact:true}).isVisible(),true);
+ const button=page.getByRole('button',{name:'Publish checked release',exact:true});await button.scrollIntoViewIfNeeded();assert.ok((await button.boundingBox()).height>=44);
+ const disclosure=page.getByText('Redirect draft and page exclusions',{exact:true});await disclosure.press('Enter');
+ assert.equal(await page.getByLabel('Same-site redirects',{exact:true}).isVisible(),true);assert.equal(await page.getByRole('button',{name:'Save redirect draft',exact:true}).isVisible(),true);
+ assert.deepEqual(unexpected,[]);
+});

@@ -7,7 +7,6 @@ namespace App\Services;
 use App\Application;
 use DomainException;
 use PDO;
-use PDOStatement;
 
 final class PaidAccessDownloads
 {
@@ -46,43 +45,23 @@ final class PaidAccessDownloads
         ];
     }
 
-    public function createMember(int $customer, int $service, int $actor, mixed $name): void
+    public function createMember(int $customer, int $service, int $actor, mixed $name): int
     {
-        $name = $this->label($name, 'Enter a member name up to 120 characters.');
-        $this->scope->ownerWrite($customer, $service, $actor, self::WRITE_TABLES, function (int $website, bool $portal) use ($customer, $service, $actor, $name): void {
-            if (!$portal) {
-                $this->scope->query('INSERT INTO paid_access_member_portals (website_id, service_id, customer_id, portal_key)
-                    VALUES (:website, :service, :customer, :key)', [
-                    'website' => $website, 'service' => $service, 'customer' => $customer, 'key' => bin2hex(random_bytes(16)),
-                ]);
-            }
-            $this->scope->query('INSERT INTO paid_access_members (website_id, name) VALUES (:website, :name)', ['website' => $website, 'name' => $name]);
-            $this->audit($actor, $website, 'member_added', (int) $this->app->db()->pdo()->lastInsertId());
-        });
+        $name=PaidAccessMemberWrite::name($name);
+        return $this->scope->ownerWrite($customer,$service,$actor,self::WRITE_TABLES,fn(int $website,bool $portal):int=>
+            (new PaidAccessMemberWrite($this->app))->create($website,$portal,$customer,$service,$actor,$name));
     }
 
-    public function issueCode(int $customer, int $service, int $actor, int $member): string
+    public function issueCode(int $customer,int $service,int $actor,int $member):string
     {
-        return $this->scope->ownerWrite($customer, $service, $actor, self::WRITE_TABLES, function (int $website) use ($actor, $member): string {
-            $code = bin2hex(random_bytes(32));
-            $this->requireChange($this->scope->query('UPDATE paid_access_members SET code_hash = :hash, code_expires = :expires
-                WHERE website_id = :website AND id = :member AND revoked_at IS NULL', [
-                'hash' => hash('sha256', $code), 'expires' => time() + self::CODE_SECONDS, 'website' => $website, 'member' => $member,
-            ]), 'This member is unavailable.');
-            $this->audit($actor, $website, 'member_code_issued', $member);
-
-            return $code;
-        });
+        return $this->scope->ownerWrite($customer,$service,$actor,self::WRITE_TABLES,fn(int $website):string=>
+            (new PaidAccessMemberWrite($this->app))->code($website,$actor,$member,time()));
     }
 
-    public function revokeMember(int $customer, int $service, int $actor, int $member): void
+    public function revokeMember(int $customer,int $service,int $actor,int $member):void
     {
-        $this->scope->ownerWrite($customer, $service, $actor, self::WRITE_TABLES, function (int $website) use ($actor, $member): void {
-            $this->requireChange($this->scope->query('UPDATE paid_access_members SET revoked_at = :now, code_hash = NULL, code_expires = NULL
-                WHERE website_id = :website AND id = :member AND revoked_at IS NULL', [
-                'now' => time(), 'website' => $website, 'member' => $member,
-            ]), 'This member has already changed.');
-            $this->audit($actor, $website, 'member_revoked', $member);
+        $this->scope->ownerWrite($customer,$service,$actor,self::WRITE_TABLES,function(int $website)use($actor,$member):void{
+            (new PaidAccessMemberWrite($this->app))->revoke($website,$actor,$member,time());
         });
     }
 
@@ -105,45 +84,18 @@ final class PaidAccessDownloads
         });
     }
 
-    public function grant(int $customer, int $service, int $actor, int $member, int $asset, int $days, ?int $restoreRevision = null): void
+    public function grant(int $customer,int $service,int $actor,int $member,int $asset,int $days,?int $restoreRevision=null):void
     {
-        if (!in_array($days, [0, 7, 30], true)) {
-            throw new DomainException('Choose a download access duration.');
-        }
-        $this->scope->ownerWrite($customer, $service, $actor, self::WRITE_TABLES, function (int $website) use ($actor, $member, $asset, $days, $restoreRevision): void {
-            $now = time();
-            $params = ['website' => $website, 'member' => $member, 'asset' => $asset];
-            $available = $this->scope->query('SELECT 1 FROM paid_access_members m INNER JOIN paid_access_private_assets a ON a.website_id = m.website_id
-                WHERE m.website_id = :website AND m.id = :member AND m.revoked_at IS NULL AND a.id = :asset', $params)->fetchColumn();
-            if ($available === false) {
-                throw new DomainException('Choose a current member and PDF from this website.');
-            }
-            $expires = $days === 0 ? null : $now + $days * 86_400;
-            if ($restoreRevision === null) {
-                // A delayed initial grant cannot restore an expired or revoked record.
-                $this->requireChange($this->scope->query('INSERT INTO paid_access_asset_grants (website_id, member_id, asset_id, expires_at)
-                    SELECT :website, :member, :asset, :expires WHERE NOT EXISTS (SELECT 1 FROM paid_access_asset_grants
-                        WHERE website_id = :prior_website AND member_id = :prior_member AND asset_id = :prior_asset)', $params + [
-                    'expires' => $expires, 'prior_website' => $website, 'prior_member' => $member, 'prior_asset' => $asset,
-                ]), 'This access record already exists. Reopen the page and review the current download access.');
-            } else {
-                $this->requireChange($this->scope->query('UPDATE paid_access_asset_grants SET revision = revision + 1, revoked_at = NULL, expires_at = :expires
-                    WHERE website_id = :website AND member_id = :member AND asset_id = :asset AND revision = :revision
-                        AND (revoked_at IS NOT NULL OR (expires_at IS NOT NULL AND expires_at <= :now))',
-                    $params + ['expires' => $expires, 'revision' => $restoreRevision, 'now' => $now]), 'This download access has changed.');
-            }
-            $this->audit($actor, $website, $restoreRevision === null ? 'download_granted' : 'download_restored', $asset, ['member_id' => $member]);
+        PaidAccessGrantWrite::duration($days,'Choose a download access duration.');
+        $this->scope->ownerWrite($customer,$service,$actor,self::WRITE_TABLES,function(int $website)use($actor,$member,$asset,$days,$restoreRevision):void{
+            (new PaidAccessGrantWrite($this->app))->grantPdf($website,$actor,$member,$asset,$days,$restoreRevision,time());
         });
     }
 
-    public function revokeGrant(int $customer, int $service, int $actor, int $member, int $asset, int $revision): void
+    public function revokeGrant(int $customer,int $service,int $actor,int $member,int $asset,int $revision):void
     {
-        $this->scope->ownerWrite($customer, $service, $actor, self::WRITE_TABLES, function (int $website) use ($actor, $member, $asset, $revision): void {
-            $this->requireChange($this->scope->query('UPDATE paid_access_asset_grants SET revoked_at = :now, revision = revision + 1
-                WHERE website_id = :website AND member_id = :member AND asset_id = :asset AND revision = :revision AND revoked_at IS NULL', [
-                'now' => time(), 'website' => $website, 'member' => $member, 'asset' => $asset, 'revision' => $revision,
-            ]), 'This download access has changed.');
-            $this->audit($actor, $website, 'download_revoked', $asset, ['member_id' => $member]);
+        $this->scope->ownerWrite($customer,$service,$actor,self::WRITE_TABLES,function(int $website)use($actor,$member,$asset,$revision):void{
+            (new PaidAccessGrantWrite($this->app))->revokePdf($website,$actor,$member,$asset,$revision,time());
         });
     }
 
@@ -219,13 +171,6 @@ final class PaidAccessDownloads
         }
 
         return trim($value);
-    }
-
-    private function requireChange(PDOStatement $write, string $notice): void
-    {
-        if ($write->rowCount() !== 1) {
-            throw new DomainException($notice, 409);
-        }
     }
 
     /** @param array<string, int> $details */

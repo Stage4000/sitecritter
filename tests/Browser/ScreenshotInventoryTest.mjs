@@ -15,8 +15,14 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 113);
-    assert.equal(actual.routes.filter(isHtmlRoute).length, 103);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 118);
+    assert.equal(actual.routes.filter(isHtmlRoute).length, 108);
+    for (const suffix of ['', '/{memberId}', '/{memberId}/access', '/{memberId}/code', '/{memberId}/remove']) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/paid-access/members' + suffix && isHtmlRoute(r)));
+    }
+    for (const view of ['paid-members-index', 'paid-member-detail', 'paid-member-choices', 'paid-member-review', 'paid-member-code', 'paid-member-remove', 'paid-member-recovery', 'paid-members-unavailable']) {
+        assert.ok(actual.views.includes('customer/' + view));
+    }
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/connection' && isHtmlRoute(r)));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/connection/challenge/{challengeId}' && !isHtmlRoute(r)));
     assert.ok(actual.views.includes('customer/site-connection'));
