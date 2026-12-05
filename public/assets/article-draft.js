@@ -59,7 +59,7 @@
         let saved = Object.fromEntries(fields.map(field => [field, defaults(field)]));
         let retained = form.dataset.unsaved === 'true', paused = false, uncertain = false, pending = null, generation = 0, acknowledged = false;
         // Native error responses contain submitted values as defaults, not a verified saved baseline.
-        let savedTrusted = !retained;
+        let savedTrusted = !retained, composing = false;
         const dirty = () => retained || !equal(values(),saved);
         const notice = (text,kind='warning') => {
             feedback.className = 'alert site-notice site-notice--' + kind;
@@ -103,6 +103,10 @@
             && value.title !== '' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.slug) && /^(?:[1-9][0-9]{0,18})?$/.test(value.asset_id);
         form.addEventListener('submit',async event => {
             if (event.defaultPrevented) return;
+            if (event.submitter?.name === 'body_action') {
+                if (pending || paused) event.preventDefault(); else composing = true;
+                return;
+            }
             event.preventDefault();
             if (pending || paused || !form.reportValidity()) return;
             const id = [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2,'0')).join('');
@@ -142,9 +146,10 @@
                 }
             }
         });
-        window.addEventListener('beforeunload',event => { if (!dirty() && !pending && !uncertain) return; event.preventDefault(); event.returnValue = ''; });
+        window.addEventListener('beforeunload',event => { if (composing || (!dirty() && !pending && !uncertain)) return; event.preventDefault(); event.returnValue = ''; });
         window.addEventListener('pagehide',() => { ++generation; pending?.controller.abort(); });
         window.addEventListener('pageshow',event => {
+            composing = false;
             if (!event.persisted) return;
             ++generation; pending?.controller.abort(); pending = null;
             pause('This editor was restored from browser history. Keep your edits and compare the latest saved draft before saving again.'); update();

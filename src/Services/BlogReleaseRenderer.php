@@ -10,6 +10,7 @@ final class BlogReleaseRenderer
 {
     public const CHECKED_FORMAT = 2;
     public const TOPIC_ARCHIVE_FORMAT = 3;
+    public const STRUCTURED_FORMAT = 4;
     public const MAX_ARTICLES = 100;
 
     private const LAYOUT_STYLES = '.blog-index{display:grid;gap:16px;margin:24px 0}'
@@ -19,9 +20,9 @@ final class BlogReleaseRenderer
         . '@media(min-width:48rem){.blog-index-feature,.blog-article-intro-feature{display:grid;'
         . 'grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}}';
 
-    public static function hasArticleBody(string $body): bool
+    public static function hasArticleBody(mixed $body): bool
     {
-        return trim($body) !== '';
+        return BlogArticleBody::hasText($body);
     }
 
     public static function isReservedArticleSlug(string $slug): bool
@@ -92,6 +93,11 @@ final class BlogReleaseRenderer
         $articles=[];foreach($previous as $input){$article=$this->article($input,$websiteId,$serviceId,$prepared);if(isset($articles[$article['id']])){throw new DomainException('Duplicate article identity.');}$articles[$article['id']]=$article;}
         $articles[$selected['id']]=$selected;if(count($articles)>self::MAX_ARTICLES){throw new DomainException('Release exceeds article limit.');}ksort($articles,SORT_NUMERIC);
         $format = $prepared ? ($layout === null ? self::CHECKED_FORMAT : self::TOPIC_ARCHIVE_FORMAT) : 1;
+        $structured=array_filter($articles,static fn(array $entry):bool=>is_array($entry['content']['body']))!==[];
+        if($structured) {
+            if(!$prepared || $layout===null)throw new DomainException('Structured articles require a checked Blog layout.');
+            $format=self::STRUCTURED_FORMAT;
+        }
         $topics = ($layout['showDetails'] ?? false) ? $this->topicInventory($articles) : [];
         $archiveCards = [];
         $slugs=[];$files=[];$bindings=[];$index='';
@@ -123,11 +129,11 @@ final class BlogReleaseRenderer
                 ? '<div class="blog-article-intro-feature"><div>' . $heading . '</div>' . $image . '</div>'
                 : $heading . $image;
             $summary = '<p>' . $this->e($content['summary']) . '</p>';
-            $body = '<article>' . $intro . $summary . '<div class="article-body">' . $this->e($content['body'])
+            $body = '<article>' . $intro . $summary . '<div class="'.(is_array($content['body'])?'article-body-structured':'article-body').'">' . BlogArticleBody::html($content['body'],array_map(static fn(array $image):string=>$image['path'],$article['inline_media']),true)
                 . '</div></article><p><a href="/blog/">All articles</a></p>';
             $files[$prefix . $slug . '/index.html'] = $this->page(
                 $name, $content['seo_title'] ?: $content['title'], $content['seo_description'] ?: $content['summary'],
-                $body, $accent, $footer, $navigation, $origin === null ? null : $origin . '/blog/' . $slug . '/', $layout !== null
+                $body, $accent, $footer, $navigation, $origin === null ? null : $origin . '/blog/' . $slug . '/', $layout !== null, is_array($content['body'])
             );
             $card = '<article><h2><a href="/blog/' . $slug . '/">' . $title . '</a></h2>'
                 . $image . ($layout === null ? '' : $author);
@@ -135,7 +141,9 @@ final class BlogReleaseRenderer
             if ($topicPath !== null) {
                 $archiveCards[$topicPath] = ($archiveCards[$topicPath] ?? '') . $card . $summary . '</article>';
             }
-            $bindings[] = ['article_id' => $article['id'], 'revision' => $article['revision'], 'media_sha256' => $article['media']['sha256'] ?? null];
+            $entry=['article_id'=>$article['id'],'revision'=>$article['revision'],'media_sha256'=>$article['media']['sha256']??null];
+            if($format===self::STRUCTURED_FORMAT)$entry['inline_media']=self::inlineDigests($article['inline_media']);
+            $bindings[]=$entry;
         }
         $topicLinks = '';
         foreach ($topics as $path => $topic) {
@@ -161,7 +169,7 @@ final class BlogReleaseRenderer
         if ($delivery !== null) {
             $metadata += ['customer_id' => $delivery['customerId'], 'origin' => $delivery['origin'], 'builder_release_id' => $delivery['builderReleaseId']];
         }
-        if ($format === self::TOPIC_ARCHIVE_FORMAT) {
+        if (in_array($format,[self::TOPIC_ARCHIVE_FORMAT,self::STRUCTURED_FORMAT],true)) {
             $metadata['topics'] = $topics;
         }
         $manifestJson=json_encode($metadata + $appearance + ['articles'=>$bindings,'files'=>$manifest],JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
@@ -216,9 +224,10 @@ final class BlogReleaseRenderer
     private function article(mixed $input,int $website,int $service,bool $prepared):array
     {
         $a=$this->map($input);$id=$this->id($a['id']??null);$revision=$this->id($a['revision']??null);if($this->id($a['website_id']??null)!==$website){throw new DomainException('Article belongs to another website.');}$inputContent=$this->map($a['content']??null);$content=[];
-        foreach(['title'=>200,'slug'=>150,'summary'=>500,'body'=>50000,'author_name'=>120,'category'=>80,'alt_text'=>255,'seo_title'=>200,'seo_description'=>500] as $field=>$limit){$content[$field]=$this->text($inputContent[$field]??'', $limit,in_array($field,['title','slug'],true));}
-        if (!self::hasArticleBody($content['body'])) { throw new DomainException('An article body is required.'); }
+        foreach(['title'=>200,'slug'=>150,'summary'=>500,'author_name'=>120,'category'=>80,'alt_text'=>255,'seo_title'=>200,'seo_description'=>500] as $field=>$limit){$content[$field]=$this->text($inputContent[$field]??'', $limit,in_array($field,['title','slug'],true));}
         if(!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',$content['slug'])){throw new DomainException('Invalid article path.');}
+        $content['body']=BlogArticleBody::normalize($inputContent['body']??'');
+        if (!self::hasArticleBody($content['body'])) { throw new DomainException('An article body is required.'); }
         $asset=$inputContent['asset_id']??null;$media=$a['media']??null;
         if($asset!==null){$asset=$this->id($asset);$media=$this->map($media);if($this->id($media['asset_id']??null)!==$asset||$this->id($media['website_id']??null)!==$website||$this->id($media['service_id']??null)!==$service){throw new DomainException('Media snapshot binding does not match.');}
             $path=$this->text($media['path']??null,255,true);$sha=$this->text($media['sha256']??null,64,true);
@@ -226,14 +235,32 @@ final class BlogReleaseRenderer
             if (!preg_match('/^[a-f0-9]{64}$/D',$sha) || !preg_match($pattern,$path)) {throw new DomainException('Invalid media snapshot.');}
             $media=['path'=>$path,'sha256'=>$sha];
         }elseif($media!==null){throw new DomainException('Unbound media snapshot.');}
-        return ['id'=>$id,'revision'=>$revision,'content'=>$content,'media'=>$media];
+        $inline=[];$expected=BlogArticleBody::imageIds($content['body']);sort($expected,SORT_NUMERIC);
+        $rows=$a['inline_media']??[];
+        if(!is_array($rows)||!array_is_list($rows)||count($rows)!==count($expected))throw new DomainException('Inline media inventory is invalid.');
+        foreach($rows as $image) {
+            $image=$this->map($image);$imageId=$this->id($image['asset_id']??null);
+            if(!in_array($imageId,$expected,true)||isset($inline[$imageId])||($image['website_id']??null)!==$website||($image['service_id']??null)!==$service
+                ||!is_string($image['sha256']??null)||!preg_match('/^[a-f0-9]{64}$/D',$image['sha256'])||!is_string($image['path']??null)
+                ||!preg_match('~^/blog/media/'.$image['sha256'].'\.(?:png|jpg|gif|webp)$~D',$image['path']))throw new DomainException('Inline media snapshot binding does not match.');
+            $inline[$imageId]=['path'=>$image['path'],'sha256'=>$image['sha256']];
+        }
+        ksort($inline,SORT_NUMERIC);
+        return ['id'=>$id,'revision'=>$revision,'content'=>$content,'media'=>$media,'inline_media'=>$inline];
+    }
+    /** @param array<int,array{path:string,sha256:string}> $images
+     * @return list<array{asset_id:int,sha256:string}> */
+    public static function inlineDigests(array $images):array
+    {
+        $result=[];foreach($images as $id=>$image)$result[]=['asset_id'=>$id,'sha256'=>$image['sha256']];return $result;
     }
     /** @param list<array<mixed>> $navigation */
-    private function page(string $name,string $title,string $description,string $body,string $accent,string $footer,array $navigation,?string $canonical,bool $withLayout):string
+    private function page(string $name,string $title,string $description,string $body,string $accent,string $footer,array $navigation,?string $canonical,bool $withLayout,bool $structured=false):string
     {
         $nav='';foreach($navigation as $link){$nav.='<a href="'.$this->e($link['path']).'">'.$this->e($link['label']).'</a>';}
         $canonicalTag = $canonical === null ? '' : '<link rel="canonical" href="'.$this->e($canonical).'">';
         $layoutStyles = $withLayout ? self::LAYOUT_STYLES : '';
+        if($structured)$layoutStyles.='.article-body-structured img{display:block;width:100%;max-width:100%;height:auto;max-height:576px;object-fit:contain}.article-body-structured figure{margin:24px 0}.article-body-structured figcaption{margin-top:8px;color:#40596b}.article-body-structured li{margin-block:8px}.article-body-structured :is(h2,h3){line-height:1.35}';
         return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.$this->e($title).'</title><meta name="description" content="'.$this->e($description).'">'.$canonicalTag.'<style>body{font:18px/1.6 system-ui,sans-serif;color:#182230;background:#fff;overflow-wrap:anywhere;max-width:960px;margin:auto;padding:24px}a{color:#124a83}a:focus-visible{outline:3px solid #182230;outline-offset:3px}nav{display:flex;flex-wrap:wrap;gap:16px}nav a{display:inline-flex;min-height:44px;align-items:center}header{border-bottom:4px solid '.$accent.'}img{max-width:100%;height:auto;max-height:480px;object-fit:contain}.article-body{white-space:pre-wrap;overflow-wrap:anywhere}article{margin:32px 0}footer{margin-top:40px}'
             . $layoutStyles . '</style></head><body><header><p>'.$this->e($name).'</p><nav aria-label="Website navigation">'.$nav.'</nav></header><main>'.$body.'</main><footer>'.$this->e($footer).'</footer></body></html>';
     }

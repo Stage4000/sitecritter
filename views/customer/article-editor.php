@@ -2,6 +2,7 @@
 $articleId=isset($article['id'])?(int)$article['id']:null;
 $base='/services/'.(int)$service['id'].'/articles';
 $recoveryRequired=$recoveryRequired??false;
+$structuredBody=($values['body_mode']??null)==='structured'||is_array($values['body']??null);
 $savedTopic = $article['content']['category'] ?? '';
 ?>
 <div class="site-workspace"><p><?= e($website['name']) ?></p><h1><?= $articleId===null?'Write an article':'Edit article draft' ?></h1>
@@ -11,6 +12,7 @@ $savedTopic = $article['content']['category'] ?? '';
 <?php if (isset($draftCopySource)): ?>
 <div class="article-notice"><strong>Unsaved copy of saved version <?= (int)$draftCopySource['revision'] ?>: <?= e($draftCopySource['title']) ?>.</strong>
 Review the copied text, title, web address and search details, then choose Save draft to create a separate article. Your original draft, time plans and published articles stay unchanged.
+<?php if (!empty($draftCopySource['inlinePhotosUnavailable'])): ?><p>Some inline photos are unavailable. Their section positions, descriptions and captions are retained. Choose replacement photos before saving this copy.</p><?php endif; ?>
 <?php if ($draftCopySource['photoOmitted']): ?><p>The saved photo is no longer available. This copy starts without that photo or its description. Choose another photo if needed.</p><?php endif; ?>
 <a class="site-link" href="<?= e($base . '/' . (int)$draftCopySource['id'] . '/versions/' . (int)$draftCopySource['revision']) ?>" target="_blank" rel="noopener">Review the original saved version (new tab)</a></div>
 <?php endif; ?>
@@ -20,12 +22,12 @@ Review the copied text, title, web address and search details, then choose Save 
 <a class="site-link" target="_blank" rel="noopener" href="<?= e($articleId===null?$base:$base.'/'.$articleId) ?>"><?= $articleId===null?'Check your article list (new tab)':'Open latest saved draft (new tab)' ?></a>
 <div class="article-form" data-article-draft data-unsaved="true" data-save-paused="true">
 <?php else: ?>
-<form class="article-form" data-article-draft data-inline-article="<?= $articleId!==null && !empty($draftIdentity)?'true':'false' ?>" data-service-id="<?= e((string)$service['id']) ?>" data-article-id="<?= e((string)($articleId??'')) ?>" data-unsaved="<?= $unsaved?'true':'false' ?>" method="post" action="<?= e($base.'/'.($articleId??'new')) ?>">
+<form class="article-form" data-article-draft data-inline-article="<?= $articleId!==null && !empty($draftIdentity) && !$structuredBody?'true':'false' ?>" data-service-id="<?= e((string)$service['id']) ?>" data-article-id="<?= e((string)($articleId??'')) ?>" data-unsaved="<?= $unsaved?'true':'false' ?>" method="post" action="<?= e($base.'/'.($articleId??'new')) ?>">
 <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="revision" value="<?= e((string)$revision) ?>">
 <?php if ($articleId!==null): ?><input type="hidden" name="draft_identity" value="<?= e($draftIdentity??'') ?>"><?php endif; ?>
 <?php endif; ?>
 <label for="article-title">Article title</label><input id="article-title" name="title" maxlength="200" required value="<?= e((string)($values['title']??'')) ?>">
-<label for="article-body">Your article</label><textarea class="article-body" id="article-body" name="body" maxlength="50000" aria-describedby="body-help"><?= e((string)($values['body']??'')) ?></textarea><small id="body-help">Write in plain text. Use a blank line between paragraphs. Text limit: 50,000 bytes; accented letters and emoji may use more than one byte each.<?php if(!$recoveryRequired): ?> You can save an unfinished draft.<?php endif; ?></small>
+<?php require __DIR__.'/partials/article-body-editor.php'; ?>
 <label for="article-summary">Short introduction (optional)</label><textarea id="article-summary" name="summary" maxlength="500"><?= e((string)($values['summary']??'')) ?></textarea>
 <details><summary>Photo and article details</summary>
 <label for="article-photo">Photo from this website</label><select id="article-photo" name="asset_id"><option value="">No photo</option><?php foreach($assets as $asset): ?><option value="<?= e((string)$asset['id']) ?>" <?= (string)($values['asset_id']??'')===(string)$asset['id']?'selected':'' ?>><?= e((string)$asset['original_name']) ?></option><?php endforeach; ?></select>
@@ -51,7 +53,7 @@ Review the copied text, title, web address and search details, then choose Save 
 <p data-article-loaded-guidance hidden>Preview opens saved content; save newer edits first. The version list below was loaded when this editor opened. <a href="<?= e($base.'/'.$articleId) ?>" target="_blank" rel="noopener noreferrer">Open a fresh saved draft (new tab)</a> to refresh it.</p>
 <?php endif; ?>
 <div class="article-actions"><button type="submit">Save draft</button><?php if ($articleId!==null): ?><button type="button" data-article-discard aria-describedby="article-discard-help" hidden>Discard unsaved edits</button><?php endif; ?><?php if($articleId!==null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/preview') ?>">Preview saved draft (new tab)</a><?php endif; ?>
-<?php if ($articleId!==null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/download') ?>" aria-describedby="article-text-copy-help">Download latest saved text</a><?php endif; ?>
+<?php if ($articleId!==null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/download') ?>" aria-describedby="article-text-copy-help">Download latest saved text</a><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/download?format=json') ?>">Download saved article source (JSON)</a><?php endif; ?>
 <?php if ($articleId!==null): ?><a class="site-link" data-article-copy-link href="<?= e($base . '/new?from_article=' . $articleId . '&from_version=' . (int)($article['revision']??$revision)) ?>" target="_blank" rel="noopener">Start another article from saved text (new tab)</a><?php endif; ?>
 <?php if ($articleId!==null): ?><a class="site-link" data-article-topic-preview target="_blank" rel="noopener" href="<?= e('/services/' . (int) $service['id'] . '/builder/blog-layout/preview?topic=' . rawurlencode($savedTopic)) ?>"<?= $savedTopic===''?' hidden':'' ?>>Preview saved topic archive (new tab)</a><?php endif; ?></div>
 <?php if ($articleId!==null): ?><p id="article-discard-help" data-article-discard-help hidden>Discard restores the last saved values confirmed in this tab. It does not save or check changes made elsewhere. You will be asked to confirm.</p><?php endif; ?>
@@ -79,6 +81,6 @@ Review the copied text, title, web address and search details, then choose Save 
 </nav>
 </details>
 <?php endif; ?>
-</div><script src="/assets/article-draft.js?v=article-feedback-1" defer></script>
+</div><script src="/assets/article-draft.js?v=structured-article-1" defer></script>
 
 <script src="/assets/media-picker.js" defer></script>

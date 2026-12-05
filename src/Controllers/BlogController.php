@@ -38,14 +38,16 @@ final class BlogController
             $context = $version === null ? $this->app->blog()->workspace($customer, $service, $article)
                 : $this->app->blog()->version($customer, $service, $article, $this->number($version, 1));
             $revision = (int) $context['article']['revision'];
-            $text = \App\Services\BlogDraftText::render($context['article']['content'], $revision);
+            $format=$request->input('format','text');
+            if(!in_array($format,['text','json'],true))throw new \DomainException('Article source unavailable.');
+            $text=$format==='json'?\App\Services\BlogDraftSource::render($context['article']['content'],$revision):\App\Services\BlogDraftText::render($context['article']['content'], $revision);
         } catch (\DomainException) {
             return $this->app->render('customer/articles-unavailable', [], 404)->withHeaders($headers);
         } catch (\Throwable) {
             return $this->app->render('customer/articles-unavailable', [], 503)->withHeaders($headers);
         }
-        return new Response($text, 200, $headers + ['Content-Type'=>'text/plain; charset=utf-8',
-            'Content-Disposition'=>'attachment; filename="article-'.$article.'-version-'.$revision.'.txt"']);
+        return new Response($text, 200, $headers + ['Content-Type'=>($format==='json'?'application/json':'text/plain').'; charset=utf-8',
+            'Content-Disposition'=>'attachment; filename="article-'.$article.'-version-'.$revision.($format==='json'?'.json':'.txt').'"']);
     }
 
     public function layout(Request $request): Response
@@ -298,7 +300,7 @@ final class BlogController
         $notice='';$status=200;$canRestore=true;
         if($restoring){
             try{
-                $csrf=$r->input('_csrf');if(!is_string($csrf)||!verify_csrf($csrf)||$r->input('confirm_restore')!=='1'){throw new \DomainException('Confirmation required.');}
+                $csrf=$r->bodyInput('_csrf');if(!is_string($csrf)||!verify_csrf($csrf)||$r->input('confirm_restore')!=='1'){throw new \DomainException('Confirmation required.');}
                 $expected=$this->number($r->input('current_revision'),1);
                 $this->app->blog()->restoreDraft($customer,$service,$id,$source,$expected,(int)$user['id']);
                 flash('success','Saved version restored as a new private draft. Your previous draft is still in saved versions.');
@@ -338,13 +340,13 @@ final class BlogController
                 $copied = $source['article']['content'];
                 $copied['title'] = 'Copy of ' . mb_strcut($copied['title'], 0, 192, 'UTF-8');
                 $copied['slug'] = '';
-                if ($source['sourcePhotoUnavailable']) {
+                if ($source['sourceCoverUnavailable']) {
                     $copied['asset_id'] = null;
                     $copied['alt_text'] = '';
                 }
                 $context['draftCopyValues'] = $copied;
                 $context['draftCopySource'] = ['id'=>$sourceId, 'revision'=>$sourceVersion,
-                    'title'=>$source['article']['content']['title'], 'photoOmitted'=>$source['sourcePhotoUnavailable']];
+                    'title'=>$source['article']['content']['title'], 'photoOmitted'=>$source['sourceCoverUnavailable'],'inlinePhotosUnavailable'=>$source['sourceInlinePhotosUnavailable']];
             }
             $context['versionHistoryOpen'] = $mode === 'edit' && $r->input('versions') === 'latest';
             if ($mode === 'edit' && $id !== null && $r->input('versions_before') !== null) {
@@ -360,25 +362,40 @@ final class BlogController
         }
         $values=(array)($context['draftCopyValues']??$context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice=$titleSearchInvalid?'Use up to 80 characters on one line to search saved article titles. Showing drafts without a title search.':'';$status=$titleSearchInvalid?422:200;$unsaved=isset($context['draftCopySource']);$recoveryRequired=false;
         if(in_array($mode,['save','save-new'],true)){
-            $raw=$r->only(['title','slug','summary','body','seo_title','seo_description','author_name','category','asset_id','alt_text']);
+            $raw=[];foreach(['title','slug','summary','body','seo_title','seo_description','author_name','category','asset_id','alt_text','body_mode','body_blocks','body_action','body_undo'] as $field)$raw[$field]=$r->bodyInput($field);
+            $raw['body_mode']=$raw['body_mode']??'plain';$raw['body']=$raw['body']??'';
+            $raw['body_blocks']=$raw['body_blocks']??[];$raw['body_undo']=$raw['body_undo']??'';
             $values=array_map(static fn(mixed $v):string=>is_string($v)?$v:'',$raw);$unsaved=true;
+            try {$values['body_blocks']=\App\Services\BlogBodyComposer::rows($raw['body_blocks']);$values['body_undo']=\App\Services\BlogBodyComposer::undo($raw['body_undo']);}
+            catch(\DomainException) {$values['body_blocks']=[];$values['bodyInvalid']=true;}
+            if(!is_string($raw['body_mode']) || !in_array($raw['body_mode'],['plain','structured'],true) || ($raw['body_mode']==='plain'&&!is_string($raw['body'])))$values['bodyInvalid']=true;
             $expectedRevision=null;
             try{
-                $expectedRevision=$this->number($r->input('revision'),0);
+                $expectedRevision=$this->number($r->bodyInput('revision'),0);
                 $revision=$expectedRevision;
-                $csrf=$r->input('_csrf');if(!is_string($csrf)||!verify_csrf($csrf)){throw new \DomainException('Invalid session.');}
-                $saved=$this->app->blog()->saveDraft($customer,$service,$id,$raw,$revision,(int)$user['id']);
+                $csrf=$r->bodyInput('_csrf');if(!is_string($csrf)||!verify_csrf($csrf)){throw new \DomainException('Invalid session.');}
+                if(!empty($values['bodyInvalid']))throw new \DomainException('The article body could not be retained.');
+                if(is_string($raw['body_action'])&&$raw['body_action']!=='') {
+                    $values=array_replace($values,\App\Services\BlogBodyComposer::compose($raw,$raw['body_action']));
+                    $notice='Your article sections changed on this page. Nothing was saved or published. Choose Save draft to keep them.';
+                } else {
+                    if(is_array($context['article']['content']['body']??null)&&$raw['body_mode']!=='structured')throw new BlogConflict('Open the structured article editor to keep every section.');
+                    $raw['body']=\App\Services\BlogArticleBody::fromInput($raw);
+                    $saved=$this->app->blog()->saveDraft($customer,$service,$id,$raw,$revision,(int)$user['id']);
                 flash('success','Article draft saved. It is not published.');return $this->app->redirect('/services/'.$service.'/articles/'.$saved);
+                }
             }catch(BlogConflict){
                 $notice=$id===null
                     ? 'The draft version could not be verified. Check your article list before copying over your edits.'
                     : 'This article changed in another tab. Compare your edits below with the latest saved draft, then copy over the edits you want to keep.';
                 $status=409;
                 $recoveryRequired=true;
+            }catch(\App\Services\BlogDraftValidation $error){
+                $notice=$error->getMessage();$status=422;$recoveryRequired=false;
             }catch(\DomainException){
-                $recoveryRequired=$expectedRevision===null;
+                $recoveryRequired=$expectedRevision===null||!empty($values['bodyInvalid']);
                 $notice=$recoveryRequired
-                    ? 'The draft version could not be verified. Review what was saved before copying over your edits.'
+                    ? (!empty($values['bodyInvalid'])?'This body could not be safely retained. Keep the original tab or use browser Back to recover it, then compare the saved draft. No replacement body was saved.':'The draft version could not be verified. Review what was saved before copying over your edits.')
                     : 'The draft was not saved. Check the title, web address and photo. If your session expired, reopen this page in a new tab. Your edits are still below.';
                 $status=422;
             }catch(\Throwable){
@@ -430,6 +447,7 @@ final class BlogController
                 if ((int)($fresh['id']??0)!==$actor || (int)($fresh['customer_id']??0)!==$customer
                     || !in_array('customer',$roles,true) || in_array('admin',$roles,true)) throw new \DomainException('Article access changed.');
             };
+            if(is_array($context['article']['content']['body']??null))throw new BlogConflict('Use the structured article editor to keep every section.');
             $receipt=$this->app->blog()->saveDraftWithReceipt($customer,$service,$article,$raw,$expected,$actor,$website,$authorize);
             return $reply(['ok'=>true,'identity'=>$identity,'receipt'=>$receipt]);
         } catch (BlogConflict) {

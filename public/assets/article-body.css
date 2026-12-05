@@ -1,0 +1,50 @@
+.article-body-editor { min-width: 0; margin-block: 1.5rem; }
+.article-body-editor .article-body-sections { list-style: none; margin: 1.25rem 0; padding: 0; display: grid; gap: 1.25rem; }
+.article-body-editor .article-body-section { min-width: 0; border: 1px solid var(--dash-edge, #63758a); background: var(--dash-surface, var(--bs-body-bg, white)); border-radius: .75rem; padding: clamp(.85rem, 3vw, 1.5rem); }
+.article-body-editor .article-body-section h3 { font-size: 1.15rem; margin: 0; overflow-wrap: anywhere; }
+.article-body-editor .article-body-controls { display: flex; gap: .75rem; flex-wrap: wrap; margin-top: 1rem; }
+.article-body-editor .article-body-controls button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.article-body-editor [data-body-budget] { color: var(--dash-muted, var(--bs-body-color, #344054)); }
+.article-body-editor [data-body-budget][data-over="true"] { border-left: .3rem solid currentColor; padding-left: .75rem; color: var(--bs-danger-text-emphasis, #842029); }
+.article-body-structured { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.article-body-structured :is(h2,h3) { line-height: 1.35; margin-block: 1.5rem .75rem; }
+.article-body-structured p { white-space: normal; }
+.article-body-structured :is(ul,ol) { padding-left: 1.5em; }
+.article-body-structured li { margin-block: .5rem; }
+.article-body-structured figure { min-width: 0; margin: 1.5rem 0; }
+.article-body-structured img { display: block; width: 100%; max-width: 100%; height: auto; max-height: 36rem; object-fit: contain; }
+.article-body-structured figcaption { margin-top: .5rem; color: var(--dash-muted, var(--bs-secondary-color, #40596b)); }
+.article-body-structured .article-inline-unavailable { padding: 1rem; border: 1px solid currentColor; }
+
+/* Preserve reading space using the actual private article container, including
+   large text. Existing shell files and unrelated module layouts stay separate. */
+#sitecritter-app-main:has(.article-body-editor, .article-body-structured) {
+    container-name: article-reading;
+    container-type: inline-size;
+}
+@container article-reading (max-width: 60em) {
+    .site-product-panel #sitecritter-app-main > .site-workspace:has(.article-body-editor, .article-body-structured) { display: block; }
+    .site-product-panel #sitecritter-app-main > .site-workspace:has(.article-body-editor, .article-body-structured) > .site-navigation {
+        position: static; grid-column: auto; grid-row: auto; max-height: none; overflow: visible; padding: 0; margin-block: 1rem 1.5rem;
+    }
+    .site-workspace:has(.article-body-editor, .article-body-structured) .site-navigation .site-navigation-wide { display: none; }
+    .site-workspace:has(.article-body-editor, .article-body-structured) .site-navigation-compact { display: block; width: 100%; min-width: 0; }
+    .site-workspace:has(.article-body-editor, .article-body-structured) .site-navigation-compact summary {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; list-style: none;
+        min-height: 48px; padding: .65rem .9rem; border: 1px solid var(--dash-muted); border-radius: .625rem;
+        background: var(--dash-surface); color: var(--dash-action); cursor: pointer;
+    }
+    .site-workspace:has(.article-body-editor, .article-body-structured) .site-navigation-compact summary::-webkit-details-marker { display: none; }
+    .site-workspace:has(.article-body-editor, .article-body-structured) .site-navigation-compact summary:focus-visible { outline: 3px solid var(--dash-action); outline-offset: 3px; }
+    .site-workspace:has(.article-body-editor, .article-body-structured) .site-navigation-compact .site-navigation-links {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12em), 1fr)); gap: 1rem .5rem; padding-block: 1rem .5rem;
+    }
+    .site-workspace:has(.article-body-editor, .article-body-structured) .site-navigation-current { display: inline-flex; align-items: center; gap: .75rem; }
+    .site-workspace:has(.article-body-editor, .article-body-structured) .site-navigation-current::after {
+        content: ''; display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+    }
+    .site-workspace:has(.article-body-editor, .article-body-structured) .site-navigation-compact[open] .site-navigation-current::after { transform: rotate(225deg); }
+}
+
+/* Address examples in private structured-draft checks use the surrounding text contrast. */
+.site-workspace:has(.article-body-structured) details code { color: inherit; }

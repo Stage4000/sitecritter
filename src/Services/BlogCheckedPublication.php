@@ -18,7 +18,7 @@ final class BlogCheckedPublication
     private const MAX_BYTES = 6291456;
     private const MAX_ENVELOPE = 16777216;
     private const MAX_HTML = 524288;
-    private const MAX_FILES = 1 + 3 * BlogReleaseRenderer::MAX_ARTICLES;
+    private const MAX_FILES = 1 + (3 + BlogArticleBody::MAX_IMAGES) * BlogReleaseRenderer::MAX_ARTICLES;
 
     public function __construct(private readonly Application $app) {}
 
@@ -77,7 +77,8 @@ final class BlogCheckedPublication
                         'name' => $release['snapshot']['website']['name'], 'accent' => $theme['accent'], 'footer_text' => $theme['footer_text'],
                     ] : null,
                     'article' => ['title' => $selected['content']['title'], 'revision' => $selected['revision'],
-                        'summary' => $selected['content']['summary'], 'body' => $selected['content']['body']],
+                        'summary' => $selected['content']['summary'], 'body' => $selected['content']['body'],
+                        'inlinePhotos'=>array_column($selected['inline_media']??[],'path','asset_id')],
                     'articles' => array_map(static fn (array $entry): array => [
                         'title' => $entry['content']['title'], 'revision' => $entry['revision'],
                         'path' => '/blog/' . $entry['content']['slug'] . '/', 'photo' => $entry['media']['path'] ?? null,
@@ -307,6 +308,22 @@ final class BlogCheckedPublication
         return $payload;
     }
 
+    /** Read only the bytes of the exact reviewed candidate or a verified previous release.
+     * @return array{bytes:string,mime:string} */
+    public function previewMedia(int $customer,int $service,int $actor,int $article,int $revision,string $expected,string $filename,?string $previous=null):array
+    {
+        if(!preg_match('/\A[a-f0-9]{64}\z/D',$expected)||!preg_match('/\A[a-f0-9]{64}\.(png|jpg|gif|webp)\z/D',$filename,$match)
+            ||($previous!==null&&!preg_match('/\A[a-f0-9]{64}\z/D',$previous)))throw new DomainException('Reviewed photo unavailable.');
+        return $this->write($customer,$service,$actor,function(array $binding,array $head)use($article,$revision,$expected,$filename,$previous,$match):array {
+            $release=$previous===null?$this->candidate($binding,$head['release'],$article,$revision):$this->load($binding,$previous);
+            $this->requireBuilderGeneration($binding,$release);
+            if(!hash_equals($expected,$release['id']))throw new BlogConflict('The reviewed photo or article changed.');
+            $bytes=$release['files']['blog/media/'.$filename]??null;
+            if(!is_string($bytes)||!BlogReleaseMedia::validImage($bytes,$match[1]))throw new DomainException('Reviewed photo unavailable.');
+            return ['bytes'=>$bytes,'mime'=>['png'=>'image/png','jpg'=>'image/jpeg','gif'=>'image/gif','webp'=>'image/webp'][$match[1]]];
+        });
+    }
+
     public function rollback(int $customer, int $service, int $actor, int $generation, string $target): void
     {
         $this->write($customer, $service, $actor, function (array $binding, array $head) use ($actor, $generation, $target): void {
@@ -431,15 +448,22 @@ final class BlogCheckedPublication
             $selected['media'] = $image['binding'];
             $media[ltrim($image['binding']['path'], '/')] = $image['bytes'];
         }
+        if(is_array($content['body']??null)) {
+            $selected['inline_media']=[];
+            $inlineIds=BlogArticleBody::imageIds($content['body']);sort($inlineIds,SORT_NUMERIC);
+            foreach($inlineIds as $assetId) {
+                $image=(new BlogReleaseMedia($this->app))->snapshot($assetId,$binding['websiteId'],$binding['serviceId'],$this->lock());
+                $selected['inline_media'][]=$image['binding'];$media[ltrim($image['binding']['path'],'/')]=$image['bytes'];
+            }
+        }
         $published = [];
         if ($previous !== null) {
             $old = $this->load($binding, $previous);
             foreach ([$old['snapshot']['selected'], ...$old['snapshot']['published']] as $record) {
                 if ($record['id'] !== $article) {
                     $published[$record['id']] = $record;
-                    if ($record['media'] !== null) {
-                        $file = ltrim($record['media']['path'], '/');
-                        $media[$file] = $old['files'][$file];
+                    foreach([$record['media'],...($record['inline_media']??[])] as $image)if($image!==null) {
+                        $file=ltrim($image['path'],'/');$media[$file]=$old['files'][$file];
                     }
                 }
             }
@@ -471,16 +495,14 @@ final class BlogCheckedPublication
         ]);
         $requiredMedia = [];
         foreach ([$snapshot['selected'], ...$snapshot['published']] as $article) {
-            if ($article['media'] === null) {
-                continue;
+            foreach([$article['media'],...($article['inline_media']??[])] as $image) {
+                if($image===null)continue;
+                $path=ltrim($image['path'],'/');$bytes=$media[$path]??null;
+                if($bytes===null||!hash_equals($image['sha256'],hash('sha256',$bytes))||!BlogReleaseMedia::validImage($bytes,pathinfo($path,PATHINFO_EXTENSION))) {
+                    throw new RuntimeException('The immutable Blog image bytes could not be verified.');
+                }
+                $requiredMedia[$path]=$bytes;
             }
-            $path = ltrim($article['media']['path'], '/');
-            $bytes = $media[$path] ?? null;
-            if ($bytes === null || !hash_equals($article['media']['sha256'], hash('sha256', $bytes))
-                || !BlogReleaseMedia::validImage($bytes, pathinfo($path, PATHINFO_EXTENSION))) {
-                throw new RuntimeException('The immutable Blog image bytes could not be verified.');
-            }
-            $requiredMedia[$path] = $bytes;
         }
         $files = $artifact['files'] + $requiredMedia;
         ksort($files, SORT_STRING);
@@ -516,7 +538,7 @@ final class BlogCheckedPublication
         }
         $manifest = json_decode($data['manifest'], true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($manifest)
-            || !in_array($manifest['format'] ?? null, [BlogReleaseRenderer::CHECKED_FORMAT, BlogReleaseRenderer::TOPIC_ARCHIVE_FORMAT], true)
+            || !in_array($manifest['format'] ?? null, [BlogReleaseRenderer::CHECKED_FORMAT, BlogReleaseRenderer::TOPIC_ARCHIVE_FORMAT, BlogReleaseRenderer::STRUCTURED_FORMAT], true)
             || ($manifest['website_id'] ?? null) !== $binding['websiteId'] || ($manifest['service_id'] ?? null) !== $binding['serviceId']
             || ($manifest['customer_id'] ?? null) !== $binding['customerId'] || ($manifest['origin'] ?? null) !== $binding['origin']
             || !is_string($manifest['builder_release_id'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $manifest['builder_release_id'])
@@ -581,13 +603,28 @@ final class BlogCheckedPublication
                 $digest = $match[1];
                 $paths[substr($media['path'], 1)] = $digest;
             }
-            $articles[$article['id']] = ['article_id' => $article['id'], 'revision' => $article['revision'], 'media_sha256' => $digest];
+            $body=BlogArticleBody::normalize($article['content']['body']??'');
+            if(is_array($body)&&$manifest['format']!==BlogReleaseRenderer::STRUCTURED_FORMAT)throw new RuntimeException('Structured content needs its approved release format.');
+            $ids=BlogArticleBody::imageIds($body);sort($ids,SORT_NUMERIC);$inline=$article['inline_media']??[];
+            if(!is_array($inline)||!array_is_list($inline)||count($inline)!==count($ids))throw new RuntimeException('The approved inline photo inventory is invalid.');
+            $inlineDigests=[];
+            foreach($inline as $index=>$image) {
+                if(!is_array($image)||($image['asset_id']??null)!==$ids[$index]||($image['website_id']??null)!==$manifest['website_id']
+                    ||($image['service_id']??null)!==$manifest['service_id']||!is_string($image['path']??null)
+                    ||!preg_match('~^/blog/media/([a-f0-9]{64})\.(?:png|jpg|gif|webp)$~D',$image['path'],$inlineMatch)||($image['sha256']??null)!==$inlineMatch[1]) {
+                    throw new RuntimeException('The approved inline photo binding is invalid.');
+                }
+                $paths[substr($image['path'],1)]=$image['sha256'];$inlineDigests[]=['asset_id'=>$image['asset_id'],'sha256'=>$image['sha256']];
+            }
+            $entry=['article_id'=>$article['id'],'revision'=>$article['revision'],'media_sha256'=>$digest];
+            if($manifest['format']===BlogReleaseRenderer::STRUCTURED_FORMAT)$entry['inline_media']=$inlineDigests;
+            $articles[$article['id']]=$entry;
         }
         ksort($articles, SORT_NUMERIC);
         if (array_values($articles) !== ($manifest['articles'] ?? null)) {
             throw new RuntimeException('The approved Blog article inventory does not match its manifest.');
         }
-        if ($manifest['format'] === BlogReleaseRenderer::TOPIC_ARCHIVE_FORMAT) {
+        if (in_array($manifest['format'],[BlogReleaseRenderer::TOPIC_ARCHIVE_FORMAT,BlogReleaseRenderer::STRUCTURED_FORMAT],true)) {
             if ($layout === null) {
                 throw new RuntimeException('The approved Blog layout is missing.');
             }

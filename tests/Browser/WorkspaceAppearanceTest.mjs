@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {loadFixtureImages} from './screenshot-fixture-images.mjs';
+import {loadFixtureImages} from './screenshot-owned-images.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const directory=process.env.WORKSPACE_APPEARANCE_HTML_DIR;
 assert.ok(directory,'Generate the screenshot HTML fixtures first.');
@@ -29,8 +29,9 @@ async function open(t,entry,{width,theme,javascript=true,textScale=1,forcedColor
     await context.route('**/*',async route=>{
         const url=new URL(route.request().url());
         if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
+        if(fixtureImages.has(url.href))return route.fulfill(fixtureImages.get(url.href));
         assert.equal(url.origin,'https://appearance.example.test','No live or external module requests');
-        if(fixtureImages.has(url.pathname))return route.fulfill(fixtureImages.get(url.pathname));
+        if(fixtureImages.has(url.pathname + url.search))return route.fulfill(fixtureImages.get(url.pathname + url.search));
         if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:Buffer.concat([css,Buffer.from('\nhtml{font-size:'+textScale*100+'%;}')])});
         if(url.pathname==='/assets/panel-product.css')return route.fulfill({contentType:'text/css',body:productCss});
         // Serve the real scoped estimate layout, including recovery link targets.
@@ -38,6 +39,7 @@ async function open(t,entry,{width,theme,javascript=true,textScale=1,forcedColor
         if(url.pathname==='/assets/forum-publication.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/forum-publication.css',import.meta.url))});
         if(url.pathname==='/assets/store-catalog-publication.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-catalog-publication.css',import.meta.url))});
         if(url.pathname==='/assets/site-connection.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/site-connection.css',import.meta.url))});
+        if(url.pathname==='/assets/article-body.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/article-body.css',import.meta.url))});
         if(url.pathname==='/assets/paid-member-workspace.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/paid-member-workspace.css',import.meta.url))});
         if(['/assets/block-studio.css','/assets/media-library.css'].includes(url.pathname))return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         if(['/assets/scenes/sitecritter-builder-scene-v1-640.webp','/assets/scenes/sitecritter-media-scene-v1-640.webp','/assets/scenes/sitecritter-release-scene-v1-640.webp'].includes(url.pathname))return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});

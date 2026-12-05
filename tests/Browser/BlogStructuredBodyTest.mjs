@@ -1,0 +1,183 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import { readFileSync, mkdirSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8');
+const origin = 'https://blog.example.test', base = '/services/10/articles';
+let browser;
+before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
+after(async () => { await browser?.close(); });
+
+async function environment(t, width, js = true, theme = 'light') {
+    const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./blog-structured-body-fixture.php', import.meta.url))]);
+    const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
+    let errors = '', pending = Promise.resolve(); child.stderr.on('data', bytes => { errors += bytes; });
+    const completion = once(child, 'exit'); assert.equal(JSON.parse((await lines.next()).value).ready, true);
+    const fixture = input => {
+        const next = pending.then(async () => { child.stdin.write(JSON.stringify(input) + '\n'); const line = await lines.next(); assert.equal(line.done, false, errors); return JSON.parse(line.value); });
+        pending = next.catch(() => {}); return next;
+    };
+    const context = await browser.newContext({ javaScriptEnabled: js, viewport: { width, height: 950 }, colorScheme: theme });
+    if (js) await context.addInitScript(theme => { try { localStorage.setItem('sitecritter:appearance', theme); } catch {} }, theme);
+    const pageErrors = []; context.on('page', page => page.on('pageerror', error => pageErrors.push(error.message)));
+    const requests = [];
+    await context.route('**/*', async route => {
+        const request = route.request(), url = new URL(request.url());
+        if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
+        assert.equal(url.origin, origin, 'Every request is fulfilled offnetwork');
+        const assets = ['app.css', 'panel-product.css', 'article-body.css', 'article-body.js', 'article-draft.js', 'article-text-limits.js', 'media-picker.js'];
+        if (url.pathname.startsWith('/assets/')) {
+            const name = url.pathname.slice(8); assert.ok(assets.includes(name), `Unregistered asset ${name}`);
+            return route.fulfill({ contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(new URL('../../public/assets/' + name, import.meta.url)) });
+        }
+        if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
+        const response = await fixture({ method: request.method(), path: url.pathname + url.search, postData: request.postData() || '' });
+        requests.push({ method: request.method(), path: url.pathname + url.search, response });
+        if (response.headers.Location) {
+            assert.ok([302, 303].includes(response.status));
+            return route.fulfill({ status: 200, contentType: 'text/html', headers: { refresh: `0;url=${new URL(response.headers.Location, url)}` }, body: '' });
+        }
+        return route.fulfill({ status: response.status, headers: { 'Content-Type': 'text/html; charset=utf-8', ...response.headers }, body: response.binary ? Buffer.from(response.binary, 'base64') : response.body });
+    });
+    t.after(async () => {
+        for (const page of context.pages()) await page.close();
+        await context.unrouteAll({ behavior: 'wait' }); await context.close(); await pending;
+        child.stdin.end(); const [code] = await completion; assert.equal(code, 0, errors); assert.equal(errors, ''); assert.deepEqual(pageErrors, []);
+    });
+    const page = await context.newPage(); page.setDefaultTimeout(5000);
+    return { page, context, fixture, requests };
+}
+async function keyboard(page, target, activate = 'Enter') {
+    const budget = await page.locator('a[href],button,input,select,textarea,summary,[tabindex]').count() + 3;
+    for (let i = 0; i < budget && !(await target.evaluate(el => document.activeElement === el)); ++i) await page.keyboard.press('Tab');
+    assert.ok(await target.evaluate(el => document.activeElement === el), 'Control reachable with the keyboard');
+    if (activate !== 'Space') assert.ok(await target.evaluate(el => el.getBoundingClientRect().height >= 44), 'Actions have a 44px target');
+    await page.keyboard.press(activate);
+}
+async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+async function add(page, label) {
+    await keyboard(page, page.getByText('Add an article section', { exact: true }));
+    await keyboard(page, page.getByRole('button', { name: 'Add ' + label, exact: true }));
+    await page.getByRole('heading', { name: 'Your article sections', exact: true }).waitFor();
+}
+async function snapshot(page, name) {
+    if (process.env.BLOG_BODY_SCREENSHOT_DIR) { mkdirSync(process.env.BLOG_BODY_SCREENSHOT_DIR, { recursive: true }); await page.screenshot({ path: resolve(process.env.BLOG_BODY_SCREENSHOT_DIR, name + '.png'), fullPage: true }); }
+}
+
+for (const mode of [{ width: 390, js: false, theme: 'light' }, { width: 1280, js: true, theme: 'dark' }]) {
+    test(`author a complete structured article through native composition preview and checked release at ${mode.width}px ${mode.theme}`, { timeout: 90000 }, async t => {
+        const { page, context, fixture } = await environment(t, mode.width, mode.js, mode.theme);
+        await page.goto(origin + base + '/new');
+        await page.getByLabel('Article title', { exact: true }).fill('A native planning guide');
+        await page.getByLabel('Your article', { exact: true }).fill('Original café words & <script>private()</script>');
+        await keyboard(page, page.getByText('Headings, lists and inline photos', { exact: true }));
+        await keyboard(page, page.getByRole('button', { name: 'Write with sections', exact: true }));
+        await page.getByRole('heading', { name: 'Your article sections', exact: true }).waitFor();
+        assert.equal(await page.getByLabel('Paragraph text for section 1', { exact: true }).inputValue(), 'Original café words & <script>private()</script>');
+        assert.equal((await fixture({ path: base + '/new' })).state.website_articles.length, 0, 'Composing does not save');
+        await add(page, 'section heading'); await page.getByLabel('Section heading text for section 2', { exact: true }).fill('A meaningful heading');
+        await add(page, 'bullet list'); await page.getByLabel('Bullet list text for section 3', { exact: true }).fill('First authored item\nSecond authored item');
+        await add(page, 'inline photo'); await page.getByLabel('Photo for section 4', { exact: true }).selectOption('1');
+        await page.getByLabel('Photo description for section 4', { exact: true }).fill('Our reviewed planning photo');
+        await page.getByLabel('Caption for section 4 (optional)', { exact: true }).fill('Keep this exact caption.');
+        await keyboard(page, page.getByRole('button', { name: 'Save draft', exact: true }));
+        await page.waitForURL(origin + base + '/1'); await page.getByRole('heading', { name: 'Edit article draft', exact: true }).waitFor();
+        assert.equal(await page.locator('[name=revision]').inputValue(), '1');
+        await fits(page);await snapshot(page, `editor-${mode.width}-${mode.theme}`);
+        await page.getByLabel('Paragraph text for section 1', { exact: true }).fill('A newer private paragraph.');
+        await keyboard(page, page.getByRole('button', { name: 'Save draft', exact: true }));
+        await page.waitForURL(origin + base + '/1'); await page.locator('[name=revision][value="2"]').waitFor({state:'attached'});
+        const popup = context.waitForEvent('page'); await keyboard(page, page.getByRole('link', { name: 'Preview saved draft (new tab)', exact: true }));
+        const preview = await popup; preview.setDefaultTimeout(5000); await preview.locator('.article-body-structured h2').waitFor();
+        assert.equal(await preview.locator('.article-body-structured li').count(), 2); assert.equal(await preview.locator('.article-body-structured script').count(), 0);
+        await preview.locator('.article-body-structured img').waitFor(); await preview.locator('.article-body-structured img').evaluate(el => el.decode()); assert.ok(await preview.locator('.article-body-structured img').evaluate(el => el.complete && el.naturalWidth > 0));
+        await preview.evaluate(() => { document.documentElement.style.fontSize = '200%'; }); await fits(preview); await snapshot(preview, `preview-${mode.width}-${mode.theme}-200`);
+        const source = await fixture({ path: base + '/1/download?format=json' }); const data = JSON.parse(source.body);
+        assert.equal(source.headers['Content-Type'], 'application/json; charset=utf-8'); assert.equal(data.content.body.format, 1);
+        assert.equal(data.content.body.blocks[3].caption, 'Keep this exact caption.');
+        const downloadWait=page.waitForEvent('download');
+        await keyboard(page,page.getByRole('link',{name:'Download saved article source (JSON)',exact:true}));
+        const download=await downloadWait;assert.equal(download.suggestedFilename(),'article-1-version-2.json');
+        assert.deepEqual(JSON.parse(readFileSync(await download.path(),'utf8')).content.body,data.content.body);
+        assert.equal(await page.getByLabel('Paragraph text for section 1',{exact:true}).inputValue(),'A newer private paragraph.');
+        await page.goto(origin + base + '/1/versions/1'); await page.getByRole('heading', { name: 'Review saved version 1', exact: true }).waitFor();
+        assert.equal(await page.locator('.article-body-structured h2').last().innerText(), 'A meaningful heading');
+        await page.getByRole('checkbox', { name: 'Yes, use this saved version as my new draft.', exact: true }).check();
+        await keyboard(page, page.getByRole('button', { name: 'Restore as a new draft', exact: true })); await page.waitForURL(origin + base + '/1');
+        await page.locator('[name=revision][value="3"]').waitFor({state:'attached'});
+        assert.equal(await page.getByLabel('Paragraph text for section 1', { exact: true }).inputValue(), 'Original café words & <script>private()</script>');
+        const copy = await fixture({ path: base + '/new?from_article=1&from_version=3' }); assert.equal(copy.status, 200); assert.ok(copy.body.includes('Keep this exact caption.'));
+        await preview.goto(origin + base + '/1/preview'); await keyboard(preview, preview.getByRole('link', { name: 'Review Blog release', exact: true }));
+        await preview.getByRole('heading', { name: 'Review Blog release', exact: true }).waitFor();
+        await keyboard(preview, preview.getByText('Read this article version', { exact: true }));
+        await preview.locator('.article-body-structured img').waitFor(); await preview.locator('.article-body-structured img').evaluate(el => el.decode());
+        const imageUrl = await preview.locator('.article-body-structured img').getAttribute('src'); assert.match(imageUrl, /preview_release=[a-f0-9]{64}&photo=[a-f0-9]{64}\.png&revision=3/);
+        await preview.evaluate(() => { document.documentElement.style.fontSize = '200%'; }); await fits(preview); await snapshot(preview, `release-${mode.width}-${mode.theme}-200`);
+        await preview.getByRole('checkbox', { name: 'I reviewed the layout, article versions and addresses in this release.', exact: true }).check();
+        await keyboard(preview, preview.getByRole('button', { name: 'Select checked release', exact: true }));
+        await preview.getByText('This release is already selected.', { exact: true }).waitFor();
+        const selected = await fixture({ path: base + '/1' }); assert.equal(selected.state.website_articles.length, 1); assert.ok(selected.selected);
+        const publicHtml = Buffer.from(selected.selected.files['blog/a-native-planning-guide/index.html'], 'base64').toString('utf8');
+        assert.match(publicHtml, /<h2>A meaningful heading<\/h2>/); assert.match(publicHtml, /<ul><li>First authored item/); assert.match(publicHtml, /Keep this exact caption/);
+        assert.equal(JSON.parse(selected.selected.manifestJson).format, 4);
+    });
+}
+
+test('stale native composition and failed saves retain every body field and never overwrite peer content', { timeout: 60000 }, async t => {
+    const { page, fixture } = await environment(t, 320, false);
+    await fixture({ path: base + '/1', seed: true }); await page.goto(origin + base + '/1');
+    await page.getByLabel('Paragraph text for section 2', { exact: true }).fill('My retained body text');
+    await fixture({ path: base + '/1', peer: true });
+    await add(page, 'paragraph'); assert.equal(await page.locator('[name=revision]').inputValue(), '1');
+    await keyboard(page, page.getByRole('button', { name: 'Save draft', exact: true }));
+    await page.getByRole('alert').waitFor(); assert.equal(await page.getByLabel('Paragraph text for section 2', { exact: true }).inputValue(), 'My retained body text');
+    let current = await fixture({ path: base + '/1' }); assert.equal(current.state.website_articles[0].revision, 2);
+    assert.match(current.state.website_article_revisions[1].content_json, /Peer saved words must stay/);
+    await page.goto(origin + base + '/1'); await page.getByLabel('Caption for section 6 (optional)', { exact: true }).fill('Keep my failed caption');
+    const before = await fixture({ path: base + '/1', failAudit: true }); await keyboard(page, page.getByRole('button', { name: 'Save draft', exact: true }));
+    await page.getByRole('alert').waitFor(); assert.equal(await page.getByLabel('Caption for section 6 (optional)', { exact: true }).inputValue(), 'Keep my failed caption');
+    current = await fixture({ path: base + '/1' }); assert.deepEqual(current.state, before.state); await fits(page);
+});
+
+test('release reading surface reflows at 1280px dark with 200% text and a native keyboard Website menu', { timeout: 30000 }, async t => {
+    const { page, fixture } = await environment(t, 1280, true, 'dark');
+    await fixture({ path: base + '/1', seed: true });
+    await page.goto(origin + base + '/1/release');
+    await page.getByRole('heading', { name: 'Review Blog release', exact: true }).waitFor();
+    await keyboard(page, page.getByText('Read this article version', { exact: true }));
+    await page.locator('.article-body-structured img').evaluate(el => el.decode());
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    const reading = page.locator('.article-body-structured');
+    const measured = await reading.evaluate(el => {
+        const font = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        return { width: el.getBoundingClientRect().width, font, requiredWidth: 16 * font };
+    });
+    console.log('200% release reading geometry', JSON.stringify(measured));
+    await snapshot(page, 'release-1280-dark-200-reflow');
+    assert.ok(measured.width >= measured.requiredWidth, `Reading surface needs 16em: ${JSON.stringify(measured)}`);
+    const menu = page.locator('.site-navigation-compact');
+    const summary = menu.locator('summary');
+    assert.ok(await summary.isVisible(), 'Website navigation uses its native compact disclosure');
+    assert.equal(await menu.evaluate(el => el.open), false);
+    await keyboard(page, summary);
+    assert.equal(await menu.evaluate(el => el.open), true);
+    assert.ok(await menu.getByRole('link', { name: 'Articles', exact: true }).isVisible());
+    await keyboard(page, summary);
+    assert.equal(await menu.evaluate(el => el.open), false);
+    const heading = reading.locator('h2').first();
+    assert.equal(await heading.innerText(), 'Planning together');
+    assert.ok(await heading.evaluate(el => {
+        const text = el.firstChild;
+        return [...text.textContent.matchAll(/\S+/g)].every(word => {
+            const range = document.createRange(); range.setStart(text, word.index); range.setEnd(text, word.index + word[0].length);
+            return range.getClientRects().length === 1;
+        });
+    }), 'Authored heading words stay intact');
+    await fits(page);
+});

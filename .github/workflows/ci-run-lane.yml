@@ -261,7 +261,7 @@ jobs:
           SCREENSHOT_FIXTURE_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
           SCREENSHOT_SOURCE_REVISION: ${{ github.sha }}
         run: |
-          node --test tests/Browser/ScreenshotInventoryTest.mjs tests/Browser/ScreenshotCoverageCheckTest.mjs tests/Browser/ScreenshotHeadRoutesTest.mjs tests/Browser/ScreenshotFixtureImagesTest.mjs
+          node --test tests/Browser/ScreenshotInventoryTest.mjs tests/Browser/ScreenshotCoverageCheckTest.mjs tests/Browser/ScreenshotHeadRoutesTest.mjs tests/Browser/ScreenshotFixtureImagesTest.mjs tests/Browser/ScreenshotOwnedImagesTest.mjs
           mkdir "$SCREENSHOT_FIXTURE_DIR"
           php tests/Browser/render-screenshot-fixtures.php "$SCREENSHOT_FIXTURE_DIR"
           node tests/Browser/ScreenshotCoverageCheck.mjs
@@ -412,6 +412,7 @@ jobs:
           node --test tests/Browser/PlatformIllustrationLayoutTest.mjs
           node --test --test-concurrency=2 tests/Browser/StoreWorkflowTest.mjs tests/Browser/BlogReleaseReviewTest.mjs tests/Browser/ForumReplyTest.mjs
           node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
+          node --test tests/Browser/BlogStructuredBodyTest.mjs
           node --test tests/Browser/SiteConnectionWorkspaceTest.mjs
           node --test tests/Browser/StoreEstimatesTest.mjs
 
@@ -539,6 +540,7 @@ jobs:
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs
           node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
+          node --test tests/Browser/BlogStructuredBodyTest.mjs
           node --test tests/Browser/SiteConnectionWorkspaceTest.mjs
 
       - name: Retain synthetic panel field label evidence
@@ -766,6 +768,15 @@ jobs:
           php tests/Integration/SupportRecoveryEnrollmentTest.php
           php tests/Integration/PaidAccessMemberWorkspaceTest.php
           php tests/Integration/SupportBuilderWidgetTest.php
+
+      - name: Run structured article body transaction regressions
+        if: inputs.lane == 'Backend'
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/BlogStructuredBodyTransactionTest.php
 
       - name: Run MariaDB article draft and rollback regressions
         if: inputs.profile == 'standard' && (inputs.lane == 'Backend')
