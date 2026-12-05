@@ -146,7 +146,7 @@ test('A restored-page event invalidates a pending callback without replacing the
     assert.equal(await e.recipient.inputValue(),'restored-draft@example.invalid');assert.equal(await e.page.locator('[name=revision]').inputValue(),'0');
 });
 for(const options of [{javascript:false,width:320},{enhancement:false,width:1200}]) test(`Native form fallback ${JSON.stringify(options)} still saves and retains recovery`,async t=>{
-    const e=await environment(t,options);await e.recipient.fill('native@example.invalid');await e.save.click();await e.page.waitForFunction(()=>document.querySelector('#alert-recipient').value==='native@example.invalid'&&document.querySelector('[name=revision]').value==='1');
+    const e=await environment(t,options);await e.recipient.fill('native@example.invalid');await e.save.click();await e.page.waitForFunction(()=>document.querySelector('#alert-recipient')?.value==='native@example.invalid'&&document.querySelector('[name=revision]')?.value==='1');
     assert.equal(e.controls.posts[0].status,302);assert.ok(e.controls.documents>=3);
     const state=await e.fixture({});assert.equal(state.settings[0].recipient,'native@example.invalid');
 });
@@ -155,7 +155,7 @@ for (const theme of ['light','dark']) test(`Native ${theme} settings and recover
     const e=await environment(t,{width:320,javascript:false,theme,textScale:2});
     assert.equal(await e.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await e.recipient.fill('native-large@example.invalid');await e.save.click();
-    await e.page.waitForFunction(()=>document.querySelector('[name=revision]').value==='1');
+    await e.page.waitForFunction(()=>document.querySelector('[name=revision]')?.value==='1');
     assert.equal(await e.recipient.inputValue(),'native-large@example.invalid');
 });
 test('A delayed validation result does not mark a newer address invalid',async t=>{

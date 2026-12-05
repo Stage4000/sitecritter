@@ -32,6 +32,8 @@ try {
     report.source_inputs = [...ownedSources, 'bootstrap/app.php', 'src/Database/Database.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php',
         'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/screenshot-workspace-contexts.php', 'tests/Browser/screenshot-store-catalog-contexts.php', 'tests/Browser/screenshot-site-connection-contexts.php', 'tests/Browser/screenshot-store-stock-count-contexts.php', 'tests/Browser/screenshot-forum-thread-version-contexts.php', 'tests/Browser/screenshot-fixture-images.mjs', ...[...inventory.views, ...(inventory.partials || [])].map(v => `views/${v}.php`)]
         .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) }));
+    const sectionSource = 'tests/Browser/screenshot-builder-section-contexts.php';
+    report.source_inputs.push({ path: sectionSource, sha256: sha256(readFileSync(resolve(root, sectionSource))) });
 } catch (error) { report.errors.push(error.message); }
 finally { writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' }); }
 assert.equal(report.errors.length, 0, `Screenshot input coverage failed; see ${reportPath}`);

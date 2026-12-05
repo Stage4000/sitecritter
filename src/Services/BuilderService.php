@@ -805,6 +805,20 @@ class BuilderService
         );
     }
 
+    /** The library uses the real block renderer, with the current same-site theme.
+     * @param array<string,mixed> $section
+     */
+    public function sectionPreviewHtml(int $customerId,int $serviceId,array $section):string
+    {
+        $context=$this->websiteForCustomerService($customerId,$serviceId);$website=$context['website'];
+        $blocks=BuilderBlockStack::parse(json_encode([$section],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),
+            (array)($website['assets']??[]),(string)$this->app->config('url',''));
+        $website['support_component']=null;
+        return $this->renderPageHtml((string)$website['name'],$website,
+            ['id'=>0,'title'=>'Saved section preview','seo_title'=>'Saved section preview','seo_description'=>'','slug'=>'/'],
+            ['version'=>2,'sections'=>$blocks],[],true);
+    }
+
     /**
      * @param array<mixed> $context Owned Builder context from websiteForCustomerService.
      * @return Report

@@ -85,6 +85,8 @@
     }
     function setPalette(open, initiator = null, after = null) {
         palette.hidden = !open;
+        if (!open) sectionGeneration++;
+        if (open) setSectionSource(false);
         paletteTriggers.forEach(trigger => trigger.setAttribute('aria-expanded', String(open)));
         list.querySelectorAll('[data-insert-after]').forEach(trigger => trigger.setAttribute('aria-expanded', String(open && trigger === initiator)));
         paletteAfter = open ? after : null;
@@ -523,6 +525,96 @@
             list.append(empty);
         } else stack.forEach((block, index) => list.append(createCard(block, index)));
     }
+    // Library requests only read saved sections. Page saves still use the existing form.
+    const sectionPanel = studio.querySelector('[data-section-library-panel]');
+    const sectionResults = studio.querySelector('[data-section-results]');
+    const sectionMessage = studio.querySelector('[data-section-message]');
+    const sectionSearch = studio.querySelector('[data-section-search]');
+    const sectionOlder = studio.querySelector('[data-section-older]');
+    const sectionBase = studio.dataset.sectionLibrary;
+    let sectionGeneration = 0;
+    let sectionCursor = null;
+    function setSectionSource(library) {
+        if (!sectionPanel) return;
+        sectionPanel.hidden = !library;
+        studio.querySelector('[data-section-library-open]').setAttribute('aria-pressed', String(library));
+        studio.querySelector('[data-section-builtins]').setAttribute('aria-pressed', String(!library));
+        palette.querySelectorAll('[data-starter-control]').forEach(control => { control.hidden = library; });
+        paletteOptions.hidden = library;
+        if (library) paletteEmpty.hidden = true;
+        if (!library) filterPalette();
+    }
+    async function sectionJson(path) {
+        const response = await fetch(path, {credentials: 'same-origin', headers: {'Accept': 'application/json'}, cache: 'no-store'});
+        let value;
+        try { value = await response.json(); } catch { throw new Error('The library response could not be checked. Keep your draft and try opening the library again.'); }
+        if (!response.ok || value?.ok !== true) throw new Error('The saved section could not be checked. Keep your draft and reopen the library to compare its saved state.');
+        return value;
+    }
+    function sectionPublicOnly(block) {
+        if (block.image_url || block.button?.url || (block.type === 'gallery' && block.items?.length) || (block.type === 'form' && block.enabled)) return true;
+        const entries = block.type === 'cards' ? block.items : block.type === 'testimonials' ? block.quotes : [];
+        return (entries || []).some(entry => entry.image_url || entry.button?.url);
+    }
+    async function chooseSection(summary) {
+        const generation = ++sectionGeneration;
+        sectionMessage.textContent = 'Checking this saved section…';
+        try {
+            const result = await sectionJson(sectionBase + '/' + summary.id + '?format=json&revision=' + encodeURIComponent(summary.revision));
+            if (generation !== sectionGeneration || palette.hidden || sectionPanel.hidden) return;
+            const block = result.section?.block;
+            if (!block || !allowed.includes(block.type)) throw new Error('This saved section is unavailable. Your draft has not changed.');
+            const panel = node('section', 'studio-library-choice');
+            panel.append(node('h4', '', summary.name), node('p', '', 'Review this saved copy. Insert adds it to your current unsaved draft.'));
+            const preview = node('iframe', 'studio-library-preview');
+            preview.title = 'Preview ' + summary.name;
+            preview.src = sectionBase + '/' + summary.id + '/preview?revision=' + encodeURIComponent(summary.revision);
+            preview.setAttribute('sandbox', 'allow-same-origin');
+            panel.append(preview);
+            panel.append(button('Insert section into draft', () => {
+                if (generation !== sectionGeneration) return;
+                if (stack.length >= 30) { sectionMessage.textContent = 'This page already has 30 blocks. Remove one before inserting. Your selected section and draft are kept.'; return; }
+                if (block.type === 'form' && stack.some(current => current.type === 'form')) { sectionMessage.textContent = 'This page already has a contact form. Remove it before inserting another. Your selected section and draft are kept.'; return; }
+                if (form.querySelector('[name="access_visibility"]')?.value === 'members' && sectionPublicOnly(block)) { sectionMessage.textContent = 'This section has public-only images, links or a contact form. It cannot be inserted into a members-only page. Your draft is kept.'; return; }
+                const anchor = stack.indexOf(paletteAfter);
+                if (paletteAfter !== null && anchor < 0) { sectionMessage.textContent = 'The insertion position changed. Choose Add block again. Your draft is kept.'; return; }
+                const index = anchor < 0 ? stack.length : anchor + 1;
+                stack.splice(index, 0, JSON.parse(JSON.stringify(block)));
+                setPalette(false); sync(); draw(); focusCard(index);
+                setStatus(summary.name + ' inserted as an independent unsaved copy. Save the page when ready.');
+            }, 'studio-button studio-primary'));
+            sectionResults.replaceChildren(panel);
+            sectionOlder.hidden = true;
+            sectionMessage.textContent = 'Saved section checked. Review the preview before inserting.';
+        } catch (error) { if (generation === sectionGeneration) sectionMessage.textContent = 'This saved section is unavailable or changed. Your draft is kept. Reopen My sections to compare its current saved copy.'; }
+    }
+    async function findSections(before = null) {
+        if (!sectionBase || !sectionPanel) return;
+        const generation = ++sectionGeneration;
+        const query = new URLSearchParams({format: 'json', q: sectionSearch.value});
+        if (before !== null) query.set('before', before);
+        sectionMessage.textContent = 'Loading saved sections…';
+        sectionOlder.hidden = true;
+        try {
+            const result = await sectionJson(sectionBase + '?' + query);
+            if (generation !== sectionGeneration || palette.hidden || sectionPanel.hidden) return;
+            if (!Array.isArray(result.sections)) throw new Error('The library response could not be read. Keep your draft.');
+            sectionResults.replaceChildren();
+            result.sections.forEach(summary => {
+                const entry = button('', () => chooseSection(summary), 'studio-preset');
+                entry.append(node('strong', '', summary.name), node('small', '', names[summary.type] || 'Saved section'), node('small', '', summary.heading || 'No section heading'));
+                sectionResults.append(entry);
+            });
+            sectionCursor = result.nextBefore ?? null;
+            sectionOlder.hidden = sectionCursor === null;
+            sectionMessage.textContent = result.sections.length ? 'Choose a section to preview before inserting.' : 'No saved sections match. Save a section from a saved public page in My sections first.';
+        } catch (error) { if (generation === sectionGeneration) sectionMessage.textContent = 'The library could not be checked. Your draft is kept. Try opening My sections again.'; }
+    }
+    studio.querySelector('[data-section-library-open]')?.addEventListener('click', () => { setSectionSource(true); findSections(); });
+    studio.querySelector('[data-section-builtins]')?.addEventListener('click', () => { sectionGeneration++; setSectionSource(false); });
+    studio.querySelector('[data-section-search-button]')?.addEventListener('click', () => findSections());
+    sectionSearch?.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); findSections(); } });
+    sectionOlder?.addEventListener('click', () => findSections(sectionCursor));
     const presets = [
         ['hero', 'Photo hero', 'A side-by-side introduction', 'hero-split', {heading:'', subheading:'', image_url:'', button:{label:'',url:''}, style:{tone:'tint',spacing:'roomy',layout:'split'}}],
         ['hero', 'Centered hero', 'A bold, text-first opening', 'hero-dark', {heading:'', body:'', style:{tone:'dark',spacing:'roomy',layout:'stacked'}}],

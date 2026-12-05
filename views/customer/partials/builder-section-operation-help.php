@@ -1,0 +1,3 @@
+<?php if(is_string($sectionOperationKey??null) && preg_match('/^[a-f0-9]{64}$/D',$sectionOperationKey)): ?>
+<details class="section-help"><summary>If the <?= e($sectionOperationAction??'save') ?> response is interrupted</summary><p>Keep this page. A missing response does not mean the request failed. Check its original receipt before sending another request. Retrying this same form keeps its original request; it does not start a replacement automatically.</p><a class="section-link" target="_blank" rel="noopener noreferrer" href="<?= e($basePath.'/receipts/'.$sectionOperationKey) ?>">Check this request’s receipt</a></details>
+<?php endif; ?>

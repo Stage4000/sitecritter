@@ -101,6 +101,12 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.views.includes('customer/forum-appearance-preview'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forum/threads/{threadId}/replies/{replyId}/moderation'));
     assert.ok(actual.views.includes('customer/forum-reply-decision'));
+    for (const suffix of ['', '/capture', '/receipts/{operationKey}', '/{sectionId}', '/{sectionId}/preview']) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/builder/sections' + suffix && isHtmlRoute(r)));
+    }
+    for (const view of ['builder-sections', 'builder-section-capture', 'builder-section-detail', 'builder-section-receipt', 'builder-sections-unavailable']) {
+        assert.ok(actual.views.includes('customer/' + view));
+    }
     for (const route of ['/services/{id}/store/products/{productId}/variant-batches/new', '/services/{id}/store/products/{productId}/variant-batches/receipts/{receiptId}']) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));
     }

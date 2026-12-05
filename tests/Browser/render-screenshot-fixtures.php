@@ -6,6 +6,7 @@ declare(strict_types=1);
 // actual registered routes on an injected synthetic application; no live accounts or providers.
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
+require_once __DIR__ . '/screenshot-builder-section-contexts.php';
 require_once __DIR__ . '/screenshot-workspace-contexts.php';
 require_once __DIR__ . '/screenshot-media-description-contexts.php';
 require_once __DIR__ . '/screenshot-forum-publication-contexts.php';
@@ -169,6 +170,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/my-access/{portalKey}', 'member/downloads', 'public'],
         ['/my-access/{portalKey}/pages/{pageId}', 'member/private-page', 'public'],
     ];
+    $builderSectionScreens = screenshot_builder_section_screens();
     $forumPublicationScreens = screenshot_forum_publication_screens();
     $mediaDescriptionScreens = screenshot_media_description_screens();
     array_push($ownedFixtureSources, 'tests/Browser/screenshot-media-description-contexts.php', 'tests/Browser/screenshot-owned-images.mjs', 'public/assets/media-descriptions.css');
@@ -196,6 +198,12 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $imageAssets[] = ['path' => $image['path'], 'file' => $file, 'mime' => $image['mime'], 'sha256' => $image['sha256'],
             'status' => 'synthetic-approved-image-fixture'];
     }
+    foreach ($builderSectionScreens['images'] as $image) {
+        $file = 'builder-photo-' . $image['sha256'] . '.' . $image['extension'];
+        if (file_put_contents($directory . '/' . $file, $image['bytes'], LOCK_EX) === false) { throw new RuntimeException('Synthetic Builder photo write failed.'); }
+        $imageAssets[] = ['origin'=>$image['origin'], 'path'=>$image['path'], 'file'=>$file, 'mime'=>$image['mime'], 'sha256'=>$image['sha256'],
+            'status'=>'synthetic-builder-image-fixture'];
+    }
     foreach ($ownedImages as $image) {
         if (!is_string($image['bytes']) || strlen($image['bytes']) < 1 || strlen($image['bytes']) > 2097152 || hash('sha256', $image['bytes']) !== $image['sha256']) { throw new RuntimeException('Frozen owned photo could not be verified.'); }
         $file = 'owned-photo-' . $image['sha256'] . '.' . $image['extension'];
@@ -205,7 +213,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $imageAssets[] = $metadata;
     }
     $controllerScreens = $forumPublicationScreens['routes'] + $operatorAlertScreens['routes'] + $storeCatalogScreens['routes'] + $connectionScreens['routes'] + $paidMemberScreens['routes'];
-    $controllerScreens += $controllerExtensions;
+    $controllerScreens += $controllerExtensions + $builderSectionScreens['routes'];
     foreach ($controllerScreens as $controllerRoute => $controllerScreen) {
         $routes[] = [$controllerRoute, $controllerScreen['view'] ?? '', $controllerScreen['role']];
     }
@@ -216,6 +224,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 'renderer' => 'actual application controllers on disposable SQL',
                 'authentication' => 'synthetic injected identities; not live login acceptance'];
             if (isset($screen['view'])) { $metadata['view'] = $screen['view']; }
+            foreach (['preview_path','capture_preview_path'] as $previewField) { if (isset($screen[$previewField])) { $metadata[$previewField] = $screen[$previewField]; } }
             $save('page-' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), $screen['html'], $metadata);
             continue;
         }
@@ -361,6 +370,11 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     }
     $save('state-forum-publication-review', $forumPublicationScreens['review'],
         ['kind' => 'state', 'view' => 'customer/forum-publication-review', 'role' => 'customer']);
+    foreach ($builderSectionScreens['states'] as $state => $screen) {
+        $save('state-' . $state, $screen['html'],
+            ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'],
+                'renderer'=>'actual routed Builder section library on disposable SQL']);
+    }
     foreach ($operatorAlertScreens['states'] as $state => $screen) {
         $save('state-operator-alert-' . $state, $screen['html'],
             ['kind' => 'state', 'view' => $screen['view'], 'role' => $screen['role']]);
