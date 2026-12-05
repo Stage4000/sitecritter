@@ -1,28 +1,28 @@
 {
   "version": 2,
-  "verificationBase": "c335385e06fab2893b32d1a3f5192ae31eb7cc20",
-  "acceptedFloor": 188,
-  "remainingTo1000": 812,
-  "registryDefinitions": 185,
-  "verifiedOriginalSectionDesigns": 103,
+  "verificationBase": "294fc1525cf938b68519872c9c5fbb1008a7dc26",
+  "acceptedFloor": 192,
+  "remainingTo1000": 808,
+  "registryDefinitions": 189,
+  "verifiedOriginalSectionDesigns": 107,
   "verifiedHeroes": 28,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 29,
-    "content": 9,
+    "cards": 30,
+    "content": 10,
     "cta": 8,
     "facts": 16,
     "faq": 15,
     "features": 15,
     "form": 10,
-    "gallery": 9,
+    "gallery": 10,
     "hero": 28,
     "pricing": 17,
     "process": 24,
-    "testimonials": 5
+    "testimonials": 6
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -362,8 +362,30 @@
         "gallery": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/material-reading.json": {
+      "entries": 1,
+      "types": {
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/place-choice-plaques.json": {
+      "entries": 1,
+      "types": {
+        "cards": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/media-source-reading.json": {
+      "entries": 2,
+      "types": {
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "Only the 188 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
+  "policy": "Only the 192 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
 }

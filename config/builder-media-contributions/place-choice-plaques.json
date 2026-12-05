@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-cards-setting-enquiry-plaques",
+      "name": "Setting enquiry plaques",
+      "industry": "Hospitality and workspace services",
+      "description": "Subject and enquiry action share an opaque plaque within an illustrated setting, while preparation stays in a separate reading area.",
+      "task": "Use a setting as a reference for the practical details to confirm before arranging a gathering, stay or working session.",
+      "hierarchy": "Each image is a distinct setting field. Its subject and enquiry action share one opaque plaque inside that field; the substantial preparation brief occupies an adjoining reading area. The explanation is outside the image and the action stays with the illustrated subject. This differs from a captioned explanation with an external action, a separate image/action cassette or an ordinary address panel with a thumbnail. Narrow and enlarged-text layouts restore image, subject, complete brief and action in one linear record. Missing images retain a complete subject/action panel beside the preparation.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Bring the setting into the conversation",
+        "items": [
+          {
+            "heading": "Gather around a table",
+            "body": "Use this illustrated dining room as a reference when explaining the gathering you have in mind. Give the approximate group size and the dates you are considering. Describe seating, arrival and menu questions that may affect the choice of setting. Confirm the actual room, availability and agreed arrangements before treating an enquiry as a reservation.",
+            "image_url": "/assets/builder-demos/table-hero.webp",
+            "image_alt": "Illustrated terracotta restaurant dining room with round tables, upholstered booths, pendant lights and an arched window.",
+            "button": {
+              "label": "Discuss the gathering",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Make space for a quiet stay",
+            "body": "Use this illustrated cabin as a starting point for a stay enquiry. Explain who will be travelling, the dates you are considering and how you expect to spend your time. Bring questions about arrival, luggage and access into the conversation. The illustration describes a kind of setting; confirm the actual accommodation and booking details separately.",
+            "image_url": "/assets/builder-demos/stay-hero.webp",
+            "image_alt": "Illustrated timber cabin with a stone terrace, lit windows and a garden beside a misty forest.",
+            "button": {
+              "label": "Discuss the stay",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Bring people together to work",
+            "body": "Use this illustrated meeting room to explain the working session you want to arrange. Identify the purpose, the people involved and the material that needs to be shared. Include equipment, seating and arrival questions with that brief. Confirm the actual space and agreed arrangements before sending joining details.",
+            "image_url": "/assets/builder-demos/advisory-hero.webp",
+            "image_alt": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
+            "button": {
+              "label": "Discuss the session",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-setting-enquiry-plaques",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

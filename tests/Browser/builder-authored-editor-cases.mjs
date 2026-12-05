@@ -7,13 +7,17 @@ import {test} from 'node:test';
 
 const root=fileURLToPath(new URL('../..',import.meta.url));
 // Canonical application seeds, including curated replacements; never inject picker fixtures.
-const designs=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',"require 'tests/bootstrap.php';echo json_encode(App\\Services\\BuilderAuthoredCatalog::snapshot(),JSON_THROW_ON_ERROR);"],{cwd:root,encoding:'utf8'}));
+const designs=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',"require 'tests/bootstrap.php';echo json_encode(App\\Services\\BuilderAuthoredCatalog::snapshot(),JSON_THROW_ON_ERROR);"],{cwd:root,encoding:'utf8',maxBuffer:8*1024*1024}));
 
 export function registerBuilderAuthoredEditorTests({environment,origin,builder,keyboard,tabTo,shot}){
  async function choose(e,d,insert=true){
   if(await e.page.locator('[data-palette]').isHidden())await keyboard(e.page,e.page.getByRole('button',{name:'Add block',exact:true}));
-  const search=e.page.locator('[data-palette-search]');await tabTo(e.page,search);await search.fill('');await search.pressSequentially(d.name);await search.press('Enter');
+  const search=e.page.locator('[data-palette-search]');await tabTo(e.page,search);await search.fill('');
   const choice=e.page.locator('.studio-preset').filter({has:e.page.getByText(d.name,{exact:true})});
+  const query=[...d.name];let cursor=0;
+  do{await search.pressSequentially(query.slice(cursor,cursor+4).join(''));cursor+=4;}
+  while(cursor<query.length&&(await choice.count()!==1||await e.page.locator('.studio-preset').count()>4));
+  await search.press('Enter');
   assert.equal(await choice.count(),1,'exactly one shared-picker entry: '+d.id);
   if(insert)await keyboard(e.page,choice);
   return choice;
@@ -29,25 +33,29 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
    return route.fallback();
   });
  }
- test('authored sections across all categories keyboard insert exactly once and undo without saving',{timeout:180000},async t=>{
+ const requested=[...new Set((process.env.BUILDER_EDITOR_DESIGN_IDS||'').split(',').filter(Boolean))];
+ const entries=designs.filter(d=>d.content.type!=='hero'&&(!requested.length||requested.includes(d.id)));
+ assert.ok(entries.length>0,'at least one real canonical entry is checked');
+ if(requested.length)assert.deepEqual(entries.map(d=>d.id).sort(),requested.slice().sort(),'focused IDs all exist in the real catalog');
+ else assert.deepEqual([...new Set(entries.map(d=>d.content.type))].sort(),['cards','content','cta','facts','faq','features','form','gallery','pricing','process','testimonials'].sort(),'all existing non-hero categories share one picker');
+ const batches=[];for(let offset=0;offset<entries.length;offset+=24)batches.push(entries.slice(offset,offset+24));
+ assert.deepEqual(batches.flat().map(d=>d.id),entries.map(d=>d.id),'bounded batches cover every canonical entry exactly once');
+ for(const [index,batch] of batches.entries())test('authored sections across all categories keyboard insert exactly once and undo without saving (batch '+(index+1)+' of '+batches.length+')',{timeout:180000},async t=>{
   const e=await environment(t,768,'dark',true);await e.page.goto(origin+builder+'/pages/'+e.ready.contact);await e.page.locator('#block-studio').waitFor({state:'visible'});
   const initial=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());
-  const requested=(process.env.BUILDER_EDITOR_DESIGN_IDS||'').split(',').filter(Boolean);
-  const entries=designs.filter(d=>d.content.type!=='hero'&&(!requested.length||requested.includes(d.id)));
-  if(requested.length)assert.deepEqual(entries.map(d=>d.id).sort(),[...new Set(requested)].sort(),'focused IDs all exist in the real catalog');
-  for(const [index,d] of entries.entries()){
+  for(const [entryIndex,d] of batch.entries()){
    const trigger=e.page.getByRole('button',{name:'Add block',exact:true});
-   if(index===0)await tabTo(e.page,trigger);
+   if(entryIndex===0)await tabTo(e.page,trigger);
    // Exercise native activation without tabbing through the entire editor on
    // every catalog entry, or replaying the same per-character search work.
    await trigger.press('Enter');
    const search=e.page.locator('[data-palette-search]');
-   if(index===0){await tabTo(e.page,search);await search.pressSequentially(d.name);}
+   if(entryIndex===0){await tabTo(e.page,search);await search.pressSequentially(d.name);}
    else await search.fill(d.name);
    await search.press('Enter');
    const choice=e.page.locator('.studio-preset').filter({has:e.page.getByText(d.name,{exact:true})});
    assert.equal(await choice.count(),1,'exactly one shared-picker entry: '+d.id);
-   if(index===0)await keyboard(e.page,choice);
+   if(entryIndex===0)await keyboard(e.page,choice);
    else await choice.press('Enter');
    const stack=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());
    assert.deepEqual(stack.slice(0,-1),initial,'insertion preserves the existing draft');
@@ -55,13 +63,12 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
    const card=e.page.locator('.studio-card').last();assert.ok(await card.locator('input,textarea,select').count()>0,'native editable controls '+d.id);
    await e.page.getByRole('button',{name:'Undo block change',exact:true}).press('Enter');assert.deepEqual(JSON.parse(await e.page.locator('[data-stack-input]').inputValue()),initial);
   }
-  if(!requested.length)assert.deepEqual([...new Set(entries.map(d=>d.content.type))].sort(),['cards','content','cta','facts','faq','features','form','gallery','pricing','process','testimonials'].sort(),'all existing non-hero categories share one picker');
-  assert.equal(e.posts.length,0);await shot(e,'all-category-keyboard');
-  t.diagnostic('Keyboard insertion and Undo: '+entries.length+' canonical entries, curated stable IDs replace existing entries once; no POST.');
+  assert.equal(e.posts.length,0);await shot(e,'all-category-keyboard-'+(index+1));
+  t.diagnostic('Keyboard insertion and Undo batch '+(index+1)+'/'+batches.length+': '+batch.length+' of '+entries.length+' canonical entries; no POST.');
  });
  test('real mixed-industry authored page saves previews and serves checked images at all required widths',{timeout:120000},async t=>{
   const e=await environment(t,1200,'light',true);await mediaRoutes(e.page,e);await e.page.goto(origin+builder+'/pages/'+e.ready.contact);await e.page.locator('#block-studio').waitFor({state:'visible'});
-  const ids=['hero-title-bridge','section-cards-scene-caption-choices','section-process-gathering-planning-cycle','section-features-shared-brief-intersection','section-facts-nested-work-boundaries','section-content-sample-reading-band','section-cta-headline-conversation','section-pricing-shared-brief-rail','section-faq-sticky-question-notes','section-gallery-facing-context-spreads','section-form-optional-reply-desk','section-testimonials-annotated-columns'];
+  const ids=['hero-title-bridge','section-cards-setting-enquiry-plaques','section-process-gathering-planning-cycle','section-features-shared-brief-intersection','section-facts-nested-work-boundaries','section-content-material-reference-reading','section-cta-headline-conversation','section-pricing-shared-brief-rail','section-faq-sticky-question-notes','section-gallery-comparison-workboard','section-form-optional-reply-desk','section-testimonials-attached-source-notes'];
   const selected=ids.map(id=>{const d=designs.find(d=>d.id===id);assert.ok(d,'admitted real design '+id);return d;});
   const initial=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());for(const d of selected)await choose(e,d);
   const stack=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());assert.deepEqual(stack.slice(0,initial.length),initial);

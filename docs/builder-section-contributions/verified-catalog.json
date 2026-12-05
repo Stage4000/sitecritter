@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "verifiedDesigns": 188,
+  "verifiedDesigns": 192,
   "target": 1000,
-  "remaining": 812,
-  "verificationBase": "c335385e06fab2893b32d1a3f5192ae31eb7cc20",
+  "remaining": 808,
+  "verificationBase": "294fc1525cf938b68519872c9c5fbb1008a7dc26",
   "policy": "Each stable ID counts once after real parser/render/responsive/picker checks of this candidate. Excludes runtime variants, copied/reversed recipes, item-count-only changes, stress fixtures and unresolved curations. All use the same editable picker. No merge or deployment.",
   "designs": [
     {
@@ -520,6 +520,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-setting-enquiry-plaques",
+      "source": "config/builder-media-contributions/place-choice-plaques.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-travel-enquiry-passes",
       "source": "config/builder-section-contributions/transaction-journeys.json",
       "type": "cards",
@@ -546,6 +552,12 @@
     {
       "id": "section-content-decision-reading-spread",
       "source": "config/builder-section-contributions/illustrated-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-material-reference-reading",
+      "source": "config/builder-section-contributions/material-reading.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -802,6 +814,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-comparison-workboard",
+      "source": "config/builder-media-contributions/media-source-reading.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-connected-essay",
       "source": "config/builder-section-contributions/media-and-contact-expansion.json",
       "type": "gallery",
@@ -1050,6 +1068,12 @@
     {
       "id": "section-testimonials-annotated-columns",
       "source": "config/builder-section-contributions/quotation-reading.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-attached-source-notes",
+      "source": "config/builder-media-contributions/media-source-reading.json",
       "type": "testimonials",
       "kind": "typed-section"
     },

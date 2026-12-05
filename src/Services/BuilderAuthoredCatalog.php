@@ -36,6 +36,9 @@ use App\Services\BuilderSectionStyles\VisitorSupportNotes;
 use App\Services\BuilderSectionStyles\GatheringCycle;
 use App\Services\BuilderSectionStyles\ScopeRelationships;
 use App\Services\BuilderSectionStyles\FacingContextSpreads;
+use App\Services\BuilderSectionStyles\MaterialReading;
+use App\Services\BuilderSectionStyles\PlaceChoicePlaques;
+use App\Services\BuilderSectionStyles\MediaSourceReading;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -60,6 +63,9 @@ final class BuilderAuthoredCatalog
         'gathering-cycle' => GatheringCycle::class,
         'scope-relationships' => ScopeRelationships::class,
         'facing-context-spreads' => FacingContextSpreads::class,
+        'material-reading' => MaterialReading::class,
+        'place-choice-plaques' => PlaceChoicePlaques::class,
+        'media-source-reading' => MediaSourceReading::class,
         'features-and-facts-expansion' => FeaturesAndFactsExpansion::class,
         'decision-and-journey-expansion' => DecisionAndJourneyExpansion::class,
         'reading-and-action-expansion' => ReadingAndActionExpansion::class,
@@ -191,6 +197,7 @@ final class BuilderAuthoredCatalog
         if (!is_array($content) || !in_array($content['type'] ?? null, ['cards','process','pricing','content','cta','facts','faq','features','gallery','form','testimonials'], true)) throw new LogicException('Unsupported authored block type.');
         $type = $content['type'];
         if (array_key_exists('media_before_body', $raw) && (!is_bool($raw['media_before_body']) || $type !== 'content')) throw new LogicException('Media reading order is available only for authored prose.');
+        if (array_key_exists('body_reading_spread', $raw) && (!is_bool($raw['body_reading_spread']) || $type !== 'content' || ($raw['body_reading_spread'] && ($raw['media_before_body'] ?? false) !== true))) throw new LogicException('Reading spreads require authored prose with its media first.');
         $identityValid = $curated ? self::curationIdentity($id, (string) $type, $raw) : preg_match('/^section-' . $type . '-[a-z][a-z0-9-]{1,70}$/D', $id) === 1;
         if (!$identityValid) throw new LogicException('Unstable or cross-type authored identity.');
         if (!is_string($content['heading'] ?? null) || trim($content['heading']) === '' || strlen($content['heading']) > 300) throw new LogicException('A complete authored heading is required.');
@@ -294,6 +301,7 @@ final class BuilderAuthoredCatalog
                     $without = str_replace($media[0], '', $html);
                     $html = preg_replace_callback('/<div class="content-copy"/', static fn (array $match): string => $media[0] . $match[0], $without, 1) ?? $html;
                 }
+                if (($design['body_reading_spread'] ?? false) === true) $html = self::readingSpread($html);
                 break;
             }
             return preg_replace('/class="shell"/', 'class="shell' . $mark, $html, 1) ?? $html;
@@ -306,6 +314,30 @@ final class BuilderAuthoredCatalog
         if (in_array($type, ['facts','features'], true)) return str_replace('<li>', '<li class="col-md-6">', $html);
         if ($type === 'faq') return str_replace('<details>', '<details class="col-md-6">', $html);
         return preg_replace('/class="(builder-entry|builder-price-card(?: builder-price-card--featured)?|gallery-card)"/', 'class="$1 col-md-6"', $html) ?? $html;
+    }
+
+    /** Preserve escaped paragraph text while giving a reading spread real flow containers. */
+    private static function readingSpread(string $html): string
+    {
+        return preg_replace_callback('/(<div class="content-copy">)(.*?)<\/div>/s', static function (array $match): string {
+            $paragraphs = preg_split('/(?:<br\s*\/?>[ \t]*\r?\n[ \t]*){2,}/i', $match[2]);
+            if ($paragraphs === false) return $match[0];
+            $paragraphs = array_values(array_filter($paragraphs, static fn (string $part): bool => trim($part) !== ''));
+            if (count($paragraphs) < 2) return $match[0];
+            $total = array_sum(array_map('strlen', $paragraphs));
+            $cut = 1;
+            $before = 0;
+            $difference = PHP_INT_MAX;
+            for ($index = 1; $index < count($paragraphs); $index++) {
+                $before += strlen($paragraphs[$index - 1]);
+                $candidate = abs(2 * $before - $total);
+                if ($candidate < $difference) { $difference = $candidate; $cut = $index; }
+            }
+            $wrap = static fn (string $paragraph): string => '<p>' . $paragraph . "</p>\n";
+            $left = implode('', array_map($wrap, array_slice($paragraphs, 0, $cut)));
+            $right = implode('', array_map($wrap, array_slice($paragraphs, $cut)));
+            return $match[1] . '<div class="builder-reading-before">' . $left . '</div><div class="builder-reading-after">' . $right . '</div></div>';
+        }, $html, 1) ?? $html;
     }
 
     public static function css(string $rendered): string
