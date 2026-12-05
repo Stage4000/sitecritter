@@ -20,6 +20,7 @@ final class BuilderSettingsSnapshot
         foreach (['footer_text', 'default_seo_title', 'default_seo_description', 'business_name', 'business_phone', 'business_email', 'business_address'] as $field) {
             $values[$field] = (string) $theme[$field];
         }
+        foreach (BuilderTextTypography::settingChoices() as $key => $choices) $values[$key] = (string) $theme[$key];
         $business = (string) $theme['business_name'];
         $values['business_name'] = $business !== '' ? $business : $values['website_name'];
         $publicLinks = (new BuilderSettingsSubmission())->read(['website_name'=>$values['website_name'], 'social_links'=>$settings->socialLinksToText($theme)]);

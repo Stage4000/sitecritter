@@ -20,7 +20,7 @@ class BuilderSettingsSubmission
         $values = [];
         $errors = [];
         $bytes = 0;
-        foreach (self::FIELDS as $field) {
+        foreach (array_merge(self::FIELDS, array_keys(BuilderTextTypography::settingChoices())) as $field) {
             if (!array_key_exists($field, $input)) {
                 continue;
             }
@@ -46,6 +46,12 @@ class BuilderSettingsSubmission
         if (isset($values['accent_color']) && BuilderSiteSettings::accentColor($values['accent_color']) === null) $errors['accent_color'] = 'Choose a valid accent color.';
         if (isset($values['font_pair']) && !BuilderTypography::valid($values['font_pair'])) {
             $errors['font_pair'] = 'Choose one of the available typography styles.';
+        }
+        foreach (BuilderTextTypography::settingChoices() as $key => $choices) {
+            if (isset($values[$key]) && !isset($choices[$values[$key]])) {
+                $errors[$key] = 'Choose an available font or size.';
+                unset($values[$key]);
+            }
         }
         if (isset($values['business_email']) && trim($values['business_email']) !== ''
             && filter_var(trim($values['business_email']), FILTER_VALIDATE_EMAIL) === false) {
