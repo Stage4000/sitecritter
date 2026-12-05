@@ -29,6 +29,9 @@ return [
             ], JSON_THROW_ON_ERROR));
             $faces[$id] = [$name, $body];
         }
+        file_put_contents($root . '/installed-fonts-v1.json', json_encode([
+            'version' => 1, 'families' => array_keys($faces),
+        ], JSON_THROW_ON_ERROR));
         $fixture = new BuilderSectionLibraryFixture($root);
         try {
             $builder = $fixture->app->builder();
@@ -45,8 +48,8 @@ return [
             $settings = BuilderSettingsSnapshot::forWebsite($website, 10);
             $overview = $fixture->dispatch('GET', '/services/10/builder');
             test_assert_same(200, $overview['status']);
-            test_assert_true(str_contains($overview['body'], 'Abel (Google Fonts)'));
-            test_assert_true(str_contains($overview['body'], 'Inter (Google Fonts)'));
+            test_assert_true(str_contains($overview['body'], 'Choose a Google font for Display'));
+            test_assert_same(['abel'=>true,'inter'=>true], $builder->availableGoogleFonts($website));
             test_assert_same([], array_intersect_key($builder->textStyleChoices(['id'=>25,'service_id'=>10])['text_display_family'], ['google-abel'=>1]));
             $fields = array_replace($settings['values'], ['_csrf' => 'section-library-token',
                 'settings_identity' => '1:1:' . $settings['identity'], 'settings_version' => $settings['version'],
@@ -97,6 +100,7 @@ return [
                 foreach (glob($root . '/' . $id . '/*') ?: [] as $file) unlink($file);
                 rmdir($root . '/' . $id);
             }
+            unlink($root . '/installed-fonts-v1.json');
             rmdir($root);
         }
     },

@@ -580,7 +580,7 @@ class BuilderService
             if ($authorize !== null) $authorize();
             $before = BuilderSettingsSnapshot::forWebsite($current, $serviceId);
             $beforeTheme = $this->siteSettings()->hydrate($current['theme_json']);
-            $theme = $this->siteSettings()->fromInput($input, $beforeTheme, $this->installedGoogleChoices($website));
+            $theme = $this->siteSettings()->fromInput($input, $beforeTheme, $this->installedGoogleChoices(array_replace($website, ['theme' => $beforeTheme]), $input));
             $themeJson = json_encode($theme, JSON_THROW_ON_ERROR);
             $after = BuilderSettingsSnapshot::forWebsite(['id'=>$current['id'], 'name'=>$name, 'theme_json'=>$themeJson], $serviceId);
             if ($version !== null) {
@@ -2260,43 +2260,66 @@ CSS;
     }
 
     /**
+     * The form renders only current values, never repeats the catalog in each select.
      * @param array<mixed> $website
+     * @param array<mixed> $requested Optional posted values to validate, at most five roles.
      * @return array<string,array<string,string>>
      */
-    public function textStyleChoices(array $website): array
+    public function textStyleChoices(array $website, array $requested = []): array
     {
-        $choices = BuilderTextTypography::settingChoices($this->installedGoogleChoices($website));
+        $available = $this->availableGoogleFonts($website);
+        $requestedChoices = $requested === [] ? [] : $this->installedGoogleChoices($website, $requested);
+        $choices = BuilderTextTypography::settingChoices($requestedChoices);
         foreach (BuilderTextTypography::ROLES as $role => $_label) {
             $key = 'text_' . $role . '_family';
-            $current = $website['theme'][$key] ?? '';
-            if (is_string($current) && !isset($choices[$key][$current]) && isset(BuilderTextTypography::GOOGLE_PILOT[$current])) {
-                $choices[$key][$current] = BuilderTextTypography::GOOGLE_PILOT[$current] . ' (currently unavailable)';
-            }
+            $value = $website['theme'][$key] ?? '';
+            $id = BuilderTextTypography::googleId($value);
+            if ($id === null || !is_string($value)) continue;
+            $choices[$key][$value] = (BuilderGoogleFontCatalog::find($id)[0] ?? $id)
+                . (isset($available[$id]) ? ' (Google Fonts)' : ' (currently unavailable)');
         }
         return $choices;
     }
 
     /**
      * @param array<mixed> $website
+     * @return array<string,true>
+     */
+    public function availableGoogleFonts(array $website): array
+    {
+        $root = $this->googleFontRoot($website);
+        return $root === null ? [] : BuilderGoogleFontAvailability::read($root);
+    }
+
+    /**
+     * @param array<mixed> $website
+     * @param array<mixed> $requested
      * @return array<string,string>
      */
-    private function installedGoogleChoices(array $website): array
+    private function installedGoogleChoices(array $website, array $requested): array
     {
-        $reader = $this->googleFontPilot($website);
-        if ($reader === null) return [];
+        $root = $this->googleFontRoot($website);
+        if ($root === null) return [];
+        $available = BuilderGoogleFontAvailability::read($root);
+        $reader = new BuilderInstalledGoogleFonts($root);
         $choices = [];
-        foreach (BuilderTextTypography::GOOGLE_PILOT as $key => $name) {
+        foreach (BuilderTextTypography::ROLES as $role => $_label) {
+            $key = 'text_' . $role . '_family';
+            $value = $requested[$key] ?? null;
+            $id = BuilderTextTypography::googleId($value);
+            if (!is_string($value) || $id === null || !isset($available[$id]) || isset($choices[$value])) continue;
+            if (($website['theme'][$key] ?? null) === $value) continue;
             try {
-                if ($reader->load(substr($key, 7)) !== null) $choices[$key] = $name . ' (Google Fonts)';
+                if ($reader->load($id) !== null) $choices[$value] = (BuilderGoogleFontCatalog::find($id)[0] ?? $id) . ' (Google Fonts)';
             } catch (RuntimeException) {
-                // A broken package may not become a new saved selection.
+                // A stale index cannot authorize selecting an unverified package.
             }
         }
         return $choices;
     }
 
     /** @param array<mixed> $website */
-    private function googleFontPilot(array $website): ?BuilderInstalledGoogleFonts
+    private function googleFontRoot(array $website): ?string
     {
         $root = $this->app->config('builder_google_fonts_root', '');
         $id = $this->app->config('builder_google_fonts_website', 0);
@@ -2304,7 +2327,7 @@ CSS;
         $bindings = $this->app->config('builder.release_bindings', []);
         $binding = is_array($bindings) ? ($bindings[(int) ($website['service_id'] ?? 0)] ?? null) : null;
         if (!is_array($binding) || ($binding['website_id'] ?? null) !== $id) return null;
-        return new BuilderInstalledGoogleFonts($root);
+        return $root;
     }
 
     /** @param array<mixed> $website */
@@ -2312,10 +2335,12 @@ CSS;
     {
         $roles = [];
         foreach (BuilderTextTypography::ROLES as $role => $_label) {
-            $family = $website['theme']['text_' . $role . '_family'] ?? '';
-            if (is_string($family) && isset(BuilderTextTypography::GOOGLE_PILOT[$family])) $roles[$role] = substr($family, 7);
+            $family = BuilderTextTypography::googleId($website['theme']['text_' . $role . '_family'] ?? null);
+            if ($family !== null) $roles[$role] = $family;
         }
-        return $roles === [] ? null : new BuilderReleaseSelectedFonts($this->googleFontPilot($website), $roles);
+        if ($roles === []) return null;
+        $root = $this->googleFontRoot($website);
+        return new BuilderReleaseSelectedFonts($root === null ? null : new BuilderInstalledGoogleFonts($root), $roles);
     }
 
     private function siteSettings(): BuilderSiteSettings

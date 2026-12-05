@@ -11,8 +11,8 @@ const origin='https://settings.example.test',path='/services/10/builder',assetRo
 const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,{width=390,theme='light',javascript=true,fetch=true,intercept,blockFirstEnhancement=false}={}){
- const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./settings-save-fixture.php',import.meta.url))]);
+async function environment(t,{width=390,theme='light',javascript=true,fetch=true,intercept,blockFirstEnhancement=false,fontCatalog=false}={}){
+ const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./settings-save-fixture.php',import.meta.url)),...(fontCatalog?['font-catalog']:[])]);
  const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');assert.equal(JSON.parse((await lines.next()).value).ready,true);
  let pending=Promise.resolve();const fixture=input=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value);});pending=next.catch(()=>{});return next;};
  const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:javascript,colorScheme:theme});
@@ -204,4 +204,56 @@ test('Google Fonts browsing leaves the native device typography form working', a
  await save(page);
  await page.waitForFunction(()=>document.querySelector('[name=font_pair]')?.value==='humanist');
  assert.equal(posts.at(-1).font_pair,'humanist');
+});
+
+
+test('one searchable catalog assigns an installed font to the active role without submitting other edits', async t => {
+ const {page,posts,responses}=await environment(t,{width:320,fontCatalog:true});
+ const panel=page.getByText('Reusable text styles',{exact:true});
+ await panel.press('Enter');
+ const display=page.getByLabel('Display font',{exact:true}),body=page.getByLabel('Body font',{exact:true});
+ const trigger=page.getByRole('button',{name:'Choose a Google font for Display',exact:true});
+ const catalog=page.locator('[data-builder-font-catalog]');
+ const search=catalog.getByRole('searchbox');
+ assert.equal(await display.locator('option').count(),4);
+ await page.getByLabel('Website name',{exact:true}).fill('Keep this pending edit');
+ await trigger.press('Enter');
+ await search.waitFor();
+ assert.equal(await search.evaluate(el=>el===document.activeElement),true);
+ assert.match(await catalog.getByRole('status').textContent(),/1,961/);
+ await search.fill('noto naskh arabic');
+ await search.press('Enter');
+ assert.equal(posts.length,0);
+ assert.equal(await catalog.getByText('Not installed for use on this site').isVisible(),true);
+ await search.fill('atkinson hyperlegible');
+ await catalog.getByRole('button',{name:'Use Atkinson Hyperlegible',exact:true}).press('Enter');
+ assert.equal(await trigger.evaluate(el=>el===document.activeElement),true);
+ assert.equal(await display.inputValue(),'google-atkinson-hyperlegible');
+ assert.equal(await display.locator('option').count(),5);
+ assert.equal(await body.inputValue(),'');
+ assert.equal(await body.locator('option').count(),4);
+ assert.equal(posts.length,0);
+ assert.equal(await page.getByLabel('Website name',{exact:true}).inputValue(),'Keep this pending edit');
+ await waitStatus(page,'Unsaved settings changes');
+ await save(page);
+ await waitStatus(page,'Settings saved. No unsaved');
+ assert.equal(posts.length,1);
+ assert.equal(posts[0].text_display_family,'google-atkinson-hyperlegible');
+ assert.equal(responses.at(-1).state.events,1);
+ await page.reload();
+ const tools=page.locator('.builder-tools-panel');
+ if(!await tools.evaluate(el=>el.open))await tools.locator(':scope>summary').click();
+ await panel.press('Enter');
+ assert.equal(await display.inputValue(),'google-atkinson-hyperlegible');
+ assert.equal(await body.inputValue(),'');
+ const useBody=page.getByRole('button',{name:'Choose a Google font for Body',exact:true});
+ await useBody.press('Enter');
+ await search.fill('noto sans');
+ await catalog.getByRole('button',{name:'Use Noto Sans',exact:true}).press('Enter');
+ await save(page);
+ await waitStatus(page,'settings edits are unsaved');
+ assert.equal(posts.length,2);
+ assert.equal(responses.at(-1).status,422);
+ assert.equal(responses.at(-1).state.events,1);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });

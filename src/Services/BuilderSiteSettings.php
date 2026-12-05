@@ -67,8 +67,11 @@ class BuilderSiteSettings
             $normalized[$key] = $value;
         }
 
-        foreach (BuilderTextTypography::settingChoices(BuilderTextTypography::GOOGLE_PILOT) as $key => $choices) {
-            if (!isset($choices[$normalized[$key]])) $normalized[$key] = '';
+        foreach (BuilderTextTypography::settingChoices() as $key => $choices) {
+            if (!isset($choices[$normalized[$key]])
+                && (!str_ends_with($key, '_family') || BuilderTextTypography::googleId($normalized[$key]) === null)) {
+                $normalized[$key] = '';
+            }
         }
         return $normalized;
     }

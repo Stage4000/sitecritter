@@ -8,7 +8,6 @@ final class BuilderTextTypography
 {
     public const ROLES = ['display'=>'Display', 'heading'=>'Heading', 'subheading'=>'Subheading', 'body'=>'Body', 'small'=>'Small'];
     public const FAMILY_CHOICES = [''=>'Style default', 'system-sans'=>'System sans serif', 'georgia'=>'Georgia', 'system-mono'=>'System monospace'];
-    public const GOOGLE_PILOT = ['google-abel'=>'Abel', 'google-inter'=>'Inter'];
     public const SIZE_CHOICES = [''=>'Standard', 'compact'=>'Compact', 'generous'=>'Generous'];
     private const FAMILIES = [
         'system-sans' => 'system-ui, sans-serif',
@@ -35,6 +34,13 @@ final class BuilderTextTypography
             $fields['text_' . $key . '_size'] = self::SIZE_CHOICES;
         }
         return $fields;
+    }
+
+    public static function googleId(mixed $value): ?string
+    {
+        if (!is_string($value) || !str_starts_with($value, 'google-') || strlen($value) > 107) return null;
+        $id = substr($value, 7);
+        return BuilderGoogleFontCatalog::find($id) === null ? null : $id;
     }
 
     /** @return array<string,string> */

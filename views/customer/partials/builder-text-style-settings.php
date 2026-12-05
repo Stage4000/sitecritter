@@ -15,6 +15,12 @@
                                 <option value="<?= e($id) ?>"<?= $id === $value ? ' selected' : '' ?>><?= e($name) ?></option>
                             <?php endforeach; ?>
                         </select>
+                        <?php if ($kind === 'family' && !empty($available_google_fonts)): ?>
+                            <button class="btn btn-sm btn-outline-secondary mt-2" type="button" style="min-height:44px" hidden
+                                data-font-choose="<?= e($key) ?>" data-font-role="<?= e($label) ?>"
+                                aria-controls="builder-font-picker">Choose a Google font for <?= e($label) ?></button>
+                            <p class="form-text mb-0" data-font-choice-note="<?= e($key) ?>" role="status"></p>
+                        <?php endif; ?>
                         <?php if (isset($settingsErrors[$key])): ?><div class="invalid-feedback d-block" id="<?= e($key) ?>-error"><?= e((string) $settingsErrors[$key]) ?></div><?php endif; ?>
                     </div>
                 <?php endforeach; ?>

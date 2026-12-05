@@ -79,6 +79,7 @@ class BuilderController
         }
 
         $context['text_style_choices'] = $this->app->builder()->textStyleChoices($context['website']);
+        $context['available_google_fonts'] = array_keys($this->app->builder()->availableGoogleFonts($context['website']));
         $context['builder_content_export_allowed'] = !array_key_exists(CustomerSupportGrants::SESSION_KEY, $_SESSION ?? [])
             && !$this->app->auth()->inCustomerSupport()
             && in_array('customer', (array) ($user['roles'] ?? []), true)
@@ -410,7 +411,7 @@ class BuilderController
         }
         $version = $request->input('settings_version');
         $context['settings_version'] = is_string($version) ? $version : '';
-        $submission = (new BuilderSettingsSubmission())->read($request->all(), $this->app->builder()->textStyleChoices($context['website']));
+        $submission = (new BuilderSettingsSubmission())->read($request->all(), $this->app->builder()->textStyleChoices($context['website'], $request->all()));
         if (!is_string($version) || preg_match('/\A[a-f0-9]{64}\z/D', $version) !== 1) $submission['errors']['_form'] = 'This settings form is incomplete. Keep your edits and reload the saved settings before retrying.';
         if ($submission['errors'] !== []) {
             $status = $submission['too_large'] ? 413 : 422;
@@ -497,7 +498,8 @@ class BuilderController
      */
     private function settingsSubmissionFailure(array $context, array $values, array $errors, int $status): Response
     {
-        $context['text_style_choices'] = $this->app->builder()->textStyleChoices($context['website']);
+        $context['text_style_choices'] = $this->app->builder()->textStyleChoices($context['website'], $values);
+        $context['available_google_fonts'] = array_keys($this->app->builder()->availableGoogleFonts($context['website']));
         $context['settings_input'] = $values;
         $context['settings_errors'] = $errors;
         $context['settings_unsaved'] = true;
