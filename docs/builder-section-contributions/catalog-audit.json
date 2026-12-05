@@ -1,23 +1,24 @@
 {
   "version": 1,
-  "baseHead": "42fe9dae176974e6225717bbe44719583ba24d44",
+  "baseHead": "0642599489b42a1524860efaff87a179c39d347d",
   "acceptedFloor": 51,
   "remainingTo1000": 949,
-  "proposedDefinitions": 94,
+  "proposedDefinitions": 109,
   "existingIdCurations": 54,
+  "pendingOriginalSectionDesigns": 43,
   "definitionsByType": {
-    "cards": 18,
-    "content": 3,
-    "cta": 5,
-    "facts": 8,
+    "cards": 20,
+    "content": 4,
+    "cta": 7,
+    "facts": 10,
     "faq": 11,
-    "features": 9,
+    "features": 12,
     "form": 4,
     "gallery": 4,
     "hero": 12,
-    "pricing": 5,
-    "process": 12,
-    "testimonials": 3
+    "pricing": 6,
+    "process": 15,
+    "testimonials": 4
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -52,11 +53,38 @@
       "replacesExisting": false,
       "acceptedIncrement": 0
     },
+    "config/builder-section-contributions/decision-and-journey-expansion.json": {
+      "entries": 5,
+      "types": {
+        "cards": 2,
+        "process": 3
+      },
+      "replacesExisting": false,
+      "acceptedIncrement": 0
+    },
     "config/builder-section-contributions/facts-and-answers.json": {
       "entries": 4,
       "types": {
         "facts": 2,
         "faq": 2
+      },
+      "replacesExisting": false,
+      "acceptedIncrement": 0
+    },
+    "config/builder-section-contributions/features-and-facts-expansion.json": {
+      "entries": 5,
+      "types": {
+        "features": 3,
+        "facts": 2
+      },
+      "replacesExisting": false,
+      "acceptedIncrement": 0
+    },
+    "config/builder-section-contributions/offers-and-voices-expansion.json": {
+      "entries": 2,
+      "types": {
+        "pricing": 1,
+        "testimonials": 1
       },
       "replacesExisting": false,
       "acceptedIncrement": 0
@@ -73,6 +101,15 @@
       "entries": 2,
       "types": {
         "testimonials": 2
+      },
+      "replacesExisting": false,
+      "acceptedIncrement": 0
+    },
+    "config/builder-section-contributions/reading-and-action-expansion.json": {
+      "entries": 3,
+      "types": {
+        "content": 1,
+        "cta": 2
       },
       "replacesExisting": false,
       "acceptedIncrement": 0
@@ -152,6 +189,13 @@
       "acceptedIncrement": 0
     }
   },
-  "countPolicy": "No duplicate IDs. Curations replace existing picker entries once and do not create new designs. No pending entry increases the accepted floor until authored hierarchy, full content, rendering, visual, same-picker and exact-head integration gates pass. Existing 39 accepted contributions are outside this pending registry inventory.",
-  "coreOwnerGate": "Generic picker and closed local-media parser/snapshot hooks are proposed patches, applied only to disposable test checkouts."
+  "countPolicy": "Stable IDs are unique. Existing-ID curations replace picker entries once. Neither copy replacement, raw availability nor an owner-overlay pass increases the accepted floor. Originality, complete content, renderer/visual/responsive tests and exact-head owner integration are all required. Existing39 accepted composition contributions are outside this registry inventory.",
+  "coreOwnerGate": "Generic picker and pinned local-media parser/snapshot proposals are tested only in disposable owner overlays.",
+  "existingIdOriginalityAudit": {
+    "qualifiedPendingOwnerIntegration": 18,
+    "excluded": 28,
+    "unresolved": 8,
+    "acceptedIncrement": 0,
+    "report": "docs/builder-section-contributions/legacy-originality-audit.json"
+  }
 }

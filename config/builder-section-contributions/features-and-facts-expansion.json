@@ -1,0 +1,220 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-features-clause-flow",
+      "name": "Clause flow",
+      "industry": "Workshops and learning",
+      "description": "A content-sized flow of complete preparation points, rather than a fixed card grid.",
+      "task": "Scan the practical ingredients of a workshop enquiry without treating them as an ordered process.",
+      "hierarchy": "Short complete statements form a naturally wrapping reading ribbon; their widths follow their text, not equal column assignments.",
+      "preview_rows": [
+        [
+          4,
+          5,
+          3
+        ],
+        [
+          4,
+          3,
+          5
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Bring the ingredients of a useful question",
+        "items": [
+          "A task you want to understand.",
+          "An example of your starting point.",
+          "Tools you already know.",
+          "A limit on time, space or equipment.",
+          "A question to explore together.",
+          "An access arrangement to discuss before joining."
+        ],
+        "style": {
+          "layout": "section-features-clause-flow",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-brief-branches",
+      "name": "Shared brief branches",
+      "industry": "Creative services",
+      "description": "A common brief connects three parallel areas of work and a shared review.",
+      "task": "Understand how content, design and delivery discussions can stay connected to the same brief.",
+      "hierarchy": "A common opening statement branches into three peer responsibilities and rejoins at a shared review; lines indicate those relationships rather than numbered steps.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Keep the work connected to one brief",
+        "items": [
+          "Begin with the audience, the intended result and the boundaries of the work.",
+          "Content: connect the information people need with the decisions they must make.",
+          "Design: consider how the information is organized and encountered.",
+          "Delivery: identify the materials, access and responsibilities needed for handover.",
+          "Review the combined proposal against the same brief before authorizing the next work."
+        ],
+        "style": {
+          "layout": "section-features-brief-branches",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-bookend-lanes",
+      "name": "Bookend lanes",
+      "industry": "Project planning",
+      "description": "An intention and closing decision frame three practical working notes.",
+      "task": "Keep a project conversation grounded in its purpose while reviewing practical requirements and the next decision.",
+      "hierarchy": "The purpose remains in the opening lane; three practical notes occupy a central stack; the closing decision holds its own full-height lane.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Frame the conversation before choosing the work",
+        "items": [
+          "Start with the problem and the people whose experience the work should improve.",
+          "Keep an existing example available so the discussion has a shared reference.",
+          "Identify the decisions that still need an owner or further information.",
+          "Separate essential work from ideas that depend on a later choice.",
+          "Close by recording the next decision and who needs to take part in it."
+        ],
+        "style": {
+          "layout": "section-features-bookend-lanes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-run-in-glossary",
+      "name": "Run-in glossary",
+      "industry": "Community reporting",
+      "description": "Definitions read as short paragraphs with their terms integrated into each opening line.",
+      "task": "Understand the difference between participation, attendance, activity and feedback when reading a report.",
+      "hierarchy": "Each term runs directly into its complete definition, allowing the explanation to occupy the full reading measure instead of a fixed label column.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Read the terms before comparing the results",
+        "facts": [
+          {
+            "value": "Participation —",
+            "label": "The people or groups covered by the report need a clear definition and reporting period before comparisons are meaningful."
+          },
+          {
+            "value": "Attendance —",
+            "label": "Visits or appearances describe activity at particular sessions. They may include repeated attendance by the same person."
+          },
+          {
+            "value": "Activity —",
+            "label": "The service or event being counted needs its own definition, including what is included and what sits outside the total."
+          },
+          {
+            "value": "Feedback —",
+            "label": "Responses describe the people who replied and the questions they answered. They are not automatically a view from the whole community."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-run-in-glossary",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-responsibility-tree",
+      "name": "Responsibility tree",
+      "industry": "Design coordination",
+      "description": "A shared scope branches into people and materials, with their associated approval and record notes.",
+      "task": "Connect a project scope to the responsibilities and records needed to coordinate it.",
+      "hierarchy": "The shared scope occupies the root; people and materials form two branches; approvals and records remain visibly connected to their respective branch.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Connect the scope to the right responsibilities",
+        "facts": [
+          {
+            "value": "Scope",
+            "label": "The agreed result and exclusions provide the shared reference for the people and materials involved."
+          },
+          {
+            "value": "People",
+            "label": "Identify who contributes to the work and who needs to review a decision before it is confirmed."
+          },
+          {
+            "value": "Materials",
+            "label": "Keep the relevant files, examples and selections connected to the work they support."
+          },
+          {
+            "value": "Approvals",
+            "label": "An approval note records the decision, its owner and the version or choice being approved."
+          },
+          {
+            "value": "Records",
+            "label": "A material record identifies the version, its owner and the place where the agreed file or selection is kept."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-responsibility-tree",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

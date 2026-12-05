@@ -108,6 +108,10 @@ test('canonical authored sections survive typed parsing batched saves immutable 
     foreach(['first-owned','all-owned'] as $mode){
      $variant=$variants['base'];foreach($variant['items'] as $index=>&$entry)if($mode==='all-owned'||$index===0){$entry['image_url']=$ownedPath;$entry['image_alt']=$alt;}unset($entry);$variants[$mode]=$variant;
     }
+    if(($design['native_scroll']??false)===true){
+     $variant=$variants['base'];foreach($variant['items'] as &$entry)$entry['button']=['label'=>'','url'=>''];unset($entry);$variants['no-actions']=$variant;
+     $variant=$variants['base'];$variant['items'][0]['button']=['label'=>'','url'=>''];$variants['first-action-removed']=$variant;
+    }
    }elseif($type==='content'){
     $variants['base']['image_url']='';$variants['base']['image_alt']='';
     $variant=$variants['base'];$variant['image_url']=$ownedPath;$variant['image_alt']=$alt;$variants['owned']=$variant;
@@ -290,15 +294,30 @@ test('canonical authored sections survive typed parsing batched saves immutable 
      }
     }
     if(item.nativeScroll){
-     const gallery=block.getByRole('region',{name:'Photo gallery',exact:true});assert.equal(await gallery.count(),1);assert.equal(await gallery.getAttribute('tabindex'),'0');
-     await gallery.evaluate(element=>element.scrollLeft=0);await gallery.focus();await gallery.press('ArrowRight');
-     await gallery.evaluate(element=>new Promise((resolve,reject)=>{const start=performance.now();const check=()=>{if(element.scrollLeft>0)return resolve(true);if(performance.now()-start>1500)return reject(new Error('Native ArrowRight did not move the gallery'));requestAnimationFrame(check);};check();}));
+     const gallery=block.getByRole('region',{name:item.type==='cards'?'Card choices':'Photo gallery',exact:true});assert.equal(await gallery.count(),1);assert.equal(await gallery.getAttribute('tabindex'),'0');
+     await gallery.evaluate(element=>element.scrollLeft=0);await gallery.focus();
+     if(await gallery.evaluate(element=>element.scrollWidth>element.clientWidth+1)){
+      await gallery.press('ArrowRight');
+      await gallery.evaluate(element=>new Promise((resolve,reject)=>{const start=performance.now();const check=()=>{if(element.scrollLeft>0)return resolve(true);if(performance.now()-start>1500)return reject(new Error('Native ArrowRight did not move the section rail'));requestAnimationFrame(check);};check();}));
+     }
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,label+' native scroll stays internal');
      await gallery.evaluate(element=>element.scrollLeft=0);
     }
     if(process.env.BUILDER_AUTHORED_EVIDENCE&&kind==='checked'&&item.tone===item.defaultTone&&width!==768&&(item.variant==='base'||screenshotModes.get(item.id)===item.variant)){
      mkdirSync(process.env.BUILDER_AUTHORED_EVIDENCE,{recursive:true});
      await page.evaluate(()=>document.activeElement?.blur());
+     if(item.nativeScroll){
+      const region=block.locator('[data-builder-authored-design][tabindex]');
+      // Native key scrolling may continue after its first positive movement.
+      // Wait for it to settle before capturing the initial layout.
+      await region.evaluate(element=>new Promise((resolve,reject)=>{
+       const start=performance.now();let last=element.scrollLeft,stable=start;
+       const frame=()=>{const now=performance.now();if(element.scrollLeft!==last){last=element.scrollLeft;stable=now;}
+        if(now-stable>=120)return resolve(true);if(now-start>3000)return reject(new Error('Native section scrolling did not settle'));requestAnimationFrame(frame);};frame();
+      }));
+      await region.evaluate(element=>element.scrollTo({left:0,behavior:'instant'}));
+      assert.equal(await region.evaluate(element=>element.scrollLeft),0,'initial-state screenshot starts at the first item');
+     }
      const name=`${item.id}-${item.variant}-${width}.png`;await block.screenshot({path:resolve(process.env.BUILDER_AUTHORED_EVIDENCE,name)});report.screenshots.push(name);
     }
     report.renders++;

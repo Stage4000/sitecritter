@@ -12,6 +12,10 @@ use App\Services\BuilderSectionStyles\FactsAndAnswers;
 use App\Services\BuilderSectionStyles\GalleryStories;
 use App\Services\BuilderSectionStyles\ContactConversations;
 use App\Services\BuilderSectionStyles\QuotationVoices;
+use App\Services\BuilderSectionStyles\FeaturesAndFactsExpansion;
+use App\Services\BuilderSectionStyles\DecisionAndJourneyExpansion;
+use App\Services\BuilderSectionStyles\ReadingAndActionExpansion;
+use App\Services\BuilderSectionStyles\OffersAndVoicesExpansion;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -26,6 +30,10 @@ final class BuilderAuthoredCatalog
         'gallery-stories' => GalleryStories::class,
         'contact-conversations' => ContactConversations::class,
         'quotation-voices' => QuotationVoices::class,
+        'features-and-facts-expansion' => FeaturesAndFactsExpansion::class,
+        'decision-and-journey-expansion' => DecisionAndJourneyExpansion::class,
+        'reading-and-action-expansion' => ReadingAndActionExpansion::class,
+        'offers-and-voices-expansion' => OffersAndVoicesExpansion::class,
     ];
 
     private const NAMED_TYPES = [
@@ -239,8 +247,8 @@ final class BuilderAuthoredCatalog
             return preg_replace('/class="shell"/', 'class="shell' . $mark, $html, 1) ?? $html;
         }
         $extra = '';
-        if ($type === 'gallery') foreach (self::sections() as $design) {
-            if ($design['id'] === $id && ($design['native_scroll'] ?? false) === true) $extra = ' tabindex="0" role="region" aria-label="Photo gallery"';
+        if (in_array($type, ['gallery','cards'], true)) foreach (self::sections() as $design) {
+            if ($design['id'] === $id && ($design['native_scroll'] ?? false) === true) $extra = ' tabindex="0" role="region" aria-label="' . ($type === 'gallery' ? 'Photo gallery' : 'Card choices') . '"';
         }
         $html = str_replace('class="' . $list . '"', 'class="' . $list . $mark . $extra, $html);
         if (in_array($type, ['facts','features'], true)) return str_replace('<li>', '<li class="col-md-6">', $html);

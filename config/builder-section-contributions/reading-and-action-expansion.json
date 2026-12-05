@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-project-note",
+      "name": "Attached project note",
+      "industry": "Professional services",
+      "description": "A heading is attached to the edge of a framed working note, rather than acting as a separate page headline.",
+      "task": "Prepare a useful first workspace discussion by recording routines, constraints and questions before drawing a layout.",
+      "hierarchy": "The heading crosses the working note’s upper edge and labels the complete passage. The body remains one readable document; an optional reference image follows it without taking over the note.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "content",
+        "heading": "Before the first sketch",
+        "body": "Start by describing how the room is used now and what you want to make easier. Include the people, activities and belongings that need to fit, along with the routes that should remain clear.\n\nKeep measurements, photographs and practical questions in the same working record. Mark anything that still needs checking rather than filling the gap with an assumption.\n\nThe first conversation can then separate the decisions that are ready to make from the details that need more information. That record gives a later layout proposal something concrete to respond to.",
+        "image_url": "",
+        "image_alt": "",
+        "style": {
+          "layout": "section-content-project-note",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-programme-signature",
+      "name": "Invitation with a named contact close",
+      "industry": "Community programmes",
+      "description": "A primary invitation finishes with a quiet team heading and an adjacent contact action.",
+      "task": "Start a suitability conversation with the programme team without treating an enquiry as a commitment.",
+      "hierarchy": "The invitation is the large opening statement. A lower signature row pairs the responsible team heading with the enquiry action. The heading identifies the conversation rather than competing as another large headline.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "The programme team",
+        "body": "Not sure whether an activity fits what you want to take part in? Share your interests and the arrangements that would help you join. A first conversation can clarify the activity, the preparation and the questions to resolve before choosing a session.",
+        "button": {
+          "label": "Start a programme conversation",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-programme-signature",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-workshop-start",
+      "name": "Action ribbon and preparation note",
+      "industry": "Making and workshops",
+      "description": "A full-width action sits between the workshop invitation and the practical note that supports it.",
+      "task": "Let a visitor begin a workshop enquiry, then check what information will make the conversation useful.",
+      "hierarchy": "The heading introduces the enquiry. The actual contact link is the wide middle ribbon, with a quieter preparation passage beneath. It does not imitate a booking form or reserve a session.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Begin a workshop conversation",
+        "body": "Bring the idea you want to explore, a question about the work and any reference that helps explain it. The host can discuss a suitable starting point and what you should check before choosing a session.",
+        "button": {
+          "label": "Ask about a workshop",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-workshop-start",
+          "tone": "dark",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}
