@@ -17,7 +17,7 @@ test('authored hero designs retain typed copy owned media and accessible respons
  $fixture=new Tests\Support\BuilderSectionLibraryFixture();
  try {
   $catalog=App\Services\BuilderHeroCatalog::snapshot();
-  if(count($catalog)!==28)throw new RuntimeException('Review changed hero inventory');
+  if(count($catalog)!==29)throw new RuntimeException('Review changed hero inventory');
   $requested=array_values(array_unique(array_filter(explode(',',getenv('BUILDER_HERO_IDS')?:''))));
   if($requested!==[]){
    $missing=array_diff($requested,array_column($catalog,'id'));
@@ -81,7 +81,7 @@ test('authored hero designs retain typed copy owned media and accessible respons
  const ids=new Set(data.rows.map(r=>r.id));
  const requested=[...new Set((process.env.BUILDER_HERO_IDS||'').split(',').filter(Boolean))];
  if(requested.length)assert.deepEqual([...ids].sort(),requested.sort(),'only the requested real hero designs were verified');
- else assert.equal(ids.size,28);
+ else assert.equal(ids.size,29);
  const report={designs:ids.size,widths:[320,768,1200],tones:['light','tint','dark'],imageModes:['none','owned-upload','approved-library-seed'],renders:0,screenshots:[],editorIntegration:'separate editor workflow suite; not claimed by this render test'};
  for(const width of report.widths){
   const page=await browser.newPage({viewport:{width,height:900}});let current='';const unexpected=[];
@@ -105,6 +105,24 @@ test('authored hero designs retain typed copy owned media and accessible respons
    const action=hero.getByRole('link',{name:row.content.button.label,exact:true});
    const box=await action.boundingBox();assert.ok(box&&box.height>=44&&box.width>=44,'readable action target '+row.id);
    assert.equal(await action.getAttribute('href'),'/contact/');
+   if(row.id==='hero-proposal-statement'){
+    const layout=await hero.evaluate(el=>{
+     const measure=selector=>{const n=el.querySelector(selector);if(!n)return null;const r=n.getBoundingClientRect();return{left:r.left,top:r.top,bottom:r.bottom,centerY:r.top+r.height/2,font:parseFloat(getComputedStyle(n).fontSize)};};
+     return{heading:measure('h1,h2'),lead:measure('.lead'),body:measure('.content-copy'),action:measure('.button'),image:measure('img')};
+    });
+    assert.ok(layout.body.font>layout.heading.font*1.2,'the editable proposal carries the visual hierarchy');
+    if(width===1200){
+     assert.ok(layout.lead.left<layout.body.left&&Math.abs(layout.lead.top-layout.body.top)<2,'invitation and proposal share the opening reading stage');
+     assert.ok(layout.action.top>=layout.body.bottom,'action follows the complete proposal');
+     if(layout.image){
+      assert.ok(layout.image.top>=layout.body.bottom&&layout.image.left<layout.action.left,'reference and action form a separate lower stage');
+      assert.ok(Math.abs(layout.image.centerY-layout.action.centerY)<2,'the action belongs to the reference stage');
+     }else assert.ok(Math.abs(layout.action.left-layout.body.left)<2,'no-image action closes the proposal without an empty reference compartment');
+    }else{
+     assert.ok(layout.heading.bottom<=layout.lead.top&&layout.lead.bottom<=layout.body.top,'narrow reading follows source order');
+     if(layout.image)assert.ok(layout.body.bottom<=layout.image.top&&layout.image.bottom<=layout.action.top,'the complete narrow reference precedes its action');
+    }
+   }
    await action.focus();
    assert.ok(await action.evaluate(el=>parseFloat(getComputedStyle(el).outlineWidth)>=3&&getComputedStyle(el).outlineStyle!=='none'),'visible keyboard focus '+row.id);
    const contrast=await hero.evaluate(el=>{

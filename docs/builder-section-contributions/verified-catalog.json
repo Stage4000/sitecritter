@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "verifiedDesigns": 201,
+  "verifiedDesigns": 202,
   "target": 1000,
-  "remaining": 799,
-  "verificationBase": "67025517a36b6c63e4ba3be109ae5b205ac52f19",
+  "remaining": 798,
+  "verificationBase": "9f7f7fcee42459c6e270f670f7de9a4dfe272e8d",
   "policy": "Each stable ID counts once after real parser/render/responsive/picker checks of this candidate. Excludes runtime variants, copied/reversed recipes, item-count-only changes, stress fixtures and unresolved curations. All use the same editable picker. No merge or deployment.",
   "designs": [
     {
@@ -360,6 +360,12 @@
     {
       "id": "hero-project-brief",
       "source": "config/builder-hero-contributions/media-heroes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-proposal-statement",
+      "source": "config/builder-hero-contributions/hero-proposal-statement.json",
       "type": "hero",
       "kind": "hero"
     },

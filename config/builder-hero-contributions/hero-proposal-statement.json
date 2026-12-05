@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "hero-proposal-statement",
+      "name": "Proposal statement",
+      "industry": "Logistics and business services",
+      "description": "The practical proposal is the dominant reading; a modest identifying heading and separate invitation margin lead to a paired reference/action stage.",
+      "task": "Connect a proposed consignment plan to the records and arrangements that need confirmation.",
+      "hierarchy": "A modest h1 or h2 identifies the service. The compact lead occupies its own opening margin beside a larger, readable practical proposal in the body field. Below them, a complete reference image and a compact enquiry action form a separate evidence-and-next-step stage. The body, rather than the heading, carries the dominant statement. This differs from a campaign headline, an ordinary letter column, a title/image/brief triptych and an image beside the complete introduction. Without media, the action closes the proposal directly; narrow and enlarged-text layouts follow heading, invitation, proposal, image when present and action.",
+      "preview_rows": [
+        [
+          3,
+          9
+        ],
+        [
+          9,
+          3
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Consignment planning",
+        "subheading": "Begin with the record already available and the decision you need to make.",
+        "body": "Connect the collection, the journey and the receiving handover in one working brief. Bring the goods, the people and the arrangements still needing confirmation into the same conversation before a service is agreed.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Illustrated open notebook and fountain pen beside tiles showing a target, bar chart and chess knight.",
+        "button": {
+          "label": "Discuss the movement",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-proposal-statement",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

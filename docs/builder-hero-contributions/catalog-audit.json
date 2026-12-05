@@ -1,9 +1,9 @@
 {
   "version": 2,
-  "verifiedHeroDesigns": 28,
-  "currentVerifiedCatalog": 201,
-  "remainingTo1000": 799,
-  "integration": "All 28 use the integrated shared picker, approved local or owned media workflow and immutable releases.",
+  "verifiedHeroDesigns": 29,
+  "currentVerifiedCatalog": 202,
+  "remainingTo1000": 798,
+  "integration": "All 29 use the integrated shared picker, approved local or owned media workflow and immutable releases.",
   "sources": [
     {
       "path": "config/builder-hero-contributions/campaign-heroes.json",
@@ -24,6 +24,10 @@
     {
       "path": "config/builder-hero-contributions/hero-openings.json",
       "sha256": "eaabd262c56e71cd7dfe7dc64222e49a6508227a186e1e25a4358222678f600f"
+    },
+    {
+      "path": "config/builder-hero-contributions/hero-proposal-statement.json",
+      "sha256": "7904f513eb7ee13467cd30c1cf5ff9e454ea30659892f4f67160254325f0c72c"
     },
     {
       "path": "config/builder-hero-contributions/hero-reading-joins.json",
@@ -158,6 +162,12 @@
       "name": "Frontispiece brief",
       "industry": "Retail and ecommerce",
       "hierarchy": "A broad image opens the desktop composition. Its standfirst forms a caption-like lane beneath, while the actual title, practical body and action form a complete adjacent brief. The headline belongs to the lower reading stage rather than sitting above or inside the picture."
+    },
+    {
+      "id": "hero-proposal-statement",
+      "name": "Proposal statement",
+      "industry": "Logistics and business services",
+      "hierarchy": "A modest h1 or h2 identifies the service. The compact lead occupies its own opening margin beside a larger, readable practical proposal in the body field. Below them, a complete reference image and a compact enquiry action form a separate evidence-and-next-step stage. The body, rather than the heading, carries the dominant statement. This differs from a campaign headline, an ordinary letter column, a title/image/brief triptych and an image beside the complete introduction. Without media, the action closes the proposal directly; narrow and enlarged-text layouts follow heading, invitation, proposal, image when present and action."
     },
     {
       "id": "hero-title-bridge",
