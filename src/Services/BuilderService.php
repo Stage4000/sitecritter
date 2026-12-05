@@ -1592,6 +1592,9 @@ HTML;
         $demo = $sampleHome !== '';
         $demoBody = $demo ? ' class="template-demo template-demo--' . TemplateDemoDesign::variant($schema['theme']['demo_variant'] ?? null) . '"' : '';
         $demoStyles = $demo ? TemplateDemoDesign::styles() : '';
+        $fontPair = BuilderTypography::normalize($websiteTheme['font_pair']);
+        $fontStyles = BuilderTypography::styles($fontPair);
+        $fontBody = $fontPair === 'original' ? '' : ' data-builder-typography="' . $fontPair . '"';
         $previewBanner = $preview ? '<div class="preview-banner">' . ($accessPreview === '' ? 'Preview mode'
             : 'Preview mode · ' . e($accessPreview) . ' simulation') . '</div>' : '';
         if ($sampleHome !== '') {
@@ -1603,6 +1606,7 @@ HTML;
             $this->sectionLayout()->orderFromSchema((array) ($schema['sections'] ?? []))
         );
         $sectionsHtml = '';
+        $pricingStylesAdded = false;
         $v2 = $orderedBlocks !== null;
         $primaryHeading = false;
         $blocksCss = $v2 ? $this->blockStyles() : '';
@@ -1621,6 +1625,11 @@ CSS;
         foreach ($orderedSections as $section) {
             if (!is_array($section)) {
                 continue;
+            }
+
+            if ($v2 && !$pricingStylesAdded && ($section['type'] ?? null) === 'pricing') {
+                $blocksCss .= BuilderPricingBlock::styles();
+                $pricingStylesAdded = true;
             }
 
             $isHero = ($section['type'] ?? null) === 'hero';
@@ -1711,10 +1720,10 @@ HTML;
         .footer-shell > * { min-width: 0; max-width: 100%; }
         .footer-shell .business-list { min-width: 0; overflow-wrap: anywhere; }
         {$demoStyles}
-        {$blocksCss}
+        {$blocksCss}{$fontStyles}
     </style>
 </head>
-<body{$demoBody}>
+<body{$demoBody}{$fontBody}>
     {$previewBanner}
     <header>
         <div class="shell">
@@ -1760,6 +1769,7 @@ HTML;
             'cta' => $blockHeading === null ? '' : $this->renderCallToActionBlock($section),
             'faq' => $blockHeading === null ? '' : $this->renderFaqBlock($section),
             'facts' => $blockHeading === null ? '' : $this->renderFactsBlock($section),
+            'pricing' => $blockHeading === null ? '' : BuilderPricingBlock::render($section, $this->safePublicUrl(...)),
             'cards', 'process', 'testimonials' => $blockHeading === null ? '' : $this->renderStructuredBlock($section, $website),
             default => '',
         };

@@ -128,13 +128,25 @@ try {
         INSERT INTO plans (id,product_id,name,price_monthly,builder_enabled,created_at,updated_at) VALUES (1,1,'Synthetic plan',0,1,NOW(),NOW());
         INSERT INTO services (id,customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at) VALUES (10,1,1,'Synthetic site','website_hosting','active','paid',NOW(),NOW());
         INSERT INTO websites (id,service_id,name,site_path,publish_status,theme_json,builder_enrolled,created_at,updated_at) VALUES (20,10,'Initial','/synthetic-no-files-written','draft','{}',1,NOW(),NOW())");
-    $input = ['website_name' => 'Committed name', 'footer_text' => 'Committed footer'];
+    $input = ['website_name' => 'Committed name', 'footer_text' => 'Committed footer', 'font_pair' => 'editorial'];
     $app->builder()->updateWebsiteSettings(1, 10, $input, null);
     test_assert_same('Committed name', $pdo->query('SELECT name FROM websites WHERE id=20')->fetchColumn());
     test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='website_settings_updated'")->fetchColumn());
     test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='builder.website_settings_updated'")->fetchColumn());
     test_assert_same(false, $pdo->inTransaction());
     echo "[PASS] MariaDB settings metadata event and audit commit together\n"; $passed++;
+
+    $fontSnapshot = App\Services\BuilderSettingsSnapshot::forWebsite($app->builder()->websiteForCustomerService(1,10)['website'],10);
+    test_assert_same('editorial', $fontSnapshot['values']['font_pair']);
+    $fontReceipt = $app->builder()->updateWebsiteSettings(1,10,['website_name'=>'Committed name','footer_text'=>'Retained font'],null,$fontSnapshot['version']);
+    test_assert_same('editorial', $fontReceipt['values']['font_pair']);
+    $fontEvents = (int)$pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn();
+    test_assert_same($fontReceipt, $app->builder()->updateWebsiteSettings(1,10,['website_name'=>'Committed name','footer_text'=>'Retained font'],null,$fontSnapshot['version']));
+    test_assert_same($fontEvents, (int)$pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
+    test_assert_throws(static fn()=>$app->builder()->updateWebsiteSettings(1,10,['website_name'=>'Refused','font_pair'=>'url(https://font.invalid)'],null,$fontReceipt['version']), RuntimeException::class);
+    test_assert_same($fontReceipt, App\Services\BuilderSettingsSnapshot::forWebsite($app->builder()->websiteForCustomerService(1,10)['website'],10));
+    test_assert_same(false, $pdo->inTransaction());
+    echo "[PASS] MariaDB Builder typography receipts preserve omitted fonts refuse invalid tokens and retry without duplicate writes\n"; $passed++;
 
     foreach (['websites' => 'UPDATE', 'service_events' => 'INSERT', 'audit_logs' => 'INSERT'] as $table => $operation) {
         $pdo->exec("DELETE FROM service_events; DELETE FROM audit_logs; UPDATE websites SET name='Initial',theme_json='{}' WHERE id=20");

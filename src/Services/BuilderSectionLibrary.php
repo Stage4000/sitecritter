@@ -34,6 +34,24 @@ final class BuilderSectionLibrary
         });
     }
 
+    /** Export only authored names and stored blocks, never account or operation metadata.
+     * @return string Complete JSON document, or no document on any failure. */
+    public function download(int $customer,int $service,int $actor,?callable $authorize=null):string
+    {
+        return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,array $context):string {
+            $query=$pdo->prepare('SELECT name,block_json,block_sha256 FROM website_builder_sections WHERE website_id=? ORDER BY id ASC LIMIT 201');
+            $query->execute([$context['website']['id']]);
+            $sections=[];
+            while(($row=$query->fetch(PDO::FETCH_ASSOC))!==false) {
+                if(count($sections)>=self::MAX_SECTIONS)throw new BuilderSectionConflict('The section download exceeds the library limit. No partial file was returned.');
+                $sections[]=['name'=>self::validateName((string)$row['name']),'block'=>$this->storedBlock($row)];
+            }
+            $body=self::json(['schema'=>1,'kind'=>'sitecritter-section-reference','sections'=>$sections]);
+            if(strlen($body)>6*1024*1024)throw new BuilderSectionConflict('The section download exceeds 6 MiB. No partial file was returned.');
+            return $body;
+        });
+    }
+
     /** @return array<mixed> */
     public function captureContext(int $customer,int $service,int $actor,?int $page=null,?int $position=null,?int $pageBefore=null,?callable $authorize=null):array
     {

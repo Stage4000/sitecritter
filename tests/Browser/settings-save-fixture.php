@@ -11,6 +11,9 @@ try {
     while (($line=fgets(STDIN))!==false) {
         $input=json_decode($line,true,16,JSON_THROW_ON_ERROR);
         if (isset($input['control'])) {
+            if ($input['control']==='page-preview') {
+                echo json_encode(['html'=>$app->builder()->previewHtml(1,10,$fixture->homePageId)],JSON_THROW_ON_ERROR)."\n";continue;
+            }
             if ($input['control']==='peer') {
                 $current=App\Services\BuilderSettingsSnapshot::forWebsite($app->builder()->websiteForCustomerService(1,10)['website'],10);
                 $app->builder()->updateWebsiteSettings(1,10,['website_name'=>'Peer site','footer_text'=>'Peer footer'],null,$current['version']);

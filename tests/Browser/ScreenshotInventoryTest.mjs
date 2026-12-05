@@ -27,7 +27,7 @@ test('Current actual route/view/template registry is readable and nonempty', () 
         + (existsSync(resolve(root, 'src/Controllers/StoreVariantBatchesController.php')) ? 2 : 0)
         + (existsSync(resolve(root, 'src/Controllers/StoreStockCountsController.php')) ? 2 : 0)
         + (existsSync(resolve(root, 'src/Controllers/BuilderSectionsController.php')) ? 5 : 0);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 119 + addedHtmlGets);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 120 + addedHtmlGets);
     assert.equal(actual.routes.filter(isHtmlRoute).length, 108 + addedHtmlGets);
     for (const suffix of ['', '/{memberId}', '/{memberId}/access', '/{memberId}/code', '/{memberId}/remove']) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/paid-access/members' + suffix && isHtmlRoute(r)));
@@ -75,6 +75,7 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.routes.some(r => r.route === '/services/{id}/builder/releases'));
     assert.ok(actual.views.includes('customer/builder-publication'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/builder/content-export' && !isHtmlRoute(r)));
+    assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/builder/sections/download' && !isHtmlRoute(r)));
     assert.ok(actual.partials.includes('customer/partials/builder-content-export'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/statistics'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/articles/time-preview'));
@@ -319,4 +320,18 @@ test('Builder content export partial cannot be omitted or replaced by another in
     const complete = fixture();
     complete.rendered_partials = [...inv.partials];
     assert.equal(validateCoverage(inv, complete).length, 1);
+});
+
+test('My sections JSON is excluded only for its exact private download handler', () => {
+    const route = '/services/{id}/builder/sections/download';
+    const prefix = "$app->router()->get('/', $handler);\n$app->router()->get('" + route + "', ";
+    const handler = "[App\\Controllers\\BuilderSectionsController::class, 'download']";
+    withRouteSource(prefix + handler + ');', actual => {
+        const excluded = validateCoverage(actual, fixture());
+        assert.equal(excluded.length, 1);
+        assert.equal(excluded[0].route, route);
+        assert.equal(excluded[0].status, 'excluded-json-download');
+        assert.match(excluded[0].reason, /My sections JSON reference/);
+    });
+    assert.throws(() => withRouteSource(prefix + handler.replace("'download'", "'index'") + ');', () => {}), /JSON download route handler changed/);
 });

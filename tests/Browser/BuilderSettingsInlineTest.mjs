@@ -52,7 +52,7 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`website 
 test('pending settings save blocks duplicate submission, retains newer typing and leave protection',async t=>{
  let release;const held=new Promise(r=>release=r);t.after(()=>release());
  const {page,posts}=await environment(t,{intercept:async(route,r,form,count)=>{if(count===1)await held;return deliver(route,r);}});
- await page.getByLabel('Website name',{exact:true}).fill('Earlier website');await save(page);await page.getByLabel('Website name',{exact:true}).fill('Newer website');await page.getByLabel('Website name',{exact:true}).press('Enter');assert.equal(posts.length,1);release();await waitStatus(page,'newer edits are unsaved');assert.equal(await page.getByLabel('Website name',{exact:true}).inputValue(),'Newer website');
+ await page.getByLabel('Page typography',{exact:true}).selectOption('editorial');await page.getByLabel('Website name',{exact:true}).fill('Earlier website');await save(page);await page.getByLabel('Page typography',{exact:true}).selectOption('humanist');await page.getByLabel('Website name',{exact:true}).fill('Newer website');await page.getByLabel('Website name',{exact:true}).press('Enter');assert.equal(posts.length,1);release();await waitStatus(page,'newer edits are unsaved');assert.equal(await page.getByLabel('Website name',{exact:true}).inputValue(),'Newer website');assert.equal(await page.getByLabel('Page typography',{exact:true}).inputValue(),'humanist');
  const compact=page.locator('.site-navigation-compact');if(await compact.isVisible()&&await compact.getAttribute('open')===null)await compact.locator('summary').click();
  const canceled=new Promise(resolve=>page.once('dialog',async d=>{assert.equal(d.type(),'beforeunload');await d.dismiss();resolve();}));await page.getByRole('link',{name:'Overview',exact:true}).filter({visible:true}).click({noWaitAfter:true});await canceled;await save(page);await waitStatus(page,'No unsaved settings');assert.equal(posts.length,2);
 });
@@ -82,7 +82,7 @@ for(const failure of ['wrong-identity','bad-version','html'])test(`malformed ${f
  }});const version=await page.locator('[name=settings_version]').inputValue();await page.getByLabel('Website name',{exact:true}).fill('Retained draft');await save(page);await waitStatus(page,'Save unconfirmed');assert.equal(await page.locator('[name=settings_version]').inputValue(),version);assert.equal(await page.getByLabel('Website name',{exact:true}).inputValue(),'Retained draft');assert.equal((await page.content()).includes('PRIVATE-RESPONSE-DETAIL'),false);assert.equal(posts.length,1);
 });
 for(const fallback of ['javascript','fetch'])test(`native fallback without ${fallback} still saves with scope and version`,async t=>{
- const {page,posts,documents}=await environment(t,{javascript:fallback!=='javascript',fetch:fallback!=='fetch'});const version=await page.locator('[name=settings_version]').inputValue();await page.getByLabel('Website name',{exact:true}).fill('Native saved');await save(page);await page.waitForFunction(version=>document.querySelector('[name=settings_version]').value!==version&&document.getElementById('builder-site-settings').dataset.unsaved==='false',version);assert.equal(posts.length,1);assert.equal(posts[0].settings_identity,'7:1:10:20');assert.match(posts[0].settings_version,/^[a-f0-9]{64}$/);assert.ok(documents()>1);
+ const {page,posts,documents}=await environment(t,{javascript:fallback!=='javascript',fetch:fallback!=='fetch'});const version=await page.locator('[name=settings_version]').inputValue();await page.getByLabel('Page typography',{exact:true}).selectOption('editorial');await page.getByLabel('Website name',{exact:true}).fill('Native saved');await save(page);await page.waitForFunction(version=>document.querySelector('[name=settings_version]').value!==version&&document.getElementById('builder-site-settings').dataset.unsaved==='false',version);assert.equal(posts.length,1);assert.equal(posts[0].settings_identity,'7:1:10:20');assert.match(posts[0].settings_version,/^[a-f0-9]{64}$/);assert.ok(documents()>1);assert.equal(posts[0].font_pair,'editorial');assert.equal(await page.getByLabel('Page typography',{exact:true}).inputValue(),'editorial');
 });
 
 test('credential-bearing links are redacted on validation and never echoed in a receipt or session',async t=>{
@@ -104,4 +104,32 @@ test('simulated restored settings page ignores an earlier pending acknowledgemen
 test('inline recovery clears a native validation error and its stale accessible description after success',async t=>{
  const {page}=await environment(t,{blockFirstEnhancement:true});await page.locator('#builder-site-settings').evaluate(f=>f.noValidate=true);await page.getByLabel('Website name',{exact:true}).fill('');await save(page);await page.locator('#settings-name-error').waitFor();
  await page.waitForFunction(()=>document.getElementById('builder-site-settings').dataset.inlineActive==='true');await page.getByLabel('Website name',{exact:true}).fill('Corrected website');await save(page);await waitStatus(page,'No unsaved settings');assert.equal(await page.locator('#settings-name-error').isVisible(),false);assert.equal(await page.getByLabel('Website name',{exact:true}).getAttribute('aria-invalid'),null);assert.equal(await page.getByLabel('Website name',{exact:true}).getAttribute('aria-describedby'),null);
+});
+
+for (const [pair,family] of [['original','Arial'],['modern','system-ui'],['editorial','Georgia'],['humanist','Trebuchet MS']]) test(`Builder typography ${pair} saves and renders without publishing at 320px`,async t=>{
+ const {page,fixture,posts}=await environment(t,{width:320,theme:'dark'});
+ await page.getByLabel('Page typography',{exact:true}).focus();await page.getByLabel('Page typography',{exact:true}).selectOption(pair);
+ await save(page);await waitStatus(page,'No unsaved settings');assert.equal(posts[0].font_pair,pair);
+ const {html}=await fixture({control:'page-preview'});await page.setContent(html);
+ assert.equal(await page.locator('body').getAttribute('data-builder-typography'),pair==='original'?null:pair);
+ assert.ok((await page.locator('h1').first().evaluate(el=>getComputedStyle(el).fontFamily)).includes(family));
+ if(pair!=='original')await page.addStyleTag({content:'html { font-size:200%; }'});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(el=>({tag:el.tagName,cls:el.className,text:el.textContent.slice(0,45),right:el.getBoundingClientRect().right})))));
+ assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).fontFamily.includes('Georgia')),false);
+ if(process.env.SETTINGS_INLINE_SCREENSHOTS){mkdirSync(process.env.SETTINGS_INLINE_SCREENSHOTS,{recursive:true});await page.screenshot({path:resolve(process.env.SETTINGS_INLINE_SCREENSHOTS,`typography-${pair}-320-dark.png`),fullPage:true});}
+});
+
+test('invalid typography is rejected without changing the saved font and is recoverable inline',async t=>{
+ const {page,responses,posts}=await environment(t);
+ const select=page.getByLabel('Page typography',{exact:true});
+ await select.evaluate(el=>el.add(new Option('Invalid injected style','url(https://font.invalid)')));
+ await select.selectOption('url(https://font.invalid)');await save(page);await waitStatus(page,'settings edits are unsaved');
+ assert.equal(responses.at(-1).status,422);assert.equal(responses.at(-1).state.events,0);assert.equal(await select.getAttribute('aria-invalid'),'true');
+ await select.selectOption('modern');await save(page);await waitStatus(page,'No unsaved settings');assert.equal(await select.getAttribute('aria-invalid'),null);assert.equal(await select.getAttribute('aria-describedby'),'settings-font-help');assert.equal(posts.length,2);
+});
+
+test('an unknown typography acknowledgement preserves the original revision and selected draft',async t=>{
+ const {page}=await environment(t,{intercept:(route,r)=>{const body=JSON.parse(r.body);body.snapshot.values.font_pair='unknown';return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});}});
+ const revision=await page.locator('[name=settings_version]').inputValue();await page.getByLabel('Page typography',{exact:true}).selectOption('editorial');await save(page);await waitStatus(page,'Save unconfirmed');
+ assert.equal(await page.locator('[name=settings_version]').inputValue(),revision);assert.equal(await page.getByLabel('Page typography',{exact:true}).inputValue(),'editorial');
 });

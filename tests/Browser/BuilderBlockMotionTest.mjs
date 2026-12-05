@@ -22,9 +22,9 @@ test('persisted page-load motion renders for every block in preview and publicat
             for (const document of html) {
                 await page.setContent(document);
                 const blocks = page.locator('[data-builder-block]');
-                assert.equal(await blocks.count(), 12);
+                assert.equal(await blocks.count(), 13);
                 assert.deepEqual(await blocks.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).animationName)),
-                    Array.from({length:12}, (_, i) => reducedMotion === 'reduce' || i === 11
+                    Array.from({length:13}, (_, i) => reducedMotion === 'reduce' || i === 12
                         ? 'none' : i % 2 === 0 ? 'sc-block-rise' : 'sc-block-soft-fade'));
                 assert.equal(await page.getByRole('heading', {name:'No motion', exact:true}).isVisible(), true);
             }

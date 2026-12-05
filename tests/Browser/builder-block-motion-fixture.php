@@ -6,7 +6,7 @@ require_once dirname(__DIR__) . '/Support/BuilderMediaFixture.php';
 
 with_builder_media_fixture(static function ($fixture): void {
     $builder = $fixture->application()->builder();
-    $types = ['hero', 'content', 'features', 'gallery', 'form', 'cta', 'faq', 'facts', 'cards', 'process', 'testimonials'];
+    $types = ['hero', 'content', 'features', 'gallery', 'form', 'cta', 'faq', 'facts', 'cards', 'process', 'testimonials', 'pricing'];
     $blocks = [];
     foreach ($types as $i => $type) {
         $blocks[] = ['type' => $type, 'heading' => 'Motion ' . $type, 'body' => 'Visible body',
@@ -16,6 +16,7 @@ with_builder_media_fixture(static function ($fixture): void {
             'facts' => [['value' => '10', 'label' => 'Years']],
             'steps' => [['heading' => 'Step', 'body' => 'Copy']],
             'quotes' => [['name' => 'Customer', 'quote' => 'Nice work']],
+            'plans' => [['heading' => 'Package', 'price' => '$99', 'body' => 'Service', 'features' => ['Included']]],
             'style' => ['animation' => $i % 2 === 0 ? 'rise' : 'soft-fade']];
     }
     $blocks[] = ['type' => 'content', 'heading' => 'No motion', 'body' => 'Always static'];
