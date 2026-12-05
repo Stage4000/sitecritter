@@ -158,7 +158,7 @@ test('Google Fonts catalog is lazy, keyboard accessible, and local at 320px', as
  await status.getByText('No fonts match.',{exact:false}).waitFor();
  assert.equal(await catalog.locator('li').count(),0);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
- assert.ok(requests.every(url=>url.startsWith(origin)));
+ assert.ok(requests.every(url=>new URL(url).origin===origin));
  assert.equal(posts.length,0);
 });
 

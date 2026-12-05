@@ -20,6 +20,7 @@ final class BuilderSectionsController
     public function __construct(private readonly Application $app) {}
     public function index(Request $request):Response { return $this->respond($request,'index'); }
     public function capture(Request $request):Response { return $this->respond($request,'capture'); }
+    public function download(Request $request):Response { return $this->respond($request,'download'); }
     public function detail(Request $request):Response { return $this->respond($request,'detail'); }
     public function preview(Request $request):Response { return $this->respond($request,'preview'); }
     public function receipt(Request $request):Response { return $this->respond($request,'receipt'); }
@@ -41,6 +42,11 @@ final class BuilderSectionsController
             if($post) {
                 foreach(['source_page','source_revision','position','source_hash','name','operation_key','confirm','action','revision'] as $field)$input[$field]=$request->bodyInput($field);
                 $csrf=$request->bodyInput('_csrf');if(!is_string($csrf) || !verify_csrf($csrf))throw new BuilderSectionAccessChanged('Your session needs refreshing. Keep your work and reopen My sections.');
+            }
+            if($mode==='download') {
+                $body=$model->download($customer,$service,$actor,$authorize);
+                return new Response($body,200,['Content-Type'=>'application/json; charset=utf-8',
+                    'Content-Disposition'=>'attachment; filename="sitecritter-sections-reference.json"']+self::HEADERS);
             }
             if($mode==='index') {
                 $search=$request->input('q','');if(!is_string($search))throw new BuilderSectionValidationException('Use a section name search.');
