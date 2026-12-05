@@ -330,6 +330,11 @@ test('canonical authored sections survive typed parsing batched saves immutable 
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,label+' native scroll stays internal');
      await gallery.evaluate(element=>element.scrollLeft=0);
     }
+    if(item.id==='section-content-handover-marginal-record'&&width===1200){
+     const correspondence=await block.evaluate(section=>{const record=node=>{const r=node.getBoundingClientRect();return{top:r.top,left:r.left,right:r.right,font:parseFloat(getComputedStyle(node).fontSize)};};return{main:[...section.querySelectorAll('.builder-reading-before>p')].map(record),notes:[...section.querySelectorAll('.builder-reading-after>p')].map(record)};});
+     assert.equal(correspondence.main.length,3);assert.equal(correspondence.notes.length,3);
+     for(let row=0;row<3;row++){assert.ok(Math.abs(correspondence.main[row].top-correspondence.notes[row].top)<1,'reference note aligns with its source passage');assert.ok(correspondence.main[row].right<correspondence.notes[row].left,'reference has a distinct margin');assert.ok(correspondence.main[row].font>correspondence.notes[row].font,'main reading retains visual priority');}
+    }
     if(item.id==='section-process-gathering-planning-cycle'){
      assert.equal(await block.getByRole('list').count(),1,'cycle retains a native ordered list');
      assert.equal(await block.getByRole('listitem').count(),6,'six real stages remain accessible');

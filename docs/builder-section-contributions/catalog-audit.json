@@ -1,10 +1,10 @@
 {
   "version": 2,
-  "verificationBase": "294fc1525cf938b68519872c9c5fbb1008a7dc26",
-  "acceptedFloor": 192,
-  "remainingTo1000": 808,
-  "registryDefinitions": 189,
-  "verifiedOriginalSectionDesigns": 107,
+  "verificationBase": "0297a68b17cfd732821bc4c7e181ba2a97638fcb",
+  "acceptedFloor": 200,
+  "remainingTo1000": 800,
+  "registryDefinitions": 197,
+  "verifiedOriginalSectionDesigns": 115,
   "verifiedHeroes": 28,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
@@ -12,7 +12,7 @@
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
     "cards": 30,
-    "content": 10,
+    "content": 18,
     "cta": 8,
     "facts": 16,
     "faq": 15,
@@ -384,8 +384,43 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/reading-plates.json": {
+      "entries": 2,
+      "types": {
+        "content": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/editorial-decisions.json": {
+      "entries": 2,
+      "types": {
+        "content": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/context-reading.json": {
+      "entries": 2,
+      "types": {
+        "content": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reference-companion.json": {
+      "entries": 1,
+      "types": {
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/handover-margins.json": {
+      "entries": 1,
+      "types": {
+        "content": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "Only the 192 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
+  "policy": "Only the 200 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
 }

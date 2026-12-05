@@ -39,6 +39,11 @@ use App\Services\BuilderSectionStyles\FacingContextSpreads;
 use App\Services\BuilderSectionStyles\MaterialReading;
 use App\Services\BuilderSectionStyles\PlaceChoicePlaques;
 use App\Services\BuilderSectionStyles\MediaSourceReading;
+use App\Services\BuilderSectionStyles\ReadingPlates;
+use App\Services\BuilderSectionStyles\EditorialDecisions;
+use App\Services\BuilderSectionStyles\ContextReading;
+use App\Services\BuilderSectionStyles\ReferenceCompanion;
+use App\Services\BuilderSectionStyles\HandoverMargins;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -64,6 +69,11 @@ final class BuilderAuthoredCatalog
         'scope-relationships' => ScopeRelationships::class,
         'facing-context-spreads' => FacingContextSpreads::class,
         'material-reading' => MaterialReading::class,
+        'handover-margins' => HandoverMargins::class,
+        'reference-companion' => ReferenceCompanion::class,
+        'context-reading' => ContextReading::class,
+        'editorial-decisions' => EditorialDecisions::class,
+        'reading-plates' => ReadingPlates::class,
         'place-choice-plaques' => PlaceChoicePlaques::class,
         'media-source-reading' => MediaSourceReading::class,
         'features-and-facts-expansion' => FeaturesAndFactsExpansion::class,

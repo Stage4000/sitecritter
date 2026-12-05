@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "verifiedDesigns": 192,
+  "verifiedDesigns": 200,
   "target": 1000,
-  "remaining": 808,
-  "verificationBase": "294fc1525cf938b68519872c9c5fbb1008a7dc26",
+  "remaining": 800,
+  "verificationBase": "0297a68b17cfd732821bc4c7e181ba2a97638fcb",
   "policy": "Each stable ID counts once after real parser/render/responsive/picker checks of this candidate. Excludes runtime variants, copied/reversed recipes, item-count-only changes, stress fixtures and unresolved curations. All use the same editable picker. No merge or deployment.",
   "designs": [
     {
@@ -544,8 +544,20 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-approval-reading-boundary",
+      "source": "config/builder-section-contributions/context-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-chapter-working-spread",
       "source": "config/builder-section-contributions/reference-and-action.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-closing-record-study",
+      "source": "config/builder-section-contributions/editorial-decisions.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -556,14 +568,44 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-handover-marginal-record",
+      "source": "config/builder-section-contributions/handover-margins.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-material-reference-reading",
       "source": "config/builder-section-contributions/material-reading.json",
       "type": "content",
       "kind": "typed-section"
     },
     {
+      "id": "section-content-menu-field-notes",
+      "source": "config/builder-section-contributions/context-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-opening-statement-study",
+      "source": "config/builder-section-contributions/editorial-decisions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-project-note",
       "source": "config/builder-section-contributions/reading-and-action-expansion.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-reference-companion",
+      "source": "config/builder-section-contributions/reference-companion.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-room-brief-working-notes",
+      "source": "config/builder-section-contributions/reading-plates.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -582,6 +624,12 @@
     {
       "id": "section-content-shared-work-context",
       "source": "config/builder-section-contributions/illustrated-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-workshop-picture-interlude",
+      "source": "config/builder-section-contributions/reading-plates.json",
       "type": "content",
       "kind": "typed-section"
     },

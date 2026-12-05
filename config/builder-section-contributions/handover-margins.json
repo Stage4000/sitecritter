@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-handover-marginal-record",
+      "name": "Handover marginal record",
+      "industry": "Software and professional services",
+      "description": "Three complete handover passages keep their corresponding reference notes in a separate aligned margin.",
+      "task": "Read the handover context, its boundary and its next responsibility alongside the notes that qualify each part.",
+      "hierarchy": "The title and an uncropped notebook establish the record. Three main paragraphs form the narrative column; three explicitly named notes occupy a quieter reference margin, each aligned with the passage it qualifies. This is paragraph-level correspondence, not a single title rail or local boxed note between two prose paragraphs. Narrow and changed-paragraph views read the complete source sequence.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Read the handover with its reference notes",
+        "body": "Keep the working context with the handover. Explain what the work supports, who uses its result and which part of the present process the receiving team needs to understand before taking responsibility.\n\nMake the current boundary visible. Identify the material being handed over and distinguish agreed work from ideas that remain outside the present scope. Keep unresolved questions with the record they affect.\n\nName the next responsibility. Say who maintains the material, who can answer a practical question and who takes any remaining decision, so the handover does not depend on finding the original conversation.\n\nContext note: retain the examples that make the explanation concrete. A sample record or a short description of the working setting can help a new colleague connect the account to the task they will actually perform.\n\nBoundary note: keep the reason for a limitation alongside it. Knowing why a particular question remains open is often more useful than a list of outstanding items without their source or intended decision.\n\nResponsibility note: record a usable contact route and the next point at which the work needs review. If a responsibility changes later, update its context and the related record together rather than passing on a name alone.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Illustrated open notebook and fountain pen beside tiles showing a target, bar chart and chess knight.",
+        "style": {
+          "layout": "section-content-handover-marginal-record",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}
