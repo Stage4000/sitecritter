@@ -59,6 +59,11 @@ final class TemplatePreviewContent
      */
     public static function schema(array $schema, array $profile, string $title, bool $home, string $next): array
     {
+        $sections = is_array($schema['sections'] ?? null) ? $schema['sections'] : [];
+        $extended = ['cta', 'faq', 'facts', 'cards', 'process', 'testimonials'];
+        $v2 = BuilderBlockStack::stored($schema) !== null;
+        // Only links constructed by the public catalog controller are demo actions.
+        $next = preg_match('~\A/templates/[1-9][0-9]*/preview(?:\?page=[1-9][0-9]*)?\z~D', $next) === 1 ? $next : '';
         $variant = match ($profile['demo_variant']) {
             'auto', 'stay', 'advisory', 'table' => $profile['demo_variant'],
             default => 'studio',
@@ -69,11 +74,13 @@ final class TemplatePreviewContent
         $sample = [];
         $hasHero = false;
         $hasGallery = false;
-        foreach ((array) ($schema['sections'] ?? []) as $section) {
+        foreach ($v2 ? array_slice($sections, 0, BuilderBlockStack::MAX_BLOCKS) : $sections as $section) {
             if (!is_array($section)) {
                 continue;
             }
-            $type = is_string($section['type'] ?? null) ? strtolower(trim($section['type'])) : '';
+            $type = is_string($section['type'] ?? null) ? ($v2 ? $section['type'] : strtolower(trim($section['type']))) : '';
+            // Match the actual renderer: extended blocks require stored schema v2.
+            if (!$v2 && in_array($type, $extended, true)) { continue; }
             $content = match ($type) {
                 'hero' => [
                     'heading' => $home ? $profile['tagline'] : $title,
@@ -95,15 +102,23 @@ final class TemplatePreviewContent
                     'enabled' => !empty($section['enabled']), 'heading' => 'Get in touch',
                     'intro' => 'This example shows where a customer could send a question. Nothing is sent in the demo.',
                     'success_message' => 'Thanks for your message.', 'submit_label' => 'Send message',
-                    'layout' => ($section['layout'] ?? '') === 'stacked' ? 'stacked' : 'columns',
+                    'layout' => ($section['layout'] ?? '') === 'stacked' ? 'stacked' : ($v2 ? 'split' : 'columns'),
                     'collect_phone' => FormService::collectsPhone($section),
                 ],
+                'cta' => [
+                    'heading' => 'Explore the next step', 'body' => 'This fictional example shows where visitors could learn more.',
+                    'button' => ['label' => 'Explore the demo', 'url' => $next],
+                ],
+                'faq' => ['heading' => 'Example questions', 'entries' => self::pairedExamples($section['entries'] ?? null, false)],
+                'facts' => ['heading' => 'Example facts', 'facts' => self::pairedExamples($section['facts'] ?? null, true)],
+                'cards', 'process', 'testimonials' => self::structuredExamples($type, $section, $detailArt, $profile['detail_alt'], $next),
                 default => [],
             };
             if ($content !== []) {
                 $hasHero = $hasHero || $type === 'hero';
                 $hasGallery = $hasGallery || $type === 'gallery';
-                $sample[] = ['type' => $type] + $content;
+                $sample[] = ['type' => $type] + $content + ($v2
+                    ? ['style' => BuilderBlockStack::options(is_array($section['style'] ?? null) ? $section['style'] : [])] : []);
             }
         }
         if ($sample === []) {
@@ -113,21 +128,78 @@ final class TemplatePreviewContent
             ];
             $hasHero = true;
         }
-        if (!$hasHero && !$hasGallery) {
+        if (!$hasHero && !$hasGallery && (!$v2 || count($sample) < BuilderBlockStack::MAX_BLOCKS)) {
             $sample[] = [
                 'type' => 'gallery', 'heading' => 'A closer look', 'items' => [$heroArt, $detailArt],
                 'image_alts' => $imageAlts,
             ];
-        } elseif (!$hasGallery) {
+        } elseif (!$hasGallery && (!$v2 || count($sample) < BuilderBlockStack::MAX_BLOCKS)) {
             $sample[] = [
                 'type' => 'gallery', 'heading' => 'A closer look', 'items' => [$home ? $detailArt : $heroArt],
                 'image_alts' => $imageAlts,
             ];
         }
-        $theme = (array) ($schema['theme'] ?? []);
-        return [
-            'theme' => ['accent' => $theme['accent'] ?? null, 'demo_variant' => $variant],
+        if ($v2) {
+            foreach ($sample as &$section) { $section['style'] ??= BuilderBlockStack::options([]); }
+            unset($section);
+        }
+        $theme = is_array($schema['theme'] ?? null) ? $schema['theme'] : [];
+        $result = [
+            'theme' => ['accent' => BuilderSiteSettings::accentColor($theme['accent'] ?? null), 'demo_variant' => $variant],
             'sections' => $sample,
         ];
+        return $v2 ? ['version' => BuilderBlockStack::VERSION] + $result : $result;
+    }
+
+    /** Keep only bounded structural entry counts, never authored content.
+     * @return list<array<mixed>> */
+    private static function exampleEntries(mixed $entries, int $limit): array
+    {
+        if (!is_array($entries) || !array_is_list($entries)) { return [[]]; }
+        $entries = array_values(array_filter(array_slice($entries, 0, $limit), is_array(...)));
+        return $entries;
+    }
+
+    /** @return list<array<string,string>> */
+    private static function pairedExamples(mixed $entries, bool $facts): array
+    {
+        $examples = [];
+        foreach (self::exampleEntries($entries, $facts ? 6 : 8) as $index => $entry) {
+            $examples[] = $facts
+                ? ['value' => 'Example ' . ($index + 1), 'label' => 'Replace with a verified fact']
+                : ['question' => 'Sample question ' . ($index + 1),
+                    'answer' => 'This fictional answer demonstrates an expandable question. Replace it with information you have verified.'];
+        }
+        return $examples;
+    }
+
+    /** @param array<mixed> $section
+     * @return array<mixed> */
+    private static function structuredExamples(string $type, array $section, string $art, string $alt, string $next): array
+    {
+        $field = match ($type) { 'cards' => 'items', 'process' => 'steps', default => 'quotes' };
+        $examples = [];
+        foreach (self::exampleEntries($section[$field] ?? null, 6) as $index => $entry) {
+            $number = $index + 1;
+            $example = $type === 'testimonials'
+                ? ['quote' => 'Fictional example: an approved quotation would appear here.', 'name' => 'Fictional person ' . $number,
+                    'role' => 'Sample attribution, not a customer endorsement']
+                : ['heading' => ($type === 'cards' ? 'Sample service ' : 'Sample step ') . $number,
+                    'body' => 'This fictional example shows how you could explain this part of your work.'];
+            if ($type !== 'process') {
+                $hasImage = is_string($entry['image_url'] ?? null) && trim($entry['image_url']) !== '';
+                $example['image_url'] = $hasImage ? $art : '';
+                $example['image_alt'] = $hasImage ? $alt : '';
+            }
+            if ($type === 'cards') {
+                $button = is_array($entry['button'] ?? null) ? $entry['button'] : [];
+                $hasAction = (is_string($button['label'] ?? null) && trim($button['label']) !== '')
+                    || (is_string($button['url'] ?? null) && trim($button['url']) !== '');
+                $example['button'] = ['label' => $hasAction ? 'Explore the demo' : '', 'url' => $hasAction ? $next : ''];
+            }
+            $examples[] = $example;
+        }
+        return ['heading' => match ($type) { 'cards' => 'Example services', 'process' => 'How this example works', default => 'Fictional quotation examples' },
+            $field => $examples];
     }
 }
