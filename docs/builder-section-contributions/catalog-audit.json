@@ -1,27 +1,27 @@
 {
   "version": 2,
-  "verificationBase": "d71ab33b0d85f9b9183adbc935cebe8540e77d78",
-  "acceptedFloor": 174,
-  "remainingTo1000": 826,
-  "registryDefinitions": 171,
-  "verifiedOriginalSectionDesigns": 91,
+  "verificationBase": "98e766700c5817fb84a36ecc33da450112ba7737",
+  "acceptedFloor": 182,
+  "remainingTo1000": 818,
+  "registryDefinitions": 179,
+  "verifiedOriginalSectionDesigns": 99,
   "verifiedHeroes": 26,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 26,
-    "content": 8,
+    "cards": 29,
+    "content": 9,
     "cta": 8,
     "facts": 15,
-    "faq": 14,
+    "faq": 15,
     "features": 14,
-    "form": 9,
+    "form": 10,
     "gallery": 8,
     "hero": 26,
-    "pricing": 16,
-    "process": 22,
+    "pricing": 17,
+    "process": 23,
     "testimonials": 5
   },
   "families": {
@@ -309,8 +309,32 @@
         "gallery": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-media-contributions/choice-records.json": {
+      "entries": 4,
+      "types": {
+        "cards": 3,
+        "process": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/illustrated-document.json": {
+      "entries": 1,
+      "types": {
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/visitor-support-notes.json": {
+      "entries": 3,
+      "types": {
+        "pricing": 1,
+        "faq": 1,
+        "form": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "Only the 174 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
+  "policy": "Only the 182 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
 }

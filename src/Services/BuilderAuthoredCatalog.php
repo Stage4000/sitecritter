@@ -30,6 +30,9 @@ use App\Services\BuilderSectionStyles\QuotationReading;
 use App\Services\BuilderSectionStyles\ReadingRelationships;
 use App\Services\BuilderSectionStyles\ServiceDecisionPages;
 use App\Services\BuilderSectionStyles\ReferenceAndAction;
+use App\Services\BuilderSectionStyles\ChoiceRecords;
+use App\Services\BuilderSectionStyles\IllustratedDocument;
+use App\Services\BuilderSectionStyles\VisitorSupportNotes;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -48,6 +51,9 @@ final class BuilderAuthoredCatalog
         'reading-relationships' => ReadingRelationships::class,
         'service-decision-pages' => ServiceDecisionPages::class,
         'reference-and-action' => ReferenceAndAction::class,
+        'choice-records' => ChoiceRecords::class,
+        'illustrated-document' => IllustratedDocument::class,
+        'visitor-support-notes' => VisitorSupportNotes::class,
         'features-and-facts-expansion' => FeaturesAndFactsExpansion::class,
         'decision-and-journey-expansion' => DecisionAndJourneyExpansion::class,
         'reading-and-action-expansion' => ReadingAndActionExpansion::class,

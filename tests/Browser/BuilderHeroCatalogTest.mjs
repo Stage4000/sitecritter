@@ -1,3 +1,4 @@
+import {fixtureDocumentReader} from './builder-fixture-documents.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -11,6 +12,8 @@ test('authored hero designs retain typed copy owned media and accessible respons
  const php=String.raw`
  require 'tests/bootstrap.php';
  require 'tests/Support/BuilderSectionLibraryFixture.php';
+ require 'tests/Support/BuilderFixtureDocuments.php';
+ $documents=new Tests\Support\BuilderFixtureDocuments();
  $fixture=new Tests\Support\BuilderSectionLibraryFixture();
  try {
   $catalog=App\Services\BuilderHeroCatalog::snapshot();
@@ -58,7 +61,7 @@ test('authored hero designs retain typed copy owned media and accessible respons
     App\Services\BuilderReleaseAssets::verify($artifact);
     $checkedPath=$photo?ltrim($imageData['checkedPath'],'/'):'';
     if($photo && ($artifact['files'][$checkedPath]??null)!==$selected)throw new RuntimeException('Checked hero media was not captured byte-for-byte');
-    $rows[]=['id'=>$design['id'],'content'=>$block,'photo'=>$photo,'imageMode'=>$imageMode,'image'=>$imageData,'tone'=>$tone,'defaultTone'=>$seed['style']['tone'],'preview'=>$preview['body'],'checked'=>$artifact['files']['index.html']];
+    $rows[]=['id'=>$design['id'],'content'=>$block,'photo'=>$photo,'imageMode'=>$imageMode,'image'=>$imageData,'tone'=>$tone,'defaultTone'=>$seed['style']['tone'],'preview'=>$documents->capture($preview['body']),'checked'=>$documents->capture($artifact['files']['index.html'])];
    }
    $wrong=['type'=>'content','heading'=>'Retained plain note','body'=>'No cross-type style.','style'=>['layout'=>$design['id']]];
    $parsed=App\Services\BuilderBlockStack::parse(json_encode([$wrong],JSON_THROW_ON_ERROR),[],'https://platform.example.test');
@@ -69,10 +72,11 @@ test('authored hero designs retain typed copy owned media and accessible respons
   }
   if(App\Services\BuilderHeroCatalog::supports('hero-not-registered','hero'))throw new RuntimeException('Unknown hero accepted');
   if($builder->sectionPreviewHtml(1,10,$plain)!==$plainBefore)throw new RuntimeException('Ordinary block output changed');
-  echo json_encode(['rows'=>$rows,'media'=>$renderMedia],JSON_THROW_ON_ERROR);
+  echo json_encode(['rows'=>$rows,'media'=>$renderMedia,'styles'=>$documents->styles()],JSON_THROW_ON_ERROR);
  }finally{$fixture->close();}
  `;
  const data=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',php],{cwd:root,encoding:'utf8',maxBuffer:32*1024*1024}));
+ const readDocument=fixtureDocumentReader(data.styles);
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});t.after(()=>browser.close());
  const ids=new Set(data.rows.map(r=>r.id));
  const requested=[...new Set((process.env.BUILDER_HERO_IDS||'').split(',').filter(Boolean))];
@@ -89,7 +93,7 @@ test('authored hero designs retain typed copy owned media and accessible respons
    unexpected.push(u.href);return route.abort();
   });
   for(let i=0;i<data.rows.length;i++)for(const kind of ['preview','checked']){
-   const row=data.rows[i];current=row[kind];
+   const row=data.rows[i];current=readDocument(row[kind]);
    await page.goto('https://hero-audit.example.test/case?i='+i+'&kind='+kind);
    const hero=page.locator('[data-builder-block][data-layout="'+row.id+'"]');
    assert.equal(await hero.count(),1);

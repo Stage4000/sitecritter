@@ -1,3 +1,4 @@
+import {fixtureDocumentReader} from './builder-fixture-documents.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -31,6 +32,8 @@ test('canonical authored sections survive typed parsing batched saves immutable 
  const php=String.raw`
  require 'tests/bootstrap.php';
  require 'tests/Support/BuilderSectionLibraryFixture.php';
+ require 'tests/Support/BuilderFixtureDocuments.php';
+ $documents=new Tests\Support\BuilderFixtureDocuments();
  $fixture=new Tests\Support\BuilderSectionLibraryFixture();
  try {
   $catalog=App\Services\BuilderAuthoredCatalog::snapshot();
@@ -156,15 +159,16 @@ test('canonical authored sections survive typed parsing batched saves immutable 
    App\Services\BuilderReleaseAssets::verify($artifact);
    foreach($artifact['files'] as $file=>$body)if(str_starts_with($file,'media/'))$remember('/'.$file,$body);
    foreach([$preview['body'],$artifact['files']['index.html']] as $html)if(str_contains($html,$private)||str_contains($html,'PRIVATE_LIBRARY_ALT'))throw new RuntimeException('Private media metadata leaked');
-   $pages[]=['cases'=>$batch['cases'],'preview'=>$preview['body'],'checked'=>$artifact['files']['index.html']];
+   $pages[]=['cases'=>$batch['cases'],'preview'=>$documents->capture($preview['body']),'checked'=>$documents->capture($artifact['files']['index.html'])];
   }
   if($builder->sectionPreviewHtml(1,10,$plain)!==$plainBefore)throw new RuntimeException('Ordinary block bytes changed');
-  echo json_encode(['pages'=>$pages,'media'=>$media,'platformOrigin'=>$fixture->app->config('url'),'pageId'=>$pageId,'types'=>$types,'designs'=>array_sum($types),'cases'=>count($cases),'skippedHeroes'=>$skippedHeroes,'galleryAdmitted'=>$libraryAdmitted,'namedCompatibility'=>$compatibility,'negativeCases'=>$negativeCount,'fieldLimits'=>App\Services\FormService::FIELD_LIMITS,'plain'=>$plain,'selection'=>$requested],JSON_THROW_ON_ERROR);
+  echo json_encode(['pages'=>$pages,'styles'=>$documents->styles(),'media'=>$media,'platformOrigin'=>$fixture->app->config('url'),'pageId'=>$pageId,'types'=>$types,'designs'=>array_sum($types),'cases'=>count($cases),'skippedHeroes'=>$skippedHeroes,'galleryAdmitted'=>$libraryAdmitted,'namedCompatibility'=>$compatibility,'negativeCases'=>$negativeCount,'fieldLimits'=>App\Services\FormService::FIELD_LIMITS,'plain'=>$plain,'selection'=>$requested],JSON_THROW_ON_ERROR);
  }finally{$fixture->close();}
  `;
  const data=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',php],{
   cwd:root,encoding:'utf8',maxBuffer:64*1024*1024,
  }));
+ const readDocument=fixtureDocumentReader(data.styles);
  const ids=new Set(data.pages.flatMap(batch=>batch.cases.map(item=>item.id)));
  assert.equal(ids.size,data.designs);
  assert.equal(data.pages.reduce((sum,batch)=>sum+batch.cases.length,0),data.cases);
@@ -201,7 +205,7 @@ test('canonical authored sections survive typed parsing batched saves immutable 
    unexpected.push(url.href);return route.abort();
   });
   for(const [batchIndex,batch] of data.pages.entries())for(const kind of report.outputs){
-   current=batch[kind];await page.goto(origin+'/case?batch='+batchIndex+'&kind='+kind);
+   current=readDocument(batch[kind]);await page.goto(origin+'/case?batch='+batchIndex+'&kind='+kind);
    const blocks=page.locator('[data-builder-block]');
    assert.equal(await blocks.count(),batch.cases.length+1,'every case plus the ordinary block reaches '+kind);
    assert.equal(await page.locator('form.contact-form').count(),kind==='checked'?batch.cases.filter(item=>item.type==='form').length:0,'one live form at most');
@@ -325,6 +329,10 @@ test('canonical authored sections survive typed parsing batched saves immutable 
      }
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,label+' native scroll stays internal');
      await gallery.evaluate(element=>element.scrollLeft=0);
+    }
+    if(item.id==='section-cards-outline-enquiry-pockets'){
+     const images=await block.locator('.builder-entry-image').evaluateAll(nodes=>nodes.map(image=>{const bounds=image.getBoundingClientRect();const unit=parseFloat(getComputedStyle(document.documentElement).fontSize);return{width:bounds.width,height:bounds.height,unit,fit:getComputedStyle(image).objectFit};}));
+     for(const image of images){assert.ok(image.width<=22*image.unit+1,'enquiry reference remains compact');assert.ok(image.height<=14*image.unit+1,'reference image cannot dominate the enquiry choices');assert.equal(image.fit,'contain','complete uploaded reference remains visible');}
     }
     if(item.id==='section-gallery-sticky-image-leaves'&&width===1200&&item.tone===item.defaultTone){
      await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));

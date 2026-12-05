@@ -48,7 +48,7 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
  });
  test('real mixed-industry authored page saves previews and serves checked images at all required widths',{timeout:120000},async t=>{
   const e=await environment(t,1200,'light',true);await mediaRoutes(e.page,e);await e.page.goto(origin+builder+'/pages/'+e.ready.contact);await e.page.locator('#block-studio').waitFor({state:'visible'});
-  const ids=['hero-captioned-reference','section-cards-account-routing-column','section-process-itinerary-axis','section-features-handover-cause-spine','section-facts-opening-term-notes','section-content-chapter-working-spread','section-cta-headline-conversation','section-pricing-commercial-sidenote','section-faq-order-topic-folio','section-gallery-whole-image-reader','section-form-service-case-folio','section-testimonials-annotated-columns'];
+  const ids=['hero-captioned-reference','section-cards-scene-caption-choices','section-process-checkpoint-signatures','section-features-handover-cause-spine','section-facts-opening-term-notes','section-content-sample-reading-band','section-cta-headline-conversation','section-pricing-shared-brief-rail','section-faq-sticky-question-notes','section-gallery-whole-image-reader','section-form-optional-reply-desk','section-testimonials-annotated-columns'];
   const selected=ids.map(id=>{const d=designs.find(d=>d.id===id);assert.ok(d,'admitted real design '+id);return d;});
   const initial=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());for(const d of selected)await choose(e,d);
   const stack=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());assert.deepEqual(stack.slice(0,initial.length),initial);

@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "verifiedDesigns": 174,
+  "verifiedDesigns": 182,
   "target": 1000,
-  "remaining": 826,
-  "verificationBase": "d71ab33b0d85f9b9183adbc935cebe8540e77d78",
+  "remaining": 818,
+  "verificationBase": "98e766700c5817fb84a36ecc33da450112ba7737",
   "policy": "Each stable ID counts once after real parser/render/responsive/picker checks of this candidate. Excludes runtime variants, copied/reversed recipes, item-count-only changes, stress fixtures and unresolved curations. All use the same editable picker. No merge or deployment.",
   "designs": [
     {
@@ -460,8 +460,20 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-image-action-cassettes",
+      "source": "config/builder-media-contributions/choice-records.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-library-route-hub",
       "source": "config/builder-section-contributions/visitor-decision-cards.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-outline-enquiry-pockets",
+      "source": "config/builder-media-contributions/choice-records.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -486,6 +498,12 @@
     {
       "id": "section-cards-repair-reference-panels",
       "source": "config/builder-section-contributions/transaction-journeys.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-scene-caption-choices",
+      "source": "config/builder-media-contributions/choice-records.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -528,6 +546,12 @@
     {
       "id": "section-content-run-in-story",
       "source": "config/builder-section-contributions/reading-and-action.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-sample-reading-band",
+      "source": "config/builder-section-contributions/illustrated-document.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -664,6 +688,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-sticky-question-notes",
+      "source": "config/builder-section-contributions/visitor-support-notes.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-bookend-lanes",
       "source": "config/builder-section-contributions/features-and-facts-expansion.json",
       "type": "features",
@@ -720,6 +750,12 @@
     {
       "id": "section-form-message-workspace",
       "source": "config/builder-section-contributions/contact-conversations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-optional-reply-desk",
+      "source": "config/builder-section-contributions/visitor-support-notes.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -868,6 +904,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-shared-brief-rail",
+      "source": "config/builder-section-contributions/visitor-support-notes.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-software-commission-folio",
       "source": "config/builder-section-contributions/offer-decisions.json",
       "type": "pricing",
@@ -894,6 +936,12 @@
     {
       "id": "section-process-case-reading-register",
       "source": "config/builder-section-contributions/transaction-journeys.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-checkpoint-signatures",
+      "source": "config/builder-media-contributions/choice-records.json",
       "type": "process",
       "kind": "typed-section"
     },
