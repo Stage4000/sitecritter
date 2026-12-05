@@ -35,8 +35,15 @@ class OfflineFontStaging(unittest.TestCase):
             font = b'\x00\x01\x00\x00Fixture TrueType bytes.'
             (folder / 'METADATA.pb').write_text('name: "Abel"\nlicense: "OFL"\n', encoding='ascii')
             (folder / 'OFL.txt').write_bytes(notice)
+            (folder / 'OFL.txt').chmod(0o755)
             (folder / 'Abel-Regular.ttf').write_bytes(font)
-            git(repo, 'add', 'ofl')
+            for family, name, license_id in [('yellowtail', 'Yellowtail', 'APACHE2'), ('satisfy', 'Satisfy', 'OFL')]:
+                apache = repo / 'apache' / family
+                apache.mkdir(parents=True)
+                (apache / 'METADATA.pb').write_text(f'name: "{name}"\nlicense: "{license_id}"\n', encoding='ascii')
+                (apache / 'LICENSE.txt').write_bytes(notice)
+                (apache / (name + '.ttf')).write_bytes(font)
+            git(repo, 'add', 'ofl', 'apache')
             git(repo, '-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'test pin')
             pin = git(repo, 'rev-parse', 'HEAD').decode().strip()
             (folder / 'Abel-Regular.ttf').write_bytes(b'Uncommitted file must never be read.')
@@ -44,7 +51,12 @@ class OfflineFontStaging(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Pinned Git object'):
                 INSTALLER.GitSnapshot(repo)
             with patch.object(INSTALLER, 'PIN', pin), patch.object(INSTALLER, 'read', side_effect=AssertionError('Network used')):
-                self.assertEqual(INSTALLER.install('abel', target, snapshot=INSTALLER.GitSnapshot(repo)), target / 'abel')
+                snapshot = INSTALLER.GitSnapshot(repo)
+                self.assertEqual(INSTALLER.install('abel', target, snapshot=snapshot), target / 'abel')
+                self.assertEqual(INSTALLER.install('yellowtail', target, snapshot=snapshot), target / 'yellowtail')
+                self.assertEqual((target / 'yellowtail/LICENSE.txt').read_bytes(), notice)
+                with self.assertRaisesRegex(ValueError, 'license does not match'):
+                    INSTALLER.install('satisfy', target, snapshot=snapshot)
                 stale = (target / 'abel/manifest.json').read_bytes()
                 manifest = json.loads(stale)
                 self.assertEqual(pin, manifest['source_commit'])

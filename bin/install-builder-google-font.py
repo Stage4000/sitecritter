@@ -15,7 +15,7 @@ import urllib.parse
 import urllib.request
 
 PIN = '4662aa00aa3cbe69de11428b65ead922c2ab9683'
-LICENSES = {'ofl': 'OFL.txt', 'apache': 'LICENSE.txt', 'ufl': 'UFL.txt'}
+LICENSES = {'ofl': ('OFL', 'OFL.txt'), 'apache': ('APACHE2', 'LICENSE.txt'), 'ufl': ('UFL', 'UFL.txt')}
 # Exact OFL notices for families whose Google mirror omits the notice.
 # Upstream repositories/revisions are bound by the family's pinned METADATA.pb.
 NOTICE_SOURCES = {
@@ -74,7 +74,9 @@ class GitSnapshot:
                 continue
             header, path = record.split(b'\t', 1)
             mode, kind, sha = header.decode('ascii').split()
-            if mode != '100644' or kind != 'blob':
+            # Git may mark a notice executable. Read its pinned bytes as data;
+            # still refuse symlinks, submodules, or any other object type.
+            if mode not in ('100644', '100755') or kind != 'blob':
                 continue
             decoded = path.decode('utf-8')
             if not decoded.startswith(prefix):
@@ -106,7 +108,7 @@ class GitSnapshot:
 
 def list_family(slug, family, snapshot=None):
     key = slug.replace('-', '')
-    for folder, license_name in LICENSES.items():
+    for folder, (license_id, license_name) in LICENSES.items():
         directory = f'{folder}/{key}'
         if snapshot is not None:
             entries = snapshot.entries(directory)
@@ -123,7 +125,7 @@ def list_family(slug, family, snapshot=None):
         metadata = source_file(directory, entries['METADATA.pb'], 256 * 1024, snapshot).decode()
         if not re.search(r'^name:\s*"' + re.escape(family) + r'"\s*$', metadata, re.MULTILINE):
             continue
-        if not re.search(r'^license:\s*"' + folder.upper() + r'"\s*$', metadata, re.MULTILINE):
+        if not re.search(r'^license:\s*"' + license_id + r'"\s*$', metadata, re.MULTILINE):
             raise ValueError('Upstream family license does not match the allowed directory')
         if folder == 'ufl' and slug in UFL_ALTERNATE and 'LICENCE.txt' in entries:
             license_name = 'LICENCE.txt'
