@@ -150,6 +150,155 @@ final class BuilderCatalogGrid
 [data-layout="briefing-ribbon"] .builder-entry:not(:nth-child(4n + 1)){border-inline-start:1px dashed currentColor}
 }
 
+/* Editorial refinements to two existing compositions. Their stable picker IDs and
+   native markup remain unchanged. Unselected compositions retain Bootstrap rows. */
+[data-builder-block]:is([data-layout="composition-12_6-6_3-3-3-3"],[data-layout="composition-12_4-4-4_6-6_3-3-3-3"]) > .shell {
+    container: editorial-composition / inline-size;
+    --editorial-rule: color-mix(in srgb,currentColor 34%,transparent);
+    --editorial-wash: color-mix(in srgb,currentColor 7%,transparent);
+}
+[data-builder-block][data-layout="composition-12_6-6_3-3-3-3"] > .shell > h2 {
+    border-block-start: 3px solid currentColor;
+    margin: 0;
+    max-width: 18ch;
+    padding-block: .75rem 1.4rem;
+    line-height: 1.08;
+    letter-spacing: -.042em;
+    text-wrap: balance;
+}
+[data-builder-block][data-layout="composition-12_6-6_3-3-3-3"] .builder-faq-entries.row {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    margin: 0;
+}
+[data-builder-block][data-layout="composition-12_6-6_3-3-3-3"] .builder-faq-entries.row > details {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-block-end: 1px solid var(--editorial-rule,currentColor);
+    border-radius: 0;
+    background: transparent;
+}
+[data-builder-block][data-layout="composition-12_6-6_3-3-3-3"] .builder-faq-entries.row > details:first-child {
+    margin-block-end: .65rem;
+    background: var(--editorial-wash,transparent);
+    border-block-end: 0;
+    border-inline-start: .25rem solid currentColor;
+}
+[data-builder-block][data-layout="composition-12_6-6_3-3-3-3"] details > summary {
+    min-block-size: 44px;
+    padding: .9rem clamp(.65rem,3vw,1.5rem);
+    margin: 0;
+    line-height: 1.45;
+    list-style-position: inside;
+    overflow-wrap: anywhere;
+}
+[data-builder-block][data-layout="composition-12_6-6_3-3-3-3"] details:first-child > summary {
+    padding-block: 1.25rem;
+    font-size: 1.22em;
+    letter-spacing: -.016em;
+}
+[data-builder-block][data-layout="composition-12_6-6_3-3-3-3"] details > summary:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+[data-builder-block][data-layout="composition-12_6-6_3-3-3-3"] details > .content-copy {
+    max-width: 62ch;
+    padding: 0 clamp(.65rem,3vw,1.5rem) 1rem;
+    margin: 0;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+}
+@media (min-width: 48em) {
+    [data-builder-block][data-layout="composition-12_6-6_3-3-3-3"] > .shell:has(> h2) {
+        display: grid;
+        grid-template-columns: minmax(0,1fr) minmax(0,2.15fr);
+        gap: clamp(1.5rem,4vw,4.75rem);
+        align-items: start;
+    }
+}
+
+/* A museum route reads as a guide: a broad invitation followed by numbered
+   choices, not an equal-weight set of cards. Ornaments carry no information. */
+[data-builder-block][data-layout="composition-12_4-4-4_6-6_3-3-3-3"] > .shell > h2 {
+    max-width: 22ch;
+    margin: 0 0 clamp(.9rem,3vw,1.5rem);
+    letter-spacing: -.04em;
+    line-height: 1.12;
+    text-wrap: balance;
+}
+[data-builder-block][data-layout="composition-12_4-4-4_6-6_3-3-3-3"] .feature-list.row {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: 0;
+    margin: 0;
+    counter-reset: editorial-route;
+}
+[data-builder-block][data-layout="composition-12_4-4-4_6-6_3-3-3-3"] .feature-list.row > li {
+    display: grid;
+    grid-template-columns: minmax(1.8rem,max-content) minmax(0,1fr);
+    align-items: baseline;
+    gap: .6rem;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    border-block-start: 1px solid var(--editorial-rule,currentColor);
+    padding: .8rem .5rem;
+    list-style-position: inside;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+    counter-increment: editorial-route;
+}
+[data-builder-block][data-layout="composition-12_4-4-4_6-6_3-3-3-3"] .feature-list > li::before {
+    content: counter(editorial-route,decimal-leading-zero) / "";
+    font: 700 .75em / 1.3 ui-monospace,monospace;
+    color: var(--builder-ink,currentColor);
+}
+[data-builder-block][data-layout="composition-12_4-4-4_6-6_3-3-3-3"] .feature-list.row > li:first-child {
+    grid-column: 1 / -1;
+    margin-block-end: .9rem;
+    padding: clamp(1rem,4vw,2.1rem);
+    border-block-start: 3px solid currentColor;
+    background: var(--editorial-wash,transparent);
+    color: var(--builder-ink,currentColor);
+    font-size: 1.28em;
+    font-weight: 680;
+    letter-spacing: -.018em;
+    line-height: 1.35;
+}
+@container editorial-composition (min-width: 40em) {
+    [data-builder-block][data-layout="composition-12_4-4-4_6-6_3-3-3-3"] .feature-list.row {
+        grid-template-columns: repeat(2,minmax(0,1fr));
+        column-gap: clamp(1rem,3vw,2rem);
+    }
+    [data-builder-block][data-layout="composition-12_4-4-4_6-6_3-3-3-3"] .feature-list.row > li:first-child {
+        grid-template-columns: minmax(2.4rem,max-content) minmax(0,46rem);
+        font-size: 1.5em;
+    }
+}
+
+/* The reading panels take their hue from the site without using it for text. */
+[data-builder-block][data-layout="composition-12_6-6_3-3-3-3"] .builder-faq-entries.row > details:first-child {
+    border-inline-start-color: var(--accent,currentColor);
+    background: linear-gradient(105deg,color-mix(in srgb,var(--accent,currentColor) 13%,transparent),transparent 82%),var(--editorial-wash,transparent);
+}
+[data-builder-block][data-layout="composition-12_4-4-4_6-6_3-3-3"] .feature-list.row > li:first-child {
+    border-block-start-color: var(--accent,currentColor);
+    background: linear-gradient(135deg,color-mix(in srgb,var(--accent,currentColor) 16%,transparent),transparent 76%),var(--editorial-wash,transparent);
+}
+[data-builder-block][data-layout="composition-12_4-4-4_6-6_3-3-3"] .feature-list > li:first-child::before {
+    display: grid;
+    place-items: center;
+    inline-size: 1.7rem;
+    aspect-ratio: 1;
+    border: 1px solid var(--editorial-rule,currentColor);
+    border-radius: 50%;
+    align-self: start;
+}
+
 CSS;
     }
 }

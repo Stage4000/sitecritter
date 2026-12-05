@@ -80,6 +80,7 @@ test('all authored structured block compositions parse and render in saved previ
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});
  t.after(()=>browser.close());
  const report={compositions:designs.length,newCandidates:contributions.length,widths:[320,768,1200],outputs:[]};
+ const editorial = new Set(['composition-12_6-6_3-3-3-3','composition-12_4-4-4_6-6_3-3-3-3']);
  for(const width of report.widths) for(const kind of ['preview','checked']){
   const page=await browser.newPage({viewport:{width,height:900},javaScriptEnabled:false});
   await page.route('**/*',route=>route.abort());
@@ -95,6 +96,37 @@ test('all authored structured block compositions parse and render in saved previ
     }
    }
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'collapsed output fits '+width);
+   const faq=page.locator('[data-layout="composition-12_6-6_3-3-3-3"]');
+   const route=page.locator('[data-layout="composition-12_4-4-4_6-6_3-3-3"]');
+   if(await faq.count()){
+    const summary=faq.locator('details:first-child > summary');
+    await summary.focus();
+    assert.equal(await summary.evaluate(el=>getComputedStyle(el).outlineStyle),'solid','the native disclosure retains a visible keyboard focus');
+    await summary.press('Enter');
+    assert.equal(await faq.locator('details[open]').count(),1,'opening a question does not open its neighbors');
+    const feature=await faq.evaluate(el=>{
+     const heading=el.querySelector('h2'), list=el.querySelector('.builder-faq-entries');
+     const controls=[...list.querySelectorAll('summary')];
+     return {headingX:heading.getBoundingClientRect().x,listX:list.getBoundingClientRect().x,
+      headingY:heading.getBoundingClientRect().y,listY:list.getBoundingClientRect().y,
+      lead:parseFloat(getComputedStyle(controls[0]).fontSize),rest:parseFloat(getComputedStyle(controls[1]).fontSize),
+      allAccessible:controls.every(x=>x.getBoundingClientRect().height>=44)};
+    });
+    assert.ok(feature.lead>feature.rest&&feature.allAccessible,'question hierarchies and primary touch targets survive all widths');
+    if(width<768) assert.ok(feature.headingY<feature.listY,'phone reads heading then disclosures');
+    else assert.ok(feature.headingX<feature.listX,'desktop retains the question list and its side heading');
+    await summary.press('Enter');
+   }
+   if(await route.count()){
+    const hierarchy=await route.locator('.feature-list').evaluate(list=>{
+     const [lead,second,third]=list.children, a=lead.getBoundingClientRect(), b=second.getBoundingClientRect(), c=third.getBoundingClientRect();
+     return {lead:parseFloat(getComputedStyle(lead).fontSize),rest:parseFloat(getComputedStyle(second).fontSize),
+      full:Math.abs(a.width-list.getBoundingClientRect().width)<=1, nextRow:b.top>=a.bottom, pairs:Math.abs(b.top-c.top)<1};
+    });
+    assert.ok(hierarchy.lead>hierarchy.rest&&hierarchy.full&&hierarchy.nextRow,'museum guide keeps one leading invitation ahead of numbered alternatives');
+    if(width===320) assert.equal(hierarchy.pairs,false);
+    if(width===1200) assert.equal(hierarchy.pairs,true);
+   }
    await page.locator('[data-builder-composition] > details').evaluateAll(items=>items.forEach(item=>item.open=true));
    const read=await page.evaluate(()=>({
     fits:document.documentElement.scrollWidth<=innerWidth,
@@ -122,12 +154,14 @@ test('all authored structured block compositions parse and render in saved previ
     assert.equal(actual.cellsFit,true,'editable content fits cells '+d.id+' at '+width);
     const pairs=kits[d.kit][4].slice(0,d.rows.flat().length);
     for(let i=0;i<pairs.length;i++)for(const text of pairs[i])assert.ok(actual.text[i].includes(text.replace(/\s+/g,' ').trim()),'complete authored copy reaches '+kind+' '+d.id+': '+text);
-    assert.deepEqual(actual.rows,width===320?d.rows.flat().map(()=>[12]):d.rows,d.id+' at '+width);
-    footprints.add(JSON.stringify(actual.rows));
+    if(!editorial.has(d.id)){
+     assert.deepEqual(actual.rows,width===320?d.rows.flat().map(()=>[12]):d.rows,d.id+' at '+width);
+     footprints.add(JSON.stringify(actual.rows));
+    }
    }
   }
   assert.equal(index,designs.length,'every layout must reach checked public output');
-  if(width>=768)assert.equal(footprints.size,designs.length);
+  if(width>=768)assert.equal(footprints.size,designs.length-editorial.size);
   report.outputs.push({kind,width,rendered:index,distinctFootprints:footprints.size,noOverflow:true});
   await page.close();
  }
