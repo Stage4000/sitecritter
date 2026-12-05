@@ -1,28 +1,28 @@
 {
   "version": 2,
-  "verificationBase": "6d0e6f8cc94abfad224b12cec2d22c7520421870",
-  "acceptedFloor": 219,
-  "remainingTo1000": 781,
-  "registryDefinitions": 216,
-  "verifiedOriginalSectionDesigns": 129,
+  "verificationBase": "aa1778735338abca51bc17b7187795e43dedab39",
+  "acceptedFloor": 226,
+  "remainingTo1000": 774,
+  "registryDefinitions": 223,
+  "verifiedOriginalSectionDesigns": 136,
   "verifiedHeroes": 33,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 32,
-    "content": 19,
-    "cta": 8,
+    "cards": 33,
+    "content": 20,
+    "cta": 9,
     "facts": 18,
     "faq": 17,
     "features": 16,
     "form": 12,
     "gallery": 12,
     "hero": 33,
-    "pricing": 18,
+    "pricing": 20,
     "process": 25,
-    "testimonials": 6
+    "testimonials": 8
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -492,16 +492,48 @@
         "hero": 2
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/principle-art-direction.json": {
+      "entries": 2,
+      "types": {
+        "testimonials": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/setting-conversations.json": {
+      "entries": 2,
+      "types": {
+        "cards": 1,
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/offer-action-readings.json": {
+      "entries": 3,
+      "types": {
+        "cta": 1,
+        "pricing": 2
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "219 entries have technical validation; only the two explicit qualityApprovedIds have passed the revised visual gate. The other 217 remain subject to visual re-audit. No merge/deployment.",
-  "qualityReview": "User confirmed these screenshots meet the required hero quality level on 2026-12-05. The preceding 217 technical candidates still require visual re-audit.",
+  "policy": "226 technically validated entries, including this seven-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
+  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new seven-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
     "hero-captioned-afterbrief"
   ],
   "qualityApprovedDesigns": 2,
-  "qualityRemaining": 998
+  "qualityRemaining": 998,
+  "independentlyReviewedBatchIds": [
+    "section-testimonials-open-principle-posters",
+    "section-testimonials-principle-reference-plates",
+    "section-cards-enquiry-decision-bands",
+    "section-content-setting-note-reading",
+    "section-cta-invitation-anchor",
+    "section-pricing-offer-title-address",
+    "section-pricing-handover-premise"
+  ]
 }

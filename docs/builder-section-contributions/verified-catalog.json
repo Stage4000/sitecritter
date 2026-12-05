@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 219,
+  "verifiedDesigns": 226,
   "target": 1000,
-  "remaining": 781,
-  "verificationBase": "dbfb7529a9402b7a16f85218d4d14ff841ecfc0a",
-  "policy": "219 entries have technical validation; only the two explicit qualityApprovedIds have passed the revised visual gate. The other 217 remain subject to visual re-audit. No merge/deployment.",
+  "remaining": 774,
+  "verificationBase": "aa1778735338abca51bc17b7187795e43dedab39",
+  "policy": "226 technically validated entries, including this seven-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
   "designs": [
     {
       "id": "action-ticket",
@@ -502,6 +502,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-enquiry-decision-bands",
+      "source": "config/builder-section-contributions/setting-conversations.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-image-action-cassettes",
       "source": "config/builder-media-contributions/choice-records.json",
       "type": "cards",
@@ -670,6 +676,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-setting-note-reading",
+      "source": "config/builder-section-contributions/setting-conversations.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-shared-work-context",
       "source": "config/builder-section-contributions/illustrated-reading.json",
       "type": "content",
@@ -696,6 +708,12 @@
     {
       "id": "section-cta-headline-conversation",
       "source": "config/builder-section-contributions/reference-and-action.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-invitation-anchor",
+      "source": "config/builder-section-contributions/offer-action-readings.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -1060,6 +1078,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-handover-premise",
+      "source": "config/builder-section-contributions/offer-action-readings.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-home-work-record",
       "source": "config/builder-section-contributions/offer-decisions.json",
       "type": "pricing",
@@ -1080,6 +1104,12 @@
     {
       "id": "section-pricing-occasion-quote-headline",
       "source": "config/builder-section-contributions/coverage-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-offer-title-address",
+      "source": "config/builder-section-contributions/offer-action-readings.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -1252,6 +1282,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-open-principle-posters",
+      "source": "config/builder-section-contributions/principle-art-direction.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-principle-reference-plates",
+      "source": "config/builder-section-contributions/principle-art-direction.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-source-ledger",
       "source": "config/builder-section-contributions/quotation-voices.json",
       "type": "testimonials",
@@ -1322,12 +1364,21 @@
     "composition-8-4_6-3-3",
     "composition-8-4_6-6_8-4"
   ],
-  "qualityReview": "User confirmed these screenshots meet the required hero quality level on 2026-12-05. The preceding 217 technical candidates still require visual re-audit.",
+  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new seven-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
     "hero-captioned-afterbrief"
   ],
   "qualityApprovedDesigns": 2,
-  "qualityRemaining": 998
+  "qualityRemaining": 998,
+  "independentlyReviewedBatchIds": [
+    "section-testimonials-open-principle-posters",
+    "section-testimonials-principle-reference-plates",
+    "section-cards-enquiry-decision-bands",
+    "section-content-setting-note-reading",
+    "section-cta-invitation-anchor",
+    "section-pricing-offer-title-address",
+    "section-pricing-handover-premise"
+  ]
 }

@@ -1,4 +1,5 @@
 import {fixtureDocumentReader} from './builder-fixture-documents.mjs';
+import {registerPrincipleReflowTests} from './builder-principle-reflow-cases.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -11,6 +12,8 @@ const origin='https://authored-audit.example.test';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE
  ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 const normalize=value=>value.replace(/\s+/gu,' ').trim();
+registerPrincipleReflowTests(chromium);
+const artDirectionReflowIds=new Set(['section-testimonials-open-principle-posters','section-testimonials-principle-reference-plates','section-cards-enquiry-decision-bands','section-content-setting-note-reading','section-cta-invitation-anchor','section-pricing-offer-title-address','section-pricing-handover-premise']);
 
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
@@ -181,7 +184,7 @@ test('canonical authored sections survive typed parsing batched saves immutable 
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});
  t.after(()=>browser.close());
  const report={designs:data.designs,cases:data.cases,batches:data.pages.length,types:data.types,selection:data.selection,
-  widths:[320,768,1200],tones:['light','tint','dark'],outputs:['preview','checked'],renders:0,
+  widths:[320,768,1200],tones:['light','tint','dark'],outputs:['preview','checked'],renders:0,enlargedReflows:0,
   skippedHeroes:data.skippedHeroes,galleryAdmitted:data.galleryAdmitted,immutableMediaFiles:Object.keys(data.media).filter(path=>path.startsWith('/media/')).length,
   sourceNegativeCases:data.negativeCases,namedCompatibility:data.namedCompatibility,
   namedPolicy:'Legacy runtime whitelist retained; typed curation source guard checked separately.',
@@ -412,6 +415,22 @@ test('canonical authored sections survive typed parsing batched saves immutable 
      const clip=await block.boundingBox();assert.ok(clip,'actual section bounds are available');
      const name=`${item.id}-${item.variant}-${width}.png`;await page.screenshot({path:resolve(process.env.BUILDER_AUTHORED_EVIDENCE,name),fullPage:true,clip});report.screenshots.push(name);
     }
+    if(artDirectionReflowIds.has(item.id)){
+     const originalSize=await page.evaluate(()=>document.documentElement.style.fontSize);
+     await page.evaluate(()=>document.documentElement.style.fontSize='32px');
+     const fractures=await block.evaluate(element=>{
+      const failures=[],walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);let text;
+      while(text=walker.nextNode())for(const word of text.textContent.matchAll(/[\p{L}\p{N}]+/gu)){
+       const range=document.createRange();range.setStart(text,word.index);range.setEnd(text,word.index+word[0].length);
+       const boxes=[...range.getClientRects()].filter(box=>box.width>0&&box.height>0);
+       if(boxes.length>1||boxes.some(box=>box.left<-.5||box.right>innerWidth+.5))failures.push(word[0]);
+      }
+      return failures;
+     });
+     assert.deepEqual(fractures,[],label+' enlarged text retains complete words within the viewport');
+     await page.evaluate(size=>document.documentElement.style.fontSize=size,originalSize);
+     report.enlargedReflows++;
+    }
     report.renders++;
    }
    const ordinary=actual.at(-1);assert.equal(ordinary.id,'stacked');assert.ok(normalize(ordinary.text).includes(data.plain.body));assert.deepEqual(ordinary.overflow,[],'ordinary block keeps fitting');
@@ -423,5 +442,5 @@ test('canonical authored sections survive typed parsing batched saves immutable 
  }
  assert.equal(report.renders,data.cases*report.widths.length*report.outputs.length);
  if(process.env.BUILDER_AUTHORED_EVIDENCE){mkdirSync(process.env.BUILDER_AUTHORED_EVIDENCE,{recursive:true});writeFileSync(resolve(process.env.BUILDER_AUTHORED_EVIDENCE,'authored-render-audit.json'),JSON.stringify(report,null,2)+'\n');}
- t.diagnostic(JSON.stringify({designs:report.designs,cases:report.cases,batches:report.batches,renders:report.renders,types:report.types,galleryAdmitted:report.galleryAdmitted,status:report.status}));
+ t.diagnostic(JSON.stringify({designs:report.designs,cases:report.cases,batches:report.batches,renders:report.renders,enlargedReflows:report.enlargedReflows,types:report.types,galleryAdmitted:report.galleryAdmitted,status:report.status}));
 });

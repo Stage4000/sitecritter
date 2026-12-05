@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-cards-enquiry-decision-bands",
+      "name": "Enquiry decision bands",
+      "industry": "Professional services",
+      "description": "Generous illustrated subject stages meet a full-width enquiry band and an inset preparation brief.",
+      "task": "Choose the conversation you need, then check the information to bring to it.",
+      "hierarchy": "Subject and optional image establish the choice. The real enquiry crosses the complete record as a distinct decision band, followed by a separate inset preparation passage. It is not an action beside a subject title, an end stub, an image-action side cassette or an oversized invitation placed before the subject.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "A clear brief. A good place to start.",
+        "items": [
+          {
+            "heading": "Make room for better ideas",
+            "body": "Bring the question your group needs to work through, who will join the session and the material already available. We can use that starting point to discuss the workshop format and what needs to happen next.",
+            "image_url": "/assets/builder-demos/advisory-hero.webp",
+            "image_alt": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
+            "button": {
+              "label": "Discuss the workshop",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "See your space in a new way",
+            "body": "Tell us how the room is used and what you would like to change. A few photographs, relevant dimensions and a note about existing fittings give the room brief a useful starting point.",
+            "image_url": "/assets/builder-demos/studio-hero.webp",
+            "image_alt": "Illustrated green studio with a curved desk, computer, sofa and large window.",
+            "button": {
+              "label": "Discuss the room brief",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-enquiry-decision-bands",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-setting-note-reading",
+      "name": "Setting note reading",
+      "industry": "Restaurants and hospitality",
+      "description": "An illustrated dining room and an overlapping opaque note open the conversation; a separate reading passage carries the practical details.",
+      "task": "Use an illustrated setting to frame a group meal enquiry, then keep the actual arrangements in a separate working record.",
+      "hierarchy": "The first real paragraph group is an opaque, bounded note that crosses the edge of the opening picture field. It explains how to read the illustrated setting and what questions to bring. The later paragraph group continues outside the picture as ordinary practical reading. The picture belongs to the opening context, not between two flat text halves, behind the entire passage or at the end of a reading column. Narrow, no-image, single-paragraph and enlarged-text versions keep one complete linear passage.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "A place at the table, a plan for the occasion",
+        "body": "Start with the atmosphere you have in mind: a long conversation, a relaxed celebration or a meal that brings everyone together. This illustrated room is a starting point for that conversation. The restaurant can help you explore the actual spaces and arrangements available.\n\nTell us about the people and the occasion. Include your approximate group size, the dates you are considering and whether guests will arrive together. A little context helps shape a useful first reply.\n\nBring the questions that matter to your group. Ask about seating, the current menu and any access or dietary requirements that need an individual answer. Keep those details with the enquiry.\n\nOnce you have discussed the possibilities, bring the meal, group and timing into one working plan. Note what has been agreed and what still needs a reply, with one person coordinating the next decision.\n\nKeep the supplied quotation, booking reference and confirmation together. If the group or timing changes, refer to that record so the restaurant can check the request against the existing arrangements.\n\nShare the joining details when they match the agreed plan. Pass on the location, arrival and contact information supplied for the visit, and keep the current record available to the person coordinating the gathering.",
+        "image_url": "/assets/builder-demos/table-hero.webp",
+        "image_alt": "Illustrated terracotta restaurant dining room with round tables, upholstered booths, pendant lights and an arched window.",
+        "style": {
+          "layout": "section-content-setting-note-reading",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

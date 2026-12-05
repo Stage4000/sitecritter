@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-testimonials-open-principle-posters",
+      "name": "Studio principle posters",
+      "industry": "Studios and agencies",
+      "description": "An editorial margin introduces a stack of bold principle posters, each with an independent statement and a compact signature register.",
+      "task": "Read the approach behind a studio conversation without mistaking an example principle for a customer endorsement.",
+      "hierarchy": "The section heading holds an introductory margin. Each complete quotation is a full-width poster headline with a separate bottom signature register, and the optional image stays compact within that register. Equal poster priority distinguishes this from a lead-quote feature, a continuous prose column, a credit wall or a quote/attribution ledger.",
+      "preview_rows": [
+        [
+          3,
+          9
+        ],
+        [
+          3,
+          9
+        ],
+        [
+          3,
+          9
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Good work starts here.",
+        "quotes": [
+          {
+            "quote": "Start with a question worth answering.",
+            "name": "Clarity before activity",
+            "role": "Studio working principle",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Make room for a better idea.",
+            "name": "Space to explore",
+            "role": "Studio working principle",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Leave the next person a clear path.",
+            "name": "Care in the handover",
+            "role": "Studio working principle",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-open-principle-posters",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-principle-reference-plates",
+      "name": "The working reference",
+      "industry": "Creative services",
+      "description": "Oversized principles sit above substantial illustrated reference plates with their own marginal source captions.",
+      "task": "Read a studio principle together with an explicitly illustrative working reference.",
+      "hierarchy": "Each principle opens as a wide editorial headline. A substantial complete reference image follows below in a broad lane; a separate source register sits beside that image, rather than beside the quotation. Without media the complete source follows the statement with no empty picture stage. This differs structurally from quote/credit columns, compact portraits and continuous quotation reading.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ideas with something behind them.",
+        "quotes": [
+          {
+            "quote": "Keep the question close to the work.",
+            "name": "A shared starting point",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Illustrated open notebook and fountain pen beside tiles showing a target, bar chart and chess knight."
+          },
+          {
+            "quote": "A good choice comes with a reason.",
+            "name": "Decisions that travel",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp."
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-principle-reference-plates",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

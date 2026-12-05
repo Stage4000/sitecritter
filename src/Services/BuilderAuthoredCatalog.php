@@ -51,12 +51,18 @@ use App\Services\BuilderSectionStyles\CoverageDecisions;
 use App\Services\BuilderSectionStyles\AnswerContact;
 use App\Services\BuilderSectionStyles\GalleryCoverage;
 use App\Services\BuilderSectionStyles\FactsFeaturesCoverage;
+use App\Services\BuilderSectionStyles\PrincipleArtDirection;
+use App\Services\BuilderSectionStyles\SettingConversations;
+use App\Services\BuilderSectionStyles\OfferActionReadings;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
 final class BuilderAuthoredCatalog
 {
     private const PROVIDERS = [
+        'principle-art-direction' => PrincipleArtDirection::class,
+        'setting-conversations' => SettingConversations::class,
+        'offer-action-readings' => OfferActionReadings::class,
         'ordered-journeys' => OrderedJourneys::class,
         'service-pricing-decisions' => ServicePricingDecisions::class,
         'visitor-decision-cards' => VisitorDecisionCards::class,
