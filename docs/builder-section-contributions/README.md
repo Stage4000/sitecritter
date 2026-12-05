@@ -1,6 +1,6 @@
 # Shared editable block catalog
 
-The candidate contains 217 verified distinct designs: 39 authored compositions, 31 heroes, 129 other typed sections and 18 qualified existing layouts. The exact stable-ID inventory is `verified-catalog.json`. 783 remain to reach 1,000. Runtime variants and unresolved layouts do not increase this count.
+Technical inventory: 219 catalog entries. Two redesigned heroes meet the user-confirmed visual benchmark; the preceding 217 candidates require visual re-audit. The high-quality target is 1,000, with 998 still requiring acceptance against the revised bar. The held nine-layout batch remains outside this checkout.
 
 All categories share the Add block picker. Generic catalog registration, source replacement by stable ID, pinned local-media admission and immutable release capture are now integrated. The JavaScript cache token changes so browsers load the new registration. Existing filters, paging, placement, history, typography and motion remain in place.
 

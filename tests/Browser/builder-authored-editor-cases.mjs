@@ -68,7 +68,7 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
  });
  test('real mixed-industry authored page saves previews and serves checked images at all required widths',{timeout:120000},async t=>{
   const e=await environment(t,1200,'light',true);await mediaRoutes(e.page,e);await e.page.goto(origin+builder+'/pages/'+e.ready.contact);await e.page.locator('#block-studio').waitFor({state:'visible'});
-  const ids=['hero-invitation-broadside','section-cards-picture-edge-headlines','section-process-relocation-stage-chapters','section-features-visit-position-statement','section-facts-enquiry-reference-band','section-content-reference-spine-reading','section-cta-headline-conversation','section-pricing-occasion-quote-headline','section-faq-question-chapters','section-gallery-central-reference-table','section-form-handling-preface','section-testimonials-attached-source-notes'];
+  const ids=['hero-invitation-running-start','hero-captioned-afterbrief','section-cards-picture-edge-headlines','section-process-relocation-stage-chapters','section-features-visit-position-statement','section-facts-enquiry-reference-band','section-content-reference-spine-reading','section-cta-headline-conversation','section-pricing-occasion-quote-headline','section-faq-question-chapters','section-gallery-central-reference-table','section-form-handling-preface','section-testimonials-attached-source-notes'];
   const selected=ids.map(id=>{const d=designs.find(d=>d.id===id);assert.ok(d,'admitted real design '+id);return d;});
   const initial=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());for(const d of selected)await choose(e,d);
   const stack=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());assert.deepEqual(stack.slice(0,initial.length),initial);
@@ -91,7 +91,7 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
    assert.equal(await display.locator('form.contact-form').count(),kind==='checked'?1:0);
    if(process.env.BUILDER_AUTHORED_EVIDENCE){mkdirSync(process.env.BUILDER_AUTHORED_EVIDENCE,{recursive:true});await display.screenshot({path:resolve(process.env.BUILDER_AUTHORED_EVIDENCE,`mixed-editor-${kind}-${width}.png`),fullPage:true});if(width===1200)writeFileSync(resolve(process.env.BUILDER_AUTHORED_EVIDENCE,`mixed-editor-${kind}.html`),html);}
   }
-  await display.close();t.diagnostic('Twelve mixed-industry designs, existing ordinary content, real saved iframe and immutable checked media: 320/768/1200.');
+  await display.close();t.diagnostic('Thirteen mixed-industry designs across twelve categories, existing ordinary content, real saved iframe and immutable checked media: 320/768/1200.');
  });
  test('authored public-resource insertion preserves a members-only draft including linked pricing',{timeout:60000},async t=>{
   const e=await environment(t,768,'light',true);await e.page.goto(origin+builder+'/pages/'+e.ready.contact);await e.page.locator('#block-studio').waitFor({state:'visible'});await e.page.getByLabel('Who can see this?',{exact:true}).selectOption('members');

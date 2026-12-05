@@ -1,11 +1,11 @@
 {
   "version": 2,
   "verificationBase": "6d0e6f8cc94abfad224b12cec2d22c7520421870",
-  "acceptedFloor": 217,
-  "remainingTo1000": 783,
-  "registryDefinitions": 214,
+  "acceptedFloor": 219,
+  "remainingTo1000": 781,
+  "registryDefinitions": 216,
   "verifiedOriginalSectionDesigns": 129,
-  "verifiedHeroes": 31,
+  "verifiedHeroes": 33,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
@@ -19,7 +19,7 @@
     "features": 16,
     "form": 12,
     "gallery": 12,
-    "hero": 31,
+    "hero": 33,
     "pricing": 18,
     "process": 25,
     "testimonials": 6
@@ -485,8 +485,23 @@
         "features": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-hero-contributions/visual-direction-review.json": {
+      "entries": 2,
+      "types": {
+        "hero": 2
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "Only the 217 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
+  "policy": "219 entries have technical validation; only the two explicit qualityApprovedIds have passed the revised visual gate. The other 217 remain subject to visual re-audit. No merge/deployment.",
+  "qualityReview": "User confirmed these screenshots meet the required hero quality level on 2026-12-05. The preceding 217 technical candidates still require visual re-audit.",
+  "unapprovedPrototypeIds": [],
+  "qualityApprovedIds": [
+    "hero-invitation-running-start",
+    "hero-captioned-afterbrief"
+  ],
+  "qualityApprovedDesigns": 2,
+  "qualityRemaining": 998
 }

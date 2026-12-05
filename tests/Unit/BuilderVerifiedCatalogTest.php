@@ -87,6 +87,18 @@ return [
         test_assert_same($inventory['verifiedDesigns'], $heroes['currentVerifiedCatalog']);
         test_assert_same($inventory['remaining'], $heroes['remainingTo1000']);
         $accepted = array_column($inventory['designs'], 'id');
+        foreach ($inventory['unapprovedPrototypeIds'] ?? [] as $id) {
+            test_assert_same(false, in_array($id, $accepted, true), 'Visual-review prototype counted before acceptance: ' . $id);
+        }
+        $qualityApproved = $inventory['qualityApprovedIds'] ?? [];
+        test_assert_same(count($qualityApproved), count(array_unique($qualityApproved)), 'Visual approval IDs must be unique.');
+        foreach ($qualityApproved as $id) test_assert_same(true, in_array($id, $accepted, true), 'Visually approved ID must have technical acceptance: ' . $id);
+        if ($qualityApproved !== []) {
+            test_assert_same(count($qualityApproved), $inventory['qualityApprovedDesigns']);
+            test_assert_same($inventory['target'] - count($qualityApproved), $inventory['qualityRemaining']);
+            test_assert_same($qualityApproved, $audit['qualityApprovedIds']);
+            test_assert_same($qualityApproved, $heroes['qualityApprovedIds']);
+        }
         foreach (array_merge($legacy['excludedFromCount'], $legacy['unresolvedExcludedFromCount']) as $id) {
             test_assert_same(false, in_array($id, $accepted, true), 'Held or rejected layout counted: ' . $id);
         }

@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 217,
+  "verifiedDesigns": 219,
   "target": 1000,
-  "remaining": 783,
-  "verificationBase": "6d0e6f8cc94abfad224b12cec2d22c7520421870",
-  "policy": "Each stable ID counts once after real parser/render/responsive/picker checks of this candidate. Excludes runtime variants, copied/reversed recipes, item-count-only changes, stress fixtures and unresolved curations. All use the same editable picker. No merge or deployment.",
+  "remaining": 781,
+  "verificationBase": "dbfb7529a9402b7a16f85218d4d14ff841ecfc0a",
+  "policy": "219 entries have technical validation; only the two explicit qualityApprovedIds have passed the revised visual gate. The other 217 remain subject to visual re-audit. No merge/deployment.",
   "designs": [
     {
       "id": "action-ticket",
@@ -250,6 +250,12 @@
       "kind": "hero"
     },
     {
+      "id": "hero-captioned-afterbrief",
+      "source": "config/builder-hero-contributions/visual-direction-review.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
       "id": "hero-captioned-reference",
       "source": "config/builder-hero-contributions/hero-entryways.json",
       "type": "hero",
@@ -330,6 +336,12 @@
     {
       "id": "hero-invitation-broadside",
       "source": "config/builder-hero-contributions/coverage-heroes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-invitation-running-start",
+      "source": "config/builder-hero-contributions/visual-direction-review.json",
       "type": "hero",
       "kind": "hero"
     },
@@ -1309,5 +1321,13 @@
     "composition-8-4_4-4-4",
     "composition-8-4_6-3-3",
     "composition-8-4_6-6_8-4"
-  ]
+  ],
+  "qualityReview": "User confirmed these screenshots meet the required hero quality level on 2026-12-05. The preceding 217 technical candidates still require visual re-audit.",
+  "unapprovedPrototypeIds": [],
+  "qualityApprovedIds": [
+    "hero-invitation-running-start",
+    "hero-captioned-afterbrief"
+  ],
+  "qualityApprovedDesigns": 2,
+  "qualityRemaining": 998
 }
