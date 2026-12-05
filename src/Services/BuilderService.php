@@ -1606,6 +1606,7 @@ HTML;
             $this->sectionLayout()->orderFromSchema((array) ($schema['sections'] ?? []))
         );
         $sectionsHtml = '';
+        $pricingStylesAdded = false;
         $v2 = $orderedBlocks !== null;
         $primaryHeading = false;
         $blocksCss = $v2 ? $this->blockStyles() : '';
@@ -1613,6 +1614,11 @@ HTML;
         foreach ($orderedSections as $section) {
             if (!is_array($section)) {
                 continue;
+            }
+
+            if ($v2 && !$pricingStylesAdded && ($section['type'] ?? null) === 'pricing') {
+                $blocksCss .= BuilderPricingBlock::styles();
+                $pricingStylesAdded = true;
             }
 
             $isHero = ($section['type'] ?? null) === 'hero';
@@ -1749,6 +1755,7 @@ HTML;
             'cta' => $blockHeading === null ? '' : $this->renderCallToActionBlock($section),
             'faq' => $blockHeading === null ? '' : $this->renderFaqBlock($section),
             'facts' => $blockHeading === null ? '' : $this->renderFactsBlock($section),
+            'pricing' => $blockHeading === null ? '' : BuilderPricingBlock::render($section, $this->safePublicUrl(...)),
             'cards', 'process', 'testimonials' => $blockHeading === null ? '' : $this->renderStructuredBlock($section, $website),
             default => '',
         };
