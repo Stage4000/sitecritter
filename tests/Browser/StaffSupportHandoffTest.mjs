@@ -49,6 +49,23 @@ async function environment(t,options={}){
  const state=()=>JSON.parse(run(['-r',`$db=new PDO('sqlite:'+${JSON.stringify(directory+'/fixture.sqlite')});echo json_encode(['messages'=>(int)$db->query('SELECT COUNT(*) FROM support_messages')->fetchColumn(),'ticket'=>$db->query('SELECT status,assigned_user_id,version FROM support_conversations WHERE id=${ids.native}')->fetch(PDO::FETCH_ASSOC)]);`.replace("'sqlite:'+","'sqlite:'.")]));
  return {context,origin,ids,sql,state,directory};
 }
+test('staff batch triage stays in-house and clears its selected evidence after staff authority is revoked',{timeout:45000},async t=>{
+ const e=await environment(t,{width:390});const page=await e.context.newPage();await page.goto(e.origin+'/admin/support');
+ await page.locator('#inbox button').first().waitFor();await page.locator('#support-batch>summary').press('Enter');
+ const choices=page.locator('#batch-choices input');await choices.nth(0).check();await choices.nth(1).check();
+ assert.equal(await page.getByText('PRIVATE CUSTOMER WEBSITE',{exact:true}).count(),0);
+ await page.locator('#batch-status').selectOption('pending');await page.locator('#batch-assignment').selectOption('3');
+ const before=e.state();await page.getByRole('button',{name:'Review selected changes',exact:true}).press('Enter');
+ assert.equal(await page.locator('#batch-reviewed li').count(),2);await page.getByRole('button',{name:'Apply reviewed changes',exact:true}).press('Enter');
+ await page.locator('#batch-feedback').filter({hasText:'2 tickets updated; 0 already matched.'}).waitFor();
+ const after=e.state();assert.equal(after.messages,before.messages);assert.deepEqual(after.ticket,before.ticket);
+ const headers={'X-SiteCritter-Support-Surface':'admin-panel'};
+ const queue=await e.context.request.get(e.origin+'/support-api.php?action=inbox&workspace=3',{headers});
+ assert.equal(queue.status(),200);assert.equal((await queue.json()).tickets.filter(ticket=>ticket.status==='pending'&&Number(ticket.assigned_user_id)===3).length,2);
+ await choices.nth(0).check();e.sql('DELETE FROM user_roles WHERE user_id=3;UPDATE platform_owner SET user_id=4');
+ await page.getByRole('button',{name:'Filter tickets',exact:true}).press('Enter');await page.locator('#support-batch').waitFor({state:'hidden'});
+ assert.equal(await page.locator('#batch-choices').textContent(),'');assert.equal(await page.locator('#batch-reviewed').textContent(),'');
+});
 for(const options of [{width:390,dark:false},{width:1440,dark:true}])test(`staff inbox keeps queue actions direct with optional guidance ${options.width}`,{timeout:60000},async t=>{
  const e=await environment(t,options),page=await e.context.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));await page.goto(e.origin+'/admin/support');
  await page.getByText('Connected. Messages are saved on the server.',{exact:true}).waitFor();

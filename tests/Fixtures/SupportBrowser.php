@@ -78,6 +78,11 @@ PHP;
     $db->exec('UPDATE fixture_actor SET user_id=1');
 } elseif ($command === 'shared-workspace') {
     $db->exec("UPDATE users SET customer_id=1 WHERE id=2;INSERT INTO support_members VALUES (1,2,'agent',1)");
+} elseif ($command === 'batch-second-workspace') {
+    $db->exec("INSERT INTO support_workspaces VALUES(4,1,'Second batch workspace',1,0);INSERT INTO support_members VALUES(4,1,'manager',1)");
+    $site=$db->query('SELECT * FROM support_sites WHERE id=1')->fetch(PDO::FETCH_NUM);
+    $site[0]=4;$site[1]=4;$site[2]='batch-second-site';$site[3]='Second batch site';
+    $db->prepare('INSERT INTO support_sites VALUES(?,?,?,?,?,?)')->execute($site);
 } elseif ($command === 'device-counts') {
     echo json_encode(['total'=>(int)$db->query('SELECT COUNT(*) FROM support_devices')->fetchColumn(),
         'revoked'=>(int)$db->query('SELECT COUNT(*) FROM support_devices WHERE revoked=1')->fetchColumn()]);

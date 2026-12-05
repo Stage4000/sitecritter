@@ -50,6 +50,7 @@ if (($argv[1] ?? '') === '--worker') {
             'start' => $desk->start('synthetic-site-0001', $input['operation'], str_repeat('a', 64), 'Synthetic ticket', 'First message'),
             'send' => $desk->send(1, $input['conversation'], Actor::agent(1), $input['operation'], $input['body']),
             'update' => $desk->update(1, $input['conversation'], Actor::agent(1), $input['version'], $input['status'], 1),
+            'batch-update' => $desk->updateBatch($input['workspace'],Actor::agent($input['user']),$input['tickets'],$input['status'],$input['assigned'],$input['keep_assignment']),
             'read' => (static function () use ($desk, $input): array {
                 $desk->markRead(1, $input['conversation'], Actor::agent(1), $input['message']);
                 return ['read' => true];
@@ -306,6 +307,38 @@ try {
     try{$desk->inbox(1,Actor::agent(4),PHP_INT_MAX,'','Reading MariaDB','','unread');throw new LogicException('Revoked reader remained authorized.');}
     catch(SupportError $error){test_assert_same(403,$error->status);}
     echo "[PASS] Per-agent read/unread filters combine before MariaDB pagination without inheriting other agents acknowledgements\n";
+
+    $db->exec("INSERT INTO customers(id,name,billing_email,created_at,updated_at) VALUES(51,'Batch synthetic tenant','batch@example.invalid',NOW(),NOW());
+        INSERT INTO users(id,customer_id,name,email,password_hash,created_at,updated_at) VALUES(51,51,'Batch owner','batch-owner@example.invalid','fixture',NOW(),NOW()),(52,51,'Batch agent','batch-agent@example.invalid','fixture',NOW(),NOW());
+        INSERT INTO support_workspaces VALUES(51,51,'Batch native workspace',1,0);
+        INSERT INTO support_members VALUES(51,51,'manager',1),(51,52,'agent',1);
+        INSERT INTO support_sites VALUES(51,51,'native-batch-site','Batch','https://batch.example.invalid',1)");
+    $batchIds=[];for($index=1;$index<=20;$index++)$batchIds[]=(int)$desk->start('native-batch-site','native-batch-'.str_pad((string)$index,8,'0',STR_PAD_LEFT),str_repeat('d',64),'Batch '.$index,'Synthetic batch visitor message')['id'];
+    $batchSnapshot=static function()use($db):array {
+        $state=[];foreach(['support_conversations','support_messages','support_events','support_reads'] as $table)$state[$table]=$db->query('SELECT * FROM '.$table.' WHERE workspace_id=51 ORDER BY 1,2')->fetchAll(PDO::FETCH_ASSOC);return $state;
+    };
+    $batchTickets=array_map(static fn(int $id):array=>['id'=>$id,'version'=>1],$batchIds);$batchBefore=$batchSnapshot();
+    $batch=$desk->updateBatch(51,Actor::agent(51),$batchTickets,'pending',52,false);
+    test_assert_same(20,$batch['updated']);test_assert_same(0,$batch['unchanged']);
+    test_assert_same($batchBefore['support_messages'],$batchSnapshot()['support_messages']);test_assert_same($batchBefore['support_reads'],$batchSnapshot()['support_reads']);
+    echo "[PASS] MariaDB reviewed 20-ticket batch updates exact status assignment and events without messages or read acknowledgements\n";
+    $batchInput=['action'=>'batch-update','workspace'=>51,'user'=>51,'tickets'=>array_map(static fn(int $id):array=>['id'=>$id,'version'=>2],$batchIds),'status'=>'resolved','assigned'=>null,'keep_assignment'=>true];
+    $contenders=$together($batchInput,$batchInput);$outcomes=array_column($contenders,'status');sort($outcomes);test_assert_same([200,409],$outcomes);
+    foreach($batchSnapshot()['support_conversations'] as $row){test_assert_same('resolved',$row['status']);test_assert_same(3,(int)$row['version']);test_assert_same(52,(int)$row['assigned_user_id']);}
+    test_assert_same(count($batchBefore['support_events'])+40,count($batchSnapshot()['support_events']));
+    echo "[PASS] Two native MariaDB batch writers produce one complete winner and one stale refusal without partial tickets\n";
+    $batchBefore=$batchSnapshot();$batchInput['tickets']=array_map(static fn(int $id):array=>['id'=>$id,'version'=>3],$batchIds);
+    $noop=$desk->updateBatch(51,Actor::agent(51),$batchInput['tickets'],'resolved',null,true);test_assert_same(0,$noop['updated']);test_assert_same(20,$noop['unchanged']);test_assert_same($batchBefore,$batchSnapshot());
+    $lastBatchId=$batchIds[19];
+    $db->exec("CREATE TRIGGER native_batch_event_failure BEFORE INSERT ON support_events FOR EACH ROW BEGIN IF NEW.workspace_id=51 AND NEW.conversation_id=$lastBatchId THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic batch rollback'; END IF; END");
+    try{test_assert_throws(fn()=>$desk->updateBatch(51,Actor::agent(51),$batchInput['tickets'],'open',null,true),PDOException::class);}
+    finally{$db->exec('DROP TRIGGER native_batch_event_failure');}
+    test_assert_same($batchBefore,$batchSnapshot());test_assert_same(false,$db->inTransaction());
+    $db->exec('UPDATE support_members SET active=0 WHERE workspace_id=51 AND user_id=51');
+    try{$desk->updateBatch(51,Actor::agent(51),$batchInput['tickets'],'open',null,true);throw new LogicException('Revoked batch writer remained authorized.');}
+    catch(SupportError $error){test_assert_same(403,$error->status);}
+    test_assert_same($batchBefore,$batchSnapshot());
+    echo "[PASS] MariaDB no-op batches late event failure and revoked membership preserve all selected tickets atomically\n";
 } finally {
     foreach ($children as [$child, $pipes]) {
         if (is_resource($child)) {
