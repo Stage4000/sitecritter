@@ -2120,7 +2120,7 @@ HTML;
 
     private function blockStyles(): string
     {
-        return <<<'CSS'
+        return BuilderCatalogLayouts::css() . <<<'CSS'
         .builder-page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
         [data-builder-block] { padding-block: clamp(2rem, 6vw, 4rem); overflow-wrap: anywhere; }
         [data-builder-block][data-spacing="compact"] { padding-block: clamp(1rem, 3vw, 2rem); }
