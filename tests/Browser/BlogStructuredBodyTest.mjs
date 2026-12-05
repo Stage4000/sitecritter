@@ -190,3 +190,30 @@ test('release reading surface reflows at 1280px dark with 200% text and a native
     }), 'Authored heading words stay intact');
     await fits(page);
 });
+
+test('native Enter saves structured sections and preserves leading newlines in text and captions', { timeout: 60000 }, async t => {
+    const { page, fixture, requests } = await environment(t, 390, false, 'light');
+    await page.goto(origin + base + '/new');
+    await page.getByLabel('Article title', { exact: true }).fill('Native keyboard draft');
+    await page.getByLabel('Your article', { exact: true }).fill('Starting text');
+    await keyboard(page, page.getByText('Headings, lists and inline photos', { exact: true }));
+    await keyboard(page, page.getByRole('button', { name: 'Write with sections', exact: true }));
+    await page.getByRole('heading', { name: 'Your article sections', exact: true }).waitFor();
+    await page.getByLabel('Paragraph text for section 1', { exact: true }).fill('\n<private> & words');
+    await add(page, 'inline photo');
+    await page.getByLabel('Photo for section 2', { exact: true }).selectOption('1');
+    await page.getByLabel('Photo description for section 2', { exact: true }).fill('A photo');
+    await page.getByLabel('Caption for section 2 (optional)', { exact: true }).fill('\n<caption> & words');
+    await page.getByLabel('Article title', { exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await page.waitForURL(origin + base + '/1');
+    assert.equal((await page.getByLabel('Paragraph text for section 1', { exact: true }).inputValue()).replace(/\r\n/g, '\n'), '\n<private> & words');
+    assert.equal((await page.getByLabel('Caption for section 2 (optional)', { exact: true }).inputValue()).replace(/\r\n/g, '\n'), '\n<caption> & words');
+    const save = requests.findLast(item => item.method === 'POST' && item.path === base + '/new');
+    assert.ok(save, 'Enter submitted the editor');
+    const stored = await fixture({ path: base + '/1/download?format=json' });
+    const blocks = JSON.parse(stored.body).content.body.blocks;
+    assert.equal(blocks.length, 2, 'Enter did not remove or reorder sections');
+    assert.equal(blocks[0].text.replace(/\r\n/g, '\n'), '\n<private> & words');
+    assert.equal(blocks[1].caption.replace(/\r\n/g, '\n'), '\n<caption> & words');
+});

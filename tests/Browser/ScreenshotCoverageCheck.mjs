@@ -30,7 +30,7 @@ try {
     const ownedSources = manifest.owned_fixture_sources ?? [];
     assert.ok(Array.isArray(ownedSources) && ownedSources.length <= 16 && ownedSources.every(path => typeof path === 'string' && /^(?:tests\/Browser\/screenshot-[a-z0-9-]+\.(php|mjs)|public\/assets\/[a-z0-9-]+\.css)$/.test(path)), 'Require bounded repository fixture sources');
     report.source_inputs = [...ownedSources, 'bootstrap/app.php', 'src/Database/Database.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php',
-        'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/screenshot-workspace-contexts.php', 'tests/Browser/screenshot-store-catalog-contexts.php', 'tests/Browser/screenshot-site-connection-contexts.php', 'tests/Browser/screenshot-forum-thread-version-contexts.php', 'tests/Browser/screenshot-fixture-images.mjs', ...[...inventory.views, ...(inventory.partials || [])].map(v => `views/${v}.php`)]
+        'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/screenshot-workspace-contexts.php', 'tests/Browser/screenshot-store-catalog-contexts.php', 'tests/Browser/screenshot-site-connection-contexts.php', 'tests/Browser/screenshot-store-stock-count-contexts.php', 'tests/Browser/screenshot-forum-thread-version-contexts.php', 'tests/Browser/screenshot-fixture-images.mjs', ...[...inventory.views, ...(inventory.partials || [])].map(v => `views/${v}.php`)]
         .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) }));
 } catch (error) { report.errors.push(error.message); }
 finally { writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' }); }

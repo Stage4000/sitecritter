@@ -61,6 +61,7 @@ $worksheetUrl = $variantsPath . '/stock-count' . ($worksheetQuery === [] ? '' : 
         <p class="mb-2">Download a CSV with every variant matching these filters, including older pages (up to 5,000). Fill in counted units and notes in your spreadsheet or on paper. Your saved stock stays unchanged.</p>
         <?php if (!$stockFilterInvalid && !$variantSearchInvalid): ?>
             <a class="site-link" href="<?= e($worksheetUrl) ?>">Download stock count worksheet (CSV)</a>
+            <p class="mt-2 mb-0"><a class="site-link" style="display:inline-flex;align-items:center;min-height:44px" href="<?= e($productPath . '/stock-count' . ($worksheetQuery === [] ? '' : '?' . http_build_query($worksheetQuery, '', '&', PHP_QUERY_RFC3986))) ?>">Enter and review stock counts</a></p>
         <?php else: ?><p class="mb-0">Correct the filters before downloading a worksheet.</p><?php endif; ?>
     </section>
 

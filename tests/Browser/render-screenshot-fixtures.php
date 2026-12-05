@@ -13,6 +13,7 @@ require_once __DIR__ . '/screenshot-operator-alert-contexts.php';
 require_once __DIR__ . '/screenshot-store-catalog-contexts.php';
 require_once __DIR__ . '/screenshot-site-connection-contexts.php';
 require_once __DIR__ . '/screenshot-paid-member-contexts.php';
+require_once __DIR__ . '/screenshot-store-stock-count-contexts.php';
 require_once __DIR__ . '/screenshot-forum-thread-version-contexts.php';
 
 set_error_handler(static function (int $severity, string $message, string $file, int $line): never {
@@ -133,6 +134,8 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/store/products/{productId}/preview', 'customer/store-product-preview', 'customer'],
         ['/services/{id}/store/products/{productId}', 'customer/store-product-editor', 'customer'],
         ['/services/{id}/store/products/{productId}/variants', 'customer/store-variant-list', 'customer'],
+        ['/services/{id}/store/products/{productId}/stock-count', 'customer/store-stock-count', 'customer'],
+        ['/services/{id}/store/products/{productId}/stock-count/receipts/{operationKey}', 'customer/store-stock-count', 'customer'],
         ['/services/{id}/store/products/{productId}/variants/new', 'customer/store-variant-editor', 'customer'],
         ['/services/{id}/store/products/{productId}/variants/{variantId}', 'customer/store-variant-editor', 'customer'],
         ['/services/{id}/store/products/{productId}/variants/{variantId}/stock-history', 'customer/store-stock-history', 'customer'],
@@ -173,6 +176,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $storeCatalogScreens = screenshot_store_catalog_screens();
     $connectionScreens = screenshot_site_connection_screens();
     $paidMemberScreens = screenshot_paid_member_screens();
+    $stockCountContexts = screenshot_store_stock_count_contexts($base);
     $forumThreadVersionScreens = screenshot_forum_thread_version_screens();
     $imageAssets = [];
     foreach ($storeCatalogScreens['images'] as $image) {
@@ -205,6 +209,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
             continue;
         }
         $data = screenshot_workspace_context($view, $route, $base);
+        if ($view === 'customer/store-stock-count') {
+            $state = str_ends_with($route, '/receipts/{operationKey}') ? 'receipt' : 'entry';
+            $data = $stockCountContexts[$state]['data'];
+        }
         if ($view === 'customer/article-topics') {
             // Render saved draft/topic context only; never dispatch review or confirmation.
             $data = array_replace($data, [
@@ -362,6 +370,12 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     foreach ($paidMemberScreens['states'] as $state => $screen) {
         $save('state-paid-member-' . $state, $screen['html'],
             ['kind' => 'state', 'role' => $screen['role'], 'view' => $screen['view']]);
+    }
+    foreach (['review', 'paused', 'unavailable'] as $state) {
+        $screen = $stockCountContexts[$state];
+        $save('state-store-stock-count-' . $state, $render($screen['view'], $screen['data'], 'customer'),
+            ['kind'=>'state', 'role'=>'customer', 'view'=>$screen['view'],
+                'renderer'=>'actual PHP view with explicit synthetic DTO; no stock mutation acceptance claim']);
     }
     foreach ($forumThreadVersionScreens['states'] as $state => $screen) {
         $save('state-forum-thread-' . $state, $screen['html'],

@@ -48,3 +48,6 @@
 
 /* Address examples in private structured-draft checks use the surrounding text contrast. */
 .site-workspace:has(.article-body-structured) details code { color: inherit; }
+
+/* Keep native Enter submission on Save draft before section action buttons. */
+.article-implicit-save{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

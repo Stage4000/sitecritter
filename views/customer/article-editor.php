@@ -27,6 +27,7 @@ Review the copied text, title, web address and search details, then choose Save 
 <?php if ($articleId!==null): ?><input type="hidden" name="draft_identity" value="<?= e($draftIdentity??'') ?>"><?php endif; ?>
 <?php endif; ?>
 <label for="article-title">Article title</label><input id="article-title" name="title" maxlength="200" required value="<?= e((string)($values['title']??'')) ?>">
+<?php if (!$recoveryRequired): ?><button class="article-implicit-save" type="submit" tabindex="-1" aria-hidden="true">Save draft</button><?php endif; ?>
 <?php require __DIR__.'/partials/article-body-editor.php'; ?>
 <label for="article-summary">Short introduction (optional)</label><textarea id="article-summary" name="summary" maxlength="500"><?= e((string)($values['summary']??'')) ?></textarea>
 <details><summary>Photo and article details</summary>
