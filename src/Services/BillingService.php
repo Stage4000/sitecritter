@@ -555,9 +555,11 @@ class BillingService
                AND sub.next_invoice_at IS NOT NULL
                AND sub.next_invoice_at <= NOW()
                AND s.status <> 'terminated'
-               AND (pl.raw_hosting_pilot = 0 OR s.status = 'active'
-                    OR (s.status = 'suspended' AND EXISTS (
-                        SELECT 1 FROM service_events flag WHERE flag.service_id = s.id AND flag.event_type = 'active')))
+               AND pl.raw_hosting_pilot = 0
+               AND NOT EXISTS (
+                    SELECT 1 FROM service_events flag
+                    WHERE flag.service_id = s.id AND flag.event_type = 'raw_hosting_prepaid'
+               )
                AND NOT EXISTS (
                     SELECT 1
                     FROM order_items oi

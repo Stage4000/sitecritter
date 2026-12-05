@@ -248,6 +248,12 @@ try {
         DELETE FROM customer_raw_hosting_access WHERE customer_id=1");
     $app->billing()->handleRenewalSweep([]);
     $app->billing()->handleRenewalSweep([]);
+    // Even a due, active subscription must not fall into generic renewal until raw quoting is wired.
+    $pdo->exec("UPDATE subscriptions SET status='active' WHERE service_id=" . (int) $rawService['id']);
+    $app->billing()->handleRenewalSweep([]);
+    // The durable prepayment marker still holds the service if the current plan is reclassified.
+    $pdo->exec("UPDATE plans SET raw_hosting_pilot=0 WHERE id=2");
+    $app->billing()->handleRenewalSweep([]);
     $renewal = $pdo->query("SELECT i.id,i.status,i.total_amount FROM invoices i JOIN orders o ON o.id=i.order_id
         WHERE o.order_type='renewal' AND i.customer_id=1")->fetchAll(PDO::FETCH_ASSOC);
     test_assert_same([], $renewal);
