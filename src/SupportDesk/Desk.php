@@ -213,6 +213,50 @@ final class Desk
         });
     }
 
+    /** Every selected version must still match; no partial updates or automatic retries.
+     * @param array<mixed> $tickets
+     * @return array{updated:int,unchanged:int,tickets:list<array<mixed>>}
+     */
+    public function updateBatch(int $workspace, Actor $actor, array $tickets, ?string $status, ?int $assigned, bool $keepAssignment): array
+    {
+        if ($actor->kind !== 'agent') { throw new SupportError('Agent required.',403); }
+        if ($status !== null && !in_array($status,['open','pending','resolved'],true)) { throw new SupportError('Invalid ticket state.'); }
+        if (($status === null && $keepAssignment) || !$tickets || !array_is_list($tickets) || count($tickets)>20
+            || ($assigned !== null && $assigned<1)) { throw new SupportError('Choose 1 to 20 tickets and a status or assignment change.'); }
+        $versions=[];
+        foreach ($tickets as $ticket) {
+            if (!is_array($ticket) || count($ticket)!==2 || !is_int($ticket['id']??null) || $ticket['id']<1
+                || !is_int($ticket['version']??null) || $ticket['version']<1 || $ticket['version']>=PHP_INT_MAX
+                || isset($versions[$ticket['id']])) { throw new SupportError('Each ticket needs one exact saved version.'); }
+            $versions[$ticket['id']]=$ticket['version'];
+        }
+        ksort($versions,SORT_NUMERIC);
+        return $this->transaction(function () use ($workspace,$actor,$versions,$status,$assigned,$keepAssignment): array {
+            $current=[];
+            // Acquire conversation locks in one stable order before changing any row.
+            foreach ($versions as $id=>$expected) {
+                $ticket=$this->access($workspace,$id,$actor);
+                if ((int)$ticket['version']!==$expected) { throw new SupportError('A selected ticket changed. Nothing was updated; refresh and review the selection.',409); }
+                $current[$id]=$ticket;
+            }
+            if (!$keepAssignment && $assigned!==null) { $this->member($workspace,$assigned); }
+            $updated=0;$result=[];
+            foreach ($current as $id=>$ticket) {
+                $nextStatus=$status??$ticket['status'];
+                $nextAssigned=$keepAssignment?$ticket['assigned_user_id']:$assigned;
+                $sameAssignment=$ticket['assigned_user_id']===null ? $nextAssigned===null
+                    : $nextAssigned!==null && (int)$ticket['assigned_user_id']===(int)$nextAssigned;
+                if ($ticket['status']!==$nextStatus || !$sameAssignment) {
+                    $this->cas($ticket,['status'=>$nextStatus,'assigned_user_id'=>$nextAssigned]);
+                    $this->event($workspace,$id,'ticket',null,$actor->userId,$versions[$id]+1);
+                    $ticket=$this->access($workspace,$id,$actor);++$updated;
+                }
+                $result[]=$this->summary($ticket);
+            }
+            return ['updated'=>$updated,'unchanged'=>count($result)-$updated,'tickets'=>$result];
+        });
+    }
+
     /** Ordered durable cursor. Internal note bodies are never returned to visitors. */
     /** @return array<mixed> */
     public function history(int $workspace, int $id, Actor $actor, int $after = 0): array

@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
+import {registerSupportBatchCases} from './support-batch-cases.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
@@ -141,6 +142,7 @@ async function open(agent, origin) {
     await keyboard(agent, agent.getByRole('button', { name: /Synthetic browser ticket/ }));
     await agent.getByRole('heading', { name: 'Synthetic browser ticket' }).waitFor();
 }
+registerSupportBatchCases({test,assert,environment});
 
 test('older support tickets remain reachable and newest navigation returns to the first page', {timeout:30000}, async t=>{
     const {agent,origin,fixture}=await environment(t,390);fixture('many-tickets');
