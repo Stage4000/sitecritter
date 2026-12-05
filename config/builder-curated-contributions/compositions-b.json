@@ -1,0 +1,1131 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "composition-4-4-4_6-3-3",
+      "name": "Resident service guide · equal thirds, feature and two notes",
+      "industry": "Local government",
+      "description": "Three booking routes lead to a shared suitability check and two compact booking-record notes.",
+      "task": "Choose a local leisure or community-booking route and check the space against the planned activity.",
+      "hierarchy": "Sports facilities, community rooms and organized activities are equal entry routes. The half-width lower item combines the group, activity, access and equipment requirements into the shared suitability decision. Booking details and changed plans are shorter follow-ups, not more venue choices.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the right local service",
+        "items": [
+          {
+            "heading": "Sports facilities",
+            "body": "Check the local booking route for a court, pitch or activity space that suits your session.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about sports booking",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Community rooms",
+            "body": "Check which service handles a hall or community room before discussing a booking.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a hall",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Organized activities",
+            "body": "Use the activity listing to find the contact for a session you want to join.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about an activity",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Match space to activity",
+            "body": "Describe what the group will do, who will take part and the access or equipment arrangements needed. Check that the space is suitable before treating a booking enquiry as confirmed.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss space needs",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Booking details",
+            "body": "Keep the booking instructions and any required reference together.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about booking details",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Changed plans",
+            "body": "Use the booking service to discuss changes and keep its response.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss a booking change",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "composition-4-4-4_6-3-3",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-12_6-6_4-4-4",
+      "name": "Service handover · full-width, equal pair, equal thirds",
+      "industry": "Professional services",
+      "description": "A learning-task agreement leads to two practical acceptance checks and three training-handover records.",
+      "task": "Accept a commissioned team-training package and hand usable materials to its presenters and participants.",
+      "hierarchy": "The full-width opening defines the learning task the package must support. Reviewing the examples and trying an exercise are equal acceptance checks. Participant material, delivery notes and open questions then form three separate handover records; they are not additional training offers.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "From discovery to handover",
+        "items": [
+          {
+            "heading": "Agree the learning task",
+            "body": "Describe the work participants should be able to practise after the session. Agree which examples, exercises and take-away materials will support that task.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss the learning task",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Review the examples",
+            "body": "Check that the examples reflect the people, tools and situations the session is intended for. Identify anything that needs clarification.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Review the examples",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Try the exercise",
+            "body": "Work through a practice activity and check that its instructions and materials are enough to take part.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss the exercise",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Participant material",
+            "body": "Keep the agreed handouts and practice files together.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about handouts",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Delivery notes",
+            "body": "Confirm which notes explain how the activities should be introduced.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about delivery notes",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Open questions",
+            "body": "Record what still needs clarification before the package is used.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss open questions",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "composition-12_6-6_4-4-4",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-12_6-6_6-3-3",
+      "name": "Guest planning · full-width, equal pair, feature and two notes",
+      "industry": "Hospitality",
+      "description": "An overall arrival brief leads to two coordination channels, an arrival confirmation and compact follow-ups.",
+      "task": "Coordinate a group arrival while making room for individual arrival and access needs.",
+      "hierarchy": "The full-width item establishes the whole group arrangement. A shared contact and private individual requirements receive equal space. The lower half-width confirmation combines entrance, drop-off and check-in details into one actual readiness gate; keeping directions and reporting changes are compact follow-through.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Plan a smoother arrival",
+        "items": [
+          "Plan the group arrival: Describe how the group expects to arrive and whether people will travel together or separately. Include the spaces the group needs to reach first.",
+          "One group contact: Choose a contact who can share agreed directions and collect questions that affect the whole group.",
+          "Individual requirements: Discuss personal access or communication needs privately rather than placing them in a group message.",
+          "Confirm the arrival arrangement: Check the entrance, drop-off point and check-in instructions together. Share the confirmed arrangement with the group before travel plans are finalized.",
+          "Keep directions: Save the property directions with the booking information.",
+          "Changed plans: Tell the property if the group arrival arrangement changes."
+        ],
+        "style": {
+          "layout": "composition-12_6-6_6-3-3",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-12_8-4_4-4-4",
+      "name": "Exhibition guide · full-width, feature and aside, equal thirds",
+      "industry": "Museums and culture",
+      "description": "Family orientation leads to a detailed child-led approach, an optional trail check and three flexible visit choices.",
+      "task": "Plan a child-led exhibition visit with a manageable route and practical pause options.",
+      "hierarchy": "The full-width opening sets the family visit goal. Child-led exploration gets the two-thirds answer because it changes how the visit is approached; the trail is only one optional tool. Breaks, skipping a section and later exploration are equally weighted ways to keep the visit flexible.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Make the most of the exhibition",
+        "entries": [
+          {
+            "question": "Where should a family start?",
+            "answer": "Use the visitor map to choose a small part of the exhibition that interests the family. Ask the welcome team about routes and access needs before trying to cover the whole display."
+          },
+          {
+            "question": "How can the visit be child-led?",
+            "answer": "Let each person choose an object or question to explore. Pause to look and talk before moving on, and use the exhibition information to follow the questions that arise rather than treating every display as a required stop."
+          },
+          {
+            "question": "Should we use a trail?",
+            "answer": "Check whether a family trail is available and whether it suits the interests of your group."
+          },
+          {
+            "question": "Where can we pause?",
+            "answer": "Ask where seating and quieter areas can be found before you need a break."
+          },
+          {
+            "question": "Can we skip a section?",
+            "answer": "Use the map to shorten the route when the group is ready to move on."
+          },
+          {
+            "question": "What can we explore later?",
+            "answer": "Ask which exhibition resources are available to use after the visit."
+          }
+        ],
+        "style": {
+          "layout": "composition-12_8-4_4-4-4",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-12_8-4_6-3-3",
+      "name": "Program accountability · full-width, feature and aside, feature and two notes",
+      "industry": "Nonprofit",
+      "description": "Survey scope frames respondent coverage, missing replies and the wording needed to interpret an answer.",
+      "task": "Interpret a community survey without confusing respondents with the whole community.",
+      "hierarchy": "The full-width scope explains what the results describe. The larger replies fact addresses who is represented, while gaps is a concise limitation. Wording then receives half the lower row because the question and answer choices determine what the result means; privacy and follow-up questions stay brief.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "How to read the program results",
+        "facts": [
+          {
+            "value": "Scope",
+            "label": "These results describe the people who answered the survey. Read the collection method and questions before treating the responses as a picture of the whole community."
+          },
+          {
+            "value": "Replies",
+            "label": "Compare the people who responded with the group the program intended to hear from. Consider who could reach the survey and who may have chosen not to answer."
+          },
+          {
+            "value": "Gaps",
+            "label": "A missing reply does not reveal what that person would have said."
+          },
+          {
+            "value": "Wording",
+            "label": "Read the question and response choices alongside each result. Similar-looking answers can mean different things when the wording or choices change."
+          },
+          {
+            "value": "Care",
+            "label": "Use grouped results in a way that protects individual respondents."
+          },
+          {
+            "value": "Ask",
+            "label": "Raise unclear findings through the program enquiry route."
+          }
+        ],
+        "style": {
+          "layout": "composition-12_8-4_6-3-3",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-12_4-4-4_6-6",
+      "name": "Resident service guide · full-width, equal thirds, equal pair",
+      "industry": "Local government",
+      "description": "An address-change checklist leads to three independent records and two shared preparation/confirmation checks.",
+      "task": "Update the right local-service records after moving home and keep a record of the changes.",
+      "hierarchy": "The opening spans the row because it prevents the assumption that one address change updates every service. The three middle cards are independent records rather than sequential steps. Document preparation and confirmation receive equal closing space because both apply across those records.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the right local service",
+        "items": [
+          {
+            "heading": "Make an address-change checklist",
+            "body": "List the local services you use and check which hold your address. Confirm whether a change sent to one service updates any others before assuming the list is complete.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss an address change",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Local account",
+            "body": "Use the account service to check how your address should be updated.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about an account",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Library record",
+            "body": "Check the library route for updating membership contact details.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the library",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Local permits",
+            "body": "Ask the permit service which changes need to be reported.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a permit",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Prepare supporting details",
+            "body": "Check which reference numbers or documents each service accepts. Send them through the stated official route.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Check required details",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Keep the confirmation",
+            "body": "Save the response for each change and note which records still need attention.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about confirmation",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "composition-12_4-4-4_6-6",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-12_4-4-4_8-4",
+      "name": "Order support · full-width, equal thirds, feature and aside",
+      "industry": "Retail",
+      "description": "Order context leads to three proof milestones, a substantial receipt inspection and a compact record step.",
+      "task": "Follow a personalized order from the agreed details through proof approval and receipt checks.",
+      "hierarchy": "The full-width summary establishes the details that later checks refer to. Sending personalization, reviewing the proof and approving it are ordered milestones. The two-thirds receipt check gets more space because the finished item must be compared with both the order and approved proof; keeping the reference is a short final record.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "What happens after you order",
+        "steps": [
+          {
+            "heading": "Check the order summary",
+            "body": "Read the item, option and personalization details in the order record. Ask about anything unclear before preparing the material for the proof."
+          },
+          {
+            "heading": "Send the personalization",
+            "body": "Use the stated route to send the wording or artwork for the order."
+          },
+          {
+            "heading": "Review the proof",
+            "body": "Compare names, spelling and layout with the details you intended."
+          },
+          {
+            "heading": "Approve the proof",
+            "body": "Confirm the version you want used and keep the approval record."
+          },
+          {
+            "heading": "Check the finished order",
+            "body": "Compare the item you receive with the order details and the approved proof. If something differs, describe the difference and use the order support route to discuss it."
+          },
+          {
+            "heading": "Keep the reference",
+            "body": "Retain the order reference and proof with your support correspondence."
+          }
+        ],
+        "style": {
+          "layout": "composition-12_4-4-4_8-4",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-12_6-3-3_6-6",
+      "name": "Project readiness · full-width, feature and two notes, equal pair",
+      "industry": "Construction",
+      "description": "Ongoing workplace activity frames the work-zone decision, two staff dependencies and two coordination arrangements.",
+      "task": "Prepare for construction work in a shared workplace while staff continue their ordinary activities.",
+      "hierarchy": "The full-width opening establishes which workplace activities continue. The half-width work-zone item is the main coordination decision: which areas belong to the crew and which remain available to staff. Staff routes and desk items are concise dependencies. A workplace contact and the handback between sessions close as equal practical agreements.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Before the crew arrives",
+        "items": [
+          "Plan around ongoing work: Explain which workplace activities must continue and which shared spaces they need. Discuss deliveries, visitors and staff movements before the work area is set up.",
+          "Agree the work zone: Identify the rooms and surfaces included in the work, where materials can be kept and which areas remain available to staff. Share that boundary with the people using the workplace.",
+          "Staff routes: Keep the agreed staff routes free of personal belongings.",
+          "Desk items: Move personal and working items from desks in the agreed work area.",
+          "One workplace contact: Choose who can answer practical questions and how agreed changes will be communicated to staff.",
+          "Between work sessions: Agree what will be left in place and how shared spaces will be handed back between visits."
+        ],
+        "style": {
+          "layout": "composition-12_6-3-3_6-6",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-12_6-3-3_8-4",
+      "name": "Visit logistics · full-width, feature and two notes, feature and aside",
+      "industry": "Clinics",
+      "description": "A remote-booking record leads to a joining-setup check and concise connection questions before a communication-support gate.",
+      "task": "Prepare the administrative and communication arrangements for a remote clinic appointment.",
+      "hierarchy": "The full-width opening identifies the correct remote appointment. Joining setup gets half the next row because the device, connection and clinic instructions must work together; locating the link and arranging a supporter are shorter questions. Communication support receives the larger closing answer because it needs a separate confirmed arrangement, while inability to join is a compact contact step.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Plan your clinic visit",
+        "entries": [
+          {
+            "question": "What booking details should I keep?",
+            "answer": "Keep the clinic name, appointment information, expected remote format and booking contact route together. Ask the clinic to clarify anything missing from the confirmation."
+          },
+          {
+            "question": "How do I prepare the joining setup?",
+            "answer": "Read the clinic instructions for the device and connection you plan to use. Try any joining check the clinic provides, and ask about unclear setup requirements before the appointment."
+          },
+          {
+            "question": "Where is the joining link?",
+            "answer": "Use the joining details supplied by the clinic and ask if they are missing."
+          },
+          {
+            "question": "Can a supporter join?",
+            "answer": "Ask the clinic how a supporter can take part in the remote visit."
+          },
+          {
+            "question": "How do I arrange communication support?",
+            "answer": "Tell the clinic which arrangements would help you take part in the remote appointment. Ask what is available, how it would be provided and how the arrangement will be confirmed."
+          },
+          {
+            "question": "What if I cannot join?",
+            "answer": "Use the clinic booking contact to explain the joining problem and discuss the next arrangement."
+          }
+        ],
+        "style": {
+          "layout": "composition-12_6-3-3_8-4",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-12_3-3-3-3_12",
+      "name": "Product evaluation · full-width, four-up, full-width",
+      "industry": "Digital products",
+      "description": "A pilot brief surrounds four focused checks and a shared evidence-based adoption decision.",
+      "task": "Evaluate a team workspace with a small real-work pilot before deciding whether to adopt it.",
+      "hierarchy": "The opening defines one contained task and the question the pilot should answer. Four compact tests check a sample, handoff, visibility and exit route without elevating a feature list. The full-width ending brings those observations back to the original question before any broader adoption decision.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the right fit",
+        "items": [
+          {
+            "heading": "Define a small pilot",
+            "body": "Choose a real team task that can be tried without moving all of the team’s work. Agree what you need to learn and who will take part before adding material.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Plan a pilot",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Use a real example",
+            "body": "Choose material that reflects the work you expect to do.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss a sample",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Try a handoff",
+            "body": "Check whether a teammate can understand and continue the task.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Review a handoff",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Check visibility",
+            "body": "Confirm who can see the sample and how access is changed.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about permissions",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Test a way out",
+            "body": "Ask which export formats are available and try a sample.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about export",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Review what the pilot showed",
+            "body": "Compare the observations with the question you started with. Note what worked, what caused friction and which access or export questions still need an answer before expanding use.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss the pilot",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "composition-12_3-3-3-3_12",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-6-6_12_4-4-4",
+      "name": "Admissions guide · equal pair, full-width, equal thirds",
+      "industry": "Education",
+      "description": "Two application preflight checks lead to a portfolio readiness gate and three submission milestones.",
+      "task": "Prepare a portfolio-based course application and submit the requested material in the required form.",
+      "hierarchy": "Entry requirements and the application route are equal preflight checks. Preparing the requested work spans the full middle row because the portfolio must answer the actual brief, not simply collect favorite work. Labeling, submission and retaining the record are concise ordered steps after the material is ready.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Make an application plan",
+        "steps": [
+          {
+            "heading": "Read the course requirements",
+            "body": "Compare the course prerequisites and portfolio request with your experience. Note any requirement you need the admissions team to clarify."
+          },
+          {
+            "heading": "Check the application route",
+            "body": "Find the official application instructions and the accepted route for sending the portfolio."
+          },
+          {
+            "heading": "Prepare the requested work",
+            "body": "Choose work that responds to the portfolio brief. Check the requested formats and explain your own contribution where a piece was made with others. Review the selection against the brief before preparing the submission."
+          },
+          {
+            "heading": "Label each piece",
+            "body": "Use the requested names and descriptions so the work can be identified."
+          },
+          {
+            "heading": "Send the application",
+            "body": "Submit through the official route with the requested supporting details."
+          },
+          {
+            "heading": "Keep the submission record",
+            "body": "Save the submitted version and any acknowledgment for later questions."
+          }
+        ],
+        "style": {
+          "layout": "composition-6-6_12_4-4-4",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-6-6_12_6-3-3",
+      "name": "Service handover · equal pair, full-width, feature and two notes",
+      "industry": "Professional services",
+      "description": "Decision and evidence inputs converge on a research question before findings review and traceable follow-ups.",
+      "task": "Commission focused research and use the findings to make the decision it was intended to inform.",
+      "hierarchy": "The opening pair gives equal attention to the decision and existing evidence. The full-width research-question agreement is the scope gate that joins them. Findings review then gets half the last row because the result must be judged against that question; source notes and the next decision are compact records of the review.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "From discovery to handover",
+        "items": [
+          {
+            "heading": "Frame the decision",
+            "body": "Describe the choice you need to make and who will use the research. Explain what is uncertain rather than starting with a preferred answer.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss the decision",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Gather starting evidence",
+            "body": "Bring existing research, working assumptions and useful background material. Mark what is confirmed and what still needs checking.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss the evidence",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Agree the research question",
+            "body": "Turn the decision and evidence gaps into a question the work can investigate. Agree the boundaries, sources and expected output before the research begins.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Agree the question",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Review findings against the question",
+            "body": "Read the findings alongside the agreed question. Distinguish supported conclusions from remaining uncertainty and discuss what that means for the original decision.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Review the findings",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Source notes",
+            "body": "Keep the sources and limitations with the findings.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about sources",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Next decision",
+            "body": "Record which choice the research now helps you make.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss the next step",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "composition-6-6_12_6-3-3",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-6-6_8-4_6-6",
+      "name": "Program accountability · equal pair, feature and aside, equal pair",
+      "industry": "Nonprofit",
+      "description": "Two counting terms lead to the counting rule and duplicate handling before exclusions and interpretation.",
+      "task": "Distinguish unique participants from repeat attendances when reading a program participation report.",
+      "hierarchy": "People and visits are equal opening definitions that must not be treated as interchangeable. The two-thirds rule explains how the figures are constructed, while repeat is a compact duplicate-handling note. Outside and context then receive equal space so exclusions and responsible interpretation remain visible.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "How to read the program results",
+        "facts": [
+          {
+            "value": "People",
+            "label": "A people total aims to describe distinct participants within the stated program and reporting scope. Check how repeat participation is identified."
+          },
+          {
+            "value": "Visits",
+            "label": "A visit total records participation occasions. The same person may contribute more than one visit, so it is not a substitute for a people total."
+          },
+          {
+            "value": "Rule",
+            "label": "Read which records enter the count and how repeat participation is handled. Compare reports only when the definitions and reporting scope are compatible."
+          },
+          {
+            "value": "Repeat",
+            "label": "Check how duplicate records are identified before relying on a distinct-person count."
+          },
+          {
+            "value": "Outside",
+            "label": "Look for activities or participants omitted from the records so the limits of the count are clear."
+          },
+          {
+            "value": "Context",
+            "label": "Participation totals describe recorded activity. Read them beside the program’s purpose and other evidence before drawing conclusions about its effects."
+          }
+        ],
+        "style": {
+          "layout": "composition-6-6_8-4_6-6",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-8-4_12_4-4-4",
+      "name": "Visit logistics · feature and aside, full-width, equal thirds",
+      "industry": "Clinics",
+      "description": "A support-person plan and naming check lead to a shared-role agreement and three arrival arrangements.",
+      "task": "Plan a clinic visit with a support person while keeping the visitor’s preferences clear.",
+      "hierarchy": "The larger opening answer explains the support-person arrangement; naming the person is a shorter administrative question. The full-width middle answer is the actual readiness gate: agree what help is wanted and tell the clinic how the visitor wants that person involved. Entrance, waiting and changed plans are compact follow-through.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Plan your clinic visit",
+        "entries": [
+          {
+            "question": "How do I plan a visit with a support person?",
+            "answer": "Ask the clinic how to arrange for someone to attend with you. Describe the practical help you want and check any arrangements before making plans together."
+          },
+          {
+            "question": "Should I name the person?",
+            "answer": "Ask how the clinic wants the companion’s details included in the booking."
+          },
+          {
+            "question": "What should we agree before the visit?",
+            "answer": "Discuss the help you want, the questions you would like to raise and which parts of the visit you want to handle yourself. Tell the clinic how you want the person involved so the arrangement reflects your preferences."
+          },
+          {
+            "question": "How do we find the entrance?",
+            "answer": "Check the entrance and reception directions before traveling together."
+          },
+          {
+            "question": "Can we wait together?",
+            "answer": "Ask where the support person should wait and how you will meet afterward if needed."
+          },
+          {
+            "question": "What if arrangements change?",
+            "answer": "Tell the clinic if the companion or the practical arrangements change."
+          }
+        ],
+        "style": {
+          "layout": "composition-8-4_12_4-4-4",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-8-4_12_6-3-3",
+      "name": "Product evaluation · feature and aside, full-width, feature and two notes",
+      "industry": "Digital products",
+      "description": "A migration inventory and retained source lead to a sample-transfer gate, receiving-workflow review and compact access/exit checks.",
+      "task": "Evaluate a data migration with a sample transfer before committing to a new digital workspace.",
+      "hierarchy": "The larger opening item defines the material and relationships that must survive migration; keeping the source available is a concise safeguard. The full-width sample transfer is a stop/go gate before a larger move. The receiving workflow gets the main closing space because transferred material must remain useful, with access and export as specific checks.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the right fit",
+        "items": [
+          {
+            "heading": "Map what needs to move",
+            "body": "Identify the records, files and relationships the team relies on. Note which details must remain connected and who can confirm that a transfer is complete.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss migration scope",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Keep the source available",
+            "body": "Retain the source material while the sample transfer is checked.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss the source copy",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Prove a sample transfer",
+            "body": "Move a representative sample through the available import route. Compare its content, attachments and relationships with the source, and resolve missing or altered details before planning a larger move.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss a sample transfer",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Review the receiving workflow",
+            "body": "Try finding, updating and handing over the transferred sample in the new workspace. Confirm that the people who use the records can complete their ordinary tasks before expanding the migration.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Review the workflow",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Access checks",
+            "body": "Check who can read and change the transferred material.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about access",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Exit formats",
+            "body": "Test which formats can be taken out of the new workspace.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about export formats",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "composition-8-4_12_6-3-3",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-8-4_6-6_8-4",
+      "name": "Service handover · feature and aside, equal pair, feature and aside",
+      "industry": "Professional services",
+      "description": "Audience and source inputs lead to terminology/reviewer agreements before in-context acceptance and version control.",
+      "task": "Commission a translation that works for its audience and keep the approved versions traceable.",
+      "hierarchy": "The larger opening brief defines audience and use, with a compact source-version check beside it. Terminology and review contacts are equal working agreements. The larger closing review checks the translation in its intended setting rather than accepting isolated wording; the final aside keeps the approved source and translation linked.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "From discovery to handover",
+        "items": [
+          {
+            "heading": "Set the audience and purpose",
+            "body": "Describe who will read the translation and where it will be used. Include the intended tone and the task the reader should be able to complete.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss the audience",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Supply a clean source",
+            "body": "Identify the source version that should be translated.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss source details",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Agree key terminology",
+            "body": "Share existing names and terms that need consistent treatment. Resolve unclear terms before they are repeated across the text.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Agree terminology",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Identify review contacts",
+            "body": "Name who can answer source questions and who will review the translated material. Keep feedback coordinated.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Name review contacts",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Review it in context",
+            "body": "Check the translation in the page, document or layout where it will appear. Review whether the wording, links and available space support the intended reader task before accepting the final version.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Review the translation",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Version record",
+            "body": "Keep the approved source and translation versions together.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about versions",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "composition-8-4_6-6_8-4",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

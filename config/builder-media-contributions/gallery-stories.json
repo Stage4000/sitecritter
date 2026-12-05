@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-gallery-image-window",
+      "name": "Image window",
+      "industry": "Design and planning",
+      "description": "Four illustrations frame a shared heading rather than sitting beneath a separate gallery title.",
+      "task": "Compare workspace settings and close details around a common planning theme.",
+      "hierarchy": "At wide sizes four image panels surround the centered heading; smaller screens return to heading-first reading order.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Illustrated workspace studies",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-image-window",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-context-insets",
+      "name": "Context and detail insets",
+      "industry": "Design and planning",
+      "description": "Each broad setting is followed by a smaller detail image that overlaps its lower edge.",
+      "task": "Move from the overall workspace to its materials or planning details as a paired visual story.",
+      "hierarchy": "Alternating context panels and offset detail insets create complete image pairs; an unpaired final image remains a complete setting.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Illustrated spaces and the details that shape them",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-context-insets",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-filmstrip",
+      "name": "Workspace filmstrip",
+      "industry": "Design and planning",
+      "description": "A native scrolling image rail supports a deliberate sequence without a slideshow or invented controls.",
+      "task": "Follow a planning sequence from the space to materials, discussion and notes.",
+      "hierarchy": "One broad image leads into a visible portion of the next; the ordinary horizontal scroller reveals all images in source order.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "A visual sequence: space, materials, discussion, notes",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-filmstrip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "native_scroll": true
+    }
+  ]
+}

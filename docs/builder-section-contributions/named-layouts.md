@@ -1,0 +1,71 @@
+# Existing named-layout sample curation
+
+This contribution curates the 21 existing named presets. It creates **no new layout IDs, CSS mechanisms or picker choices**, and must not be counted as 21 additional designs. All records carry `requires_existing: true`. They can be requalified once only after the parent’s real completeness, rendering and release gates.
+
+The read-only authority is `/home/ubuntu/sitecritter-evidence/p1-catalog-contributions-20261205/named-preset-reference.json` (SHA-256 `381c63341d3b5c05f4bf4899047d51203848cf94172f8bb1577c9cd1576d4f90`). The row format is type, picker name, discovery description, preview token and content. This contribution changes only the curated JSON and these notes; original source JavaScript, the original composition source, styles, renderers, editor hooks and existing saved user blocks are not edited.
+
+## Compatibility and sample-copy decisions
+
+All 21 IDs, block types and picker names are exact matches to the reference. Twenty top headings are unchanged. The required exception is `quote-casebook`, whose former customer-feedback heading becomes an explicit historical-quotation heading. Card entry headings, FAQ questions and fact value headings preserve their reference names; fact explanation labels are rewritten. Process entry counts remain unchanged; only the fitness circuit and preparedness briefing have their step headings reframed to administrative preparation.
+
+The consumer must replace the existing seed preset by layout ID rather than append another choice. These definitions do not authorize changing an existing customer-authored block when a page is loaded or saved. Industry labels remain discovery metadata, never eligibility rules.
+
+Every seed has complete practical copy and a full typed structure. Ordinary style defaults are explicit. Card image fields, content images and quotation portraits are empty; they are not placeholders displayed on the page. Optional card links use short enquiry labels and the editable `/contact/` path. The two existing CTA labels remain unchanged and now have that same site enquiry destination. No source pretends that clicking these links submits an application, reserves a venue, authorizes work or places an order.
+
+## Inventory and hierarchy
+
+| Existing ID | Type | Stable picker name | Visitor task | Existing hierarchy preserved |
+| --- | --- | --- | --- | --- |
+| `ledger` | facts | Insurance and payment at a clinic | Prepare an administrative enquiry about clinic billing or an appointment estimate. | Three label/detail rows separate plan information, self-pay estimates and invoice questions; no coverage or treatment claim is made. |
+| `timeline` | process | School enrollment steps | Move from an enrollment enquiry to an application and confirmed joining arrangements. | A vertical three-step sequence distinguishes eligibility, submission and registration rather than implying that an acknowledgment is an accepted place. |
+| `featured-deck` | cards | Construction project scope | Distinguish the agreed project scope from optional changes and owner responsibilities. | The full-width lead defines the authorized work; two supporting cards separate optional choices from the owner preparation needed for delivery. |
+| `policy-sidebar` | faq | Wedding venue booking policies | Resolve booking, supplier and weather-arrangement questions before planning a wedding at a venue. | A heading aside introduces three independent native disclosures; answers address booking coordination without inventing venue facilities or dates. |
+| `editorial-columns` | content | Museum accessibility planning | Prepare an administrative conversation about access arrangements for a museum visit. | A complete heading leads into a continuous multi-column reading passage about arrival, the visit and confirmation; no facility is claimed as available. |
+| `action-ticket` | cta | Library card enrollment | Ask how to join a library and what information is needed for the appropriate membership category. | A practical joining brief shares the ticket with one clear information action. The action begins an enquiry rather than pretending to submit an application. |
+| `menu-index` | features | Restaurant menu index | Understand the broad menu categories before choosing which section to read. | Three numbered index rows distinguish the beginning, main part and finish of a meal without inventing dishes or dietary claims. |
+| `service-matrix` | cards | Professional service matrix | Compare exploratory advice, defined delivery and continuing responsibility before commissioning work. | Each service pairs its title with a substantive scope brief and enquiry action in aligned rows, rather than presenting three interchangeable offers. |
+| `property-stripe` | facts | Property specification stripe | Prepare meaningful questions about room arrangement, facilities and area measurements without inventing a listing specification. | Three compact specification labels introduce qualitative reading guidance. No bedroom count, bathroom count or floor-area figure is fabricated. |
+| `training-circuit` | process | Fitness training circuit | Prepare the administrative details for an introductory fitness-session enquiry. | Three concise stations cover enquiry, session choice and confirmed joining details; the existing circuit structure carries no workout, recovery or health instructions. |
+| `repair-callout` | cta | Home repair assessment callout | Gather ordinary descriptive and administrative information for a repair-assessment enquiry. | A strong edge marks the assessment brief and its single enquiry action. The copy requests context without suggesting diagnostic or repair procedures. |
+| `inquiry-sheet` | form | Hospitality inquiry sheet | Ask about a possible stay using dates, group size and the arrangements that matter to the visitor. | A complete introduction sits above the existing wide native enquiry form; phone remains off as in the reference preset, and sending uses ordinary form behavior. |
+| `partner-spotlight` | cards | Local partner spotlight | Find the coordinating, community or business-support route for a partnership enquiry. | The anchor organization spans beside two narrower contribution roles. Generic role headings remain explicit; no named partnership, funding offer or result is invented. |
+| `archive-storyboard` | gallery | Archive storyboard | Examine a setting illustration alongside two material and planning details. | One lead image spans beside two supporting details, matching the existing storyboard mechanism. The image collection uses only the approved local illustration set. |
+| `briefing-ribbon` | process | Emergency-preparedness briefing ribbon | Arrange attendance at a community preparedness briefing without prescribing an emergency response. | Four short administrative stages remain on the existing reading ribbon: event information, joining questions, participation arrangements and confirmation. |
+| `margin-notes` | content | Architecture margin notes | Understand the intent and open decisions behind a design brief. | A short anchored heading acts as a margin note beside a longer continuous narrative; copy explains project communication rather than technical building instructions. |
+| `quote-casebook` | testimonials | Consulting quote casebook | Read three verified historical excerpts as inspiration, with clear attribution rather than a client-endorsement claim. | The existing casebook gives one quotation lead emphasis and presents two smaller quotations afterward. The historical heading and every role retain explicit inspiration framing. |
+| `workshop-board` | features | Continuing education workshop board | Understand the practical brief and two exercises used to explore a work-related question. | A full-width brief leads into two parallel practice tracks. The copy specifies the exercises without inventing accreditation or guaranteed learning results. |
+| `portfolio-mosaic` | cards | Studio portfolio mosaic | Browse clearly identified concept studies at different levels of detail. | Two wider concept briefs alternate with compact companion studies, retaining the existing mosaic. Every example is identified as a concept rather than claiming delivered client work or results. |
+| `outcome-ledger` | facts | Nonprofit outcome ledger | Understand how to interpret program reporting without inserting unverified figures. | Two reporting concepts sit beside a full-width measurement note. Values remain qualitative labels; no claimed reach, service total or outcome is fabricated. |
+| `fulfillment-runbook` | process | Retail fulfillment runbook | Follow order records through fulfillment and keep exception questions connected to the order. | Three ordinary fulfillment stages lead into a full-width exception handoff. No dispatch deadline, delivery guarantee or return entitlement is invented. |
+
+## Careful administrative and qualitative samples
+
+The clinic ledger covers appointment billing information, estimates and invoice references. It does not identify accepted insurance plans or give coverage, treatment or medical advice. The museum passage concerns advance visitor arrangements without claiming that a particular entrance, facility or accommodation exists.
+
+The fitness circuit now covers a session enquiry, session choice and confirmed joining arrangements. It contains no warm-up, movement, duration, recovery or health instructions. The preparedness briefing retains four concise stages, covering event information, attendance questions, access arrangements and joining details. It is an administrative route to a briefing, not an emergency response or safety protocol.
+
+The property stripe keeps the Bedrooms, Bathrooms and Floor area labels while explaining how a visitor can interpret room and measurement information. It supplies no invented room count or area. The nonprofit ledger similarly explains participant definitions, service totals and measurement notes qualitatively; it does not claim actual reach, completed services or results. No verified metric, customer outcome, deadline, delivery guarantee or response promise is fabricated.
+
+The portfolio mosaic’s four examples are each explicitly identified as a concept study in their visible body copy. They are distinct brief, detail, experiment and course-page studies; they are not claims about completed customer projects. The partnership spotlight uses generic contribution roles without inventing organizations, endorsements or funding offers.
+
+## Gallery admission
+
+The formerly empty archive storyboard now contains one context illustration and two supporting details, matching the existing lead-spans-two-support-panels mechanism. It uses only `/assets/builder-demos/studio-hero.webp`, `/assets/builder-demos/studio-detail.webp` and `/assets/builder-demos/advisory-detail.webp`, a subset of the owner’s approved four-path set. All three actual files exist and are read-only inputs to this curation. No images are created, moved, fetched or edited.
+
+Gallery type/field shape remains the native array of item URL strings. No image-alt or caption fields are invented. The loader must hold this record whenever built-in media admission or checked-release capture is unavailable. The current exact parser test held this one record at the image-ownership gate; direct rendering alone is not evidence of admission. Native replacement controls, alternative-text behavior, immutable capture and the actual checked renderer remain owner gates.
+
+## Historical quotation casebook
+
+The quotation casebook uses the same three verified public-domain historical excerpts already curated for the two quotation layouts. This is their third and final source occurrence. Across those sources and this file, the quoted-text totals are 21 words for the maxim, 12 for the poem opening and 18 for the dramatic excerpt. These notes do not repeat the quotations verbatim.
+
+The maxim is credited to Benjamin Franklin and checked against [The Franklin Institute](https://fi.edu/en/science-and-education/benjamin-franklin/famous-quotes). The poem opening and reference are checked against the [Emily Dickinson Museum](https://www.emilydickinsonmuseum.org/emily-dickinson/poetry/tips-for-reading/). The dramatic words are attributed to Polonius in the [Folger Shakespeare Library text of Hamlet, act 2, scene 2](https://www.folger.edu/explore/shakespeares-works/hamlet/read/2/2/), with Shakespeare identified in the role. They are not presented as a personal statement by the playwright.
+
+Every quotation role explicitly retains historical or literary inspiration framing, and the section heading identifies historical quotations. There are no client names, fake endorsements, results, ratings or portraits. Citation URLs appear only in design metadata and documentation, never in unsupported typed fields. The existing lead-plus-two-supporting-quotes CSS mechanism is reused unchanged.
+
+## Checks and remaining gates
+
+Local checks passed exact identity/type/name compatibility, the single required top-heading exception, preserved non-gallery entry counts and named roles, complete non-placeholder text, field/CTA limits, diagram row sums, local media existence and combined quotation budgets. All 20 non-gallery records passed exact round trips through the existing typed parser with their real existing layout IDs; parsed content matched the curated content. The gallery was held by the existing image-admission rule, as intended.
+
+All 21 records produced complete output through their existing native renderer methods in isolation. The rendering check retained the three archive images, the original phone-off native inquiry form and public honeypot, and complete historical text/attribution. This is not a saved-preview, browser, editor or checked-release result.
+
+The parent must review actual picker replacement, ensure these IDs are counted once only, exercise real save/preview/public rendering and existing responsive mechanisms, verify all enquiry destinations, and run the existing checked-release workflow. Media admission and historical attribution remain explicit gates. Until that work passes, this file is curation evidence for existing layouts, not an accepted floor increase.

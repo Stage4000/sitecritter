@@ -1,0 +1,178 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "hero-reference-companion",
+      "name": "Reference companion",
+      "industry": "Travel",
+      "description": "A complete heading and standfirst precede a reading stage. The reference image remains beside the practical reading as it scrolls, while the action belongs to the reading column. It is a native sticky companion, not a fixed backdrop or an image beside the entire introduction.",
+      "task": "Plan the journey around the parts that matter",
+      "hierarchy": "A complete heading and standfirst precede a reading stage. The reference image remains beside the practical reading as it scrolls, while the action belongs to the reading column. It is a native sticky companion, not a fixed backdrop or an image beside the entire introduction.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Plan the journey around the parts that matter",
+        "subheading": "Start with the places, people and practical arrangements that should shape the itinerary.",
+        "body": "List the stops you are considering and identify the dates or commitments that are already fixed. Explain which connections you want to make and where a longer pause would make the journey more manageable.\n\nKeep arrival, luggage, access and communication questions with that outline rather than treating them as details to add after booking. If people will join or leave at different points, make those handoffs explicit.\n\nBring that working picture to the conversation. The next step is to check the arrangements that could change the plan, then distinguish a proposed itinerary from the details of a completed booking.",
+        "image_url": "/assets/builder-demos/stay-hero.webp",
+        "image_alt": "Illustrated timber cabin with a stone terrace, lit windows and a garden beside a misty forest.",
+        "button": {
+          "label": "Discuss your itinerary",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-reference-companion",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "hero-inset-illustration",
+      "name": "Inset illustration",
+      "industry": "Home services",
+      "description": "The image occupies an inset inside the body reading stage. Opening lines flow beside it and later prose recovers the full measure underneath; heading, standfirst and final action remain outside that changing reading measure.",
+      "task": "Give the material choice a practical setting",
+      "hierarchy": "The image occupies an inset inside the body reading stage. Opening lines flow beside it and later prose recovers the full measure underneath; heading, standfirst and final action remain outside that changing reading measure.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Give the material choice a practical setting",
+        "subheading": "Bring the room, its everyday use and the questions that could change your choice into the same conversation.",
+        "body": "Start with the surface or item you are considering and keep its product reference with the enquiry. Explain where it will sit, what needs to fit around it and the parts of ordinary use that matter to you. A sample or reference image can support that description, but it should not replace the dimensions or the description of the exact option.\n\nAsk about the material, the finish and the care information supplied for that option. Keep an observation about an existing surface separate from an assumption about how a new one will behave. If several people use the room, include the practical requirements they need the choice to support.\n\nBefore making a commitment, bring the confirmed details back to the original brief. A useful decision record connects the selected reference with its intended setting, the information checked and any question still waiting for an answer.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
+        "button": {
+          "label": "Discuss the material",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-inset-illustration",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "hero-picture-action-stage",
+      "name": "Picture action stage",
+      "industry": "Restaurants and hospitality",
+      "description": "The complete introductory reading comes before the image. The enquiry action is an opaque closing bar inside that image stage, so the visual pause leads directly to the next conversation rather than following an already completed call to action.",
+      "task": "Make the table plan part of the occasion",
+      "hierarchy": "The complete introductory reading comes before the image. The enquiry action is an opaque closing bar inside that image stage, so the visual pause leads directly to the next conversation rather than following an already completed call to action.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Make the table plan part of the occasion",
+        "subheading": "Begin with the people coming together and the arrangements you want to discuss before making a booking.",
+        "body": "Share the occasion, the group size you are considering and any dates that are fixed. Include seating, access or dietary questions that could affect the arrangement. Keep the practical brief together so the team can check the relevant details for the gathering you actually have in mind.",
+        "image_url": "/assets/builder-demos/table-hero.webp",
+        "image_alt": "Illustrated terracotta restaurant dining room with round tables, upholstered booths, pendant lights and an arched window.",
+        "button": {
+          "label": "Discuss your gathering",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-picture-action-stage",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "hero-enquiry-triptych",
+      "name": "Enquiry triptych",
+      "industry": "SaaS and IT",
+      "description": "Image, complete introduction and action are three independent full-height zones. The action has its own end compartment beside the whole reading, while the image remains a separate reference; it is not the title/image/support split used by the launch design.",
+      "task": "Connect the workflow to a useful next decision",
+      "hierarchy": "Image, complete introduction and action are three independent full-height zones. The action has its own end compartment beside the whole reading, while the image remains a separate reference; it is not the title/image/support split used by the launch design.",
+      "preview_rows": [
+        [
+          4,
+          5,
+          3
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Connect the workflow to a useful next decision",
+        "subheading": "Bring the task, the people involved and the records that must stay connected into one working brief.",
+        "body": "Describe the part of the workflow that is difficult to complete and the result you expected instead. Identify the person responsible for the work and the question you want the first conversation to resolve. Keep an observed difficulty separate from a proposed solution so the scope can be discussed clearly.",
+        "image_url": "/assets/builder-demos/advisory-hero.webp",
+        "image_alt": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
+        "button": {
+          "label": "Discuss the workflow",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-enquiry-triptych",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "hero-frontispiece-brief",
+      "name": "Frontispiece brief",
+      "industry": "Retail and ecommerce",
+      "description": "A broad image opens the desktop composition. Its standfirst forms a caption-like lane beneath, while the actual title, practical body and action form a complete adjacent brief. The headline belongs to the lower reading stage rather than sitting above or inside the picture.",
+      "task": "Find the piece that fits the way you use the room",
+      "hierarchy": "A broad image opens the desktop composition. Its standfirst forms a caption-like lane beneath, while the actual title, practical body and action form a complete adjacent brief. The headline belongs to the lower reading stage rather than sitting above or inside the picture.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Find the piece that fits the way you use the room",
+        "subheading": "Look at the setting first, then connect your choice to the dimensions and practical details that need checking.",
+        "body": "Keep the product reference with your questions about the space, the material and the options shown for the exact item. Explain what you want the piece to support in everyday use. If a detail could change your choice, ask for the relevant information before treating a similar example as the same product.",
+        "image_url": "/assets/builder-demos/studio-hero.webp",
+        "image_alt": "Illustrated green studio with a curved desk, computer, sofa and large window.",
+        "button": {
+          "label": "Ask about the piece",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-frontispiece-brief",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

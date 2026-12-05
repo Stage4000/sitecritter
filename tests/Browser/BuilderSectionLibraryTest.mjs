@@ -1,18 +1,27 @@
+import {registerBuilderAuthoredEditorTests} from './builder-authored-editor-cases.mjs';
+import {registerBuilderHeroEditorTests} from './builder-hero-editor-cases.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';import {once} from 'node:events';import {createInterface} from 'node:readline';
 import {readFileSync,mkdirSync} from 'node:fs';import {resolve} from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';import {test,before,after} from 'node:test';
+import {registerBuilderContributionTests} from './builder-contribution-cases.mjs';
 import {registerBuilderHistoryTests} from './builder-undo-history-cases.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const root=fileURLToPath(new URL('../..',import.meta.url)),origin='https://platform.example.test',builder='/services/10/builder',base=builder+'/sections';let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});after(async()=>{await browser?.close();});
-async function environment(t,width=390,theme='light',javascript=false){
+async function environment(t,width=390,theme='light',javascript=false,syntheticCatalog=false){
  const child=spawn(process.env.PHP_BINARY||'php',[resolve(root,'tests/Browser/builder-section-library-fixture.php')]);const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='',pending=Promise.resolve();child.stderr.on('data',v=>stderr+=v);const complete=once(child,'exit');const ready=JSON.parse((await lines.next()).value);assert.equal(ready.ready,true);
  const fixture=input=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);const result=JSON.parse(line.value);return{...result,body:Buffer.from(result.bodyBase64,'base64').toString('utf8')};});pending=next.catch(()=>{});return next;};
  const context=await browser.newContext({viewport:{width,height:950},colorScheme:theme,javaScriptEnabled:javascript}),responses=[],posts=[],errors=[],unexpected=[];
  t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await complete)[0],0,stderr);assert.equal(stderr,'');assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);});
  await context.route('**/*',async route=>{const request=route.request(),url=new URL(request.url());if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:readFileSync(process.env.FORMS_BOOTSTRAP_CSS)});
  if(url.origin!==origin){unexpected.push(url.href);return route.abort();}
+ if(syntheticCatalog&&url.pathname==='/assets/block-studio.js'){
+  const js=readFileSync(resolve(root,'public/assets/block-studio.js'),'utf8');
+  const entries=Array.from({length:1000},(_,i)=>['content','Synthetic '+String(i+1).padStart(4,'0'),'Stress example only','text',{heading:'Synthetic '+String(i+1).padStart(4,'0'),body:'Fixture only.'}]);
+  return route.fulfill({contentType:'text/javascript',body:js.replace('    const catalog = presets.map','    presets.push(...'+JSON.stringify(entries)+');\n    const catalog = presets.map')});
+ }
  if(/^\/assets\/(?:app\.css|panel-product\.css|block-studio\.(?:css|js)|builder-sections\.css|builder-draft-save\.js|media-picker\.js|sitecritter-guide-mascot\.webp|scenes\/sitecritter-(?:builder|release)-scene-v1-640\.webp|builder-demos\/(?:studio-hero|auto-detail|stay-hero|table-detail)-thumb\.webp)$/.test(url.pathname))return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp',body:readFileSync(resolve(root,'public','.'+url.pathname))});
+ if(url.origin===origin&&/^\/assets\/builder-demos\/(studio|advisory|table|stay|auto)-(hero|detail)\.webp$/.test(url.pathname))return route.fulfill({contentType:'image/webp',body:readFileSync(resolve(root,'public','.'+url.pathname))});
  if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
  if(url.pathname!==ready.photo&&!/^\/services\/(?:10|11)\/builder(?:\/sections(?:\/download|\/capture|\/receipts\/[a-f0-9]{64}|\/[1-9][0-9]*(?:\/preview)?)?|\/pages\/(?:create|[1-9][0-9]*(?:\/preview)?)|\/releases)?$/.test(url.pathname)){unexpected.push(url.href);return route.abort();}
  const input=url.pathname===ready.photo?{photo:true}:{method:request.method(),path:url.pathname+url.search,formEncoded:request.postData()||'',headers:{HTTP_ACCEPT:request.headers().accept||'',HTTP_X_REQUESTED_WITH:request.headers()['x-requested-with']||''}};
@@ -121,7 +130,7 @@ for (const width of [390, 1280]) test(`insert before the first block and between
  assert.equal(await after.evaluate(el=>el===document.activeElement),true);
  assert.deepEqual(await read(),original);
  await before.press('Enter');
- await e.page.locator('[data-insert="facts"]').press('Enter');
+ await e.page.locator('[data-insert="facts"]').filter({has:e.page.getByText('Quick facts',{exact:true})}).press('Enter');
  const inserted=await read();
  assert.equal(inserted[0].type,'facts');
  assert.deepEqual(inserted.slice(1),original);
@@ -145,7 +154,7 @@ for (const width of [390, 1280]) test(`insert before the first block and between
  const addAfter=first.getByRole('button',{name:'Add after block 1',exact:true});
  if (!await addAfter.isVisible()) await first.locator(':scope > summary').press('Enter');
  await addAfter.press('Enter');
- await e.page.locator('[data-insert="pricing"]').press('Enter');
+ await e.page.locator('[data-insert="pricing"]').filter({has:e.page.getByText('Pricing cards',{exact:true})}).press('Enter');
  const final=await read();
  assert.equal(final[1].type,'pricing');
  assert.deepEqual([final[0],...final.slice(2)],inserted);
@@ -154,3 +163,174 @@ for (const width of [390, 1280]) test(`insert before the first block and between
 });
 
 registerBuilderHistoryTests({environment, origin, builder, base, keyboard, capture, openLibraryPicker, shot});
+
+test('fourteen catalog layouts render distinctly and mix on one page at phone and desktop widths', async () => {
+ const php=String.raw`
+  require 'tests/bootstrap.php';
+  require 'tests/Support/BuilderSectionLibraryFixture.php';
+  $fixture=new Tests\Support\BuilderSectionLibraryFixture();
+  try {
+   $variants=[
+    ['type'=>'facts','heading'=>'Payment','style'=>['layout'=>'ledger'],'facts'=>[['value'=>'Insurance','label'=>'Ask us about coverage.'],['value'=>'Self-pay','label'=>'Request an estimate.']]],
+    ['type'=>'process','heading'=>'Enroll','style'=>['layout'=>'timeline'],'steps'=>[['heading'=>'Apply','body'=>'Provide the forms.'],['heading'=>'Confirm','body'=>'Read your decision.']]],
+    ['type'=>'cards','heading'=>'Project scope','style'=>['layout'=>'featured-deck'],'items'=>[['heading'=>'Included work','body'=>'Review the estimate.'],['heading'=>'Options','body'=>'Discuss upgrades.'],['heading'=>'Preparation','body'=>'Get the site ready.']]],
+    ['type'=>'faq','heading'=>'Wedding policies','style'=>['layout'=>'policy-sidebar'],'entries'=>[['question'=>'How do I book?','answer'=>'Arrange a visit first.']]],
+    ['type'=>'content','heading'=>'Access information','style'=>['layout'=>'editorial-columns'],'body'=>str_repeat('Details about accessible entrances and stair-free routes. ',12)],
+    ['type'=>'cta','heading'=>'Get a library card','style'=>['layout'=>'action-ticket'],'body'=>'Apply at your nearest branch.','button'=>['label'=>'How to apply','url'=>'/library']],
+    ['type'=>'features','heading'=>'Menu','style'=>['layout'=>'menu-index'],'items'=>['First course','Mains']],
+    ['type'=>'cards','heading'=>'Services','style'=>['layout'=>'service-matrix'],'items'=>[['heading'=>'Assessment','body'=>'Review your records.'],['heading'=>'Project','body'=>'Plan the work.']]],
+    ['type'=>'facts','heading'=>'Property','style'=>['layout'=>'property-stripe'],'facts'=>[['value'=>'2','label'=>'Bedrooms'],['value'=>'1','label'=>'Bathrooms'],['value'=>'1200','label'=>'Square feet']]],
+    ['type'=>'process','heading'=>'Fitness','style'=>['layout'=>'training-circuit'],'steps'=>[['heading'=>'Warm up','body'=>'Walk at an easy pace.'],['heading'=>'Train','body'=>'Complete the planned movement.'],['heading'=>'Recover','body'=>'Take a break.']]],
+    ['type'=>'cta','heading'=>'Home repair','style'=>['layout'=>'repair-callout'],'body'=>'Describe the problem.','button'=>['label'=>'Request help','url'=>'/contact']],
+    ['type'=>'cards','heading'=>'Studio mosaic','style'=>['layout'=>'portfolio-mosaic'],'items'=>[['heading'=>'Project 1','body'=>'First'],['heading'=>'Project 2','body'=>'Second'],['heading'=>'Project 3','body'=>'Third'],['heading'=>'Project 4','body'=>'Fourth']]],
+    ['type'=>'facts','heading'=>'Outcomes','style'=>['layout'=>'outcome-ledger'],'facts'=>[['value'=>'People','label'=>'2026 count'],['value'=>'Services','label'=>'Verified count'],['value'=>'Method','label'=>'Reporting notes']]],
+    ['type'=>'process','heading'=>'Your order','style'=>['layout'=>'fulfillment-runbook'],'steps'=>[['heading'=>'Confirm','body'=>'First'],['heading'=>'Pack','body'=>'Second'],['heading'=>'Deliver','body'=>'Third'],['heading'=>'Exceptions','body'=>'Get help']]],
+    ['type'=>'features','heading'=>'Highlights','items'=>['One useful feature','Another feature']],
+   ];
+   $samples=array_map(fn($b)=>$fixture->app->builder()->sectionPreviewHtml(1,10,$b),$variants);
+   $page=$fixture->source->source->homePageId;
+   $mixed=[$variants[11],$variants[0],$variants[13],$variants[12],$variants[14]];
+   $fixture->app->builder()->saveDraft(1,10,$page,['title'=>'Mixed industries','slug'=>'/','is_homepage'=>1,'content_mode'=>'blocks','block_stack_json'=>json_encode($mixed,JSON_THROW_ON_ERROR)],1);
+   $response=$fixture->dispatch('GET','/services/10/builder/pages/'.$page.'/preview');
+   if($response['status']!==200)throw new RuntimeException('Mixed page preview unavailable');
+   echo json_encode(['samples'=>$samples,'mixed'=>$response['body']],JSON_THROW_ON_ERROR);
+  } finally {$fixture->close();}
+ `;
+ const {execFileSync}=await import('node:child_process');
+ const {samples:html,mixed}=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',php],{cwd:root,encoding:'utf8'}));
+ for(const width of [320,1200]){
+  const context=await browser.newContext({viewport:{width,height:900},javaScriptEnabled:false});
+  try {
+   await context.route('**/*',route=>route.abort());
+   const page=await context.newPage();
+   for(let i=0;i<html.length;i++){
+    await page.setContent(html[i]);
+    const metrics=await page.evaluate(()=>{
+     const block=document.querySelector('[data-builder-block]');
+     const box=e=>{const r=e.getBoundingClientRect();return {width:r.width,left:r.left,top:r.top};};
+     const list=block.querySelector('ul,ol,.builder-structured-list');
+     const children=Array.from(list?.children||[]);
+     const detail=children[0]?.querySelector('strong + span');
+     return {overflow:document.documentElement.scrollWidth>innerWidth,layout:block.dataset.layout,bootstrap:!!list?.hasAttribute('data-builder-bootstrap-grid'),
+      list:list?box(list):null,rows:children.map(box), detail:detail?box(detail):null,
+      shellColumns:getComputedStyle(block.querySelector('.shell')).gridTemplateColumns.split(' ').length,
+      itemColumns:children[0]?getComputedStyle(children[0]).gridTemplateColumns.split(' ').length:null,
+      copyGridColumns:block.querySelector('.builder-entry-copy')?getComputedStyle(block.querySelector('.builder-entry-copy')).gridTemplateColumns.split(' ').length:null,
+      shellBorder:getComputedStyle(block.querySelector('.shell')).borderInlineStartWidth,
+      marker:children[0]?getComputedStyle(children[0],'::before').content:null,
+      copyColumns:block.querySelector('.content-copy')?getComputedStyle(block.querySelector('.content-copy')).columnCount:null,
+      actionRule:block.querySelector('.builder-cta-button')?getComputedStyle(block.querySelector('.builder-cta-button')).borderInlineStartStyle:null,
+      position:children[0]?getComputedStyle(children[0],'::before').position:null,
+      rail:list?getComputedStyle(list).borderInlineStartWidth:null};
+    });
+    assert.equal(metrics.overflow,false,'Fits viewport '+width);
+    if(i===0){assert.equal(metrics.layout,'ledger');assert.equal(metrics.detail.left>metrics.rows[0].left+30,width===1200);}
+    if(i===1){assert.equal(metrics.layout,'timeline');assert.equal(metrics.position,'absolute');assert.equal(metrics.rail,'2px');assert.ok(metrics.rows[1].top>metrics.rows[0].top);}
+    if(i===2){assert.equal(metrics.layout,'featured-deck');assert.equal(metrics.rows[0].width>metrics.rows[1].width,width===1200);assert.equal(metrics.rows[1].top===metrics.rows[2].top,width===1200);}
+    if(i===3){assert.equal(metrics.layout,'policy-sidebar');assert.equal(metrics.shellColumns,width===1200?2:1);}
+    if(i===4){assert.equal(metrics.layout,'editorial-columns');assert.equal(metrics.copyColumns,width===1200?'2':'auto');}
+    if(i===5){assert.equal(metrics.layout,'action-ticket');assert.equal(metrics.shellColumns,width===1200?2:1);assert.equal(metrics.actionRule,width===1200?'dashed':'none');}
+    if(i===6){assert.equal(metrics.layout,'menu-index');assert.equal(metrics.itemColumns,2);assert.match(metrics.marker,/menu-part/);}
+    if(i===7){assert.equal(metrics.layout,'service-matrix');assert.equal(metrics.copyGridColumns,width===1200?2:1);assert.ok(metrics.rows[1].top>metrics.rows[0].top);}
+    if(i===8){assert.equal(metrics.layout,'property-stripe');assert.equal(metrics.rows[0].top===metrics.rows[1].top,width===1200);}
+    if(i===9){assert.equal(metrics.layout,'training-circuit');assert.equal(metrics.rows[0].top===metrics.rows[1].top,width===1200);assert.equal(metrics.itemColumns,width===1200?1:2);}
+    if(i===10){assert.equal(metrics.layout,'repair-callout');assert.equal(metrics.shellBorder,'8px');assert.equal(metrics.shellColumns,1);}
+    if(i===11){assert.equal(metrics.layout,'portfolio-mosaic');assert.equal(metrics.bootstrap,true);assert.equal(metrics.rows[0].width>metrics.rows[1].width,width===1200);assert.equal(metrics.rows[3].width>metrics.rows[2].width,width===1200);}
+    if(i===12){assert.equal(metrics.layout,'outcome-ledger');assert.equal(metrics.bootstrap,true);assert.equal(metrics.rows[2].width>metrics.rows[0].width,width===1200);}
+    if(i===13){assert.equal(metrics.layout,'fulfillment-runbook');assert.equal(metrics.bootstrap,true);assert.equal(metrics.rows[0].top===metrics.rows[2].top,width===1200);assert.equal(metrics.rows[3].width>metrics.rows[0].width,width===1200);}
+    if(i===14){assert.equal(metrics.layout,'stacked');assert.equal(metrics.bootstrap,false);assert.notEqual(metrics.position,'absolute');assert.equal(metrics.rail,'0px');}
+   }
+   await page.setContent(mixed);
+   assert.deepEqual(await page.locator('[data-builder-block]').evaluateAll(blocks=>blocks.map(b=>b.dataset.layout)),['portfolio-mosaic','ledger','fulfillment-runbook','outcome-ledger','stacked']);
+   assert.equal(await page.locator('[data-builder-bootstrap-grid]').count(),3);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  }finally{await context.close();}
+ }
+});
+
+test('one Builder library mixes industry starters without replacing prior editable content',async t=>{
+ const e=await environment(t,390,'light',true);
+ await e.page.goto(origin+builder+'/pages/'+e.ready.contact);
+ const studio=e.page.locator('#block-studio');
+ await studio.waitFor({state:'visible'});
+ const input=studio.locator('[data-stack-input]');
+ const starting=JSON.parse(await input.inputValue());
+ const library=[
+  ['Studio portfolio mosaic','portfolio-mosaic','Creative studio'],
+  ['Retail fulfillment runbook','fulfillment-runbook','Retail'],
+  ['Insurance and payment at a clinic','ledger','Healthcare'],
+  ['Local partner spotlight','partner-spotlight','Economic development'],
+  ['Archive storyboard','archive-storyboard','Museums and archives'],
+  ['Emergency-preparedness briefing ribbon','briefing-ribbon','Community organizations'],
+ ];
+ for(const [name,layout,industry] of library){
+  await e.page.getByRole('button',{name:'Add block',exact:true}).click();
+  const search=studio.locator('[data-palette-search]');
+  await search.fill(industry);
+  await e.page.getByRole('button',{name:new RegExp(name)}).click();
+  const current=JSON.parse(await input.inputValue());
+  assert.equal(current.at(-1).style.layout,layout);
+ }
+ const mixed=JSON.parse(await input.inputValue());
+ assert.deepEqual(mixed.slice(0,starting.length),starting);
+ assert.deepEqual(mixed.slice(-library.length).map(block=>block.style.layout),library.map(entry=>entry[1]));
+ assert.equal(e.posts.length,0,'Inserting from the shared catalog stays in the current unsaved draft.');
+});
+
+test('the shared picker renders only 24 of 1000 matching blocks and stays keyboard usable',async t=>{
+ const e=await environment(t,320,'light',true,true);
+ await e.page.goto(origin+builder+'/pages/'+e.ready.contact);
+ await keyboard(e.page,e.page.getByRole('button',{name:'Add block',exact:true}));
+ const studio=e.page.locator('#block-studio');
+ const search=studio.locator('[data-palette-search]');
+ const cards=studio.locator('[data-palette-options] [data-insert]');
+ const status=studio.locator('[data-palette-result-status]');
+ await search.fill('synthetic');
+ assert.equal(await cards.count(),24);
+ assert.equal(await status.textContent(),'1–24 of 1000 blocks.');
+ const next=studio.getByRole('button',{name:'Next blocks',exact:true});
+ await next.focus();
+ await e.page.keyboard.press('Enter');
+ assert.equal(await status.textContent(),'25–48 of 1000 blocks.');
+ assert.equal(await status.evaluate(el=>el===document.activeElement),true);
+ assert.equal(await cards.count(),24);
+ assert.match(await cards.first().textContent(),/Synthetic 0025/);
+ await search.fill('synthetic 1000');
+ assert.equal(await cards.count(),1);
+ assert.equal(await status.textContent(),'1–1 of 1 blocks.');
+ await e.page.keyboard.press('Enter');
+ assert.equal(e.posts.length,0);
+ await e.page.keyboard.press('ArrowDown');
+ assert.equal(await cards.first().evaluate(el=>el===document.activeElement),true);
+ await e.page.keyboard.press('Enter');
+ assert.equal(JSON.parse(await studio.locator('[data-stack-input]').inputValue()).at(-1).heading,'Synthetic 1000');
+ assert.equal(e.posts.length,0);
+});
+
+test('a block composition diagram previews the structure before it is inserted',async t=>{
+ const e=await environment(t,390,'light',true);
+ await e.page.goto(origin+builder+'/pages/'+e.ready.contact);
+ const studio=e.page.locator('#block-studio');
+ const starting=JSON.parse(await studio.locator('[data-stack-input]').inputValue());
+ await e.page.getByRole('button',{name:'Add block',exact:true}).click();
+ const search=studio.locator('[data-palette-search]');
+ await search.fill('Admissions guide full-width equal thirds');
+ const choice=studio.getByRole('button',{name:/Admissions guide · full-width, equal thirds/}).first();
+ const rows=choice.locator('.studio-composition-row');
+ assert.deepEqual(await rows.evaluateAll(nodes=>nodes.map(el=>el.children.length)),[1,3]);
+ await choice.click();
+ const stack=JSON.parse(await studio.locator('[data-stack-input]').inputValue());
+ assert.deepEqual(stack.slice(0,starting.length),starting);
+ assert.equal(stack.at(-1).style.layout,'composition-12_4-4-4');
+ assert.equal(stack.at(-1).steps.length,4);
+ const added=studio.locator('.studio-card').last();
+ await added.locator('.studio-settings > summary').click();
+ assert.equal(await added.locator('select:has(option[value="composition-12_4-4-4"])').inputValue(),'composition-12_4-4-4');
+ assert.equal(e.posts.length,0,'Inspecting and inserting a layout does not publish or save the page.');
+});
+
+registerBuilderContributionTests({environment,origin,builder,keyboard,tabTo,shot});
+
+registerBuilderHeroEditorTests({environment,origin,builder,keyboard,tabTo,shot});
+
+registerBuilderAuthoredEditorTests({environment,origin,builder,keyboard,tabTo,shot});

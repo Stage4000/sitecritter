@@ -1654,6 +1654,16 @@ CSS;
             $sectionsHtml = '<h1 class="builder-page-title">' . e((string) ($page['title'] ?? 'Page')) . '</h1>' . $sectionsHtml;
         }
 
+        if (str_contains($sectionsHtml, 'data-builder-bootstrap-grid=""')) {
+            $blocksCss .= BuilderCatalogGrid::css();
+        }
+        if (str_contains($sectionsHtml, 'data-builder-authored-design=""')) {
+            $blocksCss .= BuilderAuthoredCatalog::css($sectionsHtml);
+        }
+        if (str_contains($sectionsHtml, 'data-builder-hero-design=""')) {
+            $blocksCss .= BuilderHeroCatalog::css();
+        }
+
         $footerHtml = '';
         if ($footerText !== '' || $businessInfoHtml !== '' || $socialLinksHtml !== '') {
             $footerCopy = $footerText !== '' ? '<div>' . $footerText . '</div>' : '';
@@ -1760,7 +1770,7 @@ HTML;
     {
         $type = strtolower(trim((string) ($section['type'] ?? '')));
 
-        return match ($type) {
+        $html = match ($type) {
             'hero' => $this->renderHeroSectionHtml($section, $page, $website, $blockHeading, $demo),
             'content' => $this->renderTextSectionHtml($section, $blockHeading === null ? null : $website),
             'features' => $this->renderFeaturesSectionHtml($section, $blockHeading !== null),
@@ -1773,6 +1783,9 @@ HTML;
             'cards', 'process', 'testimonials' => $blockHeading === null ? '' : $this->renderStructuredBlock($section, $website),
             default => '',
         };
+        if ($blockHeading === null) return $html;
+        $layout = $section['style']['layout'] ?? null;
+        return BuilderCompositionCatalog::decorate(BuilderCatalogGrid::decorate($html, $type, $layout), $type, $layout);
     }
 
     /**
@@ -2146,7 +2159,7 @@ HTML;
 
     private function blockStyles(): string
     {
-        return <<<'CSS'
+        return BuilderCatalogLayouts::css() . <<<'CSS'
         .builder-page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
         [data-builder-block] { padding-block: clamp(2rem, 6vw, 4rem); overflow-wrap: anywhere; }
         [data-builder-block][data-spacing="compact"] { padding-block: clamp(1rem, 3vw, 2rem); }
@@ -2414,6 +2427,7 @@ CSS;
     /** @param array<mixed> $website */
     private function imageAlternative(string $path, array $website): string
     {
+        if (BuilderLibraryMedia::known($path)) return BuilderLibraryMedia::alternative($path);
         $websiteId = (int) ($website['id'] ?? 0);
         if ($websiteId < 1 || $path === '') {
             return '';

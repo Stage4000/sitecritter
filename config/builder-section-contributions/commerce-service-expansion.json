@@ -1,0 +1,431 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-cards-product-dossiers",
+      "name": "Product dossiers",
+      "industry": "Retail and ecommerce",
+      "description": "Each optional image sits inside the opening reading, with the description returning beneath it; the enquiry action clears the complete dossier.",
+      "task": "Bring the intended setting into a product enquiry.",
+      "hierarchy": "Each optional image sits inside the opening reading, with the description returning beneath it; the enquiry action clears the complete dossier.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Check the piece against its everyday setting",
+        "items": [
+          {
+            "heading": "A reading corner",
+            "body": "Consider where the light needs to fall, the space around a chair and how you would reach the controls. Send the item reference with questions about dimensions, placement or the options shown for that piece.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about reading light",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "A working desk",
+            "body": "Start with the work surface, the tasks you do there and the space that should remain clear. Compare the published dimensions with that setting and ask about any detail that could affect your choice.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about desk placement",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "A shared passage",
+            "body": "Think about circulation, nearby furniture and the surfaces already in the room. Check the exact item description rather than assuming that a similar piece has the same dimensions or finish.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about circulation",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-product-dossiers",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-decision-endcaps",
+      "name": "Decision endcaps",
+      "industry": "SaaS and IT",
+      "description": "Each scope heading opens a complete record; its explanation ends beside a separate action compartment, keeping the decision next to the responsibility being accepted.",
+      "task": "Choose a setup conversation based on the responsibility the team can retain.",
+      "hierarchy": "Each scope heading opens a complete record; its explanation ends beside a separate action compartment, keeping the decision next to the responsibility being accepted.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose who should carry the setup work",
+        "items": [
+          {
+            "heading": "Your team runs the setup",
+            "body": "Use this conversation when someone on the team can own the configuration, record decisions and maintain the working instructions. Bring the intended workflow and identify the points where you want advice.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss team-led setup",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "A coordinated implementation",
+            "body": "Use this conversation when the move involves several teams, systems or approval routes. Identify the working owner and the dependencies that need agreement before discussing a delivery scope.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Plan implementation",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-decision-endcaps",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-question-signatures",
+      "name": "Question signatures",
+      "industry": "Home services",
+      "description": "The practical question is the main reading surface; a compact subject and its action sign the lower edge together, rather than placing the action after an anonymous paragraph.",
+      "task": "Match an unresolved room-planning question to a useful enquiry.",
+      "hierarchy": "The practical question is the main reading surface; a compact subject and its action sign the lower edge together, rather than placing the action after an anonymous paragraph.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Bring the question that matters to the room",
+        "items": [
+          {
+            "heading": "Use and layout",
+            "body": "Describe the activities that need to fit, the furniture you want to keep and the part of the room that is awkward to use. A useful discussion starts with those everyday requirements before choosing a drawing or finish.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss room use",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Materials and upkeep",
+            "body": "Explain where the material will be used and the cleaning or wear questions that matter to you. Keep any product reference with the enquiry so the discussion concerns the exact finish you are considering.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a material",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Work around the household",
+            "body": "Identify the rooms and routes that need to remain available while work is discussed. Bring questions about access, belongings and the person who will coordinate arrangements with the household.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss household access",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-question-signatures",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-dispatch-route",
+      "name": "Dispatch route",
+      "industry": "Logistics",
+      "description": "Numbered stages follow one connected route: across the first run, down at the turn, and back along the second run. Phones keep one continuous native ordered sequence.",
+      "task": "Keep shipment preparation, carrier handover and the receiving record connected.",
+      "hierarchy": "Numbered stages follow one connected route: across the first run, down at the turn, and back along the second run. Phones keep one continuous native ordered sequence.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Follow the consignment record through each handoff",
+        "steps": [
+          {
+            "heading": "Identify the consignment",
+            "body": "Record what is being sent and the references used by the sender and recipient. Keep the description consistent across the documents that accompany the consignment."
+          },
+          {
+            "heading": "Confirm the arrangement",
+            "body": "Check the destination, contact route and collection or delivery arrangement with the responsible team. Resolve an unclear instruction before preparing the handover."
+          },
+          {
+            "heading": "Prepare the record",
+            "body": "Keep the agreed item and packaging information with the consignment reference. Identify any documents the chosen service has asked you to provide."
+          },
+          {
+            "heading": "Record the handover",
+            "body": "Retain the collection or carrier acknowledgment when one is provided. Distinguish preparation of a label from the actual transfer to the next handler."
+          },
+          {
+            "heading": "Check the receiving update",
+            "body": "Read the update against the same consignment reference. If an instruction or destination detail needs review, use the responsible service contact rather than assuming the record has changed."
+          },
+          {
+            "heading": "Keep the closeout",
+            "body": "Store the receiving record and any unresolved question with the shipment file. A clear closeout connects the final update to the original handover."
+          }
+        ],
+        "style": {
+          "layout": "section-process-dispatch-route",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-release-descent",
+      "name": "Release descent",
+      "industry": "SaaS and IT",
+      "description": "Each later stage steps into a narrower working measure, visibly moving from broad scope to an exact trial, decision and release record; source order remains top to bottom.",
+      "task": "Move a proposed workspace change through progressively more specific checks.",
+      "hierarchy": "Each later stage steps into a narrower working measure, visibly moving from broad scope to an exact trial, decision and release record; source order remains top to bottom.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Narrow the change before opening it to the team",
+        "steps": [
+          {
+            "heading": "Frame the change",
+            "body": "State the workflow that should improve and the people it affects. Record what remains outside the proposed change before discussing settings or migration."
+          },
+          {
+            "heading": "Try a contained example",
+            "body": "Choose a small task that exercises the intended workflow. Compare the result with the stated requirement and keep the original material available while checking it."
+          },
+          {
+            "heading": "Agree the next move",
+            "body": "Review the observed result with the person responsible for the workflow. Resolve the remaining question before extending the change to more work or more people."
+          },
+          {
+            "heading": "Leave a usable record",
+            "body": "Keep the agreed configuration, ownership and open questions together. Tell the team where the working instructions and future change requests belong."
+          }
+        ],
+        "style": {
+          "layout": "section-process-release-descent",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-installation-closeout",
+      "name": "Installation closeout",
+      "industry": "Home services",
+      "description": "The working stages remain in one reading sequence; the final record occupies a separate closing rail beside the whole sequence, so the take-away stays distinct from the work itself.",
+      "task": "Coordinate an installation enquiry and retain the decisions needed after handover.",
+      "hierarchy": "The working stages remain in one reading sequence; the final record occupies a separate closing rail beside the whole sequence, so the take-away stays distinct from the work itself.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Finish with the room and its record in agreement",
+        "steps": [
+          {
+            "heading": "Confirm the working brief",
+            "body": "Identify the room, intended use and agreed item or finish. Name the household contact and record any decision that still needs confirmation."
+          },
+          {
+            "heading": "Coordinate the visit",
+            "body": "Discuss the route to the work area, the belongings that need attention and the arrangements for ordinary household use. Keep the confirmed instructions with the booking record."
+          },
+          {
+            "heading": "Walk through the result",
+            "body": "Review the agreed work with the responsible contact. Identify any remaining question and the route for resolving it without treating an informal conversation as a revised scope."
+          },
+          {
+            "heading": "Keep the handover file",
+            "body": "Retain the agreed references, care information supplied for the actual product and the contact route for later questions. The file should make sense to the person who will use the room."
+          }
+        ],
+        "style": {
+          "layout": "section-process-installation-closeout",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-operating-folio",
+      "name": "Operating folio",
+      "industry": "SaaS and IT",
+      "description": "Complete term-and-explanation notes flow down the first reading column before continuing in the second; they form a lookup folio rather than a row of competing statistic tiles.",
+      "task": "Identify the context of a support or setup question without sharing credentials.",
+      "hierarchy": "Complete term-and-explanation notes flow down the first reading column before continuing in the second; they form a lookup folio rather than a row of competing statistic tiles.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Name the part of the workspace you mean",
+        "style": {
+          "layout": "section-facts-operating-folio",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "facts": [
+          {
+            "value": "Workspace",
+            "label": "Identify the shared working area that the question concerns; distinguish a live environment from a training example."
+          },
+          {
+            "value": "Project",
+            "label": "Keep the relevant project or item reference with the task you are discussing."
+          },
+          {
+            "value": "Member",
+            "label": "Explain which person or team needs to participate without supplying another person\u2019s private information."
+          },
+          {
+            "value": "Role",
+            "label": "Describe the responsibility or access level you expected to use; keep credentials out of the enquiry."
+          },
+          {
+            "value": "Export",
+            "label": "Name the material you need to take out and the format or receiving task you need to check."
+          },
+          {
+            "value": "Archive",
+            "label": "Distinguish material being retained for reference from material the team still expects to update."
+          }
+        ]
+      }
+    },
+    {
+      "id": "section-facts-parcel-case",
+      "name": "Parcel case",
+      "industry": "Logistics",
+      "description": "A governing consignment brief forms the header of one shared case; the remaining definitions sit inside that same boundary as related details, not independent offer cards.",
+      "task": "Prepare a delivery enquiry without separating the reference from its practical context.",
+      "hierarchy": "A governing consignment brief forms the header of one shared case; the remaining definitions sit inside that same boundary as related details, not independent offer cards.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Keep the shipment details in one case",
+        "style": {
+          "layout": "section-facts-parcel-case",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "facts": [
+          {
+            "value": "Consignment",
+            "label": "Use one shipment reference to connect the description, destination and service conversation."
+          },
+          {
+            "value": "Destination",
+            "label": "Check the exact receiving location and the contact information needed for the chosen arrangement."
+          },
+          {
+            "value": "Access",
+            "label": "Describe the delivery location or access restriction you want the service team to confirm."
+          },
+          {
+            "value": "Record",
+            "label": "Keep the requested arrangement and the applicable confirmation with the same consignment file."
+          }
+        ]
+      }
+    }
+  ]
+}

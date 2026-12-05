@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "hero-setting-title-plaque",
+      "name": "Setting title plaque",
+      "industry": "Restaurants and hospitality",
+      "description": "Only the title sits on an opaque plaque inside the image stage. The invitation and practical enquiry brief follow outside that scene in separate reading lanes; the whole introduction is not an overlay card.",
+      "task": "Make the occasion part of the conversation",
+      "hierarchy": "Only the title sits on an opaque plaque inside the image stage. The invitation and practical enquiry brief follow outside that scene in separate reading lanes; the whole introduction is not an overlay card.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Make the occasion part of the conversation",
+        "subheading": "A useful meal enquiry begins with the people coming together and the arrangements that matter to them.",
+        "body": "Tell the team the occasion, the group size you are considering and any dates that are fixed. Include seating, access or dietary questions you want to discuss, so the relevant arrangements can be checked before you make a booking.",
+        "image_url": "/assets/builder-demos/table-hero.webp",
+        "image_alt": "Illustrated terracotta restaurant dining room with round tables, upholstered booths, pendant lights and an arched window.",
+        "button": {
+          "label": "Discuss your gathering",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-setting-title-plaque",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "hero-choice-working-stage",
+      "name": "Choice working stage",
+      "industry": "Retail and ecommerce",
+      "description": "The title and standfirst form a complete opening. Below them the practical reading and image share a working stage; one full-width action closes both, rather than belonging to a text-only split column.",
+      "task": "Compare the details before you choose",
+      "hierarchy": "The title and standfirst form a complete opening. Below them the practical reading and image share a working stage; one full-width action closes both, rather than belonging to a text-only split column.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Compare the details before you choose",
+        "subheading": "Start with how the item will be used, then check the exact description rather than relying on a similar example.",
+        "body": "Keep the product reference with your questions about dimensions, materials, care or the options shown for that item. Explain the detail that could change your choice. A clear question connects the way you plan to use the piece with the information that needs confirmation before ordering.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
+        "button": {
+          "label": "Ask about an item",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-choice-working-stage",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "hero-brief-islands",
+      "name": "Brief islands",
+      "industry": "SaaS and IT",
+      "description": "An image connects two independently protected reading islands: title and standfirst introduce the purpose above; practical brief and action close below on the other side. Without media the islands become two complete adjacent reading zones with no reserved scene gap.",
+      "task": "Give the next workflow change a clear purpose",
+      "hierarchy": "An image connects two independently protected reading islands: title and standfirst introduce the purpose above; practical brief and action close below on the other side. Without media the islands become two complete adjacent reading zones with no reserved scene gap.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Give the next workflow change a clear purpose",
+        "subheading": "Begin with the task the team needs to complete and the part of the current workflow that gets in the way.",
+        "body": "Describe the people involved, the working records that must stay connected and the decision you want help making. Keep observed difficulties separate from an assumed solution, so the first conversation can identify a useful scope and the questions that still need checking.",
+        "image_url": "/assets/builder-demos/advisory-hero.webp",
+        "image_alt": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
+        "button": {
+          "label": "Discuss your workflow",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-brief-islands",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

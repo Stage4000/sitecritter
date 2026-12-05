@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-pricing-shared-brief-rail",
+      "name": "Shared proposal brief rail",
+      "industry": "SaaS and IT services",
+      "description": "A common section brief sits beside a continuous list of complete, separately scoped offers.",
+      "task": "Choose a setup or review brief using one shared explanation of how to frame the work.",
+      "hierarchy": "The section heading and its common explanation occupy one rail beside the entire offer list. Each offer keeps its own complete terms, scope and action in the adjoining reading column. This is section-level context, not a commercial or action margin inside each offer.",
+      "preview_rows": [
+        [
+          3,
+          9
+        ],
+        [
+          3,
+          9
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Choose the workspace brief you need now",
+        "body": "Start with the workspace, the people involved and the decision you need to make. Each brief is agreed separately around the work needed now. Confirm the supplied material, responsibilities and boundaries before commissioning delivery.",
+        "plans": [
+          {
+            "heading": "New-team setup brief",
+            "price": "Scope proposal",
+            "unit": "For an agreed starting workspace",
+            "body": "Define the intended workspace and responsibilities before commissioning setup or migration.",
+            "features": [
+              "Identify the team and intended use",
+              "Record the accounts and material involved",
+              "Agree preparation and review responsibilities",
+              "Separate setup from continuing administration"
+            ],
+            "featured": false,
+            "badge": "Starting scope",
+            "button": {
+              "label": "Discuss team setup",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Existing-workspace review",
+            "price": "Review proposal",
+            "unit": "For the workspace already in use",
+            "body": "Review the present arrangement against the team\u2019s questions before deciding which changes to commission.",
+            "features": [
+              "Agree the areas and records to review",
+              "Identify the decisions needing an owner",
+              "Record observations and unresolved questions",
+              "Scope implementation separately"
+            ],
+            "featured": false,
+            "badge": "Review scope",
+            "button": {
+              "label": "Discuss a review",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-shared-brief-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-sticky-question-notes",
+      "name": "Question reading notes",
+      "industry": "Business and customer services",
+      "description": "Each open question remains visible within its own long explanation while the page scrolls.",
+      "task": "Keep the current enquiry question in view while reading a substantial answer.",
+      "hierarchy": "At comfortable wide text sizes, the native summary becomes an opaque reading header bounded by its own details element. Later questions replace it only when their own entry is reached. Answers remain in normal document flow and every disclosure keeps independent native state. Narrow, enlarged-text and reduced-motion views use static headers.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Keep the question with its explanation",
+        "entries": [
+          {
+            "question": "What should the request identify?",
+            "answer": "Name the service or item, the reference you already have and the question you need answered. Separate a current observation from a possible explanation so the request starts with information that can be checked."
+          },
+          {
+            "question": "How much background is useful?",
+            "answer": "Describe the intended result, the relevant setting and the limit that matters to the question. Include the examples needed to understand that context without sending unrelated records or personal information."
+          },
+          {
+            "question": "How do I explain an attempted step?",
+            "answer": "Keep the action and its observed result together. Say what you expected, what actually happened and whether the same attempt produced the same result again; an unsuccessful attempt can still clarify the enquiry."
+          },
+          {
+            "question": "Who should collect the questions?",
+            "answer": "Choose one contact to keep the current brief and combine comments. Identify any decision that needs another person\u2019s involvement so the conversation does not confuse a suggestion with an agreed instruction."
+          },
+          {
+            "question": "What needs confirming before work?",
+            "answer": "Record the intended result, supplied material, responsibilities and open questions together. Use the applicable agreement or confirmation to identify the work being commissioned, rather than relying on an earlier discussion alone."
+          },
+          {
+            "question": "How should an update be recorded?",
+            "answer": "Keep the existing reference and identify the information that changed. Distinguish a new observation, a proposed change and a confirmed decision so later readers can follow the same record."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-sticky-question-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-optional-reply-desk",
+      "name": "Optional reply desk",
+      "industry": "Retail and customer care",
+      "description": "Required identity fields open the form; an optional reply number and handling note sit beside the message.",
+      "task": "Send an item or order question while treating a telephone number as an optional reply detail.",
+      "hierarchy": "Name and email form the required opening band. Below it, optional phone and the unchanged handling note share a supporting rail beside the larger message area. The send action closes the writing side. With phone disabled, the handling note fills its rail without reserving an empty phone row.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Give the question and a useful reply route",
+        "intro": "Identify the item or enquiry, explain what remains unresolved and include a telephone number only if a conversation would help. Keep the order reference with your message so the reply can address the right record.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send your enquiry",
+        "success_message": "Thanks. Your enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-optional-reply-desk",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

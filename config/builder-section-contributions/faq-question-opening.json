@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-faq-question-opening-reading",
+      "name": "Question opening reading",
+      "industry": "Logistics and delivery services",
+      "description": "An opened question occupies the beginning of its answer; later answer lines recover the complete reading measure.",
+      "task": "Prepare delivery enquiries, change requests and follow-up queries around one clear consignment record.",
+      "hierarchy": "Each disclosure stays an independent native record. Only its opened summary floats into the opening side of its own answer. Answer lines first flow beside that question and return to the full width below it; no permanent question lane remains. Whole entries never move into separate open and closed groups. Narrow, enlarged-text and unsupported details-content styling retain the ordinary question-then-answer sequence.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Keep the consignment question with its record",
+        "entries": [
+          {
+            "question": "What belongs in a delivery enquiry?",
+            "answer": "Begin with the consignment rather than with an assumed service. Give the collection and delivery locations, the kind of goods and the information available about their size and handling. Identify the references already used in the conversation so that later questions stay attached to the same proposed movement.\n\nDescribe the collection and receiving arrangements that need coordination. Explain who will provide the goods, who will receive them and which dates or access arrangements are still being discussed. Keep an estimate or working description separate from information that has been checked for the actual consignment.\n\nAsk what further details are needed before a quotation or booking can be confirmed. Retain the supplied scope, references and agreed arrangements together. An enquiry starts the conversation; use the carrier's confirmation process to establish the service actually agreed."
+          },
+          {
+            "question": "How should a collection change be raised?",
+            "answer": "Use the existing enquiry or booking reference and identify the arrangement you want to change. State the current collection details, the proposed replacement and the reason the receiving or sending contact needs a different arrangement. A clear change request lets the team compare the proposal with the record already in use.\n\nExplain which parts of the consignment remain the same and which information needs checking again. If a different person will hand over or receive the goods, keep their role and the relevant contact details with the request. Avoid treating an earlier discussion as confirmation of the new arrangement.\n\nAsk how the proposed change affects the agreed service and what confirmation is required. Keep the response with the original record so that the sender, carrier and recipient can refer to the same current instructions. Share the revised details after the change has been confirmed through the applicable booking process."
+          },
+          {
+            "question": "What helps with a delivery query?",
+            "answer": "Start with the consignment or booking reference and explain the question you need answered. Give the information supplied in the latest notification and distinguish it from what you have observed yourself. Keep a useful account of the issue separate from a suggested explanation, so the team can check the relevant record.\n\nIdentify whether the query concerns the collection, the movement or the receiving arrangement. Explain who is coordinating the question and which person can clarify the local details. Include the information requested for the query without sending unrelated records or information about other consignments.\n\nKeep subsequent replies with that same reference. When new information becomes available, identify what changed rather than repeating the original report as if it were a fresh case. Ask which details remain open and what further information is needed, then pass the current record to anyone taking over the conversation."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-question-opening-reading",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,433 @@
+{
+  "version": 2,
+  "verificationBase": "67025517a36b6c63e4ba3be109ae5b205ac52f19",
+  "acceptedFloor": 201,
+  "remainingTo1000": 799,
+  "registryDefinitions": 198,
+  "verifiedOriginalSectionDesigns": 116,
+  "verifiedHeroes": 28,
+  "verifiedExistingIds": 18,
+  "verifiedPriorCompositions": 39,
+  "existingIdCurations": 54,
+  "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
+  "definitionsByType": {
+    "cards": 30,
+    "content": 18,
+    "cta": 8,
+    "facts": 16,
+    "faq": 16,
+    "features": 15,
+    "form": 10,
+    "gallery": 10,
+    "hero": 28,
+    "pricing": 17,
+    "process": 24,
+    "testimonials": 6
+  },
+  "families": {
+    "config/builder-hero-contributions/campaign-heroes.json": {
+      "entries": 4,
+      "types": {
+        "hero": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/editorial-headers.json": {
+      "entries": 4,
+      "types": {
+        "hero": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/hero-scene-expansion.json": {
+      "entries": 2,
+      "types": {
+        "hero": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/media-heroes.json": {
+      "entries": 4,
+      "types": {
+        "hero": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/answer-navigation-expansion.json": {
+      "entries": 1,
+      "types": {
+        "faq": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/business-conversion-expansion.json": {
+      "entries": 4,
+      "types": {
+        "pricing": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/commerce-service-expansion.json": {
+      "entries": 8,
+      "types": {
+        "cards": 3,
+        "process": 3,
+        "facts": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/contact-conversations.json": {
+      "entries": 3,
+      "types": {
+        "form": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/decision-and-journey-expansion.json": {
+      "entries": 5,
+      "types": {
+        "cards": 2,
+        "process": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/facts-and-answers.json": {
+      "entries": 4,
+      "types": {
+        "facts": 2,
+        "faq": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/features-and-facts-expansion.json": {
+      "entries": 5,
+      "types": {
+        "features": 3,
+        "facts": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/media-and-contact-expansion.json": {
+      "entries": 3,
+      "types": {
+        "gallery": 1,
+        "form": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/offer-decisions.json": {
+      "entries": 4,
+      "types": {
+        "pricing": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/offers-and-voices-expansion.json": {
+      "entries": 2,
+      "types": {
+        "pricing": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/ordered-journeys.json": {
+      "entries": 4,
+      "types": {
+        "process": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/quotation-voices.json": {
+      "entries": 2,
+      "types": {
+        "testimonials": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reading-and-action-expansion.json": {
+      "entries": 3,
+      "types": {
+        "content": 1,
+        "cta": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reading-and-action.json": {
+      "entries": 4,
+      "types": {
+        "content": 1,
+        "cta": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reference-decisions.json": {
+      "entries": 2,
+      "types": {
+        "facts": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/service-pricing-decisions.json": {
+      "entries": 5,
+      "types": {
+        "pricing": 5
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/transaction-journeys.json": {
+      "entries": 7,
+      "types": {
+        "cards": 3,
+        "process": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/visitor-conversations.json": {
+      "entries": 3,
+      "types": {
+        "faq": 1,
+        "form": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/visitor-decision-cards.json": {
+      "entries": 3,
+      "types": {
+        "cards": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/gallery-stories.json": {
+      "entries": 3,
+      "types": {
+        "gallery": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-curated-contributions/compositions-a.json": {
+      "entries": 17,
+      "types": {
+        "cards": 4,
+        "faq": 5,
+        "facts": 1,
+        "process": 2,
+        "features": 5
+      },
+      "replacesExisting": true
+    },
+    "config/builder-curated-contributions/compositions-b.json": {
+      "entries": 16,
+      "types": {
+        "cards": 7,
+        "features": 2,
+        "faq": 3,
+        "facts": 2,
+        "process": 2
+      },
+      "replacesExisting": true
+    },
+    "config/builder-curated-contributions/named-layouts.json": {
+      "entries": 21,
+      "types": {
+        "facts": 3,
+        "process": 4,
+        "cards": 4,
+        "faq": 1,
+        "content": 2,
+        "cta": 2,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": true
+    },
+    "config/builder-hero-contributions/hero-decision-scenes.json": {
+      "entries": 3,
+      "types": {
+        "hero": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/illustrated-reading.json": {
+      "entries": 3,
+      "types": {
+        "content": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/gallery-reading.json": {
+      "entries": 2,
+      "types": {
+        "gallery": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/hero-openings.json": {
+      "entries": 5,
+      "types": {
+        "hero": 5
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/hero-entryways.json": {
+      "entries": 4,
+      "types": {
+        "hero": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/quotation-reading.json": {
+      "entries": 1,
+      "types": {
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reading-relationships.json": {
+      "entries": 2,
+      "types": {
+        "features": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reference-and-action.json": {
+      "entries": 3,
+      "types": {
+        "facts": 1,
+        "cta": 1,
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/service-decision-pages.json": {
+      "entries": 5,
+      "types": {
+        "pricing": 2,
+        "faq": 1,
+        "form": 1,
+        "gallery": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/choice-records.json": {
+      "entries": 4,
+      "types": {
+        "cards": 3,
+        "process": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/illustrated-document.json": {
+      "entries": 1,
+      "types": {
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/visitor-support-notes.json": {
+      "entries": 3,
+      "types": {
+        "pricing": 1,
+        "faq": 1,
+        "form": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/hero-reading-joins.json": {
+      "entries": 2,
+      "types": {
+        "hero": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/gathering-cycle.json": {
+      "entries": 1,
+      "types": {
+        "process": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/scope-relationships.json": {
+      "entries": 2,
+      "types": {
+        "features": 1,
+        "facts": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/facing-context-spreads.json": {
+      "entries": 1,
+      "types": {
+        "gallery": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/material-reading.json": {
+      "entries": 1,
+      "types": {
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/place-choice-plaques.json": {
+      "entries": 1,
+      "types": {
+        "cards": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/media-source-reading.json": {
+      "entries": 2,
+      "types": {
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reading-plates.json": {
+      "entries": 2,
+      "types": {
+        "content": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/editorial-decisions.json": {
+      "entries": 2,
+      "types": {
+        "content": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/context-reading.json": {
+      "entries": 2,
+      "types": {
+        "content": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reference-companion.json": {
+      "entries": 1,
+      "types": {
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/handover-margins.json": {
+      "entries": 1,
+      "types": {
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/faq-question-opening.json": {
+      "entries": 1,
+      "types": {
+        "faq": 1
+      },
+      "replacesExisting": false
+    }
+  },
+  "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
+  "policy": "Only the 201 explicit stable IDs count. Runtime compatibility variants and the 28 excluded/eight unresolved curations do not."
+}

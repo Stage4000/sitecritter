@@ -1,0 +1,23 @@
+# Gallery stories
+
+Three proposed gallery layouts. The source stays in `config/builder-media-contributions/gallery-stories.json`, outside the admitted section catalog. **No gallery count is accepted until the owner implements and tests safe built-in media admission and checked-release bundling.** This contribution does not change those rules.
+
+| Stable ID | Visitor task | Structural difference |
+| --- | --- | --- |
+| `section-gallery-image-window` | Compare setting and detail illustrations around a shared planning theme. | With at least four images at wide sizes, four panels surround the centered heading. The heading is part of the image composition, rather than a title above a tile grid. Smaller sets and narrower screens keep heading-first reading. |
+| `section-gallery-context-insets` | Read a room-scale setting and then its close detail as a paired visual story. | Every context image is followed by an offset detail inset overlapping its lower edge. Repeated complete pairs differ from one featured picture beside a supporting stack. An unpaired last image stays complete. |
+| `section-gallery-filmstrip` | Follow the planning sequence from space through materials, discussion and notes. | A native horizontal scrolling rail shows one broad image and part of the next. Every image remains in the source; no slider state, imitation arrows, timers or slideshow JavaScript are added. |
+
+The source contains actual existing local assets, visually inspected before selection: `/assets/builder-demos/studio-hero.webp`, `studio-detail.webp`, `advisory-hero.webp` and `advisory-detail.webp` in that directory. They are illustrations, not evidence of completed client work; headings describe them as studies or a visual sequence. The context/detail order follows those two existing illustrated pairs. No asset was created, edited, downloaded or moved.
+
+Gallery `items` remain the existing array of URL strings. No captions, alternative-text fields, links, IDs or other unsupported typed fields were invented. Images remain replaceable through native gallery controls. The owner must retain correct alternative-text behavior for admitted built-ins and later owned uploads.
+
+The actual renderer emits a bare section, so every selector uses exact `[data-builder-block][data-layout="section-gallery-…"]` scoping. Native and Bootstrap-decorated gallery lists are both supported. Image nodes remain intact and in source order. The image window opens at 1024px; insets begin at 768px; the filmstrip remains a native rail at every width.
+
+The filmstrip is an intentional internal scroller and is specifically **held** for actual owner and keyboard gates. An initial smoke failure was traced to track sizing that let panels shrink to fit; fixed percentage tracks now produce a genuine rail, and a separate current-Chromium check reaches that raw scroller by Tab. Only this definition carries metadata `native_scroll: true`. The owner plans a registered-wrapper hook adding `tabindex="0"`, `role="region"`, an accessible gallery label and a visible focus outline. These attributes are not simulated in this contribution's smoke check. Actual preview and checked rendering must prove that Tab reaches the named rail and ArrowRight can reach every photo, with no document overflow, before acceptance. A check requiring all offscreen rail images inside the initial viewport would not test its intended behavior.
+
+These candidates are not three equal-grid variations: one integrates the heading among images, one groups context with overlapping detail, and one changes the reading interaction to native sequential scrolling. Existing split showcase and archive-storyboard layouts were reviewed and are not copied or mirrored.
+
+Source-schema, local-file, scoped-CSS, renderer and responsive smoke checks are recorded in the handoff. They do not authorize built-in media, register any new layout, or establish an accepted count. Root integration still owns replacement through native controls, parse/save/preview/public rendering, full image decoding, focus, no-JavaScript behavior, immutable media capture and checked release.
+
+The final isolated native-renderer smoke covered 72 gallery cases: sample, one, two and twelve images at 320/768/1200px, with native and Bootstrap-decorated lists. All 342 image instances decoded from the four real local assets; document containment passed. With corrected fixed-width rail tracks, current Chromium also reached and moved the raw scroller by keyboard in the exercised cases, without synthetic focus attributes. That browser-specific smoke does not replace the named-region owner hook or actual iframe/checked rendering gates. Desktop screenshots for all three candidates were visually inspected.

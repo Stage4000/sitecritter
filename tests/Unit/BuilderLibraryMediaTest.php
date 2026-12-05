@@ -1,0 +1,115 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\BuilderBlockStack;
+use App\Services\BuilderLibraryMedia;
+use App\Services\BuilderPageValidationException;
+
+return [
+    'Library media admits exactly ten literal public paths and no aliases' => static function (): void {
+        $paths = [
+            '/assets/builder-demos/studio-hero.webp',
+            '/assets/builder-demos/studio-detail.webp',
+            '/assets/builder-demos/advisory-hero.webp',
+            '/assets/builder-demos/advisory-detail.webp',
+            '/assets/builder-demos/table-hero.webp',
+            '/assets/builder-demos/table-detail.webp',
+            '/assets/builder-demos/stay-hero.webp',
+            '/assets/builder-demos/stay-detail.webp',
+            '/assets/builder-demos/auto-hero.webp',
+            '/assets/builder-demos/auto-detail.webp',
+        ];
+        test_assert_same($paths, BuilderLibraryMedia::paths());
+        foreach ($paths as $path) {
+            test_assert_same(true, BuilderLibraryMedia::known($path));
+            test_assert_same(true, BuilderLibraryMedia::supports($path));
+        }
+        $aliases = [
+            '', '/assets/builder-demos/missing.webp', '/assets/builder-demos/studio-hero-thumb.webp',
+            'assets/builder-demos/studio-hero.webp', '/assets/builder-demos/./studio-hero.webp',
+            '/assets/builder-demos/../builder-demos/studio-hero.webp',
+            '/assets//builder-demos/studio-hero.webp', '//assets/builder-demos/studio-hero.webp',
+            '/assets/builder-demos/STUDIO-hero.webp', '/ASSETS/builder-demos/studio-hero.webp',
+            '/assets/builder-demos/%73tudio-hero.webp', '/assets/builder-demos/%2e%2e/studio-hero.webp',
+            '/assets/builder-demos/studio-hero.webp?version=1', '/assets/builder-demos/studio-hero.webp#image',
+            '/assets/builder-demos/studio-hero.webp/', '/assets/builder-demos/studio-hero.webp ',
+            " /assets/builder-demos/studio-hero.webp", "/assets/builder-demos/studio-hero.webp\0",
+            '/assets\\builder-demos\\studio-hero.webp', '/uploads/1/studio-hero.webp',
+            'https://platform.example.test/assets/builder-demos/studio-hero.webp',
+            'https://other.example.test/assets/builder-demos/studio-hero.webp',
+            'file:///assets/builder-demos/studio-hero.webp', 'php://filter/resource=studio-hero.webp',
+            null, false, 0, [], new stdClass(),
+        ];
+        foreach ($aliases as $path) {
+            test_assert_same(false, BuilderLibraryMedia::known($path));
+            test_assert_same(false, BuilderLibraryMedia::supports($path));
+            if (is_string($path)) {
+                test_assert_throws(static fn () => BuilderLibraryMedia::read($path), RuntimeException::class, 'not permitted');
+                test_assert_throws(static fn () => BuilderLibraryMedia::alternative($path), RuntimeException::class, 'not permitted');
+            }
+        }
+    },
+    'Library media returns pinned complete WebPs and inspected illustration alternatives' => static function (): void {
+        $expected = [
+            '/assets/builder-demos/studio-hero.webp' => ['500a08eb2a1ba16568d4d832b7171879088f0420c52548ba8eabd96b4ffaf498', 1280, 853],
+            '/assets/builder-demos/studio-detail.webp' => ['681ec621417d35bc628d296ba20369f9b5532e2175b2bb1a21e4e08a67ae39dc', 1040, 693],
+            '/assets/builder-demos/advisory-hero.webp' => ['c0870f40ae4dd4950b6ee95c27cbc0a9a09571f778c44a2e301772d4be8fc42d', 1280, 853],
+            '/assets/builder-demos/advisory-detail.webp' => ['14dad57abbd08cec90b92e9fba074a8902fc5899edb289660eeeaef44a3301cd', 1040, 693],
+            '/assets/builder-demos/table-hero.webp' => ['e4504d69848e671f1de5b0e803f96fd0c03c2fbe4e801e95d7e76c6ee9f3b318', 1280, 853],
+            '/assets/builder-demos/table-detail.webp' => ['da5e368aca1def8c06cdbe9139f4c0ac24fb3ab9f97c72fbfba747003c1a117b', 1040, 693],
+            '/assets/builder-demos/stay-hero.webp' => ['24286f805470b053c0134bb5f29a3939404212f1c919ca22b5779cfd3a53016c', 1140, 760],
+            '/assets/builder-demos/stay-detail.webp' => ['5d4d951f20b69eb4705d4d44f7c6344adfdb9617cadc2023e9a2f149874ca61e', 1040, 693],
+            '/assets/builder-demos/auto-hero.webp' => ['1d4d0192da4a2d2e3d527b53102be97b443161fe7ba65735e9fa87aa4ee0e92e', 1280, 853],
+            '/assets/builder-demos/auto-detail.webp' => ['c256ab822898cb717cc089070bd522f57b1bf3c9c2511236fd244c4c2902256f', 1040, 693],
+        ];
+        $alternatives = [];
+        foreach ($expected as $path => [$hash, $width, $height]) {
+            $bytes = BuilderLibraryMedia::read($path);
+            test_assert_same($hash, hash('sha256', $bytes));
+            test_assert_true(strlen($bytes) <= 2 * 1024 * 1024);
+            test_assert_same($bytes, file_get_contents(dirname(__DIR__, 2) . '/public' . $path));
+            BuilderLibraryMedia::assertBytes($path, $bytes);
+            $image = getimagesizefromstring($bytes);
+            test_assert_true(is_array($image));
+            test_assert_same([$width, $height, IMAGETYPE_WEBP, 'image/webp'], [$image[0], $image[1], $image[2], $image['mime']]);
+            $alternative = BuilderLibraryMedia::alternative($path);
+            test_assert_true(str_starts_with($alternative, 'Illustrated '));
+            test_assert_true(strlen($alternative) < 400 && !str_contains($alternative, '/assets/'));
+            $alternatives[] = $alternative;
+        }
+        test_assert_same(10, count(array_unique($alternatives)));
+    },
+    'Library byte checks reject tampering truncation swapping oversize and path aliases without asset writes' => static function (): void {
+        $path = '/assets/builder-demos/studio-hero.webp';
+        $bytes = BuilderLibraryMedia::read($path);
+        $changed = $bytes;
+        $changed[100] = chr(ord($changed[100]) ^ 1);
+        foreach ([$changed, substr($bytes, 0, -1), $bytes . "\0", BuilderLibraryMedia::read('/assets/builder-demos/advisory-hero.webp')] as $bad) {
+            test_assert_throws(static fn () => BuilderLibraryMedia::assertBytes($path, $bad), RuntimeException::class, 'fingerprint');
+        }
+        foreach (['', 'not a WebP', str_repeat('x', 2 * 1024 * 1024 + 1)] as $bad) {
+            test_assert_throws(static fn () => BuilderLibraryMedia::assertBytes($path, $bad), RuntimeException::class, 'size');
+        }
+        foreach ([$path . '?version=1', '/assets/builder-demos/./studio-hero.webp', 'https://example.test' . $path] as $alias) {
+            test_assert_throws(static fn () => BuilderLibraryMedia::assertBytes($alias, $bytes), RuntimeException::class, 'not permitted');
+        }
+        test_assert_same($bytes, BuilderLibraryMedia::read($path), 'Pure corruption checks leave the packaged file unchanged.');
+    },
+    'Library admission follows the real gallery parser and does not require the owner hook to be absent' => static function (): void {
+        $path = '/assets/builder-demos/studio-hero.webp';
+        $probe = json_encode([['type' => 'gallery', 'heading' => 'Library media admission check', 'items' => [$path],
+            'style' => ['layout' => 'stacked', 'tone' => 'light', 'spacing' => 'normal']]], JSON_THROW_ON_ERROR);
+        $expected = false;
+        try {
+            $parsed = BuilderBlockStack::parse($probe, [], 'https://platform.example.test');
+            $expected = ($parsed[0]['type'] ?? null) === 'gallery' && ($parsed[0]['items'] ?? null) === [$path]
+                && ($parsed[0]['style']['layout'] ?? null) === 'stacked';
+        } catch (BuilderPageValidationException) {
+            $expected = false;
+        }
+        test_assert_same($expected, BuilderLibraryMedia::admitted());
+        test_assert_same($expected, BuilderLibraryMedia::admitted(), 'The admission result is stable when cached.');
+        test_assert_same(true, BuilderLibraryMedia::supports($path), 'Integrity checks do not depend on parser admission.');
+    },
+];

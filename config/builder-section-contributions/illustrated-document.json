@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-sample-reading-band",
+      "name": "Illustrated material reading",
+      "industry": "Interior design",
+      "description": "A complete illustration bridges the title and a continuous two-column reading passage, rather than becoming a side panel or a floating exclusion.",
+      "task": "Use a material sample to frame the questions that need answering before a finish is chosen.",
+      "hierarchy": "The title introduces one shared illustration band. The prose begins below the complete image and continues through two reading columns; neither the heading nor the picture consumes a separate permanent column.",
+      "media_before_body": true,
+      "preview_rows": [[12], [12], [6, 6]],
+      "content": {
+        "type": "content",
+        "heading": "Put the sample beside the decision",
+        "body": "A material sample is useful when it helps answer a particular question. Start with where the material will be used, what it needs to sit beside and which part of the choice is still uncertain. A preferred colour or texture is only one part of that conversation.\n\nLook at the sample alongside the choices that are already fixed. Existing flooring, furniture and other finishes can change the way a new selection is understood. Keep the sample with the room context rather than treating it as an isolated object.\n\nRecord the material name, treatment and supplier reference with the sample. If several versions are being considered, make their differences clear in the same working note. Another person should be able to identify the option under discussion without relying on a photograph of the arrangement.\n\nSeparate questions about appearance from questions about suitability and care. Bring the intended use to the supplier or specialist, and keep the information they provide with the proposed choice. A sample can support the discussion without standing in for the product information that decision needs.\n\nWhen a direction is agreed, record the selected reference and the details that still need confirming. The next conversation can then focus on the remaining decisions instead of beginning with a fresh attempt to identify which sample was meant.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
+        "style": {"layout": "section-content-sample-reading-band", "tone": "light", "spacing": "normal"}
+      }
+    }
+  ]
+}

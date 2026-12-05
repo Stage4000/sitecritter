@@ -53,8 +53,16 @@ for (const width of [390, 1280]) {
             await search.fill('gallery');
             await search.press('Enter');
             assert.equal(await page.locator('#builder-editor-form').getAttribute('data-submit-attempted'),null);
-            assert.equal(await page.locator('[data-palette-options] button:visible').count(),2);
-            assert.match(await page.locator('[data-stack-status]').innerText(),/2 matching blocks/);
+            const galleryOptions = page.locator('[data-palette-options] button:visible');
+            const galleryCount = await galleryOptions.count();
+            assert.ok(galleryCount > 0);
+            assert.equal(await galleryOptions.evaluateAll(options => options.every(option => option.dataset.insert === 'gallery' || option.textContent.toLowerCase().includes('gallery'))),true);
+            assert.equal(await page.getByRole('button',{name:/Photo grid Even/}).isVisible(),true);
+            assert.equal(await page.getByRole('button',{name:/Project showcase Lead/}).isVisible(),true);
+            const galleryStatus = (await page.locator('[data-palette-result-status]').innerText()).match(/^1–(\d+) of (\d+) blocks\.$/);
+            assert.ok(galleryStatus);
+            assert.equal(Number(galleryStatus[1]),galleryCount);
+            assert.ok(Number(galleryStatus[2]) >= galleryCount);
             await search.fill('not-a-block');
             assert.equal(await page.locator('[data-palette-options] button:visible').count(),0);
             assert.equal(await page.getByText('No blocks match. Try a different search.').isVisible(),true);
@@ -63,7 +71,7 @@ for (const width of [390, 1280]) {
             assert.equal(await page.getByRole('button',{name:'Add block',exact:true}).evaluate(el=>el===document.activeElement),true);
             await page.getByRole('button',{name:'Add block',exact:true}).press('Enter');
             assert.equal(await search.inputValue(),'');
-            await search.fill('quick facts');
+            await search.fill('quick facts give key');
             assert.equal(await page.locator('[data-palette-options] button:visible').count(),1);
             await page.getByRole('button',{name:/Quick facts Give/}).press('Enter');
             assert.equal(await topPicker.getAttribute('aria-expanded'),'false');

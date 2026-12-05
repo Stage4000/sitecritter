@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "hero-scene-reading-room",
+      "name": "Scene reading room",
+      "industry": "Hospitality",
+      "description": "An owned photograph fills the complete opening scene while an opaque reading surface protects the entire introduction and enquiry action.",
+      "task": "Help a visitor picture a possible stay and discuss the room, arrival and access arrangements that matter before making plans.",
+      "hierarchy": "The optional image occupies the whole section behind the introduction, including its padding. All copy and the action share one fully opaque reading surface inside that scene; the surface does not cross an image edge. Its height follows the complete copy. Without an image the reading surface becomes a plain, complete introduction, with no empty scene reserved.",
+      "preview_rows": [[12], [7, 5]],
+      "content": {
+        "type": "hero",
+        "heading": "Make room for the way you travel",
+        "subheading": "Start with the people, plans and everyday arrangements that will shape your stay.",
+        "body": "Tell the team when you hope to visit, who is travelling and the room arrangement you are considering. Bring questions about arrival, access, luggage or personal equipment so the relevant details can be checked before you make travel plans.",
+        "image_url": "",
+        "image_alt": "",
+        "button": {"label": "Discuss your stay", "url": "/contact/"},
+        "style": {"layout": "hero-scene-reading-room", "tone": "light", "spacing": "roomy"}
+      }
+    },
+    {
+      "id": "hero-image-reading-plate",
+      "name": "Image reading plate",
+      "industry": "Retail and ecommerce",
+      "description": "A title introduces a complete image; a standfirst and a separate practical reading lane follow the image together.",
+      "task": "Help a shopper examine a complete product image and check the details that would affect their choice before ordering.",
+      "hierarchy": "The title stands above an optional full-width image shown without cropping. Below that image, the short invitation occupies a left reading lane while the practical preparation and its action share the right lane. The image is between the title and the complete supporting reading stage, rather than beside a title or after a finished introduction. Without an image, the same two reading roles follow the title directly. Phones read title, image when present, invitation, preparation and action in one column.",
+      "preview_rows": [[12], [12], [4, 8]],
+      "content": {
+        "type": "hero",
+        "heading": "Look closely before you choose",
+        "subheading": "The right piece should suit the space, the way you will use it and the details you want to keep.",
+        "body": "Read the product description alongside the photographs and measurements. Check materials, care information and any options shown for the exact item. If a detail would change your choice, send the product reference and your question before ordering.",
+        "image_url": "",
+        "image_alt": "",
+        "button": {"label": "Ask about an item", "url": "/contact/"},
+        "style": {"layout": "hero-image-reading-plate", "tone": "tint", "spacing": "normal"}
+      }
+    }
+  ]
+}

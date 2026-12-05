@@ -1,0 +1,1217 @@
+{
+  "version": 1,
+  "verifiedDesigns": 201,
+  "target": 1000,
+  "remaining": 799,
+  "verificationBase": "67025517a36b6c63e4ba3be109ae5b205ac52f19",
+  "policy": "Each stable ID counts once after real parser/render/responsive/picker checks of this candidate. Excludes runtime variants, copied/reversed recipes, item-count-only changes, stress fixtures and unresolved curations. All use the same editable picker. No merge or deployment.",
+  "designs": [
+    {
+      "id": "action-ticket",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "cta",
+      "kind": "qualified-existing-id"
+    },
+    {
+      "id": "archive-storyboard",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "gallery",
+      "kind": "qualified-existing-id"
+    },
+    {
+      "id": "composition-12_3-3-3-3_6-6_6-3-3",
+      "source": "config/builder-contributions/feature-editorial-sequences.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-12_3-6-3",
+      "source": "config/builder-contributions/centered-decision-sections.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-12_3-6-3_12",
+      "source": "config/builder-contributions/centered-decision-sections.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-12_4-4-4_3-3-3-3",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-12_4-4-4_6-3-3",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-12_4-4-4_6-6_3-3-3-3",
+      "source": "config/builder-contributions/feature-editorial-sequences.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-12_6-3-3_3-3-3-3",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-12_6-3-3_3-3-3-3_4-4-4",
+      "source": "config/builder-contributions/feature-editorial-sequences.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-12_6-3-3_4-4-4",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-12_6-3-3_8-4_3-3-3-3",
+      "source": "config/builder-contributions/feature-editorial-sequences.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-12_6-6_12_4-4-4",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-12_6-6_3-3-3-3",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-12_8-4_12_6-3-3",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-12_8-4_3-3-3-3",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-12_8-4_3-6-3",
+      "source": "config/builder-contributions/centered-decision-sections.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-12_8-4_6-3-3_6-6_4-4-4",
+      "source": "config/builder-contributions/feature-editorial-sequences.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-3-6-3",
+      "source": "config/builder-contributions/centered-decision-sections.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-3-6-3_12_6-6",
+      "source": "config/builder-contributions/centered-decision-sections.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-3-6-3_6-3-3",
+      "source": "config/builder-contributions/centered-decision-sections.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-3-6-3_6-6",
+      "source": "config/builder-contributions/centered-decision-sections.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-4-4-4_12_3-3-3-3",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-4-4-4_12_6-3-3_6-6_12",
+      "source": "config/builder-contributions/feature-editorial-sequences.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-4-4-4_3-3-3-3_6-6_6-3-3",
+      "source": "config/builder-contributions/feature-editorial-sequences.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-4-4-4_6-3-3_3-3-3-3",
+      "source": "config/builder-contributions/feature-editorial-sequences.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-6-3-3_12_3-3-3-3",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-6-6_12_3-3-3-3",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-6-6_12_6-3-3_3-3-3-3",
+      "source": "config/builder-contributions/feature-editorial-sequences.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-6-6_4-4-4_6-3-3",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-6-6_4-4-4_6-6",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-6-6_6-3-3_4-4-4",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-6-6_6-3-3_6-6",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-8-4_12_3-3-3-3",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-8-4_12_4-4-4_6-6_6-3-3",
+      "source": "config/builder-contributions/feature-editorial-sequences.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-8-4_3-3-3-3_4-4-4_6-3-3",
+      "source": "config/builder-contributions/feature-editorial-sequences.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-8-4_4-4-4_6-3-3",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-8-4_4-4-4_8-4",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-8-4_6-3-3_3-3-3-3",
+      "source": "config/builder-contributions/feature-editorial-sequences.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-8-4_6-3-3_4-4-4",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "composition-8-4_6-3-3_8-4",
+      "source": "config/builder-contributions/faq-extended-reading.json",
+      "kind": "authored-composition"
+    },
+    {
+      "id": "editorial-columns",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "content",
+      "kind": "qualified-existing-id"
+    },
+    {
+      "id": "featured-deck",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "cards",
+      "kind": "qualified-existing-id"
+    },
+    {
+      "id": "fulfillment-runbook",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "process",
+      "kind": "qualified-existing-id"
+    },
+    {
+      "id": "hero-afterword-invitation",
+      "source": "config/builder-hero-contributions/hero-entryways.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-brief-islands",
+      "source": "config/builder-hero-contributions/hero-decision-scenes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-campaign-poster",
+      "source": "config/builder-hero-contributions/campaign-heroes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-captioned-reference",
+      "source": "config/builder-hero-contributions/hero-entryways.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-checking-console",
+      "source": "config/builder-hero-contributions/hero-entryways.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-choice-working-stage",
+      "source": "config/builder-hero-contributions/hero-decision-scenes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-compact-directory-header",
+      "source": "config/builder-hero-contributions/editorial-headers.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-consultation-title-rail",
+      "source": "config/builder-hero-contributions/editorial-headers.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-cover-note",
+      "source": "config/builder-hero-contributions/media-heroes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-document-cover",
+      "source": "config/builder-hero-contributions/editorial-headers.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-editorial-masthead",
+      "source": "config/builder-hero-contributions/editorial-headers.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-enquiry-triptych",
+      "source": "config/builder-hero-contributions/hero-openings.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-event-billboard",
+      "source": "config/builder-hero-contributions/campaign-heroes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-frontispiece-brief",
+      "source": "config/builder-hero-contributions/hero-openings.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-image-reading-plate",
+      "source": "config/builder-hero-contributions/hero-scene-expansion.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-inset-illustration",
+      "source": "config/builder-hero-contributions/hero-openings.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-launch-three-zone",
+      "source": "config/builder-hero-contributions/campaign-heroes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-opening-letter",
+      "source": "config/builder-hero-contributions/campaign-heroes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-picture-action-stage",
+      "source": "config/builder-hero-contributions/hero-openings.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-practical-reading-spread",
+      "source": "config/builder-hero-contributions/hero-reading-joins.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-product-stage",
+      "source": "config/builder-hero-contributions/media-heroes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-project-brief",
+      "source": "config/builder-hero-contributions/media-heroes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-reference-companion",
+      "source": "config/builder-hero-contributions/hero-openings.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-scene-reading-room",
+      "source": "config/builder-hero-contributions/hero-scene-expansion.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-setting-title-plaque",
+      "source": "config/builder-hero-contributions/hero-decision-scenes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-standfirst-compass",
+      "source": "config/builder-hero-contributions/hero-entryways.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-title-bridge",
+      "source": "config/builder-hero-contributions/hero-reading-joins.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-workbench-intro",
+      "source": "config/builder-hero-contributions/media-heroes.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "inquiry-sheet",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "form",
+      "kind": "qualified-existing-id"
+    },
+    {
+      "id": "ledger",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "facts",
+      "kind": "qualified-existing-id"
+    },
+    {
+      "id": "margin-notes",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "content",
+      "kind": "qualified-existing-id"
+    },
+    {
+      "id": "menu-index",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "features",
+      "kind": "qualified-existing-id"
+    },
+    {
+      "id": "outcome-ledger",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "facts",
+      "kind": "qualified-existing-id"
+    },
+    {
+      "id": "partner-spotlight",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "cards",
+      "kind": "qualified-existing-id"
+    },
+    {
+      "id": "policy-sidebar",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "faq",
+      "kind": "qualified-existing-id"
+    },
+    {
+      "id": "portfolio-mosaic",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "cards",
+      "kind": "qualified-existing-id"
+    },
+    {
+      "id": "quote-casebook",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "testimonials",
+      "kind": "qualified-existing-id"
+    },
+    {
+      "id": "section-cards-account-routing-column",
+      "source": "config/builder-section-contributions/transaction-journeys.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-comparison-bench",
+      "source": "config/builder-section-contributions/visitor-decision-cards.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-decision-endcaps",
+      "source": "config/builder-section-contributions/commerce-service-expansion.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-image-action-cassettes",
+      "source": "config/builder-media-contributions/choice-records.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-library-route-hub",
+      "source": "config/builder-section-contributions/visitor-decision-cards.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-outline-enquiry-pockets",
+      "source": "config/builder-media-contributions/choice-records.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-participation-choice-rail",
+      "source": "config/builder-section-contributions/decision-and-journey-expansion.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-product-dossiers",
+      "source": "config/builder-section-contributions/commerce-service-expansion.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-question-signatures",
+      "source": "config/builder-section-contributions/commerce-service-expansion.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-repair-reference-panels",
+      "source": "config/builder-section-contributions/transaction-journeys.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-scene-caption-choices",
+      "source": "config/builder-media-contributions/choice-records.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-setting-enquiry-plaques",
+      "source": "config/builder-media-contributions/place-choice-plaques.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-travel-enquiry-passes",
+      "source": "config/builder-section-contributions/transaction-journeys.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-venue-address-panels",
+      "source": "config/builder-section-contributions/decision-and-journey-expansion.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-visit-enquiry-register",
+      "source": "config/builder-section-contributions/visitor-decision-cards.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-approval-reading-boundary",
+      "source": "config/builder-section-contributions/context-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-chapter-working-spread",
+      "source": "config/builder-section-contributions/reference-and-action.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-closing-record-study",
+      "source": "config/builder-section-contributions/editorial-decisions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-decision-reading-spread",
+      "source": "config/builder-section-contributions/illustrated-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-handover-marginal-record",
+      "source": "config/builder-section-contributions/handover-margins.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-material-reference-reading",
+      "source": "config/builder-section-contributions/material-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-menu-field-notes",
+      "source": "config/builder-section-contributions/context-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-opening-statement-study",
+      "source": "config/builder-section-contributions/editorial-decisions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-project-note",
+      "source": "config/builder-section-contributions/reading-and-action-expansion.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-reference-companion",
+      "source": "config/builder-section-contributions/reference-companion.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-room-brief-working-notes",
+      "source": "config/builder-section-contributions/reading-plates.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-run-in-story",
+      "source": "config/builder-section-contributions/reading-and-action.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-sample-reading-band",
+      "source": "config/builder-section-contributions/illustrated-document.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-shared-work-context",
+      "source": "config/builder-section-contributions/illustrated-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-workshop-picture-interlude",
+      "source": "config/builder-section-contributions/reading-plates.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-workspace-field-note",
+      "source": "config/builder-section-contributions/illustrated-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-group-enquiry-close",
+      "source": "config/builder-section-contributions/reading-and-action.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-headline-conversation",
+      "source": "config/builder-section-contributions/reference-and-action.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-product-question-bridge",
+      "source": "config/builder-section-contributions/reading-and-action.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-programme-signature",
+      "source": "config/builder-section-contributions/reading-and-action-expansion.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-reference-conversation",
+      "source": "config/builder-section-contributions/reading-and-action.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-workshop-start",
+      "source": "config/builder-section-contributions/reading-and-action-expansion.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-arrival-brief",
+      "source": "config/builder-section-contributions/facts-and-answers.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-captioned-preparation",
+      "source": "config/builder-section-contributions/facts-and-answers.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-collection-route-brief",
+      "source": "config/builder-section-contributions/reference-decisions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-nested-work-boundaries",
+      "source": "config/builder-section-contributions/scope-relationships.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-opening-term-notes",
+      "source": "config/builder-section-contributions/reference-and-action.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-operating-folio",
+      "source": "config/builder-section-contributions/commerce-service-expansion.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-parcel-case",
+      "source": "config/builder-section-contributions/commerce-service-expansion.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-product-fit-hub",
+      "source": "config/builder-section-contributions/reference-decisions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-responsibility-tree",
+      "source": "config/builder-section-contributions/features-and-facts-expansion.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-run-in-glossary",
+      "source": "config/builder-section-contributions/features-and-facts-expansion.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-answer-desk",
+      "source": "config/builder-section-contributions/facts-and-answers.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-group-order-reading-room",
+      "source": "config/builder-section-contributions/visitor-conversations.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-order-topic-folio",
+      "source": "config/builder-media-contributions/service-decision-pages.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-question-opening-reading",
+      "source": "config/builder-section-contributions/faq-question-opening.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-question-ribbon",
+      "source": "config/builder-section-contributions/answer-navigation-expansion.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-reading-columns",
+      "source": "config/builder-section-contributions/facts-and-answers.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-sticky-question-notes",
+      "source": "config/builder-section-contributions/visitor-support-notes.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-bookend-lanes",
+      "source": "config/builder-section-contributions/features-and-facts-expansion.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-brief-branches",
+      "source": "config/builder-section-contributions/features-and-facts-expansion.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-clause-flow",
+      "source": "config/builder-section-contributions/features-and-facts-expansion.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-handover-cause-spine",
+      "source": "config/builder-section-contributions/reading-relationships.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-premise-reading-flow",
+      "source": "config/builder-section-contributions/reading-relationships.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-shared-brief-intersection",
+      "source": "config/builder-section-contributions/scope-relationships.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-delivery-brief-desk",
+      "source": "config/builder-section-contributions/visitor-conversations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-enquiry-ledger",
+      "source": "config/builder-section-contributions/contact-conversations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-handling-note-rail",
+      "source": "config/builder-section-contributions/media-and-contact-expansion.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-letterhead-enquiry",
+      "source": "config/builder-section-contributions/media-and-contact-expansion.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-message-workspace",
+      "source": "config/builder-section-contributions/contact-conversations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-optional-reply-desk",
+      "source": "config/builder-section-contributions/visitor-support-notes.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-property-enquiry-workbench",
+      "source": "config/builder-section-contributions/visitor-conversations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-reply-rail",
+      "source": "config/builder-section-contributions/contact-conversations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-service-case-folio",
+      "source": "config/builder-media-contributions/service-decision-pages.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-comparison-workboard",
+      "source": "config/builder-media-contributions/media-source-reading.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-connected-essay",
+      "source": "config/builder-section-contributions/media-and-contact-expansion.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-context-insets",
+      "source": "config/builder-media-contributions/gallery-stories.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-context-reading-rail",
+      "source": "config/builder-media-contributions/gallery-reading.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-facing-context-spreads",
+      "source": "config/builder-media-contributions/facing-context-spreads.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-filmstrip",
+      "source": "config/builder-media-contributions/gallery-stories.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-image-window",
+      "source": "config/builder-media-contributions/gallery-stories.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-sticky-image-leaves",
+      "source": "config/builder-media-contributions/gallery-reading.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-whole-image-reader",
+      "source": "config/builder-media-contributions/service-decision-pages.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-agency-foundation-routes",
+      "source": "config/builder-section-contributions/offer-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-bundle-and-support",
+      "source": "config/builder-section-contributions/service-pricing-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-catalog-acceptance-board",
+      "source": "config/builder-section-contributions/offer-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-commercial-sidenote",
+      "source": "config/builder-media-contributions/service-decision-pages.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-consultation-menu",
+      "source": "config/builder-section-contributions/service-pricing-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-deliverable-canvas",
+      "source": "config/builder-section-contributions/business-conversion-expansion.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-engagement-ledger",
+      "source": "config/builder-section-contributions/service-pricing-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-home-work-record",
+      "source": "config/builder-section-contributions/offer-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-hosting-notebook",
+      "source": "config/builder-section-contributions/business-conversion-expansion.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-inclusion-docket",
+      "source": "config/builder-section-contributions/offers-and-voices-expansion.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-property-instruction-strip",
+      "source": "config/builder-section-contributions/business-conversion-expansion.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-quotation-sheet",
+      "source": "config/builder-section-contributions/service-pricing-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-scope-action-reader",
+      "source": "config/builder-media-contributions/service-decision-pages.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-scope-comparison",
+      "source": "config/builder-section-contributions/service-pricing-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-shared-brief-rail",
+      "source": "config/builder-section-contributions/visitor-support-notes.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-software-commission-folio",
+      "source": "config/builder-section-contributions/offer-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-software-purchase-brief",
+      "source": "config/builder-section-contributions/business-conversion-expansion.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-borrowing-running-guide",
+      "source": "config/builder-section-contributions/decision-and-journey-expansion.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-brief-exchange",
+      "source": "config/builder-section-contributions/ordered-journeys.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-case-reading-register",
+      "source": "config/builder-section-contributions/transaction-journeys.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-checkpoint-signatures",
+      "source": "config/builder-media-contributions/choice-records.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-consignment-running-margin",
+      "source": "config/builder-section-contributions/transaction-journeys.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-dispatch-route",
+      "source": "config/builder-section-contributions/commerce-service-expansion.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-enquiry-register",
+      "source": "config/builder-section-contributions/ordered-journeys.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-gathering-planning-cycle",
+      "source": "config/builder-section-contributions/gathering-cycle.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-installation-closeout",
+      "source": "config/builder-section-contributions/commerce-service-expansion.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-itinerary-axis",
+      "source": "config/builder-section-contributions/transaction-journeys.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-museum-visit-folio",
+      "source": "config/builder-section-contributions/ordered-journeys.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-print-approval-gate",
+      "source": "config/builder-section-contributions/ordered-journeys.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-release-descent",
+      "source": "config/builder-section-contributions/commerce-service-expansion.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-repair-case-envelope",
+      "source": "config/builder-section-contributions/decision-and-journey-expansion.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-repair-return-loop",
+      "source": "config/builder-section-contributions/transaction-journeys.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-workshop-reading-steps",
+      "source": "config/builder-section-contributions/decision-and-journey-expansion.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-annotated-columns",
+      "source": "config/builder-section-contributions/quotation-reading.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-attached-source-notes",
+      "source": "config/builder-media-contributions/media-source-reading.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-commonplace-flow",
+      "source": "config/builder-section-contributions/offers-and-voices-expansion.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-credit-wall",
+      "source": "config/builder-section-contributions/quotation-voices.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-source-ledger",
+      "source": "config/builder-section-contributions/quotation-voices.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "service-matrix",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "cards",
+      "kind": "qualified-existing-id"
+    },
+    {
+      "id": "timeline",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "process",
+      "kind": "qualified-existing-id"
+    },
+    {
+      "id": "training-circuit",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "process",
+      "kind": "qualified-existing-id"
+    },
+    {
+      "id": "workshop-board",
+      "source": "config/builder-curated-contributions/named-layouts.json",
+      "type": "features",
+      "kind": "qualified-existing-id"
+    }
+  ],
+  "unresolvedExcludedFromCount": [
+    "property-stripe",
+    "repair-callout",
+    "composition-12_6-3-3",
+    "composition-12_8-4_12",
+    "composition-6-6_12_6-3-3",
+    "composition-12_3-3-3-3",
+    "composition-12_8-4_6-3-3",
+    "composition-6-6_8-4_6-6"
+  ],
+  "curationExclusions": [
+    "briefing-ribbon",
+    "composition-12_3-3-3-3_12",
+    "composition-12_4-4-4_12",
+    "composition-12_4-4-4_6-6",
+    "composition-12_4-4-4_8-4",
+    "composition-12_6-3-3_12",
+    "composition-12_6-3-3_6-6",
+    "composition-12_6-3-3_8-4",
+    "composition-12_6-6_4-4-4",
+    "composition-12_6-6_6-3-3",
+    "composition-12_6-6_8-4",
+    "composition-12_8-4_4-4-4",
+    "composition-12_8-4_6-6",
+    "composition-4-4-4_6-3-3",
+    "composition-6-6_12_4-4-4",
+    "composition-6-6_12_6-6",
+    "composition-6-6_12_8-4",
+    "composition-6-6_3-3-3-3",
+    "composition-6-6_4-4-4",
+    "composition-6-6_6-3-3",
+    "composition-6-6_8-4",
+    "composition-8-4_12_4-4-4",
+    "composition-8-4_12_6-3-3",
+    "composition-8-4_12_8-4",
+    "composition-8-4_3-3-3-3",
+    "composition-8-4_4-4-4",
+    "composition-8-4_6-3-3",
+    "composition-8-4_6-6_8-4"
+  ]
+}

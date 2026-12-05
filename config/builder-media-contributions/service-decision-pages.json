@@ -1,0 +1,232 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-pricing-scope-action-reader",
+      "name": "Scope reader with enquiry margin",
+      "industry": "Retail and ecommerce",
+      "description": "A long scope reads beside its own persistent enquiry action.",
+      "task": "Read the boundaries of a product-information review while keeping its enquiry route available.",
+      "hierarchy": "All commercial terms and scope content stay in one reading column. Only the native enquiry action occupies a separate persistent margin bounded by its own offer. This is neither a quote-basis sidebar nor a multi-track ledger. Narrow and enlarged text restore the source-order closing action.",
+      "preview_rows": [
+        [
+          9,
+          3
+        ],
+        [
+          9,
+          3
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Read the scope before requesting the review",
+        "body": "Agree the product range, source material and questions to resolve before a review begins. This proposal covers an information review; changes to a live store are scoped separately.",
+        "plans": [
+          {
+            "heading": "Product information review",
+            "price": "Written proposal",
+            "unit": "For the agreed product range",
+            "body": "Review the information a shopper needs to identify and compare the selected items. The brief records which materials are supplied, which questions matter and how the observations will be handed over.",
+            "features": [
+              "Identify the products and variations in the agreed review",
+              "Record the source descriptions, photographs and measurements supplied",
+              "Check consistency of names, options and item references",
+              "Separate confirmed information from details still needing an owner",
+              "Record questions about materials, care and intended use",
+              "Identify missing context that affects a comparison",
+              "Agree the format of observations and unresolved questions",
+              "Keep implementation and additional products outside the brief unless agreed"
+            ],
+            "featured": false,
+            "badge": "Review before changes",
+            "button": {
+              "label": "Discuss the review",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-scope-action-reader",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-commercial-sidenote",
+      "name": "Commercial sidenote proposal",
+      "industry": "Logistics and business services",
+      "description": "A short quotation note sits inside the opening of a continuous scope passage.",
+      "task": "Understand a dispatch-workflow review without keeping an empty commercial column beside the whole explanation.",
+      "hierarchy": "Quote basis and unit form a temporary right-hand sidenote. The opening passage flows beside those terms and then recovers the full reading measure beneath them. A clear full-width inclusion area and enquiry follow. This differs from a permanent notebook or commercial rail.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Keep the proposal connected to the working brief",
+        "body": "A useful workflow review starts with the process already documented and the questions the team needs answered. Agree the review before commissioning operational or software changes.",
+        "plans": [
+          {
+            "heading": "Dispatch workflow review",
+            "price": "Review proposal",
+            "unit": "For the agreed workflow",
+            "body": "Review the written route from a received request to its recorded handover. Start with the process already documented, the people responsible for each decision and the questions the review should answer. Identify what can be observed from supplied records and what still needs discussion with the team. A scope review describes the agreed process and open issues; operational changes, software work and staff training remain separate commissions unless included in the brief.",
+            "features": [
+              "Define the start and end of the review",
+              "Identify the records and example cases supplied",
+              "Record decision owners and unresolved handovers",
+              "Agree the review notes and follow-up questions"
+            ],
+            "featured": false,
+            "badge": "Scope review",
+            "button": {
+              "label": "Discuss the workflow",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-commercial-sidenote",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-order-topic-folio",
+      "name": "Order topic folio",
+      "industry": "Retail and collection services",
+      "description": "Complete question-and-answer entries flow down a reading column before continuing into the next.",
+      "task": "Compare collection, delivery and handover questions as complete topics without splitting each answer into separate columns.",
+      "hierarchy": "The whole native disclosure remains one reading unit. At comfortable widths, complete topics flow down the first column and then the next, with independent opening and natural unequal heights. Unlike answer reading-columns, the answer itself is never a multicolumn passage.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Keep the order and handover questions together",
+        "entries": [
+          {
+            "question": "Which reference should I use?",
+            "answer": "Keep the order or enquiry reference with the item name and variation. If you are comparing more than one order, identify each one separately so a change or question is attached to the correct record."
+          },
+          {
+            "question": "What should I prepare for collection?",
+            "answer": "Keep the order reference and agreed handover name available. If another person will collect, explain that plan in the enquiry so the relevant handover arrangements can be confirmed before anyone travels."
+          },
+          {
+            "question": "How do I describe the destination?",
+            "answer": "Give the destination relevant to the question and identify a practical access or handover detail that needs checking. Separate a preferred arrangement from an instruction already confirmed with the order."
+          },
+          {
+            "question": "Can I compare collection and delivery?",
+            "answer": "State what matters to your choice: the location, the person receiving the item or a practical timing constraint. Compare the arrangements attached to the exact order instead of assuming that both routes include the same work."
+          },
+          {
+            "question": "What if part of the order changes?",
+            "answer": "Identify the affected item or line and describe the change you want to discuss. Keep the request beside the current order record, and distinguish it from any revised arrangement that has already been confirmed."
+          },
+          {
+            "question": "How do I keep the group informed?",
+            "answer": "Use one current record of the items, handover route and open questions. Share the confirmed arrangement with the people involved, rather than passing on an earlier draft as though it were the final instruction."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-order-topic-folio",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-service-case-folio",
+      "name": "Service case folio",
+      "industry": "Home and repair services",
+      "description": "An opening brief and contact column lead into a separate writing-and-handling spread.",
+      "task": "Describe a service assessment request while keeping the initial brief distinct from the detailed message and send decision.",
+      "hierarchy": "The first stage pairs the authored introduction with stacked identity fields. Below it, the wider message occupies one side of a second spread while the existing handling note and action occupy the other. This combines two successive working stages rather than letterhead’s shared full-width message or reply-rail’s opening contact band.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about a service assessment",
+        "intro": "Include the item or service reference, what you observed and the question you want the assessment to answer. Describe relevant access arrangements for discussion; an enquiry does not authorize work or reserve an appointment.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send assessment enquiry",
+        "success_message": "Thanks. Your assessment enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-service-case-folio",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-whole-image-reader",
+      "name": "Whole-image reader",
+      "industry": "Retail and product studies",
+      "description": "A native focusable image window presents one complete image per scrolling page.",
+      "task": "Inspect each full illustration using ordinary gallery-region keyboard scrolling without thumbnail buttons or a scripted slideshow.",
+      "hierarchy": "At comfortable widths the native Photo gallery region becomes a bounded whole-image reader with vertical page snapping. Each complete image occupies one reader page, rather than the filmstrip’s peeking horizontal rail. The existing native_scroll hook supplies the focusable region; no new control or JavaScript is added. Narrow, enlarged-text and reduced-motion views use a complete linear sequence.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "View the whole scene before the next one",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-whole-image-reader",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "native_scroll": true,
+      "media_alternatives": {
+        "/assets/builder-demos/studio-hero.webp": "Illustrated green studio with a curved desk, computer, sofa and large window.",
+        "/assets/builder-demos/studio-detail.webp": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
+        "/assets/builder-demos/advisory-hero.webp": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
+        "/assets/builder-demos/advisory-detail.webp": "Illustrated open notebook and fountain pen beside tiles showing a target, bar chart and chess knight."
+      },
+      "media_alt_provenance": "Existing integrity-pinned BuilderLibraryMedia illustrations; these metadata descriptions exactly match its native alternatives. These are visual planning studies, not photographs of actual products, properties or client work."
+    }
+  ]
+}

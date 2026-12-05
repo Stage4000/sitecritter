@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-faq-group-order-reading-room",
+      "name": "Group order reading room",
+      "industry": "Restaurants and catering",
+      "description": "Opened answers form a reading column while unopened questions remain in a compact enquiry rail.",
+      "task": "Keep several group-order planning answers available while identifying the next unresolved question.",
+      "hierarchy": "Only a mixed open/closed state creates the cross-entry arrangement: whole opened disclosures float into a wider reading column, while unopened disclosures continue as a compact normal-flow question rail. Each opened panel includes its own native question. Later open panels clear earlier panels; all-open and all-closed states return to one complete reading column.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Plan the questions behind a group order",
+        "entries": [
+          {
+            "question": "What should I describe first?",
+            "answer": "Explain the occasion, the intended service arrangement and the approximate group size. Identify what is already decided and what still needs discussion so the enquiry can begin with a practical brief."
+          },
+          {
+            "question": "How do I explain the quantities?",
+            "answer": "Separate the expected number of people from the portions or items you are considering. Identify any assumptions behind those quantities and ask which details need confirmation before the order is agreed."
+          },
+          {
+            "question": "Can I compare service arrangements?",
+            "answer": "Name the arrangements you are comparing and the practical difference that matters to the group. Discuss the venue, serving plan and responsibilities rather than assuming that collection and delivery include the same work."
+          },
+          {
+            "question": "Which preferences should I raise?",
+            "answer": "Describe the preferences or ingredient questions that affect the enquiry and ask how the relevant information can be confirmed. Keep an unresolved requirement visible in the brief rather than treating a menu example as an agreed arrangement."
+          },
+          {
+            "question": "Who confirms the group’s plan?",
+            "answer": "Choose one coordinator to collect questions and keep the current version of the plan. Record the items, quantities, arrangements and open questions together so different participants are not relying on different versions."
+          },
+          {
+            "question": "What if the plan changes?",
+            "answer": "Identify the existing enquiry or order reference and the part of the plan you want to change. Keep a request distinct from an agreed update and use the applicable confirmation before relying on a revised arrangement."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-group-order-reading-room",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-property-enquiry-workbench",
+      "name": "Property enquiry workbench",
+      "industry": "Real estate",
+      "description": "The introduction, identity fields and writing area are three simultaneous working zones.",
+      "task": "Send a property reference and practical viewing question with the contact details needed for a reply.",
+      "hierarchy": "At wide sizes the introduction occupies a full-height first zone, native name/email/optional phone stack in the middle zone, and the message occupies the third zone. The handling note and action close the form below. This is three simultaneous groups, rather than an introduction above an identity/message split or a shared full-width message below a letterhead.",
+      "preview_rows": [
+        [
+          3,
+          3,
+          6
+        ],
+        [
+          3,
+          3,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Start with the property and the question",
+        "intro": "Include the listing reference, the part of the property you want to discuss and any practical arrangements you need to check before a viewing. Distinguish a preferred time from a confirmed appointment.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send property enquiry",
+        "success_message": "Thanks. Your property enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-property-enquiry-workbench",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-delivery-brief-desk",
+      "name": "Delivery brief desk",
+      "industry": "Logistics and delivery services",
+      "description": "The contact band leads into preparation guidance beside the message, with the native handling note and action below.",
+      "task": "Explain a delivery arrangement or requested change without confusing a new request with a confirmed instruction.",
+      "hierarchy": "A full-width title introduces the contact-field band. The existing introduction then becomes a preparation margin beside the wider message area; the native handling note and send action form a separate closing band. Unlike reply-rail, the text beside the message is the authored preparation brief, and handling/action do not occupy a side rail.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Discuss a delivery arrangement",
+        "intro": "Explain the item or consignment, the destination and the arrangement you need to check. Include the reference already provided, and distinguish a requested change from a confirmed instruction.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send delivery enquiry",
+        "success_message": "Thanks. Your delivery enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-delivery-brief-desk",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

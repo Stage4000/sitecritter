@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-approval-reading-boundary",
+      "name": "Approval reading boundary",
+      "industry": "Retail and commissioned products",
+      "description": "A complete picture forms a ruled divider between the heading and the reading. The first three paragraphs establish the reference; the fourth becomes a full-measure semantic approval boundary, followed by the two practical follow-through paragraphs. No paragraph is duplicated as a pull quote. The body stays one source-ordered field and the picture precedes all paragraphs, rather than interrupting the two body halves. Narrow and enlarged-text views preserve the same order with modest paragraph emphasis.",
+      "task": "Read the preparation and approval boundary before commissioning a made-to-order item.",
+      "hierarchy": "A complete picture forms a ruled divider between the heading and the reading. The first three paragraphs establish the reference; the fourth becomes a full-measure semantic approval boundary, followed by the two practical follow-through paragraphs. No paragraph is duplicated as a pull quote. The body stays one source-ordered field and the picture precedes all paragraphs, rather than interrupting the two body halves. Narrow and enlarged-text views preserve the same order with modest paragraph emphasis.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Keep the working choice separate from an agreed order",
+        "body": "Begin with the item you are considering and the place where it will be used. Describe what it needs to accommodate, the people who will use it and the features already decided. Keep a useful illustration with the enquiry while distinguishing the pictured idea from the actual product being discussed.\n\nCollect the product, size, finish and material references needed to compare the available choices. Use the same references in later messages so that similar names or photographs do not stand in for the specific option being considered. Record which details have been checked and which still need an answer.\n\nBring the practical questions into the working brief before asking for an order to be prepared. Explain any delivery or assembly arrangements that need coordination and identify the person who will confirm the choice. Keep proposed alternatives visible rather than silently replacing an earlier reference.\n\nApproval is a separate decision: a working illustration, sample discussion or request for a quotation does not describe an agreed order. Confirm the actual specification, supplied information, price and delivery arrangements through the seller's ordering process before treating the choice as commissioned.\n\nKeep the resulting order reference together with the agreed specification and any supplied confirmation. When a detail changes, identify the earlier reference and ask how the proposed change affects the order. A later message should make clear which version is being discussed rather than relying on memory.\n\nUse that same record when the item arrives or is ready for collection. Compare it with the agreed specification and ask about any point that needs clarification. Preserve the supplied product and care information with the record so the reasoning behind the choice remains available after the enquiry ends.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
+        "style": {
+          "layout": "section-content-approval-reading-boundary",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-menu-field-notes",
+      "name": "Menu enquiry field notes",
+      "industry": "Restaurants and hospitality",
+      "description": "A compact complete illustration gives the passage its context. Each half of the body is a bounded field-guide group: its middle paragraph is a practical annotation beside the first and third paragraphs. These are real semantic paragraphs2 and5, not invented labels or duplicated summaries. The notes remain inside their own reading group; no sticky element crosses the next group. Narrow and enlarged-text layouts read all six paragraphs linearly in source order, with the annotations still visibly bounded.",
+      "task": "Prepare a group menu enquiry with bounded reference notes that distinguish the illustrated dish from the confirmed arrangements.",
+      "hierarchy": "A compact complete illustration gives the passage its context. Each half of the body is a bounded field-guide group: its middle paragraph is a practical annotation beside the first and third paragraphs. These are real semantic paragraphs2 and5, not invented labels or duplicated summaries. The notes remain inside their own reading group; no sticky element crosses the next group. Narrow and enlarged-text layouts read all six paragraphs linearly in source order, with the annotations still visibly bounded.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ],
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Read the menu in the context of the gathering",
+        "body": "Start with the gathering rather than with a photograph of a dish. Explain the occasion, the approximate group size and the dates you are considering. Describe whether people will arrive together and what kind of shared meal you have in mind, so the conversation begins with a usable picture of the visit.\n\nReference note: the pictured plate is an illustration for discussion. Ask for the current menu and the details of any option you are considering. Keep the actual menu name or supplied reference with the enquiry; a photograph alone should not be treated as a confirmed dish, portion or arrangement.\n\nUse the menu conversation to collect the practical questions that could affect the plan. Identify the person coordinating the group and explain which choices can be made together and which need an individual reply. Keep unresolved questions with the request instead of assuming that a previous visit answers them.\n\nOnce possible arrangements have been discussed, bring the proposed meal, date and group details into one working record. Separate confirmed information from the parts still being considered. This gives the restaurant and the organizer the same starting point when they review the next decision.\n\nCoordination note: an enquiry is a request to discuss the visit. Check what the restaurant needs before it can confirm an arrangement, and keep any supplied confirmation with the record. If the group, timing or menu request changes, identify the earlier enquiry rather than starting an unconnected conversation.\n\nBefore sharing joining details, check that the information you pass on matches the agreed arrangements. Give the group the relevant location, arrival and contact information supplied for the visit. Keep the current record accessible to the person coordinating the gathering so later questions can be answered consistently.",
+        "image_url": "/assets/builder-demos/table-detail.webp",
+        "image_alt": "Illustrated plate of roasted vegetables and herbs on a terracotta table with bowls and an oil jug.",
+        "style": {
+          "layout": "section-content-menu-field-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

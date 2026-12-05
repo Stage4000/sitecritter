@@ -1,0 +1,399 @@
+import {fixtureDocumentReader} from './builder-fixture-documents.mjs';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+
+const root=fileURLToPath(new URL('../../',import.meta.url));
+const origin='https://authored-audit.example.test';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE
+ ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+const normalize=value=>value.replace(/\s+/gu,' ').trim();
+
+// Copy comes from the canonical authored catalog, including curated replacements.
+// This deliberately does not use the old rotating composition sample kits.
+function visibleCopy(value,key=''){
+ if(['type','style','layout','image_url','image_alt','image_alts','url','success_message'].includes(key))return [];
+ if(typeof value==='string')return value.trim()&&!/^(?:https?:\/\/|\/(?:assets|uploads|media)\/)/u.test(value)?[normalize(value)]:[];
+ if(Array.isArray(value))return value.flatMap(item=>visibleCopy(item,key));
+ if(value&&typeof value==='object')return Object.entries(value).flatMap(([name,item])=>visibleCopy(item,name));
+ return [];
+}
+
+function actions(block){
+ const entries=block.type==='cards'?block.items:block.type==='pricing'?block.plans:[block];
+ return entries.filter(entry=>entry.button?.label&&entry.button?.url).map(entry=>({label:entry.button.label,href:entry.button.url}));
+}
+
+test('canonical authored sections survive typed parsing batched saves immutable media and responsive delivery',
+ {timeout:240000},async t=>{
+ const php=String.raw`
+ require 'tests/bootstrap.php';
+ require 'tests/Support/BuilderSectionLibraryFixture.php';
+ require 'tests/Support/BuilderFixtureDocuments.php';
+ $documents=new Tests\Support\BuilderFixtureDocuments();
+ $fixture=new Tests\Support\BuilderSectionLibraryFixture();
+ try {
+  $catalog=App\Services\BuilderAuthoredCatalog::snapshot();
+  $requested=array_values(array_unique(array_filter(explode(',',getenv('BUILDER_AUTHORED_IDS')?:''))));
+  if($requested!==[]){
+   $missing=array_diff($requested,array_column($catalog,'id'));
+   if($missing!==[])throw new RuntimeException('Unknown focused authored IDs: '.implode(',',$missing));
+   $catalog=array_values(array_filter($catalog,static fn($design)=>in_array($design['id'],$requested,true)));
+  }
+  $builder=$fixture->app->builder();$pageId=$fixture->source->source->homePageId;
+  $ownedPath='/uploads/service-10/authored-fixture.webp';
+  $private='AUTHORED_PRIVATE_MEDIA_DESCRIPTION';
+  $bytes=file_get_contents('public/assets/builder-demos/studio-hero.webp');
+  if($bytes===false||file_put_contents($fixture->source->source->root.$ownedPath,$bytes)===false)throw new RuntimeException('Owned image fixture is unavailable');
+  $insert=$fixture->pdo->prepare('INSERT INTO website_assets(id,website_id,public_path,stored_name,alt_text,original_name,size_bytes,mime_type,created_at) VALUES(2,20,?,?,?,?,?,?,?)');
+  $insert->execute([$ownedPath,basename($ownedPath),$private,'Owned layout illustration.webp',strlen($bytes),'image/webp','2026-12-05 00:00:00']);
+  $owned=[['public_path'=>$ownedPath]];
+  $plain=['type'=>'content','heading'=>'Ordinary project information','body'=>'Keep existing ordinary content alongside every authored family.','image_url'=>'','image_alt'=>'','style'=>['layout'=>'stacked','tone'=>'light','spacing'=>'normal']];
+  $plainBefore=$builder->sectionPreviewHtml(1,10,$plain);
+  $media=[];
+  $remember=static function(string $path,string $body)use(&$media):void{
+   $size=getimagesizefromstring($body);
+   if(!is_array($size))throw new RuntimeException('Unreadable fixture image');
+   $record=['base64'=>base64_encode($body),'width'=>$size[0],'height'=>$size[1],'mime'=>$size['mime']];
+   if(isset($media[$path])&&$media[$path]!==$record)throw new RuntimeException('Media path changed bytes');
+   $media[$path]=$record;
+  };
+  $remember($ownedPath,$bytes);
+  $libraryPaths=App\Services\BuilderLibraryMedia::paths();
+  foreach($libraryPaths as $path)$remember($path,App\Services\BuilderLibraryMedia::read($path));
+  $libraryAdmitted=App\Services\BuilderLibraryMedia::admitted();
+  $images=static function(array $block)use($ownedPath,$bytes):array{
+   $found=[];
+   $add=static function(string $path,string $alt)use(&$found,$ownedPath,$bytes):void{
+    if($path==='')return;
+    $body=$path===$ownedPath?$bytes:App\Services\BuilderLibraryMedia::read($path);
+    $found[]=['path'=>$path,'checkedPath'=>'/media/'.hash('sha256',$body).'.webp','alt'=>$alt];
+   };
+   if($block['type']==='gallery')foreach($block['items'] as $path)$add($path,App\Services\BuilderLibraryMedia::alternative($path));
+   elseif($block['type']==='cards')foreach($block['items'] as $entry)$add($entry['image_url'],$entry['image_alt']);
+   elseif($block['type']==='testimonials')foreach($block['quotes'] as $entry)$add($entry['image_url'],$entry['image_alt']);
+   elseif($block['type']==='content')$add($block['image_url'],$block['image_alt']);
+   return $found;
+  };
+  $parse=static fn(array $block)=>App\Services\BuilderBlockStack::parse(json_encode([$block],JSON_THROW_ON_ERROR),$owned,'https://platform.example.test')[0];
+  $namedTypes=(new ReflectionClass(App\Services\BuilderAuthoredCatalog::class))->getConstant('NAMED_TYPES');
+  $identity=new ReflectionMethod(App\Services\BuilderAuthoredCatalog::class,'curationIdentity');
+  $cases=[];$seen=[];$types=[];$compatibility=[];$skippedHeroes=0;$negativeCount=0;
+  foreach($catalog as $design){
+   $seed=$design['content'];$type=$seed['type'];$id=$design['id'];
+   if(isset($seen[$id]))throw new RuntimeException('Duplicate canonical authored choice');$seen[$id]=true;
+   if($type==='hero'){$skippedHeroes++;continue;}
+   if($type==='gallery'&&!$libraryAdmitted)throw new RuntimeException('Gallery appeared before ordinary parser admission');
+   $types[$type]=($types[$type]??0)+1;
+   if($parse($seed)!==$seed)throw new RuntimeException('Canonical typed fields changed for '.$id);
+   $wrongType=$type==='content'?'features':'content';
+   if(str_starts_with($id,'section-')||str_starts_with($id,'composition-')){
+    if(!App\Services\BuilderCompositionCatalog::supports($id,$type)||App\Services\BuilderCompositionCatalog::supports($id,$wrongType))throw new RuntimeException('Registered type boundary failed for '.$id);
+    $wrong=['type'=>$wrongType,'heading'=>'Wrong type probe','style'=>['layout'=>$id],'body'=>'Keep plain content plain.','items'=>['A plain feature']];
+    if($parse($wrong)['style']['layout']!=='stacked')throw new RuntimeException('Cross-type layout survived for '.$id);
+   }else{
+    // The old named-layout parser whitelist is intentionally unchanged. Its
+    // curation source guard is typed; do not claim a new runtime policy here.
+    if(!is_array($namedTypes)||($namedTypes[$id]??null)!==$type||!$identity->invoke(null,$id,$type,$design)||$identity->invoke(null,$id,$wrongType,$design))throw new RuntimeException('Named curation source identity failed for '.$id);
+    $compatibility[]=$id;
+   }
+   $unknown=$seed;$unknown['style']['layout']='section-'.$type.'-not-a-registered-design';
+   if($parse($unknown)['style']['layout']!=='stacked')throw new RuntimeException('Unknown authored layout survived');$negativeCount++;
+   if(in_array($type,['cards','content','testimonials','gallery'],true)){
+    $foreign=$seed;
+    if($type==='cards')$foreign['items'][0]['image_url']='/uploads/service-11/not-owned.webp';
+    elseif($type==='testimonials')$foreign['quotes'][0]['image_url']='/uploads/service-11/not-owned.webp';
+    elseif($type==='gallery')$foreign['items'][0]='/uploads/service-11/not-owned.webp';
+    else $foreign['image_url']='/uploads/service-11/not-owned.webp';
+    try{$parse($foreign);throw new RuntimeException('Unowned image survived for '.$id);}catch(App\Services\BuilderPageValidationException $expected){}$negativeCount++;
+   }
+   $variants=['base'=>$seed];
+   $alt='Illustrated green studio with a curved desk, shelving and plants; a layout fixture.';
+   if($type==='cards'){
+    foreach($variants['base']['items'] as &$entry){$entry['image_url']='';$entry['image_alt']='';}unset($entry);
+    foreach(['first-owned','all-owned'] as $mode){
+     $variant=$variants['base'];foreach($variant['items'] as $index=>&$entry)if($mode==='all-owned'||$index===0){$entry['image_url']=$ownedPath;$entry['image_alt']=$alt;}unset($entry);$variants[$mode]=$variant;
+    }
+    if(($design['native_scroll']??false)===true){
+     $variant=$variants['base'];foreach($variant['items'] as &$entry)$entry['button']=['label'=>'','url'=>''];unset($entry);$variants['no-actions']=$variant;
+     $variant=$variants['base'];$variant['items'][0]['button']=['label'=>'','url'=>''];$variants['first-action-removed']=$variant;
+    }
+   }elseif($type==='content'){
+    if($seed['image_url']!=='')$variants['library-seed']=$seed;
+    $variants['base']['image_url']='';$variants['base']['image_alt']='';
+    $variant=$variants['base'];$variant['image_url']=$ownedPath;$variant['image_alt']=$alt;$variants['owned']=$variant;
+   }elseif($type==='testimonials'){
+    foreach($variants['base']['quotes'] as &$entry){$entry['image_url']='';$entry['image_alt']='';}unset($entry);
+    $variant=$variants['base'];foreach($variant['quotes'] as &$entry){$entry['image_url']=$ownedPath;$entry['image_alt']='Illustrated green studio with a curved desk, shelving and plants; not a portrait of the quoted speaker.';}unset($entry);$variants['owned']=$variant;
+   }elseif($type==='form'){
+    $variant=$seed;$variant['collect_phone']=!$seed['collect_phone'];$variants[$variant['collect_phone']?'phone-on':'phone-off']=$variant;
+   }
+   foreach($variants as $mode=>$block)foreach(['light','tint','dark'] as $tone){
+    $block['style']['tone']=$tone;
+    if($parse($block)!==$block)throw new RuntimeException('Variant typed fields changed for '.$id.' '.$mode);
+    $cases[]=['id'=>$id,'type'=>$type,'variant'=>$mode,'tone'=>$tone,'defaultTone'=>$seed['style']['tone'],'content'=>$block,'images'=>$images($block),'nativeScroll'=>($design['native_scroll']??false)===true,'mediaBeforeBody'=>($design['media_before_body']??false)===true];
+   }
+  }
+  if($cases===[])throw new RuntimeException('No authored cases were tested');
+  if(App\Services\BuilderAuthoredCatalog::supports('section-content-not-registered','content')||App\Services\BuilderCompositionCatalog::supports('composition-not-registered','cards'))throw new RuntimeException('Unknown registry identity supported');
+  // First-fit allocation fills existing pages, including pages created for forms.
+  // Each page has at most twelve cases, one native form, and one ordinary block.
+  $batches=[];
+  $allocation=array_merge(array_values(array_filter($cases,static fn($case)=>$case['type']==='form')),array_values(array_filter($cases,static fn($case)=>$case['type']!=='form')));
+  foreach($allocation as $case){
+   $placed=false;
+   foreach($batches as &$batch)if(count($batch['cases'])<12&&($case['type']!=='form'||!$batch['form'])){$batch['cases'][]=$case;$batch['form']=$batch['form']||$case['type']==='form';$placed=true;break;}unset($batch);
+   if(!$placed)$batches[]=['cases'=>[$case],'form'=>$case['type']==='form'];
+  }
+  $pages=[];
+  foreach($batches as $batch){
+   $blocks=array_column($batch['cases'],'content');$blocks[]=$plain;
+   if(count(array_filter($blocks,static fn($block)=>$block['type']==='form'))>1||count($blocks)>13)throw new RuntimeException('Unsafe fixture batch');
+   $builder->saveDraft(1,10,$pageId,['title'=>'Authored catalog audit','slug'=>'/','is_homepage'=>1,'content_mode'=>'blocks','accent_color'=>'#c62828','block_stack_json'=>json_encode($blocks,JSON_THROW_ON_ERROR)],1);
+   $preview=$fixture->dispatch('GET','/services/10/builder/pages/'.$pageId.'/preview');
+   if($preview['status']!==200)throw new RuntimeException('Saved authored preview unavailable');
+   $artifact=(new App\Services\BuilderReleaseAssets($fixture->app))->snapshot($builder->buildWebsiteRelease(1,10,'https://site.customer-1.invalid',''),$builder->websiteForCustomerService(1,10));
+   App\Services\BuilderReleaseAssets::verify($artifact);
+   foreach($artifact['files'] as $file=>$body)if(str_starts_with($file,'media/'))$remember('/'.$file,$body);
+   foreach([$preview['body'],$artifact['files']['index.html']] as $html)if(str_contains($html,$private)||str_contains($html,'PRIVATE_LIBRARY_ALT'))throw new RuntimeException('Private media metadata leaked');
+   $pages[]=['cases'=>$batch['cases'],'preview'=>$documents->capture($preview['body']),'checked'=>$documents->capture($artifact['files']['index.html'])];
+  }
+  if($builder->sectionPreviewHtml(1,10,$plain)!==$plainBefore)throw new RuntimeException('Ordinary block bytes changed');
+  echo json_encode(['pages'=>$pages,'styles'=>$documents->styles(),'media'=>$media,'platformOrigin'=>$fixture->app->config('url'),'pageId'=>$pageId,'types'=>$types,'designs'=>array_sum($types),'cases'=>count($cases),'skippedHeroes'=>$skippedHeroes,'galleryAdmitted'=>$libraryAdmitted,'namedCompatibility'=>$compatibility,'negativeCases'=>$negativeCount,'fieldLimits'=>App\Services\FormService::FIELD_LIMITS,'plain'=>$plain,'selection'=>$requested],JSON_THROW_ON_ERROR);
+ }finally{$fixture->close();}
+ `;
+ const data=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',php],{
+  cwd:root,encoding:'utf8',maxBuffer:64*1024*1024,
+ }));
+ const readDocument=fixtureDocumentReader(data.styles);
+ const ids=new Set(data.pages.flatMap(batch=>batch.cases.map(item=>item.id)));
+ assert.equal(ids.size,data.designs);
+ assert.equal(data.pages.reduce((sum,batch)=>sum+batch.cases.length,0),data.cases);
+ if(!data.selection.length){
+  for(const type of ['cards','process','pricing','content','cta','facts','faq','features','form','testimonials'])assert.ok(data.types[type]>0,'actual catalog covers '+type);
+  assert.equal(Boolean(data.types.gallery),data.galleryAdmitted,'gallery admission is an explicit owner gate');
+ }else assert.deepEqual([...ids].sort(),data.selection.slice().sort(),'every requested real design is tested');
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});
+ t.after(()=>browser.close());
+ const report={designs:data.designs,cases:data.cases,batches:data.pages.length,types:data.types,selection:data.selection,
+  widths:[320,768,1200],tones:['light','tint','dark'],outputs:['preview','checked'],renders:0,
+  skippedHeroes:data.skippedHeroes,galleryAdmitted:data.galleryAdmitted,immutableMediaFiles:Object.keys(data.media).filter(path=>path.startsWith('/media/')).length,
+  sourceNegativeCases:data.negativeCases,namedCompatibility:data.namedCompatibility,
+  namedPolicy:'Legacy runtime whitelist retained; typed curation source guard checked separately.',
+  status:'Backend fixture evidence only; no editor integration or new accepted inventory claimed.',
+  caseInventory:data.pages.flatMap((batch,batchIndex)=>batch.cases.map((item,index)=>({batch:batchIndex,index,id:item.id,type:item.type,variant:item.variant,tone:item.tone,images:item.images.length,collectPhone:item.type==='form'?item.content.collect_phone:null,nativeScroll:item.nativeScroll}))),
+  screenshots:[],checks:[]};
+ const screenshotModes=new Map();
+ for(const batch of data.pages)for(const item of batch.cases)if(item.images.length&&item.variant!=='base'&&!screenshotModes.has(item.id))screenshotModes.set(item.id,item.variant);
+ for(const width of report.widths){
+  const page=await browser.newPage({viewport:{width,height:900}});
+  page.setDefaultTimeout(7000);
+  let current='';const unexpected=[];const pageErrors=[];
+  page.on('pageerror',error=>pageErrors.push(error.message));
+  const allowedOrigins=new Set([origin,new URL(data.platformOrigin).origin]);
+  await page.route('**/*',route=>{
+   const request=route.request(),url=new URL(request.url());
+   if(request.method()!=='GET'){unexpected.push(request.method()+' '+url.href);return route.abort();}
+   if(url.origin===origin&&url.pathname==='/case')return route.fulfill({contentType:'text/html',body:current});
+   if(allowedOrigins.has(url.origin)&&Object.hasOwn(data.media,url.pathname)){
+    const media=data.media[url.pathname];return route.fulfill({contentType:media.mime,body:Buffer.from(media.base64,'base64')});
+   }
+   if(url.origin===origin&&url.pathname==='/favicon.ico')return route.fulfill({status:204});
+   unexpected.push(url.href);return route.abort();
+  });
+  for(const [batchIndex,batch] of data.pages.entries())for(const kind of report.outputs){
+   current=readDocument(batch[kind]);await page.goto(origin+'/case?batch='+batchIndex+'&kind='+kind);
+   const blocks=page.locator('[data-builder-block]');
+   assert.equal(await blocks.count(),batch.cases.length+1,'every case plus the ordinary block reaches '+kind);
+   assert.equal(await page.locator('form.contact-form').count(),kind==='checked'?batch.cases.filter(item=>item.type==='form').length:0,'one live form at most');
+   // Lazy images in lower blocks must decode too, rather than merely have boxes.
+   await page.locator('[data-builder-block] img').evaluateAll(async images=>{
+    images.forEach(image=>image.loading='eager');
+    await Promise.all(images.map(image=>Promise.race([image.decode(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Actual image bytes did not decode')),5000))])));
+   });
+   for(const [index,item] of batch.cases.entries())if(item.type==='faq'){
+    const first=blocks.nth(index).locator('summary').first();
+    await first.focus();await first.press('Enter');
+    assert.equal(await first.evaluate(summary=>summary.parentElement.open),true,'native Enter opens '+item.id);
+    const mixed=await blocks.nth(index).evaluate(block=>{
+     const fields=Array.from(block.querySelectorAll('summary,.builder-faq-entries .content-copy')).map(field=>{
+      if(!field.matches('summary')&&!field.closest('details')?.open)return[];
+      const range=document.createRange();range.selectNodeContents(field);
+      return Array.from(range.getClientRects()).filter(r=>r.width&&r.height).map(r=>({left:r.left,right:r.right,top:r.top,bottom:r.bottom}));
+     });
+     const collisions=[];
+     for(let a=0;a<fields.length;a++)for(let b=a+1;b<fields.length;b++)for(const x of fields[a])for(const y of fields[b])if(Math.min(x.right,y.right)-Math.max(x.left,y.left)>1&&Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top)>1)collisions.push([a,b]);
+     return{collisions,overflow:fields.flat().some(r=>r.left<0||r.right>innerWidth+1)};
+    });
+    assert.deepEqual(mixed,{collisions:[],overflow:false},'mixed disclosure text fits without collisions '+item.id+' '+width);
+    if(process.env.BUILDER_AUTHORED_EVIDENCE&&kind==='checked'&&item.variant==='base'&&item.tone===item.defaultTone&&width!==768){mkdirSync(process.env.BUILDER_AUTHORED_EVIDENCE,{recursive:true});await blocks.nth(index).screenshot({path:resolve(process.env.BUILDER_AUTHORED_EVIDENCE,`${item.id}-mixed-${width}.png`)});}
+    await first.press('Space');
+    assert.equal(await first.evaluate(summary=>summary.parentElement.open),false,'native Space closes '+item.id);
+   }
+   await page.locator('[data-builder-block] details').evaluateAll(items=>items.forEach(item=>item.open=true));
+   // Establish keyboard modality, then inspect every real action/focus target in
+   // one browser evaluation. No link is activated and no form is submitted.
+   await page.keyboard.press('Tab');
+   const actual=await page.locator('[data-builder-block]').evaluateAll(elements=>{
+    const rgb=value=>{const values=value.match(/[\d.]+/g)?.map(Number)||[];if(values.length<3)throw new Error('Unsupported computed color: '+value);return values;};
+    const blend=(front,back)=>{const alpha=front[3]??1;return front.slice(0,3).map((value,index)=>value*alpha+back[index]*(1-alpha));};
+    const background=node=>{const ancestors=[];for(let n=node;n;n=n.parentElement)ancestors.unshift(n);let color=[255,255,255];for(const ancestor of ancestors){const style=getComputedStyle(ancestor);if(style.backgroundImage!=='none')throw new Error('Contrast needs a solid-text-surface review');color=blend(rgb(style.backgroundColor),color);}return color;};
+    const luminance=rgbValues=>rgbValues.map(value=>{const v=value/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((sum,value,index)=>sum+value*[.2126,.7152,.0722][index],0);
+    const ratio=(a,b)=>{const first=luminance(a),second=luminance(b);return(Math.max(first,second)+.05)/(Math.min(first,second)+.05);};
+    const visible=node=>getComputedStyle(node).visibility!=='hidden'&&node.getClientRects().length>0;
+    return elements.map(element=>{
+     const overflow=[];const contrast=[];const focus=[];
+     for(const node of [element,...element.querySelectorAll('*')]){
+      const style=getComputedStyle(node);
+      const inlineContents=style.display==='contents'&&style.visibility!=='hidden'&&Array.from(node.childNodes).some(child=>child.nodeType===Node.TEXT_NODE&&child.textContent.trim());
+      if((!visible(node)&&!inlineContents)||['BR','IMG','INPUT','TEXTAREA'].includes(node.tagName))continue;
+      const nativeScroller=style.overflowX==='auto'||style.overflowX==='scroll';
+      if(style.display!=='contents'&&!nativeScroller&&node.scrollWidth>node.clientWidth+1&&style.display!=='inline')overflow.push({tag:node.tagName,class:node.className,scroll:node.scrollWidth,client:node.clientWidth});
+      const directText=Array.from(node.childNodes).some(child=>child.nodeType===Node.TEXT_NODE&&child.textContent.trim());
+      if(directText&&!node.matches(':disabled')){
+       const bg=background(node),fg=blend(rgb(style.color),bg);contrast.push({text:node.textContent.slice(0,100),ratio:ratio(fg,bg),minimum:parseFloat(style.fontSize)>=24||(parseFloat(style.fontSize)>=18.66&&parseFloat(style.fontWeight)>=700)?3:4.5});
+      }
+     }
+     for(const target of element.querySelectorAll('a[href],button:not(:disabled),summary,input:not([type="hidden"]),textarea,[tabindex]')){
+      if(!visible(target))continue;target.focus();const style=getComputedStyle(target),box=target.getBoundingClientRect();
+      focus.push({tag:target.tagName,height:box.height,width:box.width,active:target===document.activeElement,tabIndex:target.tabIndex,outline:parseFloat(style.outlineWidth),outlineStyle:style.outlineStyle});
+     }
+     const entryList=element.querySelector('.builder-structured-list,.builder-pricing-list,.builder-fact-list,.builder-faq-entries,.feature-list,.gallery-grid');
+     return {id:element.dataset.layout,tone:element.dataset.tone,text:element.textContent,overflow,contrast,focus,
+      className:element.className,entryCount:entryList?.children.length??null,
+      actions:Array.from(element.querySelectorAll('a[href]')).map(anchor=>({label:anchor.textContent.trim(),href:anchor.getAttribute('href')})),
+      images:Array.from(element.querySelectorAll('img')).map(image=>({src:image.getAttribute('src'),alt:image.getAttribute('alt'),complete:image.complete,width:image.naturalWidth,height:image.naturalHeight})),
+      answers:Array.from(element.querySelectorAll('details')).map(details=>({open:details.open,visible:visible(details.querySelector('.content-copy')),height:details.querySelector('.content-copy').getBoundingClientRect().height})),
+      hasContent:Boolean(element.querySelector('.builder-block-copy .content-copy')),hasForm:Boolean(element.querySelector('.contact-form'))};
+    });
+   });
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,kind+' document fits '+width);
+   for(const [index,item] of batch.cases.entries()){
+    const result=actual[index],block=blocks.nth(index),label=`${item.id} ${item.variant} ${item.tone} ${kind} ${width}`;
+    assert.equal(result.id,item.id,label+' stable identity at global block index');
+    assert.equal(result.tone,item.tone,label+' selected tone');
+    if(item.id.startsWith('section-'))assert.equal(await block.locator('[data-builder-authored-design]').count(),1,label+' authored decoration enables its scoped provider CSS');
+    if(item.mediaBeforeBody&&item.images.length){assert.equal(await block.locator('.builder-block-copy > .hero-image').count(),1,label+' reviewed image stays in the reading flow');assert.equal(await block.locator('.builder-block-copy > .content-copy').evaluate(el=>el.previousElementSibling?.classList.contains('hero-image')),true,label+' image precedes prose without changing typed fields');}
+    const text=normalize(result.text);for(const value of visibleCopy(item.content))assert.ok(text.includes(value),label+' complete authored text: '+value);
+    assert.deepEqual(result.overflow,[],label+' cells and text fit');
+    for(const metric of result.contrast)assert.ok(metric.ratio+.01>=metric.minimum,label+' contrast '+JSON.stringify(metric));
+    for(const target of result.focus){
+     assert.ok(target.active&&target.tabIndex>=0&&target.outline>=3&&target.outlineStyle!=='none',label+' visible native focus '+JSON.stringify(target));
+     assert.ok(target.height>=44&&target.width>=44,label+' native target size '+JSON.stringify(target));
+    }
+    assert.deepEqual(result.actions,actions(item.content),label+' authored action labels/URLs');
+    if(['cards','process','pricing','facts','faq','testimonials','cta'].includes(item.type))assert.ok(result.className.split(/\s+/).includes('builder-'+item.type),label+' actual typed renderer');
+    const fields={cards:'items',process:'steps',pricing:'plans',facts:'facts',faq:'entries',features:'items',gallery:'items',testimonials:'quotes'};
+    if(fields[item.type])assert.equal(result.entryCount,item.content[fields[item.type]].length,label+' every typed entry');
+    if(item.type==='content')assert.equal(result.hasContent,true,label+' actual prose renderer');
+    assert.equal(result.images.length,item.images.length,label+' expected image count');
+    for(const [imageIndex,expected] of item.images.entries()){
+     const image=result.images[imageIndex],path=new URL(image.src,origin).pathname;
+     assert.equal(path,kind==='checked'?expected.checkedPath:expected.path,label+' immutable checked or owned preview source');
+     const bytes=data.media[path];assert.ok(bytes,label+' source is in exact local media map');
+     assert.equal(image.alt,expected.alt,label+' authored or approved descriptive alternative');
+     assert.ok(image.complete&&image.width===bytes.width&&image.height===bytes.height,label+' actual decoded image bytes');
+     assert.ok(!image.alt.includes('PRIVATE_'),label+' private metadata fence');
+    }
+    if(item.type==='faq')assert.ok(result.answers.length===item.content.entries.length&&result.answers.every(answer=>answer.open&&answer.visible&&answer.height>0),label+' all answers visible when opened');
+    if(item.type==='form'){
+     assert.equal(result.hasForm,true,label+' native form workspace');
+     const form=block.locator('.contact-form');const submit=form.locator('button');
+     assert.equal(await submit.textContent(),item.content.submit_label);
+     for(const field of ['name','email','message']){
+      const control=form.locator('[name="'+field+'"]');assert.equal(await control.getAttribute('required'),'');
+      assert.equal(await control.getAttribute('maxlength'),String(data.fieldLimits[field]));
+     }
+     assert.equal(await form.locator('input[name="phone"]').count(),item.content.collect_phone?1:0,label+' phone variant');
+     if(item.content.collect_phone){assert.equal(await form.locator('input[name="phone"]').getAttribute('type'),'tel');assert.equal(await form.locator('input[name="phone"]').getAttribute('required'),null);}
+     assert.ok(normalize(await form.textContent()).includes('The website owner receives the details you enter so they can reply.'),label+' handling note');
+     if(kind==='preview'){
+      assert.equal(await block.locator('form').count(),0);assert.equal(await submit.isDisabled(),true);assert.equal(await submit.getAttribute('type'),'button');
+      assert.ok(text.includes('Sending is off in preview.'));assert.equal(await form.locator('[name="contact_extra"]').count(),0);
+     }else{
+      assert.equal(await form.evaluate(element=>element.tagName),'FORM');assert.equal(await form.getAttribute('method'),'post');
+      const action=new URL(await form.getAttribute('action'));assert.equal(action.origin,new URL(data.platformOrigin).origin);assert.equal(action.pathname,'/forms/submit/20/'+data.pageId);
+      assert.equal(await submit.isDisabled(),false);assert.equal(await submit.getAttribute('type'),'submit');
+      assert.equal(await form.locator('input[type="hidden"][name="contact_extra"]').inputValue(),'');
+     }
+    }
+    if(item.nativeScroll){
+     const gallery=block.getByRole('region',{name:item.type==='cards'?'Card choices':'Photo gallery',exact:true});assert.equal(await gallery.count(),1);assert.equal(await gallery.getAttribute('tabindex'),'0');
+     await gallery.evaluate(element=>element.scrollLeft=0);await gallery.focus();
+     if(await gallery.evaluate(element=>element.scrollWidth>element.clientWidth+1)){
+      await gallery.press('ArrowRight');
+      await gallery.evaluate(element=>new Promise((resolve,reject)=>{const start=performance.now();const check=()=>{if(element.scrollLeft>0)return resolve(true);if(performance.now()-start>1500)return reject(new Error('Native ArrowRight did not move the section rail'));requestAnimationFrame(check);};check();}));
+     }
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,label+' native scroll stays internal');
+     await gallery.evaluate(element=>element.scrollLeft=0);
+    }
+    if(item.id==='section-faq-question-opening-reading'&&width===1200){
+     const recovery=await block.evaluate(section=>{if(!CSS.supports('selector(details::details-content)'))return null;return [...section.querySelectorAll('details')].map(detail=>{const q=detail.querySelector('summary').getBoundingClientRect(),answer=detail.querySelector('.content-copy'),box=answer.getBoundingClientRect(),ranges=[];const walk=document.createTreeWalker(answer,NodeFilter.SHOW_TEXT);let node;while(node=walk.nextNode()){const range=document.createRange();range.selectNodeContents(node);for(const r of range.getClientRects())if(r.width>1&&r.height>1)ranges.push({left:r.left,top:r.top});}return{beside:ranges.some(r=>r.top<q.bottom&&r.left>=q.right),recovered:ranges.some(r=>r.top>q.bottom+1&&Math.abs(r.left-(box.left+parseFloat(getComputedStyle(answer).paddingLeft)))<1)};});});
+     if(recovery)for(const answer of recovery){assert.ok(answer.beside,'answer begins beside its own question');assert.ok(answer.recovered,'answer recovers its full reading measure below the question');}
+    }
+    if(item.id==='section-content-handover-marginal-record'&&width===1200){
+     const correspondence=await block.evaluate(section=>{const record=node=>{const r=node.getBoundingClientRect();return{top:r.top,left:r.left,right:r.right,font:parseFloat(getComputedStyle(node).fontSize)};};return{main:[...section.querySelectorAll('.builder-reading-before>p')].map(record),notes:[...section.querySelectorAll('.builder-reading-after>p')].map(record)};});
+     assert.equal(correspondence.main.length,3);assert.equal(correspondence.notes.length,3);
+     for(let row=0;row<3;row++){assert.ok(Math.abs(correspondence.main[row].top-correspondence.notes[row].top)<1,'reference note aligns with its source passage');assert.ok(correspondence.main[row].right<correspondence.notes[row].left,'reference has a distinct margin');assert.ok(correspondence.main[row].font>correspondence.notes[row].font,'main reading retains visual priority');}
+    }
+    if(item.id==='section-process-gathering-planning-cycle'){
+     assert.equal(await block.getByRole('list').count(),1,'cycle retains a native ordered list');
+     assert.equal(await block.getByRole('listitem').count(),6,'six real stages remain accessible');
+     const geometry=await block.evaluate(section=>{const box=node=>{const r=node.getBoundingClientRect();return{left:r.left,top:r.top,right:r.right,bottom:r.bottom,cx:(r.left+r.right)/2};};return{heading:box(section.querySelector('h2')),stages:[...section.querySelectorAll('.builder-entry')].map(box)};});
+     const q=geometry.stages;
+     if(width===1200){
+      assert.ok(q[0].top<q[1].top&&q[1].top<q[2].top&&q[2].top<q[3].top,'cycle proceeds down its right side');
+      assert.ok(Math.abs(q[4].top-q[2].top)<1&&Math.abs(q[5].top-q[1].top)<1,'review returns up the left side');
+      assert.ok(q[5].right<q[0].left&&q[0].right<q[1].left,'stages surround the shared purpose');
+      assert.ok(Math.abs(geometry.heading.cx-q[0].cx)<1,'purpose and opening stage share the cycle centre');
+     }else{
+      for(let step=1;step<q.length;step++){assert.ok(q[step].top>=q[step-1].bottom,'narrow stages read in source order');assert.ok(Math.abs(q[step].left-q[0].left)<1,'narrow cycle is one reading sequence');}
+     }
+    }
+    if(item.id==='section-cards-outline-enquiry-pockets'){
+     const images=await block.locator('.builder-entry-image').evaluateAll(nodes=>nodes.map(image=>{const bounds=image.getBoundingClientRect();const unit=parseFloat(getComputedStyle(document.documentElement).fontSize);return{width:bounds.width,height:bounds.height,unit,fit:getComputedStyle(image).objectFit};}));
+     for(const image of images){assert.ok(image.width<=22*image.unit+1,'enquiry reference remains compact');assert.ok(image.height<=14*image.unit+1,'reference image cannot dominate the enquiry choices');assert.equal(image.fit,'contain','complete uploaded reference remains visible');}
+    }
+    if(item.id==='section-gallery-sticky-image-leaves'&&width===1200&&item.tone===item.defaultTone){
+     await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+     const anchors=await block.locator('.gallery-card').evaluateAll(cards=>cards.map(card=>scrollY+card.getBoundingClientRect().top));
+     for(const [leaf,anchor] of anchors.entries()){
+      await page.evaluate(top=>scrollTo({top:Math.max(0,top-24),behavior:'instant'}),anchor);
+      const exposure=await block.locator('img').nth(leaf).evaluate(img=>{const r=img.getBoundingClientRect();return{whole:r.top>=-1&&r.bottom<=innerHeight+1,topmost:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===img,fit:getComputedStyle(img).objectFit};});
+      assert.deepEqual(exposure,{whole:true,topmost:true,fit:'contain'},label+' each whole leaf is reachable in ordinary document scrolling');
+     }
+     await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+    }
+    if(process.env.BUILDER_AUTHORED_EVIDENCE&&kind==='checked'&&item.tone===item.defaultTone&&width!==768&&(item.variant==='base'||screenshotModes.get(item.id)===item.variant)){
+     mkdirSync(process.env.BUILDER_AUTHORED_EVIDENCE,{recursive:true});
+     await page.evaluate(()=>document.activeElement?.blur());
+     if(item.nativeScroll){
+      const region=block.locator('[data-builder-authored-design][tabindex]');
+      // Native key scrolling may continue after its first positive movement.
+      // Wait for it to settle before capturing the initial layout.
+      await region.evaluate(element=>new Promise((resolve,reject)=>{
+       const start=performance.now();let last=element.scrollLeft,stable=start;
+       const frame=()=>{const now=performance.now();if(element.scrollLeft!==last){last=element.scrollLeft;stable=now;}
+        if(now-stable>=120)return resolve(true);if(now-start>3000)return reject(new Error('Native section scrolling did not settle'));requestAnimationFrame(frame);};frame();
+      }));
+      await region.evaluate(element=>element.scrollTo({left:0,behavior:'instant'}));
+      assert.equal(await region.evaluate(element=>element.scrollLeft),0,'initial-state screenshot starts at the first item');
+     }
+     const name=`${item.id}-${item.variant}-${width}.png`;await block.screenshot({path:resolve(process.env.BUILDER_AUTHORED_EVIDENCE,name)});report.screenshots.push(name);
+    }
+    report.renders++;
+   }
+   const ordinary=actual.at(-1);assert.equal(ordinary.id,'stacked');assert.ok(normalize(ordinary.text).includes(data.plain.body));assert.deepEqual(ordinary.overflow,[],'ordinary block keeps fitting');
+   report.checks.push({width,kind,batch:batchIndex,cases:batch.cases.length,complete:true});
+  }
+  assert.deepEqual(unexpected,[],'only exact intercepted fixture documents/media are requested');
+  assert.deepEqual(pageErrors,[],'rendered authored pages produce no browser errors');
+  await page.close();
+ }
+ assert.equal(report.renders,data.cases*report.widths.length*report.outputs.length);
+ if(process.env.BUILDER_AUTHORED_EVIDENCE){mkdirSync(process.env.BUILDER_AUTHORED_EVIDENCE,{recursive:true});writeFileSync(resolve(process.env.BUILDER_AUTHORED_EVIDENCE,'authored-render-audit.json'),JSON.stringify(report,null,2)+'\n');}
+ t.diagnostic(JSON.stringify({designs:report.designs,cases:report.cases,batches:report.batches,renders:report.renders,types:report.types,galleryAdmitted:report.galleryAdmitted,status:report.status}));
+});

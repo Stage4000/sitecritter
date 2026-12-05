@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "hero-title-bridge",
+      "name": "Title bridge",
+      "industry": "Restaurants and hospitality",
+      "description": "The heading alone bridges the seam between the reading panel and an adjoining image field. The invitation, practical brief and action remain entirely on paper underneath. This is an opaque title crossing the picture edge, not a complete overlay introduction or a title plaque inside the picture. Narrow and enlarged-text layouts put the whole image between the invitation and brief; without an image the complete introduction uses a normal reading measure.",
+      "task": "Connect a group dining enquiry to the setting and practical arrangements.",
+      "hierarchy": "The heading alone bridges the seam between the reading panel and an adjoining image field. The invitation, practical brief and action remain entirely on paper underneath. This is an opaque title crossing the picture edge, not a complete overlay introduction or a title plaque inside the picture. Narrow and enlarged-text layouts put the whole image between the invitation and brief; without an image the complete introduction uses a normal reading measure.",
+      "preview_rows": [
+        [
+          9,
+          3
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Make room for the people around the table",
+        "subheading": "Plan the gathering around your group, the occasion and the arrangements that need a conversation.",
+        "body": "Tell us the kind of gathering you have in mind, the approximate group size and the dates you are considering. Explain whether people will arrive together and which parts of the visit need to be coordinated.\n\nInclude seating, step-free access and menu questions that could affect the choice of setting. The illustrated room is a starting point for the conversation; confirm the actual space, availability and agreed arrangements before treating the enquiry as a reservation.",
+        "image_url": "/assets/builder-demos/table-hero.webp",
+        "image_alt": "Illustrated terracotta restaurant dining room with round tables, upholstered booths, pendant lights and an arched window.",
+        "button": {
+          "label": "Discuss your gathering",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-title-bridge",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "hero-practical-reading-spread",
+      "name": "Practical reading spread",
+      "industry": "SaaS and IT services",
+      "description": "A compact opening and optional reference illustration form one introductory margin. The complete practical body flows continuously down two reading columns in the adjoining spread, with one action after that reading. These are source-ordered text columns within one editable body, not independent cards, multiple briefs or a title/photo split. At narrow widths and enlarged text the reading is linear. Removing the image leaves the complete opening and reading spread without an empty picture compartment.",
+      "task": "Prepare a workspace handover that distinguishes current records from the work being requested.",
+      "hierarchy": "A compact opening and optional reference illustration form one introductory margin. The complete practical body flows continuously down two reading columns in the adjoining spread, with one action after that reading. These are source-ordered text columns within one editable body, not independent cards, multiple briefs or a title/photo split. At narrow widths and enlarged text the reading is linear. Removing the image leaves the complete opening and reading spread without an empty picture compartment.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Give the next team a clear starting point",
+        "subheading": "Bring the working context, the open questions and the responsibilities that need an owner.",
+        "body": "Start with the workspace as it is used today. Identify the people who maintain it, the activities it supports and the records that explain its current arrangement. Describe the change you are considering separately from the facts already known.\n\nList the accounts, documents and shared resources involved without sending passwords or private access credentials. Note which records are current, which need checking and who can answer questions about them. A useful brief makes those distinctions visible before new work is agreed.\n\nExplain the handover you want to make. The conversation can then separate preparation, review and delivery, identify who should approve each part and record the questions that remain open. Keep that agreed scope with the working record so the next person can understand what was requested.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Illustrated open notebook and fountain pen beside tiles showing a target, bar chart and chess knight.",
+        "button": {
+          "label": "Discuss the handover",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-practical-reading-spread",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

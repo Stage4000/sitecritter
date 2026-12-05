@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-testimonials-annotated-columns",
+      "name": "Quotation reading columns",
+      "industry": "Culture and education",
+      "description": "Complete quotations and their source notes flow down continuous editorial columns, rather than aligning independent quote and credit rows.",
+      "task": "Read a small historical quotation collection with each source kept alongside its words.",
+      "hierarchy": "The collection opens with its own masthead. Complete quotation-and-credit figures flow down two balanced reading columns when space permits. Each source note is inset beneath its quotation; the next entry follows in the same reading column instead of sharing an artificial card row.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Historical voices: a small reading collection",
+        "quotes": [
+          {
+            "quote": "Well done is better than well said.",
+            "name": "Benjamin Franklin",
+            "role": "Historical maxim · Poor Richard’s Almanack · inspiration",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "I dwell in Possibility –",
+            "name": "Emily Dickinson",
+            "role": "Historical poem excerpt · Fr466 · inspiration",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "brevity is the soul of wit",
+            "name": "Polonius, in Hamlet",
+            "role": "William Shakespeare · historical dramatic excerpt · inspiration",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-annotated-columns",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "source_urls": [
+        "https://fi.edu/en/science-and-education/benjamin-franklin/famous-quotes",
+        "https://www.emilydickinsonmuseum.org/emily-dickinson/poetry/tips-for-reading/",
+        "https://www.folger.edu/explore/shakespeares-works/hamlet/read/2/2/"
+      ]
+    }
+  ]
+}

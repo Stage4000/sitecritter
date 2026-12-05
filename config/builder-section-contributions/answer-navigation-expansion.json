@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-faq-question-ribbon",
+      "name": "Question ribbon",
+      "industry": "Retail and ecommerce",
+      "description": "Content-sized native questions open into full-width reading panels within the same source sequence.",
+      "task": "Prepare a clear product, fit or order question before relying on an assumption about an option or delivery arrangement.",
+      "hierarchy": "Closed disclosures form a naturally wrapping question ribbon. Opening a disclosure gives that same native details element a full-width reading footprint directly at its source position; later questions continue beneath it.",
+      "preview_rows": [
+        [
+          4,
+          5,
+          3
+        ],
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Make a product question easier to answer",
+        "entries": [
+          {
+            "question": "Which product do I mean?",
+            "answer": "Use the product name, item reference and the option you are considering. Include the size, finish or variation where it affects the question so a similar product is not mistaken for the same item."
+          },
+          {
+            "question": "Can I compare two options?",
+            "answer": "Name both options and the difference that matters to your intended use. A useful comparison begins with the requirement you need to meet, rather than assuming that the higher-priced option is automatically the better fit."
+          },
+          {
+            "question": "What if I need a particular fit?",
+            "answer": "Explain the measurement, compatibility requirement or intended setting that matters to your choice. Keep the requirement separate from an estimate and ask for any detail that needs confirmation before deciding."
+          },
+          {
+            "question": "Which order details are useful?",
+            "answer": "Use the order reference when one has been provided and identify the item or line you are asking about. State the question alongside those references; there is no need to send payment-card details to explain an order enquiry."
+          },
+          {
+            "question": "How do I explain a delivery question?",
+            "answer": "Describe the destination and the arrangement you need to check, such as a delivery location or access restriction. Ask for confirmation of the relevant option rather than treating an enquiry as a confirmed delivery instruction."
+          },
+          {
+            "question": "Where should I record a change?",
+            "answer": "Keep the requested change with the existing enquiry or order reference and identify the item it affects. Wait for the applicable confirmation before relying on a revised option, quantity or arrangement."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-question-ribbon",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}
