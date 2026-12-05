@@ -25,15 +25,15 @@ class BuilderDraftControllerApplication extends Application
     }
 }
 
-function builder_draft_controller_application(BuilderSocialLinksFixture $fixture): BuilderDraftControllerApplication
+function builder_draft_controller_application(BuilderSocialLinksFixture $fixture, array $overrides = []): BuilderDraftControllerApplication
 {
-    $app = new BuilderDraftControllerApplication([
+    $app = new BuilderDraftControllerApplication(array_replace([
         'name' => 'Synthetic builder', 'url' => 'https://platform.example.test',
         'db' => ['dsn' => 'sqlite:' . $fixture->root . '/fixture.sqlite', 'user' => '', 'pass' => '', 'options' => [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         ]],
         'paths' => ['uploads' => $fixture->root . '/uploads', 'views' => dirname(__DIR__, 2) . '/views'],
-    ]);
+    ], $overrides));
     $app->db()->pdo()->sqliteCreateFunction('NOW', static fn (): string => '2026-10-21 00:00:00');
     $app->router()->get('/services/{id}/builder', [BuilderController::class, 'index']);
     $app->router()->post('/services/{id}/builder/settings', [BuilderController::class, 'updateSettings']);

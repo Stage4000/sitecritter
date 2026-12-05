@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "hero-table-medallion-masthead",
+      "name": "Table medallion masthead",
+      "industry": "Restaurants and dining",
+      "description": "A compact circular food medallion and quiet eyebrow open a broad typographic dining masthead. The monumental centred title is the principal image; a restrained practical footer and native action complete its base. The illustration acts as a small culinary signature above the statement rather than a panoramic picture stage or an image beside the complete invitation.",
+      "task": "Good food. Better company.",
+      "hierarchy": "A compact circular food medallion and quiet eyebrow open a broad typographic dining masthead. The monumental centred title is the principal image; a restrained practical footer and native action complete its base. The illustration acts as a small culinary signature above the statement rather than a panoramic picture stage or an image beside the complete invitation.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Good food. Better company.",
+        "subheading": "Make an occasion of the everyday.",
+        "body": "A catch-up, a birthday or a table for the whole group: start with the people and the occasion. Tell us your preferred dates and the details you would like to discuss, and we can help you plan the next step.",
+        "image_url": "/assets/builder-demos/table-detail.webp",
+        "image_alt": "Illustrated plate of roasted vegetables and herbs on a terracotta table with bowls and an oil jug.",
+        "button": {
+          "label": "Plan a gathering",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-table-medallion-masthead",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "hero-retreat-picture-poster",
+      "name": "Retreat picture poster",
+      "industry": "Travel and accommodation",
+      "description": "A small opening line and oversized centred headline crown a complete destination scene. A compact full-measure practical footer follows the image, with its native enquiry at the far end. Stepped corner marks and a fine accent rail make one picture poster: the invitation is above the scene and the practical reading is below, with no overlay or adjacent hero copy panel.",
+      "task": "Take the long way to a quiet weekend.",
+      "hierarchy": "A small opening line and oversized centred headline crown a complete destination scene. A compact full-measure practical footer follows the image, with its native enquiry at the far end. Stepped corner marks and a fine accent rail make one picture poster: the invitation is above the scene and the practical reading is below, with no overlay or adjacent hero copy panel.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Take the long way to a quiet weekend.",
+        "subheading": "Space to slow down.",
+        "body": "Tell us when you would like to visit, who is travelling and what matters to your stay. We can discuss the available accommodation and the arrival, room or access details you would like to check before making a booking.",
+        "image_url": "/assets/builder-demos/stay-hero.webp",
+        "image_alt": "Illustrated timber cabin with a stone terrace, lit windows and a garden beside a misty forest.",
+        "button": {
+          "label": "Discuss a stay",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-retreat-picture-poster",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "hero-studio-closing-signature",
+      "name": "Studio closing signature",
+      "industry": "Creative studios",
+      "description": "An illustrated studio and a distinct invitation/preparation column establish the work before the monumental identifying headline signs the entire spread below. The compact native enquiry shares that closing baseline. The image does not accompany the headline in a standard split, and the headline is neither an overlaid plaque nor an opening campaign row. Phones restore a clear title-first introduction.",
+      "task": "Your idea, with room to grow.",
+      "hierarchy": "An illustrated studio and a distinct invitation/preparation column establish the work before the monumental identifying headline signs the entire spread below. The compact native enquiry shares that closing baseline. The image does not accompany the headline in a standard split, and the headline is neither an overlaid plaque nor an opening campaign row. Phones restore a clear title-first introduction.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          9,
+          3
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Your idea, with room to grow.",
+        "subheading": "A fresh point of view.",
+        "body": "Bring a sketch, a sample or the part of your brief that needs a little more thought. We can explore the possibilities together, keep the practical questions in view and find a useful direction for the work.",
+        "image_url": "/assets/builder-demos/studio-hero.webp",
+        "image_alt": "Illustrated green studio with a curved desk, computer, sofa and large window.",
+        "button": {
+          "label": "Start a conversation",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-studio-closing-signature",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

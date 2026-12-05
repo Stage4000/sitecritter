@@ -39,3 +39,52 @@ Disabling plan entitlement preserves enrollment, metadata and files, but removes
 Billing collection sweeps record `billing.suspension_blocked` for unsupported website candidates and continue supported services. Renewal payments still settle normally for previously billing-suspended unsupported sites. Automatic reactivation records `billing.reactivation_blocked`, leaves their runtime unchanged, and continues supported builder and email services on the same invoice. Payment settlement does not mean an unsupported site was reactivated.
 
 This is a source-level ownership boundary, not a hosting runtime, complete backup, or migration-readiness claim. Current snapshots contain builder metadata/revisions, not complete PHP files, application databases, uploads or mailbox backups. Custom-site runtime suspension/reactivation, reviewed legacy adoption, and full recovery acceptance remain release prerequisites for those workflows.
+
+## Selected-customer raw hosting pilot
+
+The draft admin approval records eligibility for a customer, separate from a plan or a website's Builder enrollment. No customer is approved by default. Only direct administrator sessions may grant or revoke it; approval and its audit record are transactional. Approval alone does not make an offer available, run provisioning, move files, or change a site's current lifecycle. The paid pilot order path enforces this approval separately before any new service or invoice is created. Existing services must remain usable regardless of the flag.
+
+The first acceptance target is one isolated hosting server. Do not identify the site or customer using an edge IP or a future node assignment; existing service identity remains stable. No multi-server routing, migration execution, or live database change is part of this draft.
+
+### Paid pilot offer
+
+Code supports a single explicitly designated paid raw plan. The trusted application configuration keys are `billing.raw_hosting_pilot_plan_id` and `billing.raw_hosting_pilot_sales_enabled`. No plan ID or enabled value ships by default. Designation hides the offer from public and ordinary customer catalogs. When enabled, it additionally requires a direct session, an active approved customer, a Builder-disabled paid plan, and runtime declarations for provision, suspend/reactivate and file/database recovery. Declarations are not acceptance; do not enable sales on their basis alone.
+
+The order path rechecks approval under the customer lock before creating an unpaid invoice. Raw offers cannot use the free signup, trial enrollment or initial invoice waiver route. Test payments are signed local fixtures, not provider activity. Successful payment queues hosting; it does not claim the website is deployed, restored, or available publicly. No pricing, setup or public routing is enabled by this code.
+
+An initial paid raw pilot service still in setup or held before serving does not generate a renewal. Once active, renewal keeps the saved subscription amount even if the offer price changes or the admin removes eligibility for new raw orders.
+
+
+Pilot classification is stored on the offer's `plans.raw_hosting_pilot` row;
+changing or clearing the selected plan ID cannot expose an old marked plan to
+ordinary orders or remove its pre-serving renewal guard. No existing plan is
+marked by the new migration. Pause sales with the sales flag off; retire an old
+marked plan rather than clearing its classification. The marker and matching
+configuration are both required to accept a new order. Removing a customer
+approval blocks new orders only; it does not cancel an already-issued invoice.
+
+### Recording verified raw-hosting availability
+
+The billing clock adapter can only be passed explicitly to the protected
+frontend activation worker. The default worker does not call it, and the
+sales setting does not enable it. The completed initial activation must
+still pass the current serving proof and locked authority check. Reproofs
+and restore activity do not start a new first paid period.
+
+The adapter verifies the original Stripe-settled single-service invoice,
+then snapshots the UTC first period in the same transaction as the
+subscription change and activation notice. It never creates an invoice,
+charges a card, or changes the runtime state. Replay reads the same first
+coverage; rollback leaves neither the period nor a started subscription.
+
+Do not enable customer sales from this slice. The protected worker still
+needs scoped commissioning and the next-period invoice/late-settlement
+path must be verified separately.
+
+The separate raw renewal sweep is disabled unless the protected billing
+configuration explicitly opts in. It requires first paid coverage, issues
+only unpaid invoices, and serializes quotes on the service row. The second
+invoice covers the remaining fraction of the calendar month; the next
+invoice starts on the first. Settling late uses the frozen period, never the
+payment date. An amount below the USD card minimum requires manual review;
+this code does not round it up, waive it, or change the billing dates.

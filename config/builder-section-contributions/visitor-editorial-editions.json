@@ -1,0 +1,168 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-cut-corner-letter",
+      "name": "Cut-corner project letter",
+      "industry": "Home design",
+      "description": "One bounded project letter carries the title and the complete reading. A compact sample illustration sits within the upper reading as an editorial stamp, with prose wrapping beside it and recovering the letter measure below. A cut-corner motif, inset rule and generous paper margins give the document its own identity. It is a whole letter, not a title crossing an open note edge or an unbounded picture float.",
+      "task": "Keep the good parts. Make room for change.",
+      "hierarchy": "One bounded project letter carries the title and the complete reading. A compact sample illustration sits within the upper reading as an editorial stamp, with prose wrapping beside it and recovering the letter measure below. A cut-corner motif, inset rule and generous paper margins give the document its own identity. It is a whole letter, not a title crossing an open note edge or an unbounded picture float.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Keep the good parts. Make room for change.",
+        "body": "Begin with the parts of your home that already work well. A favourite place to sit, a useful piece of furniture or the way light reaches a room can give the project a clear starting point. A change should make sense alongside those everyday strengths.\n\nNotice where the room asks you to work around it. Keep a short account of the activities that compete for space and the things that are difficult to reach or store. These observations help explain the change you want without deciding the solution too soon.\n\nBring a few photographs and any measurements you already have. Identify the details that still need checking, and keep a note about what each reference shows. The illustrated samples here are a conversation starter; your own room provides the working context.\n\nUse the first discussion to agree which questions deserve attention first. Keep the useful references, the practical limits and the decisions still open together. That small working record gives the next conversation a place to begin.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
+        "style": {
+          "layout": "section-content-cut-corner-letter",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-studio-three-zone-article",
+      "name": "Studio three-zone article",
+      "industry": "Workspaces and interiors",
+      "description": "A monumental title, a complete studio reference and one uninterrupted prose column occupy three independent editorial zones. The central image has a quiet geometric plinth while the actual account keeps one full-height reading measure on the right. The image and prose do not flow through newspaper columns, and the title does not share a central reference spine. Narrow and no-image versions remain complete.",
+      "task": "Make space for a focused day.",
+      "hierarchy": "A monumental title, a complete studio reference and one uninterrupted prose column occupy three independent editorial zones. The central image has a quiet geometric plinth while the actual account keeps one full-height reading measure on the right. The image and prose do not flow through newspaper columns, and the title does not share a central reference spine. Narrow and no-image versions remain complete.",
+      "preview_rows": [
+        [
+          3,
+          5,
+          4
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": false,
+      "content": {
+        "type": "content",
+        "heading": "Make space for a focused day.",
+        "body": "Begin with an ordinary working day. Note the tasks that need room to spread out, the things that should stay close and the moments when the space changes its role.\n\nKeep shared activities in the same account. Explain when private work, a call and a conversation with a visitor happen together, so the brief reflects the room\u2019s actual use.\n\nCollect photographs, relevant dimensions and the furniture or equipment you want to keep. Mark anything still to be checked, and distinguish an illustrated idea from a detail already agreed.\n\nBring those observations into one short brief before comparing layouts. Keep what the room needs to do, what is already known and the next useful question together.",
+        "image_url": "/assets/builder-demos/studio-hero.webp",
+        "image_alt": "Illustrated green studio with a curved desk, computer, sofa and large window.",
+        "style": {
+          "layout": "section-content-studio-three-zone-article",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-photo-led-occasion-article",
+      "name": "Photo-led occasion article",
+      "industry": "Restaurants and events",
+      "description": "A broad complete dining illustration opens beside an oversized independent title caption, with neither element crossing the other. Below that photo-led opening, the article reads in two generous equal measures. A substantial picture mount and a short accent rule make a clear editorial spread rather than a title plaque over a picture or a central image dividing prose.",
+      "task": "A meal that fits the occasion.",
+      "hierarchy": "A broad complete dining illustration opens beside an oversized independent title caption, with neither element crossing the other. Below that photo-led opening, the article reads in two generous equal measures. A substantial picture mount and a short accent rule make a clear editorial spread rather than a title plaque over a picture or a central image dividing prose.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "A meal that fits the occasion.",
+        "body": "A useful meal enquiry starts with the gathering. Tell the restaurant who is coming together, what the occasion means to the group and which dates you are considering. That context is more useful than asking a room photograph to describe the whole visit.\n\nExplain the shape of the evening you have in mind. Guests may arrive together or separately, and the meal may be the whole occasion or one part of a larger plan. Keep those details with the enquiry so the reply can address the actual gathering.\n\nAsk for the current menu and the seating arrangements relevant to your group. Bring access or dietary questions into the conversation early, with individual details shared in the way the restaurant requests.\n\nKeep the proposed date, group size and meal reference together once possibilities have been discussed. Separate confirmed arrangements from questions still open, and name the person coordinating the next reply.\n\nUse the supplied quotation or booking reference when the plan changes. A new group size or arrival time can affect other parts of the visit, so identify the existing record and explain the request clearly.\n\nShare joining details when they match the agreed arrangements. Pass on the location, arrival and contact information supplied for the visit, with one current version available to the person looking after the group.",
+        "image_url": "/assets/builder-demos/table-hero.webp",
+        "image_alt": "Illustrated terracotta restaurant dining room with round tables, upholstered booths, pendant lights and an arched window.",
+        "style": {
+          "layout": "section-content-photo-led-occasion-article",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-asymmetric-stay-lookbook",
+      "name": "Asymmetric stay lookbook",
+      "industry": "Hospitality and travel",
+      "description": "Complete scene and detail illustrations form generous asymmetric paired rows. A broad opening scene meets a smaller detail at its baseline; the next pair begins with a compact study and opens into a second broad scene. The measures are deliberately offset without overlaps, thumbnails around a central lead or a one-way expanding sequence. Phones use complete source-order images.",
+      "task": "A little room to get away.",
+      "hierarchy": "Complete scene and detail illustrations form generous asymmetric paired rows. A broad opening scene meets a smaller detail at its baseline; the next pair begins with a compact study and opens into a second broad scene. The measures are deliberately offset without overlaps, thumbnails around a central lead or a one-way expanding sequence. Phones use complete source-order images.",
+      "preview_rows": [
+        [
+          7,
+          1,
+          4
+        ],
+        [
+          1,
+          4,
+          7
+        ]
+      ],
+      "media_alt_provenance": "Approved integrity-pinned BuilderLibraryMedia illustrations and exact native alternatives. Concept references, not photographs of delivered venues or customer projects.",
+      "content": {
+        "type": "gallery",
+        "heading": "A little room to get away.",
+        "items": [
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/stay-detail.webp",
+          "/assets/builder-demos/table-detail.webp",
+          "/assets/builder-demos/table-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-asymmetric-stay-lookbook",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-editorial-cover-spread",
+      "name": "Editorial gallery cover spread",
+      "industry": "Design studios",
+      "description": "An oversized independent title is the left half of a cover spread, with the first complete scene occupying the right. A separate compact register of the remaining complete references follows below both. This is an editorial title/image cover, with no title overlay, central reference table or equal proof sheet. Shorter and larger collections retain every image; phones read the title and the full sequence linearly.",
+      "task": "A place for the work you love.",
+      "hierarchy": "An oversized independent title is the left half of a cover spread, with the first complete scene occupying the right. A separate compact register of the remaining complete references follows below both. This is an editorial title/image cover, with no title overlay, central reference table or equal proof sheet. Shorter and larger collections retain every image; phones read the title and the full sequence linearly.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "media_alt_provenance": "Approved integrity-pinned BuilderLibraryMedia illustrations and exact native alternatives. Concept references, not photographs of delivered venues or customer projects.",
+      "content": {
+        "type": "gallery",
+        "heading": "A place for the work you love.",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-editorial-cover-spread",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

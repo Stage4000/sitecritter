@@ -5,7 +5,33 @@ require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/BuilderDraftControllerFixture.php';
 $fixture = new Tests\Support\BuilderSocialLinksFixture();
 try {
-    $app = builder_draft_controller_application($fixture); $pdo = $app->db()->pdo();
+    $overrides = [];
+    if (($argv[1] ?? '') === 'font-catalog') {
+        $dir = $fixture->root . '/fonts';
+        $id = 'atkinson-hyperlegible';
+        mkdir($dir . '/' . $id, 0700, true);
+        $font = 'wOF2' . pack('NNnnNN', 65536, 52, 1, 0, 32, 3) . str_repeat("\0", 24) . 'test';
+        $sha = hash('sha256', $font);
+        $file = $sha . '.woff2';
+        $notice = "Synthetic browser fixture; no font is drawn.\n";
+        file_put_contents($dir . '/' . $id . '/' . $file, $font);
+        file_put_contents($dir . '/' . $id . '/OFL.txt', $notice);
+        file_put_contents($dir . '/' . $id . '/manifest.json', json_encode([
+            'version'=>2, 'family_id'=>$id, 'source_commit'=>str_repeat('a', 40),
+            'license'=>'OFL.txt', 'license_sha256'=>hash('sha256', $notice),
+            'transform'=>['format'=>'woff2', 'fonttools'=>'4.62.1', 'brotli'=>'1.2.0', 'subset'=>false],
+            'faces'=>[['file'=>$file, 'format'=>'woff2', 'sha256'=>$sha, 'source_sha256'=>str_repeat('a', 64),
+                'bytes'=>strlen($font), 'css_style'=>'normal', 'weight_min'=>400, 'weight_max'=>400]],
+        ], JSON_THROW_ON_ERROR));
+        // Corrupt/absent package deliberately left in the inventory. Browse must not open
+        // font files, and save must not accept the stale availability claim.
+        file_put_contents($dir . '/installed-fonts-v1.json', json_encode([
+            'version'=>1, 'families'=>[$id, 'noto-sans'],
+        ], JSON_THROW_ON_ERROR));
+        $overrides = ['builder_google_fonts_root'=>$dir, 'builder_google_fonts_website'=>20,
+            'builder'=>['release_bindings'=>[10=>['website_id'=>20, 'customer_id'=>1, 'origin'=>'https://sample.example.test']]]];
+    }
+    $app = builder_draft_controller_application($fixture, $overrides); $pdo = $app->db()->pdo();
     $_SESSION = ['_csrf_token'=>'synthetic-browser-token'];
     echo json_encode(['ready'=>true],JSON_THROW_ON_ERROR)."\n";
     while (($line=fgets(STDIN))!==false) {

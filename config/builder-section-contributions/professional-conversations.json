@@ -1,0 +1,294 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-cta-enquiry-doorway",
+      "name": "The enquiry doorway",
+      "industry": "Interior design",
+      "description": "Start a room enquiry with its purpose, setting and open choices.",
+      "task": "Start a room enquiry with its purpose, setting and open choices.",
+      "hierarchy": "A substantial two-part reading area faces one tall native action door. The action occupies its own complete height beside both heading and preparation, rather than sitting beneath a spanning heading or between two text zones. Phones restore the complete invitation before the link.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Make room for the next idea.",
+        "body": "Tell us how the room needs to work, what is already in place and the choices you want to explore. A sketch or a reference can help make the question clear.",
+        "button": {
+          "label": "Discuss the room",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-enquiry-doorway",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-occasion-centre-stage",
+      "name": "The occasion centre stage",
+      "industry": "Events and hospitality",
+      "description": "Begin a group enquiry with the occasion and the practical questions that shape it.",
+      "task": "Begin a group enquiry with the occasion and the practical questions that shape it.",
+      "hierarchy": "A monumental centred question gives the invitation one unmistakable focal point. A narrow centred preparation measure and a compact native enquiry close the same axis; open geometric side rules frame the invitation without creating a letter, action seal or secondary control.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Bring your people together.",
+        "body": "Share the occasion, the group you have in mind and the arrangements that still need a reply. Keep individual access or dietary questions with the enquiry.",
+        "button": {
+          "label": "Talk about the occasion",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-occasion-centre-stage",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-studio-enquiry-wall",
+      "name": "The studio enquiry wall",
+      "industry": "Creative studios",
+      "description": "Send a studio enquiry with the purpose, context and decisions that need care.",
+      "task": "Send a studio enquiry with the purpose, context and decisions that need care.",
+      "hierarchy": "An oversized editorial invitation occupies the first side of the section; one complete native form occupies the other as a separate writing panel. The heading and preparation remain together, while all fields, handling and send action stay together. Narrow views use the complete introduction followed by the native form.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "A good brief opens doors.",
+        "intro": "Tell us what the work needs to do and who it is for. Share the setting, the references already in use and the decision you need help making. Keep a proposed idea separate from the details already agreed.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send the studio enquiry",
+        "success_message": "Thanks. Your studio enquiry was received.",
+        "style": {
+          "layout": "section-form-studio-enquiry-wall",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "layout": "split"
+      }
+    },
+    {
+      "id": "section-form-correspondence-sheet",
+      "name": "The correspondence sheet",
+      "industry": "Bookshops and independent retail",
+      "description": "Ask a bookshop a useful question about an edition, format or reading interest.",
+      "task": "Ask a bookshop a useful question about an edition, format or reading interest.",
+      "hierarchy": "A single restrained correspondence sheet contains the title, preparation and native writing fields. Reply details read as quiet ruled address lines; a broad open message area is the main writing surface. Handling and the actual send action share a closing register. This is one editorial letter sheet rather than boxed field chapters, a label-control ledger or a three-zone workbench.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "A note about the book in mind.",
+        "intro": "Give the title and author if you know them, or describe the kind of reading you are looking for. An edition, format or ISBN can help distinguish similar books. This message starts a conversation with the shop.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send the book enquiry",
+        "success_message": "Thanks. Your book enquiry was received.",
+        "style": {
+          "layout": "section-form-correspondence-sheet",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "layout": "split"
+      }
+    },
+    {
+      "id": "section-testimonials-illustrated-principle-notes",
+      "name": "Illustrated principle notes",
+      "industry": "Studios and agencies",
+      "description": "Read original studio principles with clearly illustrative working references.",
+      "task": "Read original studio principles with clearly illustrative working references.",
+      "hierarchy": "Independent illustrated notes give each principle its own complete vertical reading unit: a compact complete reference, centred statement and centred signature. The notes have equal priority; source and statement remain together inside each independent note rather than occupying separate common bands.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Small notes. A considered practice.",
+        "quotes": [
+          {
+            "quote": "Keep the question close to the work.",
+            "name": "A shared starting point",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Illustrated notebook and pen beside tiles showing a target, chart and chess knight."
+          },
+          {
+            "quote": "Give a good idea room to be tested.",
+            "name": "Space to explore",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Illustrated working desk with material swatches, notebook and a brass lamp."
+          },
+          {
+            "quote": "Leave a clear path for the next person.",
+            "name": "Care in the handover",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/studio-hero.webp",
+            "image_alt": "Illustrated green studio with a curved desk, plants and shelving; a working reference rather than a portrait."
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-illustrated-principle-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-source-headed-quotations",
+      "name": "Source-headed quotations",
+      "industry": "Professional services",
+      "description": "Read original working principles with their identity established before the statement.",
+      "task": "Read original working principles with their identity established before the statement.",
+      "hierarchy": "Each principle opens with a compact publication-style source header. Its complete quotation occupies a large indented reading stage below, introduced by one oversized quotation mark; the optional reference stays in the header corner. Source identity is quiet and the quotation carries the hierarchy, rather than making the name a headword or the image a reference plate.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "The principles behind the work.",
+        "quotes": [
+          {
+            "quote": "Keep the question close to the work.",
+            "name": "A shared starting point",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Illustrated notebook and pen beside tiles showing a target, chart and chess knight."
+          },
+          {
+            "quote": "Give a good idea room to be tested.",
+            "name": "Space to explore",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Illustrated working desk with material swatches, notebook and a brass lamp."
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-source-headed-quotations",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-opening-brief-checks",
+      "name": "The opening brief and checks",
+      "industry": "Property and maintenance services",
+      "description": "Prepare a property enquiry around a clear scope and the practical checks that support it.",
+      "task": "Prepare a property enquiry around a clear scope and the practical checks that support it.",
+      "hierarchy": "The first complete statement becomes a substantial standing brief beside a compact stack of peer checks. Its reading measure remains independent for the whole section; later notes never wrap below the brief or acquire a separate closing lane. Narrow views read the same complete list from the opening brief onward.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Bring the work into focus.",
+        "items": [
+          "Keep the proposed work distinct from the property as a whole. Start with the area and the change you want to discuss.",
+          "Give the location of the work and the access information already known.",
+          "Identify the person who can clarify the property details and confirm the proposed scope.",
+          "Keep photographs, drawings and open questions with the same enquiry."
+        ],
+        "style": {
+          "layout": "section-features-opening-brief-checks",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-editorial-preparation-notes",
+      "name": "Editorial preparation notes",
+      "industry": "Workshops and learning",
+      "description": "Bring practical context to a first workshop conversation without assuming a booking or promised result.",
+      "task": "Bring practical context to a first workshop conversation without assuming a booking or promised result.",
+      "hierarchy": "Equal independent preparation notes use a strong opening line and a quieter continuing paragraph within one complete editable statement. Generous inset space, shared corner cuts and clear note boundaries produce an editorial reading deck rather than a wrapping clause ribbon, branching diagram or first-and-last hierarchy. Phones keep complete notes in source order.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Arrive with a useful starting point.",
+        "items": [
+          "Bring the question you want to explore. Explain where it comes up in your work and what you want to understand more clearly.",
+          "Keep a useful reference close. A short example, sketch or existing record can help explain the situation without standing in for the actual brief.",
+          "Name the practical limits. Tell the host about the time, tools or arrangements the conversation needs to take into account.",
+          "Leave space for the next question. Keep notes about what was discussed and mark the choices that still need a reply."
+        ],
+        "style": {
+          "layout": "section-features-editorial-preparation-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

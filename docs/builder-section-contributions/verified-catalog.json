@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 256,
+  "verifiedDesigns": 280,
   "target": 1000,
-  "remaining": 744,
-  "verificationBase": "2385d64451ba8e5d550bba411e3af1a0a6780306",
-  "policy": "256 technically validated entries, including this 9-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
+  "remaining": 720,
+  "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
+  "policy": "280 technically validated entries, including this 24-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
   "designs": [
     {
       "id": "action-ticket",
@@ -412,6 +412,12 @@
       "kind": "hero"
     },
     {
+      "id": "hero-retreat-picture-poster",
+      "source": "config/builder-hero-contributions/hero-visitor-editions.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
       "id": "hero-scene-reading-room",
       "source": "config/builder-hero-contributions/hero-scene-expansion.json",
       "type": "hero",
@@ -426,6 +432,18 @@
     {
       "id": "hero-standfirst-compass",
       "source": "config/builder-hero-contributions/hero-entryways.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-studio-closing-signature",
+      "source": "config/builder-hero-contributions/hero-visitor-editions.json",
+      "type": "hero",
+      "kind": "hero"
+    },
+    {
+      "id": "hero-table-medallion-masthead",
+      "source": "config/builder-hero-contributions/hero-visitor-editions.json",
       "type": "hero",
       "kind": "hero"
     },
@@ -520,6 +538,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-illustrated-service-deck",
+      "source": "config/builder-section-contributions/complete-service-collections.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-image-action-cassettes",
       "source": "config/builder-media-contributions/choice-records.json",
       "type": "cards",
@@ -598,6 +622,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-scene-title-tiles",
+      "source": "config/builder-section-contributions/complete-service-collections.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-setting-enquiry-plaques",
       "source": "config/builder-media-contributions/place-choice-plaques.json",
       "type": "cards",
@@ -652,6 +682,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-cut-corner-letter",
+      "source": "config/builder-section-contributions/visitor-editorial-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-decision-reading-spread",
       "source": "config/builder-section-contributions/illustrated-reading.json",
       "type": "content",
@@ -678,6 +714,12 @@
     {
       "id": "section-content-opening-statement-study",
       "source": "config/builder-section-contributions/editorial-decisions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-photo-led-occasion-article",
+      "source": "config/builder-section-contributions/visitor-editorial-editions.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -736,6 +778,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-studio-three-zone-article",
+      "source": "config/builder-section-contributions/visitor-editorial-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-workshop-picture-interlude",
       "source": "config/builder-section-contributions/reading-plates.json",
       "type": "content",
@@ -760,6 +808,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-enquiry-doorway",
+      "source": "config/builder-section-contributions/professional-conversations.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-group-enquiry-close",
       "source": "config/builder-section-contributions/reading-and-action.json",
       "type": "cta",
@@ -774,6 +828,12 @@
     {
       "id": "section-cta-invitation-anchor",
       "source": "config/builder-section-contributions/offer-action-readings.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-occasion-centre-stage",
+      "source": "config/builder-section-contributions/professional-conversations.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -826,6 +886,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-enquiry-signal-tiles",
+      "source": "config/builder-section-contributions/complete-service-collections.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-nested-work-boundaries",
       "source": "config/builder-section-contributions/scope-relationships.json",
       "type": "facts",
@@ -846,6 +912,12 @@
     {
       "id": "section-facts-parcel-case",
       "source": "config/builder-section-contributions/commerce-service-expansion.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-planning-diptych",
+      "source": "config/builder-section-contributions/complete-service-collections.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -892,6 +964,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-answer-reading-sheets",
+      "source": "config/builder-section-contributions/complete-service-collections.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-group-order-reading-room",
       "source": "config/builder-section-contributions/visitor-conversations.json",
       "type": "faq",
@@ -900,6 +978,12 @@
     {
       "id": "section-faq-order-topic-folio",
       "source": "config/builder-media-contributions/service-decision-pages.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-question-card-grid",
+      "source": "config/builder-section-contributions/complete-service-collections.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -964,6 +1048,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-editorial-preparation-notes",
+      "source": "config/builder-section-contributions/professional-conversations.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-handover-cause-spine",
       "source": "config/builder-section-contributions/reading-relationships.json",
       "type": "features",
@@ -972,6 +1062,12 @@
     {
       "id": "section-features-nested-scope-boundaries",
       "source": "config/builder-section-contributions/reading-scope-studies.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-opening-brief-checks",
+      "source": "config/builder-section-contributions/professional-conversations.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -997,6 +1093,12 @@
       "id": "section-features-visit-position-statement",
       "source": "config/builder-section-contributions/facts-features-coverage.json",
       "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-correspondence-sheet",
+      "source": "config/builder-section-contributions/professional-conversations.json",
+      "type": "form",
       "kind": "typed-section"
     },
     {
@@ -1072,9 +1174,21 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-studio-enquiry-wall",
+      "source": "config/builder-section-contributions/professional-conversations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-title-reading-margin",
       "source": "config/builder-section-contributions/answer-contact.json",
       "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-asymmetric-stay-lookbook",
+      "source": "config/builder-section-contributions/visitor-editorial-editions.json",
+      "type": "gallery",
       "kind": "typed-section"
     },
     {
@@ -1110,6 +1224,12 @@
     {
       "id": "section-gallery-context-reading-rail",
       "source": "config/builder-media-contributions/gallery-reading.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-editorial-cover-spread",
+      "source": "config/builder-section-contributions/visitor-editorial-editions.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -1198,6 +1318,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-consultation-duo",
+      "source": "config/builder-section-contributions/complete-service-collections.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-consultation-menu",
       "source": "config/builder-section-contributions/service-pricing-decisions.json",
       "type": "pricing",
@@ -1254,6 +1380,12 @@
     {
       "id": "section-pricing-property-instruction-strip",
       "source": "config/builder-section-contributions/business-conversion-expansion.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-proposal-panels",
+      "source": "config/builder-section-contributions/complete-service-collections.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -1444,6 +1576,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-illustrated-principle-notes",
+      "source": "config/builder-section-contributions/professional-conversations.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-open-principle-posters",
       "source": "config/builder-section-contributions/principle-art-direction.json",
       "type": "testimonials",
@@ -1470,6 +1608,12 @@
     {
       "id": "section-testimonials-principle-reference-plates",
       "source": "config/builder-section-contributions/principle-art-direction.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-source-headed-quotations",
+      "source": "config/builder-section-contributions/professional-conversations.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -1544,7 +1688,7 @@
     "composition-8-4_6-3-3",
     "composition-8-4_6-6_8-4"
   ],
-  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 9-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
+  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 24-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
@@ -1553,14 +1697,31 @@
   "qualityApprovedDesigns": 2,
   "qualityRemaining": 998,
   "independentlyReviewedBatchIds": [
-    "hero-practical-scene-note",
-    "hero-persistent-enquiry-margin",
-    "section-cards-picture-spine-briefs",
-    "section-cards-image-essay-columns",
-    "section-cards-subject-caption-spreads",
-    "section-cards-image-bookmark-openings",
-    "section-cta-action-masthead",
-    "section-gallery-reference-canopy",
-    "section-gallery-persistent-comparator"
-  ]
+    "section-cards-illustrated-service-deck",
+    "section-cards-scene-title-tiles",
+    "section-pricing-consultation-duo",
+    "section-pricing-proposal-panels",
+    "section-faq-question-card-grid",
+    "section-faq-answer-reading-sheets",
+    "section-facts-enquiry-signal-tiles",
+    "section-facts-planning-diptych",
+    "section-cta-enquiry-doorway",
+    "section-cta-occasion-centre-stage",
+    "section-form-studio-enquiry-wall",
+    "section-form-correspondence-sheet",
+    "section-testimonials-illustrated-principle-notes",
+    "section-testimonials-source-headed-quotations",
+    "section-features-opening-brief-checks",
+    "section-features-editorial-preparation-notes",
+    "hero-table-medallion-masthead",
+    "hero-retreat-picture-poster",
+    "hero-studio-closing-signature",
+    "section-content-cut-corner-letter",
+    "section-content-studio-three-zone-article",
+    "section-content-photo-led-occasion-article",
+    "section-gallery-asymmetric-stay-lookbook",
+    "section-gallery-editorial-cover-spread"
+  ],
+  "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
+  "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78"
 }

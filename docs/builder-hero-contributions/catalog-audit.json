@@ -1,9 +1,9 @@
 {
   "version": 2,
-  "verifiedHeroDesigns": 35,
-  "currentVerifiedCatalog": 256,
-  "remainingTo1000": 744,
-  "integration": "All 35 use the integrated shared picker, approved local or owned media workflow and immutable releases.",
+  "verifiedHeroDesigns": 38,
+  "currentVerifiedCatalog": 280,
+  "remainingTo1000": 720,
+  "integration": "All 38 use the integrated shared picker, approved local or owned media workflow and immutable releases.",
   "sources": [
     {
       "path": "config/builder-hero-contributions/campaign-heroes.json",
@@ -44,6 +44,10 @@
     {
       "path": "config/builder-hero-contributions/hero-scene-expansion.json",
       "sha256": "db1c9fbdbbf0f6e6438ae8ca501167df453b24ac8eb91681c176c418f36f190f"
+    },
+    {
+      "path": "config/builder-hero-contributions/hero-visitor-editions.json",
+      "sha256": "9e3d27dc428b24a8db57e7a504a8d3a351eb34ad471fe660c522a8404bfc2ea0"
     },
     {
       "path": "config/builder-hero-contributions/media-heroes.json",
@@ -230,6 +234,24 @@
       "hierarchy": "The title stands above an optional full-width image shown without cropping. Below that image, the short invitation occupies a left reading lane while the practical preparation and its action share the right lane. The image is between the title and the complete supporting reading stage, rather than beside a title or after a finished introduction. Without an image, the same two reading roles follow the title directly. Phones read title, image when present, invitation, preparation and action in one column."
     },
     {
+      "id": "hero-table-medallion-masthead",
+      "name": "Table medallion masthead",
+      "industry": "Restaurants and dining",
+      "hierarchy": "A compact circular food medallion and quiet eyebrow open a broad typographic dining masthead. The monumental centred title is the principal image; a restrained practical footer and native action complete its base. The illustration acts as a small culinary signature above the statement rather than a panoramic picture stage or an image beside the complete invitation."
+    },
+    {
+      "id": "hero-retreat-picture-poster",
+      "name": "Retreat picture poster",
+      "industry": "Travel and accommodation",
+      "hierarchy": "A small opening line and oversized centred headline crown a complete destination scene. A compact full-measure practical footer follows the image, with its native enquiry at the far end. Stepped corner marks and a fine accent rail make one picture poster: the invitation is above the scene and the practical reading is below, with no overlay or adjacent hero copy panel."
+    },
+    {
+      "id": "hero-studio-closing-signature",
+      "name": "Studio closing signature",
+      "industry": "Creative studios",
+      "hierarchy": "An illustrated studio and a distinct invitation/preparation column establish the work before the monumental identifying headline signs the entire spread below. The compact native enquiry shares that closing baseline. The image does not accompany the headline in a standard split, and the headline is neither an overlaid plaque nor an opening campaign row. Phones restore a clear title-first introduction."
+    },
+    {
       "id": "hero-product-stage",
       "name": "Gather round the table",
       "industry": "Restaurants and neighbourhood dining",
@@ -266,7 +288,7 @@
       "hierarchy": "A compact invitation opens the charcoal canvas. A tightly tracked oversized title takes the foreground and extends over the image seam, while the concise practical brief and accent-color action remain on the solid reading side. A diagonal image edge and restrained graphic stripes give the reference a purposeful workshop frame. Narrow and enlarged-text layouts retain a strong title, complete uncropped image, practical copy and native action without overlay collisions. This is a replacement art-direction prototype for the existing hero-captioned-afterbrief, not another catalog count."
     }
   ],
-  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 9-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
+  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 24-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
@@ -275,14 +297,31 @@
   "qualityApprovedDesigns": 2,
   "qualityRemaining": 998,
   "independentlyReviewedBatchIds": [
-    "hero-practical-scene-note",
-    "hero-persistent-enquiry-margin",
-    "section-cards-picture-spine-briefs",
-    "section-cards-image-essay-columns",
-    "section-cards-subject-caption-spreads",
-    "section-cards-image-bookmark-openings",
-    "section-cta-action-masthead",
-    "section-gallery-reference-canopy",
-    "section-gallery-persistent-comparator"
-  ]
+    "section-cards-illustrated-service-deck",
+    "section-cards-scene-title-tiles",
+    "section-pricing-consultation-duo",
+    "section-pricing-proposal-panels",
+    "section-faq-question-card-grid",
+    "section-faq-answer-reading-sheets",
+    "section-facts-enquiry-signal-tiles",
+    "section-facts-planning-diptych",
+    "section-cta-enquiry-doorway",
+    "section-cta-occasion-centre-stage",
+    "section-form-studio-enquiry-wall",
+    "section-form-correspondence-sheet",
+    "section-testimonials-illustrated-principle-notes",
+    "section-testimonials-source-headed-quotations",
+    "section-features-opening-brief-checks",
+    "section-features-editorial-preparation-notes",
+    "hero-table-medallion-masthead",
+    "hero-retreat-picture-poster",
+    "hero-studio-closing-signature",
+    "section-content-cut-corner-letter",
+    "section-content-studio-three-zone-article",
+    "section-content-photo-led-occasion-article",
+    "section-gallery-asymmetric-stay-lookbook",
+    "section-gallery-editorial-cover-spread"
+  ],
+  "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
+  "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78"
 }

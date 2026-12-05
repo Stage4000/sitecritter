@@ -1,12 +1,12 @@
 # Shared editable block catalog
 
-Technical inventory: 256 catalog entries. The latest nine designs add two heroes, four image-led card structures, one CTA and two galleries. Only the explicit two-hero pair records user confirmation; newer batches were independently reviewed against that benchmark. The wider visual audit and 1,000 high-quality target remain open. Variants, fixtures and near-duplicate proposals never add counts.
+Technical inventory: 280 catalog entries. The latest batch adds 24 editable blocks: three heroes, three content sections, two galleries and two each of cards, pricing, FAQ, facts, CTA, form, testimonials and features. Only the explicit two-hero pair records user confirmation; newer batches were independently reviewed against that benchmark. The wider visual audit and 1,000 high-quality target remain open. Variants, fixtures and near-duplicate proposals never add counts.
 
 All categories share the Add block picker. Generic catalog registration, source replacement by stable ID, pinned local-media admission and immutable release capture are now integrated. The JavaScript cache token changes so browsers load the new registration. Existing filters, paging, placement, history, typography and motion remain in place.
 
 The two earlier `*-handoff.patch` files are historical evidence and must not be reapplied to this integrated source. No deploy or merge is implied.
 
-Checks use actual typed parsing, disposable SQLite saves, saved editor previews, native keyboard search/insertion/Undo and immutable checked output at 320/768/1200. The catalog render suite covers media ownership, real image bytes, full copy, contrast, focus, forms and native scrolling. The hero suite covers all 35 designs with no image, owned media and approved local seed media.
+Checks use actual typed parsing, disposable SQLite saves, saved editor previews, native keyboard search/insertion/Undo and immutable checked output at 320/768/1200. The catalog render suite covers media ownership, real image bytes, full copy, contrast, focus, forms and native scrolling. The hero suite covers all 38 designs with no image, owned media and approved local seed media.
 
 ```sh
 node --test tests/Browser/BuilderAuthoredCatalogTest.mjs tests/Browser/BuilderHeroCatalogTest.mjs
@@ -51,3 +51,5 @@ The latest balanced-category batch adds eight designs: question-led FAQ chapters
 [Twelve-design planning and reading batch](planning-reading-batch.md): integrated 756-render/enlarged-text matrix, count/inclusion boundaries and real mixed-industry editor coverage.
 
 [Nine-design header/collection batch](header-collections-batch.md): native sticky enquiry/comparator behavior, optional media/actions, count/text-scale matrices and a real mixed-industry editor page verified.
+
+[Twenty-four-design production batch](visitor-service-production-batch.md): complete service collections, professional conversations and illustrated visitor editions. All new IDs share the existing editable picker; mixed-industry saved/checked output and 200% text checks are recorded with reproducible commands.

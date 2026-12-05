@@ -15,25 +15,66 @@ before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROM
 after(async()=>{await browser?.close();});
 function command(binary,args){const r=spawnSync(binary,args,{encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout;}
 async function freePort(){const s=net.createServer();s.listen(0,'127.0.0.1');await once(s,'listening');const port=s.address().port;await new Promise(done=>s.close(done));return port;}
-async function environment(t,width=390,theme='light'){
+async function environment(t,width=390,theme='light',{firstBackendPort=null,publicDirectory='public'}={}){
  const directory=mkdtempSync(join(tmpdir(),'sc-support-enrollment-'));writeFileSync(join(directory,'.support-recovery-enrollment-fixture'),'synthetic');mkdirSync(join(directory,'bootstrap'));mkdirSync(join(directory,'public'));
  cpSync(join(root,'src/SupportDesk'),join(directory,'src/SupportDesk'),{recursive:true});cpSync(join(root,'public/support'),join(directory,'public/support'),{recursive:true});
  for(const file of ['support-api.php','support-widget.php'])cpSync(join(root,'public',file),join(directory,'public',file));
  command('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-subj','/CN=localhost','-days','1','-keyout',join(directory,'key.pem'),'-out',join(directory,'cert.pem')]);
- const backend=await freePort();const proxy=https.createServer({key:readFileSync(join(directory,'key.pem')),cert:readFileSync(join(directory,'cert.pem'))},(req,res)=>{
+ let backend;
+ const proxy=https.createServer({key:readFileSync(join(directory,'key.pem')),cert:readFileSync(join(directory,'cert.pem'))},(req,res)=>{
   const upstream=http.request({hostname:'127.0.0.1',port:backend,path:req.url,method:req.method,headers:req.headers},response=>{res.writeHead(response.statusCode,response.headers);response.pipe(res)});
   upstream.on('error',()=>{res.writeHead(502);res.end()});req.pipe(upstream);
  });proxy.listen(0,'127.0.0.1');await once(proxy,'listening');const origin='https://localhost:'+proxy.address().port;
+ // Bind the proxy first so it cannot claim a backend port we just released.
+ backend=firstBackendPort??await freePort();
+ const contexts=[];let running,backendStarts=0,bindRetries=0;
+ t.after(async()=>{for(const c of contexts)await c.close();if(running){if(running.process.exitCode===null&&running.process.signalCode===null)running.process.kill();await running.exit;}proxy.closeAllConnections();await new Promise(done=>proxy.close(done));rmSync(directory,{recursive:true,force:true});});
  const fixture=(...args)=>command(php,[join(root,'tests/Fixtures/SupportRecoveryEnrollment.php'),directory,...args]);fixture('seed',origin);
- const child=spawn(php,['-d','display_errors=0','-d','session.save_path='+directory,'-S','127.0.0.1:'+backend,'-t',join(directory,'public')],{env:{...process.env,SUPPORT_PUBLIC_ORIGIN:origin,SUPPORT_TRUSTED_DEVICES_ENABLED:'0',SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED:'0'},stdio:['ignore','ignore','pipe']});
- const completion=once(child,'exit');let errors='';child.stderr.on('data',v=>errors+=v);const contexts=[];
+ const startBackend=()=>{
+  const child=spawn(php,['-d','display_errors=0','-d','session.save_path='+directory,'-S','127.0.0.1:'+backend,'-t',join(directory,publicDirectory)],{env:{...process.env,SUPPORT_PUBLIC_ORIGIN:origin,SUPPORT_TRUSTED_DEVICES_ENABLED:'0',SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED:'0'},stdio:['ignore','ignore','pipe']});
+  const state={process:child,exit:once(child,'close'),errors:'',port:backend};backendStarts++;
+  child.stderr.on('data',value=>state.errors+=value);return state;
+ };
+ running=startBackend();
  async function newContext(){const c=await browser.newContext({viewport:{width,height:950},ignoreHTTPSErrors:true,colorScheme:theme,acceptDownloads:true});contexts.push(c);return c;}
- const context=await newContext();t.after(async()=>{for(const c of contexts)await c.close();child.kill();await completion;proxy.closeAllConnections();await new Promise(done=>proxy.close(done));rmSync(directory,{recursive:true,force:true});});
- for(let n=0;n<50;n++){try{if((await context.request.get(origin+'/support-api.php?workspace=1',{timeout:1000})).ok())break}catch{}if(n===49)assert.fail('Disposable HTTPS support server unavailable: '+errors);await new Promise(done=>setTimeout(done,50));}
+ const context=await newContext();
+ for(let n=0;n<50;n++){
+  if(running.process.exitCode!==null||running.process.signalCode!==null){
+   await running.exit;
+   const bindFailure='Failed to listen on 127.0.0.1:'+running.port+' (reason: Address already in use)';
+   if(!running.errors.includes(bindFailure)||bindRetries>=4)assert.fail('Disposable HTTPS support server exited before readiness after '+backendStarts+' startup attempt(s): '+running.errors);
+   bindRetries++;backend=await freePort();running=startBackend();
+  }
+  // An unrelated listener's HTTP 200 must never count as this child's readiness.
+  if(running.errors.includes('Development Server (http://127.0.0.1:'+running.port+') started')){
+   try{if((await context.request.get(origin+'/support-api.php?workspace=1',{timeout:1000})).ok())break}catch{}
+  }
+  if(n===49)assert.fail('Disposable HTTPS support server unavailable: '+running.errors);
+  await new Promise(done=>setTimeout(done,50));
+ }
  const visitor=await context.newPage(),agent=await context.newPage();const pageErrors=[];for(const p of [visitor,agent])p.on('pageerror',e=>pageErrors.push(e.message));t.after(()=>assert.deepEqual(pageErrors,[]));
  await visitor.goto(origin+'/support-widget.php?site='+site);
- return {context,visitor,agent,origin,fixture,directory,newContext,width,theme};
+ return {context,visitor,agent,origin,fixture,directory,newContext,width,theme,bindRetries,backendPort:backend};
 }
+test('recovery enrollment fixture retries an owned loopback bind collision without changing its origin',{timeout:30000},async t=>{
+ let unrelatedRequests=0;
+ const occupied=http.createServer((req,res)=>{unrelatedRequests++;res.writeHead(200);res.end('Owned occupied-port fixture');});
+ occupied.listen(0,'127.0.0.1');await once(occupied,'listening');const occupiedPort=occupied.address().port;
+ try{
+  const e=await environment(t,390,'light',{firstBackendPort:occupiedPort});
+  assert.equal(e.bindRetries,1);assert.notEqual(e.backendPort,occupiedPort);assert.notEqual(e.backendPort,Number(new URL(e.origin).port));
+  assert.equal(occupied.listening,true,'Startup recovery leaves the occupied listener running');
+  assert.equal(unrelatedRequests,0,'An occupied listener cannot impersonate PHP readiness');
+  const response=await e.context.request.get(e.origin+'/support-api.php?action=inbox&workspace=1');
+  assert.equal(response.status(),200);assert.ok(Array.isArray((await response.json()).tickets));
+ }finally{occupied.closeAllConnections();await new Promise(done=>occupied.close(done));}
+});
+test('recovery enrollment fixture fails closed on unrelated PHP startup failures',{timeout:30000},async t=>{
+ await assert.rejects(environment(t,390,'light',{publicDirectory:'missing-public'}),error=>{
+  assert.match(error.message,/exited before readiness after 1 startup attempt\(s\)/);
+  assert.match(error.message,/Directory .*missing-public does not exist/);return true;
+ });
+});
 async function keyboard(page,target,space=false){for(let n=0;n<100&&!await target.evaluate(el=>el===document.activeElement);n++)await page.keyboard.press('Tab');assert.ok(await target.evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineStyle==='solid'),'Control is keyboard reachable with visible focus');if(!space)assert.ok((await target.boundingBox()).height>=44);await page.keyboard.press(space?'Space':'Enter');}
 async function create(visitor){await visitor.getByLabel('Topic',{exact:true}).fill('Existing ticket recovery');await visitor.getByLabel('Message',{exact:true}).fill('My existing conversation');await visitor.getByRole('button',{name:'Send message',exact:true}).click();await visitor.getByText('You: My existing conversation',{exact:true}).waitFor();}
 async function options(visitor){const details=visitor.locator('#recovery-details');if(!await details.evaluate(el=>el.open))await keyboard(visitor,details.locator(':scope > summary'));await keyboard(visitor,visitor.getByRole('button',{name:'Check recovery options',exact:true}));await visitor.locator('#enrollment-prepare').waitFor();}

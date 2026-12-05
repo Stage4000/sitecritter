@@ -1,28 +1,28 @@
 {
   "version": 2,
-  "verificationBase": "2385d64451ba8e5d550bba411e3af1a0a6780306",
-  "acceptedFloor": 256,
-  "remainingTo1000": 744,
-  "registryDefinitions": 253,
-  "verifiedOriginalSectionDesigns": 164,
-  "verifiedHeroes": 35,
+  "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
+  "acceptedFloor": 280,
+  "remainingTo1000": 720,
+  "registryDefinitions": 277,
+  "verifiedOriginalSectionDesigns": 185,
+  "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 37,
-    "content": 22,
-    "cta": 11,
-    "facts": 20,
-    "faq": 19,
-    "features": 18,
-    "form": 14,
-    "gallery": 17,
-    "hero": 35,
-    "pricing": 22,
+    "cards": 39,
+    "content": 25,
+    "cta": 13,
+    "facts": 22,
+    "faq": 21,
+    "features": 20,
+    "form": 16,
+    "gallery": 19,
+    "hero": 38,
+    "pricing": 24,
     "process": 27,
-    "testimonials": 11
+    "testimonials": 13
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -583,11 +583,46 @@
         "gallery": 2
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/complete-service-collections.json": {
+      "entries": 8,
+      "types": {
+        "cards": 2,
+        "pricing": 2,
+        "faq": 2,
+        "facts": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/professional-conversations.json": {
+      "entries": 8,
+      "types": {
+        "cta": 2,
+        "form": 2,
+        "testimonials": 2,
+        "features": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/hero-visitor-editions.json": {
+      "entries": 3,
+      "types": {
+        "hero": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/visitor-editorial-editions.json": {
+      "entries": 5,
+      "types": {
+        "content": 3,
+        "gallery": 2
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "256 technically validated entries, including this 9-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
-  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 9-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
+  "policy": "280 technically validated entries, including this 24-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
+  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 24-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
@@ -596,14 +631,31 @@
   "qualityApprovedDesigns": 2,
   "qualityRemaining": 998,
   "independentlyReviewedBatchIds": [
-    "hero-practical-scene-note",
-    "hero-persistent-enquiry-margin",
-    "section-cards-picture-spine-briefs",
-    "section-cards-image-essay-columns",
-    "section-cards-subject-caption-spreads",
-    "section-cards-image-bookmark-openings",
-    "section-cta-action-masthead",
-    "section-gallery-reference-canopy",
-    "section-gallery-persistent-comparator"
-  ]
+    "section-cards-illustrated-service-deck",
+    "section-cards-scene-title-tiles",
+    "section-pricing-consultation-duo",
+    "section-pricing-proposal-panels",
+    "section-faq-question-card-grid",
+    "section-faq-answer-reading-sheets",
+    "section-facts-enquiry-signal-tiles",
+    "section-facts-planning-diptych",
+    "section-cta-enquiry-doorway",
+    "section-cta-occasion-centre-stage",
+    "section-form-studio-enquiry-wall",
+    "section-form-correspondence-sheet",
+    "section-testimonials-illustrated-principle-notes",
+    "section-testimonials-source-headed-quotations",
+    "section-features-opening-brief-checks",
+    "section-features-editorial-preparation-notes",
+    "hero-table-medallion-masthead",
+    "hero-retreat-picture-poster",
+    "hero-studio-closing-signature",
+    "section-content-cut-corner-letter",
+    "section-content-studio-three-zone-article",
+    "section-content-photo-led-occasion-article",
+    "section-gallery-asymmetric-stay-lookbook",
+    "section-gallery-editorial-cover-spread"
+  ],
+  "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
+  "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78"
 }

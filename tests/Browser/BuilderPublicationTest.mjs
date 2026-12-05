@@ -51,7 +51,18 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  await page.getByLabel('I approve selecting this reviewed release.').check();await submit(page.getByRole('button',{name:'Publish checked release'}),true);
  await page.getByRole('status').waitFor();const first=results.at(-1).selected;assert.ok(first);
  await page.goto(base+'/pages/2');await page.locator('[name=slug]').fill('/reach');
- await Promise.all([page.waitForResponse(r=>r.url()===base+'/pages/2'&&r.request().method()==='POST'),page.locator('#builder-save-button').click()]);
+ // The fixture's redirect GET must commit before the next navigation.
+ const previousRevision=await page.locator('[name=access_revision]').inputValue();
+ const [saved] = await Promise.all([
+  page.waitForResponse(r=>r.url()===base+'/pages/2'&&r.request().method()==='GET'),
+  page.locator('#builder-save-button').click(),
+ ]);
+ assert.equal(saved.status(),200);
+ await page.waitForFunction(previous=>{
+  const field=document.querySelector('[name=access_revision]');
+  return field && field.value!==previous;
+ },previousRevision);
+ assert.equal(await page.locator('[name=slug]').inputValue(),'/reach');
  await page.goto(base+'/releases');await page.getByText('/contact -> /reach',{exact:true}).waitFor();
  await openRedirects();await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /reach');await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}),true);await page.getByRole('status').waitFor();
  assert.equal(results.at(-1).selected.id,first.id);

@@ -532,5 +532,5 @@
     })();
 </script>
 
-<script src="/assets/settings-save.js?v=3" defer></script>
-<script src="/assets/builder-font-catalog.js?v=1" defer></script>
+<script src="/assets/settings-save.js?v=4" defer></script>
+<script src="/assets/builder-font-catalog.js?v=2" defer></script>

@@ -19,7 +19,7 @@ test('authored hero designs retain typed copy owned media and accessible respons
  $fixture=new Tests\Support\BuilderSectionLibraryFixture();
  try {
   $catalog=App\Services\BuilderHeroCatalog::snapshot();
-  if(count($catalog)!==35)throw new RuntimeException('Review changed hero inventory');
+  if(count($catalog)!==38)throw new RuntimeException('Review changed hero inventory');
   $requested=array_values(array_unique(array_filter(explode(',',getenv('BUILDER_HERO_IDS')?:''))));
   if($requested!==[]){
    $missing=array_diff($requested,array_column($catalog,'id'));
@@ -83,7 +83,7 @@ test('authored hero designs retain typed copy owned media and accessible respons
  const ids=new Set(data.rows.map(r=>r.id));
  const requested=[...new Set((process.env.BUILDER_HERO_IDS||'').split(',').filter(Boolean))];
  if(requested.length)assert.deepEqual([...ids].sort(),requested.sort(),'only the requested real hero designs were verified');
- else assert.equal(ids.size,35);
+ else assert.equal(ids.size,38);
  const report={designs:ids.size,widths:[320,768,1200],tones:['light','tint','dark'],imageModes:['none','owned-upload','approved-library-seed'],renders:0,screenshots:[],editorIntegration:'separate editor workflow suite; not claimed by this render test'};
  for(const width of report.widths){
   const page=await browser.newPage({viewport:{width,height:900}});let current='';const unexpected=[];
