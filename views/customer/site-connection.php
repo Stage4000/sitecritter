@@ -111,7 +111,15 @@ $connectionShowObservation = static function (array $observation, bool $detail =
     <?php if ($connectionActive !== null): ?>
         <section class="connection-panel" aria-labelledby="connection-active-heading"><h2 id="connection-active-heading"><?= $connectionActive['state'] === 'uncertain' ? 'Check outcome not confirmed' : 'Checking this connection' ?></h2><p>Check #<?= (int) $connectionActive['id'] ?> · Started <?= e($connectionTime($connectionActive['requestedAt'])) ?>.</p><p><?= $connectionActive['state'] === 'uncertain' ? 'This attempt has no confirmed outcome. It is not automatically retried. Refresh to review the current state before starting a new explicit check when allowed.' : 'The check has started, but no completed result is available. Refresh to inspect its saved outcome.' ?></p><a class="btn btn-outline-primary" href="<?= e($connectionPath) ?>">Refresh results</a></section>
     <?php endif; ?>
-    <?php if ($connectionLatest !== null): ?><section class="connection-panel" aria-labelledby="connection-latest-heading"><h2 id="connection-latest-heading">Latest recorded check</h2><?php $connectionShowObservation($connectionLatest); ?></section>
+    <?php if ($connectionLatest !== null): ?>
+        <section class="connection-panel" aria-labelledby="connection-latest-heading">
+            <h2 id="connection-latest-heading">Latest recorded check</h2>
+            <?php $connectionShowObservation($connectionLatest); ?>
+            <?php if ($connectionLatest['completedAt'] !== null): ?>
+                <p class="connection-muted">Need help? Share a summary of the saved results with someone you trust. It does not include your verification file.</p>
+                <a class="btn btn-outline-primary" href="<?= e($connectionPath . '?summary=1') ?>" download>Download connection summary</a>
+            <?php endif; ?>
+        </section>
     <?php else: ?><p class="connection-muted">No completed observation is recorded for the current target and verification file.</p><?php endif; ?>
     <?php if ($connectionTarget !== null): ?>
     <section class="connection-panel" id="connection-file-instructions" tabindex="-1" aria-labelledby="connection-file-heading">
