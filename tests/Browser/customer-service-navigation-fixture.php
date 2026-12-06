@@ -131,6 +131,13 @@ while (($line = fgets(STDIN)) !== false) {
                 'last_error' => null,
             ])];
         }
+        if ($path === '/services/17' && ($query['renewal_fixture'] ?? null) === '1') {
+            $service['domains'][0]['expires_at'] = gmdate('Y-m-d 00:00:00', time() - 86400);
+            $service['domains'][1] = array_replace($service['domains'][1], [
+                'expires_at' => gmdate('Y-m-d 00:00:00', time() + 5 * 86400),
+                'registrar_provider' => 'namesilo', 'registrar_status' => 'registered', 'registrar_last_error' => null,
+            ]);
+        }
         $domainSearch = $service['service_type'] === 'website_hosting' ? App\Services\DashboardServiceSearch::query($query['domain_search'] ?? null) : '';
         $connectedDomains = $service['domains'];
         if ($domainSearch !== '') {
