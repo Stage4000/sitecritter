@@ -865,41 +865,73 @@ class ActivatedAuthority:
         return self.sql.call('admit-activated', request)
 
 
+@dataclasses.dataclass(frozen=True)
+class ServingReadback:
+    """Exact admission identity for trusted, internal acceptance consumers.
+
+    Not a wire response, bearer credential, or replacement for a live probe.
+    """
+    host: str
+    service_id: int
+    customer_id: int
+    activation_id: int
+    frontend_job_id: int
+    frontend_attempt_id: int
+    runtime_job_id: int
+    runtime_attempt_id: int
+    frontend_generation: int
+    lease_sequence: int
+    claim_status: str
+    context_sha256: str
+    receipt_sha256: str
+
+
 class Admission(a.Admission):
     def __init__(self, authority=None, readiness=None, clock=None, enabled=False, frontend=None):
         super().__init__(authority, readiness, clock if clock is not None else Clock(), enabled, frontend)
 
+    def readback(self, raw):
+        """Return the observation only after the existing full fail-closed checks."""
+        if self.enabled is not True or self.authority is None or self.readiness is None or type(self.frontend) is not Store:
+            refuse('disabled')
+        request = a.request(raw); before = self.readiness.read(request['service_id'])
+        binding = a.validate_evidence(before, self.clock)
+        if binding['service_id'] != request['service_id'] or binding['customer_id'] != request['customer_id']:
+            refuse('tenant')
+        snapshot = self.frontend.read(); manifest, contexts, proof = validate(snapshot, self.clock)
+        context = contexts.get(request['service_id'])
+        route = next((row for row in manifest['routes'] if row['service_id'] == request['service_id']), None)
+        if (context is None or context['customer_id'] != request['customer_id'] or route is None or request['host'] not in route['hosts']
+                or request['frontend_generation'] != manifest['generation'] or context['fpm_binding'] != binding):
+            refuse('route')
+        current = self.authority.current_activated({key: value for key, value in request.items() if key != 'frontend_generation'})
+        keys(current, a.BINDING | {'host'} | SQL_EXTRA)
+        if (a.binding({key: current[key] for key in a.BINDING}) != binding or current['host'] != request['host']
+                or type(current['activation_id']) is not int or current['activation_id'] != context['activation_id']
+                or current['activation_context_sha256'] != digest(php_json(context))
+                or current['activation_receipt_sha256'] != digest(proof['route_arms'][str(request['service_id'])].encode())
+                or type(current['activation_lease_sequence']) is not int
+                or current['activation_lease_sequence'] != proof['route_leases'][str(request['service_id'])]
+                or current['activation_claim_status'] not in ('running', 'completed')):
+            refuse('primary')
+        after_snapshot = self.frontend.read()
+        if after_snapshot != snapshot:
+            refuse('changed')
+        validate(after_snapshot, self.clock)
+        after = self.readiness.read(request['service_id'])
+        if before != after or a.validate_evidence(after, self.clock) != binding:
+            refuse('fpm_changed')
+        return ServingReadback(
+            request['host'], request['service_id'], request['customer_id'],
+            context['activation_id'], context['job_id'], context['attempt_id'],
+            context['runtime_job_id'], context['runtime_attempt_id'], manifest['generation'],
+            current['activation_lease_sequence'], current['activation_claim_status'],
+            current['activation_context_sha256'], current['activation_receipt_sha256'],
+        )
+
     def allow(self, raw):
         try:
-            if self.enabled is not True or self.authority is None or self.readiness is None or type(self.frontend) is not Store:
-                refuse('disabled')
-            request = a.request(raw); before = self.readiness.read(request['service_id'])
-            binding = a.validate_evidence(before, self.clock)
-            if binding['service_id'] != request['service_id'] or binding['customer_id'] != request['customer_id']:
-                refuse('tenant')
-            snapshot = self.frontend.read(); manifest, contexts, proof = validate(snapshot, self.clock)
-            context = contexts.get(request['service_id'])
-            route = next((row for row in manifest['routes'] if row['service_id'] == request['service_id']), None)
-            if (context is None or context['customer_id'] != request['customer_id'] or route is None or request['host'] not in route['hosts']
-                    or request['frontend_generation'] != manifest['generation'] or context['fpm_binding'] != binding):
-                refuse('route')
-            current = self.authority.current_activated({key: value for key, value in request.items() if key != 'frontend_generation'})
-            keys(current, a.BINDING | {'host'} | SQL_EXTRA)
-            if (a.binding({key: current[key] for key in a.BINDING}) != binding or current['host'] != request['host']
-                    or type(current['activation_id']) is not int or current['activation_id'] != context['activation_id']
-                    or current['activation_context_sha256'] != digest(php_json(context))
-                    or current['activation_receipt_sha256'] != digest(proof['route_arms'][str(request['service_id'])].encode())
-                    or type(current['activation_lease_sequence']) is not int
-                    or current['activation_lease_sequence'] != proof['route_leases'][str(request['service_id'])]
-                    or current['activation_claim_status'] not in ('running', 'completed')):
-                refuse('primary')
-            after_snapshot = self.frontend.read()
-            if after_snapshot != snapshot:
-                refuse('changed')
-            validate(after_snapshot, self.clock)
-            after = self.readiness.read(request['service_id'])
-            if before != after or a.validate_evidence(after, self.clock) != binding:
-                refuse('fpm_changed')
+            self.readback(raw)
             return True
         except Exception:
             return False
