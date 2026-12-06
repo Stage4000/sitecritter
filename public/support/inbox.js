@@ -157,24 +157,35 @@ async function ticketPage(before,status=inboxStatus,assignment=inboxAssignment,r
 $('ticket-filter-form').onsubmit=e=>{e.preventDefault();if(busy){$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;$('ticket-filter-reading').value=inboxReading;state('Inbox updates are loading. Try the filter again in a moment.');return}ticketPage(0,$('ticket-filter-status').value,$('ticket-filter-assignment').value,$('ticket-filter-reading').value)};
 $('older-tickets').onclick=()=>{if(nextInboxBefore)ticketPage(nextInboxBefore)};
 $('newest-tickets').onclick=()=>ticketPage(0);
-async function searchTickets(value){
- if(busy){state('Loading support updates. Try Search again when loading finishes.');return}
+async function searchTickets(value,resetFilters=false){
+ if(busy){state('Loading support updates. Try again when loading finishes.');return}
  const search=value.trim();
  if(new TextEncoder().encode(search).length>160){state('Search text must be at most 160 UTF-8 bytes.',true);return}
  const previous=inboxSearch,previousBefore=inboxBefore,wasBooted=booted;
+ const previousFilters=[inboxStatus,inboxAssignment,inboxReading];
+ if(resetFilters){inboxStatus="";inboxAssignment="";inboxReading=""}
  busy=true;inboxSearch=search;inboxBefore=0;booted=false;epoch++;const generation=epoch;
  $('apply-search').disabled=true;$('clear-search').disabled=true;
  try{
   const count=await loadInbox();
-  if(generation===epoch){$('ticket-search').value=inboxSearch;state((inboxSearch?'Subject search applied. ':'Search cleared. ')+count+' tickets on this page.')}
+  if(generation===epoch){
+   $('ticket-search').value=inboxSearch;
+   if(resetFilters){
+    for(const id of ['ticket-filter-status','ticket-filter-assignment','ticket-filter-reading'])$(id).value='';
+    if(document.activeElement===$('reset-staff-queue'))$('ticket-search').focus();
+   }
+   state((resetFilters?'Queue filters reset. ':inboxSearch?'Subject search applied. ':'Search cleared. ')+count+' tickets on this page.');
+  }
  }catch(error){
-  if(generation===epoch){inboxSearch=previous;inboxBefore=previousBefore;booted=wasBooted;$('ticket-search').value=previous;state(error.message,true)}
+  if(generation===epoch){inboxSearch=previous;inboxBefore=previousBefore;[inboxStatus,inboxAssignment,inboxReading]=previousFilters;booted=wasBooted;$('ticket-search').value=previous;state(error.message,true)}
  }finally{
   busy=false;$('apply-search').disabled=false;$('clear-search').disabled=!inboxSearch;
  }
 }
 $('ticket-search-form').onsubmit=e=>{e.preventDefault();searchTickets($('ticket-search').value)};
 $('clear-search').onclick=()=>searchTickets('');
+const resetStaffQueue=$('reset-staff-queue');
+if(resetStaffQueue){resetStaffQueue.hidden=false;resetStaffQueue.onclick=()=>searchTickets('',true)}
 function clearSearch(){
  inboxSearch='';$('ticket-search').value='';$('ticket-search-summary').textContent='';$('empty-inbox').hidden=true;$('clear-search').disabled=true;
 }

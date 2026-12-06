@@ -321,7 +321,26 @@
                     <?php
                         $domainSearch ??= '';
                         $connectedDomains ??= $service['domains'];
+                        $renewalNotices = $isWebsiteService
+                            ? \App\Services\DomainRenewalNotice::fromSavedDomains($service['domains'])
+                            : [];
                     ?>
+                    <?php if ($renewalNotices !== []): ?>
+                        <section class="alert alert-warning mb-3" aria-labelledby="domain-renewal-heading">
+                            <h3 class="h6 mb-2" id="domain-renewal-heading">Domain dates to review</h3>
+                            <p class="small mb-2">These saved registrar dates are within 30 days or have passed. They don’t confirm live registration, renewal, or DNS status.</p>
+                            <ul class="mb-0 ps-3">
+                                <?php foreach ($renewalNotices as $notice): ?>
+                                    <li class="small">
+                                        <a class="alert-link d-inline-flex align-items-center text-break" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>#connected-domain-<?= $notice['id'] ?>"><?= e($notice['name']) ?></a>:
+                                        <?= $notice['past'] ? 'Saved date passed' : 'Saved expiry' ?>
+                                        <time datetime="<?= e($notice['date']) ?>"><?= e($notice['date']) ?></time>
+                                    </li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </section>
+                    <?php endif; ?>
+
                     <?php if ($isWebsiteService && count($service['domains']) > 1): ?>
                         <form method="get" action="/services/<?= (int) $service['id'] ?>#domains" role="search" aria-label="Find connected domain" class="mb-3">
                             <label class="form-label" for="connected-domain-search">Find connected domain</label>

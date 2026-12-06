@@ -6,6 +6,11 @@ $messageDates = $messageDates ?? null;
 $messageIsArchived = !empty($message['inbox_archived_at']);
 $messageReplyAddress = (string)($message['submitted_email'] ?? '');
 $messageCanReplyByEmail = filter_var($messageReplyAddress, FILTER_VALIDATE_EMAIL) !== false;
+$messagePhone = trim((string)($message['submitted_phone'] ?? ''));
+$messageDialNumber = preg_match('/^\+?[0-9() .-]{1,40}$/D', $messagePhone) === 1
+    ? str_replace(['(', ')', ' ', '.', '-'], '', $messagePhone) : '';
+$messageCanCall = ($canChangeInbox ?? false)
+    && preg_match('/^(?:\+[1-9][0-9]{7,14}|[0-9]{10,15})$/D', $messageDialNumber) === 1;
 $messageArchiveView = !empty($archiveView);
 $messageEmailState = (string)($message['email_state'] ?? 'not_recorded');
 $emailAlertFailedBeforeSending = $messageEmailState === 'failed_preflight';
@@ -38,7 +43,13 @@ $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message
         <dt>Received</dt><dd><?= e($message['created_at']) ?></dd>
         <dt>From website page</dt><dd><?= e($message['page_title']) ?></dd>
         <dt>Email address</dt><dd><?= e($message['submitted_email']) ?></dd>
-        <dt>Phone number</dt><dd><?= e((string)($message['submitted_phone'] ?: 'Not provided')) ?></dd>
+        <dt>Phone number</dt><dd>
+            <?php if ($messageCanCall): ?>
+                <a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="<?= e('tel:' . $messageDialNumber) ?>">Call <?= e($messagePhone) ?></a>
+            <?php else: ?>
+                <?= e($messagePhone !== '' ? $messagePhone : 'Not provided') ?>
+            <?php endif; ?>
+        </dd>
     </dl>
     <?php if ((int)($message['recorded_page_id'] ?? 0) > 0): ?>
         <?php $samePageQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null,

@@ -23,6 +23,13 @@
     const paletteNext = studio.querySelector('[data-palette-next]');
     const palettePageSize = 24;
     let palettePage = 0;
+    const favoritesToggle = studio.querySelector('[data-palette-favorites]');
+    const favoritesStatus = studio.querySelector('[data-palette-favorite-status]');
+    const favoritesLimit = 60;
+    const favoriteScope = studio.dataset.mediaService;
+    const favoritesStorageKey = /^[1-9][0-9]*$/.test(favoriteScope || '') ? 'sitecritter:block-favorites:v1:' + favoriteScope : null;
+    let favoritesOnly = false;
+    const favorites = new Set();
     const undoButton = studio.querySelector('[data-undo-remove]');
     const historyUndo = studio.querySelector('[data-history-undo]');
     const historyRedo = studio.querySelector('[data-history-redo]');
@@ -154,13 +161,17 @@
     function filterPalette(announce = false) {
         const terms = paletteSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
         const category = paletteCategory?.value || '';
-        const matches = catalog.filter(entry => (!category || entry.category === category) && terms.every(term => entry.search.includes(term)));
+        const matches = catalog.filter(entry => (!favoritesOnly || favorites.has(entry.favoriteKey))
+            && (!category || entry.category === category) && terms.every(term => entry.search.includes(term)));
         const count = matches.length;
         const pages = Math.max(1, Math.ceil(count / palettePageSize));
         palettePage = Math.max(0, Math.min(palettePage, pages - 1));
         const start = palettePage * palettePageSize;
         paletteOptions.replaceChildren(...matches.slice(start, start + palettePageSize).map(makePreset));
         paletteEmpty.hidden = count > 0;
+        paletteEmpty.textContent = favoritesOnly
+            ? (favorites.size === 0 ? 'No favorites yet. Turn off Favorites and star a block to keep it here.' : 'No favorites match. Try a different search or category.')
+            : 'No blocks match. Try a different search.';
         if (paletteResultStatus) paletteResultStatus.textContent = count === 0
             ? '0 matching blocks.' : String(start + 1) + '–' + Math.min(start + palettePageSize, count) + ' of ' + count + ' blocks.';
         if (palettePagination) palettePagination.hidden = pages <= 1;
@@ -192,6 +203,9 @@
                 : 'Choose a block to add ' + placement.side + ' block ' + (stack.indexOf(placement.block) + 1);
             palettePage = 0;
             paletteSearch.value = '';
+            favoritesOnly = false;
+            favoritesToggle?.setAttribute('aria-pressed', 'false');
+            if (favoritesStatus) favoritesStatus.textContent = '';
             if (paletteCategory) paletteCategory.value = '';
             filterPalette();
             paletteHeading.focus();
@@ -883,13 +897,55 @@
         if (!design.replaces_existing) compositionOptions.set(design.id, {type, title:design.name});
     }
     const catalog = presets.map(([type,title,description,preview,content])=>({type,title,description,preview,content}))
-        .concat(compositions).map(({type,title,description,preview,content,rows})=>({
+        .concat(compositions).map(({type,title,description,preview,content,rows}, index)=>({
+        index,
         rows,
         type, title, description, preview, content,
         category: pickerCategory(type)?.value || '',
+        favoriteKey: rows && typeof content?.style?.layout === 'string'
+            ? 'layout:' + content.style.layout : 'preset:' + type + ':' + title,
         search: [type, names[type], title, description, authoredTasks.get(content?.style?.layout), pickerCategory(type)?.textContent, pickerCategory(type)?.dataset.searchAliases].join(' ').toLowerCase(),
     }));
-    function makePreset({type, title, description, preview, content, rows}) {
+    const catalogKeys = new Set(catalog.map(entry => entry.favoriteKey));
+    try {
+        const stored = favoritesStorageKey ? window.localStorage.getItem(favoritesStorageKey) : null;
+        if (stored && stored.length <= 24000) {
+            const keys = JSON.parse(stored);
+            if (Array.isArray(keys)) for (const key of keys.slice(0, favoritesLimit)) {
+                if (typeof key === 'string' && catalogKeys.has(key)) favorites.add(key);
+            }
+        }
+    } catch { /* The picker works with tab-only favorites when storage is unavailable. */ }
+
+    function favoriteButtonText(control, liked) {
+        control.setAttribute('aria-pressed', String(liked));
+        control.textContent = liked ? '★ Favorite' : '☆ Favorite';
+    }
+
+    function toggleFavorite(key, title, control) {
+        const removing = favorites.has(key);
+        if (!removing && favorites.size >= favoritesLimit) {
+            favoritesStatus.textContent = 'Your favorites list is full. Remove a favorite before adding another.';
+            return;
+        }
+        if (removing) favorites.delete(key); else favorites.add(key);
+        let persisted = false;
+        try {
+            if (favoritesStorageKey) {
+                window.localStorage.setItem(favoritesStorageKey, JSON.stringify([...favorites]));
+                persisted = true;
+            }
+        } catch { /* Keep the working selection for this tab. */ }
+        favoriteButtonText(control, !removing);
+        favoritesStatus.textContent = title + (removing ? ' removed from favorites.' : ' added to favorites.')
+            + (persisted ? '' : ' Favorites are only available until you reload this tab.');
+        if (favoritesOnly) {
+            filterPalette();
+            favoritesToggle.focus();
+        }
+    }
+
+    function makePreset({type, title, description, preview, content, rows, favoriteKey, index: catalogIndex}) {
         const item = button('', () => {
             if (stack.length >= 30 || (type === 'form' && stack.some(block => block.type === 'form'))) return;
             if (form.querySelector('[name="access_visibility"]')?.value === 'members' && sectionPublicOnly({type, ...content})) {
@@ -917,19 +973,35 @@
             for (let i = 0; i < 3; i++) graphic.append(node('i'));
         }
         item.append(graphic, node('strong', '', title), node('small', '', description));
-        return item;
+        if (!favoritesToggle || !favoritesStatus) return item;
+        const control = button('', () => toggleFavorite(favoriteKey, title, control), 'studio-button studio-favorite-button');
+        control.setAttribute('aria-label', 'Favorite block');
+        // Keep the insertion button's name distinct while explaining which layout this toggle affects.
+        const descriptionId = 'block-favorite-title-' + catalogIndex;
+        item.querySelector('strong').id = descriptionId;
+        control.setAttribute('aria-describedby', descriptionId);
+        favoriteButtonText(control, favorites.has(favoriteKey));
+        const card = node('div', 'studio-preset-card');
+        card.append(item, control);
+        return card;
     }
     paletteTriggers.forEach(control => control.addEventListener('click', () => setPalette(palette.hidden || palettePlacement !== null, control)));
     studio.querySelector('[data-close-palette]').addEventListener('click', () => setPalette(false));
     paletteSearch.addEventListener('input', () => { palettePage = 0; filterPalette(true); });
     paletteCategory?.addEventListener('change', () => { palettePage = 0; filterPalette(true); });
+    favoritesToggle?.addEventListener('click', () => {
+        favoritesOnly = !favoritesOnly;
+        favoritesToggle.setAttribute('aria-pressed', String(favoritesOnly));
+        palettePage = 0;
+        filterPalette();
+    });
     palettePrevious?.addEventListener('click', () => changePalettePage(-1));
     paletteNext?.addEventListener('click', () => changePalettePage(1));
     // The picker lives inside the draft form. Searching must never submit it.
     paletteSearch.addEventListener('keydown', event => {
         if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
         if (event.key === 'ArrowDown' && !event.isComposing) {
-            const first = paletteOptions.querySelector('button:not(:disabled)');
+            const first = paletteOptions.querySelector('[data-insert]:not(:disabled)');
             if (first) { event.preventDefault(); first.focus(); }
         }
     });

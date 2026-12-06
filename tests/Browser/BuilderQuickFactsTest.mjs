@@ -54,7 +54,8 @@ for (const width of [390, 1280]) {
             await search.fill('gallery');
             await search.press('Enter');
             assert.equal(await page.locator('#builder-editor-form').getAttribute('data-submit-attempted'),null);
-            const galleryOptions = page.locator('[data-palette-options] button:visible');
+            // Favorite toggles are independent controls, not block search results.
+            const galleryOptions = page.locator('[data-palette-options] [data-insert]:visible');
             const galleryCount = await galleryOptions.count();
             assert.ok(galleryCount > 0);
             assert.equal(await galleryOptions.evaluateAll(options => options.every(option => option.dataset.insert === 'gallery' || option.textContent.toLowerCase().includes('gallery'))),true);
@@ -65,7 +66,7 @@ for (const width of [390, 1280]) {
             assert.equal(Number(galleryStatus[1]),galleryCount);
             assert.ok(Number(galleryStatus[2]) >= galleryCount);
             await search.fill('not-a-block');
-            assert.equal(await page.locator('[data-palette-options] button:visible').count(),0);
+            assert.equal(await page.locator('[data-palette-options] [data-insert]:visible').count(),0);
             assert.equal(await page.getByText('No blocks match. Try a different search.').isVisible(),true);
             assert.deepEqual(await payload(),[]);
             await search.press('Escape');

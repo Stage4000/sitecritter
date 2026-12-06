@@ -900,3 +900,26 @@ test('Forms customer downloads one plain-text message by keyboard without exposi
     assert.deepEqual(own.state,seed.state);
     assert.deepEqual(unexpected,[]);
 });
+
+test('saved Forms phone numbers offer a native call link without JavaScript or dial modifiers', async t => {
+    const {page,fixture,controls,unexpected} = await environment(t,{width:390,javascript:false});
+    await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedInboxPhones:{
+        27:'+1 (503) 555-0142', 26:'503-555-0142;ext=9', 25:'*#06#', 24:'',
+    }});
+    await page.goto(inbox);
+    await page.locator('#website-message-27').press('Enter');
+    const call = page.getByRole('link',{name:'Call +1 (503) 555-0142',exact:true});
+    assert.equal(await call.getAttribute('href'),'tel:+15035550142');
+    await call.focus();
+    assert.equal(await call.evaluate(link=>document.activeElement===link),true);
+    await checkWidth(page);
+    for (const [id,display] of [[26,'503-555-0142;ext=9'],[25,'*#06#'],[24,'Not provided'],[23,'555-0100']]) {
+        await page.goto(inbox+'/'+id);
+        assert.equal(await page.locator('a[href^="tel:"]').count(),0);
+        assert.equal(await page.locator('.site-message-meta').getByText(display,{exact:true}).count(),1);
+    }
+    controls.customer=2;
+    assert.equal((await page.goto(inbox+'/27')).status(),404);
+    assert.equal(await page.locator('a[href^="tel:"]').count(),0);
+    assert.deepEqual(unexpected,[]);
+});
