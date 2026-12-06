@@ -100,6 +100,7 @@ use App\Services\BuilderSectionStyles\SpecialtyShowroomDemos;
 use App\Services\BuilderSectionStyles\HeritageHouseVisits;
 use App\Services\BuilderSectionStyles\CommunityFoodShare;
 use App\Services\BuilderSectionStyles\IndependentGuestStays;
+use App\Services\BuilderSectionStyles\MentoringProgramMatches;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -141,6 +142,7 @@ final class BuilderAuthoredCatalog
         'heritage-house-visits' => HeritageHouseVisits::class,
         'community-food-share' => CommunityFoodShare::class,
         'independent-guest-stays' => IndependentGuestStays::class,
+        'mentoring-program-matches' => MentoringProgramMatches::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,

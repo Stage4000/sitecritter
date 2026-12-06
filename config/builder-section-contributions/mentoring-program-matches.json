@@ -1,0 +1,704 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-mentor-program-first-conversation-map",
+      "name": "Mentor program first conversation map",
+      "industry": "Mentorship programs",
+      "description": "The heading sits left of a wide meeting image. Two short preparation notes get their own equal panels underneath.",
+      "task": "Plan your first meeting",
+      "hierarchy": "The heading sits left of a wide meeting image. Two short preparation notes get their own equal panels underneath.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Plan your first meeting",
+        "body": "Start with what you want to learn or decide. Share one recent example instead of trying to cover your whole background at once.\n\nGive both people a way to ask about the meeting format before it starts.",
+        "image_url": "/assets/builder-demos/advisory-hero.webp",
+        "image_alt": "Example meeting place used to frame a first mentoring conversation",
+        "style": {
+          "layout": "section-content-mentor-program-first-conversation-map",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-mentor-program-meeting-details-list",
+      "name": "Mentor program meeting details list",
+      "industry": "Career mentor networks",
+      "description": "The short opening cue and long second cue share a line. The final note fills a single joined row to make contact information easy to find.",
+      "task": "Three details for the first meeting",
+      "hierarchy": "The short opening cue and long second cue share a line. The final note fills a single joined row to make contact information easy to find.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Three details for the first meeting",
+        "facts": [
+          {
+            "value": "When",
+            "label": "Check the date and time zone."
+          },
+          {
+            "value": "Where",
+            "label": "Confirm the room or call link."
+          },
+          {
+            "value": "Contact",
+            "label": "Use the mentor program note to ask about a change."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-mentor-program-meeting-details-list",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-mentor-match-question-before-signup",
+      "name": "Mentor match question before signup",
+      "industry": "Apprenticeship support programs",
+      "description": "A tall action column is separate from a wide narrative. The title fills the top of the narrative, and the supporting sentence reads below it.",
+      "task": "Ask how matching works",
+      "hierarchy": "A tall action column is separate from a wide narrative. The title fills the top of the narrative, and the supporting sentence reads below it.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask how matching works",
+        "body": "Tell the program what you want help with and how often you can meet. Ask what matching can and cannot promise before you apply.",
+        "button": {
+          "label": "Ask about matching",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-mentor-match-question-before-signup",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-mentorship-program-participant-routes",
+      "name": "Mentorship program participant routes",
+      "industry": "Career development teams",
+      "description": "An image-led page on the right anchors two compact cards stacked at left. Each path has its own copy and action.",
+      "task": "Choose the most useful starting route",
+      "hierarchy": "An image-led page on the right anchors two compact cards stacked at left. Each path has its own copy and action.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose the most useful starting route",
+        "items": [
+          {
+            "heading": "Find a mentor",
+            "body": "Read what the program asks participants to bring.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about joining",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Offer to mentor",
+            "body": "Find out how much time and preparation it takes.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about mentoring",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Explore the program",
+            "body": "Read the scope and sample meeting outline before choosing how to take part.",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Example notes for mentorship program planning",
+            "button": {
+              "label": "Ask for the program outline",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-mentorship-program-participant-routes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-mentor-program-goals-and-expectations",
+      "name": "Mentor program goals and expectations",
+      "industry": "Peer mentoring programs",
+      "description": "A single left panel contains the main goals question. Two right notes open independently with a stronger edge on the second.",
+      "task": "What is the program designed to help with?",
+      "hierarchy": "A single left panel contains the main goals question. Two right notes open independently with a stronger edge on the second.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What is the program designed to help with?",
+        "entries": [
+          {
+            "question": "Can I choose a specific mentor?",
+            "answer": "Ask whether the program takes preferences. A request may not guarantee a particular match."
+          },
+          {
+            "question": "What should I bring to a meeting?",
+            "answer": "Bring one goal or example you want to talk through."
+          },
+          {
+            "question": "Is the program a job placement service?",
+            "answer": "Ask what the program offers. Do not assume mentoring includes employment or placement."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-mentor-program-goals-and-expectations",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-mentoring-participation-scope-grid",
+      "name": "Mentoring participation scope grid",
+      "industry": "Program coordinators",
+      "description": "A compact first option shares an uneven top line with a wide middle choice. A third, separately ruled option runs across the bottom.",
+      "task": "Compare ways to take part",
+      "hierarchy": "A compact first option shares an uneven top line with a wide middle choice. A third, separately ruled option runs across the bottom.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare ways to take part",
+        "body": "Example participation scopes. Confirm current conditions, availability and any fees with the program.",
+        "plans": [
+          {
+            "heading": "Intro call",
+            "price": "Ask the program",
+            "unit": "for a short call",
+            "body": "Review the program and see what it offers.",
+            "badge": "Short call",
+            "features": [
+              "Confirm whether there is a fee."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about intro call",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Regular match",
+            "price": "Check terms",
+            "unit": "for agreed meetings",
+            "body": "Work through a defined goal over more than one meeting.",
+            "badge": "Ongoing meetings",
+            "features": [
+              "Confirm frequency and length."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about regular match",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Group session",
+            "price": "By request",
+            "unit": "for a named topic",
+            "body": "Meet with others who are working on a similar question.",
+            "badge": "Group format",
+            "features": [
+              "Ask which dates are open."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about group session",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-mentoring-participation-scope-grid",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-mentor-pair-cycle-first-check",
+      "name": "Mentor pair cycle first check",
+      "industry": "Mentor match programs",
+      "description": "Three steps form a short left-to-right sequence. The center note expands for a measurable next step.",
+      "task": "Agree to a small first goal",
+      "hierarchy": "Three steps form a short left-to-right sequence. The center note expands for a measurable next step.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Agree to a small first goal",
+        "steps": [
+          {
+            "heading": "Name one goal",
+            "body": "Choose a question that can be discussed first."
+          },
+          {
+            "heading": "Pick a next step",
+            "body": "Agree what you will try and what you will bring back."
+          },
+          {
+            "heading": "Check progress",
+            "body": "Choose when to talk again."
+          }
+        ],
+        "style": {
+          "layout": "section-process-mentor-pair-cycle-first-check",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-mentor-meeting-questions-prep-deck",
+      "name": "Mentor meeting questions prep deck",
+      "industry": "Mentoring coordinators",
+      "description": "A narrow starting note sits above two boxed prompts of unequal width. The last reminder forms a low ruled strip across them.",
+      "task": "Make time for a better question",
+      "hierarchy": "A narrow starting note sits above two boxed prompts of unequal width. The last reminder forms a low ruled strip across them.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make time for a better question",
+        "items": [
+          "Choose a question you can explain briefly.",
+          "Bring an example of what you already tried.",
+          "Ask which assumptions are worth checking.",
+          "Write down what you will try before the next conversation."
+        ],
+        "style": {
+          "layout": "section-features-mentor-meeting-questions-prep-deck",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-mentoring-program-fit-enquiry",
+      "name": "Mentoring program fit enquiry",
+      "industry": "Professional support networks",
+      "description": "The title and note form one wide introduction, followed by a panel with two contact fields on the left and an open message on the right.",
+      "task": "Ask about joining the mentor program",
+      "hierarchy": "The title and note form one wide introduction, followed by a panel with two contact fields on the left and an open message on the right.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about joining the mentor program",
+        "intro": "Say what kind of support you are looking for and when you are able to meet. Leave employment records and private details out of this first note.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a program enquiry",
+        "success_message": "Your program enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-mentoring-program-fit-enquiry",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-mentoring-program-session-context",
+      "name": "Mentoring program session context",
+      "industry": "Professional mentorship teams",
+      "description": "An illustrated meeting space gets the broad top row. Four small context images form an even line below, with natural image edges intact.",
+      "task": "Lay out the photos for a program guide",
+      "hierarchy": "An illustrated meeting space gets the broad top row. Four small context images form an even line below, with natural image edges intact.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Lay out the photos for a program guide",
+        "items": [
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/studio-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-mentoring-program-session-context",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-mentor-meeting-next-step-reflections",
+      "name": "Mentor meeting next step reflections",
+      "industry": "Program evaluation teams",
+      "description": "A short first reflection leads a medium left lane. The final example occupies a tall right panel with a distinct caption line.",
+      "task": "Find out what changed after the meeting",
+      "hierarchy": "A short first reflection leads a medium left lane. The final example occupies a tall right panel with a distinct caption line.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Find out what changed after the meeting",
+        "quotes": [
+          {
+            "quote": "What do you want to try before meeting again?",
+            "name": "Example mentoring prompt",
+            "role": "Choose one next step",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Were the meeting notes clear enough to use?",
+            "name": "Example check-in",
+            "role": "Improve the handoff",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What changed in how you think about your question?",
+            "name": "Example reflection",
+            "role": "Record the shift",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-mentor-meeting-next-step-reflections",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-mentor-program-contact-boundaries-note",
+      "name": "Mentor program contact boundaries note",
+      "industry": "Workplace mentoring teams",
+      "description": "A narrow paper image sits outside the lead. Two contiguous reading notes sit beneath it on a full-width page.",
+      "task": "Agree how to stay in touch",
+      "hierarchy": "A narrow paper image sits outside the lead. Two contiguous reading notes sit beneath it on a full-width page.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Agree how to stay in touch",
+        "body": "Agree which channel to use and when a reply is realistic. Do not pass along somebody else's information without checking first.\n\nAsk the program what to do if either person needs to change or end the match.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Example notes used to illustrate agreeing on meeting contact rules",
+        "style": {
+          "layout": "section-content-mentor-program-contact-boundaries-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-mentor-program-coordinator-check-in-keys",
+      "name": "Mentor program coordinator check-in keys",
+      "industry": "Peer support coordinators",
+      "description": "Four details are framed in two staggered pairs, with the coach contact in a wide final note.",
+      "task": "Before changing the meeting plan",
+      "hierarchy": "Four details are framed in two staggered pairs, with the coach contact in a wide final note.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Before changing the meeting plan",
+        "facts": [
+          {
+            "value": "Current plan",
+            "label": "Use the last date both people confirmed."
+          },
+          {
+            "value": "Requested change",
+            "label": "Name the day or format that needs to change."
+          },
+          {
+            "value": "Reply",
+            "label": "Ask when it is reasonable to follow up."
+          },
+          {
+            "value": "Coordinator",
+            "label": "Use the program contact if the change affects the match."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-mentor-program-coordinator-check-in-keys",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-mentoring-program-first-cycle-agreement",
+      "name": "Mentoring program first cycle agreement",
+      "industry": "Mentoring programs",
+      "description": "Two common notes share the first row. Two broad closing reminders each have a strong rule at a different edge.",
+      "task": "Keep the agreement easy to find",
+      "hierarchy": "Two common notes share the first row. Two broad closing reminders each have a strong rule at a different edge.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Keep the agreement easy to find",
+        "items": [
+          "Keep one place for the meeting dates.",
+          "Write down what each person is trying to learn or help with.",
+          "Agree what can be shared with the program.",
+          "Review the agreement after the first few meetings."
+        ],
+        "style": {
+          "layout": "section-features-mentoring-program-first-cycle-agreement",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-mentor-program-changing-match-help",
+      "name": "Mentor program changing match help",
+      "industry": "Mentorship support desks",
+      "description": "A reserved title is separated on the left while three independent questions share the right register.",
+      "task": "What if the match needs to change?",
+      "hierarchy": "A reserved title is separated on the left while three independent questions share the right register.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What if the match needs to change?",
+        "entries": [
+          {
+            "question": "What if our schedules do not line up?",
+            "answer": "Try to find one time from the options you have. Ask the coordinator if that is not possible."
+          },
+          {
+            "question": "Can I ask about a different match?",
+            "answer": "Check what the program can offer and what information it needs from you."
+          },
+          {
+            "question": "How do I close out the current match?",
+            "answer": "Ask the program how to share the decision and any final next steps."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-mentor-program-changing-match-help",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-mentor-coordinator-resource-cutaways",
+      "name": "Mentor coordinator resource cutaways",
+      "industry": "Career support programs",
+      "description": "Two smaller resources run side by side above a full-width provider note and a fourth action offset under it.",
+      "task": "Point people to the right next note",
+      "hierarchy": "Two smaller resources run side by side above a full-width provider note and a fourth action offset under it.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Point people to the right next note",
+        "items": [
+          {
+            "heading": "Prepare for a meeting",
+            "body": "Use one place to find the preparation notes.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for the meeting sheet",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Check availability",
+            "body": "Make sure the meeting dates work both ways.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about timing",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Change the match plan",
+            "body": "Raise a change with the right person before committing to a different schedule.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the coordinator",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Finish the cycle",
+            "body": "Record what you will take forward.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for the closing guide",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-mentor-coordinator-resource-cutaways",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

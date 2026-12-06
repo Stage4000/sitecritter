@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 742,
+  "verifiedDesigns": 758,
   "target": 1000,
-  "remaining": 258,
+  "remaining": 242,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "742 verified layouts. The latest independent guest stay layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "758 verified layouts. The latest mentoring program layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -796,6 +796,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-mentor-coordinator-resource-cutaways",
+      "source": "config/builder-section-contributions/mentoring-program-matches.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-mentorship-program-participant-routes",
+      "source": "config/builder-section-contributions/mentoring-program-matches.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-music-ensemble-rehearsal-takeaway-pack",
       "source": "config/builder-section-contributions/community-music-ensembles.json",
       "type": "cards",
@@ -1222,6 +1234,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-mentor-program-contact-boundaries-note",
+      "source": "config/builder-section-contributions/mentoring-program-matches.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-mentor-program-first-conversation-map",
+      "source": "config/builder-section-contributions/mentoring-program-matches.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-menu-field-notes",
       "source": "config/builder-section-contributions/context-reading.json",
       "type": "content",
@@ -1560,6 +1584,12 @@
     {
       "id": "section-cta-local-ride-access-request-step",
       "source": "config/builder-section-contributions/local-mobility-services.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-mentor-match-question-before-signup",
+      "source": "config/builder-section-contributions/mentoring-program-matches.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -1926,6 +1956,18 @@
     {
       "id": "section-facts-member-workgroup-commitment-scale-notes",
       "source": "config/builder-section-contributions/member-chapter-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-mentor-program-coordinator-check-in-keys",
+      "source": "config/builder-section-contributions/mentoring-program-matches.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-mentor-program-meeting-details-list",
+      "source": "config/builder-section-contributions/mentoring-program-matches.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -2310,6 +2352,18 @@
     {
       "id": "section-faq-materials-donation-acceptance-split-ticket",
       "source": "config/builder-section-contributions/creative-materials-exchange.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-mentor-program-changing-match-help",
+      "source": "config/builder-section-contributions/mentoring-program-matches.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-mentor-program-goals-and-expectations",
+      "source": "config/builder-section-contributions/mentoring-program-matches.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -2776,6 +2830,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-mentor-meeting-questions-prep-deck",
+      "source": "config/builder-section-contributions/mentoring-program-matches.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-mentoring-program-first-cycle-agreement",
+      "source": "config/builder-section-contributions/mentoring-program-matches.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-moving-week-shared-contact-reference-rail",
       "source": "config/builder-section-contributions/home-transition-editions.json",
       "type": "features",
@@ -3048,6 +3114,12 @@
     {
       "id": "section-form-membership-question-routed-contact-card",
       "source": "config/builder-section-contributions/member-chapter-editions.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-mentoring-program-fit-enquiry",
+      "source": "config/builder-section-contributions/mentoring-program-matches.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -3360,6 +3432,12 @@
     {
       "id": "section-gallery-material-library-mood-to-sample",
       "source": "config/builder-section-contributions/creative-materials-exchange.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-mentoring-program-session-context",
+      "source": "config/builder-section-contributions/mentoring-program-matches.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -3678,6 +3756,12 @@
     {
       "id": "section-pricing-membership-options-short-form-matrix",
       "source": "config/builder-section-contributions/member-chapter-editions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-mentoring-participation-scope-grid",
+      "source": "config/builder-section-contributions/mentoring-program-matches.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -4018,6 +4102,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-mentor-pair-cycle-first-check",
+      "source": "config/builder-section-contributions/mentoring-program-matches.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-moving-day-room-label-inset-index",
       "source": "config/builder-section-contributions/home-transition-editions.json",
       "type": "process",
@@ -4254,6 +4344,12 @@
     {
       "id": "section-testimonials-member-assembly-quote-spread-window",
       "source": "config/builder-section-contributions/member-chapter-editions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-mentor-meeting-next-step-reflections",
+      "source": "config/builder-section-contributions/mentoring-program-matches.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -4505,21 +4601,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-guesthouse-stay-overview-room-window",
-    "section-facts-guesthouse-check-in-arrival-plain-keys",
-    "section-cta-small-inn-ask-a-date-window",
-    "section-cards-guesthouse-room-choices-footnotes",
-    "section-faq-guesthouse-early-and-late-arrival-questions",
-    "section-pricing-guesthouse-stay-option-counterpanes",
-    "section-process-independent-inn-booking-to-arrival",
-    "section-features-guesthouse-quiet-hours-and-shared-spaces",
-    "section-form-guesthouse-access-route-enquiry",
-    "section-gallery-guesthouse-room-and-arrival-scene-strip",
-    "section-testimonials-guesthouse-check-in-feedback-cards",
-    "section-content-small-inn-shared-room-guest-expectations",
-    "section-facts-small-inn-checkout-leave-room-slip",
-    "section-features-guesthouse-compare-room-access-details",
-    "section-faq-guesthouses-change-room-booking-questions",
-    "section-cards-guesthouse-visitor-information-station"
+    "section-content-mentor-program-first-conversation-map",
+    "section-facts-mentor-program-meeting-details-list",
+    "section-cta-mentor-match-question-before-signup",
+    "section-cards-mentorship-program-participant-routes",
+    "section-faq-mentor-program-goals-and-expectations",
+    "section-pricing-mentoring-participation-scope-grid",
+    "section-process-mentor-pair-cycle-first-check",
+    "section-features-mentor-meeting-questions-prep-deck",
+    "section-form-mentoring-program-fit-enquiry",
+    "section-gallery-mentoring-program-session-context",
+    "section-testimonials-mentor-meeting-next-step-reflections",
+    "section-content-mentor-program-contact-boundaries-note",
+    "section-facts-mentor-program-coordinator-check-in-keys",
+    "section-features-mentoring-program-first-cycle-agreement",
+    "section-faq-mentor-program-changing-match-help",
+    "section-cards-mentor-coordinator-resource-cutaways"
   ]
 }
