@@ -144,6 +144,13 @@ try {
                     'email' => 'sample-visitor@example.test', 'phone' => '555-0100',
                     'message' => "First message line\n" . str_repeat('LongMessageWord', 32)]);
             }
+            if ($input['seedInboxDates'] ?? false) {
+                $database->exec("UPDATE website_form_submissions SET created_at = CASE
+                    WHEN id = 27 THEN '2026-12-05 23:59:59'
+                    WHEN id = 28 THEN '2026-12-05 00:00:00'
+                    WHEN id = 26 THEN '2026-12-06 00:00:00'
+                    ELSE '2026-12-04 23:59:59' END");
+            }
             if ($input['seedAlertAttention'] ?? false) {
                 $database->exec("INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,created_at,updated_at)
                     VALUES (27,20,10,1,'fixture@example.test',1,'unknown',NOW(),NOW()),
