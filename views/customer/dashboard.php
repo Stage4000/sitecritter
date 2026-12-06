@@ -327,6 +327,24 @@ $nextAction += [
                                                     <div class="fw-bold"><?= format_money($invoice['total_amount']) ?></div>
                                                 </div>
                                             </div>
+                                            <?php
+                                            // A return URL is navigation, never proof of payment.
+                                            $returnState = $checkoutReturn['payment'] ?? null;
+                                            $checkoutNotice = null;
+                                            if (($checkoutReturn['checkout_invoice'] ?? null) === (string) $invoice['id']
+                                                && in_array($returnState, ['success', 'cancelled'], true)) {
+                                                $checkoutNotice = match ($invoice['status']) {
+                                                    'paid' => 'Payment confirmed. This invoice is paid.',
+                                                    'unpaid', 'overdue' => $returnState === 'success'
+                                                        ? 'Payment has not been confirmed yet. If you submitted a payment, refresh this page before trying again.'
+                                                        : 'You left Stripe checkout. This invoice is still awaiting payment.',
+                                                    default => null,
+                                                };
+                                            }
+                                            ?>
+                                            <?php if ($checkoutNotice !== null): ?>
+                                                <p class="small bg-body-tertiary border rounded p-2 mb-0" role="status"><?= e($checkoutNotice) ?></p>
+                                            <?php endif; ?>
                                             <?php if ($invoice['status'] === 'waived'): ?>
                                                 <p class="small mb-0">No payment was collected for this invoice. Future invoices follow your normal plan terms.</p>
                                             <?php elseif ($group === 'payment'): ?>

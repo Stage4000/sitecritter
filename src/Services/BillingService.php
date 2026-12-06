@@ -281,13 +281,15 @@ class BillingService
 
         // Commit the durable exposure claim before starting any provider request.
         $this->claimStripeCheckoutExposure($customerId, $invoiceId);
+        $returnPath = '/dashboard?checkout_invoice=' . (int) $invoice['id'] . '&payment=';
+        $invoiceAnchor = '#invoice-' . (int) $invoice['id'];
         $session = $stripe->createCheckoutSession(
             (int) $invoice['id'],
             $customerId,
             (string) $invoice['currency'],
             $amount,
-            $baseUrl . '/dashboard?payment=success',
-            $baseUrl . '/dashboard?payment=cancelled'
+            $baseUrl . $returnPath . 'success' . $invoiceAnchor,
+            $baseUrl . $returnPath . 'cancelled' . $invoiceAnchor
         );
 
         $this->app->audit()->log($actorUserId, 'billing.stripe_checkout_started', 'invoice', $invoiceId, [
