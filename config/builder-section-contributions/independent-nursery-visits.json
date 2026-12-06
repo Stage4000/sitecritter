@@ -1,0 +1,702 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-garden-nursery-plan-a-visit-leaf",
+      "name": "Garden nursery plan a visit leaf",
+      "industry": "Independent garden shops",
+      "description": "A wide lead and a framed exterior share an upper row. A broad note about bringing a rough plan runs under the entire frame.",
+      "task": "Start with the space you want to fill",
+      "hierarchy": "A wide lead and a framed exterior share an upper row. A broad note about bringing a rough plan runs under the entire frame.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with the space you want to fill",
+        "body": "Show the shop where the plants would go. A simple photo, a rough size and notes on the hours of sun are enough for a first conversation.\n\nAsk which details the staff need before suggesting anything to compare.",
+        "image_url": "/assets/builder-demos/stay-hero.webp",
+        "image_alt": "Example garden approach and house used to introduce a nursery visit",
+        "style": {
+          "layout": "section-content-garden-nursery-plan-a-visit-leaf",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-nursery-visit-stock-availability-keys",
+      "name": "Nursery visit stock availability keys",
+      "industry": "Local garden centers",
+      "description": "A small stock clue and wide pickup note fill the first row. A longer contact line sits under both in a single framed tray.",
+      "task": "Three details to check before you visit",
+      "hierarchy": "A small stock clue and wide pickup note fill the first row. A longer contact line sits under both in a single framed tray.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Three details to check before you visit",
+        "facts": [
+          {
+            "value": "Current stock",
+            "label": "Check with the shop before traveling for one plant."
+          },
+          {
+            "value": "Pickup time",
+            "label": "Ask when an item can be held for you."
+          },
+          {
+            "value": "Contact",
+            "label": "Use the number or message route in your latest pickup note."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-nursery-visit-stock-availability-keys",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-garden-shop-send-space-photo-request",
+      "name": "Garden shop send space photo request",
+      "industry": "Garden consultation desks",
+      "description": "A large title lives in the top strip. The short reply section sits under it on the left while the action anchors the right edge.",
+      "task": "Ask what to bring for a garden chat",
+      "hierarchy": "A large title lives in the top strip. The short reply section sits under it on the left while the action anchors the right edge.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask what to bring for a garden chat",
+        "body": "Tell the shop which part of the garden or patio you are working on. Ask whether to bring a photo, rough size or example material.",
+        "button": {
+          "label": "Ask what to bring",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-garden-shop-send-space-photo-request",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-nursery-shopping-paths-and-help",
+      "name": "Nursery shopping paths and help",
+      "industry": "Independent nurseries",
+      "description": "Two compact inventory paths occupy the top row. A guided third choice runs full width, with the image and help action arranged side by side.",
+      "task": "Choose where to start in the shop",
+      "hierarchy": "Two compact inventory paths occupy the top row. A guided third choice runs full width, with the image and help action arranged side by side.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose where to start in the shop",
+        "items": [
+          {
+            "heading": "Find one plant",
+            "body": "Give the label name and say whether a similar choice could work.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about stock",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Fill a container",
+            "body": "Share the pot size and where it sits.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about containers",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Plan a few plants together",
+            "body": "Tell the shop what needs to fit in the same space and what you already have.",
+            "image_url": "/assets/builder-demos/studio-hero.webp",
+            "image_alt": "Example indoor design space for a garden consultation panel",
+            "button": {
+              "label": "Ask for a short visit",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-nursery-shopping-paths-and-help",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-nursery-stock-hold-and-pickup",
+      "name": "Nursery stock hold and pickup",
+      "industry": "Plant retail counters",
+      "description": "The main question stays in a wide top frame. Two smaller panels open independently below to explain timing and identification.",
+      "task": "Can you hold something until I arrive?",
+      "hierarchy": "The main question stays in a wide top frame. Two smaller panels open independently below to explain timing and identification.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Can you hold something until I arrive?",
+        "entries": [
+          {
+            "question": "How long can you hold an item?",
+            "answer": "Ask the shop what it can hold and when you need to collect it."
+          },
+          {
+            "question": "What if I miss the agreed time?",
+            "answer": "Check what is still available before making the trip."
+          },
+          {
+            "question": "How do I identify the right item?",
+            "answer": "Use the agreed label, size or pickup reference when you speak to the desk."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-nursery-stock-hold-and-pickup",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-garden-nursery-visit-service-choices",
+      "name": "Garden nursery visit service choices",
+      "industry": "Nursery advice desks",
+      "description": "The main visit scope sits in the upper row. Two narrower lower options offer different levels of help with simple action buttons.",
+      "task": "Compare ways to ask for help",
+      "hierarchy": "The main visit scope sits in the upper row. Two narrower lower options offer different levels of help with simple action buttons.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare ways to ask for help",
+        "body": "Sample service scopes, not current fees. Ask the nursery what it offers and what it charges before booking.",
+        "plans": [
+          {
+            "heading": "Store visit",
+            "price": "Ask the desk",
+            "unit": "for a visit",
+            "body": "Browse current stock and ask a few quick questions.",
+            "badge": "Visit the shop",
+            "features": [
+              "Ask when staff are available."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about store visit",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Space review",
+            "price": "By request",
+            "unit": "for one area",
+            "body": "Discuss one small bed or container group.",
+            "badge": "One space",
+            "features": [
+              "Ask what to bring."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about space review",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Local delivery",
+            "price": "Check cost",
+            "unit": "for your area",
+            "body": "Ask what can be delivered and where.",
+            "badge": "Delivery",
+            "features": [
+              "Confirm current route and timing."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about local delivery",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-garden-nursery-visit-service-choices",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-nursery-reserve-to-pickup-check",
+      "name": "Nursery reserve to pickup check",
+      "industry": "Garden shop pickup desks",
+      "description": "A three-stop plan keeps the holding step centered between two shorter notes. The numbered blocks line up on one lower shelf.",
+      "task": "Move from request to pickup",
+      "hierarchy": "A three-stop plan keeps the holding step centered between two shorter notes. The numbered blocks line up on one lower shelf.",
+      "preview_rows": [
+        [
+          4,
+          5,
+          3
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Move from request to pickup",
+        "steps": [
+          {
+            "heading": "Send what you need",
+            "body": "Use the name and the size if you know it."
+          },
+          {
+            "heading": "Wait for a reply",
+            "body": "Ask the shop to confirm stock and how long it can hold it."
+          },
+          {
+            "heading": "Collect it",
+            "body": "Bring the pickup name or reference."
+          }
+        ],
+        "style": {
+          "layout": "section-process-nursery-reserve-to-pickup-check",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-garden-nursery-take-placement-notes",
+      "name": "Garden nursery take placement notes",
+      "industry": "Independent garden retailers",
+      "description": "Two starting cues share the top opening. The later checks use a wide full line each so the question and detail are together.",
+      "task": "Keep notes for the place you are planting",
+      "hierarchy": "Two starting cues share the top opening. The later checks use a wide full line each so the question and detail are together.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Keep notes for the place you are planting",
+        "items": [
+          "Note how much direct sun the spot gets.",
+          "Write down the rough size of the space.",
+          "Show what is already growing nearby.",
+          "Ask for the exact name of any plant you take."
+        ],
+        "style": {
+          "layout": "section-features-garden-nursery-take-placement-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-plant-nursery-stock-request-slip",
+      "name": "Plant nursery stock request slip",
+      "industry": "Independent nurseries",
+      "description": "A wide introduction sits over a paired form. Contact details stack beside the broad item description box and the action stays in its own rail.",
+      "task": "Ask if something is in stock",
+      "hierarchy": "A wide introduction sits over a paired form. Contact details stack beside the broad item description box and the action stays in its own rail.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask if something is in stock",
+        "intro": "Share the label name and size if you know them. Let the shop know if you want it to suggest something similar when the item is not available.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a stock question",
+        "success_message": "Your stock question was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-plant-nursery-stock-request-slip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-garden-nursery-item-and-place-photos",
+      "name": "Garden nursery item and place photos",
+      "industry": "Independent garden shop galleries",
+      "description": "A wider outdoor slot and a narrower detail sit above a full scene. Two later photographs share the final line of the frame.",
+      "task": "Plan room and garden photos for your guide",
+      "hierarchy": "A wider outdoor slot and a narrower detail sit above a full scene. Two later photographs share the final line of the frame.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Plan room and garden photos for your guide",
+        "items": [
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/stay-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-garden-nursery-item-and-place-photos",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-garden-shop-visit-feedback-labels",
+      "name": "Garden shop visit feedback labels",
+      "industry": "Garden retailer support teams",
+      "description": "The first answer reads across a broad top frame. Two unequal follow-up cards open separately underneath, with their labels in view.",
+      "task": "Ask what the visit cleared up",
+      "hierarchy": "The first answer reads across a broad top frame. Two unequal follow-up cards open separately underneath, with their labels in view.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask what the visit cleared up",
+        "quotes": [
+          {
+            "quote": "Did the label help you find the same thing later?",
+            "name": "Example visit question",
+            "role": "Check the label",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Was it clear where to collect your order?",
+            "name": "Example pickup question",
+            "role": "Check directions",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Which detail would help you decide next time?",
+            "name": "Example follow-up",
+            "role": "Improve the notes",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-garden-shop-visit-feedback-labels",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-garden-shop-container-fit-cue",
+      "name": "Garden shop container fit cue",
+      "industry": "Patio and container retailers",
+      "description": "The first row pairs a bold headline with a small context image. Below, a wide practical note and a short closing label sit in their own bands.",
+      "task": "Start with where the pot will sit",
+      "hierarchy": "The first row pairs a bold headline with a small context image. Below, a wide practical note and a short closing label sit in their own bands.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with where the pot will sit",
+        "body": "Give the pot size, the surface it sits on and how much sun the space gets. Also tell the shop which parts are hard to reach with water.\n\nAsk which notes to keep with the label once you take the plant home.",
+        "image_url": "/assets/builder-demos/studio-hero.webp",
+        "image_alt": "Example workspace with plants used in a container planning page",
+        "style": {
+          "layout": "section-content-garden-shop-container-fit-cue",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-nursery-plant-order-readback-cues",
+      "name": "Nursery plant order readback cues",
+      "industry": "Plant shop service desks",
+      "description": "The first pair is visibly uneven, and the second reverses the weights to keep the longer location note open.",
+      "task": "Four details to read back before pickup",
+      "hierarchy": "The first pair is visibly uneven, and the second reverses the weights to keep the longer location note open.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Four details to read back before pickup",
+        "facts": [
+          {
+            "value": "Label",
+            "label": "Use the name on the confirmed message."
+          },
+          {
+            "value": "Size",
+            "label": "Check the listed size."
+          },
+          {
+            "value": "Count",
+            "label": "Read back how many are held."
+          },
+          {
+            "value": "Location",
+            "label": "Confirm where the shop wants you to collect them."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-nursery-plant-order-readback-cues",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-garden-shop-return-with-label-note",
+      "name": "Garden shop return with label note",
+      "industry": "Garden store customer service",
+      "description": "Two equal top notes lead into two longer full-width reminders. The final row has a heavier outward border.",
+      "task": "Ask the shop what to keep",
+      "hierarchy": "Two equal top notes lead into two longer full-width reminders. The final row has a heavier outward border.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Ask the shop what to keep",
+        "items": [
+          "Keep the current label or a photo of it.",
+          "Ask where to find the receipt or order reference.",
+          "Check the shop's advice before moving or returning a plant.",
+          "Use the contact in the most recent order note."
+        ],
+        "style": {
+          "layout": "section-features-garden-shop-return-with-label-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-independent-nursery-delivery-pickup-change",
+      "name": "Independent nursery delivery pickup change",
+      "industry": "Garden shop order desks",
+      "description": "An independent title panel fills the left. The right holds three stacked questions with the middle one inset as a separate choice.",
+      "task": "What if pickup or delivery needs to change?",
+      "hierarchy": "An independent title panel fills the left. The right holds three stacked questions with the middle one inset as a separate choice.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What if pickup or delivery needs to change?",
+        "entries": [
+          {
+            "question": "Can I pick up on another day?",
+            "answer": "Ask how long the shop can hold the order and which times are available."
+          },
+          {
+            "question": "Can the shop deliver instead?",
+            "answer": "Confirm the area, charges and where the items would be left."
+          },
+          {
+            "question": "Do I need a new confirmation?",
+            "answer": "Ask the shop to send the updated place and time before assuming the change is set."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-independent-nursery-delivery-pickup-change",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-nursery-seasonal-ask-the-desk-choices",
+      "name": "Nursery seasonal ask the desk choices",
+      "industry": "Local nursery sales desks",
+      "description": "Three compact options sit on the upper rail. A separate lower note stretches across them for the final check about stock.",
+      "task": "Find the next question to ask",
+      "hierarchy": "Three compact options sit on the upper rail. A separate lower note stretches across them for the final check about stock.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the next question to ask",
+        "items": [
+          {
+            "heading": "Hours",
+            "body": "Check the open days.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about hours",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Arrival",
+            "body": "Ask when new stock is expected.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about arrivals",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Hold",
+            "body": "Find out what the shop can hold.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about holds",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Another question",
+            "body": "Say what you saw and whether you have the current item label.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the shop",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-nursery-seasonal-ask-the-desk-choices",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}
