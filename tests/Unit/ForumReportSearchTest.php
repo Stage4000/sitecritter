@@ -28,6 +28,26 @@ function forum_report_search_seed(): App\Application
 }
 
 return [
+    'Owner reports can be scoped to one category through paging, review and return links' => static function (): void {
+        $app = forum_report_search_seed();
+        $category = $app->forumCategories()->save(1, 10, 1, null, null, 'Workshop <private>', '');
+        $created = $app->forumThreads()->create(1, 10, 1, $category['id'], 1, 'Workshop thread', 'Body', str_repeat('d', 32));
+        $report = $app->forumReports()->flag(1, 10, 1, $created, 1, 1, 'Separate category', str_repeat('c', 32));
+        $send = forum_fixture_dispatch($app);
+        [$status, , $body] = $send('GET', '/services/10/forum/reports', [], ['category'=>(string)$category['id']]);
+        test_assert_same(200, $status);
+        test_assert_true(str_contains($body, 'Workshop &lt;private&gt;'));
+        test_assert_true(str_contains($body, 'Separate category'));
+        test_assert_true(!str_contains($body, 'Queue needle'));
+        test_assert_true(str_contains($body, 'state=resolved&amp;category=' . $category['id']));
+        test_assert_true(str_contains($body, 'queue_state=open&amp;queue_category=' . $category['id']));
+        [, , $detail] = $send('GET', '/services/10/forum/reports/'.$report, [], ['queue_state'=>'open','queue_category'=>(string)$category['id']]);
+        test_assert_true(str_contains($detail, 'href="/services/10/forum/reports?category=' . $category['id'] . '">Back to owner reports'));
+        test_assert_same(404, $send('GET', '/services/10/forum/reports', [], ['category'=>'2'])[0]);
+        test_assert_same(404, $send('GET', '/services/10/forum/reports', [], ['category'=>['1']])[0]);
+        [, , $directory] = $send('GET', '/services/10/forum');
+        test_assert_true(str_contains($directory, 'href="/services/10/forum/reports?category=' . $category['id'] . '"'));
+    },
     'Forum report search matches literal titles and reasons before scoped pagination without writes' => static function (): void {
         $app = forum_report_search_seed();
         $pdo = $app->db()->pdo();
