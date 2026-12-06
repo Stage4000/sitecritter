@@ -155,6 +155,7 @@ class FixtureAdmission:
         self.by_service = {}
         self.lock = threading.Lock()
         self.decisions = deque(maxlen=32)
+        self.private_receipts = deque(maxlen=32)
         for target, host in zip(targets, HOSTS):
             fixture = AdmissionTest()
             fixture.setUp()
@@ -184,6 +185,17 @@ class FixtureAdmission:
             self.decisions.clear()
             return output
 
+    def record_private(self, decision):
+        with self.lock:
+            self.private_receipts.append(decision)
+
+    def take_private(self, challenge_sha256):
+        with self.lock:
+            matches = [row for row in self.private_receipts if row["challenge_sha256"] == challenge_sha256]
+            self.private_receipts = deque((row for row in self.private_receipts
+                                           if row["challenge_sha256"] != challenge_sha256), maxlen=32)
+            return matches[0] if len(matches) == 1 else None
+
     def expect_frontend_generation(self, target, host, generation):
         with self.lock:
             fixture = self.by_service[target.service_id]
@@ -195,7 +207,7 @@ class FixtureAdmission:
 
 
 @contextmanager
-def protected_authorizer(targets, server_ports):
+def protected_authorizer(targets, server_ports, *, private_protocols=None):
     floor = int(Path("/proc/sys/net/ipv4/ip_unprivileged_port_start").read_text())
     sql.require(floor > AUTHORIZER_PORT, "Fixture authorizer port must be privilege-protected")
     engine = FixtureAdmission(targets)
@@ -212,7 +224,8 @@ def protected_authorizer(targets, server_ports):
                     connection, _ = listener.accept()
                 except socket.timeout:
                     continue
-                a.serve_fastcgi(connection, engine, server_ports)
+                a.serve_fastcgi(connection, engine, server_ports, private_protocols=private_protocols,
+                                observe_private=engine.record_private if private_protocols is not None else None)
 
         thread = threading.Thread(target=execute)
         thread.start()
@@ -263,7 +276,9 @@ Group www-data
         ports = ("80", str(port))
         if tls_fixture:
             ports += ("443", str(tls_fixture.port))
-        with protected_authorizer(targets, ports) as admission, (root / "startup.log").open("wb") as log:
+        private_protocols = ({str(port): "http", "80": "http", str(tls_fixture.port): "https", "443": "https"}
+                             if tls_fixture else None)
+        with protected_authorizer(targets, ports, private_protocols=private_protocols) as admission, (root / "startup.log").open("wb") as log:
             process = subprocess.Popen(argv + ["-DFOREGROUND"], env=sql.ENV, stdout=log, stderr=log)
             try:
                 for _ in range(50):

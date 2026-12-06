@@ -120,7 +120,7 @@ def rehearse(identities, unused):
     scope = dict(host=host, nonce=nonce, paired_nonce=paired_nonce,
                  service_id=primary.service_id, customer_id=primary.customer_id,
                  runtime_attempt_id=41, fpm_generation=9)
-    binding = serving.PrivateProbeBinding(host, primary.service_id, primary.customer_id, 1, 1, 1, 1,
+    binding = serving.PrivateProbeBinding(host, primary.service_id, primary.customer_id, 1, 1, 1, 7,
                                           '0' * 64, '0' * 64)
     evidence = serving.PrivateProspectiveEvidence(binding, 1, 41, 9, '0' * 64)
     with ExitStack() as resources:
@@ -146,9 +146,19 @@ def rehearse(identities, unused):
 
         capture = routes.ProspectivePair(types.SimpleNamespace(read=fixed_test_readback), fixture.listeners,
                          runtime_abi=fixture.runtime_abi, nonce=iter((nonce, paired_nonce)).__next__)
+        def receipt(challenge_sha256):
+            row = admission.take_private(challenge_sha256)
+            return routes.AuthorizerDecision(**row) if row is not None else None
+
         admission.observed()
-        measured = capture.collect(None, None, approved)
+        bound = capture.collect_bound(None, None, approved, receipt)
+        measured = [item.marker for item in bound]
         decisions = admission.observed()
+        sql.require(all(item.decision.allowed and item.decision.protocol == item.marker.protocol
+                        and item.decision.generation == 7 for item in bound),
+                    'Private receipts did not agree with actual marker protocol and frontend generation')
+        sql.require(all(receipt(serving.v.digest(challenge.encode('ascii'))) is None
+                        for challenge in (nonce, paired_nonce)), 'A probe receipt was reusable')
         sql.require(len(decisions) >= 2 and set(decisions) == {(host,primary.service_id,primary.customer_id,7,True)},
                     'The marker pair did not also traverse current Apache-owned FastCGI generation')
         sql.require(len(checks) == 3 and [row.protocol for row in measured] == ['http','https'],
@@ -157,7 +167,7 @@ def rehearse(identities, unused):
             sql.require(actual.status == 200 and actual.challenge_body_sha256 == serving.v.digest(
                         serving.PrivateProbeHandler.expected_body(evidence,challenge)), 'Incorrect measured challenge')
         sql.require(measured[0].marker_sha256 != measured[1].marker_sha256, 'Marker did not bind protocol')
-        print('[PASS] Distinct HTTP and HTTPS challenges produced exact real FPM markers without publishing.', flush=True)
+        print('[PASS] Distinct HTTP and HTTPS challenges bound exact FPM markers to protected FastCGI decisions.', flush=True)
 
         def refuse_pair(code, target=approved, supplied=(nonce,paired_nonce), read=fixed_test_readback,
                         listeners=fixture.listeners):
