@@ -1,0 +1,24 @@
+<?php
+$connection = $service['mail_settings'];
+$hostname = (string) $connection['hostname'];
+$copySettings = implode("\n", [
+    'Incoming (IMAP): ' . $hostname . ':' . (string) $connection['imap_port'],
+    'Incoming (POP): ' . $hostname . ':' . (string) $connection['pop_port'],
+    'Outgoing (SMTP): ' . $hostname . ':' . (string) $connection['smtp_port'],
+    'Security: ' . (string) $connection['security'],
+    'Username: your full mailbox address',
+    'Password is not included. Use your mailbox password.',
+    'These are saved settings, not a sign-in or delivery check.',
+]);
+?>
+<details class="mt-3" data-mail-settings-copy>
+    <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Copy mail app settings</summary>
+    <p class="small mb-2" id="mail-settings-copy-help">Copy this setup note when configuring your email app. It doesn’t include passwords or mailbox addresses.</p>
+    <label for="mail-settings-copy-text" class="form-label small">Mail app setup note</label>
+    <textarea class="form-control font-monospace small" id="mail-settings-copy-text" rows="7" readonly aria-describedby="mail-settings-copy-help" spellcheck="false"><?= e($copySettings) ?></textarea>
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+        <button class="btn btn-outline-primary" type="button" hidden data-mail-copy-button style="min-height:44px">Copy settings</button>
+        <span class="small" role="status" data-mail-copy-status></span>
+    </div>
+</details>
+<script src="/assets/mail-settings-copy.js" defer></script>
