@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 566,
-  "remainingTo1000": 434,
-  "registryDefinitions": 563,
-  "verifiedOriginalSectionDesigns": 471,
+  "acceptedFloor": 582,
+  "remainingTo1000": 418,
+  "registryDefinitions": 579,
+  "verifiedOriginalSectionDesigns": 487,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 73,
-    "content": 48,
-    "cta": 37,
-    "facts": 59,
-    "faq": 52,
-    "features": 53,
-    "form": 36,
-    "gallery": 39,
+    "cards": 75,
+    "content": 50,
+    "cta": 38,
+    "facts": 61,
+    "faq": 54,
+    "features": 55,
+    "form": 37,
+    "gallery": 40,
     "hero": 38,
-    "pricing": 43,
-    "process": 50,
-    "testimonials": 35
+    "pricing": 44,
+    "process": 51,
+    "testimonials": 36
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -987,10 +987,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/independent-screening-programs.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "566 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "582 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1056,22 +1073,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-watch-care-bench-card",
-    "section-facts-instrument-case-intake-key",
-    "section-cta-heirloom-repair-decision-gate",
-    "section-cards-precision-repair-triage-workbench",
-    "section-faq-watch-intake-open-or-closed-tray",
-    "section-pricing-instrument-service-work-order-compare",
-    "section-process-jewelry-service-stop-points",
-    "section-features-reed-instrument-repair-preflight",
-    "section-form-collectible-condition-intake-sidecar",
-    "section-gallery-repair-documentation-pair-and-swatch",
-    "section-testimonials-repair-scope-customer-notes",
-    "section-content-guitar-restoration-scope-edge-label",
-    "section-facts-jewelry-collection-ticket-panes",
-    "section-features-camera-repair-comparison-drawers",
-    "section-faq-clock-workshop-return-guidance",
-    "section-cards-ceramic-repair-object-record"
+    "section-content-film-program-poster-and-intent-leaf",
+    "section-facts-cinema-entry-stub-tiers",
+    "section-cta-screening-show-of-interest-marquee",
+    "section-cards-film-program-double-feature-deck",
+    "section-faq-screening-format-viewing-choices",
+    "section-pricing-film-club-pass-spec-sheet",
+    "section-process-film-night-partner-projection-handoff",
+    "section-features-outdoor-film-weather-plan-cues",
+    "section-form-cinema-host-group-screening-slip",
+    "section-gallery-screening-room-context-and-detail",
+    "section-testimonials-cinema-post-screening-questions",
+    "section-content-film-festival-schedule-caption-frame",
+    "section-facts-cinema-seat-details-table-tabs",
+    "section-features-film-club-host-materials-sidebar",
+    "section-faq-cinema-ticket-group-change-drawer",
+    "section-cards-film-program-community-companions"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1466,6 +1483,28 @@
       "section-features-camera-repair-comparison-drawers",
       "section-faq-clock-workshop-return-guidance",
       "section-cards-ceramic-repair-object-record"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "screeningProgramDraftBatch": {
+    "source": "config/builder-section-contributions/independent-screening-programs.json",
+    "ids": [
+      "section-content-film-program-poster-and-intent-leaf",
+      "section-facts-cinema-entry-stub-tiers",
+      "section-cta-screening-show-of-interest-marquee",
+      "section-cards-film-program-double-feature-deck",
+      "section-faq-screening-format-viewing-choices",
+      "section-pricing-film-club-pass-spec-sheet",
+      "section-process-film-night-partner-projection-handoff",
+      "section-features-outdoor-film-weather-plan-cues",
+      "section-form-cinema-host-group-screening-slip",
+      "section-gallery-screening-room-context-and-detail",
+      "section-testimonials-cinema-post-screening-questions",
+      "section-content-film-festival-schedule-caption-frame",
+      "section-facts-cinema-seat-details-table-tabs",
+      "section-features-film-club-host-materials-sidebar",
+      "section-faq-cinema-ticket-group-change-drawer",
+      "section-cards-film-program-community-companions"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }

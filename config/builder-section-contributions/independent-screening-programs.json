@@ -1,0 +1,700 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-film-program-poster-and-intent-leaf",
+      "name": "Film program poster and intent leaf",
+      "industry": "Independent cinemas",
+      "description": "A left poster well extends through three stacked right-hand story panels. The longest note sits under a thin caption rule.",
+      "task": "Start with the reason for this program",
+      "hierarchy": "A left poster well extends through three stacked right-hand story panels. The longest note sits under a thin caption rule.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with the reason for this program",
+        "body": "Give visitors one reason these films belong together. Tell them what connects the stories without summarizing every film.\n\nInclude a short note about the audience you had in mind, or what people can do after the screening.",
+        "image_url": "/assets/builder-demos/studio-hero.webp",
+        "image_alt": "Example venue mood image in a cinema program poster well",
+        "style": {
+          "layout": "section-content-film-program-poster-and-intent-leaf",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-cinema-entry-stub-tiers",
+      "name": "Cinema entry stub tiers",
+      "industry": "Independent film venues",
+      "description": "Two arrival cues share the top of a raised ticket. The last runs across the bottom on a narrow tacked-on line.",
+      "task": "Three details before you set out",
+      "hierarchy": "Two arrival cues share the top of a raised ticket. The last runs across the bottom on a narrow tacked-on line.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Three details before you set out",
+        "facts": [
+          {
+            "value": "Doors",
+            "label": "Check the listing for the doors time, not just the film start."
+          },
+          {
+            "value": "Entrance",
+            "label": "Use the entrance named in the event notice."
+          },
+          {
+            "value": "Late arrival",
+            "label": "Ask the venue what happens after the film starts."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-cinema-entry-stub-tiers",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-screening-show-of-interest-marquee",
+      "name": "Screening show-of-interest marquee",
+      "industry": "Pop-up film projects",
+      "description": "A compact action is inset immediately under a centered headline. The helper text reads as a discrete bottom margin note rather than a second competing stripe.",
+      "task": "Ask for another screening",
+      "hierarchy": "A compact action is inset immediately under a centered headline. The helper text reads as a discrete bottom margin note rather than a second competing stripe.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask for another screening",
+        "body": "Tell the organizers which film you missed and whether there is a date or area that works for you. Updates are not ticket reservations.",
+        "button": {
+          "label": "Register interest",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-screening-show-of-interest-marquee",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-film-program-double-feature-deck",
+      "name": "Film program double-feature deck",
+      "industry": "Film clubs",
+      "description": "Two program cards sit side by side above a third, thin horizontal intermission card. A framed mood image gives the opening card a distinct first read.",
+      "task": "Plan the whole screening night",
+      "hierarchy": "Two program cards sit side by side above a third, thin horizontal intermission card. A framed mood image gives the opening card a distinct first read.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Plan the whole screening night",
+        "items": [
+          {
+            "heading": "Opening short",
+            "body": "Introduce the shorter first film and say why it is paired with the feature.",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Example editorial image used in the opening short panel",
+            "button": {
+              "label": "Ask about the opening film",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Feature film",
+            "body": "Set expectations for the start time and length without giving away the story.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the feature",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Between films",
+            "body": "Tell people whether there is a break and if they can leave and come back.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Check the break plan",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-film-program-double-feature-deck",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-screening-format-viewing-choices",
+      "name": "Screening format viewing choices",
+      "industry": "Accessible cinema programs",
+      "description": "Three disclosure faces stack inside a shallow bevel; the middle entry steps in to mark the viewing option with the longest explanation.",
+      "task": "Pick the screening that suits you",
+      "hierarchy": "Three disclosure faces stack inside a shallow bevel; the middle entry steps in to mark the viewing option with the longest explanation.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Pick the screening that suits you",
+        "entries": [
+          {
+            "question": "What does open captioning mean here?",
+            "answer": "The listing should say whether captions are visible to everyone throughout the film. Ask the venue if it is unclear."
+          },
+          {
+            "question": "Is an audio description track available?",
+            "answer": "Ask whether the specific screening includes it, and whether you need to request a receiver before you arrive."
+          },
+          {
+            "question": "Will there be an interval?",
+            "answer": "Check the published run time and ask the box office if the listing does not say."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-screening-format-viewing-choices",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-film-club-pass-spec-sheet",
+      "name": "Film club pass spec sheet",
+      "industry": "Member film clubs",
+      "description": "The main single-screening card holds the right two rows while two smaller access panels stack at the left. The main card is first on phones.",
+      "task": "Compare ways to attend",
+      "hierarchy": "The main single-screening card holds the right two rows while two smaller access panels stack at the left. The main card is first on phones.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare ways to attend",
+        "body": "Sample access options. Confirm the current price, seat availability and any age limits with the venue.",
+        "plans": [
+          {
+            "heading": "Single film",
+            "price": "Listed rate",
+            "unit": "for the named show",
+            "body": "Choose this when you only plan to watch one screening.",
+            "badge": "One show",
+            "features": [
+              "Check whether you need to pick a seat.",
+              "Ask about exchanges before booking."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about single film",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Program pass",
+            "price": "Series rate",
+            "unit": "for participating shows",
+            "body": "Check which screenings the pass includes.",
+            "badge": "Multiple shows",
+            "features": [
+              "Some screenings may still need a reservation."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about program pass",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Group visit",
+            "price": "By request",
+            "unit": "for agreed show and seats",
+            "body": "Give the date and the total group size.",
+            "badge": "Group visit",
+            "features": [
+              "Ask about paying together or separately."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about group visit",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-film-club-pass-spec-sheet",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-film-night-partner-projection-handoff",
+      "name": "Film night partner projection handoff",
+      "industry": "Community film partners",
+      "description": "A leading coordination card establishes a date. A narrow central cue and wide trailing cue then share one lower span.",
+      "task": "Get a film night on the calendar",
+      "hierarchy": "A leading coordination card establishes a date. A narrow central cue and wide trailing cue then share one lower span.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Get a film night on the calendar",
+        "steps": [
+          {
+            "heading": "Pick the hosts",
+            "body": "Confirm the host, venue and the contact responsible for permission to screen the film."
+          },
+          {
+            "heading": "Check delivery",
+            "body": "Agree on the file format and when to check it in the room."
+          },
+          {
+            "heading": "Write one listing",
+            "body": "Confirm the doors, start times, access details and who answers questions before the listing goes up."
+          }
+        ],
+        "style": {
+          "layout": "section-process-film-night-partner-projection-handoff",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-outdoor-film-weather-plan-cues",
+      "name": "Outdoor film weather plan cues",
+      "industry": "Outdoor film hosts",
+      "description": "An opening cue rests on a broad notice tray, followed by three vertically aligned ticked rows in a narrower right-hand rail.",
+      "task": "Make the weather plan easy to find",
+      "hierarchy": "An opening cue rests on a broad notice tray, followed by three vertically aligned ticked rows in a narrower right-hand rail.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make the weather plan easy to find",
+        "items": [
+          "Say when the final decision will be made.",
+          "Name the page or contact for an update.",
+          "Explain what happens to reserved places if it moves.",
+          "List anything guests should bring if it goes ahead."
+        ],
+        "style": {
+          "layout": "section-features-outdoor-film-weather-plan-cues",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-cinema-host-group-screening-slip",
+      "name": "Cinema host group screening slip",
+      "industry": "Screening rooms",
+      "description": "A left heading reads as a separate nameplate against a full-width frame. Field controls run in one uncluttered vertical column on the right.",
+      "task": "Enquire about a private screening",
+      "hierarchy": "A left heading reads as a separate nameplate against a full-width frame. Field controls run in one uncluttered vertical column on the right.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Enquire about a private screening",
+        "intro": "Share the group size, a date range and whether you have a film in mind. The venue can explain what it can show and how booking works.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a screening enquiry",
+        "success_message": "Your screening enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-cinema-host-group-screening-slip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-screening-room-context-and-detail",
+      "name": "Screening room context and detail",
+      "industry": "Repertory cinema venues",
+      "description": "Two narrow details form one left stack and two medium frames form a second stack. A tall right frame anchors both rows without cropping.",
+      "task": "Show the night in a few frames",
+      "hierarchy": "Two narrow details form one left stack and two medium frames form a second stack. A tall right frame anchors both rows without cropping.",
+      "preview_rows": [
+        [
+          3,
+          4,
+          5
+        ],
+        [
+          3,
+          4,
+          5
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Show the night in a few frames",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/table-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-screening-room-context-and-detail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-cinema-post-screening-questions",
+      "name": "Cinema post-screening questions",
+      "industry": "Film discussion groups",
+      "description": "A simple quote rail uses three tiered row heights and a left caption line. The opening question is isolated as its own entry cue.",
+      "task": "Give the audience a place to start",
+      "hierarchy": "A simple quote rail uses three tiered row heights and a left caption line. The opening question is isolated as its own entry cue.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Give the audience a place to start",
+        "quotes": [
+          {
+            "quote": "Which moment changed how you understood the main character?",
+            "name": "Example opening prompt",
+            "role": "Start with a scene",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What did you notice the second time the sound changed?",
+            "name": "Example follow-up",
+            "role": "Ask about a detail",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Did anyone read the last shot differently?",
+            "name": "Example closing prompt",
+            "role": "Leave room for another view",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-cinema-post-screening-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-film-festival-schedule-caption-frame",
+      "name": "Film festival schedule caption frame",
+      "industry": "Local film festivals",
+      "description": "An uncropped interior mood frame sits up top like an establishing shot. A shorter piece of copy falls to the lower right on desktop, opposite the detail line.",
+      "task": "Explain how the schedule fits together",
+      "hierarchy": "An uncropped interior mood frame sits up top like an establishing shot. A shorter piece of copy falls to the lower right on desktop, opposite the detail line.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Explain how the schedule fits together",
+        "body": "Say which time is doors and which time the films start. If entries run as a block, tell people whether they can arrive between films.\n\nAdd a note about where the schedule changes appear, so visitors know what to check on the day.",
+        "image_url": "/assets/builder-demos/advisory-hero.webp",
+        "image_alt": "Example interior used to introduce a film festival scheduling layout",
+        "style": {
+          "layout": "section-content-film-festival-schedule-caption-frame",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-cinema-seat-details-table-tabs",
+      "name": "Cinema seat details table tabs",
+      "industry": "Neighborhood theaters",
+      "description": "The first and last details span the left and right edges in alternating rows; the short middle detail is docked under the title in the center.",
+      "task": "Check the room before booking",
+      "hierarchy": "The first and last details span the left and right edges in alternating rows; the short middle detail is docked under the title in the center.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          2,
+          8,
+          2
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Check the room before booking",
+        "facts": [
+          {
+            "value": "Seating",
+            "label": "Ask whether seats are assigned or first come, first served."
+          },
+          {
+            "value": "Aisle space",
+            "label": "Contact the venue for room measurements and available positions."
+          },
+          {
+            "value": "Sound",
+            "label": "Ask whether a listening device is available for this screening."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-cinema-seat-details-table-tabs",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-film-club-host-materials-sidebar",
+      "name": "Film club host materials sidebar",
+      "industry": "Member-run cinemas",
+      "description": "A single horizontal top strip precedes three equal columns of materials. Strong edge markers let a reader distinguish details without color alone.",
+      "task": "Prepare the host notes",
+      "hierarchy": "A single horizontal top strip precedes three equal columns of materials. Strong edge markers let a reader distinguish details without color alone.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Prepare the host notes",
+        "items": [
+          "Begin with the pronunciation of names and the order of the program.",
+          "Bring a plain-text copy of the introduction.",
+          "Prepare one discussion question.",
+          "Write down where to send audience feedback."
+        ],
+        "style": {
+          "layout": "section-features-film-club-host-materials-sidebar",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-cinema-ticket-group-change-drawer",
+      "name": "Cinema ticket group change drawer",
+      "industry": "Film event organizers",
+      "description": "Two first-line answers share a row. The last is separated by its own stronger rule beneath both, keeping the next action easy to find.",
+      "task": "What if the group booking changes?",
+      "hierarchy": "Two first-line answers share a row. The last is separated by its own stronger rule beneath both, keeping the next action easy to find.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What if the group booking changes?",
+        "entries": [
+          {
+            "question": "Can we add seats later?",
+            "answer": "Ask the organizer before ordering more. Added seats might not be beside your group."
+          },
+          {
+            "question": "Can someone else use a seat?",
+            "answer": "Check the booking terms. Some events may need a name update at the door."
+          },
+          {
+            "question": "Who do we tell if the date no longer works?",
+            "answer": "Contact the venue or booking service listed on your confirmation. Do not assume a requested change has gone through."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-cinema-ticket-group-change-drawer",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-film-program-community-companions",
+      "name": "Film program community companions",
+      "industry": "Film outreach organizers",
+      "description": "Three companion cards step diagonally across a shared display. Each tab has a distinct real follow-up without crowding the preceding entry.",
+      "task": "Keep the conversation going",
+      "hierarchy": "Three companion cards step diagonally across a shared display. Each tab has a distinct real follow-up without crowding the preceding entry.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Keep the conversation going",
+        "items": [
+          {
+            "heading": "Read more",
+            "body": "Share a background note with a specific source or an interview readers can find.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for the reading list",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Run a discussion",
+            "body": "Offer a starting question and a way to suggest an alternative.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Request a discussion guide",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Host a future night",
+            "body": "Tell community groups how to offer a space or propose a topic.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about hosting",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-film-program-community-companions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

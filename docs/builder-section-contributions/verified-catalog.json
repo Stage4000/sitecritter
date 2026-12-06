@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 566,
+  "verifiedDesigns": 582,
   "target": 1000,
-  "remaining": 434,
+  "remaining": 418,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "566 verified layouts. The latest precision-care layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "582 verified layouts. The latest independent screening layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -592,6 +592,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-film-program-community-companions",
+      "source": "config/builder-section-contributions/independent-screening-programs.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-film-program-double-feature-deck",
+      "source": "config/builder-section-contributions/independent-screening-programs.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-fitting-and-repair-entry-plates",
       "source": "config/builder-section-contributions/retail-counter-editions.json",
       "type": "cards",
@@ -952,6 +964,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-film-festival-schedule-caption-frame",
+      "source": "config/builder-section-contributions/independent-screening-programs.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-film-program-poster-and-intent-leaf",
+      "source": "config/builder-section-contributions/independent-screening-programs.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-first-collection-reading-break",
       "source": "config/builder-section-contributions/retail-counter-editions.json",
       "type": "content",
@@ -1306,6 +1330,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-screening-show-of-interest-marquee",
+      "source": "config/builder-section-contributions/independent-screening-programs.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-service-change-corner-notice",
       "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
       "type": "cta",
@@ -1392,6 +1422,18 @@
     {
       "id": "section-facts-chapter-meeting-time-place-panel-rail",
       "source": "config/builder-section-contributions/member-chapter-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-cinema-entry-stub-tiers",
+      "source": "config/builder-section-contributions/independent-screening-programs.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-cinema-seat-details-table-tabs",
+      "source": "config/builder-section-contributions/independent-screening-programs.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1690,6 +1732,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-cinema-ticket-group-change-drawer",
+      "source": "config/builder-section-contributions/independent-screening-programs.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-climbing-centre-induction-dossier",
       "source": "config/builder-section-contributions/arrival-editions.json",
       "type": "faq",
@@ -1870,6 +1918,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-screening-format-viewing-choices",
+      "source": "config/builder-section-contributions/independent-screening-programs.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-silent-study-room-topics-bridge",
       "source": "config/builder-section-contributions/focus-work-editions.json",
       "type": "faq",
@@ -2020,6 +2074,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-film-club-host-materials-sidebar",
+      "source": "config/builder-section-contributions/independent-screening-programs.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-first-meeting-margin-notes",
       "source": "config/builder-section-contributions/studio-dispatch-editions.json",
       "type": "features",
@@ -2100,6 +2160,12 @@
     {
       "id": "section-features-opening-brief-checks",
       "source": "config/builder-section-contributions/professional-conversations.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-outdoor-film-weather-plan-cues",
+      "source": "config/builder-section-contributions/independent-screening-programs.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -2190,6 +2256,12 @@
     {
       "id": "section-form-brief-first-contact-spread",
       "source": "config/builder-section-contributions/professional-invitations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-cinema-host-group-screening-slip",
+      "source": "config/builder-section-contributions/independent-screening-programs.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -2590,6 +2662,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-screening-room-context-and-detail",
+      "source": "config/builder-section-contributions/independent-screening-programs.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-stay-room-contact-rail",
       "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "gallery",
@@ -2712,6 +2790,12 @@
     {
       "id": "section-pricing-evening-class-registration-slips",
       "source": "config/builder-section-contributions/learning-editions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-film-club-pass-spec-sheet",
+      "source": "config/builder-section-contributions/independent-screening-programs.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -2986,6 +3070,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-film-night-partner-projection-handoff",
+      "source": "config/builder-section-contributions/independent-screening-programs.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-framer-piece-measure-protect-handoff",
       "source": "config/builder-section-contributions/photo-print-editions.json",
       "type": "process",
@@ -3144,6 +3234,12 @@
     {
       "id": "section-testimonials-attached-source-notes",
       "source": "config/builder-media-contributions/media-source-reading.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-cinema-post-screening-questions",
+      "source": "config/builder-section-contributions/independent-screening-programs.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -3449,21 +3545,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-watch-care-bench-card",
-    "section-facts-instrument-case-intake-key",
-    "section-cta-heirloom-repair-decision-gate",
-    "section-cards-precision-repair-triage-workbench",
-    "section-faq-watch-intake-open-or-closed-tray",
-    "section-pricing-instrument-service-work-order-compare",
-    "section-process-jewelry-service-stop-points",
-    "section-features-reed-instrument-repair-preflight",
-    "section-form-collectible-condition-intake-sidecar",
-    "section-gallery-repair-documentation-pair-and-swatch",
-    "section-testimonials-repair-scope-customer-notes",
-    "section-content-guitar-restoration-scope-edge-label",
-    "section-facts-jewelry-collection-ticket-panes",
-    "section-features-camera-repair-comparison-drawers",
-    "section-faq-clock-workshop-return-guidance",
-    "section-cards-ceramic-repair-object-record"
+    "section-content-film-program-poster-and-intent-leaf",
+    "section-facts-cinema-entry-stub-tiers",
+    "section-cta-screening-show-of-interest-marquee",
+    "section-cards-film-program-double-feature-deck",
+    "section-faq-screening-format-viewing-choices",
+    "section-pricing-film-club-pass-spec-sheet",
+    "section-process-film-night-partner-projection-handoff",
+    "section-features-outdoor-film-weather-plan-cues",
+    "section-form-cinema-host-group-screening-slip",
+    "section-gallery-screening-room-context-and-detail",
+    "section-testimonials-cinema-post-screening-questions",
+    "section-content-film-festival-schedule-caption-frame",
+    "section-facts-cinema-seat-details-table-tabs",
+    "section-features-film-club-host-materials-sidebar",
+    "section-faq-cinema-ticket-group-change-drawer",
+    "section-cards-film-program-community-companions"
   ]
 }
