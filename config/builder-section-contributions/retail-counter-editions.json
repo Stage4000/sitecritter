@@ -1,0 +1,563 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-faq-stock-collection-flip-stand",
+      "name": "Stock and collection flip stand",
+      "industry": "Independent shops",
+      "description": "A lead stock question takes the taller left pane. The two remaining collection questions sit together on the right, with every answer at its own native disclosure.",
+      "task": "Before collecting from the shop",
+      "hierarchy": "A lead stock question takes the taller left pane. The two remaining collection questions sit together on the right, with every answer at its own native disclosure.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Before collecting from the shop",
+        "entries": [
+          {
+            "question": "When can I count on the item being there?",
+            "answer": "Wait for the shop to confirm it has set the item aside. Do not assume a page showing the item means it is ready for collection."
+          },
+          {
+            "question": "Can I hold it for another day?",
+            "answer": "Ask how long the shop can keep it and say which day you can come."
+          },
+          {
+            "question": "What should I show at the counter?",
+            "answer": "Have the name or reference the shop gave you available, and ask if it needs another detail."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-stock-collection-flip-stand",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-tailor-appointment-day-panels",
+      "name": "Tailor appointment day panels",
+      "industry": "Independent tailoring",
+      "description": "Two deep day panels preserve a large, complete time value over a quieter preparation label. The right edge of each panel forms a distinct schedule fold.",
+      "task": "Choose a useful fitting time",
+      "hierarchy": "Two deep day panels preserve a large, complete time value over a quieter preparation label. The right edge of each panel forms a distinct schedule fold.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Choose a useful fitting time",
+        "facts": [
+          {
+            "label": "Use this slot for a first fit or to discuss how the garment needs to work",
+            "value": "Weekday mornings"
+          },
+          {
+            "label": "Ask about a follow-up when the first changes are ready to check",
+            "value": "Saturday appointments"
+          }
+        ],
+        "style": {
+          "layout": "section-facts-tailor-appointment-day-panels",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-repair-estimate-scope-tabs",
+      "name": "Repair estimate scope tabs",
+      "industry": "Repair specialists",
+      "description": "A wider central quote ticket holds the fuller service scope, framed by two narrow reference tickets that keep independent prices and enquiry actions.",
+      "task": "Compare the next useful step",
+      "hierarchy": "A wider central quote ticket holds the fuller service scope, framed by two narrow reference tickets that keep independent prices and enquiry actions.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare the next useful step",
+        "body": "Use these examples to start a repair enquiry. The work and price are agreed after the shop has enough information.",
+        "plans": [
+          {
+            "heading": "Quick assessment",
+            "price": "Set fee",
+            "unit": "for one item",
+            "body": "Bring the item and say what stopped working.",
+            "features": [
+              "A short review of the concern"
+            ],
+            "badge": "First look",
+            "featured": false,
+            "button": {
+              "label": "Ask for a first look",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Repair scope",
+            "price": "Written estimate",
+            "unit": "once the issue is understood",
+            "body": "Describe the result you need and ask what the repair would include before work is approved.",
+            "features": [
+              "A documented scope and any open questions",
+              "A decision on work outside that scope"
+            ],
+            "badge": "Plan a repair",
+            "featured": true,
+            "button": {
+              "label": "Ask for a repair estimate",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Follow-up",
+            "price": "Ask the shop",
+            "unit": "depending on the work",
+            "body": "Have the prior repair reference ready so the shop can check what was done.",
+            "features": [
+              "A next step for an existing job"
+            ],
+            "badge": "Existing work",
+            "featured": false,
+            "button": {
+              "label": "Ask about an existing repair",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-repair-estimate-scope-tabs",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-object-study-atlas",
+      "name": "Object study atlas",
+      "industry": "Makers and boutiques",
+      "description": "A narrow thumbnail band uses two equal smaller references; the second band is weighted toward one larger view with a separate inset reference.",
+      "task": "Look at the details from several views",
+      "hierarchy": "A narrow thumbnail band uses two equal smaller references; the second band is weighted toward one larger view with a separate inset reference.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Look at the details from several views",
+        "items": [
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/stay-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-object-study-atlas",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-special-order-decision-shelves",
+      "name": "Special order decision shelves",
+      "industry": "Independent shops",
+      "description": "A set of linked order notes uses vertical shelves: every section fits an optional leading image, practical copy, and one independent contact action.",
+      "task": "Make a special order easier to confirm",
+      "hierarchy": "A set of linked order notes uses vertical shelves: every section fits an optional leading image, practical copy, and one independent contact action.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Make a special order easier to confirm",
+        "items": [
+          {
+            "heading": "Specify the item",
+            "body": "Give the name, edition or size you want and note what may vary without causing a problem.",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Illustration of a working surface with material samples.",
+            "button": {
+              "label": "Ask about the item",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Ask for a time window",
+            "body": "Tell the shop if there is a date that matters and wait to hear what can be confirmed.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about timing",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Check the arrangements",
+            "body": "Ask which parts of the order need written agreement before the shop begins.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the order",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-special-order-decision-shelves",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-returns-counter-tickets",
+      "name": "Returns counter tickets",
+      "industry": "Independent retailers",
+      "description": "Three numbered counter tickets have a direct path below the title. Their wide writing measures stack vertically on phones, with alternating ticket positions on desktop.",
+      "task": "Bring the information needed to discuss a return",
+      "hierarchy": "Three numbered counter tickets have a direct path below the title. Their wide writing measures stack vertically on phones, with alternating ticket positions on desktop.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Bring the information needed to discuss a return",
+        "steps": [
+          {
+            "heading": "Find the item reference",
+            "body": "Have a receipt, order reference or whatever information the shop says it needs to locate the purchase."
+          },
+          {
+            "heading": "Check how to ask",
+            "body": "Read the shop’s current return instructions and ask which counter or contact is right for your situation."
+          },
+          {
+            "heading": "Keep a record",
+            "body": "Note what the shop agreed and what it needs next so a later conversation can start in the right place."
+          }
+        ],
+        "style": {
+          "layout": "section-process-returns-counter-tickets",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-shop-front-question-callout",
+      "name": "Shop front question callout",
+      "industry": "Independent shops",
+      "description": "A dark announcement wrapper contains the full invitation. A pale inset contact button is aligned with the line of copy, rather than spanning the section.",
+      "task": "Take a question to the shop",
+      "hierarchy": "A dark announcement wrapper contains the full invitation. A pale inset contact button is aligned with the line of copy, rather than spanning the section.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Take a question to the shop",
+        "body": "Tell us what you are trying to find or replace. If you have a part number, description or a photo you can share later, mention it in your enquiry.",
+        "button": {
+          "label": "Ask the shop",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-shop-front-question-callout",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-materials-care-hanglabel",
+      "name": "Materials care hanglabel",
+      "industry": "Small goods makers",
+      "description": "One pale reading sheet is shaped like an oversized merchandise tag. A narrow inset image band supports, rather than interrupts, the complete record.",
+      "task": "Keep the care note with the object",
+      "hierarchy": "One pale reading sheet is shaped like an oversized merchandise tag. A narrow inset image band supports, rather than interrupts, the complete record.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "content",
+        "heading": "Keep the care note with the object",
+        "body": "Keep the maker’s instructions with the item so you can check them later. If there is a mark or material change you are not sure about, ask the maker before assuming it needs treatment.\n\nTake a short note on where and how the item is used. That can be a useful starting point when you need advice about care.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Illustrated material swatches and notes on a working table.",
+        "style": {
+          "layout": "section-content-materials-care-hanglabel",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-first-collection-reading-break",
+      "name": "First collection reading break",
+      "industry": "Boutiques and galleries",
+      "description": "A long first paragraph runs across the opening measure, while the remaining reading sits alongside a whole reference picture on wide displays.",
+      "task": "Read a little before browsing the collection",
+      "hierarchy": "A long first paragraph runs across the opening measure, while the remaining reading sits alongside a whole reference picture on wide displays.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "content",
+        "heading": "Read a little before browsing the collection",
+        "body": "Choose a detail you can compare across a few pieces, such as the material, the scale or the way they are put together. It is easier to understand a collection by following one clue than by trying to take in everything at once.\n\nAsk which objects you can see together and what their notes explain. References can help you understand a choice without standing in for the item you want to look at.",
+        "image_url": "/assets/builder-demos/studio-hero.webp",
+        "image_alt": "Illustrated studio with display shelves and a window.",
+        "style": {
+          "layout": "section-content-first-collection-reading-break",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "media_before_body": true,
+      "body_reading_spread": true
+    },
+    {
+      "id": "section-form-special-order-ruled-request",
+      "name": "Special order ruled request",
+      "industry": "Small retailers",
+      "description": "A thin ruled order form keeps reply coordinates in a sharp rectangular frame and gives the actual order description its own writing area.",
+      "task": "Ask about a special order",
+      "hierarchy": "A thin ruled order form keeps reply coordinates in a sharp rectangular frame and gives the actual order description its own writing area.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about a special order",
+        "intro": "Share the name, size or edition you want and tell us if a date matters. Please do not send payment details or passwords in this form.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a special order question",
+        "success_message": "Thanks. Your special order question was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-special-order-ruled-request",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-seasonal-shelf-sign-cards",
+      "name": "Seasonal shelf sign cards",
+      "industry": "Independent convenience shops",
+      "description": "A shared shelf holds short status signs with uneven heights. Native reading order is unaffected by which sign sits higher on desktop.",
+      "task": "Know what changes between visits",
+      "hierarchy": "A shared shelf holds short status signs with uneven heights. Native reading order is unaffected by which sign sits higher on desktop.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Know what changes between visits",
+        "items": [
+          "Seasonal lines. Ask which items are in the current selection before planning a trip around them.",
+          "Availability changes. Tell the shop which size or edition you need rather than relying on an older list.",
+          "Keep a note. If the shop gives you a reference, use it when you ask a follow-up question."
+        ],
+        "style": {
+          "layout": "section-features-seasonal-shelf-sign-cards",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-online-pickup-preparation-pocket",
+      "name": "Online pickup preparation pocket",
+      "industry": "Independent retailers",
+      "description": "The broad confirmation note occupies a tall left pane on wide screens. Two complete collection notes form a stacked companion rail on the right.",
+      "task": "Prepare for a collection without guessing",
+      "hierarchy": "The broad confirmation note occupies a tall left pane on wide screens. Two complete collection notes form a stacked companion rail on the right.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Prepare for a collection without guessing",
+        "items": [
+          "Start with the confirmation. Wait for the shop to say the item is ready and keep that message with your reservation name or order reference.",
+          "Find the right entrance. Ask where to collect it and what to do if the usual desk is closed.",
+          "Arrange an alternative early. Tell the shop if someone else is coming or you want to collect at another time."
+        ],
+        "style": {
+          "layout": "section-features-online-pickup-preparation-pocket",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-repair-counter-practice-banner",
+      "name": "Repair counter practice banner",
+      "industry": "Retail repair shops",
+      "description": "The middle practice quote has a larger reading pane that spans two rows. The two shorter quotes stay paired in a companion column.",
+      "task": "Keep repair decisions clear",
+      "hierarchy": "The middle practice quote has a larger reading pane that spans two rows. The two shorter quotes stay paired in a companion column.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Keep repair decisions clear",
+        "quotes": [
+          {
+            "quote": "Tell the person what needs a decision before you ask them to make it.",
+            "name": "Before a repair",
+            "role": "Example shop principle",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Keep the scope and any later change together in the written record.",
+            "name": "When work changes",
+            "role": "Example shop principle",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Leave the next contact and the right reference with the receipt.",
+            "name": "At handover",
+            "role": "Example shop principle",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-repair-counter-practice-banner",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-fitting-and-repair-entry-plates",
+      "name": "Fitting and repair entry plates",
+      "industry": "Alterations and shoe repair shops",
+      "description": "Two opposing entry plates share a thin central rule. A quiet illustration introduces the fitting side, while its peer stays readable with or without an image.",
+      "task": "Start with the kind of help you need",
+      "hierarchy": "Two opposing entry plates share a thin central rule. A quiet illustration introduces the fitting side, while its peer stays readable with or without an image.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Start with the kind of help you need",
+        "items": [
+          {
+            "heading": "Ask about fitting",
+            "body": "Bring the item and describe how you need it to fit or work when you use it.",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Illustrated swatches and notes on a work surface.",
+            "button": {
+              "label": "Ask about a fit",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Ask about a repair",
+            "body": "Tell the shop what stopped working and check whether it needs to see the item before discussing next steps.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a repair",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-fitting-and-repair-entry-plates",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

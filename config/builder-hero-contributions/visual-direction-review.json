@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "hero-invitation-running-start",
+      "name": "Studio project spotlight",
+      "industry": "Interior design and creative studios",
+      "description": "An expressive studio introduction with oversized typography, an arched project image and precise geometric accent work.",
+      "task": "Invite a visitor to start a personal room and materials project.",
+      "hierarchy": "A compact service label introduces an oversized editorial headline. A concise invitation and clear enquiry action sit beside an arched project scene, framed by an offset accent shape and geometric detail. The image and copy have different visual roles, with an intentional stacked composition on small screens.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Make room for the way you live.",
+        "subheading": "Spaces with character",
+        "body": "A fresh perspective on your space, from the first material sample to the finishing touches. Bring your ideas and we’ll help you find a direction that feels right.",
+        "image_url": "/assets/builder-demos/studio-hero.webp",
+        "image_alt": "Illustrated green studio with a curved desk, computer, sofa, plants and a large arched window.",
+        "button": {
+          "label": "Start your project",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-invitation-running-start",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "hero-captioned-afterbrief",
+      "name": "Workshop performance canvas",
+      "industry": "Vehicle and workshop services",
+      "description": "Oversized workshop typography cuts across an angled automotive image field on an opaque charcoal canvas.",
+      "task": "Turn an initial vehicle question into a focused workshop conversation.",
+      "hierarchy": "A compact invitation opens the charcoal canvas. A tightly tracked oversized title takes the foreground and extends over the image seam, while the concise practical brief and accent-color action remain on the solid reading side. A diagonal image edge and restrained graphic stripes give the reference a purposeful workshop frame. Narrow and enlarged-text layouts retain a strong title, complete uncropped image, practical copy and native action without overlay collisions. This is a replacement art-direction prototype for the existing hero-captioned-afterbrief, not another catalog count.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Your car. Our craft.",
+        "subheading": "From first question to agreed next step.",
+        "body": "Tell us what you drive, what you’ve noticed and what you want checked. Bring any earlier reference so we can discuss a useful next step before work is agreed.",
+        "image_url": "/assets/builder-demos/auto-hero.webp",
+        "image_alt": "Illustrated dark blue car in a workshop with a lift, tool wall and wheeled yellow cabinet.",
+        "button": {
+          "label": "Talk to the workshop",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-captioned-afterbrief",
+          "tone": "dark",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-gallery-expanding-scene-sequence",
+      "name": "From detail to scene",
+      "industry": "Interior design",
+      "description": "Complete illustrations grow in measure along a shared baseline, moving from intimate details to a wider setting. Each group of three is a left-to-right expansion, not a dominant first image, alternating vertical essay, inset pair or central reference with side thumbnails. Incomplete groups keep every image complete. Narrow and enlarged-text views retain source order in one column.",
+      "task": "Explore materials and planning details before considering the room as a whole.",
+      "hierarchy": "Complete illustrations grow in measure along a shared baseline, moving from intimate details to a wider setting. Each group of three is a left-to-right expansion, not a dominant first image, alternating vertical essay, inset pair or central reference with side thumbnails. Incomplete groups keep every image complete. Narrow and enlarged-text views retain source order in one column.",
+      "preview_rows": [
+        [
+          3,
+          4,
+          5
+        ]
+      ],
+      "media_alt_provenance": "Approved integrity-pinned BuilderLibraryMedia illustrations and exact native alternatives. Concept references, not photographs of delivered venues or client work.",
+      "content": {
+        "type": "gallery",
+        "heading": "Small details. A wider view.",
+        "items": [
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/studio-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-expanding-scene-sequence",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-equal-proof-sheet",
+      "name": "Equal image proof sheet",
+      "industry": "Creative studios",
+      "description": "Every complete illustration has equal status within one continuous ruled proof sheet. Solid matting and shared cell boundaries establish a comparison surface without a featured lead, title inserted among images, overlap or scrolling. A small equal-status two-column sheet at medium widths becomes three columns on desktop and a complete single-column collection on phones and at enlarged text.",
+      "task": "Compare independent illustrated settings and details on equal terms before choosing a direction for a brief.",
+      "hierarchy": "Every complete illustration has equal status within one continuous ruled proof sheet. Solid matting and shared cell boundaries establish a comparison surface without a featured lead, title inserted among images, overlap or scrolling. A small equal-status two-column sheet at medium widths becomes three columns on desktop and a complete single-column collection on phones and at enlarged text.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "media_alt_provenance": "Approved integrity-pinned BuilderLibraryMedia illustrations and exact native alternatives. Concept references, not photographs of delivered venues or client work.",
+      "content": {
+        "type": "gallery",
+        "heading": "A few ways to see the space",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/table-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-equal-proof-sheet",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-chapter-break-essay",
+      "name": "Chapter-break image essay",
+      "industry": "Hospitality and travel",
+      "description": "Two complete equal setting images open the chapter above its actual full-width heading band. Smaller complete interior and table studies continue below the heading as a distinct second register. The title divides the image essay rather than overlapping a lead picture or sitting in a central four-image window. Single-image, narrow and enlarged-text views restore heading-first reading; later image counts fill complete continuation rows.",
+      "task": "Explore two illustrated settings, then look closer at the private room and shared table.",
+      "hierarchy": "Two complete equal setting images open the chapter above its actual full-width heading band. Smaller complete interior and table studies continue below the heading as a distinct second register. The title divides the image essay rather than overlapping a lead picture or sitting in a central four-image window. Single-image, narrow and enlarged-text views restore heading-first reading; later image counts fill complete continuation rows.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "media_alt_provenance": "Approved integrity-pinned BuilderLibraryMedia illustrations and exact native alternatives. Concept references, not photographs of delivered venues or client work.",
+      "content": {
+        "type": "gallery",
+        "heading": "A stay, a meal, a change of pace",
+        "items": [
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/stay-detail.webp",
+          "/assets/builder-demos/table-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-chapter-break-essay",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

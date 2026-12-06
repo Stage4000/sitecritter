@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-workshop-picture-interlude",
+      "name": "Workshop picture interlude",
+      "industry": "Professional services",
+      "description": "The opening context reads above a full-width illustration; the remaining account continues below it in a separate closing measure. The picture interrupts the body at a real paragraph boundary rather than preceding a completed introduction or becoming a backdrop. Narrow and no-image views retain the complete source-ordered record.",
+      "task": "Give the workshop brief room to develop",
+      "hierarchy": "The opening context reads above a full-width illustration; the remaining account continues below it in a separate closing measure. The picture interrupts the body at a real paragraph boundary rather than preceding a completed introduction or becoming a backdrop. Narrow and no-image views retain the complete source-ordered record.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Give the workshop brief room to develop",
+        "body": "Begin with the question the workshop should help the group discuss. A broad topic becomes more useful when the people taking part understand which decision, relationship or working practice needs their attention.\n\nIdentify the people who can explain the present situation and those who will use the result. Their responsibilities may differ, so keep the reason for each contribution with the working brief rather than assuming everyone needs the same preparation.\n\nCollect the examples that will make the discussion concrete. Existing notes, a sample handover and a small part of the current workflow can provide a shared starting point without requiring the group to reconstruct the whole project history.\n\nUse the working setting to support that conversation. Agree which material the group needs in front of it and how contributions will be recorded. Keep a proposed arrangement separate from a confirmed booking or an agreed delivery plan.\n\nName the person who will keep the discussion connected to the original question. Record decisions alongside their reasons, and distinguish a useful idea from work that has actually been agreed for the next phase.\n\nClose with a usable account of what changed, what remains open and who takes the next decision. The value of the workshop should remain in that record after the people leave the room, ready for the next practical conversation.",
+        "image_url": "/assets/builder-demos/advisory-hero.webp",
+        "image_alt": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
+        "style": {
+          "layout": "section-content-workshop-picture-interlude",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-room-brief-working-notes",
+      "name": "Room brief and working notes",
+      "industry": "Interiors and home services",
+      "description": "The first reading column develops the room brief and ends with its complete illustration. Three practical questions occupy a separate working-note column beside that entire context, with each note retaining its own reading boundary. The picture belongs to the close of the context column, rather than floating inside prose or occupying an independent hero stage.",
+      "task": "Keep the room brief beside its working questions",
+      "hierarchy": "The first reading column develops the room brief and ends with its complete illustration. Three practical questions occupy a separate working-note column beside that entire context, with each note retaining its own reading boundary. The picture belongs to the close of the context column, rather than floating inside prose or occupying an independent hero stage.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Keep the room brief beside its working questions",
+        "body": "A useful room brief begins with the activities the space needs to support. Describe where people work, pause, meet or store the things they use, and identify which parts of the present arrangement already serve those activities well.\n\nKeep the fixed conditions with that description. Existing fittings, access routes, shared equipment and responsibilities can affect a proposed change even when they are not the main reason for starting the conversation.\n\nBring the material that helps another person understand the setting. An illustration can give the discussion a common reference, while dimensions, product details and the actual location remain separate records to verify before a choice is made.\n\nCheck the working route: explain how people enter, move through and leave the room during ordinary use. Keep a difficult movement or handover in its practical context rather than treating it as an isolated item to move elsewhere.\n\nDiscuss the selection: connect each proposed finish or piece of furniture to the use it needs to support. Ask which product and care details still need checking, and keep the exact reference with the decision it will inform.\n\nRecord the next decision: distinguish what has been agreed from what remains a possibility. Name who will confirm the outstanding information and retain the reasons for the choice so a later revision can begin from the same brief.",
+        "image_url": "/assets/builder-demos/studio-hero.webp",
+        "image_alt": "Illustrated green studio with a curved desk, computer, sofa and large window.",
+        "style": {
+          "layout": "section-content-room-brief-working-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

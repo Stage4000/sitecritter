@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-workspace-field-note",
+      "name": "Illustrated workspace field note",
+      "industry": "Interior design",
+      "description": "A complete illustration shares the opening reading measure with prose that returns to the full width below it.",
+      "task": "Prepare a room brief from the way the space is actually used.",
+      "hierarchy": "The heading opens the note; a wide illustration floats beside the first part of the passage. Later prose reclaims the complete reading width instead of remaining in a permanent image/text split.",
+      "media_before_body": true,
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "content",
+        "heading": "Start with the way the room is used",
+        "body": "A useful room brief starts with an ordinary day. Note where people arrive, where belongings collect and which tasks compete for the same surface. These observations give a design conversation something more concrete than a preferred look.\n\nKeep the activities and the people together in the record. A desk may need to support focused work, a shared task or a conversation with a visitor. The same piece of furniture can create different demands on light, storage and movement.\n\nBring photographs and any measurements you already have, and mark the details that still need checking. Include the routes that should remain clear and the things that need to stay within reach. Mark any limits in that information.\n\nSeparate the result you want from a solution you have already pictured. More room to work, easier access to everyday items and a quieter place to read are needs that can be explored in several ways. Keeping that distinction makes it easier to discuss alternatives.\n\nThe first brief does not need to settle every material or furniture choice. It should give the next conversation a shared account of the room, the practical constraints and the decisions worth exploring first.",
+        "image_url": "/assets/builder-demos/studio-hero.webp",
+        "image_alt": "Illustrated green studio with a curved desk, computer, sofa and large window.",
+        "style": {
+          "layout": "section-content-workspace-field-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-decision-reading-spread",
+      "name": "Illustrated decision reading spread",
+      "industry": "Professional services",
+      "description": "The complete illustration begins a genuine editorial flow that continues down the first column and through the next.",
+      "task": "Prepare a written decision brief that distinguishes evidence from interpretation.",
+      "hierarchy": "A shared heading spans the spread; the illustration and prose occupy one continuous column flow. The image stays intact at the start, while the passage continues in source order through both measures.",
+      "media_before_body": true,
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "content",
+        "heading": "Give the decision a clear written brief",
+        "body": "Begin by naming the decision that needs to be made. A broad topic such as improving a service is difficult to review on its own. A question about a particular audience, task or part of the service gives the discussion a clearer boundary.\n\nKeep the available evidence beside the question it helps answer. Existing records, observations and conversations may illuminate different parts of the problem. Record where each item came from and what it can reasonably tell the people making the decision.\n\nSeparate what the material shows from the interpretation placed on it. A repeated request may point to a problem, but the cause can still be uncertain. Stating the uncertainty gives a reviewer something to investigate instead of an assumption to repeat.\n\nThe brief should also explain what remains outside the present decision. Related ideas can be recorded without allowing them to expand the work unnoticed. A useful boundary makes the current question easier to discuss and gives later work a visible starting point.\n\nClose with the choices that are ready for discussion, the questions that need more information and the person responsible for the next step. A short, clear record is useful when another colleague needs to understand how the work reached this point.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Illustrated open notebook and fountain pen beside tiles showing a target, bar chart and chess knight.",
+        "style": {
+          "layout": "section-content-decision-reading-spread",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-shared-work-context",
+      "name": "Opposed context reading",
+      "industry": "Software teams",
+      "description": "A heading and complete illustration frame the opening prose from opposite sides; the passage successively regains their space.",
+      "task": "Explain a workflow change so the people making and using it can review the same context.",
+      "hierarchy": "The heading occupies one opening edge and the illustration the other. Prose begins between them, first recovers the heading measure and then returns beneath both; this is a changing reading measure rather than fixed columns.",
+      "media_before_body": true,
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "content",
+        "heading": "A working change needs shared context",
+        "body": "A request to change a system is easier to discuss when it starts with the work people are trying to do. Describe where the task begins, who takes part and what information has to be available for the next person to continue.\n\nKeep the current workflow visible even when a different future is already in mind. The existing steps may include checks, workarounds or responsibilities that are easy to lose in a short feature request. Ask which parts of the task need to remain recognizable after the change.\n\nBring a practical example that can be followed from beginning to end. Explain what is entered, what is reviewed and how the result is used. A shared example can reveal a different understanding of the same words before that difference becomes part of the implementation.\n\nThe discussion should distinguish a product capability from the way the organization intends to use it. Configuration, data preparation, training and continuing administration can require decisions of their own. Keep those responsibilities with the workflow rather than leaving them as an unspoken handover.\n\nRecord the agreed direction and the questions that remain open. The next brief can then identify a useful piece of work, the people who need to review it and the evidence that will help them decide whether the change fits the task.",
+        "image_url": "/assets/builder-demos/advisory-hero.webp",
+        "image_alt": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
+        "style": {
+          "layout": "section-content-shared-work-context",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

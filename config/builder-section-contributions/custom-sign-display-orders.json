@@ -1,0 +1,704 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-sign-shop-custom-order-intro-leaf",
+      "name": "Sign shop custom order intro leaf",
+      "industry": "Independent sign shops",
+      "description": "A close-up media board sits to the left. The heading and plain brief share a wider right lane, followed by a full scope note.",
+      "task": "Start with where the sign will go",
+      "hierarchy": "A close-up media board sits to the left. The heading and plain brief share a wider right lane, followed by a full scope note.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with where the sign will go",
+        "body": "Explain where people need to see the sign and what they should learn from it. Give the rough size of the space and whether the sign will be inside or outside.\n\nAsk which measurements or photos the shop wants before it quotes.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Example design desk with samples for a signage order introduction",
+        "style": {
+          "layout": "section-content-sign-shop-custom-order-intro-leaf",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-sign-shop-quote-request-keys",
+      "name": "Sign shop quote request keys",
+      "industry": "Sign and display shops",
+      "description": "Three narrow-to-wide lines share the same rail. The last note keeps its label at the left edge without relying on a color code.",
+      "task": "Three details to send for a quote",
+      "hierarchy": "Three narrow-to-wide lines share the same rail. The last note keeps its label at the left edge without relying on a color code.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Three details to send for a quote",
+        "facts": [
+          {
+            "value": "Where",
+            "label": "Show where the sign would go."
+          },
+          {
+            "value": "Size",
+            "label": "Give rough width and height."
+          },
+          {
+            "value": "Text",
+            "label": "Send the words to show, or ask for help keeping them short."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-sign-shop-quote-request-keys",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-sign-production-sample-finish-request",
+      "name": "Sign production sample finish request",
+      "industry": "Sign material showrooms",
+      "description": "A wide heading sits above a left note and right response. The action holds a narrow, clearly bounded spot rather than covering the whole block.",
+      "task": "Ask to see the finish first",
+      "hierarchy": "A wide heading sits above a left note and right response. The action holds a narrow, clearly bounded spot rather than covering the whole block.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask to see the finish first",
+        "body": "Tell the shop which material or finish you want to compare. Check whether a sample can be seen in the light where the sign will go.",
+        "button": {
+          "label": "Ask for a finish sample",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-sign-production-sample-finish-request",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-sign-display-job-type-choice-boards",
+      "name": "Sign display job type choice boards",
+      "industry": "Custom display fabricators",
+      "description": "A taller photo-bearing storefront card takes up half the left column. Two narrower task choices stack to its right.",
+      "task": "Choose which kind of sign you need",
+      "hierarchy": "A taller photo-bearing storefront card takes up half the left column. Two narrower task choices stack to its right.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose which kind of sign you need",
+        "items": [
+          {
+            "heading": "Storefront",
+            "body": "Say how far away people need to read it and what is already on the front.",
+            "image_url": "/assets/builder-demos/advisory-hero.webp",
+            "image_alt": "Example interior sign setting for a display planning layout",
+            "button": {
+              "label": "Ask about storefront signs",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Wayfinding",
+            "body": "List the places people need to find and where the signs may go.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about directions",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Event display",
+            "body": "Give the date and tell the shop if the display moves between events.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about an event display",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-sign-display-job-type-choice-boards",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-sign-shop-proof-and-revision-details",
+      "name": "Sign shop proof and revision details",
+      "industry": "Graphic production studios",
+      "description": "The first question gets its own broad row. Two short technical queries have individual bays beneath it, with room for longer answers.",
+      "task": "Check the proof before work starts",
+      "hierarchy": "The first question gets its own broad row. Two short technical queries have individual bays beneath it, with room for longer answers.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Check the proof before work starts",
+        "entries": [
+          {
+            "question": "What does the proof show?",
+            "answer": "Ask whether it represents size, color, wording or placement, and which parts still need an on-site check."
+          },
+          {
+            "question": "Can I edit the wording later?",
+            "answer": "Check how edits are handled before approval and what may change once production begins."
+          },
+          {
+            "question": "Who says the proof is final?",
+            "answer": "Choose one person who can approve the version and confirm that approval in writing."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-sign-shop-proof-and-revision-details",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-custom-sign-order-scope-options",
+      "name": "Custom sign order scope options",
+      "industry": "Sign production shops",
+      "description": "A narrow first panel sits left of the broader service card. A third panel runs in a separate lower row with its own included-work note.",
+      "task": "Compare the scope before you order",
+      "hierarchy": "A narrow first panel sits left of the broader service card. A third panel runs in a separate lower row with its own included-work note.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare the scope before you order",
+        "body": "Example quote categories, not advertised prices. Ask what the shop can confirm for the actual job.",
+        "plans": [
+          {
+            "heading": "Make only",
+            "price": "Quote required",
+            "unit": "for approved design",
+            "body": "Supply a design the shop can use, if it accepts outside files.",
+            "badge": "Production",
+            "features": [
+              "Check the file requirements."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about make only",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Design and make",
+            "price": "By scope",
+            "unit": "for agreed deliverables",
+            "body": "Ask for a proof and how changes are counted.",
+            "badge": "Complete art and sign",
+            "features": [
+              "Confirm which versions are included."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about design and make",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Install on site",
+            "price": "Site quote",
+            "unit": "for agreed work",
+            "body": "Tell the shop about access, timetable and existing fixtures.",
+            "badge": "Site work",
+            "features": [
+              "Confirm who is responsible for permits or site checks."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about install on site",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-custom-sign-order-scope-options",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-custom-sign-proof-to-pickup-track",
+      "name": "Custom sign proof to pickup track",
+      "industry": "Sign shop project teams",
+      "description": "A broad first row opens the schedule. The proof and collection steps use smaller paired panels so the move forward remains clear.",
+      "task": "Get from a brief to a finished sign",
+      "hierarchy": "A broad first row opens the schedule. The proof and collection steps use smaller paired panels so the move forward remains clear.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Get from a brief to a finished sign",
+        "steps": [
+          {
+            "heading": "Send the brief",
+            "body": "Include the size, wording and where it goes."
+          },
+          {
+            "heading": "Check the proof",
+            "body": "Confirm the text and layout before the shop starts."
+          },
+          {
+            "heading": "Confirm handoff",
+            "body": "Check pickup, delivery or who will meet the installer."
+          }
+        ],
+        "style": {
+          "layout": "section-process-custom-sign-proof-to-pickup-track",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-sign-proof-three-things-to-review",
+      "name": "Sign proof three things to review",
+      "industry": "Graphic production reviewers",
+      "description": "The opening cue runs full width. Two narrow review cues share a lower lane, followed by a right-set version note.",
+      "task": "Check the parts that are hard to change later",
+      "hierarchy": "The opening cue runs full width. Two narrow review cues share a lower lane, followed by a right-set version note.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Check the parts that are hard to change later",
+        "items": [
+          "Read every word, including names, contact details and hours.",
+          "Check the size against the place the sign will go.",
+          "Confirm which finish the quote includes.",
+          "Write the proof version on the approval note."
+        ],
+        "style": {
+          "layout": "section-features-sign-proof-three-things-to-review",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-sign-shop-quote-request-intake",
+      "name": "Sign shop quote request intake",
+      "industry": "Sign and banner shops",
+      "description": "A small contact note leads a full-width work order frame. The top field row is short, leaving a single broad space for the sign idea below.",
+      "task": "Ask for a sign quote",
+      "hierarchy": "A small contact note leads a full-width work order frame. The top field row is short, leaving a single broad space for the sign idea below.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask for a sign quote",
+        "intro": "Share a rough size, what the sign should say and where it will go. The shop can send file or photo instructions afterward.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send a sign enquiry",
+        "success_message": "Your sign enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-sign-shop-quote-request-intake",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-sign-shop-context-detail-and-surface",
+      "name": "Sign shop context detail and surface",
+      "industry": "Custom signage studios",
+      "description": "A wide location frame shares the upper line with a narrow context image. Three smaller view slots form the lower line.",
+      "task": "Lay out the photos for a sign brief",
+      "hierarchy": "A wide location frame shares the upper line with a narrow context image. Three smaller view slots form the lower line.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Lay out the photos for a sign brief",
+        "items": [
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/stay-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-sign-shop-context-detail-and-surface",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-sign-project-feedback-at-handoff",
+      "name": "Sign project feedback at handoff",
+      "industry": "Sign project coordinators",
+      "description": "Two short notes use equal upper frame widths. A broader final prompt stretches below them on a subtly separate floor.",
+      "task": "Ask how the proof and handoff worked",
+      "hierarchy": "Two short notes use equal upper frame widths. A broader final prompt stretches below them on a subtly separate floor.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask how the proof and handoff worked",
+        "quotes": [
+          {
+            "quote": "Was it clear which proof was current?",
+            "name": "Example proof question",
+            "role": "Check version clarity",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Did the delivery note say who would meet you?",
+            "name": "Example handoff prompt",
+            "role": "Check the visit",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What should we put in the sign brief next time?",
+            "name": "Example closing question",
+            "role": "Improve the order form",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-sign-project-feedback-at-handoff",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-custom-graphic-install-day-brief",
+      "name": "Custom graphic install day brief",
+      "industry": "Sign installation desks",
+      "description": "A short heading and small visual share the top line. The prep note occupies a broad reading surface below, followed by a separate warning or contact slot.",
+      "task": "Give the site one simple visit note",
+      "hierarchy": "A short heading and small visual share the top line. The prep note occupies a broad reading surface below, followed by a separate warning or contact slot.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Give the site one simple visit note",
+        "body": "Say which entrance the crew should use, who will meet them and where to park or unload. Keep traffic and access instructions in the same message.\n\nAsk the shop what needs to be clear or ready before the visit.",
+        "image_url": "/assets/builder-demos/auto-hero.webp",
+        "image_alt": "Example workplace approach to illustrate a site visit preparation layout",
+        "style": {
+          "layout": "section-content-custom-graphic-install-day-brief",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-sign-quote-approval-file-labels",
+      "name": "Sign quote approval file labels",
+      "industry": "Fabrication estimate teams",
+      "description": "Four tiled facts form two uneven rows, with the exact version note wider than the smaller date box.",
+      "task": "Make each item in the quote easy to match",
+      "hierarchy": "Four tiled facts form two uneven rows, with the exact version note wider than the smaller date box.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Make each item in the quote easy to match",
+        "facts": [
+          {
+            "value": "Item name",
+            "label": "Match the label in the quote."
+          },
+          {
+            "value": "Size",
+            "label": "Write the finished width and height."
+          },
+          {
+            "value": "Date",
+            "label": "Use the quoted date."
+          },
+          {
+            "value": "Proof version",
+            "label": "Say which version was approved before the shop starts."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-sign-quote-approval-file-labels",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-portable-display-take-down-notes",
+      "name": "Portable display take-down notes",
+      "industry": "Portable display shops",
+      "description": "Two equal short notes sit at the top. The lower advice panels each span a full line with a border at a different end.",
+      "task": "Make the next setup easier",
+      "hierarchy": "Two equal short notes sit at the top. The lower advice panels each span a full line with a border at a different end.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make the next setup easier",
+        "items": [
+          "Label which pieces travel together.",
+          "Keep the current assembly notes with the display.",
+          "Take a photo of how the set fits into its case.",
+          "Tell the shop if a piece is damaged or missing."
+        ],
+        "style": {
+          "layout": "section-features-portable-display-take-down-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-sign-shop-pickup-or-delivery-choices",
+      "name": "Sign shop pickup or delivery choices",
+      "industry": "Sign shop customer desks",
+      "description": "A large left question holds the decision. Two narrower right-side disclosures give the pickup and delivery follow-up separately.",
+      "task": "Choose how to receive the finished piece",
+      "hierarchy": "A large left question holds the decision. Two narrower right-side disclosures give the pickup and delivery follow-up separately.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Choose how to receive the finished piece",
+        "entries": [
+          {
+            "question": "Can I collect it from the shop?",
+            "answer": "Ask when it is ready, how it will be packed and whether it will fit in your vehicle."
+          },
+          {
+            "question": "Can you deliver it?",
+            "answer": "Confirm availability, address and who can meet the driver."
+          },
+          {
+            "question": "Do you install it on the same visit?",
+            "answer": "Check whether installation is in the quote and what needs to be ready for the crew."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-sign-shop-pickup-or-delivery-choices",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-sign-project-post-approval-resources",
+      "name": "Sign project post approval resources",
+      "industry": "Sign production coordinators",
+      "description": "Three equal resource doors make the upper row. The lower stage crosses the frame with a longer message and separate action.",
+      "task": "Share the right note after approval",
+      "hierarchy": "Three equal resource doors make the upper row. The lower stage crosses the frame with a longer message and separate action.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Share the right note after approval",
+        "items": [
+          {
+            "heading": "Approved proof",
+            "body": "Point to the version everyone approved.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for the final proof",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Pickup",
+            "body": "Confirm the time, place and packing size.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about pickup",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Delivery",
+            "body": "Share the date and site contact.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about delivery",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Care notes",
+            "body": "Ask what care is suitable for the specific sign after it is put up.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for care notes",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-sign-project-post-approval-resources",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

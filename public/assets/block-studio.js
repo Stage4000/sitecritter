@@ -17,6 +17,12 @@
     const paletteSearch = studio.querySelector('[data-palette-search]');
     const paletteEmpty = studio.querySelector('[data-palette-empty]');
     const paletteCategory = studio.querySelector('[data-palette-category]');
+    const paletteResultStatus = studio.querySelector('[data-palette-result-status]');
+    const palettePagination = studio.querySelector('[data-palette-pagination]');
+    const palettePrevious = studio.querySelector('[data-palette-previous]');
+    const paletteNext = studio.querySelector('[data-palette-next]');
+    const palettePageSize = 24;
+    let palettePage = 0;
     const undoButton = studio.querySelector('[data-undo-remove]');
     const historyUndo = studio.querySelector('[data-history-undo]');
     const historyRedo = studio.querySelector('[data-history-redo]');
@@ -147,17 +153,25 @@
     }
     function filterPalette(announce = false) {
         const terms = paletteSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-        let count = 0;
-        for (const option of paletteOptions.children) {
-            const text = option.dataset.search;
-            const match = terms.every(term => text.includes(term)) && (!paletteCategory?.value || option.dataset.category === paletteCategory.value);
-            option.hidden = !match;
-            // Explicit display overrides the preset's grid display declaration.
-            option.style.display = match ? '' : 'none';
-            if (match) count++;
-        }
+        const category = paletteCategory?.value || '';
+        const matches = catalog.filter(entry => (!category || entry.category === category) && terms.every(term => entry.search.includes(term)));
+        const count = matches.length;
+        const pages = Math.max(1, Math.ceil(count / palettePageSize));
+        palettePage = Math.max(0, Math.min(palettePage, pages - 1));
+        const start = palettePage * palettePageSize;
+        paletteOptions.replaceChildren(...matches.slice(start, start + palettePageSize).map(makePreset));
         paletteEmpty.hidden = count > 0;
-        if (announce) setStatus(count === 1 ? '1 matching block.' : count + ' matching blocks.');
+        if (paletteResultStatus) paletteResultStatus.textContent = count === 0
+            ? '0 matching blocks.' : String(start + 1) + '–' + Math.min(start + palettePageSize, count) + ' of ' + count + ' blocks.';
+        if (palettePagination) palettePagination.hidden = pages <= 1;
+        if (palettePrevious) palettePrevious.disabled = palettePage === 0;
+        if (paletteNext) paletteNext.disabled = palettePage >= pages - 1;
+        if (announce && !paletteResultStatus) setStatus(count === 1 ? '1 matching block.' : count + ' matching blocks.');
+    }
+    function changePalettePage(offset) {
+        palettePage += offset;
+        filterPalette(true);
+        paletteResultStatus?.focus();
     }
     const stalePlacement = 'The insertion position changed. Choose Add block again. Your draft is kept.';
     function paletteInsertionIndex() {
@@ -176,6 +190,7 @@
             paletteButton = initiator;
             paletteHeading.textContent = placement === null ? 'Choose a block'
                 : 'Choose a block to add ' + placement.side + ' block ' + (stack.indexOf(placement.block) + 1);
+            palettePage = 0;
             paletteSearch.value = '';
             if (paletteCategory) paletteCategory.value = '';
             filterPalette();
@@ -527,10 +542,12 @@
             if (block.type === 'form' && key === 'layout') block.layout = value;
             canvas.dataset[key] = value;
         };
+        const composition = compositionOptions.get(block.style?.layout);
+        const currentComposition = composition?.type === block.type ? [[block.style.layout, composition.title]] : [];
         grid.append(
             select('Background', block.style?.tone || defaults.tone, [['light','White'],['tint','Soft tint'],['dark','Dark']], value => update('tone', value)),
             select('Spacing', block.style?.spacing || defaults.spacing, [['normal','Standard'],['compact','Compact'],['roomy','Roomy']], value => update('spacing', value)),
-            select('Layout', block.style?.layout || (block.type === 'form' ? block.layout : defaults.layout), (block.type === 'gallery' ? [['stacked','Photo grid'],['split','Project showcase']] : [['stacked','Stacked'],['split','Split']]), value => update('layout', value))
+            select('Layout', block.style?.layout || (block.type === 'form' ? block.layout : defaults.layout), [...(block.type === 'gallery' ? [['stacked','Photo grid'],['split','Project showcase'],['archive-storyboard','Archive storyboard']] : [['stacked','Stacked'],['split','Split'], ...({facts:[['ledger','Label and detail ledger'],['property-stripe','Property specification stripe'],['outcome-ledger','Outcome ledger']],process:[['timeline','Vertical timeline'],['training-circuit','Training circuit'],['fulfillment-runbook','Fulfillment runbook'],['briefing-ribbon','Briefing ribbon']],cards:[['featured-deck','Featured card deck'],['service-matrix','Service matrix'],['portfolio-mosaic','Portfolio mosaic'],['partner-spotlight','Partner spotlight']],faq:[['policy-sidebar','Policy sidebar']],content:[['editorial-columns','Editorial columns'],['margin-notes','Margin notes']],cta:[['action-ticket','Action ticket'],['repair-callout','Repair callout']],features:[['menu-index','Menu index'],['workshop-board','Workshop board']],testimonials:[['quote-casebook','Quote casebook']],form:[['inquiry-sheet','Inquiry sheet']]}[block.type] || [])]), ...currentComposition], value => update('layout', value))
         );
         grid.append(select('Page-load animation', block.style?.animation || 'none', [['none','None'],['soft-fade','Soft fade'],['rise','Gentle rise']], value => update('animation', value)));
         if (block.type === 'hero') {
@@ -701,7 +718,8 @@
         studio.querySelector('[data-section-builtins]').setAttribute('aria-pressed', String(!library));
         palette.querySelectorAll('[data-starter-control]').forEach(control => { control.hidden = library; });
         paletteOptions.hidden = library;
-        if (library) paletteEmpty.hidden = true;
+        if (library) { paletteEmpty.hidden = true; if (paletteResultStatus) paletteResultStatus.hidden = true; }
+        else if (paletteResultStatus) paletteResultStatus.hidden = false;
         if (!library) filterPalette();
     }
     async function sectionJson(path) {
@@ -713,7 +731,7 @@
     }
     function sectionPublicOnly(block) {
         if (block.image_url || block.button?.url || (block.type === 'gallery' && block.items?.length) || (block.type === 'form' && block.enabled)) return true;
-        const entries = block.type === 'cards' ? block.items : block.type === 'testimonials' ? block.quotes : [];
+        const entries = block.type === 'pricing' ? block.plans : block.type === 'cards' ? block.items : block.type === 'testimonials' ? block.quotes : [];
         return (entries || []).some(entry => entry.image_url || entry.button?.url);
     }
     async function chooseSection(summary) {
@@ -790,10 +808,94 @@
         ['process', 'How it works', 'Help visitors understand the steps before getting in touch', 'process', {heading:'',steps:[{heading:'',body:''}],style:{tone:'tint',spacing:'normal',layout:'stacked'}}],
         ['testimonials', 'Testimonials', 'Real quotations with clear attribution and optional portraits', 'testimonials', {heading:'',quotes:[{quote:'',name:'',role:'',image_url:'',image_alt:''}],style:{tone:'light',spacing:'normal',layout:'split'}}],
         ['form', 'Contact form', 'A message form for your visitors', 'form', {heading:'Get in touch',intro:'Tell us what you need and how we can help.',enabled:true,collect_phone:false,submit_label:'Send message',success_message:'Thanks for your message.',layout:'split',style:{tone:'light',spacing:'normal',layout:'split'}}],
+        // Content starters model distinct visitor tasks; they are not theme variants.
+        ['facts', 'Insurance and payment at a clinic', 'Healthcare · Show insurance, self-pay and billing details before an appointment', 'facts', {heading:'Insurance and payment',style:{layout:'ledger'},facts:[{value:'Insurance plans',label:'List the plans your clinic accepts.'},{value:'Self-pay',label:'Explain how to request an estimate.'},{value:'Billing questions',label:'Tell patients who to contact.'}]}],
+        ['process', 'School enrollment steps', 'Education · Explain how families move from application through registration', 'process', {heading:'How to enroll',style:{layout:'timeline'},steps:[{heading:'Check eligibility',body:'Explain age, location and enrollment requirements.'},{heading:'Submit an application',body:'List the documents and deadlines families should prepare for.'},{heading:'Confirm registration',body:'Describe how families receive their decision and next steps.'}]}],
+        ['cards', 'Construction project scope', 'Construction · Separate included work, optional upgrades, and owner responsibilities', 'cards', {heading:'What your project includes',style:{layout:'featured-deck'},items:[{heading:'Included work',body:'Describe the work and materials covered by your estimate.'},{heading:'Optional upgrades',body:'List choices to discuss before work begins.'},{heading:'What to prepare',body:'Explain what the property owner needs to arrange.'}]}],
+        ['faq', 'Wedding venue booking policies', 'Events · Answer booking, vendor, and weather questions before a tour', 'faq', {heading:'Planning your wedding here',style:{layout:'policy-sidebar'},entries:[{question:'When is the date reserved?',answer:'Explain the agreement and deposit required to hold a date.'},{question:'Can we bring our own vendors?',answer:'Describe requirements and any restrictions.'},{question:'What happens if it rains?',answer:'Describe the backup location and decision deadline.'}]}],
+        ['content', 'Museum accessibility planning', 'Culture · Explain accessible arrival, sensory conditions, and requesting accommodations', 'text', {heading:'Plan an accessible visit',style:{layout:'editorial-columns'},body:'Describe step-free entrances, accessible facilities, and places to take a quiet break. Explain how visitors can request specific accommodations before arriving.'}],
+        ['features', 'Farmers market vendor requirements', 'Agriculture · Outline seller eligibility, booth setup and what to bring', 'features', {heading:'Become a market vendor',items:['Eligibility: Explain which producers and products the market admits.','Booth setup: Describe space, timing and equipment rules.','Documents: List certificates or permits to prepare.']}],
+        ['cta', 'Library card enrollment', 'Public services · Guide residents to apply for borrowing access', 'cta', {heading:'Get a library card',style:{layout:'action-ticket'},body:'Explain who can apply and what proof of identity or address they need. Link to your application or branch information.',button:{label:'How to apply',url:''}}],
+        ['gallery', 'Interior renovation before and after', 'Design · Arrange project photos as a transformation rather than a generic portfolio', 'showcase', {heading:'Before and after the renovation',items:[],style:{tone:'light',spacing:'roomy',layout:'split'}}],
+        ['process', 'Repair intake and estimate approval', 'Automotive · Explain inspection, estimate, authorization and pickup', 'process', {heading:'From drop-off to pickup',steps:[{heading:'Describe the problem',body:'Tell us when it happens and what changed.'},{heading:'Review the estimate',body:'Explain how inspection results and options are shared.'},{heading:'Authorize the work',body:'Describe what approval is needed before repairs start.'},{heading:'Pick up your vehicle',body:'Explain payment and collection arrangements.'}]}],
+        ['facts', 'Trail and campsite conditions', 'Outdoor recreation · Explain route length, grade and practical conditions', 'facts', {heading:'Know before you go',facts:[{value:'Distance',label:'Add the route length and whether it is one-way or round trip.'},{value:'Terrain',label:'Describe surfaces, grade and obstacles.'},{value:'Facilities',label:'List drinking water, restrooms and overnight options.'}]}],
+        ['content', 'Food allergy and cross-contact notice', 'Hospitality · Explain how diners should communicate allergies and ask about preparation', 'text', {heading:'Food allergies and dietary needs',body:'Tell guests who to speak to before ordering. Describe how ingredient information is available and whether shared equipment can cause cross-contact.'}],
+        ['cards', 'Volunteer roles and commitments', 'Nonprofit · Help prospective volunteers compare kinds of work and time commitments', 'cards', {heading:'Find a volunteer role',items:[{heading:'One-time events',body:'List short opportunities and any physical requirements.'},{heading:'Regular shifts',body:'Explain scheduling and the training needed.'},{heading:'Remote support',body:'Describe tasks people can contribute from home.'}]}],
+        ['features', 'Restaurant menu index', 'Restaurant · Point diners to the parts of your menu', 'features', {heading:'Explore the menu',items:['Small plates and starters','Mains and sides','Desserts and drinks'],style:{layout:'menu-index'}}],
+        ['cards', 'Professional service matrix', 'Professional services · Compare services by the work they cover', 'cards', {heading:'Find the right service',items:[{heading:'Initial assessment',body:'Describe what a client gets from an initial consultation.'},{heading:'Project delivery',body:'Explain how the work is scoped and delivered.'},{heading:'Ongoing support',body:'Outline support options after the project ends.'}],style:{layout:'service-matrix'}}],
+        ['facts', 'Property specification stripe', 'Real estate · Present key listing specifications in a compact strip', 'facts', {heading:'Property at a glance',facts:[{value:'Bedrooms',label:'Enter the number of bedrooms.'},{value:'Bathrooms',label:'Enter the number of bathrooms.'},{value:'Floor area',label:'Enter the area and unit.'}],style:{layout:'property-stripe'}}],
+        ['process', 'Fitness training circuit', 'Fitness · Present a workout as a sequence of stations', 'process', {heading:'Training circuit',steps:[{heading:'Warm up',body:'Describe a gentle movement to prepare for the session.'},{heading:'Training station',body:'List the movement, duration and suggested difficulty.'},{heading:'Recover',body:'Explain when to rest or end the session.'}],style:{layout:'training-circuit'}}],
+        ['cta', 'Home repair assessment callout', 'Home repair · Explain what to gather before requesting an assessment', 'cta', {heading:'Request a repair assessment',body:'Describe the issue, when it started, and whether you have photos. Tell us how to reach you.',button:{label:'Request an assessment',url:''},style:{layout:'repair-callout'}}],
+        ['form', 'Hospitality inquiry sheet', 'Hospitality · Set expectations above a wide booking inquiry form', 'form', {heading:'Plan your stay',intro:'Tell us your dates, group size, and any accessibility needs. We’ll reply with options and availability.',enabled:true,collect_phone:false,submit_label:'Ask about availability',style:{layout:'inquiry-sheet'}}],
+        ['cards', 'Local partner spotlight', 'Economic development · Lead with one anchor partner and stack supporting organizations beside it', 'cards', {heading:'Partners in the community',items:[{heading:'Lead organization',body:'Introduce the partnership and who it serves.'},{heading:'Community partner',body:'Share what this partner contributes.'},{heading:'Business resource',body:'Point visitors to the next practical step.'}],style:{layout:'partner-spotlight'}}],
+        ['gallery', 'Archive storyboard', 'Museums and archives · Set a lead object beside supporting detail views', 'gallery', {heading:'Look closer at the collection',items:[],style:{layout:'archive-storyboard'}}],
+        ['process', 'Emergency-preparedness briefing ribbon', 'Community organizations · Put four concise preparedness steps on a single reading line', 'process', {heading:'Get ready together',steps:[{heading:'Know your risks',body:'List the conditions your local plan covers.'},{heading:'Make a plan',body:'Choose a meeting place and contact person.'},{heading:'Prepare essentials',body:'Share where to find your recommended list.'},{heading:'Practice the plan',body:'Set a date to walk through the steps together.'}],style:{layout:'briefing-ribbon'}}],
+        ['content', 'Architecture margin notes', 'Architecture · Anchor an editor’s note beside a longer project narrative', 'content', {heading:'Notes from the studio',body:'Explain the intent behind a design choice. Give enough context to make the plan understandable without technical jargon.',style:{layout:'margin-notes'}}],
+        ['testimonials', 'Consulting quote casebook', 'Consulting · Lead with an attributed case note and add two corroborating quotes', 'testimonials', {heading:'What clients say',quotes:[{quote:'Replace with a real client quote you have permission to use.',name:'Client name',role:'Client role'},{quote:'Add a second approved quote.',name:'Client name'},{quote:'Add a third approved quote.',name:'Client name'}],style:{layout:'quote-casebook'}}],
+        ['features', 'Continuing education workshop board', 'Continuing education · Lead with an outcome, then show two parallel learning tracks', 'features', {heading:'What you’ll leave with',items:['Describe the main skill this workshop teaches.','Track A: explain the first practical outcome.','Track B: outline the second practice exercise.'],style:{layout:'workshop-board'}}],
+        ['cards', 'Studio portfolio mosaic', 'Creative studio · Alternate two featured projects with compact companion projects', 'cards', {heading:'Selected work',items:[{heading:'Flagship project',body:'Describe the brief, constraints, and result.'},{heading:'Detail study',body:'Show one design problem and how it was resolved.'},{heading:'Independent experiment',body:'Share a technique you explored.'},{heading:'Second featured project',body:'Explain how your work changed the outcome.'}],style:{layout:'portfolio-mosaic'}}],
+        ['facts', 'Nonprofit outcome ledger', 'Nonprofit · Put outcome figures next to a full-width measurement note', 'facts', {heading:'What changed',facts:[{value:'People reached',label:'Enter a verified count and period.'},{value:'Services delivered',label:'Enter the verified count and unit.'},{value:'How we measure',label:'Explain your data source and what is not included.'}],style:{layout:'outcome-ledger'}}],
+        ['process', 'Retail fulfillment runbook', 'Retail · Separate fulfillment steps from a full-width exception handoff', 'process', {heading:'After you order',steps:[{heading:'Order confirmation',body:'Tell buyers when confirmation arrives.'},{heading:'Pack and dispatch',body:'Describe handling time and tracking.'},{heading:'Delivery',body:'Explain the delivery window and pickup options.'},{heading:'Need to change something?',body:'Give buyers a route for changes, delays or returns.'}],style:{layout:'fulfillment-runbook'}}],
     ];
-    presets.forEach(([type, title, description, preview, content]) => {
+    const compositionOptions = new Map();
+    const compositions = [];
+    let catalogData;
+    try { catalogData = JSON.parse(studio.querySelector('[data-builder-composition-catalog]')?.textContent || 'null'); }
+    catch { catalogData = null; }
+    if (catalogData?.version === 1) {
+        for (const design of catalogData.designs) {
+            const [industry, name, heading, type, items] = catalogData.kits[design.kit];
+            const rows = design.rows;
+            const entries = items.slice(0, rows.flat().length);
+            const content = {heading, style:{layout:design.id}};
+            if (type === 'cards' || type === 'process') content[type === 'cards' ? 'items' : 'steps'] = entries.map(([heading,body])=>({heading,body}));
+            if (type === 'facts') content.facts = entries.map(([value,label])=>({value,label}));
+            if (type === 'faq') content.entries = entries.map(([question,answer])=>({question,answer}));
+            if (type === 'features') content.items = entries.map(([label,body])=>label + ': ' + body);
+            const title = name + ' · ' + design.rhythm;
+            compositions.push({type,title,description:industry + ' · ' + heading,preview:'composition',content,rows});
+            compositionOptions.set(design.id, {type, title: 'Composition: ' + design.rhythm});
+        }
+    }
+    // All authored sections use the same existing typed blocks and picker.
+    const authoredTasks = new Map();
+    let authoredDesigns;
+    try { authoredDesigns = JSON.parse(studio.querySelector('[data-builder-authored-catalog]')?.textContent || '[]'); }
+    catch { authoredDesigns = []; }
+    if (Array.isArray(authoredDesigns)) for (const design of authoredDesigns) {
+        const type = design?.content?.type;
+        if (!allowed.includes(type) || design.content.style?.layout !== design.id) continue;
+        if (typeof design.task === 'string' && design.task.trim()) authoredTasks.set(design.id, design.task);
+        const description = design.industry + ' · ' + design.description;
+        const existing = compositions.find(entry => entry.type === type && entry.content?.style?.layout === design.id);
+        if (existing) {
+            Object.assign(existing, {title:design.name, description, content:design.content, rows:design.preview_rows});
+            compositionOptions.set(design.id, {type, title:design.name});
+            continue;
+        }
+        const preset = presets.find(entry => entry[0] === type && entry[4]?.style?.layout === design.id);
+        if (preset) {
+            preset[1] = design.name; preset[2] = description; preset[4] = design.content;
+            continue;
+        }
+        if (compositionOptions.has(design.id)) continue;
+        compositions.push({type, title:design.name, description, preview:'composition', content:design.content, rows:design.preview_rows});
+        if (!design.replaces_existing) compositionOptions.set(design.id, {type, title:design.name});
+    }
+    const catalog = presets.map(([type,title,description,preview,content])=>({type,title,description,preview,content}))
+        .concat(compositions).map(({type,title,description,preview,content,rows})=>({
+        rows,
+        type, title, description, preview, content,
+        category: pickerCategory(type)?.value || '',
+        search: [type, names[type], title, description, authoredTasks.get(content?.style?.layout), pickerCategory(type)?.textContent, pickerCategory(type)?.dataset.searchAliases].join(' ').toLowerCase(),
+    }));
+    function makePreset({type, title, description, preview, content, rows}) {
         const item = button('', () => {
             if (stack.length >= 30 || (type === 'form' && stack.some(block => block.type === 'form'))) return;
+            if (form.querySelector('[name="access_visibility"]')?.value === 'members' && sectionPublicOnly({type, ...content})) {
+                setStatus('This block has public-only images, links or a contact form. It cannot be inserted into a members-only page. Your draft is kept.');
+                return;
+            }
             const index = paletteInsertionIndex();
             if (index === null) { setStatus(stalePlacement); return; }
             stack.splice(index, 0, {type, ...JSON.parse(JSON.stringify(content))});
@@ -801,22 +903,35 @@
             setStatus(title + ' added at position ' + (index + 1) + '.');
         }, 'studio-preset');
         item.dataset.insert = type;
-        const category = pickerCategory(type);
-        item.dataset.category = category?.value || '';
-        item.dataset.search = [type, names[type], title, description, category?.textContent, category?.dataset.searchAliases].join(' ').toLowerCase();
-        const graphic = node('span', 'studio-preset-graphic studio-tile-' + preview);
+        item.disabled = stack.length >= 30 || (type === 'form' && stack.some(block => block.type === 'form'));
+        const graphic = node('span', rows ? 'studio-composition-graphic' : 'studio-preset-graphic studio-tile-' + preview);
         graphic.setAttribute('aria-hidden', 'true');
-        for (let i = 0; i < 3; i++) graphic.append(node('i'));
+        if (rows) {
+            for (const row of rows) {
+                const diagram = node('span', 'studio-composition-row');
+                diagram.style.gridTemplateColumns = row.map(width=>width + 'fr').join(' ');
+                for (const _width of row) diagram.append(node('i'));
+                graphic.append(diagram);
+            }
+        } else {
+            for (let i = 0; i < 3; i++) graphic.append(node('i'));
+        }
         item.append(graphic, node('strong', '', title), node('small', '', description));
-        paletteOptions.append(item);
-    });
+        return item;
+    }
     paletteTriggers.forEach(control => control.addEventListener('click', () => setPalette(palette.hidden || palettePlacement !== null, control)));
     studio.querySelector('[data-close-palette]').addEventListener('click', () => setPalette(false));
-    paletteSearch.addEventListener('input', () => filterPalette(true));
-    paletteCategory?.addEventListener('change', () => filterPalette(true));
+    paletteSearch.addEventListener('input', () => { palettePage = 0; filterPalette(true); });
+    paletteCategory?.addEventListener('change', () => { palettePage = 0; filterPalette(true); });
+    palettePrevious?.addEventListener('click', () => changePalettePage(-1));
+    paletteNext?.addEventListener('click', () => changePalettePage(1));
     // The picker lives inside the draft form. Searching must never submit it.
     paletteSearch.addEventListener('keydown', event => {
         if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
+        if (event.key === 'ArrowDown' && !event.isComposing) {
+            const first = paletteOptions.querySelector('button:not(:disabled)');
+            if (first) { event.preventDefault(); first.focus(); }
+        }
     });
     palette.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); setPalette(false); } });
     historyUndo?.addEventListener('click', () => restoreHistory(-1));

@@ -30,11 +30,13 @@ $sectionLibraryAllowed = is_array($authUser ?? null)
 $sectionLibraryPath = '/services/' . (int) $service['id'] . '/builder/sections';
 $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 ?>
-<link rel="stylesheet" href="/assets/block-studio.css?v=pricing-cards-1">
+<link rel="stylesheet" href="/assets/block-studio.css?v=builder-compositions-1">
 <section id="block-studio" class="block-studio" data-media-service="<?= isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY]) ? '0' : e((string) $service['id']) ?>" <?= $sectionLibraryAllowed ? 'data-section-library="' . e($sectionLibraryPath) . '"' : '' ?> aria-labelledby="block-studio-title" hidden>
     <input type="hidden" name="content_mode" data-stack-mode value="<?= $hasStack ? 'blocks' : '' ?>">
     <input type="hidden" name="block_stack_json" data-stack-input value="<?= e((string) json_encode($displayStack, $studioJson)) ?>">
     <script type="application/json" data-studio-media><?= json_encode($mediaChoices, $studioJson) ?></script>
+    <script type="application/json" data-builder-composition-catalog><?= json_encode(\App\Services\BuilderCompositionCatalog::snapshot(), $studioJson) ?></script>
+    <script type="application/json" data-builder-authored-catalog><?= json_encode(\App\Services\BuilderAuthoredCatalog::snapshot(), $studioJson) ?></script>
     <div class="studio-intro">
         <div><h2 id="block-studio-title">Page content</h2>
             <p>Add a block, open it to edit, then save your draft. Move buttons work with keyboard and touch.</p></div>
@@ -56,6 +58,7 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
             <p role="status" aria-live="polite" data-section-message></p><div class="studio-library-results" data-section-results></div><button class="studio-button" type="button" data-section-older hidden>Older sections</button>
         </div>
         <?php endif; ?>
+        <p class="studio-item-guidance" data-starter-control>Mix blocks from any category on the same page. Search and filters only change what you see here.</p>
         <label class="studio-field" data-starter-control>
             <span class="studio-label">Search blocks</span>
             <input type="search" data-palette-search autocomplete="off" placeholder="Try gallery, FAQ or contact">
@@ -71,7 +74,14 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
         </label>
         <p id="block-category-help" class="studio-item-guidance" data-starter-control>Categories help you browse. Mix and match blocks from any category on the same page.</p>
         <p hidden data-palette-empty>No blocks match. Try a different search.</p>
+        <p role="status" aria-live="polite" tabindex="-1" data-palette-result-status></p>
         <div class="studio-palette-grid" data-palette-options></div>
+        <div class="studio-actions" data-starter-control>
+            <div class="studio-actions" data-palette-pagination hidden>
+                <button class="studio-button" type="button" data-palette-previous>Previous blocks</button>
+                <button class="studio-button" type="button" data-palette-next>Next blocks</button>
+            </div>
+        </div>
     </div>
     <p class="studio-help">Edits stay private until you save and publish. Open one block at a time; use the outline to jump between them.</p>
     <details class="border rounded p-2 mb-3" data-stack-outline hidden>
@@ -97,5 +107,5 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=builder-text-styles-4" defer></script>
+<script src="/assets/block-studio.js?v=builder-library-batch-3" defer></script>
 <?php require __DIR__ . '/builder-outline-search.php'; ?>

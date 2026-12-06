@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-cta-invitation-anchor",
+      "name": "Bookshop invitation",
+      "industry": "Bookshops and retail",
+      "description": "An oversized native enquiry link becomes the bright cover of a bookshop invitation, beside a quiet preparation column and beneath a compact shared heading.",
+      "task": "Ask about a particular book without confusing an enquiry with an order or reservation.",
+      "hierarchy": "The context heading spans the section. The complete preparation precedes a monumental native enquiry link in source order. Wide layouts place preparation beside the link; narrow layouts retain the linear sequence. An inset geometric arrow belongs to the action, and only that link is interactive.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "A book in mind?",
+        "body": "Tell us the title, author and the edition or format you are looking for. An ISBN helps distinguish similar editions.\n\nLooking for something less specific? Share the kind of reading you enjoy. Your enquiry starts a conversation with the shop; it does not place an order or reserve stock.",
+        "button": {
+          "label": "Ask about a book",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-invitation-anchor",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-offer-title-address",
+      "name": "Garden consultation folios",
+      "industry": "Garden design",
+      "description": "Generous serif offer identities occupy illustrated geometric margins, while the complete quote basis, preparation and scope stay together on an adjoining consultation folio.",
+      "task": "Choose and scope the garden conversation around an actual decision.",
+      "hierarchy": "A large editorial section title introduces two complete offer folios. Each offer has its own prominent identity margin with a geometric corner accent; quote basis, unit, preparation, inclusions and action share the adjoining reading area. On small screens the identity opens its own complete scope.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Make room for the garden you have in mind.",
+        "body": "Start with the decision you need to make. Agree the visit, available information and written output before commissioning further design work.",
+        "plans": [
+          {
+            "heading": "Garden planning",
+            "price": "Visit proposal",
+            "unit": "For your site and an agreed conversation",
+            "body": "Tell us how you use the garden, what you would like to change and which parts need a closer look.",
+            "features": [
+              "Uses, routines and features to retain",
+              "Plans, photographs and site constraints to review",
+              "Written notes and a next-step brief to agree"
+            ],
+            "featured": false,
+            "badge": "Begin with the setting",
+            "button": {
+              "label": "Discuss garden planning",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Layout review",
+            "price": "Review proposal",
+            "unit": "For a garden direction already taking shape",
+            "body": "Bring the layout or ideas you already have, together with the decisions that remain open. Further design work is scoped separately.",
+            "features": [
+              "The layout and supporting material to review",
+              "Open questions and site assumptions to confirm",
+              "The format of the review notes to agree"
+            ],
+            "featured": false,
+            "badge": "Build on an idea",
+            "button": {
+              "label": "Discuss a layout review",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-offer-title-address",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-handover-premise",
+      "name": "Retail handover dossiers",
+      "industry": "Independent retail",
+      "description": "Two shaped dossier panels make a complete deliverable statement the dominant reading surface inside each offer. Compact quote terms establish context; source and approval checks support the deliverable below.",
+      "task": "Choose and scope the record the retail team needs to use.",
+      "hierarchy": "Each panel opens with its offer identity and quote terms, then a brief preparation sentence. The first real inclusion is set as a large deliverable statement, followed by subordinate source and handover checks. Two equal panels share the wide view and stack in source order on narrow screens.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Good records. Clear handovers.",
+        "body": "Commission information your team can use. Agree the products, source checks and handover format before work begins.",
+        "plans": [
+          {
+            "heading": "Product record pack",
+            "price": "Scope proposal",
+            "unit": "For the product range you agree",
+            "body": "Identify the products and the questions your team needs the records to answer.",
+            "features": [
+              "A product record your team can work from.",
+              "Link source material and product variants",
+              "Agree who checks the wording and where the record lives"
+            ],
+            "featured": false,
+            "badge": "Product information",
+            "button": {
+              "label": "Discuss product records",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Care information pack",
+            "price": "Documentation proposal",
+            "unit": "For the products and sources you agree",
+            "body": "Bring the supplier information available and explain how your shop intends to share it.",
+            "features": [
+              "Care guidance connected to the right product.",
+              "Keep supplier documents with the product reference",
+              "Separate checked guidance from questions still to confirm"
+            ],
+            "featured": false,
+            "badge": "Care information",
+            "button": {
+              "label": "Discuss care information",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-handover-premise",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

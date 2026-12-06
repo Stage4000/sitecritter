@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-facts-product-fit-hub",
+      "name": "Product fit hub",
+      "industry": "Retail and ecommerce",
+      "description": "Evaluate a daily-use item around one central fit decision and four related checks.",
+      "task": "Evaluate a daily-use item around one central fit decision and four related checks.",
+      "hierarchy": "The fit definition spans the centre of two reading rows; four peer checks surround that shared decision. Narrow screens retain complete source-order definitions.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Put the fit decision at the centre of your checks",
+        "facts": [
+          {
+            "value": "Fit",
+            "label": "The useful choice is the item that suits the things you carry and the places where you use it. Compare those needs before selecting a size."
+          },
+          {
+            "value": "Workspace",
+            "label": "Consider the desk, shelf or storage space where the item will spend most of its time. Check its external dimensions against that space."
+          },
+          {
+            "value": "Travel",
+            "label": "Include the journeys and carrying arrangements that matter to you. Ask about dimensions or handling details that are unclear."
+          },
+          {
+            "value": "Care",
+            "label": "Read the material and care information supplied for the item. Ask the shop before relying on a care method that is not described."
+          },
+          {
+            "value": "Questions",
+            "label": "Bring the measurements or practical questions that affect your choice. A useful enquiry explains the situation you are trying to accommodate."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-product-fit-hub",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-collection-route-brief",
+      "name": "Collection route brief",
+      "industry": "Retail fulfilment",
+      "description": "Understand the different records needed for collection or delivery without mistaking both routes for required steps.",
+      "task": "Understand the different records needed for collection or delivery without mistaking both routes for required steps.",
+      "hierarchy": "A shared choice opens two independent definition lanes: collection and its handover record, delivery and its address record. One common order record closes both lanes.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Keep the chosen route and its records together",
+        "facts": [
+          {
+            "value": "Choice",
+            "label": "The route selected for the order determines which arrangements need to be confirmed. Collection and delivery are alternatives; use the information for the route you choose."
+          },
+          {
+            "value": "Collection",
+            "label": "Collection arrangements identify the agreed location and the person collecting. The shop can explain what confirmation is needed for the handover."
+          },
+          {
+            "value": "Handover",
+            "label": "The collection note connects the order reference with the agreed pickup details. Check those details before making a journey."
+          },
+          {
+            "value": "Delivery",
+            "label": "Delivery arrangements identify the destination and any access information needed to discuss the available service. Confirm the offered option before relying on it."
+          },
+          {
+            "value": "Address",
+            "label": "The delivery note keeps the recipient, destination and agreed instructions connected to the order. Ask the shop to correct unclear details."
+          },
+          {
+            "value": "Record",
+            "label": "The final order record keeps the chosen route and confirmed arrangements in one place. Refer to that record when asking about a change."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-collection-route-brief",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

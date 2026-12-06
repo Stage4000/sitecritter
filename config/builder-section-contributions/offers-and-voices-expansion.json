@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-pricing-inclusion-docket",
+      "name": "Inclusion-led docket",
+      "industry": "Archives and collections",
+      "description": "A detailed inclusion record sits beside a persistent commercial brief and enquiry rail.",
+      "task": "Understand the boundaries of a collection-scoping commission before requesting a proposal.",
+      "hierarchy": "A narrow commercial rail holds the offer identity, quote basis, brief and action. The inclusion record occupies the full adjoining height as the primary reading area.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Put the collection brief beside the work it covers",
+        "body": "A useful digitization proposal begins with the material, intended use and responsibilities. Agree the planning work before commissioning capture, cataloguing or storage.",
+        "plans": [
+          {
+            "heading": "Collection scoping consultation",
+            "price": "Scope proposal",
+            "unit": "For an agreed collection brief",
+            "body": "Review the collection and the intended outputs together. The written scope identifies the planning work and the decisions that remain with the collection owner.",
+            "features": [
+              "Material: identify the formats, condition notes and collection boundaries available for discussion.",
+              "Purpose: record who needs to use the resulting files and what they need to find.",
+              "Description: agree the information needed to connect each file to its source item.",
+              "Responsibility: identify who can approve handling, descriptions and access decisions.",
+              "Output: distinguish a planning record from digitization or cataloguing delivery.",
+              "Dependencies: record the information, permissions and specialist input still needed.",
+              "Handover: agree how the scope and unresolved questions will be documented."
+            ],
+            "featured": false,
+            "badge": "Planning commission",
+            "button": {
+              "label": "Discuss the collection",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-inclusion-docket",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-commonplace-flow",
+      "name": "Commonplace quotation flow",
+      "industry": "Culture and education",
+      "description": "Two attributed historical excerpts share a continuous reading measure, framed explicitly as inspiration.",
+      "task": "Read concise historical excerpts and their source context without presenting them as customer endorsements.",
+      "hierarchy": "Quotations and their credits flow as continuous inline reading, with source credits attached to each excerpt. There are no independent quotation cards, attribution columns or aligned credit bands.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Historical excerpts for an inspiration notebook",
+        "quotes": [
+          {
+            "quote": "If there is no struggle, there is no progress.",
+            "name": "Frederick Douglass",
+            "role": "Historical speech excerpt · West India Emancipation · inspiration",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "I like the dreams of the future better than the history of the past.",
+            "name": "Thomas Jefferson",
+            "role": "Historical letter excerpt · to John Adams · inspiration",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-commonplace-flow",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "source_urls": [
+        "https://home.nps.gov/frdo/learn/historyculture/thoughts-for-all-time.htm",
+        "https://tjrs.monticello.org/letter/1388"
+      ]
+    }
+  ]
+}

@@ -7,7 +7,7 @@ use App\Application;
 use DOMDocument;
 use RuntimeException;
 
-/** Copy referenced, owned uploads into the immutable release; never fetch remote URLs. */
+/** Capture owned uploads and pinned library illustrations; never fetch remote URLs. */
 final class BuilderReleaseAssets
 {
     private const IMAGE_LIMIT = 2097152;
@@ -32,6 +32,18 @@ final class BuilderReleaseAssets
             foreach ($images as $index => $image) {
                 $source = $image['source'];
                 $path = parse_url($source, PHP_URL_PATH);
+                // Match the exact local path or the renderer's exact platform URL, never an alias.
+                $platform = rtrim((string) $this->app->config('url'), '/');
+                $library = $platform !== '' && str_starts_with($source, $platform . '/')
+                    ? substr($source, strlen($platform)) : $source;
+                if (BuilderLibraryMedia::known($library)) {
+                    $bytes = BuilderLibraryMedia::read($library);
+                    $relative = 'media/' . hash('sha256', $bytes) . '.webp';
+                    $artifact['files'][$relative] = $bytes;
+                    $replacements[] = ['offset' => $image['offset'], 'length' => $image['length'], 'value' => '/' . $relative];
+                    $expectedSources[$index] = '/' . $relative;
+                    continue;
+                }
                 if (!is_string($path) || !str_starts_with($path, '/uploads/')) { continue; }
                 $host = parse_url($source, PHP_URL_HOST);
                 if ($host !== null && $host !== parse_url((string) $this->app->config('url'), PHP_URL_HOST)) {

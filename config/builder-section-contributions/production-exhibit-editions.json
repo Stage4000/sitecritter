@@ -1,0 +1,560 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-cards-stage-department-scenic-callboard",
+      "name": "Stage department scenic callboard",
+      "industry": "Theater production",
+      "description": "A scene lead opens with a narrow square reference below its label. The two other departments share a text-and-link row under the lead.",
+      "task": "Send each question to the right crew",
+      "hierarchy": "A scene lead opens with a narrow square reference below its label. The two other departments share a text-and-link row under the lead.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Send each question to the right crew",
+        "items": [
+          {
+            "heading": "Scenery",
+            "body": "Describe the scene change and say what needs to move between acts.",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Example workshop materials on a production workbench",
+            "button": {
+              "label": "Ask the scenery lead",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Lighting",
+            "body": "Tell the crew which scene and moment needs a look.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the lighting lead",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Sound",
+            "body": "Mark the line, action or cue that starts the sound.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the sound lead",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-stage-department-scenic-callboard",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-gallery-installation-wide-label-stub",
+      "name": "Gallery installation wide label stub",
+      "industry": "Exhibition installation",
+      "description": "One wide title tag takes the first two positions. Two exacting label checks each sit in a perforated stub below it.",
+      "task": "Check the wall-label proof",
+      "hierarchy": "One wide title tag takes the first two positions. Two exacting label checks each sit in a perforated stub below it.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Check the wall-label proof",
+        "facts": [
+          {
+            "value": "Approved title",
+            "label": "Match the artist’s approved spelling and letter case exactly."
+          },
+          {
+            "value": "Credit line",
+            "label": "Confirm who should appear and in which order."
+          },
+          {
+            "value": "Check again in place",
+            "label": "Read the label at normal viewing distance under the gallery lighting."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-gallery-installation-wide-label-stub",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-show-call-cue-to-clear-columns",
+      "name": "Show call cue-to-clear columns",
+      "industry": "Live stage",
+      "description": "A cue number sits on a slim edge at the start of each row, while a clear action heading and a one-sentence description align across the call sheet.",
+      "task": "Keep a cue easy to call",
+      "hierarchy": "A cue number sits on a slim edge at the start of each row, while a clear action heading and a one-sentence description align across the call sheet.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Keep a cue easy to call",
+        "steps": [
+          {
+            "heading": "Confirm the cue location",
+            "body": "Mark the line or movement that tells everyone a cue is coming."
+          },
+          {
+            "heading": "Write a clear action",
+            "body": "Use the same name the crew recognizes for that action."
+          },
+          {
+            "heading": "Test the transition",
+            "body": "Run the cue and the moment after it before moving on."
+          },
+          {
+            "heading": "Mark it ready",
+            "body": "Note any decisions the next person using the sheet needs to know."
+          }
+        ],
+        "style": {
+          "layout": "section-process-show-call-cue-to-clear-columns",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-preview-screening-side-admit-ticket",
+      "name": "Preview screening side admit ticket",
+      "industry": "Independent cinema",
+      "description": "One restrained admission ticket places the headline and copy in a deep body. A smaller, attached action stub grows into a full-width action on phones.",
+      "task": "Bring a work in progress to a preview",
+      "hierarchy": "One restrained admission ticket places the headline and copy in a deep body. A smaller, attached action stub grows into a full-width action on phones.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Bring a work in progress to a preview",
+        "body": "Tell the programmer the format, running time and what kind of audience feedback would be useful. You don’t need to include a private viewing password.",
+        "button": {
+          "label": "Ask about a preview screening",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-preview-screening-side-admit-ticket",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-exhibition-borrower-open-twin-manual",
+      "name": "Exhibition borrower open twin manual",
+      "industry": "Exhibition lending",
+      "description": "Four independent disclosures align as two paired leaves. A spine separates the pairs while preserving native open and close behavior.",
+      "task": "Answer questions before a loan",
+      "hierarchy": "Four independent disclosures align as two paired leaves. A spine separates the pairs while preserving native open and close behavior.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Answer questions before a loan",
+        "entries": [
+          {
+            "question": "What information helps with a first enquiry?",
+            "answer": "Mention the work, approximate dates and who is organizing the exhibition."
+          },
+          {
+            "question": "When do we confirm transport?",
+            "answer": "Agree the route, handling arrangements and responsibilities in writing before booking anything."
+          },
+          {
+            "question": "Who writes the display credit?",
+            "answer": "Ask the lender for its preferred wording and share a proof before printing."
+          },
+          {
+            "question": "How do we close the loan?",
+            "answer": "Confirm the return timing and how each side records the handover."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-exhibition-borrower-open-twin-manual",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-rehearsal-hours-long-short-strip",
+      "name": "Rehearsal hours long-short strip",
+      "industry": "Rehearsal spaces",
+      "description": "Three booking scopes use a vertical single-column index at all widths, each with its own horizontally separated rate badge and decision action on larger screens.",
+      "task": "Choose a rehearsal slot",
+      "hierarchy": "Three booking scopes use a vertical single-column index at all widths, each with its own horizontally separated rate badge and decision action on larger screens.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Choose a rehearsal slot",
+        "body": "Example options. Contact the room to check availability, rates and supplied equipment.",
+        "plans": [
+          {
+            "heading": "Short run",
+            "price": "Hourly",
+            "unit": "for a focused session",
+            "body": "A short session for a small section of the performance.",
+            "features": [
+              "Ask what is already set up."
+            ],
+            "badge": "Short",
+            "featured": false,
+            "button": {
+              "label": "Ask about an hourly slot",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Full run",
+            "price": "Half day",
+            "unit": "including the setup window",
+            "body": "Time to check transitions and reset between runs.",
+            "features": [
+              "Quote setup and cleanup in the reservation."
+            ],
+            "badge": "Extended",
+            "featured": true,
+            "button": {
+              "label": "Discuss a half day",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Final call",
+            "price": "By quote",
+            "unit": "when the room needs a special setup",
+            "body": "Agree equipment and any on-site help before reserving.",
+            "features": [
+              "Send the detailed space requirements."
+            ],
+            "badge": "Custom",
+            "featured": false,
+            "button": {
+              "label": "Share a room specification",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-rehearsal-hours-long-short-strip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-theater-front-house-mini-program",
+      "name": "Theater front-of-house mini program",
+      "industry": "Performing arts",
+      "description": "A wide top item reads as a short highlighted programme note. Three smaller notes begin under a physical-looking folded seam.",
+      "task": "Know what happens at the door",
+      "hierarchy": "A wide top item reads as a short highlighted programme note. Three smaller notes begin under a physical-looking folded seam.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Know what happens at the door",
+        "items": [
+          "Before leaving. Keep your ticket or booking name available.",
+          "At the doors. Ask the usher where to wait or find your seat.",
+          "During the show. Follow the venue’s guidance on returning after an interval.",
+          "After the show. Tell a staff member if you left something behind."
+        ],
+        "style": {
+          "layout": "section-features-theater-front-house-mini-program",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-production-design-vertical-twin-contact-rail",
+      "name": "Production design vertical twin contact rail",
+      "industry": "Scenic design",
+      "description": "The first two pictures make a contact column. Three supporting pictures take alternating inner bands across the right panel on wide screens.",
+      "task": "Share the set’s material references",
+      "hierarchy": "The first two pictures make a contact column. Three supporting pictures take alternating inner bands across the right panel on wide screens.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Share the set’s material references",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/stay-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/stay-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-production-design-vertical-twin-contact-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-scene-rehearsal-side-note-margin",
+      "name": "Scene rehearsal side-note margin",
+      "industry": "Theater workshops",
+      "description": "Two bounded quote-and-credit notes sit as marginalia to a larger headline. The phone layout reads as a vertical annotated page.",
+      "task": "Make rehearsal notes specific",
+      "hierarchy": "Two bounded quote-and-credit notes sit as marginalia to a larger headline. The phone layout reads as a vertical annotated page.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Make rehearsal notes specific",
+        "quotes": [
+          {
+            "quote": "Pick one transition you want the group to run again and describe the cue for it.",
+            "name": "Example director note",
+            "role": "A request the cast can repeat",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Can we start at the prior line so I can hear the cue in context?",
+            "name": "Example cast response",
+            "role": "A useful follow-up",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-scene-rehearsal-side-note-margin",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-program-submission-narrow-spine",
+      "name": "Program submission narrow spine",
+      "industry": "Arts programming",
+      "description": "A narrow vertical page holds separate bordered rows for each form field. A message field and a full-width action cap the sheet.",
+      "task": "Send a program idea",
+      "hierarchy": "A narrow vertical page holds separate bordered rows for each form field. A message field and a full-width action cap the sheet.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Send a program idea",
+        "intro": "Give the program team a short description, audience and approximate duration. Please leave out private account or payment details.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a program idea",
+        "success_message": "Your program idea was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-program-submission-narrow-spine",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-show-program-cover-plate",
+      "name": "Show program cover plate",
+      "industry": "Performing arts",
+      "description": "A tall title plate and short introduction sit inside one framed page. A cover picture sits as a separate neighbor with both pieces aligned at the top.",
+      "task": "Write the note that opens the program",
+      "hierarchy": "A tall title plate and short introduction sit inside one framed page. A cover picture sits as a separate neighbor with both pieces aligned at the top.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "content",
+        "heading": "Write the note that opens the program",
+        "body": "Give the audience just enough to find their way into the work. Name the idea, question or moment that brought this program together, and leave enough room for people to notice their own details.\n\nKeep logistical notes about breaks, re-entry or running time in a separate visitor information section that anyone can find quickly.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Example printed sketchbook for a program cover composition",
+        "style": {
+          "layout": "section-content-show-program-cover-plate",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-screening-copy-tech-check-spine",
+      "name": "Screening copy tech check spine",
+      "industry": "Screening operations",
+      "description": "An exact label and its explanation run across one common line with a tightening top-and-bottom border, and the last test result is set apart.",
+      "task": "Log the copy you actually tested",
+      "hierarchy": "An exact label and its explanation run across one common line with a tightening top-and-bottom border, and the last test result is set apart.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Log the copy you actually tested",
+        "facts": [
+          {
+            "value": "Copy name",
+            "label": "Write down the full file name before the test begins."
+          },
+          {
+            "value": "Sound and image",
+            "label": "Check the first section, a middle section and the end."
+          },
+          {
+            "value": "Record the check",
+            "label": "Save the date and result beside the copy you screened."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-screening-copy-tech-check-spine",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-exhibit-credit-with-companion-panel",
+      "name": "Exhibit credit with companion panel",
+      "industry": "Museum teamwork",
+      "description": "One named credit is set against a tall companion lane, while a smaller additional credit sits below as a native editable panel.",
+      "task": "Give credit people can follow",
+      "hierarchy": "One named credit is set against a tall companion lane, while a smaller additional credit sits below as a native editable panel.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Give credit people can follow",
+        "items": [
+          {
+            "heading": "Artist and lenders",
+            "body": "Ask each participant for the exact credit line they would like used.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss primary credit",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Installation team",
+            "body": "Publish only the credits the team has approved and include the roles where useful.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Send an installation correction",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-exhibit-credit-with-companion-panel",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

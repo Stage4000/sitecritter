@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-cta-action-masthead",
+      "name": "The action masthead",
+      "industry": "Design studios and creative services",
+      "description": "A dominant enquiry link opens above a quiet identifying heading and preparation colophon.",
+      "task": "Prepare a practical initial design conversation through the existing contact route.",
+      "hierarchy": "The actual enquiry action occupies the full opening masthead. The identifying heading and complete preparation follow in a subordinate two-part colophon. This differs from a heading with an inline action, a middle action ribbon and a large action beside its preparation.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "A useful first conversation",
+        "body": "Tell us what you want the room to support, the setting already in place and the questions that need an answer. A sketch or a reference can help explain the idea.",
+        "button": {
+          "label": "Discuss the room",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-action-masthead",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-reference-canopy",
+      "name": "The reference canopy",
+      "industry": "Interiors and creative services",
+      "description": "A broad complete setting shelters a shared apron of supporting reference images.",
+      "task": "Compare original concept illustrations as working references, without presenting completed client projects.",
+      "hierarchy": "The first complete illustration establishes a broad setting. All following studies share one supporting apron cut into its lower edge, rather than becoming alternating context-and-inset pairs or side thumbnails. The wide apron starts as one three-study register and continues in complete rows when more images are supplied. Single-image, narrow and enlarged-text views show the complete natural sequence.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Illustrated rooms and their working details",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-reference-canopy",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "media_alt_provenance": "Exact approved BuilderLibraryMedia alternatives; concept illustrations rather than completed client work."
+    },
+    {
+      "id": "section-gallery-persistent-comparator",
+      "name": "The persistent visual comparator",
+      "industry": "Interiors and creative services",
+      "description": "One complete setting remains available beside the later studies as the page scrolls.",
+      "task": "Compare original concept illustrations as working references, without presenting completed client projects.",
+      "hierarchy": "The first actual illustration holds the reference side of a two-part comparison while the later whole illustrations continue down the adjoining study column in source order. The image persists within its own gallery, rather than keeping a title rail fixed, layering every image as a leaf or arranging a static central reference table. Single-image, narrow, enlarged-text and reduced-motion views use ordinary complete linear reading.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Keep a setting beside its reference studies",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-persistent-comparator",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "media_alt_provenance": "Exact approved BuilderLibraryMedia alternatives; concept illustrations rather than completed client work."
+    }
+  ]
+}

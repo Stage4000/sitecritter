@@ -1,0 +1,645 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-facts-recreation-drop-in-board-postmarks",
+      "name": "Recreation drop-in board postmarks",
+      "industry": "Recreation centers",
+      "description": "Two wider notices share the first row. A single slim attendance reminder takes the inner section of a separate lower rail.",
+      "task": "Check the details before a drop-in",
+      "hierarchy": "Two wider notices share the first row. A single slim attendance reminder takes the inner section of a separate lower rail.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Check the details before a drop-in",
+        "facts": [
+          {
+            "value": "Session time",
+            "label": "Check the venue’s current session schedule."
+          },
+          {
+            "value": "Where to meet",
+            "label": "Use the entrance and check-in point the venue gives you."
+          },
+          {
+            "value": "Space available",
+            "label": "Ask if the session can take drop-ins that day."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-recreation-drop-in-board-postmarks",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-beginner-sports-tryout-outer-corner",
+      "name": "Beginner sports tryout outer corner",
+      "industry": "Beginner sport clubs",
+      "description": "A vertical action panel occupies the left edge of the invitation. The title and note align across two lines to its right; phones read the title, note and action in order.",
+      "task": "Try the group before joining",
+      "hierarchy": "A vertical action panel occupies the left edge of the invitation. The title and note align across two lines to its right; phones read the title, note and action in order.",
+      "preview_rows": [
+        [
+          3,
+          9
+        ],
+        [
+          3,
+          9
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Try the group before joining",
+        "body": "Tell the club what you have tried before and which day you can attend. Ask what equipment, if any, you should bring.",
+        "button": {
+          "label": "Ask about a trial session",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-beginner-sports-tryout-outer-corner",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-club-session-first-to-last-clock-strip",
+      "name": "Club session first-to-last clock strip",
+      "industry": "Recreation programs",
+      "description": "The three stages trace a stepped outer edge: a short first note, a broad second note with two text lanes and a final narrower resolution.",
+      "task": "Know how a club session runs",
+      "hierarchy": "The three stages trace a stepped outer edge: a short first note, a broad second note with two text lanes and a final narrower resolution.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Know how a club session runs",
+        "steps": [
+          {
+            "heading": "Check in with the host",
+            "body": "Tell the organizer it is your first visit and ask where to wait."
+          },
+          {
+            "heading": "Follow the session plan",
+            "body": "Listen for where the group will start and how it will divide the space."
+          },
+          {
+            "heading": "Ask what comes next",
+            "body": "At the end, check how to book or attend another session."
+          }
+        ],
+        "style": {
+          "layout": "section-process-club-session-first-to-last-clock-strip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-sports-club-guest-visit-ticket-bands",
+      "name": "Sports club guest visit ticket bands",
+      "industry": "Recreation clubs",
+      "description": "A two-column frame makes room for two questions on the right. The left is one vertical title-and-lead strip with a third native disclosure appended to it.",
+      "task": "Plan a guest visit",
+      "hierarchy": "A two-column frame makes room for two questions on the right. The left is one vertical title-and-lead strip with a third native disclosure appended to it.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Plan a guest visit",
+        "entries": [
+          {
+            "question": "Do guests need to book first?",
+            "answer": "Ask the club which sessions welcome guests and wait for it to confirm a place."
+          },
+          {
+            "question": "Can I bring someone with me?",
+            "answer": "Mention visitors when contacting the club so it can tell you which spaces they can use."
+          },
+          {
+            "question": "What should I wear?",
+            "answer": "Check the club’s guidance for the session and venue before setting off."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-sports-club-guest-visit-ticket-bands",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-community-league-entry-day-rate-hybrid",
+      "name": "Community league entry day-rate hybrid",
+      "industry": "Community leagues",
+      "description": "Two shorter passes step from left to right. The final league pass closes the frame as a wider horizontal panel with its own independent price and action.",
+      "task": "Compare ways to come along",
+      "hierarchy": "Two shorter passes step from left to right. The final league pass closes the frame as a wider horizontal panel with its own independent price and action.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare ways to come along",
+        "body": "Illustrative options. Ask the league which sessions are open and what each option costs.",
+        "plans": [
+          {
+            "heading": "Watch first",
+            "price": "Spectator",
+            "unit": "if the venue allows",
+            "body": "Watch a session to learn how the group runs.",
+            "badge": "Look around",
+            "features": [
+              "Ask where guests can sit."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about watching",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Try a session",
+            "price": "Drop-in",
+            "unit": "with a confirmed place",
+            "body": "Join one beginner session before deciding about regular participation.",
+            "badge": "Try once",
+            "features": [
+              "Check the schedule and what to bring."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask for a drop-in",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Join the league",
+            "price": "Season entry",
+            "unit": "after confirming dates",
+            "body": "Ask which weeks, venues and groups the season covers.",
+            "badge": "Season option",
+            "features": [
+              "Read the attendance and payment terms."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about joining",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-community-league-entry-day-rate-hybrid",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-club-roles-roster-pullout",
+      "name": "Club roles roster pullout",
+      "industry": "Volunteer sport clubs",
+      "description": "Two slim role profiles align on a short left shelf. A taller right pane holds the role which needs a longer introduction, in source reading order.",
+      "task": "Find a useful club role",
+      "hierarchy": "Two slim role profiles align on a short left shelf. A taller right pane holds the role which needs a longer introduction, in source reading order.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find a useful club role",
+        "items": [
+          {
+            "heading": "Welcome desk",
+            "body": "Help new visitors find the correct place and explain who can answer questions.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the desk",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Kit helper",
+            "body": "Ask what needs to be put out and returned each session.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about equipment",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Session organizer",
+            "body": "Help the group agree dates, venue and any important changes.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss organizing",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-club-roles-roster-pullout",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-club-outing-four-corner-check-leaf",
+      "name": "Club outing four corner check leaf",
+      "industry": "Walking clubs",
+      "description": "Each short note occupies a corner on desktop around a stronger central seam. The second pair shifts outward, with no separate card borders.",
+      "task": "Check the plan before a group outing",
+      "hierarchy": "Each short note occupies a corner on desktop around a stronger central seam. The second pair shifts outward, with no separate card borders.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Check the plan before a group outing",
+        "items": [
+          "Find the meeting point. Save the full address or the agreed landmark.",
+          "Check the start time. Use the organizer’s current message.",
+          "Read the route. Ask about surfaces, pace and the expected finish.",
+          "Keep the contact. Tell the organizer if you are not coming."
+        ],
+        "style": {
+          "layout": "section-features-club-outing-four-corner-check-leaf",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-recreation-club-social-space-staggered-windows",
+      "name": "Recreation club social space staggered windows",
+      "industry": "Recreation centers",
+      "description": "Two uncropped feature windows share one row. A centered, narrower sample rail holds two more views below.",
+      "task": "Show how the club comes together",
+      "hierarchy": "Two uncropped feature windows share one row. A centered, narrower sample rail holds two more views below.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Show how the club comes together",
+        "items": [
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/studio-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-recreation-club-social-space-staggered-windows",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-recreation-trial-visit-phone-fold",
+      "name": "Recreation trial visit phone fold",
+      "industry": "Recreation enrollment",
+      "description": "A narrow main form rests on an inset paper area; the footer message and submit action stay in the frame but occupy a separate footer line.",
+      "task": "Ask for a time to try the club",
+      "hierarchy": "A narrow main form rests on an inset paper area; the footer message and submit action stay in the frame but occupy a separate footer line.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask for a time to try the club",
+        "intro": "Tell the club the session you are interested in and how to contact you. A message does not reserve a place.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send a trial visit enquiry",
+        "success_message": "Your trial visit enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-recreation-trial-visit-phone-fold",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-club-mentor-question-and-next-step-index",
+      "name": "Club mentor question and next-step index",
+      "industry": "Recreation mentoring",
+      "description": "Two short example messages align as a reading pair. A final broad note sits above an identity line that spans the frame.",
+      "task": "Make the welcome easy to understand",
+      "hierarchy": "Two short example messages align as a reading pair. A final broad note sits above an identity line that spans the frame.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Make the welcome easy to understand",
+        "quotes": [
+          {
+            "quote": "I can join on Thursdays. Is there a session that starts from the basics?",
+            "name": "Example visitor question",
+            "role": "Name the availability",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Try the beginner group first. Ask at the desk if you need help finding it.",
+            "name": "Example club reply",
+            "role": "Make the first action clear",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Send the meeting place and date together so the person can find the details later.",
+            "name": "Example mentor note",
+            "role": "Put the next visit in writing",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-club-mentor-question-and-next-step-index",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-club-practice-visitor-brief-cover-and-strip",
+      "name": "Club practice visitor brief cover and strip",
+      "industry": "Recreation spaces",
+      "description": "A short opening page holds the big title beside an image. A broad note underneath takes the complete width but stays a separate reading measure.",
+      "task": "Help a new visitor picture the session",
+      "hierarchy": "A short opening page holds the big title beside an image. A broad note underneath takes the complete width but stays a separate reading measure.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Help a new visitor picture the session",
+        "body": "The first part of a visit is getting used to the room and meeting the people who run it. Ask who will welcome you and what time they want you to arrive.\n\nIf you have questions after the session, ask when and how to follow up. You don’t need to decide whether to join on your first visit.",
+        "image_url": "/assets/builder-demos/advisory-hero.webp",
+        "image_alt": "Example shared indoor meeting space for a club introduction",
+        "style": {
+          "layout": "section-content-club-practice-visitor-brief-cover-and-strip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-venue-check-in-recreation-house-rail",
+      "name": "Venue check-in recreation house rail",
+      "industry": "Recreation venues",
+      "description": "Three small entries use a left baseline and staggered end edges. The middle line creates a separate full-status panel rather than a vertical list of identical cards.",
+      "task": "Save the key check-in points",
+      "hierarchy": "Three small entries use a left baseline and staggered end edges. The middle line creates a separate full-status panel rather than a vertical list of identical cards.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Save the key check-in points",
+        "facts": [
+          {
+            "value": "Guest list",
+            "label": "Use the name you booked under."
+          },
+          {
+            "value": "Contact on arrival",
+            "label": "Know which desk or leader to ask for."
+          },
+          {
+            "value": "Need to leave?",
+            "label": "Tell the session leader if you leave before the end."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-venue-check-in-recreation-house-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-recreation-session-mode-looseleaf",
+      "name": "Recreation session mode looseleaf",
+      "industry": "Community recreation",
+      "description": "Three independent choices share one desk surface. The middle panel is set forward between two inset alternatives and narrow frame rules mark the change.",
+      "task": "Pick an activity format",
+      "hierarchy": "Three independent choices share one desk surface. The middle panel is set forward between two inset alternatives and narrow frame rules mark the change.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Pick an activity format",
+        "items": [
+          {
+            "heading": "Open practice",
+            "body": "Bring a question or skill you have been working on.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about open practice",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Led session",
+            "body": "Find a beginner session with a named leader and clear time.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a led session",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Social visit",
+            "body": "Meet the group without making a regular commitment.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a social visit",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-recreation-session-mode-looseleaf",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-beginner-club-session-closed-loop-list",
+      "name": "Beginner club session closed-loop list",
+      "industry": "Recreation learning",
+      "description": "Reference notes occupy one wide ruled board. The last body of text returns to a smaller inset strip rather than repeating an equal-width final card.",
+      "task": "Make the next visit easier",
+      "hierarchy": "Reference notes occupy one wide ruled board. The last body of text returns to a smaller inset strip rather than repeating an equal-width final card.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make the next visit easier",
+        "items": [
+          "Read the next date. Check the session time and confirm if you need to book again.",
+          "Make one note. Write down one thing you would like to try again.",
+          "Bring questions. Ask who can help at the start of the next session."
+        ],
+        "style": {
+          "layout": "section-features-beginner-club-session-closed-loop-list",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-recreation-rain-day-callout-decision-dock",
+      "name": "Recreation rain-day callout decision dock",
+      "industry": "Outdoor recreation",
+      "description": "The opening question sits in a narrow centered dock. Two longer questions descend as offset bands, and the last has a double edge for the final decision.",
+      "task": "Know when to check for a schedule change",
+      "hierarchy": "The opening question sits in a narrow centered dock. Two longer questions descend as offset bands, and the last has a double edge for the final decision.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Know when to check for a schedule change",
+        "entries": [
+          {
+            "question": "Where is the current notice posted?",
+            "answer": "Look at the organizer’s own message or schedule before travelling."
+          },
+          {
+            "question": "What if I cannot make a new time?",
+            "answer": "Tell the organizer rather than assuming the original booking has moved."
+          },
+          {
+            "question": "How do I check that the session is back on?",
+            "answer": "Use the next confirmed session notice. Ask if the change affects your booking."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-recreation-rain-day-callout-decision-dock",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

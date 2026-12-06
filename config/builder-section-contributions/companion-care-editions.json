@@ -1,0 +1,507 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-cta-groomer-first-visit-salon-ledge",
+      "name": "First groom salon ledge",
+      "industry": "Pet grooming",
+      "description": "A slim standing sign carries the introductory heading and copy. A full-width lower ledge holds the next action.",
+      "task": "Start with a calmer first visit",
+      "hierarchy": "A slim standing sign carries the introductory heading and copy. A full-width lower ledge holds the next action.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Start with a calmer first visit",
+        "body": "Tell the salon how your dog reacts to brushing, dryers or having their paws handled. Start with what already helps at home.",
+        "button": {
+          "label": "Discuss a first groom",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-groomer-first-visit-salon-ledge",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-boarding-handoff-four-corners",
+      "name": "Boarding handoff four corners",
+      "industry": "Pet boarding",
+      "description": "Four practical details share a windowpane grid. Each value leads into one short note, with no standalone cards or chrome.",
+      "task": "Put drop-off details in one place",
+      "hierarchy": "Four practical details share a windowpane grid. Each value leads into one short note, with no standalone cards or chrome.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Put drop-off details in one place",
+        "facts": [
+          {
+            "value": "Drop-off window",
+            "label": "Confirm the time before loading the car."
+          },
+          {
+            "value": "Food portions",
+            "label": "Label meals by day and feeding time."
+          },
+          {
+            "value": "Contact details",
+            "label": "Leave a number someone can answer."
+          },
+          {
+            "value": "Pickup plan",
+            "label": "Tell the desk who will collect your pet."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-boarding-handoff-four-corners",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-pet-sitter-access-checkpoints",
+      "name": "Pet sitter access checkpoints",
+      "industry": "Pet sitting",
+      "description": "Three stops occupy a continuous shared rail, with each numbered stop above its instructions on wide screens and close beside them at narrow widths.",
+      "task": "Hand over home access safely",
+      "hierarchy": "Three stops occupy a continuous shared rail, with each numbered stop above its instructions on wide screens and close beside them at narrow widths.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Hand over home access safely",
+        "steps": [
+          {
+            "heading": "Agree the entrance",
+            "body": "Walk through the door, gate and any route you want the sitter to use."
+          },
+          {
+            "heading": "Test it together",
+            "body": "Have the sitter try the agreed method during the handover while you can help."
+          },
+          {
+            "heading": "Close the loop",
+            "body": "Agree how you will confirm that the visit is over and access has ended."
+          }
+        ],
+        "style": {
+          "layout": "section-process-pet-sitter-access-checkpoints",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-pet-adoption-aftercare-drawer",
+      "name": "Adoption aftercare drawer",
+      "industry": "Animal adoption",
+      "description": "The heading forms the fixed left edge of a reference drawer; full-width answer disclosures sit one below another at right.",
+      "task": "Settle in during the first week",
+      "hierarchy": "The heading forms the fixed left edge of a reference drawer; full-width answer disclosures sit one below another at right.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Settle in during the first week",
+        "entries": [
+          {
+            "question": "What can stay familiar on the first night?",
+            "answer": "Ask the shelter about routines, and start with the food and bedding they recommend."
+          },
+          {
+            "question": "When should we invite visitors?",
+            "answer": "Give your new pet quiet time and ask the adoption team how to recognize signs they need more space."
+          },
+          {
+            "question": "Who can help if we need advice?",
+            "answer": "Keep the adoption team's contact and the veterinary practice's contact easy to find."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-pet-adoption-aftercare-drawer",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-dog-walker-visit-comparison-book",
+      "name": "Dog walking visit comparison book",
+      "industry": "Dog walking",
+      "description": "The attached top leaves put two outings side by side. A bottom cross-page entry offers an introduction for dogs not ready to choose.",
+      "task": "Choose the right kind of walk",
+      "hierarchy": "The attached top leaves put two outings side by side. A bottom cross-page entry offers an introduction for dogs not ready to choose.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Choose the right kind of walk",
+        "body": "Example booking options. Ask the walker what fits your dog, schedule and area.",
+        "plans": [
+          {
+            "heading": "Short outing",
+            "price": "Quick visit",
+            "unit": "for one dog",
+            "body": "A toilet break and sniff close to home.",
+            "features": [
+              "Describe the usual route and any avoid points."
+            ],
+            "badge": "Local",
+            "featured": false,
+            "button": {
+              "label": "Ask about a short outing",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Longer outing",
+            "price": "Full visit",
+            "unit": "for one dog",
+            "body": "Time for a longer familiar route.",
+            "features": [
+              "Discuss the pace and handover location."
+            ],
+            "badge": "More time",
+            "featured": false,
+            "button": {
+              "label": "Plan a longer outing",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Intro visit",
+            "price": "Meet first",
+            "unit": "before regular visits",
+            "body": "Show the walker how your dog likes to meet someone new.",
+            "features": [
+              "Agree how to try the first outing."
+            ],
+            "badge": "Start here",
+            "featured": true,
+            "button": {
+              "label": "Arrange an introduction",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-dog-walker-visit-comparison-book",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-rescue-volunteer-role-crossroads",
+      "name": "Rescue volunteer role crossroads",
+      "industry": "Animal rescue",
+      "description": "A full-width hands-on path creates the starting point; two smaller roles follow as attached rows with their own actions.",
+      "task": "Find a way to help this week",
+      "hierarchy": "A full-width hands-on path creates the starting point; two smaller roles follow as attached rows with their own actions.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find a way to help this week",
+        "items": [
+          {
+            "heading": "Join a care shift",
+            "body": "Start with an orientation and learn which tasks volunteers can do after training.",
+            "button": {
+              "label": "Ask about orientation",
+              "url": "/contact/"
+            },
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "heading": "Sort supplies",
+            "body": "Check the current donation list and when the team can accept drop-offs.",
+            "button": {
+              "label": "See what the team needs",
+              "url": "/contact/"
+            },
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "heading": "Help with records",
+            "body": "Ask the team if they have a discrete office task you can complete.",
+            "button": {
+              "label": "Explore desk roles",
+              "url": "/contact/"
+            },
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-cards-rescue-volunteer-role-crossroads",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-foster-room-reading-rail",
+      "name": "Foster room reading rail",
+      "industry": "Foster networks",
+      "description": "An open title leads into four checklist bands that descend in stepped insets on wide screens, with a continuous left rail on phones.",
+      "task": "Prepare a quiet foster room",
+      "hierarchy": "An open title leads into four checklist bands that descend in stepped insets on wide screens, with a continuous left rail on phones.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Prepare a quiet foster room",
+        "items": [
+          "Clear one route from the room entrance to the resting area.",
+          "Set a place for water away from busy foot traffic.",
+          "Store supplies where the foster animal cannot reach them.",
+          "Ask the coordinator how to record the first meal and rest."
+        ],
+        "style": {
+          "layout": "section-features-foster-room-reading-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-pet-grooming-quiet-visit-intake",
+      "name": "Quiet visit grooming intake",
+      "industry": "Pet grooming",
+      "description": "A single-column intake pairs each label with an uninterrupted writing surface; a cap band and matched field rails mark the form as one sheet.",
+      "task": "Tell us what helps your pet settle",
+      "hierarchy": "A single-column intake pairs each label with an uninterrupted writing surface; a cap band and matched field rails mark the form as one sheet.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Tell us what helps your pet settle",
+        "intro": "Send a short note about your pet's usual routine and what you would like the salon to do. This is a request, not a confirmed booking.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send a grooming note",
+        "success_message": "Your note was received. The salon will confirm what it can offer.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-pet-grooming-quiet-visit-intake",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-training-practice-conversation",
+      "name": "Training practice conversation",
+      "industry": "Companion training",
+      "description": "Two teaching principles read like a question and an answer, with the first on the left and the second inset lower and to the right.",
+      "task": "Talk through the first lesson",
+      "hierarchy": "Two teaching principles read like a question and an answer, with the first on the left and the second inset lower and to the right.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Talk through the first lesson",
+        "quotes": [
+          {
+            "quote": "Where does your dog already choose to pause and look at you? Start in that familiar place.",
+            "name": "Example trainer prompt",
+            "role": "Planning a first lesson",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "A short session I can repeat fits our household better than a long routine I can't keep up.",
+            "name": "Example household response",
+            "role": "Picking a practice rhythm",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-training-practice-conversation",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-pet-boarding-space-photo-index",
+      "name": "Boarding space photo index",
+      "industry": "Pet boarding",
+      "description": "A dominant picture forms a tall opening screen beside three compact inspection frames, with no cropping introduced by this layout.",
+      "task": "Picture the space before a visit",
+      "hierarchy": "A dominant picture forms a tall opening screen beside three compact inspection frames, with no cropping introduced by this layout.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Picture the space before a visit",
+        "items": [
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/stay-detail.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-pet-boarding-space-photo-index",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-cat-visits-quiet-room-folio",
+      "name": "Cat visits quiet room folio",
+      "industry": "Cat sitting",
+      "description": "The image opens the folio before the copy. On wide screens the copy becomes an inset sheet below the image edge, rather than a conventional text and picture split.",
+      "task": "Make a quiet visit plan",
+      "hierarchy": "The image opens the folio before the copy. On wide screens the copy becomes an inset sheet below the image edge, rather than a conventional text and picture split.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "content",
+        "heading": "Make a quiet visit plan",
+        "body": "Tell the sitter which room your cat chooses when the home is quiet. Leave familiar resting places where they are, and explain what is normal for your cat around meals and visitors.\n\nRecord which doors stay closed and where the sitter can find supplies. Agree how they should get in touch if the visit is very different from what you expected.",
+        "image_url": "/assets/builder-demos/stay-detail.webp",
+        "image_alt": "Sample interior visual for replacing with a picture of the quiet room",
+        "style": {
+          "layout": "section-content-cat-visits-quiet-room-folio",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-adoption-meet-join-notice-strip",
+      "name": "Adoption meet notice strip",
+      "industry": "Adoption events",
+      "description": "Each notice uses a short value alongside the description on wide screens within one continuous ruled list.",
+      "task": "Know what to do at the meet",
+      "hierarchy": "Each notice uses a short value alongside the description on wide screens within one continuous ruled list.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Know what to do at the meet",
+        "facts": [
+          {
+            "value": "Arrival",
+            "label": "Check in first so a volunteer can direct you."
+          },
+          {
+            "value": "Questions",
+            "label": "Bring notes about your home and daily routine."
+          },
+          {
+            "value": "Next steps",
+            "label": "Ask how applications are handled before you leave."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-adoption-meet-join-notice-strip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

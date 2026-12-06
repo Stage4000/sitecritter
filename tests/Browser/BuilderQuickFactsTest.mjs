@@ -10,7 +10,8 @@ const php = [
     'echo \'<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><form id="builder-editor-form" action="/services/10/builder/pages" onsubmit="this.dataset.submitAttempted=1;return false;">\';',
     'require "views/customer/partials/block-studio.php"; echo "<button type=submit>Save draft</button></form>";',
 ].join(' ');
-const html = execFileSync('php', ['-r', php], {encoding:'utf8'});
+// The full block catalog is inlined in the studio markup and exceeds Node’s default 1 MiB buffer.
+const html = execFileSync(process.env.PHP_BINARY || 'php', ['-r', php], {encoding:'utf8', maxBuffer:8*1024*1024});
 for (const width of [390, 1280]) {
     test('quick facts can be entered, duplicated and reordered at ' + width + 'px', async () => {
         const browser = await chromium.launch({executablePath:process.env.CHROMIUM_BIN || undefined, args:['--no-sandbox']});
@@ -53,8 +54,16 @@ for (const width of [390, 1280]) {
             await search.fill('gallery');
             await search.press('Enter');
             assert.equal(await page.locator('#builder-editor-form').getAttribute('data-submit-attempted'),null);
-            assert.equal(await page.locator('[data-palette-options] button:visible').count(),2);
-            assert.match(await page.locator('[data-stack-status]').innerText(),/2 matching blocks/);
+            const galleryOptions = page.locator('[data-palette-options] button:visible');
+            const galleryCount = await galleryOptions.count();
+            assert.ok(galleryCount > 0);
+            assert.equal(await galleryOptions.evaluateAll(options => options.every(option => option.dataset.insert === 'gallery' || option.textContent.toLowerCase().includes('gallery'))),true);
+            assert.equal(await page.getByRole('button',{name:/Photo grid Even/}).isVisible(),true);
+            assert.equal(await page.getByRole('button',{name:/Project showcase Lead/}).isVisible(),true);
+            const galleryStatus = (await page.locator('[data-palette-result-status]').innerText()).match(/^1–(\d+) of (\d+) blocks\.$/);
+            assert.ok(galleryStatus);
+            assert.equal(Number(galleryStatus[1]),galleryCount);
+            assert.ok(Number(galleryStatus[2]) >= galleryCount);
             await search.fill('not-a-block');
             assert.equal(await page.locator('[data-palette-options] button:visible').count(),0);
             assert.equal(await page.getByText('No blocks match. Try a different search.').isVisible(),true);
@@ -63,9 +72,10 @@ for (const width of [390, 1280]) {
             assert.equal(await page.getByRole('button',{name:'Add block',exact:true}).evaluate(el=>el===document.activeElement),true);
             await page.getByRole('button',{name:'Add block',exact:true}).press('Enter');
             assert.equal(await search.inputValue(),'');
-            await search.fill('quick facts');
-            assert.equal(await page.locator('[data-palette-options] button:visible').count(),1);
-            await page.getByRole('button',{name:/Quick facts Give/}).press('Enter');
+            await search.fill('quick facts give key');
+            const quickFactsPreset = palette.getByRole('button',{name:/^Quick facts Give key/});
+            assert.equal(await quickFactsPreset.count(),1);
+            await quickFactsPreset.press('Enter');
             assert.equal(await topPicker.getAttribute('aria-expanded'),'false');
             assert.equal(await bottomPicker.getAttribute('aria-expanded'),'false');
             assert.equal(await page.locator('[data-card-focus]').evaluate(el=>el===document.activeElement),true);

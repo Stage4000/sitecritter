@@ -1,0 +1,696 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-maker-fair-exhibitor-visit-intro",
+      "name": "Maker fair exhibitor visit intro",
+      "industry": "Independent maker fairs",
+      "description": "A full-width heading leads into a narrow photo panel on one side of a longer event note. Its closing date line has a separate base.",
+      "task": "Show what visitors can find at the fair",
+      "hierarchy": "A full-width heading leads into a narrow photo panel on one side of a longer event note. Its closing date line has a separate base.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Show what visitors can find at the fair",
+        "body": "Name the kinds of things makers will show and where visitors can ask a question. Tell guests whether they need to reserve a time or can come during the open hours.\n\nKeep the latest entry details in one place.",
+        "image_url": "/assets/builder-demos/studio-hero.webp",
+        "image_alt": "Example creative workspace used in a maker fair visit introduction",
+        "style": {
+          "layout": "section-content-maker-fair-exhibitor-visit-intro",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-maker-fair-vendor-load-in-keys",
+      "name": "Maker fair vendor load-in keys",
+      "industry": "Independent markets",
+      "description": "A large first note spans the top. Two shorter time and contact cues sit in lower bays with an independent divider.",
+      "task": "Check the first three load-in details",
+      "hierarchy": "A large first note spans the top. Two shorter time and contact cues sit in lower bays with an independent divider.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Check the first three load-in details",
+        "facts": [
+          {
+            "value": "Where to unload",
+            "label": "Use the point in the current vendor note."
+          },
+          {
+            "value": "Time",
+            "label": "Check when you can start unloading."
+          },
+          {
+            "value": "Contact",
+            "label": "Know who will meet you or answer a change."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-maker-fair-vendor-load-in-keys",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-maker-fair-vendor-space-check",
+      "name": "Maker fair vendor space check",
+      "industry": "Maker fairs",
+      "description": "A broad opening title comes above a split lower line. The shorter action panel ends just before the far edge, separate from the note.",
+      "task": "Ask which spaces are still open",
+      "hierarchy": "A broad opening title comes above a split lower line. The shorter action panel ends just before the far edge, separate from the note.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask which spaces are still open",
+        "body": "Tell the organizer what you make and how much table space you need. Wait for a reply before planning around a space.",
+        "button": {
+          "label": "Ask about a stall",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-maker-fair-vendor-space-check",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-maker-fair-stall-visit-pathways",
+      "name": "Maker fair stall visit pathways",
+      "industry": "Community showcase teams",
+      "description": "An illustrated lead area sits across the top. Two narrower routes beneath it give visitors and makers separate follow-up actions.",
+      "task": "Choose what you want to do at the fair",
+      "hierarchy": "An illustrated lead area sits across the top. Two narrower routes beneath it give visitors and makers separate follow-up actions.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose what you want to do at the fair",
+        "items": [
+          {
+            "heading": "Explore the fair",
+            "body": "See which kinds of makers will be there and where to start.",
+            "image_url": "/assets/builder-demos/advisory-hero.webp",
+            "image_alt": "Example indoor gathering venue for a maker fair visitor guide",
+            "button": {
+              "label": "Ask for the fair guide",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Show your work",
+            "body": "Check the current entry form and dates.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a stall",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Help on the day",
+            "body": "Find out who manages sign-in, setup or visitor questions.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about helping",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-maker-fair-stall-visit-pathways",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-maker-fair-tables-and-shared-space-rules",
+      "name": "Maker fair tables and shared space rules",
+      "industry": "Maker fair organizers",
+      "description": "A single opening disclosure takes the full top frame. Two smaller follow-ups have their own height and boundary on the row below.",
+      "task": "What comes with a stall?",
+      "hierarchy": "A single opening disclosure takes the full top frame. Two smaller follow-ups have their own height and boundary on the row below.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What comes with a stall?",
+        "entries": [
+          {
+            "question": "Will there be a table or chair?",
+            "answer": "Check the stall description or ask the organizer what is included."
+          },
+          {
+            "question": "Can I bring a tall display?",
+            "answer": "Ask about space limits and any fixture rules before you set up."
+          },
+          {
+            "question": "What if I need power?",
+            "answer": "Tell the organizer what you need and wait for confirmation that a suitable space is available."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-maker-fair-tables-and-shared-space-rules",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-maker-fair-stall-scope-compare",
+      "name": "Maker fair stall scope compare",
+      "industry": "Independent fair organizers",
+      "description": "A larger middle scope sits among two shorter side notes with similar labels and different action lengths.",
+      "task": "Compare which space fits your display",
+      "hierarchy": "A larger middle scope sits among two shorter side notes with similar labels and different action lengths.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare which space fits your display",
+        "body": "Example space options, not current prices or confirmed places. Ask what is available and what each space includes.",
+        "plans": [
+          {
+            "heading": "Small table",
+            "price": "Check fee",
+            "unit": "for the listed size",
+            "body": "Bring a compact selection of work.",
+            "badge": "Small area",
+            "features": [
+              "Ask what is supplied."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about small table",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Display space",
+            "price": "By scope",
+            "unit": "for agreed space",
+            "body": "Check size, fixtures and setup limits.",
+            "badge": "Main display",
+            "features": [
+              "Confirm access times."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about display space",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Shared space",
+            "price": "By request",
+            "unit": "for agreed makers",
+            "body": "Ask how more than one maker can share the area.",
+            "badge": "Shared table",
+            "features": [
+              "Confirm who is listed."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about shared space",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-maker-fair-stall-scope-compare",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-maker-fair-day-check-in-to-open",
+      "name": "Maker fair day check in to open",
+      "industry": "Maker fair operations teams",
+      "description": "Three compact stations run at different widths, with a wide middle setup note between two shorter timed actions.",
+      "task": "Get from check-in to opening",
+      "hierarchy": "Three compact stations run at different widths, with a wide middle setup note between two shorter timed actions.",
+      "preview_rows": [
+        [
+          4,
+          5,
+          3
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Get from check-in to opening",
+        "steps": [
+          {
+            "heading": "Check in",
+            "body": "Tell the organizer which stall or maker name to look for."
+          },
+          {
+            "heading": "Set up your space",
+            "body": "Use the agreed layout and leave shared paths clear."
+          },
+          {
+            "heading": "Get ready to open",
+            "body": "Ask who will say when guests can come in."
+          }
+        ],
+        "style": {
+          "layout": "section-process-maker-fair-day-check-in-to-open",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-maker-fair-visitor-information-checks",
+      "name": "Maker fair visitor information checks",
+      "industry": "Public fair teams",
+      "description": "A short first row has two independent cues. Two full lower notes put the entrance and current updates on separate marked bands.",
+      "task": "Make the visitor note easy to follow",
+      "hierarchy": "A short first row has two independent cues. Two full lower notes put the entrance and current updates on separate marked bands.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make the visitor note easy to follow",
+        "items": [
+          "Name the fair and the date.",
+          "Say when visitors can arrive.",
+          "Use the same entrances in the map and the arrival notice.",
+          "Keep schedule changes in one current place."
+        ],
+        "style": {
+          "layout": "section-features-maker-fair-visitor-information-checks",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-maker-fair-stall-enquiry-brief",
+      "name": "Maker fair stall enquiry brief",
+      "industry": "Maker market organizers",
+      "description": "A broad intro holds the current invitation. Below it, small contact fields share an upper form line and a wide making note sits under them.",
+      "task": "Ask about a place at the fair",
+      "hierarchy": "A broad intro holds the current invitation. Below it, small contact fields share an upper form line and a wide making note sits under them.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about a place at the fair",
+        "intro": "Share what you make, the amount of space you need and the date you are asking about. A request is not a confirmed place.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a stall enquiry",
+        "success_message": "Your maker fair enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-maker-fair-stall-enquiry-brief",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-maker-fair-stall-and-room-photo-map",
+      "name": "Maker fair stall and room photo map",
+      "industry": "Maker fair galleries",
+      "description": "An upper pair has differing widths to show a wide room and a detail picture. Three framed references below sit on the same baseline.",
+      "task": "Lay out room and stall photos",
+      "hierarchy": "An upper pair has differing widths to show a wide room and a detail picture. Three framed references below sit on the same baseline.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Lay out room and stall photos",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-maker-fair-stall-and-room-photo-map",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-maker-fair-end-of-day-review-notes",
+      "name": "Maker fair end of day review notes",
+      "industry": "Maker market teams",
+      "description": "A broad first question opens the layout. Two compact follow-ups sit below and keep captions separate from the main quote.",
+      "task": "Ask which part of the day went smoothly",
+      "hierarchy": "A broad first question opens the layout. Two compact follow-ups sit below and keep captions separate from the main quote.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask which part of the day went smoothly",
+        "quotes": [
+          {
+            "quote": "Was the load-in point easy to find?",
+            "name": "Example maker feedback",
+            "role": "Check setup directions",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Could visitors tell where to enter?",
+            "name": "Example visitor prompt",
+            "role": "Check the public notice",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What should the next vendor note explain?",
+            "name": "Example follow-up",
+            "role": "Improve the handoff",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-maker-fair-end-of-day-review-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-maker-stall-packout-end-of-day-note",
+      "name": "Maker stall packout end of day note",
+      "industry": "Vendor desk teams",
+      "description": "A narrow media frame sits beside a wide headline. The body and shorter closing message form separate full-width reading bands underneath.",
+      "task": "Tell makers how to pack out",
+      "hierarchy": "A narrow media frame sits beside a wide headline. The body and shorter closing message form separate full-width reading bands underneath.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Tell makers how to pack out",
+        "body": "Say when makers can start taking displays down, which doors to use and how to hand borrowed items back. Ask them to leave shared routes clear.\n\nName the organizer to contact if something is missing.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Example work surface with project materials for a packout guide",
+        "style": {
+          "layout": "section-content-maker-stall-packout-end-of-day-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-maker-fair-vendor-confirmation-readback",
+      "name": "Maker fair vendor confirmation readback",
+      "industry": "Maker fair vendor desks",
+      "description": "Two first-row boxes share an uneven line. The final pair reverses width so the pickup and access note has more room.",
+      "task": "Four details to check in the reply",
+      "hierarchy": "Two first-row boxes share an uneven line. The final pair reverses width so the pickup and access note has more room.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Four details to check in the reply",
+        "facts": [
+          {
+            "value": "Maker name",
+            "label": "Check the name the organizer has on the list."
+          },
+          {
+            "value": "Stall",
+            "label": "Use the confirmed place."
+          },
+          {
+            "value": "Time",
+            "label": "Read the setup window."
+          },
+          {
+            "value": "Arrival",
+            "label": "Confirm the door or check-in point before bringing work."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-maker-fair-vendor-confirmation-readback",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-maker-fair-shared-display-brief",
+      "name": "Maker fair shared display brief",
+      "industry": "Fair table organizers",
+      "description": "Two simple checks meet on the top line. Two wider notes below separate the display plan from the handoff and contacts.",
+      "task": "Share a stall without mixing up the details",
+      "hierarchy": "Two simple checks meet on the top line. Two wider notes below separate the display plan from the handoff and contacts.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Share a stall without mixing up the details",
+        "items": [
+          "Agree who brings the display fixtures.",
+          "Use labels that tell visitors who made what.",
+          "Keep the shared area clear for both makers.",
+          "Choose who will answer changes from the organizer."
+        ],
+        "style": {
+          "layout": "section-features-maker-fair-shared-display-brief",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-maker-fair-vendor-change-questions",
+      "name": "Maker fair vendor change questions",
+      "industry": "Fair vendor teams",
+      "description": "An independent title panel keeps the topic clear beside three stacked disclosures. The middle has a narrower inset to separate space from timing.",
+      "task": "What if your display plans change?",
+      "hierarchy": "An independent title panel keeps the topic clear beside three stacked disclosures. The middle has a narrower inset to separate space from timing.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What if your display plans change?",
+        "entries": [
+          {
+            "question": "Can I bring a larger display?",
+            "answer": "Ask before extending beyond the space you were assigned."
+          },
+          {
+            "question": "Can a different person run my stall?",
+            "answer": "Check whether the organizer needs the replacement’s name or approval."
+          },
+          {
+            "question": "Where do I confirm a last change?",
+            "answer": "Use the vendor contact from your latest confirmation so the right person sees it."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-maker-fair-vendor-change-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-maker-fair-vendor-next-note-resources",
+      "name": "Maker fair vendor next note resources",
+      "industry": "Maker fair vendor support",
+      "description": "Three compact resource doors share the top band. A final wide note makes an unresolved setup question easy to send.",
+      "task": "Find the next thing to check",
+      "hierarchy": "Three compact resource doors share the top band. A final wide note makes an unresolved setup question easy to send.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the next thing to check",
+        "items": [
+          {
+            "heading": "Setup time",
+            "body": "Read the current vendor hours.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about setup",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Map",
+            "body": "Find the assigned area.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the map",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Space",
+            "body": "Check which fixtures are included.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the stall",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Not sure about a display detail?",
+            "body": "Say which stall you have and what you need the organizer to confirm.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the organizer",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-maker-fair-vendor-next-note-resources",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

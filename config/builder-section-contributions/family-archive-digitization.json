@@ -1,0 +1,703 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-family-archive-scan-project-starter",
+      "name": "Family archive scan project starter",
+      "industry": "Archive digitization studios",
+      "description": "A large reading introduction sits on the left beside an uncropped source image. A full-width collection note spans the lower frame.",
+      "task": "Start with the records you want to keep",
+      "hierarchy": "A large reading introduction sits on the left beside an uncropped source image. A full-width collection note spans the lower frame.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with the records you want to keep",
+        "body": "Describe the kind of material you have, such as letters, snapshots or albums. Say whether you want an easy reading copy, a record of the original order or both.\n\nAsk how to share a short inventory before bringing anything in.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Example worktable with materials for sorting and scanning",
+        "style": {
+          "layout": "section-content-family-archive-scan-project-starter",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-family-archive-scan-intake-keys",
+      "name": "Family archive scan intake keys",
+      "industry": "Family archive services",
+      "description": "The scope label fills the wide starting row. Two narrower cues below separate the naming and handling questions.",
+      "task": "Before you bring an archive in",
+      "hierarchy": "The scope label fills the wide starting row. Two narrower cues below separate the naming and handling questions.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Before you bring an archive in",
+        "facts": [
+          {
+            "value": "What you have",
+            "label": "Give a rough count and the types of items."
+          },
+          {
+            "value": "Names",
+            "label": "Say which labels or captions need to stay with the material."
+          },
+          {
+            "value": "Condition",
+            "label": "Tell the studio about anything loose or hard to handle."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-family-archive-scan-intake-keys",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-archive-digitization-batch-sample-request",
+      "name": "Archive digitization batch sample request",
+      "industry": "Scanning service studios",
+      "description": "A full-width title sits above a left scope note and a compact right response tab. The action keeps a clear border around the next request.",
+      "task": "Ask what a trial scan could show",
+      "hierarchy": "A full-width title sits above a left scope note and a compact right response tab. The action keeps a clear border around the next request.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask what a trial scan could show",
+        "body": "Name the kind of material and whether you want a reading copy or an image that shows the page as it is. Ask whether a small sample is possible.",
+        "button": {
+          "label": "Ask about a trial scan",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-archive-digitization-batch-sample-request",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-family-archive-organize-scan-paths",
+      "name": "Family archive organize scan paths",
+      "industry": "Personal archive providers",
+      "description": "The image-bearing album route occupies the upper rail. Two narrower resource tiles beneath it keep the first file and return questions separate.",
+      "task": "Choose the first part of the project",
+      "hierarchy": "The image-bearing album route occupies the upper rail. Two narrower resource tiles beneath it keep the first file and return questions separate.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose the first part of the project",
+        "items": [
+          {
+            "heading": "Keep albums in order",
+            "body": "Tell the studio how the pages, captions and loose photos relate.",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Example open printed pages used to discuss preserving item order",
+            "button": {
+              "label": "Ask about albums",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Scan loose papers",
+            "body": "Say which files need names you can recognize later.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about loose papers",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Plan a handoff",
+            "body": "Ask what files are included and how originals are returned.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the handoff",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-family-archive-organize-scan-paths",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-archive-scan-return-and-file-questions",
+      "name": "Archive scan return and file questions",
+      "industry": "Document scanning studios",
+      "description": "A tall original-item question sits on the left. Two smaller right-side questions keep file return and change requests separate.",
+      "task": "What should come back after a scan?",
+      "hierarchy": "A tall original-item question sits on the left. Two smaller right-side questions keep file return and change requests separate.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What should come back after a scan?",
+        "entries": [
+          {
+            "question": "Do the originals come back in the same order?",
+            "answer": "Ask how sets are labeled and whether papers, covers and notes stay together."
+          },
+          {
+            "question": "Can I check a few files before the whole job is done?",
+            "answer": "Ask if the studio offers a sample and which choices it wants you to review."
+          },
+          {
+            "question": "Where will the files be sent?",
+            "answer": "Confirm the delivery method and who can open the link or receive the copy."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-archive-scan-return-and-file-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-family-archive-scan-quote-scopes",
+      "name": "Family archive scan quote scopes",
+      "industry": "Archive scanning providers",
+      "description": "Two upper scopes use different widths. A full-width bottom option sets out separate indexing work so it is not mistaken for scanning.",
+      "task": "Compare what a scan quote covers",
+      "hierarchy": "Two upper scopes use different widths. A full-width bottom option sets out separate indexing work so it is not mistaken for scanning.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare what a scan quote covers",
+        "body": "Example scopes only, not quoted rates. Confirm the number of items, file type, and how originals will be handled.",
+        "plans": [
+          {
+            "heading": "Scan a small set",
+            "price": "Ask for a quote",
+            "unit": "for named items",
+            "body": "Start with a clearly defined group of papers or photos.",
+            "badge": "Small set",
+            "features": [
+              "Confirm the count."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about scan a small set",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Whole album",
+            "price": "By scope",
+            "unit": "for one album",
+            "body": "Ask how pages, captions and loose pieces will be kept together.",
+            "badge": "Album work",
+            "features": [
+              "Confirm how the album is returned."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about whole album",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Name or index files",
+            "price": "Separate scope",
+            "unit": "for agreed labels",
+            "body": "Tell the studio which names, dates or labels it should use.",
+            "badge": "Index work",
+            "features": [
+              "Approve the label format."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about name or index files",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-family-archive-scan-quote-scopes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-family-archive-scan-order-to-return",
+      "name": "Family archive scan order to return",
+      "industry": "Archive studios",
+      "description": "Three stations run across a thin frame, with the sample check in a wider center lane for the decision that matters.",
+      "task": "Track the originals from intake to return",
+      "hierarchy": "Three stations run across a thin frame, with the sample check in a wider center lane for the decision that matters.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Track the originals from intake to return",
+        "steps": [
+          {
+            "heading": "List the items",
+            "body": "Write a short list of what you are handing over."
+          },
+          {
+            "heading": "Check a sample",
+            "body": "Look at the page, file name and order. Tell the studio if something should change."
+          },
+          {
+            "heading": "Read back the return",
+            "body": "Confirm which originals and files came back."
+          }
+        ],
+        "style": {
+          "layout": "section-process-family-archive-scan-order-to-return",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-family-archive-scan-what-to-label",
+      "name": "Family archive scan what to label",
+      "industry": "Local scanning services",
+      "description": "Two distinct opening cues share the top line. Two wider naming notes beneath use different ruled edges.",
+      "task": "Make the files easier to recognize",
+      "hierarchy": "Two distinct opening cues share the top line. Two wider naming notes beneath use different ruled edges.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make the files easier to recognize",
+        "items": [
+          "Choose a short name for each album or box.",
+          "Keep existing labels with the items they describe.",
+          "Write dates as they appear, and say when you are not sure.",
+          "Ask the studio how it will distinguish files with the same name."
+        ],
+        "style": {
+          "layout": "section-features-family-archive-scan-what-to-label",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-family-archive-scan-enquiry-intake",
+      "name": "Family archive scan enquiry intake",
+      "industry": "Archive scanning studios",
+      "description": "A broad top notice leads to the contact fields at left and a clear archive description area to their right.",
+      "task": "Ask about scanning an archive",
+      "hierarchy": "A broad top notice leads to the contact fields at left and a clear archive description area to their right.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about scanning an archive",
+        "intro": "Give a rough count, material type and how to reply. Do not send private records in this first enquiry.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a scan enquiry",
+        "success_message": "Your archive scan enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-family-archive-scan-enquiry-intake",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-family-archive-source-and-detail-photo-plan",
+      "name": "Family archive source and detail photo plan",
+      "industry": "Archive studio portfolios",
+      "description": "One source image occupies the large first window. A paired reading strip and two different-width detail windows sit beneath, with no cropped labels.",
+      "task": "Lay out the photos for an archive guide",
+      "hierarchy": "One source image occupies the large first window. A paired reading strip and two different-width detail windows sit beneath, with no cropped labels.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Lay out the photos for an archive guide",
+        "items": [
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/stay-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-family-archive-source-and-detail-photo-plan",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-archive-scan-originals-return-review",
+      "name": "Archive scan originals return review",
+      "industry": "Archive project coordinators",
+      "description": "The first feedback prompt spans a complete lead tray. Two lower notes with separate captions use smaller reading widths.",
+      "task": "Ask what made the files easy to use",
+      "hierarchy": "The first feedback prompt spans a complete lead tray. Two lower notes with separate captions use smaller reading widths.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask what made the files easy to use",
+        "quotes": [
+          {
+            "quote": "Could you find the file that matched a particular page?",
+            "name": "Example handoff prompt",
+            "role": "Check the file names",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Was it clear which items were returned?",
+            "name": "Example pickup check",
+            "role": "Check the item list",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What would make the next set easier to look through?",
+            "name": "Example reflection",
+            "role": "Improve the guide",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-archive-scan-originals-return-review",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-archive-digitization-file-handoff-reading-note",
+      "name": "Archive digitization file handoff reading note",
+      "industry": "Digitization coordinators",
+      "description": "A compact workspace frame occupies the right above a full-width delivery note. The final line uses a separate caption strip below.",
+      "task": "Give people one note about the saved files",
+      "hierarchy": "A compact workspace frame occupies the right above a full-width delivery note. The final line uses a separate caption strip below.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Give people one note about the saved files",
+        "body": "Say what is in the folder, how the names work and which files are meant for reading rather than editing. Note any item that could not be scanned.\n\nTell people where to ask if they think something is missing.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Example label and work surface for a scanned-file handoff guide",
+        "style": {
+          "layout": "section-content-archive-digitization-file-handoff-reading-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-archive-scan-intake-count-and-labels-readback",
+      "name": "Archive scan intake count and labels readback",
+      "industry": "Scanning intake desks",
+      "description": "Two first-row facts give the set name more room than the item count. The final two swap width to keep the return note clear.",
+      "task": "Four points to read back at intake",
+      "hierarchy": "Two first-row facts give the set name more room than the item count. The final two swap width to keep the return note clear.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Four points to read back at intake",
+        "facts": [
+          {
+            "value": "Set name",
+            "label": "Use the name on the box or album."
+          },
+          {
+            "value": "Count",
+            "label": "Confirm the rough item count."
+          },
+          {
+            "value": "Loose notes",
+            "label": "Say which records need to stay together."
+          },
+          {
+            "value": "Return",
+            "label": "Confirm who collects the material and how to contact them."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-archive-scan-intake-count-and-labels-readback",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-archive-scan-privacy-first-pass-cues",
+      "name": "Archive scan privacy first pass cues",
+      "industry": "Private archive services",
+      "description": "An equal top pair introduces privacy and file access choices. Two longer checks are separated in marked lower strips.",
+      "task": "Decide which materials may be shared",
+      "hierarchy": "An equal top pair introduces privacy and file access choices. Two longer checks are separated in marked lower strips.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Decide which materials may be shared",
+        "items": [
+          "Tell the studio which items should not be scanned.",
+          "Ask who can open the delivery link.",
+          "Use the agreed handoff instead of sending private files in a public form.",
+          "Check whether the studio retains copies and for how long."
+        ],
+        "style": {
+          "layout": "section-features-archive-scan-privacy-first-pass-cues",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-family-archive-scan-edit-and-order-questions",
+      "name": "Family archive scan edit and order questions",
+      "industry": "Personal digitization studios",
+      "description": "A static left title frames three compact right disclosures. The middle one has an inset border that distinguishes file edits from physical handling.",
+      "task": "What if you want to keep the originals as they are?",
+      "hierarchy": "A static left title frames three compact right disclosures. The middle one has an inset border that distinguishes file edits from physical handling.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What if you want to keep the originals as they are?",
+        "entries": [
+          {
+            "question": "Will you rearrange the originals?",
+            "answer": "Ask how the studio records the current order and deals with loose notes."
+          },
+          {
+            "question": "Can I ask for a cleaner reading copy too?",
+            "answer": "Check which changes the studio offers and whether it can also keep an unedited copy."
+          },
+          {
+            "question": "What if something is too delicate to scan?",
+            "answer": "Ask how the studio will contact you before handling that item further."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-family-archive-scan-edit-and-order-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-archive-project-next-stage-resource-cards",
+      "name": "Archive project next stage resource cards",
+      "industry": "Archive service teams",
+      "description": "Three small resource cards fill the opening row. The final contact note runs below them and makes a missing-item question easy to separate from the rest.",
+      "task": "Find the next note for the archive",
+      "hierarchy": "Three small resource cards fill the opening row. The final contact note runs below them and makes a missing-item question easy to separate from the rest.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the next note for the archive",
+        "items": [
+          {
+            "heading": "Item list",
+            "body": "Use the latest intake list.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the list",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Sample",
+            "body": "Check the current file example.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for a sample",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Return",
+            "body": "Confirm when originals come back.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about return",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Need to check a missing item?",
+            "body": "Tell the studio the album or set name and which label you are looking for.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the studio",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-archive-project-next-stage-resource-cards",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

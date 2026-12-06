@@ -60,7 +60,7 @@ final class BuilderBlockStack
                 self::invalid('Choose a supported type for block ' . $position . '.');
             }
             $type = $row->type;
-            $style = self::options(isset($row->style) && $row->style instanceof \stdClass ? (array) $row->style : []);
+            $style = self::options(isset($row->style) && $row->style instanceof \stdClass ? (array) $row->style : [], $type);
             $block = [
                 'type' => $type,
                 'heading' => self::text($row->heading ?? '', 300, $position),
@@ -221,10 +221,10 @@ final class BuilderBlockStack
     /** Only fixed tokens are ever used to construct attributes or CSS selectors.
      * @param array<mixed> $raw
      * @return array{layout:string,tone:string,spacing:string,animation?:'soft-fade'|'rise'} */
-    public static function options(array $raw): array
+    public static function options(array $raw, ?string $type = null): array
     {
         return [
-            'layout' => in_array($raw['layout'] ?? null, ['stacked', 'split'], true) ? $raw['layout'] : 'stacked',
+            'layout' => (in_array($raw['layout'] ?? null, ['stacked', 'split', 'ledger', 'timeline', 'featured-deck', 'policy-sidebar', 'editorial-columns', 'action-ticket', 'service-matrix', 'property-stripe', 'training-circuit', 'menu-index', 'repair-callout', 'portfolio-mosaic', 'outcome-ledger', 'fulfillment-runbook', 'margin-notes', 'quote-casebook', 'workshop-board', 'inquiry-sheet', 'partner-spotlight', 'archive-storyboard', 'briefing-ribbon'], true) || BuilderCompositionCatalog::supports($raw['layout'] ?? null, $type)) ? $raw['layout'] : 'stacked',
             'tone' => in_array($raw['tone'] ?? null, ['light', 'tint', 'dark'], true) ? $raw['tone'] : 'light',
             'spacing' => in_array($raw['spacing'] ?? null, ['compact', 'normal', 'roomy'], true) ? $raw['spacing'] : 'normal',
         ] + self::motionOptions($raw);
@@ -272,7 +272,7 @@ final class BuilderBlockStack
             if (!$row instanceof \stdClass || !in_array($row->type ?? null, self::TYPES, true)) {
                 continue;
             }
-            $block = ['type' => $row->type, 'style' => self::options(($row->style ?? null) instanceof \stdClass ? (array) $row->style : [])];
+            $block = ['type' => $row->type, 'style' => self::options(($row->style ?? null) instanceof \stdClass ? (array) $row->style : [], $row->type)];
             $fonts = BuilderTextTypography::normalize($row->type, $row->text_styles ?? null);
             if ($fonts !== []) $block['text_styles'] = $fonts;
             foreach (['heading', 'body', 'subheading', 'image_url', 'image_alt', 'intro', 'submit_label', 'success_message'] as $key) {
@@ -379,6 +379,7 @@ final class BuilderBlockStack
     private static function image(mixed $value, array $owned, string $platformUrl, int $position): string
     {
         $value = self::text($value, 2048, $position);
+        if (BuilderLibraryMedia::supports($value)) return $value;
         if ($value === '' || isset($owned[$value])) {
             return $value;
         }

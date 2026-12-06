@@ -1,0 +1,178 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-cards-repair-coop-help-roster",
+      "name": "Repair co-op help roster",
+      "industry": "Repair cooperatives",
+      "description": "Desktop rows divide into a role, a practical job description and a native action, tied together by a single continuous dispatch rule. Optional photos stay with the corresponding volunteer.",
+      "task": "Find the right volunteer desk",
+      "hierarchy": "Desktop rows divide into a role, a practical job description and a native action, tied together by a single continuous dispatch rule. Optional photos stay with the corresponding volunteer.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the right volunteer desk",
+        "items": [
+          {
+            "heading": "Textiles desk",
+            "body": "For torn seams, missing buttons and small fabric repairs. Bring any matching thread or replacement fasteners you already have.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the textile team",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Mechanical desk",
+            "body": "For loose fittings or stiff moving parts. Bring any removed pieces in a bag and tell the team what changed.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the mechanical team",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Welcome desk",
+            "body": "For items you are not sure how to classify or for questions about the room. The welcome team can explain what volunteers can take on.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the welcome team",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-repair-coop-help-roster",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-equipment-loan-fit-screen",
+      "name": "Equipment loan fit screen",
+      "industry": "Tool libraries",
+      "description": "The lead decision gets an inverted full-width panel; the remaining native disclosures sit in a quiet, matched two-column rail on wider displays.",
+      "task": "Check your loan before making the trip",
+      "hierarchy": "The lead decision gets an inverted full-width panel; the remaining native disclosures sit in a quiet, matched two-column rail on wider displays.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Check your loan before making the trip",
+        "entries": [
+          {
+            "question": "Can I borrow equipment for paid work?",
+            "answer": "Ask which equipment, if any, is available for commercial use. If your intended use is outside the lending terms, ask for a referral instead of booking."
+          },
+          {
+            "question": "What if I need it for longer?",
+            "answer": "Check the due date before reserving. If another borrower is waiting, plan a shorter job or ask about other equipment."
+          },
+          {
+            "question": "Can someone collect it for me?",
+            "answer": "Ask how to name another collector before the pickup. If an in-person check is required, arrange a visit instead."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-equipment-loan-fit-screen",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-shared-kitchen-preparation-plates",
+      "name": "Shared kitchen preparation plates",
+      "industry": "Shared commercial kitchens",
+      "description": "Two parallel prep plates compare the shared kit and the renter’s kit. A continuous offset footer isolates the commitment that must be settled before arrival.",
+      "task": "Before your first kitchen session",
+      "hierarchy": "Two parallel prep plates compare the shared kit and the renter’s kit. A continuous offset footer isolates the commitment that must be settled before arrival.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Before your first kitchen session",
+        "items": [
+          "The kitchen provides. Check the equipment list and confirm which ovens, sinks and shared cleaning supplies your booking covers.",
+          "Bring your own. Pack ingredients, labels and clean food-safe containers. Ask whether your specialist equipment can be used in the space.",
+          "Arrange before arrival. Tell the kitchen about storage, unusual equipment and any ingredient separation you need. Get those details agreed before the session."
+        ],
+        "style": {
+          "layout": "section-features-shared-kitchen-preparation-plates",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-archive-reading-room-slip",
+      "name": "Archive reading-room retrieval slips",
+      "industry": "Archives and local history",
+      "description": "Full-width retrieval slips align the sequence number, title and request instructions on a ruled page. No card panels or connectors interrupt reading order.",
+      "task": "Request documents for a reading-room visit",
+      "hierarchy": "Full-width retrieval slips align the sequence number, title and request instructions on a ruled page. No card panels or connectors interrupt reading order.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Request documents for a reading-room visit",
+        "steps": [
+          {
+            "heading": "Identify the collection",
+            "body": "Write down the collection name and catalogue reference. If you are unsure which item you need, ask the archive before making a request."
+          },
+          {
+            "heading": "Submit the retrieval slip",
+            "body": "Send the requested references and your planned visit date. Wait to hear which materials can be made available."
+          },
+          {
+            "heading": "Check the handling rules",
+            "body": "Ask what can be brought into the room and whether notes or photographs are allowed for the items you want to see."
+          }
+        ],
+        "style": {
+          "layout": "section-process-archive-reading-room-slip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,410 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-cards-illustrated-service-deck",
+      "name": "Illustrated service deck",
+      "industry": "Independent vehicle workshops",
+      "description": "Three equal illustrated service cards use broad whole-image headers, substantial subject typography and complete preparation copy. Native enquiry actions share the closing edge of each card. The equal, image-led brochure deck is distinct from a featured lead, a small-image comparison bench and natural essay columns. Narrow screens retain complete source-order cards.",
+      "task": "Prepare the right vehicle-work enquiry without treating it as a booking or diagnosis.",
+      "hierarchy": "Three equal illustrated service cards use broad whole-image headers, substantial subject typography and complete preparation copy. Native enquiry actions share the closing edge of each card. The equal, image-led brochure deck is distinct from a featured lead, a small-image comparison bench and natural essay columns. Narrow screens retain complete source-order cards.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Start with the question about your car.",
+        "items": [
+          {
+            "heading": "An inspection question",
+            "body": "Describe the car and the concern you want to discuss. Include any existing report or reference, and ask what information is useful before a visit is arranged.",
+            "image_url": "/assets/builder-demos/auto-hero.webp",
+            "image_alt": "Illustrated dark blue car in a workshop with a lift, tool wall and wheeled yellow cabinet.",
+            "button": {
+              "label": "Ask about an inspection",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "An existing repair",
+            "body": "Keep the repair reference with your question. Explain the update you need and which part of the existing conversation it relates to.",
+            "image_url": "/assets/builder-demos/auto-detail.webp",
+            "image_alt": "Illustrated workbench with a brake disc, torque wrench, sockets and a portable inspection lamp.",
+            "button": {
+              "label": "Ask about a repair",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "A service plan",
+            "body": "Share the vehicle details and the work you are considering. Ask how the scope and estimate will be agreed before treating an enquiry as an instruction.",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Illustrated open notebook and fountain pen beside tiles showing a target, bar chart and chess knight.",
+            "button": {
+              "label": "Discuss service work",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-illustrated-service-deck",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-scene-title-tiles",
+      "name": "Scene title tiles",
+      "industry": "Restaurants and dining venues",
+      "description": "Each broad scene holds only its identifying subject on an opaque inset title tile. The practical preparation and native action follow together outside the picture. Three peer scenes form an illustrated dining collection; this is not a body caption on an image, a title crossing the image edge or a title-and-action plaque beside prose. Phones restore image, subject, explanation and action as one linear card.",
+      "task": "Choose a table, menu or group enquiry and bring the details needed for a useful reply.",
+      "hierarchy": "Each broad scene holds only its identifying subject on an opaque inset title tile. The practical preparation and native action follow together outside the picture. Three peer scenes form an illustrated dining collection; this is not a body caption on an image, a title crossing the image edge or a title-and-action plaque beside prose. Phones restore image, subject, explanation and action as one linear card.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose the meal conversation.",
+        "items": [
+          {
+            "heading": "Your table",
+            "body": "Share the occasion, intended date and approximate group size. Ask which arrangements need discussion before assuming a table or time has been agreed.",
+            "image_url": "/assets/builder-demos/table-hero.webp",
+            "image_alt": "Illustrated terracotta restaurant dining room with round tables, upholstered booths, pendant lights and an arched window.",
+            "button": {
+              "label": "Ask about a table",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Your menu",
+            "body": "Name the dish, ingredient or menu detail you want clarified. Keep any dietary or ingredient question visible so it can receive a direct reply.",
+            "image_url": "/assets/builder-demos/table-detail.webp",
+            "image_alt": "Illustrated plate of roasted vegetables and herbs on a terracotta table with bowls and an oil jug.",
+            "button": {
+              "label": "Ask a menu question",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Your group",
+            "body": "Describe how the group hopes to eat together and who is coordinating. Keep open questions with the plan before an arrangement is confirmed.",
+            "image_url": "/assets/builder-demos/advisory-hero.webp",
+            "image_alt": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
+            "button": {
+              "label": "Discuss a group meal",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-scene-title-tiles",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-consultation-duo",
+      "name": "Consultation duo",
+      "industry": "Brand and design studios",
+      "description": "Two generous package cards pair prominent offer names with a clear quotation basis, preparation and real scope inclusions. One authored featured state changes the whole package surface and top edge, while each native enquiry closes its complete card. This is a complete two-offer comparison rather than a quote rail, inclusion ledger or miniature menu row.",
+      "task": "Compare two useful starting scopes for a design conversation.",
+      "hierarchy": "Two generous package cards pair prominent offer names with a clear quotation basis, preparation and real scope inclusions. One authored featured state changes the whole package surface and top edge, while each native enquiry closes its complete card. This is a complete two-offer comparison rather than a quote rail, inclusion ledger or miniature menu row.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Choose how to begin the design brief.",
+        "body": "Start with the decision you need to make. Agree the people, preparation and written output before commissioning design work.",
+        "plans": [
+          {
+            "heading": "Direction session",
+            "price": "Scope proposal",
+            "unit": "For one agreed working conversation",
+            "body": "Bring the business question and the references already available. Use the session to clarify the direction that needs further work.",
+            "features": [
+              "Audience and purpose to discuss",
+              "Existing material and open questions",
+              "A record of the next steps to agree"
+            ],
+            "featured": false,
+            "badge": "Explore a direction",
+            "button": {
+              "label": "Discuss a direction session",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Identity brief",
+            "price": "Project proposal",
+            "unit": "For an agreed identity-planning scope",
+            "body": "Connect the audience, uses and practical constraints in one working brief before a visual identity is developed.",
+            "features": [
+              "The places the identity needs to work",
+              "Source material and terms to retain",
+              "Review contacts and approval route"
+            ],
+            "featured": true,
+            "badge": "Build the working brief",
+            "button": {
+              "label": "Discuss an identity brief",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-consultation-duo",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-proposal-panels",
+      "name": "Proposal panels",
+      "industry": "Independent photography studios",
+      "description": "A broad commercial header pairs the large commission name with its quotation basis. Real inclusions then form a three-part scope strip, followed by the native enquiry. Each proposal is a complete, expansive panel with a clear commercial opening rather than a narrow estimate column, a dominant purpose sentence or a first-inclusion poster.",
+      "task": "Frame a photography enquiry around the subjects, use and delivery scope.",
+      "hierarchy": "A broad commercial header pairs the large commission name with its quotation basis. Real inclusions then form a three-part scope strip, followed by the native enquiry. Each proposal is a complete, expansive panel with a clear commercial opening rather than a narrow estimate column, a dominant purpose sentence or a first-inclusion poster.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Make the photography brief clear.",
+        "body": "Name the subjects and intended use first. Agree the work, review process and files before a shoot is commissioned.",
+        "plans": [
+          {
+            "heading": "Product photography",
+            "price": "Project quotation",
+            "unit": "For an agreed product range",
+            "body": "Explain what the images need to show and where they will be used.",
+            "features": [
+              "Products and references to review",
+              "Priority views and details to agree",
+              "File formats and handover to confirm"
+            ],
+            "featured": false,
+            "badge": "Bring the product brief",
+            "button": {
+              "label": "Discuss product images",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Space photography",
+            "price": "Scope quotation",
+            "unit": "For agreed rooms and intended uses",
+            "body": "Describe the spaces and the audience the images should help.",
+            "features": [
+              "Areas and practical access to discuss",
+              "The story and view priorities",
+              "Review and delivery arrangements"
+            ],
+            "featured": false,
+            "badge": "Bring the space brief",
+            "button": {
+              "label": "Discuss space images",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-proposal-panels",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-question-card-grid",
+      "name": "Question card grid",
+      "industry": "Creative workshop studios",
+      "description": "Four independent native disclosures form a generous two-column question-card collection. Large identifying questions open their own complete answer cards; no answer moves to another question or shared display region. The substantial cards support parallel pre-visit questions, while phones and enlarged text use a linear source-order reading.",
+      "task": "Check suitability, preparation and practical arrangements before choosing a workshop.",
+      "hierarchy": "Four independent native disclosures form a generous two-column question-card collection. Large identifying questions open their own complete answer cards; no answer moves to another question or shared display region. The substantial cards support parallel pre-visit questions, while phones and enlarged text use a linear source-order reading.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Before you choose a workshop.",
+        "entries": [
+          {
+            "question": "Is this the right starting point?",
+            "answer": "Describe the activity you want to explore and the experience you already have. Ask which details will help the studio discuss a suitable starting point."
+          },
+          {
+            "question": "What should I bring?",
+            "answer": "Keep the activity and any session reference with the question. Ask which materials or preparation are needed before assuming that a sample list applies to your visit."
+          },
+          {
+            "question": "Can I discuss access needs?",
+            "answer": "Explain the arrangement that would help you take part. Raise practical questions before making plans so the relevant details can be discussed directly."
+          },
+          {
+            "question": "When is a place confirmed?",
+            "answer": "Use the enquiry to ask about the activity and intended date. A place, fee or session arrangement needs its own confirmation; sending a question does not reserve a place."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-question-card-grid",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-answer-reading-sheets",
+      "name": "Answer reading sheets",
+      "industry": "Independent bookshops",
+      "description": "Compact native question controls introduce spacious answer-led reading sheets. The opened answer uses the larger editorial type role, while a small geometric marker keeps its identifying question clear at the top. Every summary remains before its own answer and retains independent keyboard state. This is answer emphasis rather than an oversized question chapter or detached answer pane.",
+      "task": "Prepare a book enquiry with a useful title, edition or reading question.",
+      "hierarchy": "Compact native question controls introduce spacious answer-led reading sheets. The opened answer uses the larger editorial type role, while a small geometric marker keeps its identifying question clear at the top. Every summary remains before its own answer and retains independent keyboard state. This is answer emphasis rather than an oversized question chapter or detached answer pane.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "A few things to ask the bookshop.",
+        "entries": [
+          {
+            "question": "What helps identify an edition?",
+            "answer": "Bring the title, author and the edition or format you are looking for. An ISBN can help distinguish similar editions when the same title appears in several versions."
+          },
+          {
+            "question": "Can I ask for a reading idea?",
+            "answer": "Share a book you enjoyed, a subject that interests you or the kind of reading you want next. A clear starting point gives the conversation something useful to work from."
+          },
+          {
+            "question": "Does an enquiry reserve a book?",
+            "answer": "An enquiry starts a conversation with the shop. Ask how availability and any order or reservation will be confirmed before relying on a particular copy being held."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-answer-reading-sheets",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-enquiry-signal-tiles",
+      "name": "Enquiry signal tiles",
+      "industry": "Product and customer services",
+      "description": "Four substantial value-first tiles make the parts of a useful enquiry easy to scan. Large qualitative labels, complete explanations and geometric corner marks create a clear two-by-two reference collection without invented metrics. These are independent information tiles, not an explanation-first caption row or a label-detail ledger.",
+      "task": "Put the four useful parts of a product enquiry in one clear record.",
+      "hierarchy": "Four substantial value-first tiles make the parts of a useful enquiry easy to scan. Large qualitative labels, complete explanations and geometric corner marks create a clear two-by-two reference collection without invented metrics. These are independent information tiles, not an explanation-first caption row or a label-detail ledger.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Four details for a useful reply.",
+        "facts": [
+          {
+            "value": "The item",
+            "label": "Name the product or service involved. Include the model or item reference if you have it."
+          },
+          {
+            "value": "The question",
+            "label": "Explain what you need to know and which detail would help you decide the next step."
+          },
+          {
+            "value": "The record",
+            "label": "Keep an existing order or enquiry reference with the question so the reply can follow the right conversation."
+          },
+          {
+            "value": "The reply",
+            "label": "Give the contact details needed for a response. Note any practical arrangement that matters to the conversation."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-enquiry-signal-tiles",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-planning-diptych",
+      "name": "Planning diptych",
+      "industry": "Garden design studios",
+      "description": "Two expansive qualitative fact posters place the garden’s present use beside the change being considered. Oversized value statements lead complete supporting explanations, with geometric marks and two clearly bounded reading surfaces. The equal diptych is a broad planning comparison rather than a central fact hub, a promoted arrival brief or a compact statistic strip.",
+      "task": "Describe the existing garden and the change being considered before starting a design brief.",
+      "hierarchy": "Two expansive qualitative fact posters place the garden’s present use beside the change being considered. Oversized value statements lead complete supporting explanations, with geometric marks and two clearly bounded reading surfaces. The equal diptych is a broad planning comparison rather than a central fact hub, a promoted arrival brief or a compact statistic strip.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "A garden plan begins with its setting.",
+        "facts": [
+          {
+            "value": "How it lives",
+            "label": "Describe the routines, people and activities the garden already supports. Identify the features you value and the parts that need a closer look."
+          },
+          {
+            "value": "What may change",
+            "label": "Name the choices you want to explore and the information still to check. Keep an idea for the future separate from a decision already agreed."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-planning-diptych",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

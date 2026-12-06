@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "hero-product-stage",
+      "name": "Gather round the table",
+      "industry": "Restaurants and neighbourhood dining",
+      "description": "An oversized centred dining invitation above a panoramic restaurant scene with a graphic checked edge.",
+      "task": "Help visitors picture the dining room and start a table or group enquiry.",
+      "hierarchy": "A compact eyebrow, oversized centred heading, concise dining invitation and native table enquiry precede a separate panoramic image stage. A stepped graphic edge frames the scene without introducing extra controls or factual claims. Mobile keeps the full invitation before a taller, legible image; the image is optional and all fields remain editable.",
+      "content": {
+        "type": "hero",
+        "heading": "Good food. Great company.",
+        "subheading": "A place at the table",
+        "body": "Seasonal plates, a room full of conversation and time for one more course. Tell us who’s coming and we’ll help you plan a table, a catch-up or a special gathering.",
+        "image_url": "/assets/builder-demos/table-hero.webp",
+        "image_alt": "Illustrated terracotta dining room with round tables, upholstered booths, pendant lights and an arched window.",
+        "button": {
+          "label": "Let’s make a plan",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-product-stage",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ]
+    },
+    {
+      "id": "hero-cover-note",
+      "name": "The slow weekend",
+      "industry": "Hospitality",
+      "description": "A panoramic forest retreat above an inset editorial invitation with an oversized headline and a separate practical booking lane.",
+      "task": "Help a guest picture a stay while keeping arrival and access questions easy to act on.",
+      "hierarchy": "A wide destination scene leads into a centred opaque paper invitation that crosses the lower image edge. Its eyebrow and oversized headline occupy an editorial column; complete practical copy and a native enquiry action occupy the adjoining lane. The whole introduction remains on the solid paper surface. Mobile moves to one deliberate reading column, while removing the image removes the overlap rather than leaving an empty stage.",
+      "content": {
+        "type": "hero",
+        "heading": "A slower kind of getaway.",
+        "subheading": "A little closer to nature",
+        "body": "Morning light, a favourite book and a path into the trees. Find your own pace, then ask us about the room, arrival or access details that will make the stay work for you.",
+        "image_url": "/assets/builder-demos/stay-hero.webp",
+        "image_alt": "Illustrated timber cabin with a stone terrace, lit windows and a garden beside a misty forest.",
+        "button": {
+          "label": "Plan your stay",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-cover-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ]
+    },
+    {
+      "id": "hero-project-brief",
+      "name": "Project introduction",
+      "industry": "Design and professional services",
+      "description": "A large project image beside the title, followed by a brief and enquiry action that cross both columns.",
+      "task": "Introduce a specific space-planning brief before inviting a conversation about similar work.",
+      "hierarchy": "Image left and heading with lead right; a ruled project brief and action form a separate full-width lower reading stage.",
+      "content": {
+        "type": "hero",
+        "heading": "A small shop, thoughtfully reworked",
+        "subheading": "A project introduction focused on how the space needed to work.",
+        "body": "The brief brought together a clearer entrance, flexible displays and room for a conversation at the counter.\nDiscuss a similar project with the studio, from the first walk-through to the details that shape daily use.",
+        "image_url": "",
+        "image_alt": "",
+        "button": {
+          "label": "Discuss a space",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-project-brief",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ]
+      ]
+    },
+    {
+      "id": "hero-workbench-intro",
+      "name": "Workshop workbench",
+      "industry": "Making and workshops",
+      "description": "A title above a left-hand project image with a complete support brief and booking action on the right.",
+      "task": "Help a maker bring the right starting information to a workshop conversation.",
+      "hierarchy": "Left column holds the title and image; right column holds a ruled lead, practical preparation brief and session enquiry action across the stage height.",
+      "content": {
+        "type": "hero",
+        "heading": "Bring the idea. Find the next step.",
+        "subheading": "A place to plan, make and learn with practical help close at hand.",
+        "body": "Bring a sketch, a material sample or an unfinished piece. Talk through the space and tools you need with the workshop host before booking.\nWe can help you choose a suitable session and understand any tool introductions or access arrangements.",
+        "image_url": "",
+        "image_alt": "",
+        "button": {
+          "label": "Talk to the workshop host",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-workbench-intro",
+          "tone": "dark",
+          "spacing": "roomy"
+        }
+      },
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ]
+    }
+  ]
+}

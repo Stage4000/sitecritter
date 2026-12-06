@@ -1,0 +1,977 @@
+{
+  "version": 1,
+  "kits": [
+    [
+      "Libraries",
+      "Choose a library service",
+      "Find something to read, learn or explore",
+      "features",
+      [
+        [
+          "Books to borrow",
+          "Explore fiction, practical guides and books for younger readers."
+        ],
+        [
+          "Digital reading",
+          "Read ebooks and listen to audiobooks through the digital collection."
+        ],
+        [
+          "Local history",
+          "Discover photographs, maps and stories from the local area."
+        ],
+        [
+          "Help finding a source",
+          "A librarian can help you find material for a question or project."
+        ],
+        [
+          "Bring your question",
+          "A topic, name or starting reference gives us a useful place to begin."
+        ],
+        [
+          "Explore in person",
+          "Visit the enquiry desk to browse sources with a member of the team."
+        ],
+        [
+          "Reserve a title",
+          "Place a hold in the catalogue and choose a collection branch."
+        ],
+        [
+          "Renew a loan",
+          "Open your account to check which loans can be renewed."
+        ],
+        [
+          "Book a study room",
+          "Use the room booking page to find a place for focused work."
+        ],
+        [
+          "Join an event",
+          "Browse reading groups, author talks and library workshops."
+        ]
+      ]
+    ],
+    [
+      "Education",
+      "Explore a practical writing course",
+      "See how the writing course works",
+      "features",
+      [
+        [
+          "Write for everyday readers",
+          "Practise turning a rough idea into a clear article or useful guide."
+        ],
+        [
+          "Starting point",
+          "The course welcomes writers bringing their first draft or an unfinished idea."
+        ],
+        [
+          "A project of your own",
+          "Develop one piece through planning, drafting and revision."
+        ],
+        [
+          "Choose a topic",
+          "Bring a subject you know or a question you want to investigate."
+        ],
+        [
+          "Share a draft",
+          "Use a short extract when discussing your work with the group."
+        ],
+        [
+          "Tutor feedback",
+          "Discuss the structure and clarity of your draft with the tutor."
+        ],
+        [
+          "Peer discussion",
+          "Read one another’s work and compare how different approaches land."
+        ],
+        [
+          "Session materials",
+          "Worksheets and reading extracts accompany the practical exercises."
+        ],
+        [
+          "Course details",
+          "The course page contains the current dates, fees and booking conditions."
+        ]
+      ]
+    ],
+    [
+      "Museums and culture",
+      "Choose a museum route",
+      "Plan a visit around your interests",
+      "features",
+      [
+        [
+          "Choose where to begin",
+          "Pick a collection route, then leave room for a conversation or a closer look."
+        ],
+        [
+          "Everyday objects",
+          "Explore familiar objects and the people who made and used them."
+        ],
+        [
+          "The changing town",
+          "Follow maps and photographs through the area’s changing streets."
+        ],
+        [
+          "Materials and makers",
+          "Look closely at the materials and techniques behind the collection."
+        ],
+        [
+          "Follow the visitor trail",
+          "Use the printed trail to connect highlights across the galleries."
+        ],
+        [
+          "Stay with one object",
+          "Choose an object and explore its label, related stories and details."
+        ],
+        [
+          "Collect a map",
+          "Visitor maps are available at the welcome desk."
+        ],
+        [
+          "Find a seat",
+          "Seating locations are marked on the visitor map."
+        ],
+        [
+          "Check the access guide",
+          "The access guide covers entrances, lifts and gallery facilities."
+        ],
+        [
+          "Ask the welcome team",
+          "The welcome desk can help you find a gallery or plan a route."
+        ]
+      ]
+    ],
+    [
+      "Digital products",
+      "Evaluate project collaboration",
+      "See how a project moves through the workspace",
+      "features",
+      [
+        [
+          "Keep the project connected",
+          "Use one shared workspace for the brief, active tasks and the discussion around them."
+        ],
+        [
+          "Turn the brief into work",
+          "Create a task from the brief and give it an owner and a clear next action."
+        ],
+        [
+          "Name an owner",
+          "Assign responsibility so teammates know whom to ask about a task."
+        ],
+        [
+          "Set the next action",
+          "Keep the next piece of work visible in the task description."
+        ],
+        [
+          "Review work in context",
+          "Read the draft and its discussion together before recording a decision."
+        ],
+        [
+          "Keep the decision",
+          "Add the agreed outcome to the task so the team can return to it."
+        ],
+        [
+          "Find a task",
+          "Search by title when you need to return to an item."
+        ],
+        [
+          "Choose a view",
+          "Switch between the task list and project board."
+        ],
+        [
+          "Follow updates",
+          "Choose which project notifications you want to receive."
+        ],
+        [
+          "Review access",
+          "Check who can view and edit the shared workspace."
+        ]
+      ]
+    ],
+    [
+      "Food and drink",
+      "Choose a cafe visit",
+      "Find your order and your place to pause",
+      "features",
+      [
+        [
+          "Make a little time for a break",
+          "Choose something from the menu, then settle in or take it along."
+        ],
+        [
+          "Espresso drinks",
+          "Find espresso, flat whites and other milk coffee choices on the menu."
+        ],
+        [
+          "Filter coffee",
+          "Ask the counter team about the coffee being brewed today."
+        ],
+        [
+          "Tea",
+          "Browse the tea menu for the current selection."
+        ],
+        [
+          "Food counter",
+          "See the counter and lunch menu for today’s food."
+        ],
+        [
+          "Stay for a while",
+          "Choose a table for reading, a conversation or an unhurried lunch."
+        ],
+        [
+          "Take it with you",
+          "Tell the team you are taking away when you place your order."
+        ],
+        [
+          "Ask before ordering",
+          "Speak to the team about ingredients or dietary needs before choosing."
+        ],
+        [
+          "Current ingredients",
+          "The team can check the ingredient information for your choice."
+        ],
+        [
+          "Available alternatives",
+          "Ask which menu alternatives are available today."
+        ]
+      ]
+    ],
+    [
+      "Nonprofit",
+      "Find a volunteer role",
+      "Choose a way to join the team",
+      "features",
+      [
+        [
+          "Join as an individual",
+          "Explore open roles and tell the coordinator what interests you."
+        ],
+        [
+          "Come with a group",
+          "Discuss a shared activity for friends, colleagues or a community group."
+        ],
+        [
+          "Find a role that fits",
+          "The coordinator will help match your interests, availability and support needs to a role."
+        ],
+        [
+          "Meet the project team",
+          "An introductory conversation explains the work and gives you space for questions."
+        ],
+        [
+          "Talk about your time",
+          "Share when you could take part and any limits on your availability."
+        ],
+        [
+          "Discuss support",
+          "Tell the coordinator what would help you participate comfortably."
+        ],
+        [
+          "Read the role outline",
+          "Check the work, location and expected responsibilities before joining."
+        ],
+        [
+          "Choose a contact route",
+          "Use the contact option on the role page to express interest."
+        ],
+        [
+          "Attend a welcome session",
+          "Meet the team and learn how the project is organised."
+        ],
+        [
+          "Stay in touch",
+          "Let the coordinator know if your circumstances or interests change."
+        ]
+      ]
+    ],
+    [
+      "Home services",
+      "Prepare for a booked repair",
+      "Have the visit details ready",
+      "features",
+      [
+        [
+          "Before your booked visit",
+          "Keep the appointment details and a short description of the issue together for the technician."
+        ],
+        [
+          "Make the item easy to identify",
+          "Have the item name and a clear description of the problem ready."
+        ],
+        [
+          "Model details",
+          "A product label or existing manual can help identify the model."
+        ],
+        [
+          "What changed",
+          "Note when you first noticed the issue and what you observed."
+        ],
+        [
+          "Entrance",
+          "Include the entrance the technician should use."
+        ],
+        [
+          "Parking",
+          "Mention any parking or unloading restrictions."
+        ],
+        [
+          "Access",
+          "Tell the booking team about stairs, gates or access arrangements."
+        ],
+        [
+          "Work area",
+          "Make room around the item for the visit."
+        ],
+        [
+          "Review the proposed work",
+          "Ask the technician to explain the proposed work and any unclear estimate items."
+        ],
+        [
+          "Keep the work summary",
+          "Save the visit record and any product care information provided."
+        ],
+        [
+          "Follow up with the team",
+          "Use the visit reference when contacting the booking team afterward."
+        ]
+      ]
+    ],
+    [
+      "Nonprofit",
+      "Support a community pantry",
+      "Choose a useful way to contribute",
+      "features",
+      [
+        [
+          "Start with the pantry’s current needs",
+          "The current needs page is the best starting point for choosing a contribution."
+        ],
+        [
+          "Check before you travel",
+          "Opening and drop-off information appears alongside the current needs."
+        ],
+        [
+          "Give requested goods",
+          "Choose items from the pantry’s current collection list."
+        ],
+        [
+          "Help with sorting",
+          "Read the volunteer role details for sorting and organising donated goods."
+        ],
+        [
+          "Offer transport",
+          "Tell the coordinator about the transport help you could offer."
+        ],
+        [
+          "Arrange a collection",
+          "Discuss a workplace or community collection with the pantry team."
+        ],
+        [
+          "Current collection list",
+          "The collection list shows which goods the pantry is asking for now."
+        ],
+        [
+          "Volunteer coordinator",
+          "The coordinator can explain available roles and how to join."
+        ],
+        [
+          "Group organiser",
+          "A named organiser can keep a group collection’s questions together."
+        ],
+        [
+          "Confirm the handover",
+          "Agree the drop-off or collection arrangement with the team before bringing a group donation."
+        ],
+        [
+          "Share the contents",
+          "Tell the team what your group has collected."
+        ],
+        [
+          "Keep a contact",
+          "Give the team a contact for any questions about the handover."
+        ]
+      ]
+    ],
+    [
+      "Events",
+      "Build a conference day",
+      "Choose sessions and plan the spaces between them",
+      "features",
+      [
+        [
+          "Learn from a talk",
+          "Explore the talk programme for introductions, case studies and new ideas."
+        ],
+        [
+          "Practise in a workshop",
+          "Find guided sessions where you can try an approach for yourself."
+        ],
+        [
+          "Join a discussion",
+          "Choose a smaller conversation around a topic you want to explore."
+        ],
+        [
+          "Opening session",
+          "Begin with the introduction to the day’s themes."
+        ],
+        [
+          "Demonstrations",
+          "See work in progress in the demonstration area."
+        ],
+        [
+          "Community tables",
+          "Meet groups sharing their projects and interests."
+        ],
+        [
+          "Closing conversation",
+          "Return for reflections and questions at the end of the programme."
+        ],
+        [
+          "Pause in a quiet space",
+          "The venue map marks a quieter room away from the main activity."
+        ],
+        [
+          "Meet between sessions",
+          "Use the shared break areas for a conversation or a pause."
+        ],
+        [
+          "Check your session plan",
+          "Review room locations and any workshop booking details before the day."
+        ],
+        [
+          "Room map",
+          "Room names in the programme match the venue map."
+        ],
+        [
+          "Booking notes",
+          "The session listing shows whether a workshop needs a separate booking."
+        ]
+      ]
+    ],
+    [
+      "Making and workshops",
+      "Plan a workshop project",
+      "Bring a project the workshop can help you develop",
+      "features",
+      [
+        [
+          "Start with your project",
+          "Bring a sketch, a reference or an unfinished piece to discuss with the workshop host."
+        ],
+        [
+          "Choose a suitable work area",
+          "Talk through the project’s size and the work you want to do before choosing bench space."
+        ],
+        [
+          "Space to work",
+          "The host can explain bench layouts and space for larger pieces."
+        ],
+        [
+          "Plan the tools you will use",
+          "Review the tool requirements with the host before reserving equipment."
+        ],
+        [
+          "Tool introductions",
+          "Check which tools require an introduction or supervised session."
+        ],
+        [
+          "Equipment bookings",
+          "Some equipment has a separate booking arrangement."
+        ],
+        [
+          "Bring your own material",
+          "Discuss the material and its condition with the host before bringing it in."
+        ],
+        [
+          "Use workshop stock",
+          "Ask which workshop materials are available for your project."
+        ],
+        [
+          "Project storage",
+          "Agree where an unfinished piece can stay between sessions."
+        ],
+        [
+          "Access arrangements",
+          "Talk to the host about access and a suitable working position."
+        ],
+        [
+          "Reserve the session",
+          "Confirm the work area and equipment arrangements when booking."
+        ]
+      ]
+    ],
+    [
+      "Retail",
+      "Arrange an item repair",
+      "Choose how to get your item to the repair team",
+      "features",
+      [
+        [
+          "Begin with a repair enquiry",
+          "Send the repair team the item details and a short account of the problem."
+        ],
+        [
+          "Include the item reference",
+          "An order number or model reference helps the team identify the item."
+        ],
+        [
+          "Agree the route before sending",
+          "Wait for the repair team to confirm how your item should reach them."
+        ],
+        [
+          "Counter drop-off",
+          "Bring the item to the counter after the team confirms the arrangement."
+        ],
+        [
+          "Send by post",
+          "Use the return instructions supplied by the repair team."
+        ],
+        [
+          "Arranged collection",
+          "Discuss collection with the team if the item cannot be brought in."
+        ],
+        [
+          "An item bought here",
+          "Include the order details if the item came from this shop."
+        ],
+        [
+          "An item from elsewhere",
+          "Share the maker and model so the team can check whether they can help."
+        ],
+        [
+          "Review the repair proposal",
+          "Read the proposed work and price before deciding whether to proceed."
+        ],
+        [
+          "Ask about unclear work",
+          "Contact the team if a proposed part or piece of work needs explaining."
+        ],
+        [
+          "Keep the reference",
+          "Use the repair reference when replying to the team."
+        ]
+      ]
+    ],
+    [
+      "Education",
+      "Return to learning",
+      "Choose a route back into study",
+      "features",
+      [
+        [
+          "Try a short course",
+          "Explore a subject through a focused course before making a larger commitment."
+        ],
+        [
+          "Build on work experience",
+          "Look for learning connected to the work and skills you already use."
+        ],
+        [
+          "Prepare for further study",
+          "Find a course that helps you work toward your next learning goal."
+        ],
+        [
+          "Start with your circumstances",
+          "A course conversation can bring together your goals, previous learning and time available for study."
+        ],
+        [
+          "Discuss the support you need",
+          "Talk to the course team about what would help you take part."
+        ],
+        [
+          "Learning access",
+          "Ask about accessible materials and ways to join course activities."
+        ],
+        [
+          "Study arrangements",
+          "Discuss session formats and any practical attendance questions."
+        ],
+        [
+          "Review the fees",
+          "Check the course fee and any available payment arrangements."
+        ],
+        [
+          "Read the booking conditions",
+          "Review cancellation and course-change information before enrolling."
+        ],
+        [
+          "Talk to a course adviser",
+          "Bring your questions to an adviser before choosing your next step."
+        ]
+      ]
+    ]
+  ],
+  "designs": [
+    {
+      "id": "composition-4-4-4_6-3-3_3-3-3-3",
+      "kit": 0,
+      "rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "rhythm": "Three collection formats → research help with preparation and visit notes → four independent actions"
+    },
+    {
+      "id": "composition-8-4_6-3-3_3-3-3-3",
+      "kit": 1,
+      "rows": [
+        [
+          8,
+          4
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "rhythm": "Course outcome with entry context → personal project with topic and draft notes → feedback, peers, materials and booking"
+    },
+    {
+      "id": "composition-12_4-4-4_6-6_3-3-3-3",
+      "kit": 2,
+      "rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "rhythm": "Whole-visit invitation → three collection routes → trail or close looking → four visitor services"
+    },
+    {
+      "id": "composition-12_6-3-3_8-4_3-3-3-3",
+      "kit": 3,
+      "rows": [
+        [
+          12
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "rhythm": "Shared-project purpose → task creation with owner and action notes → contextual review with decision aside → four controls"
+    },
+    {
+      "id": "composition-12_3-3-3-3_6-6_6-3-3",
+      "kit": 4,
+      "rows": [
+        [
+          12
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "rhythm": "Visit invitation → four menu categories → stay or takeaway → ingredient enquiry with two supporting notes"
+    },
+    {
+      "id": "composition-6-6_12_6-3-3_3-3-3-3",
+      "kit": 5,
+      "rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "rhythm": "Individual or group → full-width matching principle → introductory conversation with time and support notes → four joining actions"
+    },
+    {
+      "id": "composition-12_6-3-3_3-3-3-3_4-4-4",
+      "kit": 6,
+      "rows": [
+        [
+          12
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "rhythm": "Booked-visit context → item identification with model and symptom notes → four arrival arrangements → estimate, record and follow-up"
+    },
+    {
+      "id": "composition-8-4_3-3-3-3_4-4-4_6-3-3",
+      "kit": 7,
+      "rows": [
+        [
+          8,
+          4
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "rhythm": "Current-needs priority with travel aside → four contribution routes → three sources of coordination → confirmed handover with contents and contact notes"
+    },
+    {
+      "id": "composition-4-4-4_3-3-3-3_6-6_6-3-3",
+      "kit": 8,
+      "rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "rhythm": "Three participation styles → four programme anchors → quiet pause or shared break → session-plan check with map and booking notes"
+    },
+    {
+      "id": "composition-12_8-4_6-3-3_6-6_4-4-4",
+      "kit": 9,
+      "rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "rhythm": "Project context → work area with space aside → tool plan with introduction and booking notes → two material routes → storage, access and reservation"
+    },
+    {
+      "id": "composition-8-4_12_4-4-4_6-6_6-3-3",
+      "kit": 10,
+      "rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "rhythm": "Repair enquiry with identification aside → full-width confirmation gate → three handover routes → two purchase histories → proposal review with question and reference notes"
+    },
+    {
+      "id": "composition-4-4-4_12_6-3-3_6-6_12",
+      "kit": 11,
+      "rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "rhythm": "Three learning routes → full-width personal-fit conversation → support priority with access and attendance notes → fees and conditions → full-width adviser action"
+    }
+  ],
+  "notes": {
+    "composition-4-4-4_6-3-3_3-3-3-3": {
+      "task": "Choose between three collection formats, get deeper research help, then take a practical next action.",
+      "hierarchy": "Three collection formats → research help with preparation and visit notes → four independent actions.",
+      "originality": "A service directory with an expanded assistance tier; the closing four items are actions rather than another set of collection categories."
+    },
+    "composition-8-4_6-3-3_3-3-3-3": {
+      "task": "Assess the writing outcome, understand the main project and check the four learning arrangements.",
+      "hierarchy": "Course outcome with entry context → personal project with topic and draft notes → feedback, peers, materials and booking.",
+      "originality": "The two-thirds outcome and half-width project establish two different levels of commitment before a compact course-detail band."
+    },
+    "composition-12_4-4-4_6-6_3-3-3-3": {
+      "task": "Choose a collection theme, decide between a trail and a slower visit, then find practical help.",
+      "hierarchy": "Whole-visit invitation → three collection routes → trail or close looking → four visitor services.",
+      "originality": "The full-width invitation governs the whole section; the pair is a genuine comparison of visiting approaches between subject choices and logistics."
+    },
+    "composition-12_6-3-3_8-4_3-3-3-3": {
+      "task": "Evaluate two central collaboration jobs before checking the everyday controls.",
+      "hierarchy": "Shared-project purpose → task creation with owner and action notes → contextual review with decision aside → four controls.",
+      "originality": "The middle tiers feature two distinct jobs: creating work and reviewing it. Their supporting notes belong to those jobs rather than a generic feature list."
+    },
+    "composition-12_3-3-3-3_6-6_6-3-3": {
+      "task": "Browse menu categories, choose between staying and takeaway, then resolve ingredient questions.",
+      "hierarchy": "Visit invitation → four menu categories → stay or takeaway → ingredient enquiry with two supporting notes.",
+      "originality": "The equal pair makes an actual visit choice, while the half-width closing item gives the ingredient conversation priority over its two details."
+    },
+    "composition-6-6_12_6-3-3_3-3-3-3": {
+      "task": "Choose an individual or group route, find a suitable role and prepare for joining.",
+      "hierarchy": "Individual or group → full-width matching principle → introductory conversation with time and support notes → four joining actions.",
+      "originality": "The full-width third item is the decision hinge shared by both entry routes; it is followed by a deliberately expanded conversation rather than more role categories."
+    },
+    "composition-12_6-3-3_3-3-3-3_4-4-4": {
+      "task": "Prepare an already booked visit: identify the item, arrange arrival and retain the work record.",
+      "hierarchy": "Booked-visit context → item identification with model and symptom notes → four arrival arrangements → estimate, record and follow-up.",
+      "originality": "The four-up band is a bounded arrival checklist. The broader closing thirds shift to the customer’s decisions and records after the technician arrives."
+    },
+    "composition-8-4_3-3-3-3_4-4-4_6-3-3": {
+      "task": "Choose a contribution to a community pantry and arrange a coordinated handover.",
+      "hierarchy": "Current-needs priority with travel aside → four contribution routes → three sources of coordination → confirmed handover with contents and contact notes.",
+      "originality": "This is a contribution decision followed by coordination and handover. It has a separate task and complete copy from volunteer recruitment; the final priority governs a concrete handover."
+    },
+    "composition-4-4-4_3-3-3-3_6-6_6-3-3": {
+      "task": "Choose a participation style, explore the wider programme and check the day’s practical plan.",
+      "hierarchy": "Three participation styles → four programme anchors → quiet pause or shared break → session-plan check with map and booking notes.",
+      "originality": "The thirds are modes of participation, the quarters are programme anchors, and the pair gives two equally weighted ways to spend a break; each band answers a different planning question."
+    },
+    "composition-12_8-4_6-3-3_6-6_4-4-4": {
+      "task": "Assess workspace, tool and material needs before booking a workshop session.",
+      "hierarchy": "Project context → work area with space aside → tool plan with introduction and booking notes → two material routes → storage, access and reservation.",
+      "originality": "The unequal tiers distinguish physical space from tool planning; the later pair makes a material-sourcing choice before a compact booking checklist."
+    },
+    "composition-8-4_12_4-4-4_6-6_6-3-3": {
+      "task": "Enquire about a retail repair, agree a handover route and review the proposal.",
+      "hierarchy": "Repair enquiry with identification aside → full-width confirmation gate → three handover routes → two purchase histories → proposal review with question and reference notes.",
+      "originality": "The full-width gate explicitly applies to all three handover routes. The later pair is about item provenance, making this a repair-intake decision rather than a duplicate home-visit checklist."
+    },
+    "composition-4-4-4_12_6-3-3_6-6_12": {
+      "task": "Compare routes back to study, discuss personal circumstances and support, then make an informed enrollment choice.",
+      "hierarchy": "Three learning routes → full-width personal-fit conversation → support priority with access and attendance notes → fees and conditions → full-width adviser action.",
+      "originality": "The two full-width items have separate content roles: a shared decision lens after the route choices and a concrete closing contact action after support and booking details."
+    }
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-gallery-context-reading-rail",
+      "name": "Persistent image essay context",
+      "industry": "Retail and home goods",
+      "description": "A persistent title stays beside a source-ordered essay of complete images.",
+      "task": "Keep the viewing purpose in sight while examining the complete setting, materials, discussion and desk-detail illustrations.",
+      "hierarchy": "At comfortable wide text sizes, the native heading occupies a stationary context rail while all images continue vertically in one source-ordered reading column. The title persists only within its own section. Images do not alternate, overlap or become supporting thumbnails. Narrow, enlarged-text or reduced-motion views place the title above the complete image sequence.",
+      "preview_rows": [
+        [
+          3,
+          9
+        ],
+        [
+          3,
+          9
+        ],
+        [
+          3,
+          9
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Visual studies of spaces and desk details",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-context-reading-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "media_alt_provenance": "Existing integrity-pinned BuilderLibraryMedia illustrations; these metadata descriptions exactly match its native alternatives. These are visual planning studies, not photographs of actual products, properties or client work.",
+      "media_alternatives": {
+        "/assets/builder-demos/studio-hero.webp": "Illustrated green studio with a curved desk, computer, sofa and large window.",
+        "/assets/builder-demos/studio-detail.webp": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
+        "/assets/builder-demos/advisory-hero.webp": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
+        "/assets/builder-demos/advisory-detail.webp": "Illustrated open notebook and fountain pen beside tiles showing a target, bar chart and chess knight."
+      }
+    },
+    {
+      "id": "section-gallery-sticky-image-leaves",
+      "name": "Whole-image reading leaves",
+      "industry": "Hospitality and travel",
+      "description": "Successive complete images settle over the preceding image as the visitor scrolls the page.",
+      "task": "Explore complete hospitality illustrations through an ordinary source-ordered page scroll.",
+      "hierarchy": "With at least two images and comfortable text-relative width, each opaque image leaf temporarily holds near the viewport top until the next source image arrives above it. Every image can be viewed completely before the next covers it; ordinary reverse scrolling restores earlier leaves. No carousel or internal scroller is introduced. Narrow, enlarged-text, reduced-motion and single-image views use the normal uncropped vertical sequence.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Illustrated spaces for a stay and a shared table",
+        "items": [
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/stay-detail.webp",
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/table-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-sticky-image-leaves",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "media_alt_provenance": "Existing integrity-pinned BuilderLibraryMedia illustrations; these metadata descriptions exactly match its native alternatives. These are visual planning studies, not photographs of actual products, properties or client work.",
+      "media_alternatives": {
+        "/assets/builder-demos/studio-hero.webp": "Illustrated green studio with a curved desk, computer, sofa and large window.",
+        "/assets/builder-demos/studio-detail.webp": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
+        "/assets/builder-demos/advisory-hero.webp": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
+        "/assets/builder-demos/advisory-detail.webp": "Illustrated open notebook and fountain pen beside tiles showing a target, bar chart and chess knight."
+      }
+    }
+  ]
+}

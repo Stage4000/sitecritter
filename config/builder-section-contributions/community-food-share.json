@@ -1,0 +1,710 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-community-food-pickup-welcome-note",
+      "name": "Community food pickup welcome note",
+      "industry": "Neighborhood food programs",
+      "description": "One framed interior image and a single right-leaning heading open the page. Both practical notes sit in a separate reading band beneath.",
+      "task": "Make the first pickup easy to plan",
+      "hierarchy": "One framed interior image and a single right-leaning heading open the page. Both practical notes sit in a separate reading band beneath.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Make the first pickup easy to plan",
+        "body": "Say who the program serves, where visitors check in, and whether they need to choose a time first. Leave room for someone to ask how the visit works before they come.\n\nGive one contact visitors can use to check the most recent hours.",
+        "image_url": "/assets/builder-demos/table-hero.webp",
+        "image_alt": "Example community meal setting for a food pickup welcome page",
+        "style": {
+          "layout": "section-content-community-food-pickup-welcome-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-community-food-pickup-check-in-slip",
+      "name": "Community food pickup check-in slip",
+      "industry": "Food distribution desks",
+      "description": "A full-width arrival note leads into two practical cues. The lower cues sit in opposite columns of one continuous check-in frame.",
+      "task": "Before leaving for pickup",
+      "hierarchy": "A full-width arrival note leads into two practical cues. The lower cues sit in opposite columns of one continuous check-in frame.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Before leaving for pickup",
+        "facts": [
+          {
+            "value": "Hours",
+            "label": "Check the time and date in the latest pickup notice."
+          },
+          {
+            "value": "Door",
+            "label": "Use the entrance named in the notice."
+          },
+          {
+            "value": "What to bring",
+            "label": "Ask whether you need a bag or confirmation note."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-community-food-pickup-check-in-slip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-food-pickup-help-before-arrival",
+      "name": "Food pickup help before arrival",
+      "industry": "Neighborhood pickup sites",
+      "description": "A slim left title rail meets a wider note and action on the right. A common top line keeps the two pieces visually connected.",
+      "task": "Ask before you make the trip",
+      "hierarchy": "A slim left title rail meets a wider note and action on the right. A common top line keeps the two pieces visually connected.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask before you make the trip",
+        "body": "If the hours, entrance or pickup steps are unclear, ask the program to confirm. A message is not a pickup booking until the host says it is.",
+        "button": {
+          "label": "Ask about pickup",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-food-pickup-help-before-arrival",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-community-food-program-visit-choices",
+      "name": "Community food program visit choices",
+      "industry": "Neighborhood food partners",
+      "description": "Three compact starting routes sit above a fourth illustrated help panel that runs the full width with its own action.",
+      "task": "Choose which kind of help to ask for",
+      "hierarchy": "Three compact starting routes sit above a fourth illustrated help panel that runs the full width with its own action.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose which kind of help to ask for",
+        "items": [
+          {
+            "heading": "Find a pickup time",
+            "body": "Check the current schedule before leaving.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about hours",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Check the location",
+            "body": "Ask where people line up or check in.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the entrance",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Ask about access",
+            "body": "Describe what would make the visit easier.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about access",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Not sure where to start?",
+            "body": "Tell the program what is unclear and which date you can make.",
+            "image_url": "/assets/builder-demos/advisory-hero.webp",
+            "image_alt": "Example indoor waiting and information area for a visitor guide",
+            "button": {
+              "label": "Contact the pickup desk",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-community-food-program-visit-choices",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-food-program-pickup-plan-questions",
+      "name": "Food program pickup plan questions",
+      "industry": "Community food organizations",
+      "description": "A separate narrow column holds the quick first answer. The wider right column stacks the two follow-ups inside the same frame.",
+      "task": "What can I check before pickup?",
+      "hierarchy": "A separate narrow column holds the quick first answer. The wider right column stacks the two follow-ups inside the same frame.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What can I check before pickup?",
+        "entries": [
+          {
+            "question": "Do I need to reserve a time?",
+            "answer": "Check current instructions. Some programs use pickup times, and others have open hours."
+          },
+          {
+            "question": "Can another person pick up for me?",
+            "answer": "Ask the program what it needs the person to bring before they make the trip."
+          },
+          {
+            "question": "Does the program know what will be available?",
+            "answer": "Ask which details are known in advance. Offerings may change from one day to the next."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-food-program-pickup-plan-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-community-kitchen-participation-options",
+      "name": "Community kitchen participation options",
+      "industry": "Community kitchens",
+      "description": "The main community meal option stretches across the top. A narrower workshop option and wider volunteer route sit in separate panels below.",
+      "task": "Check ways to take part",
+      "hierarchy": "The main community meal option stretches across the top. A narrower workshop option and wider volunteer route sit in separate panels below.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Check ways to take part",
+        "body": "Illustrative participation options, not a promise of price or space. Confirm current offerings and any costs first.",
+        "plans": [
+          {
+            "heading": "Community meal",
+            "price": "Check details",
+            "unit": "for the listed date",
+            "body": "Look up who can attend and whether there is a signup.",
+            "badge": "Meal program",
+            "features": [
+              "Check the opening time."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about community meal",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Workshop",
+            "price": "Ask the host",
+            "unit": "for an available spot",
+            "body": "Find out what the class includes and whether a place needs booking.",
+            "badge": "Learning session",
+            "features": [
+              "Ask if you need to bring anything."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about workshop",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Volunteer shift",
+            "price": "By agreement",
+            "unit": "for an open shift",
+            "body": "Ask how training and the first visit work.",
+            "badge": "Help on a shift",
+            "features": [
+              "Confirm the role and hours."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about volunteer shift",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-community-kitchen-participation-options",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-community-food-volunteer-first-shift",
+      "name": "Community food volunteer first shift",
+      "industry": "Food program volunteers",
+      "description": "Three stations read along a stable track, with a wider center panel to make room for the specific role and time.",
+      "task": "Prepare for your first shift",
+      "hierarchy": "Three stations read along a stable track, with a wider center panel to make room for the specific role and time.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Prepare for your first shift",
+        "steps": [
+          {
+            "heading": "Find the lead",
+            "body": "Ask who to meet when you arrive."
+          },
+          {
+            "heading": "Check the role",
+            "body": "Confirm the time, what you need, and what the team expects you to help with."
+          },
+          {
+            "heading": "Read the wrap-up",
+            "body": "Ask what to put away or tell the next shift before leaving."
+          }
+        ],
+        "style": {
+          "layout": "section-process-community-food-volunteer-first-shift",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-community-food-share-notice-list",
+      "name": "Community food share notice list",
+      "industry": "Neighborhood food shares",
+      "description": "Two short cues sit on the top rails. The two bottom notes are full-width, with their edge accents on opposite sides.",
+      "task": "Write one clear pickup notice",
+      "hierarchy": "Two short cues sit on the top rails. The two bottom notes are full-width, with their edge accents on opposite sides.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Write one clear pickup notice",
+        "items": [
+          "Put the date and hours in the first few lines.",
+          "Name the correct entrance or pickup area.",
+          "Say which details may change before pickup.",
+          "Give one place to check for changes."
+        ],
+        "style": {
+          "layout": "section-features-community-food-share-notice-list",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-community-food-pickup-private-enquiry",
+      "name": "Community food pickup private enquiry",
+      "industry": "Local food support programs",
+      "description": "A light full-width notice sits above a side-by-side form: small contact inputs on the left and a wider message field on the right.",
+      "task": "Ask a pickup question",
+      "hierarchy": "A light full-width notice sits above a side-by-side form: small contact inputs on the left and a wider message field on the right.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask a pickup question",
+        "intro": "Share the day you want to visit and what you need to know. Leave account numbers, identity documents and private details out of this first note.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a pickup question",
+        "success_message": "Your pickup question was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-community-food-pickup-private-enquiry",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-community-kitchen-room-guide-photos",
+      "name": "Community kitchen room guide photos",
+      "industry": "Community dining rooms",
+      "description": "One wide context frame is followed by a row of four evenly measured examples, leaving complete borders around all images.",
+      "task": "Plan photos for a first-visit guide",
+      "hierarchy": "One wide context frame is followed by a row of four evenly measured examples, leaving complete borders around all images.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Plan photos for a first-visit guide",
+        "items": [
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/table-detail.webp",
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/studio-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-community-kitchen-room-guide-photos",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-food-pickup-visitor-feedback-card",
+      "name": "Food pickup visitor feedback card",
+      "industry": "Community food groups",
+      "description": "Two reminder slips stack in a narrow left column. A larger question on the right gets its own inline caption rail.",
+      "task": "Ask which part of pickup was clear",
+      "hierarchy": "Two reminder slips stack in a narrow left column. A larger question on the right gets its own inline caption rail.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask which part of pickup was clear",
+        "quotes": [
+          {
+            "quote": "Was it clear which door to use?",
+            "name": "Example arrival question",
+            "role": "Check the map or sign",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Did the hours match the notice you saw?",
+            "name": "Example time question",
+            "role": "Check current details",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What should we explain before the next pickup?",
+            "name": "Example closing question",
+            "role": "Improve one instruction",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-food-pickup-visitor-feedback-card",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-community-food-share-change-notice",
+      "name": "Community food share change notice",
+      "industry": "Community distribution programs",
+      "description": "A plain lead section on the left is balanced by an interior image and a distinct lower-right window for the next notice.",
+      "task": "Explain what changed this week",
+      "hierarchy": "A plain lead section on the left is balanced by an interior image and a distinct lower-right window for the next notice.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Explain what changed this week",
+        "body": "Put the new date, time or entrance in the opening sentence. Remove the old instructions from the same page so people do not have to work out which is right.\n\nTell visitors where to check again before coming.",
+        "image_url": "/assets/builder-demos/table-detail.webp",
+        "image_alt": "Example prepared food detail in a community share notice layout",
+        "style": {
+          "layout": "section-content-community-food-share-change-notice",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-neighborhood-food-donation-intake-lines",
+      "name": "Neighborhood food donation intake lines",
+      "industry": "Food donation desks",
+      "description": "Four panels form a shallow two-by-two register. The final cue has a separate stroke so the right contact is easy to find.",
+      "task": "Check before dropping something off",
+      "hierarchy": "Four panels form a shallow two-by-two register. The final cue has a separate stroke so the right contact is easy to find.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Check before dropping something off",
+        "facts": [
+          {
+            "value": "What can be accepted",
+            "label": "Check the list for the current program."
+          },
+          {
+            "value": "When to come",
+            "label": "Confirm the intake hours."
+          },
+          {
+            "value": "Where to go",
+            "label": "Use the drop-off address, not just the public entrance."
+          },
+          {
+            "value": "Who to ask",
+            "label": "Use the donation contact if anything is unclear."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-neighborhood-food-donation-intake-lines",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-food-share-shift-end-checklist",
+      "name": "Food share shift end checklist",
+      "industry": "Pickup shift leads",
+      "description": "The first cue is a standalone wide instruction. Two lighter notices sit side by side above a distinct final action.",
+      "task": "Close the shift with one handoff",
+      "hierarchy": "The first cue is a standalone wide instruction. Two lighter notices sit side by side above a distinct final action.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Close the shift with one handoff",
+        "items": [
+          "Record any changes the next team should know.",
+          "Put signs back where the next shift can find them.",
+          "Tell the lead about any unfinished check.",
+          "Confirm who will post a change if the next pickup moves."
+        ],
+        "style": {
+          "layout": "section-features-food-share-shift-end-checklist",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-community-meal-visit-options",
+      "name": "Community meal visit options",
+      "industry": "Neighborhood meal hosts",
+      "description": "A broad opening disclosure runs above a pair of smaller questions. One tall lower panel allows more text without changing reading order.",
+      "task": "What should guests ask about before the meal?",
+      "hierarchy": "A broad opening disclosure runs above a pair of smaller questions. One tall lower panel allows more text without changing reading order.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What should guests ask about before the meal?",
+        "entries": [
+          {
+            "question": "Can I take food with me instead?",
+            "answer": "Check whether the program offers takeaway on the date you want to come."
+          },
+          {
+            "question": "Who can answer an ingredients question?",
+            "answer": "Ask the program what information it can verify before deciding. Do not assume a dish fits a dietary need."
+          },
+          {
+            "question": "What time should I arrive?",
+            "answer": "Use the current notice and ask about any time windows not explained there."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-community-meal-visit-options",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-community-food-share-resource-handoff",
+      "name": "Community food share resource handoff",
+      "industry": "Community resource desks",
+      "description": "A wide primary card shares the top line with a compact locator. Two lower actions occupy equal-width drawers and stay separately linked.",
+      "task": "Share one place to get the next answer",
+      "hierarchy": "A wide primary card shares the top line with a compact locator. Two lower actions occupy equal-width drawers and stay separately linked.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Share one place to get the next answer",
+        "items": [
+          {
+            "heading": "Pickup instructions",
+            "body": "Check dates, hours and the correct entrance together.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for pickup details",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Program contact",
+            "body": "Find out where to ask a short question.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Find the right contact",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Nearby options",
+            "body": "Ask whether the desk has an up-to-date list of other sites.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about other sites",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Helping on a shift",
+            "body": "Check openings and what training is provided.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about helping",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-community-food-share-resource-handoff",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

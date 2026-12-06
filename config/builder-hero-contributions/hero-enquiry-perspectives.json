@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "hero-practical-scene-note",
+      "name": "Practical scene note",
+      "industry": "Restaurants and hospitality",
+      "description": "The oversized title and invitation introduce the scene from outside it. Only the practical body occupies an opaque note inside the picture field; the native enquiry action is a separate tab crossing its lower edge. The scene is neither behind the entire introduction nor interrupted by a title-only plaque or contiguous title/lead caption. Narrow and enlarged-text views place the complete scene between invitation and preparation; removing media removes the scene overlap entirely.",
+      "task": "Come for the meal. Stay for the talk.",
+      "hierarchy": "The oversized title and invitation introduce the scene from outside it. Only the practical body occupies an opaque note inside the picture field; the native enquiry action is a separate tab crossing its lower edge. The scene is neither behind the entire introduction nor interrupted by a title-only plaque or contiguous title/lead caption. Narrow and enlarged-text views place the complete scene between invitation and preparation; removing media removes the scene overlap entirely.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Come for the meal. Stay for the talk.",
+        "subheading": "Gather around a table, with a little room for the occasion.",
+        "body": "Tell us the occasion, your group size and the dates you have in mind. Bring questions about seating, access or the menu so we can discuss the arrangements for your gathering.",
+        "image_url": "/assets/builder-demos/table-hero.webp",
+        "image_alt": "Illustrated terracotta restaurant dining room with round tables, upholstered booths, pendant lights and an arched window.",
+        "button": {
+          "label": "Plan a group meal",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-practical-scene-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "hero-persistent-enquiry-margin",
+      "name": "Persistent enquiry margin",
+      "industry": "Creative studios and professional services",
+      "description": "A full-width headline and invitation introduce a source-ordered image-to-practical-reading sequence. The native enquiry action occupies its own persistent margin beside that sequence and stays available while the visitor reads; it does not accompany the opening headline, become a third full-height introduction zone or close a single text-only split column. Narrow, enlarged-text and reduced-motion views restore one linear introduction with an ordinary closing action. Without media, preparation and enquiry remain complete with no image gap.",
+      "task": "Good ideas need a place to start.",
+      "hierarchy": "A full-width headline and invitation introduce a source-ordered image-to-practical-reading sequence. The native enquiry action occupies its own persistent margin beside that sequence and stays available while the visitor reads; it does not accompany the opening headline, become a third full-height introduction zone or close a single text-only split column. Narrow, enlarged-text and reduced-motion views restore one linear introduction with an ordinary closing action. Without media, preparation and enquiry remain complete with no image gap.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          9,
+          3
+        ],
+        [
+          9,
+          3
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Good ideas need a place to start.",
+        "subheading": "Bring a question. We can help you find a useful direction.",
+        "body": "A sketch, a sample or a note about what needs to change gives us a starting point. Tell us who the work is for and what matters most, then we can talk through the scope and the next decision together.",
+        "image_url": "/assets/builder-demos/advisory-hero.webp",
+        "image_alt": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
+        "button": {
+          "label": "Discuss your idea",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-persistent-enquiry-margin",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

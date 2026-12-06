@@ -1,0 +1,705 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-web-studio-project-brief-first-read",
+      "name": "Web studio project brief first read",
+      "industry": "Independent web studios",
+      "description": "A wide intro sits beside a narrow workspace image. Further context and the next action share a wide lower note.",
+      "task": "Start with what visitors need to do",
+      "hierarchy": "A wide intro sits beside a narrow workspace image. Further context and the next action share a wide lower note.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with what visitors need to do",
+        "body": "Name the most important thing a visitor should be able to do on the site. Explain what is difficult now and which pages or services need attention first.\n\nAsk the studio what it wants to see before the first project discussion.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Example worktable for a site brief introduction",
+        "style": {
+          "layout": "section-content-web-studio-project-brief-first-read",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-web-studio-project-start-clarity-facts",
+      "name": "Web studio project start clarity facts",
+      "industry": "Digital design studios",
+      "description": "A compact project cue and wide current-site note sit above one lower contact line with a fixed label edge.",
+      "task": "Before the first project call",
+      "hierarchy": "A compact project cue and wide current-site note sit above one lower contact line with a fixed label edge.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Before the first project call",
+        "facts": [
+          {
+            "value": "Goal",
+            "label": "Say what you need the site to do."
+          },
+          {
+            "value": "Current site",
+            "label": "Share the public link if there is one."
+          },
+          {
+            "value": "Contact",
+            "label": "Name the person who gives feedback and approves work."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-web-studio-project-start-clarity-facts",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-web-studio-scope-call-slot",
+      "name": "Web studio scope call slot",
+      "industry": "Web design consultancies",
+      "description": "A low upper headline rests over two panels: a wider enquiry note and a compact response compartment with a single action.",
+      "task": "Ask for a short scope call",
+      "hierarchy": "A low upper headline rests over two panels: a wider enquiry note and a compact response compartment with a single action.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask for a short scope call",
+        "body": "Describe the site, what you want to improve and how soon it matters. The studio can tell you what information it needs to estimate the work.",
+        "button": {
+          "label": "Ask about a scope call",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-web-studio-scope-call-slot",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-web-studio-project-type-route-cards",
+      "name": "Web studio project type route cards",
+      "industry": "Independent web agencies",
+      "description": "A photo-led site-refresh panel sits above two narrower route cards. The lower choices keep their own actions and sized text lines.",
+      "task": "Choose the work you want help with",
+      "hierarchy": "A photo-led site-refresh panel sits above two narrower route cards. The lower choices keep their own actions and sized text lines.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose the work you want help with",
+        "items": [
+          {
+            "heading": "Improve an existing site",
+            "body": "Name the pages that are hardest to use now.",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Example project notes used in a website refresh decision",
+            "button": {
+              "label": "Ask about a refresh",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Start a new site",
+            "body": "Tell the studio what the first version needs to cover.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a new site",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Get ongoing help",
+            "body": "List the edits or checks you need after launch.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about site care",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-web-studio-project-type-route-cards",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-web-studio-content-and-review-questions",
+      "name": "Web studio content and review questions",
+      "industry": "Web project teams",
+      "description": "A distinct opening disclosure spans the row. Two smaller questions use unequal spaces underneath and remain independently actionable.",
+      "task": "Ask what you need to supply",
+      "hierarchy": "A distinct opening disclosure spans the row. Two smaller questions use unequal spaces underneath and remain independently actionable.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Ask what you need to supply",
+        "entries": [
+          {
+            "question": "Do I need all the text before we start?",
+            "answer": "Ask which pages need final copy first and what can be drafted during the project."
+          },
+          {
+            "question": "Who will choose the images?",
+            "answer": "Agree which files you will provide and what the studio may use."
+          },
+          {
+            "question": "Can more than one person review?",
+            "answer": "Choose who gathers feedback and who signs off so the studio has one current answer."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-web-studio-content-and-review-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-web-studio-quote-scope-compare",
+      "name": "Web studio quote scope compare",
+      "industry": "Web project service desks",
+      "description": "A wide main scope on the left balances two narrower service notes on the right. The two short notes have matching action lines.",
+      "task": "Compare what the quote covers",
+      "hierarchy": "A wide main scope on the left balances two narrower service notes on the right. The two short notes have matching action lines.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare what the quote covers",
+        "body": "Illustrative scopes, not current rates. Ask for a written quote specifying what is included.",
+        "plans": [
+          {
+            "heading": "Site build",
+            "price": "By scope",
+            "unit": "for agreed pages",
+            "body": "A site based on the pages and functions in the proposal.",
+            "badge": "Project work",
+            "features": [
+              "Confirm what will be built.",
+              "Ask what is out of scope."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about site build",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Content help",
+            "price": "Check fees",
+            "unit": "for agreed text",
+            "body": "Agree which pages need writing or editing.",
+            "badge": "Content",
+            "features": [
+              "Check how reviews work."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about content help",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Ongoing care",
+            "price": "Ask for options",
+            "unit": "for agreed support",
+            "body": "Discuss what is maintained after launch.",
+            "badge": "Site care",
+            "features": [
+              "Ask about response times."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about ongoing care",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-web-studio-quote-scope-compare",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-small-web-studio-draft-to-launch-line",
+      "name": "Small web studio draft to launch line",
+      "industry": "Web project coordinators",
+      "description": "Two short starter steps meet along an upper edge. A broad final approval step fills the lower row with space for its checklist.",
+      "task": "Know what happens before a site goes live",
+      "hierarchy": "Two short starter steps meet along an upper edge. A broad final approval step fills the lower row with space for its checklist.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Know what happens before a site goes live",
+        "steps": [
+          {
+            "heading": "Agree on the brief",
+            "body": "Confirm what the site must do and which pages come first."
+          },
+          {
+            "heading": "Review a preview",
+            "body": "Check the content and the key visitor actions before approving it."
+          },
+          {
+            "heading": "Confirm the launch",
+            "body": "Agree who will approve changes, verify the public site and contact support if needed."
+          }
+        ],
+        "style": {
+          "layout": "section-process-small-web-studio-draft-to-launch-line",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-website-owner-content-handoff-keys",
+      "name": "Website owner content handoff keys",
+      "industry": "Project handoff teams",
+      "description": "Two shorter starter cues sit in a left and right pair, followed by full-width roles and help details in separate bordered lanes.",
+      "task": "Keep the easy future edits in one guide",
+      "hierarchy": "Two shorter starter cues sit in a left and right pair, followed by full-width roles and help details in separate bordered lanes.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Keep the easy future edits in one guide",
+        "items": [
+          "Name which pages you expect to edit.",
+          "Say how to preview work before it is public.",
+          "Write down who can approve changes.",
+          "Keep one place to find support details and common tasks."
+        ],
+        "style": {
+          "layout": "section-features-website-owner-content-handoff-keys",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-web-studio-project-enquiry-brief",
+      "name": "Web studio project enquiry brief",
+      "industry": "Web design studios",
+      "description": "A short opening note runs across the frame. Two small contact fields take the first line of the form and the longer request field underneath has room for detail.",
+      "task": "Ask about a website project",
+      "hierarchy": "A short opening note runs across the frame. Two small contact fields take the first line of the form and the longer request field underneath has room for detail.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about a website project",
+        "intro": "Share the public site link if there is one, the main change and a good time to reply. Do not put passwords or private customer data in the request.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a project enquiry",
+        "success_message": "Your website project enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-web-studio-project-enquiry-brief",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-website-project-context-and-draft-board",
+      "name": "Website project context and draft board",
+      "industry": "Web design portfolios",
+      "description": "The full-width studio context opens the frame. Two media pairs beneath use opposite proportions to give detail images different sizes.",
+      "task": "Plan the images for a project recap",
+      "hierarchy": "The full-width studio context opens the frame. Two media pairs beneath use opposite proportions to give detail images different sizes.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Plan the images for a project recap",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/table-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-website-project-context-and-draft-board",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-website-owner-launch-feedback-cards",
+      "name": "Website owner launch feedback cards",
+      "industry": "Web delivery teams",
+      "description": "A broad first prompt gives the main check. Two lower reflections sit side by side under a shared line, each with a separate label.",
+      "task": "Ask what helped during launch",
+      "hierarchy": "A broad first prompt gives the main check. Two lower reflections sit side by side under a shared line, each with a separate label.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask what helped during launch",
+        "quotes": [
+          {
+            "quote": "Did you know which preview to check?",
+            "name": "Example launch prompt",
+            "role": "Check preview links",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Could you find who would approve the final change?",
+            "name": "Example review question",
+            "role": "Check ownership",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Which part of the handoff should be easier next time?",
+            "name": "Example follow-up",
+            "role": "Improve the guide",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-website-owner-launch-feedback-cards",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-web-studio-preview-notes-rail",
+      "name": "Web studio preview notes rail",
+      "industry": "Web project review teams",
+      "description": "A thin image lives on the right of a wide headline. Two short full-width notes underneath tell readers what to click and where to leave comments.",
+      "task": "Give reviewers one useful preview note",
+      "hierarchy": "A thin image lives on the right of a wide headline. Two short full-width notes underneath tell readers what to click and where to leave comments.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Give reviewers one useful preview note",
+        "body": "Name which pages changed and the visitor task you want reviewers to try. Link them to one current preview and say where to collect feedback.\n\nTell them which areas are not ready yet so they do not spend time checking the wrong thing.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Example written notes for a website preview review page",
+        "style": {
+          "layout": "section-content-web-studio-preview-notes-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-website-handoff-contacts-and-roles",
+      "name": "Website handoff contacts and roles",
+      "industry": "Digital handoff teams",
+      "description": "Two unequal upper facts open the handoff. Two lower facts reverse the widths to give support ownership more room.",
+      "task": "Four details to keep after launch",
+      "hierarchy": "Two unequal upper facts open the handoff. Two lower facts reverse the widths to give support ownership more room.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Four details to keep after launch",
+        "facts": [
+          {
+            "value": "Project contact",
+            "label": "Use the named channel for work still in scope."
+          },
+          {
+            "value": "Editor",
+            "label": "Know who may edit pages."
+          },
+          {
+            "value": "Approver",
+            "label": "Name who signs off."
+          },
+          {
+            "value": "Support",
+            "label": "Keep the current help contact in one place."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-website-handoff-contacts-and-roles",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-site-refresh-before-and-after-walkthrough",
+      "name": "Site refresh before and after walkthrough",
+      "industry": "Website refresh teams",
+      "description": "Two equal cues open a lower review strip. The final two notes span full width and use different edge accents for distinct next actions.",
+      "task": "Check how the new page works",
+      "hierarchy": "Two equal cues open a lower review strip. The final two notes span full width and use different edge accents for distinct next actions.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Check how the new page works",
+        "items": [
+          "Try to find the most important service.",
+          "Check the page on a small screen.",
+          "Try the contact or booking step with safe test details.",
+          "Write down anything you could not do without help."
+        ],
+        "style": {
+          "layout": "section-features-site-refresh-before-and-after-walkthrough",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-web-studio-after-launch-help-questions",
+      "name": "Web studio after launch help questions",
+      "industry": "Website care teams",
+      "description": "A stable left title takes a short column while the questions stack independently in a wider right panel with a different middle inset.",
+      "task": "What happens when the site is live?",
+      "hierarchy": "A stable left title takes a short column while the questions stack independently in a wider right panel with a different middle inset.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What happens when the site is live?",
+        "entries": [
+          {
+            "question": "Who makes edits after launch?",
+            "answer": "Check which edits your team can make and which ones need support."
+          },
+          {
+            "question": "Where do we ask for help?",
+            "answer": "Use the support contact or request process in the handoff notes."
+          },
+          {
+            "question": "What if a page needs a bigger change?",
+            "answer": "Ask the studio how it estimates work not covered by the current scope."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-web-studio-after-launch-help-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-web-project-next-review-links",
+      "name": "Web project next review links",
+      "industry": "Website project teams",
+      "description": "Three compact review resources open the frame. A separate full-width contact panel takes longer help notes without shrinking individual actions.",
+      "task": "Send people to the right next step",
+      "hierarchy": "Three compact review resources open the frame. A separate full-width contact panel takes longer help notes without shrinking individual actions.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Send people to the right next step",
+        "items": [
+          {
+            "heading": "Open the preview",
+            "body": "Use the current preview before leaving feedback.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for the preview",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Check a page",
+            "body": "Share which page and what you tried.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a page",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Review schedule",
+            "body": "Confirm when feedback is due.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about timing",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Need help now?",
+            "body": "Tell the studio if you are checking a draft or the live site.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the project team",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-web-project-next-review-links",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

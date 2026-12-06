@@ -1,0 +1,339 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-faq-venue-quiet-visit-sidebar",
+      "name": "Quiet visit question column",
+      "industry": "Arts venues",
+      "description": "An editorial title sits in its own tinted column next to one uninterrupted stack of native visitor questions.",
+      "task": "Plan a quieter visit",
+      "hierarchy": "An editorial title sits in its own tinted column next to one uninterrupted stack of native visitor questions.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Plan a quieter visit",
+        "entries": [
+          {
+            "question": "When is the building usually quieter?",
+            "answer": "Ask the venue which sessions tend to be less busy. Check whether the date you have in mind includes a group visit or special event."
+          },
+          {
+            "question": "Can I step out and come back?",
+            "answer": "Ask how re-entry works for your ticket and where you can wait if you need a break."
+          },
+          {
+            "question": "Is there anything I can read before coming?",
+            "answer": "Ask for an access guide or room photographs so you can plan where to go and how to ask for help."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-venue-quiet-visit-sidebar",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-harbor-departure-board",
+      "name": "Harbor departure board",
+      "industry": "Passenger charters",
+      "description": "A wide sign contains two vertical lanes of wayfinding details with a full-width embarkation note across the top.",
+      "task": "At the harbor before you board",
+      "hierarchy": "A wide sign contains two vertical lanes of wayfinding details with a full-width embarkation note across the top.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "At the harbor before you board",
+        "facts": [
+          {
+            "label": "Before boarding",
+            "value": "Wait by the signed meeting point until called"
+          },
+          {
+            "label": "Check in",
+            "value": "Have the booking name ready"
+          },
+          {
+            "label": "Bring",
+            "value": "A layer for wind on the water"
+          },
+          {
+            "label": "Stay clear",
+            "value": "Keep the service lane open"
+          },
+          {
+            "label": "Ask the crew",
+            "value": "Confirm the step onto the boat before using it"
+          }
+        ],
+        "style": {
+          "layout": "section-facts-harbor-departure-board",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-venue-access-handoff-map",
+      "name": "Venue access handoff map",
+      "industry": "Community venues",
+      "description": "Three short route stages form a descending path. Each row is progressively inset on wide screens, without reordering the editable steps.",
+      "task": "Make the next part of the route clear",
+      "hierarchy": "Three short route stages form a descending path. Each row is progressively inset on wide screens, without reordering the editable steps.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make the next part of the route clear",
+        "items": [
+          "Arrive at the main gate. Follow the venue sign to the marked pedestrian entrance rather than the delivery lane.",
+          "Find the welcome table. Tell the host which part of the site you need and ask about any changes to the usual route.",
+          "Continue with directions. Keep the route clear and let the host know if you need someone to show you the way."
+        ],
+        "style": {
+          "layout": "section-features-venue-access-handoff-map",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-makers-market-foldout",
+      "name": "Makers market setup fold-out",
+      "industry": "Outdoor markets",
+      "description": "Two vertical sets of checklist notes share a central fold line, while phones retain source-order setup.",
+      "task": "Set up before visitors arrive",
+      "hierarchy": "Two vertical sets of checklist notes share a central fold line, while phones retain source-order setup.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Set up before visitors arrive",
+        "steps": [
+          {
+            "heading": "Check the marked pitch",
+            "body": "Confirm your pitch number and keep every part of your display inside its boundary."
+          },
+          {
+            "heading": "Secure the display",
+            "body": "Use the venue-approved weighting for your stall and keep sharp or fragile items away from the aisle."
+          },
+          {
+            "heading": "Clear the aisle",
+            "body": "Put packing materials away and check that nothing crosses into the public route."
+          },
+          {
+            "heading": "Check in with the host",
+            "body": "Tell the host when the stall is ready and ask how to report a problem during the market."
+          }
+        ],
+        "style": {
+          "layout": "section-process-makers-market-foldout",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-dining-counter-dispatch",
+      "name": "Dining counter dispatch",
+      "industry": "Independent dining venues",
+      "description": "Each entry opens with a text dispatch and closes with a whole illustrated reference on desktop; the image stays within its own entry.",
+      "task": "Choose the right visit to plan",
+      "hierarchy": "Each entry opens with a text dispatch and closes with a whole illustrated reference on desktop; the image stays within its own entry.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose the right visit to plan",
+        "items": [
+          {
+            "heading": "A quick lunch",
+            "body": "Ask which dishes are available at lunchtime and whether the counter accepts advance orders.",
+            "image_url": "/assets/builder-demos/table-detail.webp",
+            "image_alt": "Illustrated dining ingredients and plated food arranged on a table.",
+            "button": {
+              "label": "Ask about lunch",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "A table for a group",
+            "body": "Share your group size, preferred date and any dietary questions. Ask which arrangement works before sending invitations.",
+            "image_url": "/assets/builder-demos/table-hero.webp",
+            "image_alt": "Illustrated dining room ready for guests.",
+            "button": {
+              "label": "Ask about a group",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-dining-counter-dispatch",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-print-class-reservation-half-sheet",
+      "name": "Print class reservation half-sheet",
+      "industry": "Print workshops",
+      "description": "A title and practical note sit inside a double-rule sheet. The native booking enquiry sits on a perforated bottom stub rather than alongside the title.",
+      "task": "Make a first print together",
+      "hierarchy": "A title and practical note sit inside a double-rule sheet. The native booking enquiry sits on a perforated bottom stub rather than alongside the title.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Make a first print together",
+        "body": "Tell us the date you have in mind, how many people are coming and whether anyone has printed before. We can suggest a starting session before you reserve.",
+        "button": {
+          "label": "Ask about a print class",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-print-class-reservation-half-sheet",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-fitting-room-preparation-tags",
+      "name": "Fitting room preparation tags",
+      "industry": "Independent tailoring",
+      "description": "A row of individual, cut-corner preparation tags puts each short action above its supporting explanation, with no lead or footer card.",
+      "task": "Prepare for your fitting",
+      "hierarchy": "A row of individual, cut-corner preparation tags puts each short action above its supporting explanation, with no lead or footer card.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Prepare for your fitting",
+        "facts": [
+          {
+            "label": "Wear the shoes you plan to use with the garment.",
+            "value": "Bring the shoes"
+          },
+          {
+            "label": "Take a picture of the fit or finish you want to discuss.",
+            "value": "Keep a reference"
+          },
+          {
+            "label": "Bring the garment, lining and any spare buttons together.",
+            "value": "Pack the pieces"
+          }
+        ],
+        "style": {
+          "layout": "section-facts-fitting-room-preparation-tags",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-climbing-centre-induction-dossier",
+      "name": "Climbing centre induction dossier",
+      "industry": "Indoor recreation",
+      "description": "Four native questions share a dossier surface with inset answers, two internal records per row where space allows and a single border around the full set.",
+      "task": "Start at the climbing centre",
+      "hierarchy": "Four native questions share a dossier surface with inset answers, two internal records per row where space allows and a single border around the full set.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Start at the climbing centre",
+        "entries": [
+          {
+            "question": "What do I book for a first visit?",
+            "answer": "Ask about the introductory session and whether there is an age requirement for the session you want."
+          },
+          {
+            "question": "Can I rent equipment?",
+            "answer": "Ask what the centre supplies and which clothing or footwear you should bring."
+          },
+          {
+            "question": "Can we arrive as a group?",
+            "answer": "Tell the centre how many people are coming and who has visited before so it can suggest an appropriate booking."
+          },
+          {
+            "question": "What if I need an adjustment?",
+            "answer": "Contact the centre before booking so staff can discuss how the space and session can work for you."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-climbing-centre-induction-dossier",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

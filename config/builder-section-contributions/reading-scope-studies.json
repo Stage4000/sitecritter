@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-composite-masthead-flow",
+      "name": "Composite masthead reading",
+      "industry": "Hospitality",
+      "description": "The actual title and complete illustration stack into one temporary masthead exclusion. Prose begins beside the title, continues beside its picture, then reclaims the complete reading width after both end. Unlike a title-only run-in, a picture-only float or a permanent context rail, the two context elements release one shared measure. Phones, enlarged text, missing images and shorter copy retain a complete source-ordered passage.",
+      "task": "A good stay starts before you arrive",
+      "hierarchy": "The actual title and complete illustration stack into one temporary masthead exclusion. Prose begins beside the title, continues beside its picture, then reclaims the complete reading width after both end. Unlike a title-only run-in, a picture-only float or a permanent context rail, the two context elements release one shared measure. Phones, enlarged text, missing images and shorter copy retain a complete source-ordered passage.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": false,
+      "content": {
+        "type": "content",
+        "heading": "A good stay starts before you arrive",
+        "body": "A little planning makes the first conversation about a stay more useful. Begin with the kind of visit you have in mind, the people travelling and the dates you are considering. The illustrated cabin sets a mood; ask the host about the actual accommodation available.\n\nTell the host how you expect to arrive. A train journey, a drive or separate arrivals can each raise different questions about the last part of the trip. Ask for the location and arrival information that applies to the accommodation you are discussing.\n\nBring the practical details into the enquiry early. Explain your group size and any access needs you would like to discuss. Ask about the rooms and facilities that matter to your visit instead of assuming that a picture describes everything the property offers.\n\nKeep the reply with the original enquiry. The useful record brings the proposed dates, group and accommodation reference together, with a clear note of the questions still open. One person can then coordinate the next conversation without starting the details again.\n\nBefore treating the plan as a booking, follow the host\u2019s booking process and retain the supplied confirmation. Check the arrival arrangements against that record. If the group, dates or travel plans change, refer to the same booking when asking what can be adjusted.\n\nPass on the joining details once they match the agreed plan. Share the relevant location, arrival and contact information supplied for the stay. Keep the current record available to the person coordinating the visit so a later question can be answered from the same information.",
+        "image_url": "/assets/builder-demos/stay-hero.webp",
+        "image_alt": "Illustrated timber cabin with a stone terrace, lit windows and a garden beside a misty forest.",
+        "style": {
+          "layout": "section-content-composite-masthead-flow",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-picture-title-masthead",
+      "name": "Picture-title article masthead",
+      "industry": "Makers and creative services",
+      "description": "The title and image form a bounded editorial masthead; the opaque title crosses only the picture stage. The entire article follows outside that stage in two equal complete paragraph measures. No introduction or practical copy is trapped in a hero panel, no illustration divides the article and no permanent reference spine separates the reading. Without an image, on phones or with enlarged text the heading opens one complete linear passage.",
+      "task": "From a first idea to a useful brief",
+      "hierarchy": "The title and image form a bounded editorial masthead; the opaque title crosses only the picture stage. The entire article follows outside that stage in two equal complete paragraph measures. No introduction or practical copy is trapped in a hero panel, no illustration divides the article and no permanent reference spine separates the reading. Without an image, on phones or with enlarged text the heading opens one complete linear passage.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "From a first idea to a useful brief",
+        "body": "A first idea can be vivid without being fully specified. Start with what you want the object or space to help you do, where it will be used and the people who will use it. An illustration can support the conversation while the actual choices remain open.\n\nBring the references that explain the idea. A material sample, a photograph or a sketch can each show a different part of what matters. Keep a note beside each reference so a preferred colour does not become an accidental instruction about size or construction.\n\nIdentify the information already checked and the details still to establish. Existing dimensions, items that need to stay and the way the space is reached can all shape the brief. Mark an estimate as an estimate and keep the source of each supplied measurement.\n\nTurn that material into a short working account. Put the intended use first, then the practical limits and the choices worth discussing. A clear brief gives the next conversation a shared starting point without asking the first illustration to settle every detail.\n\nUse the maker\u2019s current proposal or quotation to review the actual scope. Check the specification and the arrangements supplied for the work, and keep any open questions visible. A request to explore an option should remain distinct from an instruction to proceed.\n\nKeep the agreed version and its references together once a decision is made. If something changes, identify the earlier proposal and explain the new request. That record lets both people see which detail is being discussed and what needs another reply.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
+        "style": {
+          "layout": "section-content-picture-title-masthead",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-nested-scope-boundaries",
+      "name": "Nested scope boundaries",
+      "industry": "Home services",
+      "description": "Each complete statement defines a narrower physical scope within the preceding one. Continuing perimeter lines enclose the later statements, making a set of nested boundaries rather than parallel cards, a branching cause diagram or numbered stages. The nesting stops at four entries; changed counts, narrow measures and enlarged text become a complete ordinary list.",
+      "task": "A clear brief, from home to detail",
+      "hierarchy": "Each complete statement defines a narrower physical scope within the preceding one. Continuing perimeter lines enclose the later statements, making a set of nested boundaries rather than parallel cards, a branching cause diagram or numbered stages. The nesting stops at four entries; changed counts, narrow measures and enlarged text become a complete ordinary list.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          1,
+          11
+        ],
+        [
+          2,
+          10
+        ],
+        [
+          3,
+          9
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "A clear brief, from home to detail",
+        "items": [
+          "The home: agree which rooms the visit includes and which stay in everyday use.",
+          "The room: identify the part of that room where the requested work belongs.",
+          "The work surface: describe what needs to change and what should stay in place.",
+          "The fitting: keep its model, finish and any supplied reference beside the request."
+        ],
+        "style": {
+          "layout": "section-features-nested-scope-boundaries",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-shared-purpose-compass",
+      "name": "Shared purpose compass",
+      "industry": "Workshops and training",
+      "description": "Four equally weighted concerns surround the actual section heading as their shared purpose. There is no opening premise or final result inside the list and no arrows implying a sequence. The title is a common hub, with the concerns read clockwise from the top. Changed counts, phones and enlarged text restore heading-first source-order reading.",
+      "task": "Make the session useful for everyone",
+      "hierarchy": "Four equally weighted concerns surround the actual section heading as their shared purpose. There is no opening premise or final result inside the list and no arrows implying a sequence. The title is a common hub, with the concerns read clockwise from the top. Changed counts, phones and enlarged text restore heading-first source-order reading.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make the session useful for everyone",
+        "items": [
+          "People: who will join and what they need to contribute.",
+          "Purpose: the question the group needs to work through.",
+          "Material: the references and examples already available.",
+          "Outcome: the record people should take into the next discussion."
+        ],
+        "style": {
+          "layout": "section-features-shared-purpose-compass",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

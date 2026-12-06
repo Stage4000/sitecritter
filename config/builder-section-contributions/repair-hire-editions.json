@@ -1,0 +1,650 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-facts-hire-desk-collection-two-column-tags",
+      "name": "Hire desk collection two-column tags",
+      "industry": "Equipment lending",
+      "description": "Three facts appear as landscape tags grouped as different-width rows. Label and value run side by side when the page has room.",
+      "task": "Confirm the collection details",
+      "hierarchy": "Three facts appear as landscape tags grouped as different-width rows. Label and value run side by side when the page has room.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Confirm the collection details",
+        "facts": [
+          {
+            "value": "Name on hire",
+            "label": "Have the booking contact or order number ready."
+          },
+          {
+            "value": "Collection slot",
+            "label": "Ask the desk to confirm the pickup window before travelling."
+          },
+          {
+            "value": "Return slot",
+            "label": "Write down the return address as well as the agreed day."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-hire-desk-collection-two-column-tags",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-repair-booking-corner-punch-card",
+      "name": "Repair booking corner punch card",
+      "industry": "Repair shops",
+      "description": "A shorter heading and copy share a stable plate. The CTA forms its own edge band beneath a short, intentionally visible gap.",
+      "task": "Bring a clear repair question",
+      "hierarchy": "A shorter heading and copy share a stable plate. The CTA forms its own edge band beneath a short, intentionally visible gap.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Bring a clear repair question",
+        "body": "Describe what you expected to happen and what happened instead. Add the model or a photo only if it will help the shop identify the item.",
+        "button": {
+          "label": "Ask about a repair",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-repair-booking-corner-punch-card",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-workshop-intake-three-tier-checklog",
+      "name": "Workshop intake three-tier checklog",
+      "industry": "Workshops",
+      "description": "A short reference title occupies the left column. A staircase of three numbered steps descends in the right column, then straightens into one line on a phone.",
+      "task": "Keep an intake trail you can follow",
+      "hierarchy": "A short reference title occupies the left column. A staircase of three numbered steps descends in the right column, then straightens into one line on a phone.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Keep an intake trail you can follow",
+        "steps": [
+          {
+            "heading": "Log the item",
+            "body": "Record the label and what came with it."
+          },
+          {
+            "heading": "Discuss the fault",
+            "body": "Keep the customer’s words next to any visible issue or limit."
+          },
+          {
+            "heading": "Confirm the next step",
+            "body": "Write down who will call and what needs to be decided before work starts."
+          }
+        ],
+        "style": {
+          "layout": "section-process-workshop-intake-three-tier-checklog",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-tool-library-late-return-split-manual",
+      "name": "Tool library late return split manual",
+      "industry": "Tool libraries",
+      "description": "The title takes the upper-left of a two-by-two reference. The first question opens beside it, with the other two questions in a lower pair.",
+      "task": "Know where to turn if plans change",
+      "hierarchy": "The title takes the upper-left of a two-by-two reference. The first question opens beside it, with the other two questions in a lower pair.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Know where to turn if plans change",
+        "entries": [
+          {
+            "question": "How do I ask for more time?",
+            "answer": "Send the booking reference and the requested return date. Wait for the library to confirm."
+          },
+          {
+            "question": "What if the library is closed?",
+            "answer": "Ask about a staffed return time. Do not leave equipment outside unless the library directs you to an approved place."
+          },
+          {
+            "question": "What if the tool looks damaged?",
+            "answer": "Stop using it and tell the library what you noticed. Follow its directions for returning it."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-tool-library-late-return-split-manual",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-tool-hire-time-window-margin-notes",
+      "name": "Tool hire time window margin notes",
+      "industry": "Equipment hire",
+      "description": "A wide reference envelope nests two narrower envelopes around the regular rate. The scope and action sit on the left and the rate occupies a perforated right pocket.",
+      "task": "Compare the length of a hire",
+      "hierarchy": "A wide reference envelope nests two narrower envelopes around the regular rate. The scope and action sit on the left and the rate occupies a perforated right pocket.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare the length of a hire",
+        "body": "Example rental choices. Ask the hire desk about the equipment, rate and deposit.",
+        "plans": [
+          {
+            "heading": "Short hire",
+            "price": "Half day",
+            "unit": "during staffed hours",
+            "body": "Collect and return within an agreed window.",
+            "badge": "Short window",
+            "features": [
+              "Check the latest return time."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask for a half day",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Day hire",
+            "price": "One day",
+            "unit": "for the stated period",
+            "body": "Use the equipment within a single agreed day.",
+            "badge": "Standard window",
+            "features": [
+              "Confirm when the hire period begins."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask for a day hire",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Longer hire",
+            "price": "By quote",
+            "unit": "for several days",
+            "body": "Ask the desk to price a longer window and reserve the dates.",
+            "badge": "Extended window",
+            "features": [
+              "Check whether renewals are possible."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Request longer hire",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-tool-hire-time-window-margin-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-repair-pickup-two-window-route",
+      "name": "Repair pickup two-window route",
+      "industry": "Repair collections",
+      "description": "A simple pair of route cards uses a taller first decision and a second with a narrow enclosing profile. Images are optional and do not set the height.",
+      "task": "Choose how to collect a repair",
+      "hierarchy": "A simple pair of route cards uses a taller first decision and a second with a narrow enclosing profile. Images are optional and do not set the height.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose how to collect a repair",
+        "items": [
+          {
+            "heading": "Pickup at the desk",
+            "body": "Wait for the desk to confirm the repair is ready. Ask if it needs the work order when you arrive.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about desk pickup",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Ask about another option",
+            "body": "Tell the shop what makes the normal window difficult, and agree an alternative first.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss the pickup window",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-repair-pickup-two-window-route",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-equipment-issue-handover-offset-squares",
+      "name": "Equipment issue handover offset squares",
+      "industry": "Tool desks",
+      "description": "Four checkbox-like entries form adjacent reading rows, with the second and third tucked into a central supported panel. Text remains native and editable.",
+      "task": "Keep a simple handover record",
+      "hierarchy": "Four checkbox-like entries form adjacent reading rows, with the second and third tucked into a central supported panel. Text remains native and editable.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Keep a simple handover record",
+        "items": [
+          "Check the case. Make sure each supplied item has been recorded.",
+          "Check the condition. Note any existing damage before leaving.",
+          "Check the return route. Keep the desk contact and return time available.",
+          "Ask questions now. Tell the desk if any operating information is missing."
+        ],
+        "style": {
+          "layout": "section-features-equipment-issue-handover-offset-squares",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-equipment-bench-inspection-sequence",
+      "name": "Equipment bench inspection sequence",
+      "industry": "Workshop references",
+      "description": "Four pictures follow a crop-free two-step visual inspection: two clear views across the top, a single offset image, then a wide final view.",
+      "task": "Show the details a repair shop needs",
+      "hierarchy": "Four pictures follow a crop-free two-step visual inspection: two clear views across the top, a single offset image, then a wide final view.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Show the details a repair shop needs",
+        "items": [
+          "/assets/builder-demos/auto-hero.webp",
+          "/assets/builder-demos/auto-detail.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-equipment-bench-inspection-sequence",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-maintenance-note-diagnosis-credits-column",
+      "name": "Maintenance note diagnosis credits column",
+      "industry": "Equipment service",
+      "description": "Two notes share a long text rail and a compact column for the person’s role. The final note uses a three-sided fold to mark the confirmed handover.",
+      "task": "Make a service note useful",
+      "hierarchy": "Two notes share a long text rail and a compact column for the person’s role. The final note uses a three-sided fold to mark the confirmed handover.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Make a service note useful",
+        "quotes": [
+          {
+            "quote": "Write what changed and whether the same thing happens every time.",
+            "name": "Example service desk question",
+            "role": "Start from the customer’s observation",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "The sound begins after it has run for a few minutes, not right when I switch it on.",
+            "name": "Example customer note",
+            "role": "Describe when it happens",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Tell the customer which steps you tried and what still needs a decision.",
+            "name": "Example handover note",
+            "role": "Make the next action clear",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-maintenance-note-diagnosis-credits-column",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-workbench-service-request-clamp-sheet",
+      "name": "Workbench service request clamp sheet",
+      "industry": "Workshop bookings",
+      "description": "A form sheet uses three slim identity fields across the top at large widths. The message and action sit under a visible binding line.",
+      "task": "Send a workshop repair request",
+      "hierarchy": "A form sheet uses three slim identity fields across the top at large widths. The message and action sit under a visible binding line.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Send a workshop repair request",
+        "intro": "Tell the workshop what the item is and what has changed. Wait for a reply before bringing the item in.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send a repair request",
+        "success_message": "Your repair request was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-workbench-service-request-clamp-sheet",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-repair-studio-before-after-reading-strip",
+      "name": "Repair studio before-after reading strip",
+      "industry": "Repair studios",
+      "description": "One visual comparison sits between separate before-and-after notes. At wider widths the supporting later note moves under the first one beside the image.",
+      "task": "Explain what changed without guessing",
+      "hierarchy": "One visual comparison sits between separate before-and-after notes. At wider widths the supporting later note moves under the first one beside the image.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Explain what changed without guessing",
+        "body": "Start with the issue the customer reported and the limits of what the shop could check that day. Say what signs were observed rather than guessing at a cause.\n\nDescribe what was changed and what was checked after the work. Keep any advice about returning the item or questions to ask in the last paragraph.",
+        "image_url": "/assets/builder-demos/auto-detail.webp",
+        "image_alt": "Example vehicle equipment detail used as an editable repair sample",
+        "style": {
+          "layout": "section-content-repair-studio-before-after-reading-strip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-service-centre-parts-list-wrap-bands",
+      "name": "Service centre parts list wrap bands",
+      "industry": "Parts counters",
+      "description": "A first fact opens horizontally. Two short bands underneath are stepped toward the right, and the last leaves a wide check area for follow-up details.",
+      "task": "Check what a parts quote covers",
+      "hierarchy": "A first fact opens horizontally. Two short bands underneath are stepped toward the right, and the last leaves a wide check area for follow-up details.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Check what a parts quote covers",
+        "facts": [
+          {
+            "value": "Part code",
+            "label": "Check the exact reference and any acceptable alternative."
+          },
+          {
+            "value": "Included items",
+            "label": "Ask whether fixings or seals are included."
+          },
+          {
+            "value": "Final cost",
+            "label": "Ask what is included before placing an order."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-service-centre-parts-list-wrap-bands",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-service-item-four-state-bench-grid",
+      "name": "Service item four-state bench grid",
+      "industry": "Service counters",
+      "description": "One decision in each quadrant uses independent native actions. Insets on diagonally opposite cards give the set a consistent visual check line.",
+      "task": "Find the next step for an item",
+      "hierarchy": "One decision in each quadrant uses independent native actions. Insets on diagonally opposite cards give the set a consistent visual check line.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the next step for an item",
+        "items": [
+          {
+            "heading": "New request",
+            "body": "Describe the item and what you want checked.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Start a request",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Estimate sent",
+            "body": "Check what is included and ask about anything you do not understand.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Review an estimate",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Work in progress",
+            "body": "Ask when to expect the next update rather than guessing a completion time.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for an update",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Ready for pickup",
+            "body": "Confirm the collection window and what to bring.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Arrange pickup",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-service-item-four-state-bench-grid",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-tool-loan-safety-reference-leaf",
+      "name": "Tool loan safety reference leaf",
+      "industry": "Tool lending",
+      "description": "The first and last reminders act as outer bookends. Two narrower checks sit on a single ruled band between them at large widths.",
+      "task": "Know what to check before using a tool",
+      "hierarchy": "The first and last reminders act as outer bookends. Two narrower checks sit on a single ruled band between them at large widths.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Know what to check before using a tool",
+        "items": [
+          "Read the instructions. Ask the lender for the manual if you do not have it.",
+          "Inspect the tool. Stop and ask the lender about visible damage.",
+          "Check the work area. Follow the equipment manual and any local rules.",
+          "Return it safely. Switch it off and follow the lender’s return instructions."
+        ],
+        "style": {
+          "layout": "section-features-tool-loan-safety-reference-leaf",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-equipment-return-number-ticket-action",
+      "name": "Equipment return number ticket action",
+      "industry": "Rental returns",
+      "description": "The title spans a short header. A separate counter row beneath pairs brief instructions with one easy-to-find action; phones keep the action just below the instructions.",
+      "task": "Confirm where the return should go",
+      "hierarchy": "The title spans a short header. A separate counter row beneath pairs brief instructions with one easy-to-find action; phones keep the action just below the instructions.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Confirm where the return should go",
+        "body": "Keep the booking number to hand and confirm who is accepting the return. Ask about an alternative if you cannot use the agreed time.",
+        "button": {
+          "label": "Confirm a return",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-equipment-return-number-ticket-action",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

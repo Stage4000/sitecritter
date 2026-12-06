@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-material-reference-reading",
+      "name": "Material reference reading",
+      "industry": "Interiors and home services",
+      "description": "A complete central illustration stays between two source-ordered reading passages whose lines wrap around its reference frame.",
+      "task": "Read a material sample alongside the practical setting and questions that give it meaning.",
+      "hierarchy": "The title opens one editorial spread. Its complete reference image occupies the middle of the reading stage while two paragraph groups flow around its circular frame and reclaim their full measures below it. The body remains one editable text field, split only at existing paragraph boundaries. Narrow, no-image and single-paragraph versions retain a continuous reading sequence.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Keep the sample beside the room it belongs to",
+        "body": "A material sample is most useful when it can be read against the way a room is used. Begin with the activities the space needs to support, the people who use it and the parts of the room that are already fixed.\n\nRecord the exact product, finish and sample reference alongside that setting. Keep an illustration separate from a confirmed selection: a useful picture opens the conversation, while the actual specification records what is being considered.\n\nDescribe the light, surrounding surfaces and practical constraints that could affect the choice. If the same material is proposed for more than one location, keep each location and its particular requirements in the brief.\n\nKeep handling and care questions with the material record. Ask for the information supplied for the exact product rather than assuming that similar-looking finishes share the same requirements.\n\nSet the sample beside the other finishes that need to work with it. Note which combinations have been reviewed together and which still need a discussion, so a later substitution does not lose the reasoning behind the choice.\n\nFinish with the remaining questions and the person who will confirm the next decision. The working record should connect the sample, its intended setting and the information still needed before an order is agreed.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
+        "style": {
+          "layout": "section-content-material-reference-reading",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

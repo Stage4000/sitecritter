@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-reference-companion",
+      "name": "Reference companion reading",
+      "industry": "Vehicle services",
+      "description": "One complete reference accompanies a continuous reading stream that tightens from broad enquiry context to practical visit details.",
+      "task": "Prepare a useful workshop enquiry while keeping the general account separate from the details needed for the next conversation.",
+      "hierarchy": "The two real paragraph groups form one continuous reading stream, not parallel text columns. The opening group has a broad measure; the later group narrows and insets as the enquiry becomes more specific. The same complete reference remains beside both groups within this section. No-image, narrow, enlarged-text and reduced-motion views retain one linear passage.",
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "preview_rows": [[4, 8], [6, 6]],
+      "content": {
+        "type": "content",
+        "heading": "Give the workshop a useful starting brief",
+        "body": "Begin a vehicle service enquiry with what you have noticed and the work you want to discuss. Describe the change in ordinary words rather than trying to name its cause. A clear account gives the workshop a more useful starting point than a diagnosis inferred from a similar story.\n\nExplain when you first noticed the issue and the circumstances you remember. Keep the difference between a repeated observation and a single event visible. If a message or indicator appeared, retain its wording with the enquiry so the next conversation can refer to the same information.\n\nBring the vehicle details and relevant service information into the same brief. Identify any earlier work or conversation that may help explain the request, while keeping uncertain details clearly marked. The aim is to give the next person a usable account of the vehicle and the question.\n\nProvide the identifying information the workshop asks for when it reviews the enquiry. Keep the vehicle reference, contact person and preferred way to continue the conversation together, so practical arrangements do not become detached from the original request.\n\nIf information is supplied in separate messages, connect it to the existing enquiry. Explain what the new detail adds or corrects instead of silently replacing an earlier description. Keep observations, supplied records and questions distinguishable within that working account.\n\nBefore making visit arrangements, confirm what the workshop needs to review the request and which details remain open. Keep the agreed next step with the enquiry, including the person who will answer any further questions. A discussion of the request should leave both sides with the same starting brief.",
+        "image_url": "/assets/builder-demos/auto-hero.webp",
+        "image_alt": "Illustrated dark blue car in a workshop with a lift, tool wall and wheeled yellow cabinet.",
+        "style": {"layout": "section-content-reference-companion", "tone": "light", "spacing": "normal"}
+      }
+    }
+  ]
+}

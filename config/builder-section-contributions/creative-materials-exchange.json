@@ -1,0 +1,711 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-materials-exchange-usable-offcuts-leaf",
+      "name": "Materials exchange usable offcuts leaf",
+      "industry": "Creative reuse centers",
+      "description": "A full-width headline sits above a narrow image well on the left and a wider reading pocket on the right. Below, a small handoff note extends to the left edge.",
+      "task": "Give good scraps a second project",
+      "hierarchy": "A full-width headline sits above a narrow image well on the left and a wider reading pocket on the right. Below, a small handoff note extends to the left edge.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Give good scraps a second project",
+        "body": "Describe what is useful about the material, such as the flat surface, size or finish. Clean, clearly labelled pieces are easier for someone else to put to work.\n\nCheck the exchange list before you make a trip. Space for bulky material can change from one week to the next.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Example desk materials and small pieces used in a creative reuse introduction",
+        "style": {
+          "layout": "section-content-materials-exchange-usable-offcuts-leaf",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-materials-library-sample-hold-register",
+      "name": "Materials library sample hold register",
+      "industry": "Sample lending libraries",
+      "description": "A centered sample identifier leads into a narrow pair of supporting details. The third row stretches as a distinct return note.",
+      "task": "Know what you are checking out",
+      "hierarchy": "A centered sample identifier leads into a narrow pair of supporting details. The third row stretches as a distinct return note.",
+      "preview_rows": [
+        [
+          2,
+          8,
+          2
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Know what you are checking out",
+        "facts": [
+          {
+            "value": "Check the tag",
+            "label": "Use the label to match the sample with the catalog."
+          },
+          {
+            "value": "Take-home rule",
+            "label": "Ask which items can be taken out."
+          },
+          {
+            "value": "Keep the label",
+            "label": "Return the sample with its tag attached."
+          },
+          {
+            "value": "Return window",
+            "label": "Check the date on the slip and tell the library if you need more time."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-materials-library-sample-hold-register",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-creative-reuse-bulk-dropoff-preflight-cta",
+      "name": "Creative reuse bulk drop-off preflight",
+      "industry": "Creative reuse programs",
+      "description": "A narrow title and action share a raised left ticket. A wider right-side note explains bulk drop-off without putting a second action in the way.",
+      "task": "Ask before bringing a large load",
+      "hierarchy": "A narrow title and action share a raised left ticket. A wider right-side note explains bulk drop-off without putting a second action in the way.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask before bringing a large load",
+        "body": "Send a brief list of what you have, with approximate sizes and how much there is. Wait for a reply before bringing a bulk donation.",
+        "button": {
+          "label": "Check space for a large drop-off",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-creative-reuse-bulk-dropoff-preflight-cta",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-materials-exchange-choice-swatchboard",
+      "name": "Materials exchange choice swatchboard",
+      "industry": "Maker reuse shops",
+      "description": "An illustrated broad starter follows two short comparison cards. The description and action form a compact column beside the photo on desktop.",
+      "task": "Find the right shelf for your project",
+      "hierarchy": "An illustrated broad starter follows two short comparison cards. The description and action form a compact column beside the photo on desktop.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the right shelf for your project",
+        "items": [
+          {
+            "heading": "Paper and card",
+            "body": "Find flat sheets for mockups, folding trials or lettering.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about paper stock",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Small fabric pieces",
+            "body": "Check size, stretch and whether you need matching pieces.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about fabric",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Explore mixed stock",
+            "body": "Ask which shelves have sample materials you can compare side by side.",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Example mixed materials and writing desk for a stock guide",
+            "button": {
+              "label": "Ask what is on the floor",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-materials-exchange-choice-swatchboard",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-materials-donation-acceptance-split-ticket",
+      "name": "Materials donation acceptance split ticket",
+      "industry": "Material donation desks",
+      "description": "A left lead pairs with a smaller question below; the right-hand question opens independently in its own long sleeve.",
+      "task": "Sort your drop-off before leaving",
+      "hierarchy": "A left lead pairs with a smaller question below; the right-hand question opens independently in its own long sleeve.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Sort your drop-off before leaving",
+        "entries": [
+          {
+            "question": "Is the current list the same every week?",
+            "answer": "No. Check before packing. The exchange may have space for some items but not others."
+          },
+          {
+            "question": "Do I have to label each piece?",
+            "answer": "Ask how the center sorts materials. A simple note with size or known material can save time."
+          },
+          {
+            "question": "What should stay at home?",
+            "answer": "Do not bring wet, leaking, damaged or unknown material unless the center explicitly says it can handle it."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-materials-donation-acceptance-split-ticket",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-maker-materials-access-option-counter",
+      "name": "Maker materials access option counter",
+      "industry": "Creative lending programs",
+      "description": "A slim first card and wide main quote share a row. A third access option appears below with a wide connected cost-and-scope line.",
+      "task": "Compare how you can use the stock room",
+      "hierarchy": "A slim first card and wide main quote share a row. A third access option appears below with a wide connected cost-and-scope line.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare how you can use the stock room",
+        "body": "Sample access options, not advertised rates. Check current availability and charges before visiting.",
+        "plans": [
+          {
+            "heading": "Browse",
+            "price": "Ask the desk",
+            "unit": "for posted hours",
+            "body": "Look at the stock before deciding what fits.",
+            "badge": "One visit",
+            "features": [
+              "Confirm whether you need to book."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about browse",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Borrow samples",
+            "price": "Terms vary",
+            "unit": "for listed samples",
+            "body": "Ask which items may leave the room and what condition they must come back in.",
+            "badge": "Take-home samples",
+            "features": [
+              "Check the return date.",
+              "Keep tags with the samples."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about borrow samples",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Group session",
+            "price": "By request",
+            "unit": "for agreed use",
+            "body": "Give the number of people and what they need to handle or compare.",
+            "badge": "By arrangement",
+            "features": [
+              "Confirm the time and space."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about group session",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-maker-materials-access-option-counter",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-materials-exchange-donation-sort-line",
+      "name": "Materials exchange donation sort line",
+      "industry": "Reuse volunteers",
+      "description": "A continuous three-stop run uses a wide central station between two narrow endpoints. On a phone, the receipt numbers stay beside their instructions.",
+      "task": "Set a new donation on the right track",
+      "hierarchy": "A continuous three-stop run uses a wide central station between two narrow endpoints. On a phone, the receipt numbers stay beside their instructions.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Set a new donation on the right track",
+        "steps": [
+          {
+            "heading": "Get the list",
+            "body": "Check the intake page before packing."
+          },
+          {
+            "heading": "Sort and label",
+            "body": "Put similar pieces together. Note dimensions or known material and leave unclear pieces out."
+          },
+          {
+            "heading": "Check in",
+            "body": "Ask the host where to put each box."
+          }
+        ],
+        "style": {
+          "layout": "section-process-materials-exchange-donation-sort-line",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-material-sample-before-commit-cues",
+      "name": "Material sample before commit cues",
+      "industry": "Sample rooms",
+      "description": "The opening pair is offset below a small left title block. The closing pair sits in a broad lower band that spans the heading width.",
+      "task": "Compare samples before choosing one",
+      "hierarchy": "The opening pair is offset below a small left title block. The closing pair sits in a broad lower band that spans the heading width.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Compare samples before choosing one",
+        "items": [
+          "Start with the surface you will touch or look at most.",
+          "Compare the exact color under the light where it will be used.",
+          "Check the size of the actual piece, not just the sample.",
+          "Confirm where to get more before you rely on a match."
+        ],
+        "style": {
+          "layout": "section-features-material-sample-before-commit-cues",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-materials-exchange-stock-check-docket",
+      "name": "Materials exchange stock check docket",
+      "industry": "Surplus stock exchanges",
+      "description": "The notice occupies a narrow title strip above a form panel. The panel’s open space belongs to a single full-width description field.",
+      "task": "Ask whether a material is in stock",
+      "hierarchy": "The notice occupies a narrow title strip above a form panel. The panel’s open space belongs to a single full-width description field.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask whether a material is in stock",
+        "intro": "Name the material, approximate amount and the project it is for. If you can use more than one kind or size, say what would also work.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send a stock enquiry",
+        "success_message": "Your stock enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-materials-exchange-stock-check-docket",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-material-library-mood-to-sample",
+      "name": "Material library mood-to-sample",
+      "industry": "Creative materials libraries",
+      "description": "Three close-up views share the upper strip. Two larger images are inset under them in the same outer frame, with the wider setting on the left.",
+      "task": "Show what a shelf contains",
+      "hierarchy": "Three close-up views share the upper strip. Two larger images are inset under them in the same outer frame, with the wider setting on the left.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Show what a shelf contains",
+        "items": [
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/auto-detail.webp",
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/advisory-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-material-library-mood-to-sample",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-materials-exchange-maker-questions",
+      "name": "Materials exchange maker questions",
+      "industry": "Maker resource centers",
+      "description": "The longest quote has its own top opening on the right. Two shorter prompts read through the smaller left register with full labels.",
+      "task": "Collect useful notes after a project",
+      "hierarchy": "The longest quote has its own top opening on the right. Two shorter prompts read through the smaller left register with full labels.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Collect useful notes after a project",
+        "quotes": [
+          {
+            "quote": "Would it help if the labels included a size range?",
+            "name": "Example workshop prompt",
+            "role": "Change one label",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Which shelf helped you compare finishes quickly?",
+            "name": "Example sample-room question",
+            "role": "Find what works",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What do you wish you had known before carrying it home?",
+            "name": "Example handoff question",
+            "role": "Improve the pickup note",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-materials-exchange-maker-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-reuse-room-starter-materials-map",
+      "name": "Reuse room starter materials map",
+      "industry": "Workshop material rooms",
+      "description": "A landscape lead sits above the wide body panel. A small lower-right reminder holds the one thing to do before taking a sample.",
+      "task": "Welcome someone into the sample room",
+      "hierarchy": "A landscape lead sits above the wide body panel. A small lower-right reminder holds the one thing to do before taking a sample.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Welcome someone into the sample room",
+        "body": "Show people where to start, where samples are sorted and where to return something they do not need. Put the same names on shelves and signs so the guide matches the room.\n\nAsk the host before cutting or changing a sample.",
+        "image_url": "/assets/builder-demos/studio-hero.webp",
+        "image_alt": "Example studio room to illustrate a sample-room welcome",
+        "style": {
+          "layout": "section-content-reuse-room-starter-materials-map",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-repair-cafe-materials-table-index",
+      "name": "Repair café materials table index",
+      "industry": "Repair cafés",
+      "description": "Three headings sit in a left-hand name rail. The note beside each reads as a separate tab, with the second given a short middle inset.",
+      "task": "What the shared table can tell you",
+      "hierarchy": "Three headings sit in a left-hand name rail. The note beside each reads as a separate tab, with the second given a short middle inset.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "What the shared table can tell you",
+        "facts": [
+          {
+            "value": "Known pieces",
+            "label": "Use tags and markings to identify what is on the table."
+          },
+          {
+            "value": "Size range",
+            "label": "Measure the actual piece before you plan around it."
+          },
+          {
+            "value": "Ask the host",
+            "label": "Check which samples may be taken home."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-repair-cafe-materials-table-index",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-creative-reuse-storage-shelf-cues",
+      "name": "Creative reuse storage shelf cues",
+      "industry": "Shared material stores",
+      "description": "Two top cards open opposite halves. A narrow third cue sits under them, followed by a wide final shelf rule across the full bay.",
+      "task": "Make stock easier to find next time",
+      "hierarchy": "Two top cards open opposite halves. A narrow third cue sits under them, followed by a wide final shelf rule across the full bay.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          9,
+          3
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make stock easier to find next time",
+        "items": [
+          "Keep like pieces together and label visible sizes.",
+          "Leave enough space to remove a piece without shifting other boxes.",
+          "Return partial packs to the same spot.",
+          "Tell the host if a tag is missing or wrong."
+        ],
+        "style": {
+          "layout": "section-features-creative-reuse-storage-shelf-cues",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-sample-room-group-visit-questions",
+      "name": "Sample room group visit questions",
+      "industry": "Maker education rooms",
+      "description": "A background frame holds two small independent question panels above one long checkout panel with a plain next-step line.",
+      "task": "Prepare a group visit to the sample room",
+      "hierarchy": "A background frame holds two small independent question panels above one long checkout panel with a plain next-step line.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Prepare a group visit to the sample room",
+        "entries": [
+          {
+            "question": "How many people can fit in the room?",
+            "answer": "Ask the host to confirm group size and any way to split into smaller visits."
+          },
+          {
+            "question": "Can members handle all the samples?",
+            "answer": "Ask which shelves are self-serve and where the host needs to help."
+          },
+          {
+            "question": "Can we take examples back to class?",
+            "answer": "Check which samples can leave the room, how they are tracked and when to bring them back."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-sample-room-group-visit-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-makerspace-material-study-reference-drawers",
+      "name": "Makerspace material study reference drawers",
+      "industry": "Makerspace educators",
+      "description": "A split row of two short drawer fronts sits above two individually indented full instructions. Each action remains at the end of its own drawer.",
+      "task": "Choose a reference for the next session",
+      "hierarchy": "A split row of two short drawer fronts sits above two individually indented full instructions. Each action remains at the end of its own drawer.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          3,
+          9
+        ],
+        [
+          1,
+          11
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose a reference for the next session",
+        "items": [
+          {
+            "heading": "Test a finish",
+            "body": "Pick a piece you can mark or change under the host’s guidance.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for a finish sample",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Check scale",
+            "body": "Find a piece large enough to test a join or layout.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for a larger piece",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Record what worked",
+            "body": "Write down what you tried and which sample tag to look for again.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for the record sheet",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Return the group set",
+            "body": "Put matching samples back together and tell the host if one was used up.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask where to return it",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-makerspace-material-study-reference-drawers",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,273 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-cards-participation-choice-rail",
+      "name": "Participation choice rail",
+      "industry": "Nonprofit and community",
+      "description": "A contained sequence of complete choices can be explored without making one card the lead.",
+      "task": "Compare different ways to contribute and choose the conversation that fits your interests and availability.",
+      "hierarchy": "Each card is a complete route with its own explanation and action. At wide sizes the choices occupy a contained native horizontal rail. A labeled focusable Card choices region provides arrow-key access independently of the actions, including when all actions are removed. Phones use a continuous vertical list in source order.",
+      "preview_rows": [
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find a way to contribute that fits your life",
+        "items": [
+          {
+            "heading": "Share a practical skill",
+            "body": "Describe a skill you could contribute and the kinds of tasks you enjoy. Ask which current activities need that kind of help before planning your involvement.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss a skill",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Help at a local activity",
+            "body": "Explore an activity where you can work alongside other people. Check the task, location and participation arrangements before agreeing to take part.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about an activity",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Contribute behind the scenes",
+            "body": "Ask about preparation, organizing or remote tasks when joining an on-site activity is difficult. Explain the time and working arrangements that would suit you.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss support tasks",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Bring a group idea",
+            "body": "Describe what the group hopes to contribute and the experience its members bring. Start a conversation about whether the idea matches a current community need.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss a group idea",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-participation-choice-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "native_scroll": true
+    },
+    {
+      "id": "section-cards-venue-address-panels",
+      "name": "Venue conversation address panels",
+      "industry": "Arts and venues",
+      "description": "Each subject keeps its enquiry action in an address panel beside the detailed preparation brief.",
+      "task": "Identify the right event-planning conversation and bring the details that make it useful.",
+      "hierarchy": "The title and its action form a persistent left address panel, while the longer preparation brief occupies the right reading area. An optional image belongs to the address panel. This groups the action with the subject rather than placing it below the description or in a title/action top band.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Start with the conversation your event needs",
+        "items": [
+          {
+            "heading": "Program planning",
+            "body": "Describe the purpose of the event, the audience and the kind of activity you want to present. Bring examples that explain the idea and identify the decisions you want help discussing.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss the program",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Room arrangements",
+            "body": "Explain how people will use the space, what needs to fit and which access arrangements matter. Ask what information is needed to discuss a suitable room layout.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss a room",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Technical setup",
+            "body": "List the equipment or presentation formats you expect to use. Discuss what is available, what you would bring and which setup questions need to be resolved before confirming the plan.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about setup",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-venue-address-panels",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-repair-case-envelope",
+      "name": "Repair case envelope",
+      "industry": "Repair and maintenance",
+      "description": "An opening record and closing handover enclose the ordered work inside one case.",
+      "task": "Keep the agreed work and later changes connected to one repair record through collection or handover.",
+      "hierarchy": "The opening and closing stages span the full case width. Intermediate assessment, agreement, change and completion steps are inset inside that same enclosing case. The visual nesting says which work belongs to the record; it does not invent a parallel branch or promote an arbitrary middle step.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Keep one repair record from intake to handover",
+        "steps": [
+          {
+            "heading": "Open the repair record",
+            "body": "Identify the item and describe the problem you want assessed. Keep the reference and any starting details together so later decisions can refer to the same item."
+          },
+          {
+            "heading": "Review the assessment",
+            "body": "Read the proposed work and ask about anything that remains unclear before deciding what to authorize."
+          },
+          {
+            "heading": "Agree the work",
+            "body": "Confirm the work you want carried out and which items remain outside the agreement. Keep that decision with the repair record."
+          },
+          {
+            "heading": "Record any changes",
+            "body": "Discuss a proposed change before it is carried out and keep the revised agreement with the original record."
+          },
+          {
+            "heading": "Review the completion notes",
+            "body": "Compare the completion record with the agreed work. Raise questions about an omitted item or any care information you need."
+          },
+          {
+            "heading": "Close the handover",
+            "body": "Confirm how the item is being returned and keep the final work summary with the repair reference for later questions."
+          }
+        ],
+        "style": {
+          "layout": "section-process-repair-case-envelope",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-borrowing-running-guide",
+      "name": "Borrowing running guide",
+      "industry": "Libraries",
+      "description": "A short ordered routine reads as one flowing explanation with visible native step boundaries.",
+      "task": "Understand the short path from asking about a library item to handling its return or renewal.",
+      "hierarchy": "At wide sizes the numbered headings and short explanations continue in one reading passage. Each native step boundary remains visible, but there are no equal grid cells, columns or disconnected cards. Phones restore separate numbered rows in the same source order.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "From choosing a library item to returning it",
+        "steps": [
+          {
+            "heading": "Ask about the item",
+            "body": "Check the title or material you want and ask which borrowing route applies."
+          },
+          {
+            "heading": "Complete the handover",
+            "body": "Follow the collection instructions and keep the loan details with the item."
+          },
+          {
+            "heading": "Return or discuss a change",
+            "body": "Use the stated return or renewal route, keeping the item reference available for questions."
+          }
+        ],
+        "style": {
+          "layout": "section-process-borrowing-running-guide",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-workshop-reading-steps",
+      "name": "Workshop reading steps",
+      "industry": "Making and workshops",
+      "description": "Step indexes introduce longer reading notes whose prose returns beneath the index.",
+      "task": "Build a usable brief for a shared making session before settling the booking and working arrangements.",
+      "hierarchy": "Each native step index occupies only the opening of its reading note. The heading and first lines sit beside it, then the prose returns to the full measure below. The index does not hold an empty gutter alongside the whole explanation. Phones place the index above the complete step.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Turn a group making idea into a usable session brief",
+        "steps": [
+          {
+            "heading": "Set the shared task",
+            "body": "Describe what the group hopes to make and the experience people bring. Choose a task that can be discussed as a concrete piece of work rather than a list of unrelated tools. Include the parts of the idea you are unsure about so the first conversation can focus on those decisions."
+          },
+          {
+            "heading": "Check the working arrangements",
+            "body": "Discuss the materials, working space and guidance the task may need. Explain any access or communication arrangements that would help the group take part. Ask which introductions or supervision apply before using unfamiliar tools, and keep unresolved questions in the brief."
+          },
+          {
+            "heading": "Keep the agreed session brief",
+            "body": "Record the proposed project, materials and practical arrangements together. Confirm who will share the information with participants and who can answer later questions. Review any change against that record before treating the session plan as settled."
+          }
+        ],
+        "style": {
+          "layout": "section-process-workshop-reading-steps",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

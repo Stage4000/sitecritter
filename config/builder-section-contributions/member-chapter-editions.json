@@ -1,0 +1,648 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-facts-chapter-meeting-time-place-panel-rail",
+      "name": "Chapter meeting time and place panel rail",
+      "industry": "Associations",
+      "description": "The first two facts make broad strips sharing one short reference baseline; a third narrow strip is set apart at the right on desktop.",
+      "task": "Find the next chapter gathering",
+      "hierarchy": "The first two facts make broad strips sharing one short reference baseline; a third narrow strip is set apart at the right on desktop.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Find the next chapter gathering",
+        "facts": [
+          {
+            "value": "Date",
+            "label": "Use the latest chapter notice and check the day as well as the time."
+          },
+          {
+            "value": "Place",
+            "label": "Write down the building and room or the name of the online meeting."
+          },
+          {
+            "value": "Reply",
+            "label": "Use the attendance contact in the notice."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-chapter-meeting-time-place-panel-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-member-chapter-role-slotted-desk",
+      "name": "Member chapter role slotted desk",
+      "industry": "Associations",
+      "description": "Four independent contact cards become a folded two-row desk, with a wide first contact and its inline reply path, then a pair in an inward step.",
+      "task": "Pick a point of contact",
+      "hierarchy": "Four independent contact cards become a folded two-row desk, with a wide first contact and its inline reply path, then a pair in an inward step.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Pick a point of contact",
+        "items": [
+          {
+            "heading": "Membership desk",
+            "body": "Ask about joining, changing contact details or finding your nearest chapter.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about membership",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Meeting host",
+            "body": "Check where to sign in and when the room can open.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the host",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Working group lead",
+            "body": "Describe what you would like to contribute and how often you can make it.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a group",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Event coordinator",
+            "body": "Tell the team which event or date your question is about.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about an event",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-member-chapter-role-slotted-desk",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-committee-agenda-before-during-after-rail",
+      "name": "Committee agenda before-during-after rail",
+      "industry": "Member committees",
+      "description": "A thin side rail stays with every numbered item. The middle item is expanded as a broad native card and inherits the same reading order.",
+      "task": "Set a meeting up to finish decisions",
+      "hierarchy": "A thin side rail stays with every numbered item. The middle item is expanded as a broad native card and inherits the same reading order.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Set a meeting up to finish decisions",
+        "steps": [
+          {
+            "heading": "Share a short agenda",
+            "body": "Name the topics that need a decision and say when the group will take them up."
+          },
+          {
+            "heading": "Record what was decided",
+            "body": "Capture the result and any follow-up. If a decision was deferred, note what the group needs next."
+          },
+          {
+            "heading": "Confirm who is doing what",
+            "body": "Assign an owner and a due date to each agreed action."
+          }
+        ],
+        "style": {
+          "layout": "section-process-committee-agenda-before-during-after-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-join-chapter-note-and-outer-counter",
+      "name": "Join chapter note and outer counter",
+      "industry": "Member networks",
+      "description": "A short title and one paragraph form a centered note on an open background. A separate offset action has enough space for a clear tap target.",
+      "task": "Find a chapter near your work",
+      "hierarchy": "A short title and one paragraph form a centered note on an open background. A separate offset action has enough space for a clear tap target.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Find a chapter near your work",
+        "body": "Tell the membership team what area is easiest for you and what you hope to get from a local chapter. Ask how to visit before joining.",
+        "button": {
+          "label": "Ask about a chapter",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-join-chapter-note-and-outer-counter",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-association-membership-renewal-page-tabs",
+      "name": "Association membership renewal page tabs",
+      "industry": "Membership teams",
+      "description": "One broad opening disclosure sits at the front of a reading board. The remaining two disclosures occupy a narrow rule-aligned lane, with the last set slightly inward.",
+      "task": "Know what happens at renewal",
+      "hierarchy": "One broad opening disclosure sits at the front of a reading board. The remaining two disclosures occupy a narrow rule-aligned lane, with the last set slightly inward.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Know what happens at renewal",
+        "entries": [
+          {
+            "question": "How will I know renewal is coming?",
+            "answer": "Check the membership dates in your latest receipt or member record. Ask the team if they can send you the current dates."
+          },
+          {
+            "question": "What if my contact changes?",
+            "answer": "Update the information through the membership desk so future notices go to the right place."
+          },
+          {
+            "question": "What if I do not want to renew?",
+            "answer": "Ask the membership team how to change your status and what happens at the end of the current period."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-association-membership-renewal-page-tabs",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-membership-options-short-form-matrix",
+      "name": "Membership options short-form matrix",
+      "industry": "Member associations",
+      "description": "Three routes use a shared grid for their prices, scope and actions. The featured membership reads as a stronger center stripe rather than a different-sized product card.",
+      "task": "Compare different ways to join",
+      "hierarchy": "Three routes use a shared grid for their prices, scope and actions. The featured membership reads as a stronger center stripe rather than a different-sized product card.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare different ways to join",
+        "body": "Illustrative membership routes. Ask the association for its current terms, dues, and requirements.",
+        "plans": [
+          {
+            "heading": "Visit as a guest",
+            "price": "One visit",
+            "unit": "with a confirmed invitation",
+            "body": "Ask what a guest can attend before choosing to join.",
+            "badge": "Guest",
+            "features": [
+              "Check access to the meeting."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about visiting",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Individual member",
+            "price": "Annual dues",
+            "unit": "for the term confirmed by the team",
+            "body": "Join as one person and follow the association’s regular process.",
+            "badge": "Individual",
+            "features": [
+              "Ask which benefits apply in your chapter.",
+              "Read the renewal information."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about individual dues",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Group member",
+            "price": "By arrangement",
+            "unit": "where a group option is offered",
+            "body": "Ask if a group can join and who should represent it.",
+            "badge": "Group",
+            "features": [
+              "Discuss how notices will be shared."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss a group option",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-membership-options-short-form-matrix",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-committee-brief-write-a-decision-leaf",
+      "name": "Committee brief write a decision leaf",
+      "industry": "Member committees",
+      "description": "The first line is placed in a broad header note. The next three form a continuous counter, with the last as an inset seal rather than a separate card.",
+      "task": "Make a proposal easy to review",
+      "hierarchy": "The first line is placed in a broad header note. The next three form a continuous counter, with the last as an inset seal rather than a separate card.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make a proposal easy to review",
+        "items": [
+          "Start with the decision. Say exactly what you want the group to decide.",
+          "Include the context. Add the minimum background people need to ask useful questions.",
+          "Name the cost. If you do not know it yet, say how you will find it.",
+          "Check the wording. Leave enough time for people to read it before the meeting."
+        ],
+        "style": {
+          "layout": "section-features-committee-brief-write-a-decision-leaf",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-chapter-gathering-visual-program-board",
+      "name": "Chapter gathering visual program board",
+      "industry": "Member chapters",
+      "description": "One wide reference spans the frame; narrower native pictures sit on each side beneath it. The last image creates a small footnote panel.",
+      "task": "Build a chapter gathering moodboard",
+      "hierarchy": "One wide reference spans the frame; narrower native pictures sit on each side beneath it. The last image creates a small footnote panel.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Build a chapter gathering moodboard",
+        "items": [
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-chapter-gathering-visual-program-board",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-membership-question-routed-contact-card",
+      "name": "Membership question routed contact card",
+      "industry": "Member services",
+      "description": "The compact left note introduces the purpose. Identity fields and the message take the right column in an open paper frame with a full footer action.",
+      "task": "Ask the member desk a question",
+      "hierarchy": "The compact left note introduces the purpose. Identity fields and the message take the right column in an open paper frame with a full footer action.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask the member desk a question",
+        "intro": "Tell the team which chapter or member option the question is about. Leave out passwords and payment details.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a question",
+        "success_message": "Your question was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-membership-question-routed-contact-card",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-member-assembly-quote-spread-window",
+      "name": "Member assembly quote spread window",
+      "industry": "Member assemblies",
+      "description": "The first illustrative statement is set in a shallow horizontal box. Two smaller responses pair below with their roles in a shared credit line.",
+      "task": "Show how to hand off a decision",
+      "hierarchy": "The first illustrative statement is set in a shallow horizontal box. Two smaller responses pair below with their roles in a shared credit line.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Show how to hand off a decision",
+        "quotes": [
+          {
+            "quote": "Write the decision so it makes sense to a member who could not attend.",
+            "name": "Example meeting note",
+            "role": "Help the rest of the chapter catch up",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Record the person who will follow up and when we should expect an update.",
+            "name": "Example action note",
+            "role": "Make the follow-up traceable",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "If it needs more discussion, say what information is missing.",
+            "name": "Example chair reminder",
+            "role": "Distinguish a decision from a deferral",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-member-assembly-quote-spread-window",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-chapter-welcome-short-reading-referral",
+      "name": "Chapter welcome short reading referral",
+      "industry": "Professional chapters",
+      "description": "A wide title introduces two reading lanes. An editable picture sits between the note edges on phones and in a separate viewing pane on wider pages.",
+      "task": "Explain what the local group does",
+      "hierarchy": "A wide title introduces two reading lanes. An editable picture sits between the note edges on phones and in a separate viewing pane on wider pages.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Explain what the local group does",
+        "body": "Describe the kind of place the chapter makes for members. Name the projects or meetings people can actually take part in, rather than promising benefits that belong to other chapters.\n\nMake one next action easy to find. Say how to ask about the next meeting, accessibility needs, or a way to take part from a distance.",
+        "image_url": "/assets/builder-demos/advisory-hero.webp",
+        "image_alt": "Example meeting room as a reference for a chapter welcome page",
+        "style": {
+          "layout": "section-content-chapter-welcome-short-reading-referral",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-member-workgroup-commitment-scale-notes",
+      "name": "Member workgroup commitment scale notes",
+      "industry": "Member working groups",
+      "description": "Three facts sit on a ruled baseline and expose their short labels through a simple stepped width system, not through a chart or made-up numbers.",
+      "task": "Find the right time commitment",
+      "hierarchy": "Three facts sit on a ruled baseline and expose their short labels through a simple stepped width system, not through a chart or made-up numbers.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Find the right time commitment",
+        "facts": [
+          {
+            "value": "One task",
+            "label": "Ask for a bounded task you can finish on your own."
+          },
+          {
+            "value": "One meeting",
+            "label": "Join a meeting to see what the group is working on."
+          },
+          {
+            "value": "Regular help",
+            "label": "Agree a realistic amount of time before making a commitment."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-member-workgroup-commitment-scale-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-volunteer-starter-pack-resource-catalog",
+      "name": "Volunteer starter pack resource catalog",
+      "industry": "Member volunteers",
+      "description": "Two resources attach to a common index line. The second section forks into a deeper decision box through a right-facing note rail.",
+      "task": "Know where to start volunteering",
+      "hierarchy": "Two resources attach to a common index line. The second section forks into a deeper decision box through a right-facing note rail.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Know where to start volunteering",
+        "items": [
+          {
+            "heading": "Read the welcome note",
+            "body": "Find out what the group does and which tasks need approval or training.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for a welcome note",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Ask for a first task",
+            "body": "Tell the lead what you can do and how much time you can give this week.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for a first task",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-volunteer-starter-pack-resource-catalog",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-association-officer-transition-check-ledge",
+      "name": "Association officer transition check ledge",
+      "industry": "Association officers",
+      "description": "The title occupies the left edge at desktop widths. Three horizontal reading notes align on the right, with the middle one set deeper to mark the check.",
+      "task": "Hand over a role without losing context",
+      "hierarchy": "The title occupies the left edge at desktop widths. Three horizontal reading notes align on the right, with the middle one set deeper to mark the check.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Hand over a role without losing context",
+        "items": [
+          "List the open items. Note which deadlines are still ahead.",
+          "Name the records. Say where to find them without including accounts or passwords.",
+          "Share the contacts. Introduce the next officer to the people they will need."
+        ],
+        "style": {
+          "layout": "section-features-association-officer-transition-check-ledge",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-working-group-new-member-ask-first-block",
+      "name": "Working group new member ask-first block",
+      "industry": "Working groups",
+      "description": "The heading opens the first half of the board. Two initial notes sit on a common shelf; a narrow final note sits at the foot, not as a duplicate column.",
+      "task": "Ask before the first working group session",
+      "hierarchy": "The heading opens the first half of the board. Two initial notes sit on a common shelf; a narrow final note sits at the foot, not as a duplicate column.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Ask before the first working group session",
+        "entries": [
+          {
+            "question": "What should I read before attending?",
+            "answer": "Ask for the current agenda and any short notes the group wants people to know."
+          },
+          {
+            "question": "Do I need to take a task right away?",
+            "answer": "Tell the lead if you want to listen first. Ask for a small task when you know where you can help."
+          },
+          {
+            "question": "How do I follow up afterward?",
+            "answer": "Use the contact the group gives you and include the topic you want to discuss."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-working-group-new-member-ask-first-block",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

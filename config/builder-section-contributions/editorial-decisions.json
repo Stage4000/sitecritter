@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-opening-statement-study",
+      "name": "Opening statement study",
+      "industry": "Interior design",
+      "description": "A full-measure opening proposition precedes a study of two supporting paragraphs beside the sample illustration. The remaining three paragraphs return to one uninterrupted reading measure. The picture supports the reasons behind the proposition rather than dividing two flat text columns.",
+      "task": "Prepare a useful room brief before choosing finishes.",
+      "hierarchy": "A full-measure opening proposition precedes a study of two supporting paragraphs beside the sample illustration. The remaining three paragraphs return to one uninterrupted reading measure. The picture supports the reasons behind the proposition rather than dividing two flat text columns.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Choose the room before choosing its finishes",
+        "body": "A useful room brief starts with everyday life, not a shopping list. Describe what the room must make easier, who uses it and which activities need to happen together. Let those requirements guide the finishes you consider.\n\nWrite down the things that already work. Existing furniture, familiar routes and the places where people naturally gather can reveal what the new arrangement should preserve. A photograph can support the discussion without replacing the practical description.\n\nKeep a small reference set alongside those observations. Name the actual materials being considered and distinguish a sample from a confirmed specification. An illustrated desk of samples is a reminder of that working process, not a promise about the finished room.\n\nTest each proposed change against a particular activity. Consider where belongings arrive, how seats are used and what needs to stay within reach. Record questions about access or movement for the people who can assess the actual space.\n\nBring the fixed constraints into the same brief. Note retained items, services, permissions and the decisions that need another person’s agreement. Keep uncertain measurements or product details visibly unresolved until they have been checked.\n\nEnd the discussion with a short list of decisions to make next. For each one, record the information still needed and who can confirm it. The result should connect the intended use of the room to the choices being considered, before an order is placed.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
+        "style": {
+          "layout": "section-content-opening-statement-study",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-closing-record-study",
+      "name": "Closing record study",
+      "industry": "Software and IT services",
+      "description": "The first three paragraphs establish the review. Two further paragraphs lead down a main reading passage, while the complete notebook illustration and the final decision-record paragraph form one adjoining closing exhibit. The last paragraph is the practical result of the preceding questions, not a relocated title or a mirrored opening lead.",
+      "task": "Prepare a useful software decision record after a review.",
+      "hierarchy": "The first three paragraphs establish the review. Two further paragraphs lead down a main reading passage, while the complete notebook illustration and the final decision-record paragraph form one adjoining closing exhibit. The last paragraph is the practical result of the preceding questions, not a relocated title or a mirrored opening lead.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Leave the software review with a decision record",
+        "body": "Begin a software review with the work the system needs to support. Describe a real task, the people involved and the information they need to finish it. A feature list becomes useful when it can be read against that actual working situation.\n\nSeparate what has been demonstrated from what still needs checking. Record the workflow shown, the sample information used and any conditions that affected it. Keep a successful demonstration distinct from an agreement about migration, configuration or continuing support.\n\nIdentify the responsibilities around the product. Ask who prepares data, manages user access and maintains connections to other systems. Include the people who will operate those arrangements rather than leaving the questions solely with the purchasing team.\n\nReview the proposed boundaries before discussing a commitment. Note which work belongs to the supplier, which belongs to your team and which needs a separate agreement. Unresolved dependencies should stay visible in the working brief.\n\nBring the remaining questions together for the next conversation. Give each question an owner and explain what evidence would help answer it. The illustrated notebook represents this working record; it is not a screen from the proposed product.\n\nKeep a decision record that states the intended workflow, the scope under discussion and the questions still open. Record who will confirm the next step and retain the supporting material with it. This is the handover from a product conversation to an informed purchasing decision.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Illustrated open notebook and fountain pen beside tiles showing a target, bar chart and chess knight.",
+        "style": {
+          "layout": "section-content-closing-record-study",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

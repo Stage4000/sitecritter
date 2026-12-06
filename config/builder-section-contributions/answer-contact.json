@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-faq-question-chapters",
+      "name": "Question chapters",
+      "industry": "SaaS and IT services",
+      "description": "The modest section identifier introduces dominant native question headings. Each opened answer occupies a comfortable, inset reading measure beneath the complete question; it never shares a permanent question/answer lane or multiple text columns. The questions are the principal chapter openings, while answers remain ordinary readable explanation. Every disclosure retains independent native state and source order.",
+      "task": "Prepare a workspace enquiry by distinguishing its purpose, existing records and the decision still needed.",
+      "hierarchy": "The modest section identifier introduces dominant native question headings. Each opened answer occupies a comfortable, inset reading measure beneath the complete question; it never shares a permanent question/answer lane or multiple text columns. The questions are the principal chapter openings, while answers remain ordinary readable explanation. Every disclosure retains independent native state and source order.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Before you change the workspace",
+        "entries": [
+          {
+            "question": "What should the starting brief explain?",
+            "answer": "Describe the work the workspace supports and the people who rely on it. Identify the change you are considering separately from the arrangement already in use, so the conversation can distinguish an observed problem from a proposed solution.\n\nBring the records that explain the current setup and say which information still needs checking. A useful starting brief connects the purpose, the existing context and the decision you want help making without assuming that a particular configuration has already been agreed."
+          },
+          {
+            "question": "Which references are useful to bring?",
+            "answer": "Keep the names of the relevant tools, accounts and shared resources together with a short description of how they are used. Identify the records that explain ownership and administration, and note who can clarify a question about the existing arrangement.\n\nShare the references needed for the conversation without including passwords or private access credentials. If a record is out of date or describes a different workspace, label that distinction so it does not silently become the basis for new work."
+          },
+          {
+            "question": "How is the next step kept clear?",
+            "answer": "Record the decision being discussed, the information still needed and the person responsible for confirming the next action. Separate preparation and review from delivery, and keep proposed work distinct from an agreed instruction.\n\nUse that working record when a new question appears or another person joins the conversation. Identify what changed and which reference it affects, so a later reply can be understood alongside the original brief rather than becoming a disconnected request."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-question-chapters",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-title-reading-margin",
+      "name": "Title reading margin",
+      "industry": "Business and customer services",
+      "description": "Only the identifying title occupies the wide-view orientation margin. The complete authored preparation, required identity fields, optional phone, message, native handling note and action stay together in the adjoining writing column. The full introduction does not become a third zone and the message never spans beneath the title. Narrow and enlarged-text views retain the ordinary complete sequence.",
+      "task": "Give a service question a clear identifying purpose while keeping the complete enquiry in one writing column.",
+      "hierarchy": "Only the identifying title occupies the wide-view orientation margin. The complete authored preparation, required identity fields, optional phone, message, native handling note and action stay together in the adjoining writing column. The full introduction does not become a third zone and the message never spans beneath the title. Narrow and enlarged-text views retain the ordinary complete sequence.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Bring the service question into one clear record",
+        "intro": "Name the service or item involved and explain the question you need answered. Keep an existing reference with the message, distinguish what happened from what you expected and identify any detail that still needs checking. A telephone number is optional if a conversation would help clarify the enquiry.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send your question",
+        "success_message": "Thanks. Your question was received.",
+        "style": {
+          "layout": "section-form-title-reading-margin",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "layout": "split"
+      }
+    },
+    {
+      "id": "section-form-handling-preface",
+      "name": "Handling preface",
+      "industry": "Retail and ecommerce",
+      "description": "The authored introduction and unchanged native handling note share the opening preface. A separate full-width stage below contains the identity band and complete message area; the action closes that writing stage. The handling information ends before the fields rather than occupying a permanent rail beside them. Native field order, required states, phone optionality and form submission stay intact; narrow views use the native linear sequence.",
+      "task": "Prepare an item enquiry with the reply-handling information visible before the wide writing stage.",
+      "hierarchy": "The authored introduction and unchanged native handling note share the opening preface. A separate full-width stage below contains the identity band and complete message area; the action closes that writing stage. The handling information ends before the fields rather than occupying a permanent rail beside them. Native field order, required states, phone optionality and form submission stay intact; narrow views use the native linear sequence.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about the item you are considering",
+        "intro": "Give the item name or product reference and explain the detail you want checked before deciding. If you are comparing options, identify each option and keep the practical question with that comparison. Use the message for order references so the reply can follow the right record.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send the item enquiry",
+        "success_message": "Thanks. Your item enquiry was received.",
+        "style": {
+          "layout": "section-form-handling-preface",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "layout": "split"
+      }
+    }
+  ]
+}

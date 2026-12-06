@@ -1,0 +1,703 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-digital-help-desk-first-visit-note",
+      "name": "Digital help desk first visit note",
+      "industry": "Public digital skills programs",
+      "description": "A small desk image sits beside a larger introduction. A full-width note under both gives visitors one safe way to ask before coming.",
+      "task": "Start with one thing you want to do",
+      "hierarchy": "A small desk image sits beside a larger introduction. A full-width note under both gives visitors one safe way to ask before coming.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with one thing you want to do",
+        "body": "Tell the host what you want to learn or where you got stuck. The desk can say which topics it covers and whether you need to bring a device.\n\nDo not share passwords or private records in an enquiry.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Example worktable for a public help desk visit guide",
+        "style": {
+          "layout": "section-content-digital-help-desk-first-visit-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-digital-help-clinic-visit-keys",
+      "name": "Digital help clinic visit keys",
+      "industry": "Digital support desks",
+      "description": "The opening room note fills the complete top line. Two lower cues use different widths so device and time details are easy to scan.",
+      "task": "Three details to check before you visit",
+      "hierarchy": "The opening room note fills the complete top line. Two lower cues use different widths so device and time details are easy to scan.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Three details to check before you visit",
+        "facts": [
+          {
+            "value": "Where",
+            "label": "Use the room name in the current listing."
+          },
+          {
+            "value": "Device",
+            "label": "Ask whether to bring your own device and charger."
+          },
+          {
+            "value": "When",
+            "label": "Check the day, hours and whether you need to book."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-digital-help-clinic-visit-keys",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-digital-skills-help-ask-what-to-bring",
+      "name": "Digital skills help ask what to bring",
+      "industry": "Support clinics",
+      "description": "A full-width heading is followed by a short note and narrow response panel. A firm border gives the action its own lane.",
+      "task": "Ask what to bring to the help desk",
+      "hierarchy": "A full-width heading is followed by a short note and narrow response panel. A firm border gives the action its own lane.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask what to bring to the help desk",
+        "body": "Tell the host which type of device you use and what you want to learn. No password, private file or account number is needed for this question.",
+        "button": {
+          "label": "Ask what to bring",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-digital-skills-help-ask-what-to-bring",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-digital-coaching-topic-route-boards",
+      "name": "Digital coaching topic route boards",
+      "industry": "Community technology coaches",
+      "description": "A wide illustrated appointment path stands above two shorter topic cards. Each keeps a distinct follow-up action.",
+      "task": "Choose where to start",
+      "hierarchy": "A wide illustrated appointment path stands above two shorter topic cards. Each keeps a distinct follow-up action.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose where to start",
+        "items": [
+          {
+            "heading": "Get started",
+            "body": "Say what you want to try and whether you can bring your own device.",
+            "image_url": "/assets/builder-demos/advisory-hero.webp",
+            "image_alt": "Example indoor meeting area used to introduce a coaching visit",
+            "button": {
+              "label": "Ask about a first visit",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Ask one question",
+            "body": "Describe the step where you got stuck.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask a short question",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Find a class",
+            "body": "Ask about options that cover several skills over time.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a class",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-digital-coaching-topic-route-boards",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-digital-help-desk-password-privacy-questions",
+      "name": "Digital help desk password privacy questions",
+      "industry": "Public computer assistance desks",
+      "description": "Three native questions are arranged in a wide opening row and two smaller panels beneath. Each answer stays separate from the next.",
+      "task": "Keep personal information with you",
+      "hierarchy": "Three native questions are arranged in a wide opening row and two smaller panels beneath. Each answer stays separate from the next.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Keep personal information with you",
+        "entries": [
+          {
+            "question": "Do I have to tell the host my password?",
+            "answer": "Keep your password private. If you need to sign in, type it yourself and ask what the host can show you without seeing it."
+          },
+          {
+            "question": "Should I bring identity records?",
+            "answer": "Ask what the desk needs before bringing or sharing private documents."
+          },
+          {
+            "question": "Can I use a shared computer?",
+            "answer": "Ask which devices are available and how the program handles signing out and closing a session."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-digital-help-desk-password-privacy-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-digital-skills-program-participation-options",
+      "name": "Digital skills program participation options",
+      "industry": "Public learning programs",
+      "description": "A broad first drop-in scope runs across the top. Two narrower class and appointment cards share a lower split with their own actions.",
+      "task": "Compare ways to get help",
+      "hierarchy": "A broad first drop-in scope runs across the top. Two narrower class and appointment cards share a lower split with their own actions.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare ways to get help",
+        "body": "Illustrative participation choices, not quoted charges or guaranteed space. Check with the program before traveling.",
+        "plans": [
+          {
+            "heading": "Drop-in help",
+            "price": "Check hours",
+            "unit": "for a listed day",
+            "body": "Bring one question and ask who can help.",
+            "badge": "A short visit",
+            "features": [
+              "Confirm the room and hours."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about drop-in help",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Guided class",
+            "price": "Ask the host",
+            "unit": "for an open place",
+            "body": "Learn a set of tasks and practice with a group.",
+            "badge": "Practice session",
+            "features": [
+              "Ask if a device is needed."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about guided class",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Booked help",
+            "price": "Check terms",
+            "unit": "for a confirmed time",
+            "body": "Tell the desk what you need to review.",
+            "badge": "One-to-one time",
+            "features": [
+              "Confirm any cost and how to change the time."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about booked help",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-digital-skills-program-participation-options",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-digital-help-clinic-start-to-practice",
+      "name": "Digital help clinic start to practice",
+      "industry": "Digital skills volunteers",
+      "description": "Three stations share a frame with a wider middle cue for the practice step. The sequence stays straightforward on phones.",
+      "task": "Make one helpful step during the visit",
+      "hierarchy": "Three stations share a frame with a wider middle cue for the practice step. The sequence stays straightforward on phones.",
+      "preview_rows": [
+        [
+          4,
+          5,
+          3
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Make one helpful step during the visit",
+        "steps": [
+          {
+            "heading": "Pick a goal",
+            "body": "Name one task you want to try."
+          },
+          {
+            "heading": "Do the step yourself",
+            "body": "Ask the host to describe what to look for so you can practice."
+          },
+          {
+            "heading": "Keep a note",
+            "body": "Write one next step without including any private details."
+          }
+        ],
+        "style": {
+          "layout": "section-process-digital-help-clinic-start-to-practice",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-public-device-help-visit-notes",
+      "name": "Public device help visit notes",
+      "industry": "Community computer labs",
+      "description": "Two compact starting prompts share the upper row. The lower reading strips separate private details from device questions.",
+      "task": "Prepare for one useful visit",
+      "hierarchy": "Two compact starting prompts share the upper row. The lower reading strips separate private details from device questions.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Prepare for one useful visit",
+        "items": [
+          "Write the name of the task you want to do.",
+          "Ask whether to bring the device and its charger.",
+          "Keep passwords and account details with you.",
+          "Pick one thing you will try again after leaving."
+        ],
+        "style": {
+          "layout": "section-features-public-device-help-visit-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-digital-clinic-ask-a-help-question",
+      "name": "Digital clinic ask a help question",
+      "industry": "Community tech support programs",
+      "description": "The title sits beside a clear form panel. Two small contact fields line up above a longer typed question on wide screens.",
+      "task": "Ask a question before your visit",
+      "hierarchy": "The title sits beside a clear form panel. Two small contact fields line up above a longer typed question on wide screens.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask a question before your visit",
+        "intro": "Describe the task in a few words and which type of device you use. Never enter passwords, recovery codes or private records here.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a help question",
+        "success_message": "Your help question was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-digital-clinic-ask-a-help-question",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-digital-skills-clinic-room-and-materials",
+      "name": "Digital skills clinic room and materials",
+      "industry": "Technology learning centers",
+      "description": "A wide context image opens the grid. Two pairs below reverse width for details and room cues without cropping them.",
+      "task": "Plan the photos for a help guide",
+      "hierarchy": "A wide context image opens the grid. Two pairs below reverse width for details and room cues without cropping them.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Plan the photos for a help guide",
+        "items": [
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/table-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-digital-skills-clinic-room-and-materials",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-digital-help-visit-reflection-card",
+      "name": "Digital help visit reflection card",
+      "industry": "Community support coordinators",
+      "description": "A large example question opens the page before two separately labeled notes share the lower row.",
+      "task": "Ask what someone can try again later",
+      "hierarchy": "A large example question opens the page before two separately labeled notes share the lower row.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask what someone can try again later",
+        "quotes": [
+          {
+            "quote": "What will you try again on your own?",
+            "name": "Example visit prompt",
+            "role": "Confirm the next step",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Which part should we explain differently?",
+            "name": "Example review question",
+            "role": "Improve the instructions",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What should the next visitor know before coming?",
+            "name": "Example final prompt",
+            "role": "Improve the visit guide",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-digital-help-visit-reflection-card",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-digital-class-follow-up-plain-note",
+      "name": "Digital class follow up plain note",
+      "industry": "Digital skills instructors",
+      "description": "A small illustration sits to the right of a broad headline. Two long guide notes underneath separate what to practice and where to ask.",
+      "task": "Send one useful follow-up",
+      "hierarchy": "A small illustration sits to the right of a broad headline. Two long guide notes underneath separate what to practice and where to ask.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Send one useful follow-up",
+        "body": "Name the task from the session and explain where to find the current practice note. Give readers the exact first step so they do not need to search through old messages.\n\nSay who answers questions about the exercise.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Example printed materials for a digital lesson follow-up",
+        "style": {
+          "layout": "section-content-digital-class-follow-up-plain-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-community-computer-class-next-visit-keys",
+      "name": "Community computer class next visit keys",
+      "industry": "Public technology learning desks",
+      "description": "Two uneven first tiles give the task note more space. The final contact is wider than the smaller date note.",
+      "task": "Four details to keep for the next visit",
+      "hierarchy": "Two uneven first tiles give the task note more space. The final contact is wider than the smaller date note.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Four details to keep for the next visit",
+        "facts": [
+          {
+            "value": "Task",
+            "label": "Write what you want to do next."
+          },
+          {
+            "value": "Device",
+            "label": "Note which device you use."
+          },
+          {
+            "value": "Date",
+            "label": "Check the next lesson time."
+          },
+          {
+            "value": "Contact",
+            "label": "Know where to ask before the next session."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-community-computer-class-next-visit-keys",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-public-computer-help-class-reminders",
+      "name": "Public computer help class reminders",
+      "industry": "Library learning teams",
+      "description": "Two matching top items open the small checklist, and full-width final reminders use separate labels at opposite edges.",
+      "task": "Make the learner handoff easy to use",
+      "hierarchy": "Two matching top items open the small checklist, and full-width final reminders use separate labels at opposite edges.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make the learner handoff easy to use",
+        "items": [
+          "Share the version of the practice notes used in class.",
+          "Name the step the learner should try first.",
+          "Do not put sign-in details in a shared document.",
+          "Say how someone can ask for more support."
+        ],
+        "style": {
+          "layout": "section-features-public-computer-help-class-reminders",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-digital-help-session-device-options",
+      "name": "Digital help session device options",
+      "industry": "Library device support desks",
+      "description": "A left title keeps the topic clear. On the right, three compact questions open next to their own answer, with a narrower middle one.",
+      "task": "Check which device you can use",
+      "hierarchy": "A left title keeps the topic clear. On the right, three compact questions open next to their own answer, with a narrower middle one.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Check which device you can use",
+        "entries": [
+          {
+            "question": "Can I use a device at the center?",
+            "answer": "Ask which devices are offered and whether you need to reserve one."
+          },
+          {
+            "question": "Can I bring my own device?",
+            "answer": "Check which device types the desk has time to support."
+          },
+          {
+            "question": "Can I practice without signing in?",
+            "answer": "Ask whether there is a sample task you can use without entering private account details."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-digital-help-session-device-options",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-digital-help-desk-follow-up-resource-paths",
+      "name": "Digital help desk follow up resource paths",
+      "industry": "Public computer learning programs",
+      "description": "Three short reading resources share an opening row. A wider fourth help card beneath them has space for the current question.",
+      "task": "Find the next practice note",
+      "hierarchy": "Three short reading resources share an opening row. A wider fourth help card beneath them has space for the current question.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the next practice note",
+        "items": [
+          {
+            "heading": "Practice",
+            "body": "Ask for the same exercise you looked at.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for the notes",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Date",
+            "body": "Check when the desk is open next.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the next date",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Devices",
+            "body": "Find out what you can bring or borrow.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a device",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Still need a hand?",
+            "body": "Tell the desk which step you would like to practice again.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the desk",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-digital-help-desk-follow-up-resource-paths",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-testimonials-principle-headwords",
+      "name": "The principle index",
+      "industry": "Studios and creative services",
+      "description": "Principle names lead as oversized headwords; their original working statements explain the practice underneath.",
+      "task": "Read original studio working principles with clear authorship framing and illustrative references, without presenting customer endorsements.",
+      "hierarchy": "A reading index gives the name of each principle primary typographic weight, with its explicit studio-principle label above and a smaller complete quotation beneath. Optional compact reference images finish the index entry.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Our working principles.",
+        "quotes": [
+          {
+            "quote": "Begin with the decision the work needs to support. Keep the question visible while the ideas change.",
+            "name": "Ask before making.",
+            "role": "Studio working principle",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Put a promising direction beside the practical brief. Discuss what it answers and what still needs care.",
+            "name": "Give ideas a fair test.",
+            "role": "Studio working principle",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Leave the next person the reasons as well as the files. A clear record helps a good decision travel.",
+            "name": "Make the handover useful.",
+            "role": "Studio working principle",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-principle-headwords",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-principle-image-folios",
+      "name": "Working image folios",
+      "industry": "Studios and creative services",
+      "description": "Substantial complete reference images introduce each principle, beside a source heading and its accompanying statement.",
+      "task": "Read original studio working principles with clear authorship framing and illustrative references, without presenting customer endorsements.",
+      "hierarchy": "Each complete illustration occupies the leading half of a folio. The adjoining reading area starts with the named principle and its studio label before the quotation. No image means a compact source-first reading instead of an empty plate.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "A practice you can picture.",
+        "quotes": [
+          {
+            "quote": "Begin with the decision the work needs to support. Keep the question visible while the ideas change.",
+            "name": "Ask before making.",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Illustrated notebook and pen beside tiles showing a target, chart and chess knight."
+          },
+          {
+            "quote": "Put a promising direction beside the practical brief. Discuss what it answers and what still needs care.",
+            "name": "Give ideas a fair test.",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Illustrated working desk with material swatches, notebook and a brass lamp."
+          },
+          {
+            "quote": "Leave the next person the reasons as well as the files. A clear record helps a good decision travel.",
+            "name": "Make the handover useful.",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/studio-hero.webp",
+            "image_alt": "Illustrated green studio with a curved working desk, plants and shelving."
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-principle-image-folios",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-principle-cut-in-spreads",
+      "name": "The cut-in principle spread",
+      "industry": "Studios and creative services",
+      "description": "A source tab opens an illustrative spread; a solid inset statement cuts across the lower edge of its reference image.",
+      "task": "Read original studio working principles with clear authorship framing and illustrative references, without presenting customer endorsements.",
+      "hierarchy": "The principle source opens at the top of an image stage. The complete image follows, with an opaque quotation panel cut into its lower edge on wide screens; the panel stays separate from the source. Narrow screens unwrap the cut-in into source, image and statement. Media-free entries retain the named principle and inset statement without a fabricated image stage.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Keep the thinking in view.",
+        "quotes": [
+          {
+            "quote": "Begin with the decision the work needs to support. Keep the question visible while the ideas change.",
+            "name": "Ask before making.",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Illustrated notebook and pen beside tiles showing a target, chart and chess knight."
+          },
+          {
+            "quote": "Put a promising direction beside the practical brief. Discuss what it answers and what still needs care.",
+            "name": "Give ideas a fair test.",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Illustrated working desk with material swatches, notebook and a brass lamp."
+          },
+          {
+            "quote": "Leave the next person the reasons as well as the files. A clear record helps a good decision travel.",
+            "name": "Make the handover useful.",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/studio-hero.webp",
+            "image_alt": "Illustrated green studio with a curved working desk, plants and shelving."
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-principle-cut-in-spreads",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

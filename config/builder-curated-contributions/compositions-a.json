@@ -1,0 +1,913 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "composition-12_6-3-3",
+      "name": "Service handover · full-width, feature and two notes",
+      "industry": "Professional services",
+      "description": "Brochure project handover.",
+      "task": "Agree a brochure brief and leave with the usable artwork plus the information needed to use it.",
+      "hierarchy": "The full-width brief establishes the audience and formats. The half-width artwork pack is the main handover; source material and a walkthrough are its two supporting notes.",
+      "requires_existing": true,
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "From discovery to handover",
+        "items": [
+          {
+            "heading": "Agree the brochure brief",
+            "body": "Confirm the audience, required formats and material the studio will use. Keep those decisions in the brief so the final handover can be checked against them.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          },
+          {
+            "heading": "Receive the artwork pack",
+            "body": "Review the agreed print and screen files together. Check that the versions and intended uses are clear before putting them into circulation.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          },
+          {
+            "heading": "Keep source material",
+            "body": "Store approved wording and supplied images with the project record so later updates have a clear starting point.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          },
+          {
+            "heading": "Walk through the files",
+            "body": "Ask the studio to explain file names, versions and any preparation needed before sending work to a printer.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          }
+        ],
+        "style": {
+          "layout": "composition-12_6-3-3",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-6-6_8-4",
+      "name": "Exhibition guide · equal pair, feature and aside",
+      "industry": "Museums and culture",
+      "description": "A visit at your own pace.",
+      "task": "Choose between a short exhibition route and a slower visit, then use closer looking and seating to shape the experience.",
+      "hierarchy": "Two equal questions compare visit pace. The wider second-row answer develops close looking; the smaller answer supplies the practical pause that supports it.",
+      "requires_existing": true,
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Make the most of the exhibition",
+        "entries": [
+          {
+            "question": "How can I plan a shorter visit?",
+            "answer": "Start with the exhibition introduction and choose a small selection of objects that interest you. The welcome team can point out a route that returns you to the entrance without crossing every gallery."
+          },
+          {
+            "question": "How can I leave time for a longer visit?",
+            "answer": "Browse the gallery overview before choosing where to spend more time. Leave space between collection areas for reading labels, comparing objects and taking a break."
+          },
+          {
+            "question": "How can I look more closely at an object?",
+            "answer": "Choose one object and begin with what you can see: its material, shape and signs of use. Read the label, then look again for details connected to that story. You do not need to follow every label to make the visit worthwhile."
+          },
+          {
+            "question": "Where can I pause?",
+            "answer": "Use the visitor map to find seating, or ask the welcome team for a quieter place to take a break."
+          }
+        ],
+        "style": {
+          "layout": "composition-6-6_8-4",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-12_8-4_12",
+      "name": "Service handover · full-width, feature and aside, full-width",
+      "industry": "Professional services",
+      "description": "Website ownership handover.",
+      "task": "Move from an agreed website handover scope through access transfer to a shared walkthrough of the finished site.",
+      "hierarchy": "The opening scope applies to the whole handover. Site and content access receives the broad middle panel, with dependencies beside it. The final full-width walkthrough checks the complete result.",
+      "requires_existing": true,
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "From discovery to handover",
+        "items": [
+          {
+            "heading": "Confirm the website handover scope",
+            "body": "Agree which pages, accounts and working materials belong in the handover. Name the person who will manage the site and the questions that need to be resolved before completion.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          },
+          {
+            "heading": "Transfer site and content access",
+            "body": "Review the agreed administrator access and show the site manager where pages, images and navigation are maintained. Confirm that the intended owner can use the account before finishing the handover.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          },
+          {
+            "heading": "Record dependencies",
+            "body": "Keep hosting, domain and connected-service details in the project record, including who manages each account.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          },
+          {
+            "heading": "Walk through the site together",
+            "body": "Open the main pages and practise a routine content update with the site manager. Review the handover notes and agree where later questions or additional work should go.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          }
+        ],
+        "style": {
+          "layout": "composition-12_8-4_12",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-12_3-3-3-3",
+      "name": "Program accountability · full-width, four-up",
+      "industry": "Nonprofit",
+      "description": "Read a community reading report.",
+      "task": "Understand the scope and evidence behind a community reading programme summary without treating participation records as proof of longer-term outcomes.",
+      "hierarchy": "A full-width scope fact defines the programme first. Four compact lenses then explain participation, activity records, feedback and the limits of the evidence.",
+      "requires_existing": true,
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "How to read the program results",
+        "facts": [
+          {
+            "value": "Programme scope",
+            "label": "The summary follows a community reading programme, including group sessions, book sharing and volunteer preparation."
+          },
+          {
+            "value": "Participation",
+            "label": "Attendance records describe session visits. Someone who returns can appear in more than one session count."
+          },
+          {
+            "value": "Activities",
+            "label": "Session notes record the reading activities and book-sharing work included in the programme."
+          },
+          {
+            "value": "Feedback",
+            "label": "Participant comments describe the experiences of those who responded; they do not represent every visitor."
+          },
+          {
+            "value": "Limits",
+            "label": "These records describe participation and experience. They do not establish longer-term changes in literacy."
+          }
+        ],
+        "style": {
+          "layout": "composition-12_3-3-3-3",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-6-6_4-4-4",
+      "name": "Resident service guide · equal pair, equal thirds",
+      "industry": "Local government",
+      "description": "Find help with a street report.",
+      "task": "Choose a new street-issue report or a follow-up route, then gather the same three useful details for either contact.",
+      "hierarchy": "The equal opening pair separates a new report from an existing case. Three equal supporting cards contain the location, observation and contact details needed by either route.",
+      "requires_existing": true,
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the right local service",
+        "items": [
+          {
+            "heading": "Report a street issue",
+            "body": "Use the council service directory to find the route for the issue, such as damaged paving or a streetlight fault. Check that the location falls within the service area before submitting a report.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          },
+          {
+            "heading": "Follow up an existing report",
+            "body": "Use the reference from your earlier report when checking progress or asking a question. Keep related messages together so the team can connect the enquiry to the existing case.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          },
+          {
+            "heading": "Pinpoint the location",
+            "body": "Include the street, a nearby landmark and the relevant side of the road or path. A clear location helps the team find the right place.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          },
+          {
+            "heading": "Explain what you noticed",
+            "body": "Describe the issue in plain language and note when you saw it. Add a clear photograph if the reporting form supports one.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          },
+          {
+            "heading": "Choose a contact route",
+            "body": "Use the contact options offered by the service. Include the details the team needs if you would like a reply.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          }
+        ],
+        "style": {
+          "layout": "composition-6-6_4-4-4",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-6-6_6-3-3",
+      "name": "Order support · equal pair, feature and two notes",
+      "industry": "Retail",
+      "description": "Check and follow an order.",
+      "task": "Check an order while changes may still be possible, then follow its handover notice and retain the details needed for support.",
+      "hierarchy": "The first pair covers confirmation and a pre-dispatch change request. The half-width dispatch or pickup notice is the handover pivot; the two smaller closing steps support later reference and returns.",
+      "requires_existing": true,
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "What happens after you order",
+        "steps": [
+          {
+            "heading": "Read the order confirmation",
+            "body": "Check the items, delivery or collection choice and contact details in the confirmation. Keep it with your order record."
+          },
+          {
+            "heading": "Request a change before handover",
+            "body": "Contact the shop if a detail needs changing. Give the order reference and wait for the team to confirm whether the change can still be made."
+          },
+          {
+            "heading": "Follow the dispatch or pickup notice",
+            "body": "Use the notice to find the agreed handover details. For delivery, keep the tracking information; for pickup, check what the shop asks you to bring."
+          },
+          {
+            "heading": "Keep the order reference",
+            "body": "Use the same reference when asking the shop about the order after handover."
+          },
+          {
+            "heading": "Read the return information",
+            "body": "Check the shop’s published return conditions and contact route before arranging a return."
+          }
+        ],
+        "style": {
+          "layout": "composition-6-6_6-3-3",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-8-4_4-4-4",
+      "name": "Project readiness · feature and aside, equal thirds",
+      "industry": "Construction",
+      "description": "Prepare a kitchen work area.",
+      "task": "Make a kitchen work area and the route to it ready while keeping household communication and key details available.",
+      "hierarchy": "The wide preparation note covers the main work area. A named household contact is the adjacent support. Three equal closing notes cover the entry route, appliance details and nearby rooms.",
+      "requires_existing": true,
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Before the crew arrives",
+        "items": [
+          "Clear the kitchen work area: Move everyday items out of the agreed work zone and discuss anything that must stay with the crew before the visit.",
+          "Keep a household contact: Agree who the crew should speak to about access, instructions and questions during the work.",
+          "Check the entry route: Tell the crew which entrance to use and discuss any narrow turns, stairs or parking restrictions along the route.",
+          "Keep appliance details ready: Have the agreed appliance information available where it affects the planned kitchen work.",
+          "Prepare nearby rooms: Discuss dust protection and the spaces the household will use while the kitchen work is underway."
+        ],
+        "style": {
+          "layout": "composition-8-4_4-4-4",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-8-4_6-3-3",
+      "name": "Visit logistics · feature and aside, feature and two notes",
+      "industry": "Clinics",
+      "description": "First clinic visit administration.",
+      "task": "Prepare the administrative details for a first clinic visit and understand how reception and practical assistance work.",
+      "hierarchy": "The first broad answer establishes first-visit preparation beside a companion note. The second broad answer explains reception; two smaller answers cover language support and a late arrival.",
+      "requires_existing": true,
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Plan your clinic visit",
+        "entries": [
+          {
+            "question": "What should I check before my first visit?",
+            "answer": "Read the appointment confirmation for the location, arrival instructions and administrative documents requested by the clinic. Keep your booking reference and the clinic’s contact details together."
+          },
+          {
+            "question": "May someone come with me?",
+            "answer": "Ask the booking team about companion arrangements before the visit, including any limits on space at reception."
+          },
+          {
+            "question": "What happens when I reach reception?",
+            "answer": "Give the reception team your booking details and complete the administrative check-in they request. If an appointment detail or contact record is wrong, tell the team so they can review it with you."
+          },
+          {
+            "question": "How can I request language help?",
+            "answer": "Contact the clinic in advance to discuss the language assistance available for your appointment."
+          },
+          {
+            "question": "What if I am running late?",
+            "answer": "Use the contact details in the appointment confirmation. The booking team can explain what happens to the appointment."
+          }
+        ],
+        "style": {
+          "layout": "composition-8-4_6-3-3",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-12_6-6_8-4",
+      "name": "Project readiness · full-width, equal pair, feature and aside",
+      "industry": "Construction",
+      "description": "Prepare for exterior decorating.",
+      "task": "Agree the exterior work area, compare the two access arrangements and confirm the finish that the crew should use.",
+      "hierarchy": "A full-width work boundary governs the visit. Two equal notes distinguish garden access from shared or neighbouring routes. The final broad finish approval is supported by a compact reference-record note.",
+      "requires_existing": true,
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Before the crew arrives",
+        "items": [
+          "Agree the exterior work boundary: Confirm the surfaces included in the decorating work and what will remain outside the scope. Discuss outdoor furniture and plants near those areas.",
+          "Arrange garden access: Tell the crew how to enter the garden and where equipment can be brought through.",
+          "Discuss shared routes: Arrange any access conversations needed for shared paths or neighbouring areas before the crew arrives.",
+          "Confirm the colour and finish: Review the selected colour and finish against the agreed work. Settle any outstanding choice before the crew orders or applies materials.",
+          "Keep the approved reference: Save the agreed product and colour details with the work record so everyone can refer to the same selection."
+        ],
+        "style": {
+          "layout": "composition-12_6-6_8-4",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-12_8-4_6-6",
+      "name": "Visit logistics · full-width, feature and aside, equal pair",
+      "industry": "Clinics",
+      "description": "Change a return appointment.",
+      "task": "Find the right administrative route for a return appointment, change booking details and resolve billing or access questions before attending.",
+      "hierarchy": "A full-width booking question sets the context. The broad change-request answer sits beside a short reference note. Two equal closing answers give billing and access enquiries their own contact purpose.",
+      "requires_existing": true,
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Plan your clinic visit",
+        "entries": [
+          {
+            "question": "How do I arrange a return appointment?",
+            "answer": "Use the booking route supplied by the clinic and keep any appointment reference available. The booking team can explain the available arrangements and send confirmation of the agreed appointment."
+          },
+          {
+            "question": "How do I change an appointment detail?",
+            "answer": "Contact the booking team using the confirmation details if the time, location or contact information needs reviewing. Read the clinic’s cancellation or rescheduling information before requesting a change, and keep the updated confirmation."
+          },
+          {
+            "question": "Where is my booking reference?",
+            "answer": "Look in the appointment confirmation or ask the booking team which details they need to identify the booking."
+          },
+          {
+            "question": "Who can answer a payment question?",
+            "answer": "Use the clinic’s billing contact for questions about charges, estimates or administrative payment records. Keep the appointment reference with the enquiry."
+          },
+          {
+            "question": "Who can discuss access arrangements?",
+            "answer": "Contact the clinic before attending to discuss entrances, waiting areas or language assistance relevant to the visit."
+          }
+        ],
+        "style": {
+          "layout": "composition-12_8-4_6-6",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-12_4-4-4_12",
+      "name": "Admissions guide · full-width, equal thirds, full-width",
+      "industry": "Education",
+      "description": "Prepare an admissions submission.",
+      "task": "Check the correct entry route before working through dates, records and submission, then keep the complete confirmation trail.",
+      "hierarchy": "The first full-width step is the eligibility and route gate. Three equal middle steps cover dates, documents and submission in order. The full-width close joins the receipt and next-step checks.",
+      "requires_existing": true,
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Make an application plan",
+        "steps": [
+          {
+            "heading": "Choose the correct entry route",
+            "body": "Read the course entry requirements and admissions policy before starting. Check that you are using the application route for the course and intake you want."
+          },
+          {
+            "heading": "Check the application dates",
+            "body": "Find the published opening date, deadline and any relevant intake window. Keep those dates with your application plan."
+          },
+          {
+            "heading": "Collect the requested records",
+            "body": "Gather the records listed by the admissions team. Check the required format before uploading or sending them."
+          },
+          {
+            "heading": "Submit through the official route",
+            "body": "Use the application route identified for the course. Review the details and attachments before sending the application."
+          },
+          {
+            "heading": "Keep confirmation and next steps",
+            "body": "Save the submission confirmation and reference. Use the official admissions information to check what happens next, and include the reference if you need to ask about the application."
+          }
+        ],
+        "style": {
+          "layout": "composition-12_4-4-4_12",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-12_6-3-3_12",
+      "name": "Service handover · full-width, feature and two notes, full-width",
+      "industry": "Professional services",
+      "description": "Workspace consultation handover.",
+      "task": "Turn a workspace-use discussion into an agreed layout and a practical decision pack for the next project stage.",
+      "hierarchy": "The full-width use brief frames the consultation. The half-width layout proposal is reviewed with measurement and finish notes beside it. The final full-width pack brings the decisions and open questions together.",
+      "requires_existing": true,
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "From discovery to handover",
+        "items": [
+          {
+            "heading": "Agree how the room will be used",
+            "body": "Discuss the people, activities and storage the workspace needs to support. Keep the practical constraints and priorities in the consultation brief.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          },
+          {
+            "heading": "Review the layout proposal",
+            "body": "Compare the proposed layout with the agreed uses. Talk through circulation, work areas and the questions that need resolving before the next stage.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          },
+          {
+            "heading": "Check key measurements",
+            "body": "Confirm the measurements the proposal relies on and flag anything that still needs checking.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          },
+          {
+            "heading": "Review finish choices",
+            "body": "Discuss the proposed materials and finishes in relation to the workspace’s everyday use.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          },
+          {
+            "heading": "Leave with a decision pack",
+            "body": "Keep the selected layout, key measurements and agreed finish references together. Record any open decisions so the next project conversation starts from the same information.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "",
+              "url": ""
+            }
+          }
+        ],
+        "style": {
+          "layout": "composition-12_6-3-3_12",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-6-6_12_6-6",
+      "name": "Guest planning · equal pair, full-width, equal pair",
+      "industry": "Hospitality",
+      "description": "Coordinate transport and check-in.",
+      "task": "Choose the practical arrival route, then use one shared check-in plan and two clear routes for late or changed plans.",
+      "hierarchy": "The opening pair compares train and car arrival. A full-width check-in instruction is shared by both routes. The closing pair separates after-hours arrangements from a change to the plan.",
+      "requires_existing": true,
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Plan a smoother arrival",
+        "items": [
+          "Arriving by train: Check the route from the station to the property and keep the final walking or transfer directions with your booking details.",
+          "Arriving by car: Review the property’s parking and drop-off information before travelling. Ask about any entrance restrictions that could affect your arrival.",
+          "Use the agreed check-in instructions: Read the arrival instructions in your booking confirmation and keep the property’s contact details available. These instructions apply whichever way you travel.",
+          "After reception closes: Arrange a late arrival with the team before travelling. Keep the agreed entry and contact instructions where you can find them.",
+          "If your plans change: Contact the property when your arrival plan changes so the team can review the arrangements with you."
+        ],
+        "style": {
+          "layout": "composition-6-6_12_6-6",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-6-6_12_8-4",
+      "name": "Exhibition guide · equal pair, full-width, feature and aside",
+      "industry": "Museums and culture",
+      "description": "Coordinate an exhibition group.",
+      "task": "Plan the group booking and briefing, bring everyone through one check-in point and use the galleries together.",
+      "hierarchy": "Two equal opening answers address booking and briefing. The full-width check-in answer brings the group to a single arrival point. A broad gallery-use answer then has a compact help note beside it.",
+      "requires_existing": true,
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Make the most of the exhibition",
+        "entries": [
+          {
+            "question": "How do I arrange a group visit?",
+            "answer": "Contact the visits team with the group size, preferred dates and the exhibition you want to see. Discuss the available arrangements and any access questions before confirming."
+          },
+          {
+            "question": "What should the group know before arrival?",
+            "answer": "Share the agreed entrance, meeting point and visit plan. Give participants the organiser’s contact details and any instructions supplied by the venue."
+          },
+          {
+            "question": "Where should our group check in?",
+            "answer": "Use the entrance and meeting point agreed with the visits team. The organiser should check in with the welcome team before taking the group into the exhibition."
+          },
+          {
+            "question": "How can we explore the exhibition together?",
+            "answer": "Choose a few objects or themes connected to the group’s interests. Leave time for people to look independently and regroup for discussion, using the venue’s group guidance to keep circulation clear."
+          },
+          {
+            "question": "Who can help on the day?",
+            "answer": "Ask the welcome team if a route, meeting point or access arrangement needs to be reviewed during the visit."
+          }
+        ],
+        "style": {
+          "layout": "composition-6-6_12_8-4",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-8-4_12_8-4",
+      "name": "Project readiness · feature and aside, full-width, feature and aside",
+      "industry": "Construction",
+      "description": "Plan a bathroom changeover.",
+      "task": "Prepare the route and household arrangements, agree the point when the bathroom is unavailable and confirm the chosen fittings.",
+      "hierarchy": "The first broad note covers the work route beside a temporary-facilities note. The full-width changeover agreement is the shared household decision. The closing broad fitting approval has a compact selection record beside it.",
+      "requires_existing": true,
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Before the crew arrives",
+        "items": [
+          "Prepare the bathroom work route: Discuss how the crew will reach the bathroom and move materials through the home. Clear the agreed route and identify anything that needs protection.",
+          "Discuss temporary facilities: Talk with the household and crew about the facilities available while the bathroom work takes place.",
+          "Agree the planned changeover: Confirm when the bathroom is expected to be unavailable and how the crew will communicate changes. Make sure the household understands the agreed plan before the work begins.",
+          "Approve fittings and positions: Review the chosen fittings and planned positions against the agreed scope. Raise any unresolved selection with the crew before the visit.",
+          "Keep selection details ready: Save the agreed product references and fitting details with the work record for questions during the project."
+        ],
+        "style": {
+          "layout": "composition-8-4_12_8-4",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-6-6_3-3-3-3",
+      "name": "Guest planning · equal pair, four-up",
+      "industry": "Hospitality",
+      "description": "Arrive with family equipment.",
+      "task": "Coordinate a family arrival and the handling of bags or equipment, then check four practical needs before travelling.",
+      "hierarchy": "The equal opening pair covers the shared arrival plan and belongings. Four shorter notes then cover route access, pushchair storage, meals and a quieter pause.",
+      "requires_existing": true,
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Plan a smoother arrival",
+        "items": [
+          "Make a family arrival plan: Tell the property who will be arriving together and check the agreed arrival instructions before travelling.",
+          "Plan for bags and equipment: Discuss luggage and any larger family equipment with the team so the arrival arrangements can be reviewed in advance.",
+          "Check the step-free route: Ask which entrance and route suit your party’s access needs.",
+          "Ask about pushchair storage: Discuss where a pushchair can be kept during the stay.",
+          "Raise meal questions: Contact the team about ingredients and the food arrangements available for your family.",
+          "Find a quieter pause: Ask where the family can wait or take a break away from a busy reception area."
+        ],
+        "style": {
+          "layout": "composition-6-6_3-3-3-3",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "composition-8-4_3-3-3-3",
+      "name": "Exhibition guide · feature and aside, four-up",
+      "industry": "Museums and culture",
+      "description": "Photograph an exhibition considerately.",
+      "task": "Check the venue’s photography conditions first, then handle the practical questions that arise while taking or sharing a picture.",
+      "hierarchy": "The broad first answer establishes the photography check, with an exception-finding note beside it. Four compact questions cover other visitors, circulation, sharing and official images.",
+      "requires_existing": true,
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Make the most of the exhibition",
+        "entries": [
+          {
+            "question": "Can I take photographs in the exhibition?",
+            "answer": "Check the exhibition signs and any object-specific instructions before taking a photograph. Some displays may have different conditions, so ask the welcome team if the guidance is unclear."
+          },
+          {
+            "question": "Where can I check exceptions?",
+            "answer": "Look at the display instructions or ask a member of the gallery team before photographing an object."
+          },
+          {
+            "question": "What if another visitor is in the picture?",
+            "answer": "Be considerate of other visitors and ask whether they are comfortable being included in your photograph."
+          },
+          {
+            "question": "How can I keep the route clear?",
+            "answer": "Pause where you are not blocking an entrance, display or walkway. Move aside if others need to pass."
+          },
+          {
+            "question": "Can I share the photograph?",
+            "answer": "Check the venue’s sharing guidance and ask the team about any conditions connected to the display."
+          },
+          {
+            "question": "Where can I find official images?",
+            "answer": "Ask the museum team where collection images are available and where to read the accompanying use information."
+          }
+        ],
+        "style": {
+          "layout": "composition-8-4_3-3-3-3",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

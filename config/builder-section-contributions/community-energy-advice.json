@@ -1,0 +1,712 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-energy-advice-community-brief-window",
+      "name": "Energy advice community brief window",
+      "industry": "Neighborhood energy programs",
+      "description": "A tall left lead and wide right image sit on the same baseline. A separate full-width note sits underneath as a neutral next step.",
+      "task": "A place to start with home energy questions",
+      "hierarchy": "A tall left lead and wide right image sit on the same baseline. A separate full-width note sits underneath as a neutral next step.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "A place to start with home energy questions",
+        "body": "Bring a recent bill if you have one. The advice team can help you work out which questions to ask first and where to find local information.\n\nLet the team know if you rent, own or share the space. You do not need to decide on any changes before you talk.",
+        "image_url": "/assets/builder-demos/stay-hero.webp",
+        "image_alt": "Example home exterior for a community energy advice page",
+        "style": {
+          "layout": "section-content-energy-advice-community-brief-window",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-community-energy-session-visit-placard",
+      "name": "Community energy session visit placard",
+      "industry": "Local advice desks",
+      "description": "Four facts share one placard. The two things to bring sit in narrow slots and the two arrival details occupy longer complementary panels.",
+      "task": "Before you visit the drop-in desk",
+      "hierarchy": "Four facts share one placard. The two things to bring sit in narrow slots and the two arrival details occupy longer complementary panels.",
+      "preview_rows": [
+        [
+          3,
+          9
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Before you visit the drop-in desk",
+        "facts": [
+          {
+            "value": "A bill",
+            "label": "Optional. Cover account numbers if you bring a copy."
+          },
+          {
+            "value": "Arrival",
+            "label": "Check the room, hours and whether you need to book."
+          },
+          {
+            "value": "Help on the day",
+            "label": "Tell the host if you need information in another format."
+          },
+          {
+            "value": "One question",
+            "label": "Start with what is most confusing."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-community-energy-session-visit-placard",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-neighborhood-energy-question-hour-door",
+      "name": "Neighborhood energy question hour door",
+      "industry": "Community centers",
+      "description": "A wide left doorway carries the heading and long copy while the action sits as a modest edge tab below the right-hand note.",
+      "task": "Come with a question, not a contract",
+      "hierarchy": "A wide left doorway carries the heading and long copy while the action sits as a modest edge tab below the right-hand note.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Come with a question, not a contract",
+        "body": "Tell the host what you want to understand about bills or available local advice. This enquiry does not sign you up for any service.",
+        "button": {
+          "label": "Ask about the next session",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-neighborhood-energy-question-hour-door",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-community-energy-resident-paths-divider",
+      "name": "Community energy resident paths divider",
+      "industry": "Community energy advisors",
+      "description": "Three guides share a bottom alignment. The first stands over the other two in a taller, framed panel with a sample home image.",
+      "task": "Pick the information that fits your situation",
+      "hierarchy": "Three guides share a bottom alignment. The first stands over the other two in a taller, framed panel with a sample home image.",
+      "preview_rows": [
+        [
+          5,
+          4,
+          3
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Pick the information that fits your situation",
+        "items": [
+          {
+            "heading": "I rent",
+            "body": "Ask which changes are yours to make and what to discuss with your landlord.",
+            "image_url": "/assets/builder-demos/stay-hero.webp",
+            "image_alt": "Sample home exterior to introduce a resident guide",
+            "button": {
+              "label": "Get the renter guide",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "I own",
+            "body": "Compare options and find out who can explain your next step.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Get the homeowner guide",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "We share a building",
+            "body": "Ask which questions to bring to the building’s decision-maker.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Get the shared building guide",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-community-energy-resident-paths-divider",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-community-energy-decision-timing-desk",
+      "name": "Community energy decision timing desk",
+      "industry": "Energy information programs",
+      "description": "A tall first disclosure anchors the left. Follow-up questions occupy a staggered right register under a solid border.",
+      "task": "What happens after you ask for advice?",
+      "hierarchy": "A tall first disclosure anchors the left. Follow-up questions occupy a staggered right register under a solid border.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What happens after you ask for advice?",
+        "entries": [
+          {
+            "question": "Am I agreeing to any work?",
+            "answer": "No. Use the session to clarify options and what you still need to find out."
+          },
+          {
+            "question": "Do I need photos of my home?",
+            "answer": "Start with a description. The program can say how to share images if they would be useful."
+          },
+          {
+            "question": "Can I take notes home?",
+            "answer": "Ask which notes or handouts are available and whether links can be sent afterward."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-community-energy-decision-timing-desk",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-energy-advice-scope-comparison-fold",
+      "name": "Energy advice scope comparison fold",
+      "industry": "Community housing services",
+      "description": "A scope card opens the comparison on the left. Two narrower choices share the second half, with a continuous rule under their action area.",
+      "task": "Compare types of advice before you book",
+      "hierarchy": "A scope card opens the comparison on the left. Two narrower choices share the second half, with a continuous rule under their action area.",
+      "preview_rows": [
+        [
+          5,
+          3,
+          4
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare types of advice before you book",
+        "body": "Illustrative service scopes only. Confirm current availability and any charges with the program.",
+        "plans": [
+          {
+            "heading": "Drop-in desk",
+            "price": "Ask the host",
+            "unit": "for listed session",
+            "body": "Bring one question or get help finding local information.",
+            "badge": "Open session",
+            "features": [
+              "Check when the room is open."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about drop-in desk",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Scheduled call",
+            "price": "Confirm cost",
+            "unit": "for a booked time",
+            "body": "Use the call for a longer question or to compare next steps.",
+            "badge": "Booked time",
+            "features": [
+              "Ask how to change the booking."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about scheduled call",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Group session",
+            "price": "By request",
+            "unit": "for the named group",
+            "body": "Discuss a shared building or neighborhood topic.",
+            "badge": "Several households",
+            "features": [
+              "Agree on the topic and group size."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about group session",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-energy-advice-scope-comparison-fold",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-energy-advice-next-step-foldout",
+      "name": "Energy advice next step foldout",
+      "industry": "Home energy navigators",
+      "description": "Three steps use successive left offsets within a continuous vertical divider, ending at a prominent receipt row.",
+      "task": "Turn advice into your own next step",
+      "hierarchy": "Three steps use successive left offsets within a continuous vertical divider, ending at a prominent receipt row.",
+      "preview_rows": [
+        [
+          9,
+          3
+        ],
+        [
+          2,
+          10
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Turn advice into your own next step",
+        "steps": [
+          {
+            "heading": "Bring a question",
+            "body": "Start with a bill notice, a comfort concern or a question about who to call."
+          },
+          {
+            "heading": "Write down the options",
+            "body": "Note what you know, who can confirm it and when you need an answer."
+          },
+          {
+            "heading": "Choose one next action",
+            "body": "Decide whether to ask a landlord, check a program page or book another call."
+          }
+        ],
+        "style": {
+          "layout": "section-process-energy-advice-next-step-foldout",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-energy-advice-shared-household-note",
+      "name": "Energy advice shared household note",
+      "industry": "Household support groups",
+      "description": "Two leading prompts share the same heading rail. Below them, a left note and two smaller right details make a clear decision split.",
+      "task": "Have one plan for a shared home",
+      "hierarchy": "Two leading prompts share the same heading rail. Below them, a left note and two smaller right details make a clear decision split.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Have one plan for a shared home",
+        "items": [
+          "Agree which questions matter to everyone.",
+          "Decide who will talk to the landlord or building manager.",
+          "Record any cost that needs agreement.",
+          "Share the notes with people who could not attend."
+        ],
+        "style": {
+          "layout": "section-features-energy-advice-shared-household-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-community-energy-advice-desk-enquiry",
+      "name": "Community energy advice desk enquiry",
+      "industry": "Public advice services",
+      "description": "A narrow full-width introductory strip is followed by a left-set form in a contrasting frame, with two short fields in the first row.",
+      "task": "Ask to speak with the advice desk",
+      "hierarchy": "A narrow full-width introductory strip is followed by a left-set form in a contrasting frame, with two short fields in the first row.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          9,
+          3
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask to speak with the advice desk",
+        "intro": "Tell the desk what you would like to understand and the best way to reply. Do not include your utility account number or a photo of your bill in the first message.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send an advice request",
+        "success_message": "Your advice request was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-community-energy-advice-desk-enquiry",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-neighborhood-energy-program-scene-board",
+      "name": "Neighborhood energy program scene board",
+      "industry": "Local energy groups",
+      "description": "Two first-row images mirror a crossbar. The largest scene sits wide below, beside a short pair of smaller context frames.",
+      "task": "Show the kinds of settings you serve",
+      "hierarchy": "Two first-row images mirror a crossbar. The largest scene sits wide below, beside a short pair of smaller context frames.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Show the kinds of settings you serve",
+        "items": [
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/studio-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-neighborhood-energy-program-scene-board",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-community-energy-session-feedback-slips",
+      "name": "Community energy session feedback slips",
+      "industry": "Energy outreach coordinators",
+      "description": "Three feedback slips sit side by side under one header. The middle slip has a taller quote region and a separate source tab.",
+      "task": "Ask what people could use next",
+      "hierarchy": "Three feedback slips sit side by side under one header. The middle slip has a taller quote region and a separate source tab.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask what people could use next",
+        "quotes": [
+          {
+            "quote": "Could you find the next step you wanted after the session?",
+            "name": "Example prompt",
+            "role": "Check usefulness",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Which term should we explain more plainly next time?",
+            "name": "Example follow-up",
+            "role": "Improve the handout",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What would have made the room easier to find?",
+            "name": "Example venue question",
+            "role": "Improve arrivals",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-community-energy-session-feedback-slips",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-renter-energy-information-interior-note",
+      "name": "Renter energy information interior note",
+      "industry": "Tenant information desks",
+      "description": "A centered side image rests above one column while the heading and two reading notes remain in a balanced left-hand stack.",
+      "task": "Make room for renter-specific questions",
+      "hierarchy": "A centered side image rests above one column while the heading and two reading notes remain in a balanced left-hand stack.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Make room for renter-specific questions",
+        "body": "Ask what the landlord controls and where to find written information about your own responsibilities. Bring the exact wording of a notice if you need help finding the right contact.\n\nDo not assume an advice session gives you permission to change a shared building.",
+        "image_url": "/assets/builder-demos/stay-detail.webp",
+        "image_alt": "Example interior for a renter information layout",
+        "style": {
+          "layout": "section-content-renter-energy-information-interior-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-bill-review-question-pins",
+      "name": "Bill review question pins",
+      "industry": "Household energy clinics",
+      "description": "A centered first cue sets down the reminder. The two follow-up facts share a split base with a narrow edge label inside each.",
+      "task": "Three questions for the bill review",
+      "hierarchy": "A centered first cue sets down the reminder. The two follow-up facts share a split base with a narrow edge label inside each.",
+      "preview_rows": [
+        [
+          2,
+          8,
+          2
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Three questions for the bill review",
+        "facts": [
+          {
+            "value": "Period",
+            "label": "Check which dates the bill covers."
+          },
+          {
+            "value": "Amount",
+            "label": "Point out the part that looks unfamiliar."
+          },
+          {
+            "value": "Next contact",
+            "label": "Ask the advisor which details to have ready before calling."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-bill-review-question-pins",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-community-workshop-room-preparation",
+      "name": "Community workshop room preparation",
+      "industry": "Energy workshop hosts",
+      "description": "The left and right upper cues open a flat notice frame. The closing rows run full width as individually numbered sign-off strips.",
+      "task": "Prepare the drop-in room",
+      "hierarchy": "The left and right upper cues open a flat notice frame. The closing rows run full width as individually numbered sign-off strips.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Prepare the drop-in room",
+        "items": [
+          "Identify the host at the entrance.",
+          "Make blank note paper and plain-language handouts easy to find.",
+          "Set aside a quieter place for questions that need privacy.",
+          "Display the time of the last appointment."
+        ],
+        "style": {
+          "layout": "section-features-community-workshop-room-preparation",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-energy-program-assistance-referral-check",
+      "name": "Energy program assistance referral check",
+      "industry": "Public resource navigators",
+      "description": "Three independent question cards step down in width and vertical position, ending in a separate follow-up tab.",
+      "task": "Check what a referral does and does not mean",
+      "hierarchy": "Three independent question cards step down in width and vertical position, ending in a separate follow-up tab.",
+      "preview_rows": [
+        [
+          5,
+          4,
+          3
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Check what a referral does and does not mean",
+        "entries": [
+          {
+            "question": "Does a referral mean I qualify for help?",
+            "answer": "No. Ask the receiving program what it needs, and check its current criteria before assuming it can help."
+          },
+          {
+            "question": "Do I have to share a bill now?",
+            "answer": "Ask what details are required and how to share them securely."
+          },
+          {
+            "question": "Where do I follow up?",
+            "answer": "Use the contact listed on the referral and note when you sent the message."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-energy-program-assistance-referral-check",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-energy-workshop-take-home-index",
+      "name": "Energy workshop take-home index",
+      "industry": "Neighborhood learning projects",
+      "description": "Two short resource cards make a dense first row, followed by two separately framed full-width rows that show the next possible actions.",
+      "task": "Choose something to take home",
+      "hierarchy": "Two short resource cards make a dense first row, followed by two separately framed full-width rows that show the next possible actions.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose something to take home",
+        "items": [
+          {
+            "heading": "Questions to ask",
+            "body": "Use this to prepare for a call or the next appointment.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for a question sheet",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Helpful contacts",
+            "body": "Find out who covers the topic you want to discuss.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for contact links",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Notes for your household",
+            "body": "Use one page to share the agreed next action and who is doing it.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for the note page",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Another session",
+            "body": "If the question is still open, ask for another appointment and note what changed.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a follow-up",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-energy-workshop-take-home-index",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

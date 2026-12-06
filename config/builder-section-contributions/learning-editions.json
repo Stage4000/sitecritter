@@ -1,0 +1,506 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-facts-workshop-evening-clockboard",
+      "name": "Workshop evening clockboard",
+      "industry": "Community workshop programs",
+      "description": "A continuous clockboard puts the time in its own narrow column beside each complete event on wider displays.",
+      "task": "An evening at the workshop",
+      "hierarchy": "A continuous clockboard puts the time in its own narrow column beside each complete event on wider displays.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "An evening at the workshop",
+        "facts": [
+          {
+            "label": "Check in and put your things away",
+            "value": "6:00 p.m."
+          },
+          {
+            "label": "Listen to the tool and room briefing",
+            "value": "6:15 p.m."
+          },
+          {
+            "label": "Collect your notes and clear the bench",
+            "value": "8:00 p.m."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-workshop-evening-clockboard",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-studio-classroom-hanging-panels",
+      "name": "Studio classroom hanging panels",
+      "industry": "Craft education",
+      "description": "Each whole image has its own hanging panel and offset shelf. The panels sit across one continuous rail without cropping the images.",
+      "task": "The room where things get made",
+      "hierarchy": "Each whole image has its own hanging panel and offset shelf. The panels sit across one continuous rail without cropping the images.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "The room where things get made",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-studio-classroom-hanging-panels",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-evening-class-registration-slips",
+      "name": "Evening class registration slips",
+      "industry": "Adult education programs",
+      "description": "An introductory one-evening ticket takes the tall left bay. The two other registration slips stack beside it with their prices on a separate line of sight.",
+      "task": "Choose how to join an evening class",
+      "hierarchy": "An introductory one-evening ticket takes the tall left bay. The two other registration slips stack beside it with their prices on a separate line of sight.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Choose how to join an evening class",
+        "body": "Start where the amount of time and the kind of help fit your plans. Ask which dates are still open before booking.",
+        "plans": [
+          {
+            "heading": "One evening",
+            "price": "$32",
+            "unit": "per session",
+            "body": "Bring a small idea to one guided evening with time to ask how it might work.",
+            "features": [
+              "An introduction to the shared workspace",
+              "A starting prompt to take home"
+            ],
+            "badge": "Try a session",
+            "featured": false,
+            "button": {
+              "label": "Ask about one evening",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Three evenings",
+            "price": "$86",
+            "unit": "per course",
+            "body": "Return to the same idea across three guided evenings with a chance to improve it between meetings.",
+            "features": [
+              "Three dates with the same group",
+              "A short note on the next useful step"
+            ],
+            "badge": "Work through an idea",
+            "featured": true,
+            "button": {
+              "label": "Ask about the course",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Open work time",
+            "price": "$18",
+            "unit": "per visit",
+            "body": "Use an available bench to continue work when you already know which tools you need.",
+            "features": [
+              "A quiet slot when available",
+              "A check-in to confirm the workspace"
+            ],
+            "badge": "Continue at the bench",
+            "featured": false,
+            "button": {
+              "label": "Ask about open time",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-evening-class-registration-slips",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-learning-session-registration-counter",
+      "name": "Learning session registration counter",
+      "industry": "Independent schools",
+      "description": "A broad title opens behind a counter rail. The enquiry button and a quiet supported reading panel share the lower measure without changing source order.",
+      "task": "Find your next learning session",
+      "hierarchy": "A broad title opens behind a counter rail. The enquiry button and a quiet supported reading panel share the lower measure without changing source order.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Find your next learning session",
+        "body": "Tell us which topic you want to work on, what you have tried and the schedule that could work. A short note is enough to start.",
+        "button": {
+          "label": "Ask about a learning session",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-learning-session-registration-counter",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-family-workshop-question-pockets",
+      "name": "Family workshop question pockets",
+      "industry": "Family arts programs",
+      "description": "Each question sits on the broad front of its own paper pocket. An answer opens underneath on the same surface, never in a detached pane.",
+      "task": "Before coming with your family",
+      "hierarchy": "Each question sits on the broad front of its own paper pocket. An answer opens underneath on the same surface, never in a detached pane.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Before coming with your family",
+        "entries": [
+          {
+            "question": "Who can join the activity?",
+            "answer": "Ask which ages the session is designed for and whether an adult should stay with the group."
+          },
+          {
+            "question": "Do we need to bring tools?",
+            "answer": "Ask what materials are supplied and whether you should bring something to protect clothing."
+          },
+          {
+            "question": "What if we arrive late?",
+            "answer": "Check when the introduction starts and whether the programme can take late arrivals."
+          },
+          {
+            "question": "Can we ask about access?",
+            "answer": "Tell the venue which adjustments would help and ask what it can offer before making plans."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-family-workshop-question-pockets",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-classroom-principles-evidence-board",
+      "name": "Classroom principles evidence board",
+      "industry": "Adult learning teams",
+      "description": "Three clearly labeled example principles share a writing board with a narrow signature strip and an open margin around the main quotation.",
+      "task": "A useful way to learn new work",
+      "hierarchy": "Three clearly labeled example principles share a writing board with a narrow signature strip and an open margin around the main quotation.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "A useful way to learn new work",
+        "quotes": [
+          {
+            "quote": "Make one thing you can explain clearly.",
+            "name": "On practice",
+            "role": "Example teaching principle",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Take a moment to say what changed after the second attempt.",
+            "name": "On reflection",
+            "role": "Example teaching principle",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Keep one useful question nearby for the next session.",
+            "name": "On continuing",
+            "role": "Example teaching principle",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-classroom-principles-evidence-board",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-workshop-access-request-mat",
+      "name": "Workshop access request mat",
+      "industry": "Workshop organizers",
+      "description": "A wide introduction mat leads into a quieter nested reply card. Name and email pair only where there is room, while the native message and submit remain full width.",
+      "task": "Tell us what would make the workshop work for you",
+      "hierarchy": "A wide introduction mat leads into a quieter nested reply card. Name and email pair only where there is room, while the native message and submit remain full width.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Tell us what would make the workshop work for you",
+        "intro": "Tell us which session you are considering and what would help you take part. Share only what you are comfortable sending.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send an access question",
+        "success_message": "Thanks. Your workshop question was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-workshop-access-request-mat",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-evening-repair-lab-walkthrough",
+      "name": "Evening repair lab walkthrough",
+      "industry": "Repair cafés",
+      "description": "Each step forms a rounded bench with its number outside the writing pad. The benches stair-step down the page on desktop and return to a linear column on phones.",
+      "task": "Move an idea through the lab",
+      "hierarchy": "Each step forms a rounded bench with its number outside the writing pad. The benches stair-step down the page on desktop and return to a linear column on phones.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Move an idea through the lab",
+        "steps": [
+          {
+            "heading": "Tell us what stopped working",
+            "body": "Describe the object and when the problem appeared. Mention any unsafe condition before bringing it to a shared bench."
+          },
+          {
+            "heading": "Agree what to look at together",
+            "body": "Start with the basic checks the lab is equipped for. Ask a volunteer if you are not sure about a tool or material."
+          },
+          {
+            "heading": "Keep the outcome with the item",
+            "body": "Write down what you tried, what changed and what needs attention before you use the item again."
+          }
+        ],
+        "style": {
+          "layout": "section-process-evening-repair-lab-walkthrough",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-study-notes-lenticular-reader",
+      "name": "Lenticular study notes reader",
+      "industry": "Independent learning programs",
+      "description": "A rule-bound reading sheet keeps its headline full width and uses two writing columns on wider displays, returning to a single continuous reading on phones.",
+      "task": "Keep a short note on what you learned",
+      "hierarchy": "A rule-bound reading sheet keeps its headline full width and uses two writing columns on wider displays, returning to a single continuous reading on phones.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "content",
+        "heading": "Keep a short note on what you learned",
+        "body": "Begin with one thing you understand better than before. Use plain words and keep an example that shows why it matters.\n\nWrite down a question you still have. Give it a heading so you can find it before the next practice session.\n\nKeep the note where you will see it again. The aim is to leave a short, useful record rather than a complete account of everything you did.",
+        "image_url": "",
+        "image_alt": "",
+        "style": {
+          "layout": "section-content-study-notes-lenticular-reader",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-learning-entry-door-board",
+      "name": "Learning entry doors board",
+      "industry": "Continuing education",
+      "description": "Two complete entry doors carry an illustrated header and a heavy bottom action rail, with copy kept between the image and the button.",
+      "task": "Find a useful place to begin",
+      "hierarchy": "Two complete entry doors carry an illustrated header and a heavy bottom action rail, with copy kept between the image and the button.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find a useful place to begin",
+        "items": [
+          {
+            "heading": "Learn in a small group",
+            "body": "Use a small, guided session to try a new activity and compare notes with others who are learning it.",
+            "image_url": "/assets/builder-demos/studio-hero.webp",
+            "image_alt": "Illustrated room with work tables and shelves.",
+            "button": {
+              "label": "Ask about small groups",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Plan a self-guided project",
+            "body": "Bring a question to the tutor and agree what you can try between check-ins.",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Illustrated notebook and pen on a work surface.",
+            "button": {
+              "label": "Ask about project time",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-learning-entry-door-board",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-equipment-pickup-slot-rack",
+      "name": "Equipment pickup slot rack",
+      "industry": "Tool lending services",
+      "description": "A wide equipment slip occupies the shelf above three shorter pickup notes, built into one rack with no moving parts.",
+      "task": "Collect the right kit for the visit",
+      "hierarchy": "A wide equipment slip occupies the shelf above three shorter pickup notes, built into one rack with no moving parts.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Collect the right kit for the visit",
+        "facts": [
+          {
+            "label": "Bring this with you",
+            "value": "Have your reservation reference in reach"
+          },
+          {
+            "label": "Where",
+            "value": "Check the collection desk named in your confirmation"
+          },
+          {
+            "label": "When",
+            "value": "Ask if you need a different time before coming"
+          },
+          {
+            "label": "Before leaving",
+            "value": "Make sure the kit matches the list"
+          }
+        ],
+        "style": {
+          "layout": "section-facts-equipment-pickup-slot-rack",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-community-learning-shared-table",
+      "name": "Community learning shared table",
+      "industry": "Community learning groups",
+      "description": "An open shared table divides the first practical instruction from a two-part note below; the two notes sit inside one continuous lower band.",
+      "task": "Make the shared table useful to everyone",
+      "hierarchy": "An open shared table divides the first practical instruction from a two-part note below; the two notes sit inside one continuous lower band.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make the shared table useful to everyone",
+        "items": [
+          "Start with room for everyone. Put shared materials where they can be reached without blocking paths or another learner’s workspace.",
+          "Leave space for quieter work. Ask the group where someone can sit if they need less conversation.",
+          "Finish with a common reset. Put supplies back where the next group can find them and keep any unfinished work labeled."
+        ],
+        "style": {
+          "layout": "section-features-community-learning-shared-table",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

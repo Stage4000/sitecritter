@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-features-shared-brief-intersection",
+      "name": "Shared brief intersection",
+      "industry": "Software services",
+      "description": "Two responsibility sets overlap at the shared brief that makes a software proposal useful.",
+      "task": "Understand what to bring to a software scoping conversation and which decisions belong to both parties.",
+      "hierarchy": "The visitor contribution and provider contribution occupy their own sets; the agreed brief sits in the intersection as their common work. This is a static responsibility relationship, not a sequence or an automatic qualification check.",
+      "preview_rows": [[4, 4, 4]],
+      "content": {
+        "type": "features",
+        "heading": "A workable brief is shared work",
+        "items": [
+          "You bring a real workflow, the information it uses and someone who can explain the working context.",
+          "Together we define the intended result, the boundaries and the decisions needed before work is commissioned.",
+          "Our proposal identifies the software work in scope, its review points and the information needed for handover."
+        ],
+        "style": {"layout": "section-features-shared-brief-intersection", "tone": "tint", "spacing": "normal"}
+      }
+    },
+    {
+      "id": "section-facts-nested-work-boundaries",
+      "name": "Nested work boundaries",
+      "industry": "Home services",
+      "description": "Three nested reference scopes separate the property context, the individual job and the immediate decision.",
+      "task": "Explain a home service request at the right level before asking for the work to be scoped.",
+      "hierarchy": "The property area contains the particular work brief, which contains the next decision. Each deeper boundary has its own real term and explanation; source order runs from broad context to the specific choice.",
+      "preview_rows": [[12], [2, 10], [4, 8]],
+      "content": {
+        "type": "facts",
+        "heading": "Name the job at the right level",
+        "facts": [
+          {"value": "Property area", "label": "Identify the area involved and how it is used. Access, occupants and work nearby form the context for the job; keep those details with the request rather than assuming the trade name explains the situation."},
+          {"value": "Work brief", "label": "Within that area, describe the result you want and the work currently being considered. Keep known conditions, material choices and exclusions with that particular brief."},
+          {"value": "Next decision", "label": "Within the brief, name the choice you are ready to discuss now. Record what needs confirmation before the work can be scoped, along with the person who can answer the remaining questions."}
+        ],
+        "style": {"layout": "section-facts-nested-work-boundaries", "tone": "light", "spacing": "normal"}
+      }
+    }
+  ]
+}

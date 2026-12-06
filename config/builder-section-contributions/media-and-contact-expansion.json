@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-gallery-connected-essay",
+      "name": "Connected image essay",
+      "industry": "Design and planning",
+      "description": "A continuous visual reading axis connects four illustrated studies in source order.",
+      "task": "Follow a visual enquiry from a setting to materials, discussion and working notes without implying a completed client project.",
+      "hierarchy": "At a comfortable wide reading size, successive images sit on alternate sides of one continuous axis. Each starts below the preceding image, so source order reads down the essay rather than across a tiled row.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Illustrated studies: setting, materials, discussion, notes",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-connected-essay",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "media_alt_provenance": "Existing read-only BuilderLibraryMedia illustrations; descriptions come from BuilderLibraryMedia::alternative. These are illustrations, not photographs of client work."
+    },
+    {
+      "id": "section-form-letterhead-enquiry",
+      "name": "Letterhead enquiry",
+      "industry": "Archives and research",
+      "description": "The introduction and contact fields form a letterhead above one shared writing area.",
+      "task": "Send a collection question with the identifying information and visit arrangements needed to begin a useful conversation.",
+      "hierarchy": "The introduction occupies the opening left area while native identity fields stack alongside it. A full-width message area spans beneath both; the native handling note and send action close the enquiry.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Start with your collection question",
+        "intro": "Describe the material you are working with, the question you want to explore and any reference information you already have. Include the access or format arrangements you would like to discuss before a visit.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send collection enquiry",
+        "success_message": "Thanks. Your collection enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-letterhead-enquiry",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-handling-note-rail",
+      "name": "Handling note rail",
+      "industry": "Visitor services",
+      "description": "The native handling note has a persistent reading rail beside the complete field sequence.",
+      "task": "Send a visit enquiry while keeping the existing explanation of collected details and their use visible beside the fields.",
+      "hierarchy": "A complete introductory band leads into the form. Its unchanged handling note occupies one full-height rail; all native fields and the action remain in their original sequence in the adjoining column.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about the arrangements for a visit",
+        "intro": "Tell us the space or activity you want to discuss and what would make a visit useful. Include the arrangements you want to check before making plans.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send visit enquiry",
+        "success_message": "Thanks. Your visit enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-handling-note-rail",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

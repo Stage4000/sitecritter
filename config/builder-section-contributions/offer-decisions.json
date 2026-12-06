@@ -1,0 +1,359 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-pricing-agency-foundation-routes",
+      "name": "Foundation and delivery routes",
+      "industry": "Agencies",
+      "description": "A separately scoped foundation connects to two alternative ways to deliver the agreed direction.",
+      "task": "Commission the right starting work before choosing a delivery relationship.",
+      "hierarchy": "The foundation is a horizontal shared brief above two independently actionable delivery routes; it is a paid scope to discuss, not an automatic purchase or mandatory add-on.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Agree the direction, then choose how to deliver it",
+        "body": "A clear brief makes different delivery arrangements easier to compare. Start by deciding whether the direction needs work, then discuss who will produce the final material.",
+        "plans": [
+          {
+            "heading": "A shared project foundation",
+            "price": "Foundation proposal",
+            "unit": "For a defined planning brief",
+            "badge": "Clarify the direction",
+            "body": "Bring the business question, intended audience and material already available. The planning scope records the direction, priorities and decisions that delivery will need.",
+            "features": [
+              "Purpose, audience and intended result",
+              "Existing material and working constraints",
+              "A direction with decisions still to resolve",
+              "A brief that can be used to scope delivery"
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss the foundation",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Your team delivers",
+            "price": "Advisory proposal",
+            "unit": "For agreed review points",
+            "badge": "Work alongside your team",
+            "body": "Keep production with your team while commissioning an outside perspective at defined review points. Agree what will be reviewed and who makes each decision.",
+            "features": [
+              "Your team owns production and updates",
+              "Agreed material for each review",
+              "Written observations and next decisions",
+              "Implementation remains with your team"
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss advisory input",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "The agency delivers",
+            "price": "Delivery proposal",
+            "unit": "For agreed final deliverables",
+            "badge": "Commission the production",
+            "body": "Commission the agency to produce a defined set of material from an agreed direction. The proposal records outputs, review responsibilities and handover requirements.",
+            "features": [
+              "A defined list of final deliverables",
+              "Content and access responsibilities",
+              "Review and approval arrangements",
+              "Handover formats and continuing ownership"
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss agency delivery",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-agency-foundation-routes",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-catalog-acceptance-board",
+      "name": "Catalog acceptance board",
+      "industry": "Ecommerce",
+      "description": "Each catalog task exposes its input, finished output and approval check as separate comparable cells.",
+      "task": "Identify which catalog production task needs commissioning and what makes its handover complete.",
+      "hierarchy": "Each offer opens with its working brief, followed by three equal acceptance cells and a compact quote-and-action footer. The cells compare the same three responsibilities across offers.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Commission catalog work with a clear handover",
+        "body": "A catalog task is easier to scope when the supplied material, finished output and approval decision are all explicit. Choose the task you need rather than treating every listing as the same work.",
+        "plans": [
+          {
+            "heading": "Product descriptions",
+            "price": "Content proposal",
+            "unit": "For an agreed product list",
+            "badge": "Writing",
+            "body": "Turn supplied product information into descriptions shaped for the store and its customers. Agree the product set, required fields and review owner before writing starts.",
+            "features": [
+              "Input: product information and store terminology",
+              "Output: copy for the agreed product fields",
+              "Approval: product details checked by your team"
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss product copy",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Image preparation",
+            "price": "Production proposal",
+            "unit": "For an agreed image batch",
+            "badge": "Images",
+            "body": "Prepare a supplied image set for the formats and treatments the store needs. Separate preparation from new photography or changes to the products themselves.",
+            "features": [
+              "Input: source images and treatment references",
+              "Output: prepared files in agreed formats",
+              "Approval: selection and appearance confirmed"
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss image preparation",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Collection setup",
+            "price": "Setup proposal",
+            "unit": "For agreed collections and rules",
+            "badge": "Organization",
+            "body": "Organize an agreed set of products into collections that support how customers browse. Confirm the product assignments and the information needed for the collection pages.",
+            "features": [
+              "Input: product list and collection priorities",
+              "Output: agreed collection structure and content",
+              "Approval: assignments and navigation reviewed"
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss collection setup",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-catalog-acceptance-board",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-home-work-record",
+      "name": "Home project work record",
+      "industry": "Home services",
+      "description": "The enquiry, written scope and delivery each hold their own place in one continuous commission record.",
+      "task": "Understand the separate decisions involved in arranging work at home without authorizing later work through an initial enquiry.",
+      "hierarchy": "Authored stage labels form a continuous margin alongside each scope; its working details and inclusions sit between that label and its own quote/action zone. Every stage stays separately commissionable.",
+      "preview_rows": [
+        [
+          2,
+          7,
+          3
+        ],
+        [
+          2,
+          7,
+          3
+        ],
+        [
+          2,
+          7,
+          3
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Keep the next decision clear as the work develops",
+        "body": "A first enquiry, a defined scope and an agreed job answer different questions. These conversations keep the property details and responsibilities with the decision you are actually ready to make.",
+        "plans": [
+          {
+            "heading": "Understand the job",
+            "price": "Assessment proposal",
+            "unit": "For the agreed assessment scope",
+            "badge": "First conversation",
+            "body": "Explain the work you are considering and what you already know about the property. Agree whether photographs, measurements or a visit are needed to understand the request.",
+            "features": [
+              "The property and the area affected",
+              "The result you want from the work",
+              "Access and information needed for assessment"
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss an assessment",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Define the work",
+            "price": "Scope proposal",
+            "unit": "For a documented work brief",
+            "badge": "Before authorizing work",
+            "body": "Review the intended work, materials and responsibilities together. Keep unresolved choices visible so the proposal distinguishes agreed work from decisions still to be made.",
+            "features": [
+              "Included work and stated exclusions",
+              "Materials and selection responsibilities",
+              "Access, preparation and working arrangements"
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss the work scope",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Arrange the handover",
+            "price": "Job proposal",
+            "unit": "Against the agreed scope and terms",
+            "badge": "For the agreed job",
+            "body": "When the scope is ready, discuss the arrangements for carrying it out and handing it back. Keep changes and approvals with the same job record.",
+            "features": [
+              "The agreed work and its commercial terms",
+              "How proposed changes will be discussed",
+              "Completion review and handover information"
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss the job arrangements",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-home-work-record",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-software-commission-folio",
+      "name": "Software commission folio",
+      "industry": "Software",
+      "description": "A balanced reading spread presents substantial technical service briefs as an editorial sequence rather than rows of equal cards.",
+      "task": "Read the boundaries of related software commissions before choosing a proposal conversation.",
+      "hierarchy": "Complete offers flow down each reading column in source order with no equal-height card grid. Their compact quote terms stay next to the commission name; included work and the real enquiry finish each brief.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Choose the software commission behind the request",
+        "body": "An integration question, a configuration task and a data handover involve different work. Read the brief that matches your request, then discuss the systems, people and responsibilities it involves.",
+        "plans": [
+          {
+            "heading": "Integration design",
+            "price": "Design proposal",
+            "unit": "For an agreed connection brief",
+            "badge": "Connect the work",
+            "body": "Define how information should move between existing systems before commissioning an integration. Bring the source and destination, the events that trigger the work and the people responsible for each system.",
+            "features": [
+              "Systems and information to connect",
+              "The intended flow and exception questions",
+              "A design brief for implementation"
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss an integration",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Workspace configuration",
+            "price": "Configuration proposal",
+            "unit": "For an agreed workspace scope",
+            "badge": "Set up the workflow",
+            "body": "Configure a defined workspace around the tasks your team needs to carry out. Confirm the roles, fields and working arrangements before changing the setup.",
+            "features": [
+              "Roles and tasks the setup must support",
+              "Agreed fields and configuration boundaries",
+              "Review and handover responsibilities"
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss configuration",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Data handover planning",
+            "price": "Planning proposal",
+            "unit": "For agreed source information",
+            "badge": "Prepare the transfer",
+            "body": "Examine the information that needs to move before scheduling a transfer. Keep field mapping, source preparation and acceptance checks separate from the transfer work itself.",
+            "features": [
+              "Source information and ownership",
+              "Mapping and preparation responsibilities",
+              "Acceptance checks and open data questions"
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss data planning",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Operational review",
+            "price": "Review proposal",
+            "unit": "For an agreed operational question",
+            "badge": "Review the running system",
+            "body": "Review a current system against a defined operational question. Bring the relevant workflow, available records and the people who can explain how the system is used.",
+            "features": [
+              "The operational question and scope",
+              "Material and observations considered",
+              "Findings and next decisions to discuss"
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss an operational review",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-software-commission-folio",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

@@ -295,3 +295,8 @@
 .studio-tile-pricing { grid-template-columns:repeat(3,minmax(0,1fr)); background:var(--studio-wash); align-items:center; }
 .studio-tile-pricing i { width:100%!important; height:2.2rem!important; border:1px solid var(--studio-line); border-radius:.25rem; background:linear-gradient(var(--studio-line),var(--studio-line)) center 35%/55% 3px no-repeat,var(--studio-surface)!important; }
 .studio-tile-pricing i:nth-child(2) { height:2.5rem!important; border:2px solid var(--studio-accent); }
+
+/* Palette diagrams are structural, not loaded imagery. */
+.studio-composition-graphic{display:grid;align-content:center;gap:.3rem;min-height:3.7rem;padding:.45rem;border:1px solid currentColor;border-radius:.45rem;color:inherit}
+.studio-composition-row{display:grid;gap:.25rem}
+.studio-composition-graphic i{height:.6rem;border:1px solid currentColor;border-radius:.2rem;opacity:.65}

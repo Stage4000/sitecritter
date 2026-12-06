@@ -1,0 +1,225 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-pricing-scope-surround",
+      "name": "Scope surround",
+      "industry": "Exhibition and display studios",
+      "description": "Each proposal puts the quotation in a central roundel surrounded by four actual scope inclusions. The inclusions retain their native list and share parent tracks through subgrid; they are neither a uniform comparison grid nor a commercial sidebar. Offer identity and preparation introduce the whole arrangement. The enquiry closes below it. Small screens and unsupported subgrid use the complete ordinary offer sequence.",
+      "task": "Scope a display conversation around the material, visitor and practical setting.",
+      "hierarchy": "Each proposal puts the quotation in a central roundel surrounded by four actual scope inclusions. The inclusions retain their native list and share parent tracks through subgrid; they are neither a uniform comparison grid nor a commercial sidebar. Offer identity and preparation introduce the whole arrangement. The enquiry closes below it. Small screens and unsupported subgrid use the complete ordinary offer sequence.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Give the display a clear starting point.",
+        "body": "Bring the material, the setting and the question you want the display to answer. Agree the scope before commissioning design or installation.",
+        "plans": [
+          {
+            "heading": "Display planning",
+            "price": "Scope proposal",
+            "unit": "For one agreed display area",
+            "body": "Connect the visitor’s purpose with the material you want to show.",
+            "features": [
+              "Visitor questions and intended use",
+              "The objects, images and text available",
+              "Site information and practical constraints",
+              "A working brief and next steps to agree"
+            ],
+            "featured": false,
+            "badge": "Start with the material",
+            "button": {
+              "label": "Discuss display planning",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Existing display review",
+            "price": "Review proposal",
+            "unit": "For an existing display direction",
+            "body": "Bring a layout or proposal and identify the decisions still open.",
+            "features": [
+              "The current layout and supporting references",
+              "The questions the review should address",
+              "Assumptions needing confirmation",
+              "The format of the review notes to agree"
+            ],
+            "featured": false,
+            "badge": "Build on a direction",
+            "button": {
+              "label": "Discuss a display review",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-scope-surround",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-purpose-headline",
+      "name": "Purpose headline proposals",
+      "industry": "Language and editorial services",
+      "description": "The complete purpose statement in the native description is the primary full-width display text. A small offer name and badge establish context above it. Quote basis and unit then share a supporting band beside the actual inclusion list, with a closing enquiry. This is a purpose-led proposal rather than a large price headline, dominant offer-title margin or oversized first inclusion.",
+      "task": "Choose an editorial conversation by the visitor task the wording needs to support.",
+      "hierarchy": "The complete purpose statement in the native description is the primary full-width display text. A small offer name and badge establish context above it. Quote basis and unit then share a supporting band beside the actual inclusion list, with a closing enquiry. This is a purpose-led proposal rather than a large price headline, dominant offer-title margin or oversized first inclusion.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Start with what the words need to do.",
+        "body": "Agree the audience, source material and review route before choosing the writing scope.",
+        "plans": [
+          {
+            "heading": "Website language review",
+            "price": "Project quotation",
+            "unit": "For agreed pages and a language pair",
+            "body": "Help visitors understand the next step on your website.",
+            "features": [
+              "The pages and source references to review",
+              "Terminology requiring your confirmation",
+              "The review format and approval route"
+            ],
+            "featured": false,
+            "badge": "Review existing wording",
+            "button": {
+              "label": "Discuss a language review",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Product copy adaptation",
+            "price": "Scope quotation",
+            "unit": "For an agreed product range and audience",
+            "body": "Give each product description a clear purpose for its reader.",
+            "features": [
+              "Product information and existing descriptions",
+              "Audience context and terms to retain",
+              "Questions to resolve before final wording"
+            ],
+            "featured": false,
+            "badge": "Adapt a product range",
+            "button": {
+              "label": "Discuss product copy",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-purpose-headline",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-question-cover",
+      "name": "Open question cover",
+      "industry": "Independent creative studios",
+      "description": "Closed questions form a compact native index. Opening a disclosure turns its own summary into the dominant cover heading above an inset answer reading. The visual hierarchy follows the selected native state: closed questions remain quiet while every opened answer retains an obvious identifying question directly before it. This is not a detached answer stage, uniformly oversized question list or separate open/closed reading column. Native source order and independent state remain unchanged.",
+      "task": "Prepare the material and questions for a creative commission.",
+      "hierarchy": "Closed questions form a compact native index. Opening a disclosure turns its own summary into the dominant cover heading above an inset answer reading. The visual hierarchy follows the selected native state: closed questions remain quiet while every opened answer retains an obvious identifying question directly before it. This is not a detached answer stage, uniformly oversized question list or separate open/closed reading column. Native source order and independent state remain unchanged.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "A little context makes a better brief.",
+        "entries": [
+          {
+            "question": "What belongs in a starting brief?",
+            "answer": "Explain what you want the work to help someone understand or do. Name the audience and describe where the work will appear, so the practical setting stays with the creative question.\n\nBring the information already available and mark the decisions that remain open. A starting brief is a record for discussion; it does not need to pretend every detail has been settled."
+          },
+          {
+            "question": "Can I share images as references?",
+            "answer": "A link to a reference can help explain an idea, a material or an atmosphere. Say what you want to discuss about it and identify where it came from.\n\nKeep reference material separate from assets supplied for use in the project. A reference helps communicate a direction; any intended use needs to be discussed separately."
+          },
+          {
+            "question": "How should I describe a change?",
+            "answer": "Keep the change with the version it relates to. Explain what needs another look, why it matters and which parts of the existing direction should be retained.\n\nIf the request affects the scope, timing or review process, raise that in the conversation before treating it as an agreed instruction."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-question-cover",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-stepped-visit-trail",
+      "name": "Stepped visit trail",
+      "industry": "Repair and restoration studios",
+      "description": "Complete native question-and-answer records move through a three-position stepped reading trail in source order. Each disclosure occupies its own normal-flow stage; opening an earlier answer pushes later stages down without overlap. This is a sequential task route rather than a multi-column topic folio or a grid of parallel answers. Small and enlarged-text layouts return to a single reading measure.",
+      "task": "Prepare an item enquiry, an agreed visit and a later collection question.",
+      "hierarchy": "Complete native question-and-answer records move through a three-position stepped reading trail in source order. Each disclosure occupies its own normal-flow stage; opening an earlier answer pushes later stages down without overlap. This is a sequential task route rather than a multi-column topic folio or a grid of parallel answers. Small and enlarged-text layouts return to a single reading measure.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          3,
+          6,
+          3
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Before you bring an item in.",
+        "entries": [
+          {
+            "question": "Can I ask before making a visit?",
+            "answer": "Start by describing the item and the question you want answered. Clear photographs and any existing reference can help explain what you are asking about.\n\nAsk which items can be considered before travelling. An enquiry does not confirm that a repair can be undertaken or that a visit has been arranged."
+          },
+          {
+            "question": "What should I bring if a visit is arranged?",
+            "answer": "Keep the agreed visit details with the item reference. Ask which parts, accessories or supporting records are useful to bring, rather than assuming everything is needed.\n\nIf the item is difficult to move or you need an access arrangement, explain that before making the journey so the practical question can be discussed."
+          },
+          {
+            "question": "How should I ask about collection?",
+            "answer": "Use the item reference and identify the information you need before planning a journey. Ask whether a collection arrangement has been confirmed and which details the studio needs from you.\n\nIf someone else may collect the item, discuss that arrangement in advance. Keep any reply with the existing record so it can be understood alongside the original enquiry."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-stepped-visit-trail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

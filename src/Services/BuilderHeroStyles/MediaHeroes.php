@@ -1,0 +1,104 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Services\BuilderHeroStyles;
+
+/** Four opt-in media compositions using the existing editable hero fields. */
+final class MediaHeroes
+{
+    public static function css(): string
+    {
+        return <<<'CSS'
+/* Media may be the existing hero-image wrapper or a direct decorated image. */
+.hero[data-layout="hero-product-stage"] > .shell.row,
+.hero[data-layout="hero-cover-note"] > .shell.row,
+.hero[data-layout="hero-project-brief"] > .shell.row,
+.hero[data-layout="hero-workbench-intro"] > .shell.row{display:grid;gap:clamp(1.25rem,3vw,2.5rem);margin-inline:auto;margin-block:0;padding-inline:1.25rem;min-width:0}
+.hero[data-layout="hero-product-stage"] > .shell.row > *,
+.hero[data-layout="hero-cover-note"] > .shell.row > *,
+.hero[data-layout="hero-project-brief"] > .shell.row > *,
+.hero[data-layout="hero-workbench-intro"] > .shell.row > *{width:100%;max-width:100%;min-width:0;margin:0;padding:0}
+.hero[data-layout="hero-product-stage"] :is(h1,h2),
+.hero[data-layout="hero-cover-note"] :is(h1,h2),
+.hero[data-layout="hero-project-brief"] :is(h1,h2),
+.hero[data-layout="hero-workbench-intro"] :is(h1,h2){font-size:clamp(2rem,4.7vw,4.25rem);line-height:1.08;letter-spacing:-.035em;overflow-wrap:anywhere}
+.hero[data-layout="hero-product-stage"] .lead,
+.hero[data-layout="hero-cover-note"] .lead,
+.hero[data-layout="hero-project-brief"] .lead,
+.hero[data-layout="hero-workbench-intro"] .lead{font-size:clamp(1.1rem,1.5vw,1.35rem);line-height:1.55}
+.hero[data-layout="hero-product-stage"] .content-copy,
+.hero[data-layout="hero-cover-note"] .content-copy,
+.hero[data-layout="hero-project-brief"] .content-copy,
+.hero[data-layout="hero-workbench-intro"] .content-copy{line-height:1.75;overflow-wrap:anywhere}
+.hero[data-layout="hero-product-stage"] .button,
+.hero[data-layout="hero-cover-note"] .button,
+.hero[data-layout="hero-project-brief"] .button,
+.hero[data-layout="hero-workbench-intro"] .button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;text-align:center}
+
+/* The object is a wide stage beneath a complete, centered product introduction. */
+.hero[data-layout="hero-product-stage"] > .shell.row{grid-template-columns:minmax(0,1fr)}
+.hero[data-layout="hero-product-stage"] > .shell.row > .builder-block-copy{max-width:52rem;justify-self:center;text-align:center}
+.hero[data-layout="hero-product-stage"] .builder-block-copy :is(h1,h2){max-width:17ch;margin:0 auto 1.25rem}
+.hero[data-layout="hero-product-stage"] .builder-block-copy .lead{max-width:48ch;margin:0 auto 1rem}
+.hero[data-layout="hero-product-stage"] .builder-block-copy .content-copy{max-width:64ch;margin-inline:auto}
+.hero[data-layout="hero-product-stage"] .builder-block-copy .button{margin-block:1.5rem 0}
+.hero[data-layout="hero-product-stage"] > .shell.row > :is(.hero-image,img){background:#e9eef2;border:1px solid rgba(23,44,58,.16);border-radius:1.25rem;box-sizing:border-box;overflow:hidden}
+.hero[data-layout="hero-product-stage"] > .shell.row > .hero-image{padding:clamp(.75rem,2vw,1.5rem)}
+.hero[data-layout="hero-product-stage"] > .shell.row > img,
+.hero[data-layout="hero-product-stage"] > .shell.row > .hero-image > img{display:block;width:100%;max-width:none;height:auto;aspect-ratio:2/1;object-fit:contain;object-position:center;margin:0;border-radius:.5rem;box-shadow:none}
+
+/* A solid card crosses the lower edge of a full-width photograph. */
+.hero[data-layout="hero-cover-note"] > .shell.row{grid-template-columns:minmax(0,1fr);gap:0}
+.hero[data-layout="hero-cover-note"] > .shell.row > :is(.hero-image,img){grid-column:1;grid-row:1;border-radius:1rem;overflow:hidden}
+.hero[data-layout="hero-cover-note"] > .shell.row > img,
+.hero[data-layout="hero-cover-note"] > .shell.row > .hero-image > img{display:block;width:100%;max-width:none;height:clamp(17rem,43vw,32rem);object-fit:cover;margin:0;border-radius:1rem;box-shadow:none}
+.hero[data-layout="hero-cover-note"] > .shell.row > .builder-block-copy{grid-column:1;grid-row:2;position:relative;z-index:1;justify-self:end;width:calc(100% - 1.5rem);max-width:44rem;margin:-3rem .75rem 0;padding:clamp(1.25rem,4vw,3rem);box-sizing:border-box;border:1px solid #ccd6dd;border-radius:.75rem;background:#fff;color:#172c3a;--builder-ink:#172c3a;--muted:#40596b;box-shadow:0 1rem 2.5rem rgba(12,27,37,.12)}
+.hero[data-layout="hero-cover-note"] .builder-block-copy :is(h1,h2){margin:0 0 1rem;max-width:17ch}
+.hero[data-layout="hero-cover-note"] .builder-block-copy .lead{margin:0 0 1rem}
+.hero[data-layout="hero-cover-note"] .builder-block-copy .button{margin-block:1.5rem 0}
+.hero[data-layout="hero-cover-note"] > .shell.row:not(:has(> :is(.hero-image,img))) > .builder-block-copy{grid-row:1;justify-self:start;width:100%;margin:0;max-width:52rem}
+
+/* The image and title form a project opening; the lower brief crosses both columns. */
+.hero[data-layout="hero-project-brief"] > .shell.row{grid-template-columns:minmax(0,1fr)}
+.hero[data-layout="hero-project-brief"] > .shell.row > .builder-block-copy{display:contents}
+.hero[data-layout="hero-project-brief"] .builder-block-copy :is(h1,h2){order:0;margin:0;max-width:17ch}
+.hero[data-layout="hero-project-brief"] .builder-block-copy .lead{order:1;margin:0;max-width:44ch}
+.hero[data-layout="hero-project-brief"] > .shell.row > :is(.hero-image,img){order:2;border-radius:.5rem;overflow:hidden}
+.hero[data-layout="hero-project-brief"] > .shell.row > img,
+.hero[data-layout="hero-project-brief"] > .shell.row > .hero-image > img{display:block;width:100%;max-width:none;height:auto;aspect-ratio:4/3;object-fit:cover;margin:0;border-radius:.5rem;box-shadow:none}
+.hero[data-layout="hero-project-brief"] .builder-block-copy .content-copy{order:3;margin:0;padding-block-start:1.5rem;border-block-start:1px solid currentColor;max-width:none}
+.hero[data-layout="hero-project-brief"] .builder-block-copy .button{order:4;justify-self:start;margin:0}
+@media (min-width:768px){
+ .hero[data-layout="hero-project-brief"] > .shell.row:has(> :is(.hero-image,img)){grid-template-columns:minmax(0,7fr) minmax(0,5fr);column-gap:clamp(1.5rem,4vw,3.5rem);row-gap:1.5rem;align-items:start}
+ .hero[data-layout="hero-project-brief"] > .shell.row:has(> :is(.hero-image,img)) > :is(.hero-image,img){grid-column:1;grid-row:1/span 2;align-self:stretch}
+ .hero[data-layout="hero-project-brief"] > .shell.row:has(> :is(.hero-image,img)) > .hero-image > img{height:100%;min-height:18rem}
+ .hero[data-layout="hero-project-brief"] > .shell.row:has(> img) > img{height:100%;min-height:18rem}
+ .hero[data-layout="hero-project-brief"] > .shell.row:has(> :is(.hero-image,img)) .builder-block-copy :is(h1,h2){grid-column:2;grid-row:1}
+ .hero[data-layout="hero-project-brief"] > .shell.row:has(> :is(.hero-image,img)) .builder-block-copy .lead{grid-column:2;grid-row:2;align-self:end}
+ .hero[data-layout="hero-project-brief"] > .shell.row:has(> :is(.hero-image,img)) .builder-block-copy .content-copy{grid-column:1/-1;grid-row:3}
+ .hero[data-layout="hero-project-brief"] > .shell.row:has(> :is(.hero-image,img)) .builder-block-copy .button{grid-column:1/-1;grid-row:4}
+}
+
+/* A working title sits above the image; the support brief occupies the right side. */
+.hero[data-layout="hero-workbench-intro"] > .shell.row{grid-template-columns:minmax(0,1fr)}
+.hero[data-layout="hero-workbench-intro"] > .shell.row > .builder-block-copy{display:contents}
+.hero[data-layout="hero-workbench-intro"] .builder-block-copy :is(h1,h2){order:0;margin:0;max-width:18ch}
+.hero[data-layout="hero-workbench-intro"] > .shell.row > :is(.hero-image,img){order:1;border-radius:.5rem;overflow:hidden}
+.hero[data-layout="hero-workbench-intro"] > .shell.row > img,
+.hero[data-layout="hero-workbench-intro"] > .shell.row > .hero-image > img{display:block;width:100%;max-width:none;height:auto;aspect-ratio:5/4;object-fit:cover;margin:0;border-radius:.5rem;box-shadow:none}
+.hero[data-layout="hero-workbench-intro"] .builder-block-copy .lead{order:2;margin:0;padding-block-start:1rem;border-block-start:3px solid currentColor;max-width:42ch}
+.hero[data-layout="hero-workbench-intro"] .builder-block-copy .content-copy{order:3;margin:0;max-width:48ch}
+.hero[data-layout="hero-workbench-intro"] .builder-block-copy .button{order:4;justify-self:start;margin:0}
+@media (min-width:768px){
+ .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)){grid-template-columns:minmax(0,7fr) minmax(0,5fr);column-gap:clamp(1.5rem,5vw,4rem);row-gap:1.5rem;align-items:start}
+ .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)) .builder-block-copy :is(h1,h2){grid-column:1;grid-row:1}
+ .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)) > :is(.hero-image,img){grid-column:1;grid-row:2/span 3;align-self:stretch}
+ .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)) > .hero-image > img{height:100%;min-height:18rem}
+ .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> img) > img{height:100%;min-height:18rem}
+ .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)) .builder-block-copy .lead{grid-column:2;grid-row:1}
+ .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)) .builder-block-copy .content-copy{grid-column:2;grid-row:2/span 2}
+ .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)) .builder-block-copy .button{grid-column:2;grid-row:4}
+}
+CSS;
+    }
+}

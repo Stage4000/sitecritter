@@ -1,0 +1,696 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-trail-stewardship-project-first-map",
+      "name": "Trail stewardship project first map",
+      "industry": "Trail stewardship groups",
+      "description": "An exterior scene faces the main explanation on the right. The next note runs underneath the entire frame, separate from the picture.",
+      "task": "Start with the part of the trail you will work on",
+      "hierarchy": "An exterior scene faces the main explanation on the right. The next note runs underneath the entire frame, separate from the picture.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with the part of the trail you will work on",
+        "body": "Name the trail section and the reason it needs attention. Explain what the group plans to do and which other areas will stay open.\n\nShow visitors where current trail notices live instead of repeating a schedule that can change.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Example printed materials for a trail stewardship project introduction",
+        "style": {
+          "layout": "section-content-trail-stewardship-project-first-map",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-trail-volunteer-meeting-area-cues",
+      "name": "Trail volunteer meeting area cues",
+      "industry": "Trail volunteer crews",
+      "description": "One long first cue is framed as the meeting point. Two narrow cues use different weights below it but read in a normal left-to-right order.",
+      "task": "Find the starting point before you leave",
+      "hierarchy": "One long first cue is framed as the meeting point. Two narrow cues use different weights below it but read in a normal left-to-right order.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Find the starting point before you leave",
+        "facts": [
+          {
+            "value": "Meet here",
+            "label": "Use the meeting point in the crew notice rather than the main trail name."
+          },
+          {
+            "value": "Start time",
+            "label": "Check the date, time and when to arrive for sign-in."
+          },
+          {
+            "value": "Where to ask",
+            "label": "Save the host's contact if plans change."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-trail-volunteer-meeting-area-cues",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-trail-crew-join-a-workday-tile",
+      "name": "Trail crew join a workday tile",
+      "industry": "Trail maintenance partners",
+      "description": "A large entry question runs along the left edge. The reply text forms a separate narrow note above a full-width response ledge.",
+      "task": "Ask to join a workday",
+      "hierarchy": "A large entry question runs along the left edge. The reply text forms a separate narrow note above a full-width response ledge.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask to join a workday",
+        "body": "Tell the crew which date interests you and what kind of work you have done before, if any. Ask what the leader wants you to bring.",
+        "button": {
+          "label": "Ask about a workday",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-trail-crew-join-a-workday-tile",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-trail-stewardship-volunteer-task-routes",
+      "name": "Trail stewardship volunteer task routes",
+      "industry": "Outdoor volunteer groups",
+      "description": "The illustrated field role opens in a tall left panel. Two smaller route cards with different actions stack to the right.",
+      "task": "Choose where you can help",
+      "hierarchy": "The illustrated field role opens in a tall left panel. Two smaller route cards with different actions stack to the right.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose where you can help",
+        "items": [
+          {
+            "heading": "Help on the trail",
+            "body": "Ask what work is planned and what training the crew provides.",
+            "image_url": "/assets/builder-demos/stay-hero.webp",
+            "image_alt": "Example outdoor approach for a trail crew information layout",
+            "button": {
+              "label": "Ask about a crew day",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Help welcome volunteers",
+            "body": "Show people where to check in and who leads the work.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about greeting volunteers",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Help share a notice",
+            "body": "Keep the route and meeting information current.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask how to help with updates",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-trail-stewardship-volunteer-task-routes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-trail-workday-weather-and-arrival",
+      "name": "Trail workday weather and arrival",
+      "industry": "Volunteer trail crews",
+      "description": "Two independent opening questions appear side by side. A narrow third question begins lower on its own right-hand ticket.",
+      "task": "Check what happens if plans change",
+      "hierarchy": "Two independent opening questions appear side by side. A narrow third question begins lower on its own right-hand ticket.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Check what happens if plans change",
+        "entries": [
+          {
+            "question": "Will the crew work if it rains?",
+            "answer": "Check the crew’s latest notice. Conditions and the work planned can affect whether it goes ahead."
+          },
+          {
+            "question": "What if I cannot make the start time?",
+            "answer": "Tell the leader before you go. Some crews cannot add people after the briefing."
+          },
+          {
+            "question": "Where will a change appear?",
+            "answer": "Use the page or contact listed in the most recent workday message."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-trail-workday-weather-and-arrival",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-trail-program-ways-to-participate",
+      "name": "Trail program ways to participate",
+      "industry": "Stewardship nonprofits",
+      "description": "Three different options share the same lower rule. The middle service takes the widest field with a bordered heading.",
+      "task": "Compare ways to take part",
+      "hierarchy": "Three different options share the same lower rule. The middle service takes the widest field with a bordered heading.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare ways to take part",
+        "body": "Illustrative participation options, not a charge or guaranteed place. Ask the group what is available and what it requires.",
+        "plans": [
+          {
+            "heading": "Workday",
+            "price": "Ask the crew",
+            "unit": "for a listed date",
+            "body": "Join a planned task with a leader.",
+            "badge": "One day",
+            "features": [
+              "Check the start time."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about workday",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Skill session",
+            "price": "Check details",
+            "unit": "for a scheduled group",
+            "body": "Ask whether the session includes materials and demonstration.",
+            "badge": "Learn together",
+            "features": [
+              "Confirm what to bring.",
+              "Ask about prerequisites."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about skill session",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Regular crew",
+            "price": "By agreement",
+            "unit": "for agreed dates",
+            "body": "Find out what can work with your schedule.",
+            "badge": "Ongoing help",
+            "features": [
+              "Ask how shifts are planned."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about regular crew",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-trail-program-ways-to-participate",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-trail-workday-signin-to-wrap",
+      "name": "Trail workday sign-in to wrap",
+      "industry": "Trail crew leads",
+      "description": "Two narrow start and close stations sit around a much wider glass-free center card. On a phone they keep the same task order.",
+      "task": "Get from sign-in to wrap-up",
+      "hierarchy": "Two narrow start and close stations sit around a much wider glass-free center card. On a phone they keep the same task order.",
+      "preview_rows": [
+        [
+          4,
+          5,
+          3
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Get from sign-in to wrap-up",
+        "steps": [
+          {
+            "heading": "Check in",
+            "body": "Find the crew leader and listen for the starting plan."
+          },
+          {
+            "heading": "Get a task",
+            "body": "Ask what to do, how to get help and what to do if you need to stop."
+          },
+          {
+            "heading": "Check out",
+            "body": "Let the leader know when you are finished or leaving."
+          }
+        ],
+        "style": {
+          "layout": "section-process-trail-workday-signin-to-wrap",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-trail-crew-day-notice-checklist",
+      "name": "Trail crew day notice checklist",
+      "industry": "Stewardship program organizers",
+      "description": "Two small notice rails open the page. A full-width wide strip holds impact information, and the last reminder stays in a narrower left lane.",
+      "task": "Write one useful crew notice",
+      "hierarchy": "Two small notice rails open the page. A full-width wide strip holds impact information, and the last reminder stays in a narrower left lane.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ],
+        [
+          9,
+          3
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Write one useful crew notice",
+        "items": [
+          "Name the trail section and the crew lead.",
+          "Give the meeting point and time, including time zone when needed.",
+          "Say which parts of the route could change while the work is happening.",
+          "Use one page for later changes."
+        ],
+        "style": {
+          "layout": "section-features-trail-crew-day-notice-checklist",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-trail-volunteer-crewhost-enquiry",
+      "name": "Trail volunteer crewhost enquiry",
+      "industry": "Outdoor volunteer organizations",
+      "description": "A slim title rail runs beside a bordered form. The form stays in a single clear stack with a visible primary action.",
+      "task": "Ask to help on the trail",
+      "hierarchy": "A slim title rail runs beside a bordered form. The form stays in a single clear stack with a visible primary action.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask to help on the trail",
+        "intro": "Share the date you are looking at, how to contact you and what you would like to know before you join.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a crew enquiry",
+        "success_message": "Your crew enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-trail-volunteer-crewhost-enquiry",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-trail-approach-crew-briefing-moodboard",
+      "name": "Trail approach crew briefing moodboard",
+      "industry": "Trail maintenance programs",
+      "description": "A wide context frame fills the largest upper slot. Four smaller references sit below in two rows of one wide and one narrow frame.",
+      "task": "Lay out the photos for a crew guide",
+      "hierarchy": "A wide context frame fills the largest upper slot. Four smaller references sit below in two rows of one wide and one narrow frame.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Lay out the photos for a crew guide",
+        "items": [
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/auto-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-trail-approach-crew-briefing-moodboard",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-trail-crew-shift-checkout-feedback",
+      "name": "Trail crew shift checkout feedback",
+      "industry": "Volunteer coordinators",
+      "description": "Three prompt rows keep labels beside the notes. The last sits in a stronger band with a separate follow-up caption.",
+      "task": "Ask what would make a crew day clearer",
+      "hierarchy": "Three prompt rows keep labels beside the notes. The last sits in a stronger band with a separate follow-up caption.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask what would make a crew day clearer",
+        "quotes": [
+          {
+            "quote": "Was it clear where to meet before you started?",
+            "name": "Example crew question",
+            "role": "Check arrival",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Did you know who to ask when a task changed?",
+            "name": "Example shift prompt",
+            "role": "Check the contact",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What belongs in the next workday note?",
+            "name": "Example follow-up",
+            "role": "Improve the notice",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-trail-crew-shift-checkout-feedback",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-trail-update-visitor-route-note",
+      "name": "Trail update visitor route note",
+      "industry": "Trail visitor relations teams",
+      "description": "A framed exterior sits above a heading and two paired bottom notes. One note is plain copy; the other reads as a reminder ticket.",
+      "task": "Explain which part of a route has changed",
+      "hierarchy": "A framed exterior sits above a heading and two paired bottom notes. One note is plain copy; the other reads as a reminder ticket.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Explain which part of a route has changed",
+        "body": "Describe the point where a route changes and which direction it affects. Mention the date the notice was checked so visitors know how recent it is.\n\nPoint to the current official notice if there is one.",
+        "image_url": "/assets/builder-demos/stay-hero.webp",
+        "image_alt": "Example approach to a site for illustrating a visitor route note",
+        "style": {
+          "layout": "section-content-trail-update-visitor-route-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-trail-crew-volunteer-start-readback",
+      "name": "Trail crew volunteer start readback",
+      "industry": "Trailwork volunteers",
+      "description": "A balanced upper pair gives the name and task. Two more notes sit below at opposing widths, highlighting the person to ask.",
+      "task": "Before a new volunteer starts",
+      "hierarchy": "A balanced upper pair gives the name and task. Two more notes sit below at opposing widths, highlighting the person to ask.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Before a new volunteer starts",
+        "facts": [
+          {
+            "value": "Crew lead",
+            "label": "Know who gives the first briefing."
+          },
+          {
+            "value": "Your role",
+            "label": "Check which task you are joining."
+          },
+          {
+            "value": "Time",
+            "label": "Know when the crew expects to finish."
+          },
+          {
+            "value": "Ask for help",
+            "label": "Tell the leader if you need a different task."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-trail-crew-volunteer-start-readback",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-trail-crew-hand-off-cues",
+      "name": "Trail crew hand-off cues",
+      "industry": "Community trail teams",
+      "description": "A two-up overview leads into two long field notes. Each bottom note gets a different ruled edge so it is still clear without color.",
+      "task": "Leave a good note for the next crew",
+      "hierarchy": "A two-up overview leads into two long field notes. Each bottom note gets a different ruled edge so it is still clear without color.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Leave a good note for the next crew",
+        "items": [
+          "Write down where you finished.",
+          "Say which part of the plan changed on the day.",
+          "Tell the lead what still needs attention.",
+          "Use the regular crew contact for anything that cannot wait."
+        ],
+        "style": {
+          "layout": "section-features-trail-crew-hand-off-cues",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-trail-workday-accommodation-questions",
+      "name": "Trail workday accommodation questions",
+      "industry": "Trail volunteers",
+      "description": "The title sits in its own left map pocket. Three independent questions share the taller right panel, with room for full answers.",
+      "task": "Ask what the day will be like",
+      "hierarchy": "The title sits in its own left map pocket. Three independent questions share the taller right panel, with room for full answers.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Ask what the day will be like",
+        "entries": [
+          {
+            "question": "What kind of ground is at the meeting point?",
+            "answer": "Ask about the surface, distance and any changes in level between parking and check-in."
+          },
+          {
+            "question": "Can I help without joining the full route?",
+            "answer": "Ask the crew what roles are available and what each involves."
+          },
+          {
+            "question": "Who can explain the plan before I arrive?",
+            "answer": "Use the contact in the workday notice and describe the details you need."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-trail-workday-accommodation-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-trail-stewardship-follow-up-resource-panes",
+      "name": "Trail stewardship follow-up resource panes",
+      "industry": "Community trail groups",
+      "description": "Two compact top cards introduce the meeting and route. A third spans the row below and makes the question contact easy to find.",
+      "task": "Find the next trail update",
+      "hierarchy": "Two compact top cards introduce the meeting and route. A third spans the row below and makes the question contact easy to find.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the next trail update",
+        "items": [
+          {
+            "heading": "Next workday",
+            "body": "Check the date and who is organizing it.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the next date",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Trail notice",
+            "body": "Find the latest notice for the section you plan to use.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for the route notice",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Other questions",
+            "body": "Say which trail, meeting point or job you are asking about.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the crew lead",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-trail-stewardship-follow-up-resource-panes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,909 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "ledger",
+      "name": "Insurance and payment at a clinic",
+      "industry": "Healthcare",
+      "description": "Healthcare · Prepare insurance, estimate and invoice questions before an appointment",
+      "task": "Prepare an administrative enquiry about clinic billing or an appointment estimate.",
+      "hierarchy": "Three label/detail rows separate plan information, self-pay estimates and invoice questions; no coverage or treatment claim is made.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "Insurance and payment",
+        "style": {
+          "layout": "ledger",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "facts": [
+          {
+            "value": "Insurance plans",
+            "label": "Have your plan and membership details available for a billing enquiry. The billing contact can identify the information needed to discuss the appointment you are considering."
+          },
+          {
+            "value": "Self-pay",
+            "label": "Request an estimate for the appointment you are considering. Clarify which charges it covers and which items may be billed separately before confirming arrangements."
+          },
+          {
+            "value": "Billing questions",
+            "label": "Quote the appointment or invoice reference and identify the charge you want clarified. This keeps the question connected to the relevant administrative record."
+          }
+        ],
+        "type": "facts"
+      }
+    },
+    {
+      "id": "timeline",
+      "name": "School enrollment steps",
+      "industry": "Education",
+      "description": "Education · Explain how families move from application through registration",
+      "task": "Move from an enrollment enquiry to an application and confirmed joining arrangements.",
+      "hierarchy": "A vertical three-step sequence distinguishes eligibility, submission and registration rather than implying that an acknowledgment is an accepted place.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "How to enroll",
+        "style": {
+          "layout": "timeline",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "steps": [
+          {
+            "heading": "Check eligibility",
+            "body": "Read the entry information for the course or intake you are considering. Clarify an uncertain requirement with the admissions contact before preparing the application."
+          },
+          {
+            "heading": "Submit an application",
+            "body": "Gather the records identified in the application checklist and use the stated submission route. Keep a copy of the application and any acknowledgment you receive."
+          },
+          {
+            "heading": "Confirm registration",
+            "body": "An application acknowledgment and a place offer serve different purposes. Complete the joining steps attached to an offer and retain the written confirmation with your application record."
+          }
+        ],
+        "type": "process"
+      }
+    },
+    {
+      "id": "featured-deck",
+      "name": "Construction project scope",
+      "industry": "Construction",
+      "description": "Construction · Separate included work, optional upgrades, and owner responsibilities",
+      "task": "Distinguish the agreed project scope from optional changes and owner responsibilities.",
+      "hierarchy": "The full-width lead defines the authorized work; two supporting cards separate optional choices from the owner preparation needed for delivery.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "What your project includes",
+        "style": {
+          "layout": "featured-deck",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "items": [
+          {
+            "heading": "Included work",
+            "body": "The agreed brief identifies the work, materials and handover you are authorizing. Use it as the shared reference when reviewing what the project covers.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss the project scope",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Optional upgrades",
+            "body": "An optional choice needs its own effect on cost, materials and the work plan understood before approval. Keep it separate from the agreed base scope.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss optional choices",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "What to prepare",
+            "body": "Access arrangements, selections and approvals need clear owners. Agree which decisions or materials you are responsible for so they can be coordinated with the work.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Prepare for the project",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "type": "cards"
+      }
+    },
+    {
+      "id": "policy-sidebar",
+      "name": "Wedding venue booking policies",
+      "industry": "Events",
+      "description": "Events · Answer booking, vendor, and weather questions before a tour",
+      "task": "Resolve booking, supplier and weather-arrangement questions before planning a wedding at a venue.",
+      "hierarchy": "A heading aside introduces three independent native disclosures; answers address booking coordination without inventing venue facilities or dates.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "Planning your wedding here",
+        "style": {
+          "layout": "policy-sidebar",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "entries": [
+          {
+            "question": "When is the date reserved?",
+            "answer": "A date enquiry and a confirmed booking are separate steps. Review the booking agreement and payment conditions, then keep the written confirmation for the date you have booked."
+          },
+          {
+            "question": "Can we bring our own vendors?",
+            "answer": "Bring supplier names and the services they would provide to the booking conversation. Confirm approval and access arrangements before making separate supplier commitments."
+          },
+          {
+            "question": "What happens if it rains?",
+            "answer": "Weather arrangements belong in the event plan. Ask which backup space can be considered and who communicates any change to guests and suppliers before the event."
+          }
+        ],
+        "type": "faq"
+      }
+    },
+    {
+      "id": "editorial-columns",
+      "name": "Museum accessibility planning",
+      "industry": "Culture",
+      "description": "Culture · Explain accessible arrival, sensory conditions, and requesting accommodations",
+      "task": "Prepare an administrative conversation about access arrangements for a museum visit.",
+      "hierarchy": "A complete heading leads into a continuous multi-column reading passage about arrival, the visit and confirmation; no facility is claimed as available.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "Plan an accessible visit",
+        "style": {
+          "layout": "editorial-columns",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "body": "Begin with the museum’s access information when planning the visit. Check the entrance and exhibition route you intend to use, and identify any arrangements you would like to discuss before travelling.\n\nAsk the visitor team about seating, facilities and places to pause that matter to your visit. Exhibition lighting, sound and movement through a space can be useful topics for an advance enquiry.\n\nKeep the agreed arrangements with your joining or booking information. If the group, route or plan changes, use the museum’s visitor contact route to check the details again.",
+        "type": "content",
+        "image_url": "",
+        "image_alt": ""
+      }
+    },
+    {
+      "id": "action-ticket",
+      "name": "Library card enrollment",
+      "industry": "Public services",
+      "description": "Public services · Guide residents to apply for borrowing access",
+      "task": "Ask how to join a library and what information is needed for the appropriate membership category.",
+      "hierarchy": "A practical joining brief shares the ticket with one clear information action. The action begins an enquiry rather than pretending to submit an application.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "Get a library card",
+        "style": {
+          "layout": "action-ticket",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "body": "Start with the membership category you are considering and the library’s joining information. Ask which identity or address records apply to your situation and what alternatives are available if a listed document is unavailable.",
+        "button": {
+          "label": "How to apply",
+          "url": "/contact/"
+        },
+        "type": "cta"
+      }
+    },
+    {
+      "id": "menu-index",
+      "name": "Restaurant menu index",
+      "industry": "Restaurant",
+      "description": "Restaurant · Point diners to the parts of your menu",
+      "task": "Understand the broad menu categories before choosing which section to read.",
+      "hierarchy": "Three numbered index rows distinguish the beginning, main part and finish of a meal without inventing dishes or dietary claims.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "Explore the menu",
+        "items": [
+          "Small plates and starters: explore lighter dishes and sharing options when planning the beginning of a meal.",
+          "Mains and sides: compare the larger plates and accompaniments that can shape the rest of your order.",
+          "Desserts and drinks: finish the meal plan by looking at sweet options and the drinks you want to accompany it."
+        ],
+        "style": {
+          "layout": "menu-index",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "type": "features"
+      }
+    },
+    {
+      "id": "service-matrix",
+      "name": "Professional service matrix",
+      "industry": "Professional services",
+      "description": "Professional services · Compare services by the work they cover",
+      "task": "Compare exploratory advice, defined delivery and continuing responsibility before commissioning work.",
+      "hierarchy": "Each service pairs its title with a substantive scope brief and enquiry action in aligned rows, rather than presenting three interchangeable offers.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "Find the right service",
+        "items": [
+          {
+            "heading": "Initial assessment",
+            "body": "Use an initial conversation to clarify the problem, the existing work and the decision you need to make next. The result is a better basis for discussing an appropriate scope.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss an assessment",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Project delivery",
+            "body": "A defined project connects an agreed result with deliverables, review points and responsibilities. Its brief also identifies exclusions and how proposed changes will be considered.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss project delivery",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Ongoing support",
+            "body": "Continuing work needs an agreed responsibility and a way to prioritize requests. Define what the arrangement covers, who approves work and when a separate scope is needed.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss ongoing support",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "service-matrix",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "type": "cards"
+      }
+    },
+    {
+      "id": "property-stripe",
+      "name": "Property specification stripe",
+      "industry": "Real estate",
+      "description": "Real estate · Read room and area information alongside the floor plan before a viewing",
+      "task": "Prepare meaningful questions about room arrangement, facilities and area measurements without inventing a listing specification.",
+      "hierarchy": "Three compact specification labels introduce qualitative reading guidance. No bedroom count, bathroom count or floor-area figure is fabricated.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "Property at a glance",
+        "facts": [
+          {
+            "value": "Bedrooms",
+            "label": "A room count is only part of the picture. Consider the floor-plan layout and the sleeping, guest or home-working uses that matter to you."
+          },
+          {
+            "value": "Bathrooms",
+            "label": "Compare where facilities sit relative to bedrooms and shared areas. Include any access arrangement you want to discuss when enquiring about the property."
+          },
+          {
+            "value": "Floor area",
+            "label": "Check the stated unit and measurement basis before comparing area figures across listings. Keep the relevant floor plan with your viewing questions."
+          }
+        ],
+        "style": {
+          "layout": "property-stripe",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "type": "facts"
+      }
+    },
+    {
+      "id": "training-circuit",
+      "name": "Fitness training circuit",
+      "industry": "Fitness",
+      "description": "Fitness · Prepare an introductory-session enquiry and confirm joining arrangements",
+      "task": "Prepare the administrative details for an introductory fitness-session enquiry.",
+      "hierarchy": "Three concise stations cover enquiry, session choice and confirmed joining details; the existing circuit structure carries no workout, recovery or health instructions.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "Training circuit",
+        "steps": [
+          {
+            "heading": "Before you book",
+            "body": "Start with the session description and the kind of introduction you are looking for. Send the booking contact any questions about the format or joining arrangements."
+          },
+          {
+            "heading": "Choose your session",
+            "body": "Compare the available formats with your interests and practical availability. Confirm which session you are enquiring about so the booking conversation stays specific."
+          },
+          {
+            "heading": "Confirm the arrangements",
+            "body": "Keep the confirmed time, location and joining information together. Use the booking contact route if the arrangement needs to change before you attend."
+          }
+        ],
+        "style": {
+          "layout": "training-circuit",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "type": "process"
+      }
+    },
+    {
+      "id": "repair-callout",
+      "name": "Home repair assessment callout",
+      "industry": "Home repair",
+      "description": "Home repair · Explain what to gather before requesting an assessment",
+      "task": "Gather ordinary descriptive and administrative information for a repair-assessment enquiry.",
+      "hierarchy": "A strong edge marks the assessment brief and its single enquiry action. The copy requests context without suggesting diagnostic or repair procedures.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "Request a repair assessment",
+        "body": "Include the item or area involved, what you have noticed and when it began. Existing photos can help explain the enquiry. Add the contact and access information needed to discuss an assessment arrangement.",
+        "button": {
+          "label": "Request an assessment",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "repair-callout",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "type": "cta"
+      }
+    },
+    {
+      "id": "inquiry-sheet",
+      "name": "Hospitality inquiry sheet",
+      "industry": "Hospitality",
+      "description": "Hospitality · Prepare a stay enquiry around dates, group size and visitor arrangements",
+      "task": "Ask about a possible stay using dates, group size and the arrangements that matter to the visitor.",
+      "hierarchy": "A complete introduction sits above the existing wide native enquiry form; phone remains off as in the reference preset, and sending uses ordinary form behavior.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "Plan your stay",
+        "intro": "Share preferred dates, group size and the type of stay you are considering. Include any access arrangements you would like to discuss before making travel plans.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Ask about availability",
+        "style": {
+          "layout": "inquiry-sheet",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "success_message": "Thanks. Your stay enquiry was received.",
+        "layout": "split",
+        "type": "form"
+      }
+    },
+    {
+      "id": "partner-spotlight",
+      "name": "Local partner spotlight",
+      "industry": "Economic development",
+      "description": "Economic development · Lead with one anchor partner and stack supporting organizations beside it",
+      "task": "Find the coordinating, community or business-support route for a partnership enquiry.",
+      "hierarchy": "The anchor organization spans beside two narrower contribution roles. Generic role headings remain explicit; no named partnership, funding offer or result is invented.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "Partners in the community",
+        "items": [
+          {
+            "heading": "Lead organization",
+            "body": "Begin with the coordinating organization when you need to understand the partnership’s purpose or the enquiry route that fits your situation. A clear starting contact helps avoid sending the same question to several places.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the partnership",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Community partner",
+            "body": "Local participation questions belong with the contact closest to the activity. Identify the group or event you have in mind when asking which community route to use.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss participation",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Business resource",
+            "body": "A business-support conversation can begin with the decision you need to make and the information you already have. Keep the request specific so the appropriate resource can be discussed.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss business support",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "partner-spotlight",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "type": "cards"
+      }
+    },
+    {
+      "id": "archive-storyboard",
+      "name": "Archive storyboard",
+      "industry": "Museums and archives",
+      "description": "Museums and archives · Read one illustration alongside two supporting detail views",
+      "task": "Examine a setting illustration alongside two material and planning details.",
+      "hierarchy": "One lead image spans beside two supporting details, matching the existing storyboard mechanism. The image collection uses only the approved local illustration set.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "Look closer at the collection",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp"
+        ],
+        "style": {
+          "layout": "archive-storyboard",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "type": "gallery"
+      }
+    },
+    {
+      "id": "briefing-ribbon",
+      "name": "Emergency-preparedness briefing ribbon",
+      "industry": "Community organizations",
+      "description": "Community organizations · Organize attendance and access questions for a preparedness briefing",
+      "task": "Arrange attendance at a community preparedness briefing without prescribing an emergency response.",
+      "hierarchy": "Four short administrative stages remain on the existing reading ribbon: event information, joining questions, participation arrangements and confirmation.",
+      "preview_rows": [
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "Get ready together",
+        "steps": [
+          {
+            "heading": "Read the briefing details",
+            "body": "Use the organizer’s event information to identify the subject, intended audience and format of the community briefing."
+          },
+          {
+            "heading": "Send attendance questions",
+            "body": "Ask the event contact about registration, group attendance or another practical joining question before making arrangements."
+          },
+          {
+            "heading": "Confirm access arrangements",
+            "body": "Discuss the routes, communication or other participation arrangements you need through the organizer’s stated contact route."
+          },
+          {
+            "heading": "Keep the joining information",
+            "body": "Save the confirmed time, location and joining details. Use the same event contact if your attendance arrangement changes."
+          }
+        ],
+        "style": {
+          "layout": "briefing-ribbon",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "type": "process"
+      }
+    },
+    {
+      "id": "margin-notes",
+      "name": "Architecture margin notes",
+      "industry": "Architecture",
+      "description": "Architecture · Anchor an editor’s note beside a longer project narrative",
+      "task": "Understand the intent and open decisions behind a design brief.",
+      "hierarchy": "A short anchored heading acts as a margin note beside a longer continuous narrative; copy explains project communication rather than technical building instructions.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "Notes from the studio",
+        "body": "A useful design conversation begins with the people who will use a space. Arrival, movement and everyday activities give each choice a purpose that can be discussed in ordinary language.\n\nA drawing is easier to understand when the intended use, the alternatives considered and the decisions still open are explained together. Materials and layout belong in that same conversation, rather than becoming separate lists of finishes.\n\nKeep the agreed brief and the reasons behind important choices with the project record. This gives later conversations about changes a shared starting point.",
+        "style": {
+          "layout": "margin-notes",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "type": "content",
+        "image_url": "",
+        "image_alt": ""
+      }
+    },
+    {
+      "id": "quote-casebook",
+      "name": "Consulting quote casebook",
+      "industry": "Consulting",
+      "description": "Consulting · Historical inspiration presented as an attributed quotation casebook",
+      "task": "Read three verified historical excerpts as inspiration, with clear attribution rather than a client-endorsement claim.",
+      "hierarchy": "The existing casebook gives one quotation lead emphasis and presents two smaller quotations afterward. The historical heading and every role retain explicit inspiration framing.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "Historical quotations for reflection",
+        "quotes": [
+          {
+            "quote": "Well done is better than well said.",
+            "name": "Benjamin Franklin",
+            "role": "Historical maxim · Poor Richard’s Almanack · inspiration",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "I dwell in Possibility –",
+            "name": "Emily Dickinson",
+            "role": "Historical poem excerpt · Fr466 · inspiration",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "brevity is the soul of wit",
+            "name": "Polonius, in Hamlet",
+            "role": "William Shakespeare · historical dramatic excerpt · inspiration",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "quote-casebook",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "type": "testimonials"
+      },
+      "source_urls": [
+        "https://fi.edu/en/science-and-education/benjamin-franklin/famous-quotes",
+        "https://www.emilydickinsonmuseum.org/emily-dickinson/poetry/tips-for-reading/",
+        "https://www.folger.edu/explore/shakespeares-works/hamlet/read/2/2/"
+      ]
+    },
+    {
+      "id": "workshop-board",
+      "name": "Continuing education workshop board",
+      "industry": "Continuing education",
+      "description": "Continuing education · Lead with an outcome, then show two parallel learning tracks",
+      "task": "Understand the practical brief and two exercises used to explore a work-related question.",
+      "hierarchy": "A full-width brief leads into two parallel practice tracks. The copy specifies the exercises without inventing accreditation or guaranteed learning results.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "What you’ll leave with",
+        "items": [
+          "A practical brief: connect the task you want to improve with its audience, constraints and the decisions that shape it.",
+          "Track A: review an existing example and identify the question or gap that deserves attention first.",
+          "Track B: draft an alternative approach and record what you would test or ask about before using it."
+        ],
+        "style": {
+          "layout": "workshop-board",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "type": "features"
+      }
+    },
+    {
+      "id": "portfolio-mosaic",
+      "name": "Studio portfolio mosaic",
+      "industry": "Creative studio",
+      "description": "Creative studio · Browse explicitly labelled concept briefs and companion detail studies",
+      "task": "Browse clearly identified concept studies at different levels of detail.",
+      "hierarchy": "Two wider concept briefs alternate with compact companion studies, retaining the existing mosaic. Every example is identified as a concept rather than claiming delivered client work or results.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "Selected work",
+        "items": [
+          {
+            "heading": "Flagship project",
+            "body": "Concept study: a neighborhood workspace brief organized around arrival, focused work and shared activity. The study connects those needs through a page and content outline.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss the concept brief",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Detail study",
+            "body": "Concept study: the enquiry step within a larger visitor journey. Its focus is the information a visitor needs before deciding which question to send.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Explore the detail study",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Independent experiment",
+            "body": "Concept study: two ways of presenting a complex brief in plain language. The exercise compares a short overview with a longer decision-by-decision explanation.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss the experiment",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Second featured project",
+            "body": "Concept study: a course-enrollment page that separates entry information, learning formats and the route for questions. Its purpose is to make those decisions understandable before an application.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss the course study",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "portfolio-mosaic",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "type": "cards"
+      }
+    },
+    {
+      "id": "outcome-ledger",
+      "name": "Nonprofit outcome ledger",
+      "industry": "Nonprofit",
+      "description": "Nonprofit · Interpret reach, service totals and measurement limits without invented statistics",
+      "task": "Understand how to interpret program reporting without inserting unverified figures.",
+      "hierarchy": "Two reporting concepts sit beside a full-width measurement note. Values remain qualitative labels; no claimed reach, service total or outcome is fabricated.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "What changed",
+        "facts": [
+          {
+            "value": "People reached",
+            "label": "A reach figure is meaningful with its reporting period and participant definition. Repeat visits may be recorded separately from distinct participants."
+          },
+          {
+            "value": "Services delivered",
+            "label": "Service totals describe activities completed. Read them alongside the service definition and whether repeated support is included."
+          },
+          {
+            "value": "How we measure",
+            "label": "A measurement note connects figures to source records, exclusions and known gaps. Use it to understand what a result can and cannot show."
+          }
+        ],
+        "style": {
+          "layout": "outcome-ledger",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "type": "facts"
+      }
+    },
+    {
+      "id": "fulfillment-runbook",
+      "name": "Retail fulfillment runbook",
+      "industry": "Retail",
+      "description": "Retail · Separate fulfillment steps from a full-width exception handoff",
+      "task": "Follow order records through fulfillment and keep exception questions connected to the order.",
+      "hierarchy": "Three ordinary fulfillment stages lead into a full-width exception handoff. No dispatch deadline, delivery guarantee or return entitlement is invented.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "requires_existing": true,
+      "content": {
+        "heading": "After you order",
+        "steps": [
+          {
+            "heading": "Order confirmation",
+            "body": "The confirmation records the items, delivery details and contact reference used for the order. Keep it available when checking or asking to change an arrangement."
+          },
+          {
+            "heading": "Pack and dispatch",
+            "body": "Packing and dispatch updates distinguish preparation from the carrier handover. A tracking reference, when supplied, lets you review the shipment status recorded for the order."
+          },
+          {
+            "heading": "Delivery",
+            "body": "Use the delivery or collection instructions attached to the order to plan the handover. Check the destination and receiving details if your arrangements change."
+          },
+          {
+            "heading": "Need to change something?",
+            "body": "Keep the order reference with the change, delay or return question you need answered. Use the order contact route so the request stays linked to the original record."
+          }
+        ],
+        "style": {
+          "layout": "fulfillment-runbook",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "type": "process"
+      }
+    }
+  ]
+}

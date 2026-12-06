@@ -1,0 +1,697 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-local-shuttle-plan-a-trip-fold",
+      "name": "Local shuttle plan-a-trip fold",
+      "industry": "Community shuttle services",
+      "description": "The route story sits inside a wide lead. A framed vehicle image rests underneath to its right, opposite a shorter next-step note.",
+      "task": "Plan your first ride",
+      "hierarchy": "The route story sits inside a wide lead. A framed vehicle image rests underneath to its right, opposite a shorter next-step note.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Plan your first ride",
+        "body": "Name the pickup point and the stop you need. Check the schedule for the date you plan to travel rather than assuming every day is the same.\n\nAsk where to stand if the stop has more than one boarding area.",
+        "image_url": "/assets/builder-demos/auto-hero.webp",
+        "image_alt": "Example vehicle service image in a shuttle trip planning layout",
+        "style": {
+          "layout": "section-content-local-shuttle-plan-a-trip-fold",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-neighborhood-shuttle-arrival-board",
+      "name": "Neighborhood shuttle arrival board",
+      "industry": "Local ride programs",
+      "description": "Three facts use different widths and align at the bottom. The widest time window sits inside the central destination tray.",
+      "task": "Three details for your pickup",
+      "hierarchy": "Three facts use different widths and align at the bottom. The widest time window sits inside the central destination tray.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Three details for your pickup",
+        "facts": [
+          {
+            "value": "Stop",
+            "label": "Use the name in your booking."
+          },
+          {
+            "value": "Pickup time",
+            "label": "Ask whether the time is exact or part of a window."
+          },
+          {
+            "value": "Look for",
+            "label": "Check how the service identifies its vehicle."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-neighborhood-shuttle-arrival-board",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-local-ride-access-request-step",
+      "name": "Local ride access request step",
+      "industry": "Accessible ride desks",
+      "description": "The heading occupies a full-width dark-rule deck. A wide action button sits in the left lower compartment beside a right-hand support note.",
+      "task": "Ask about boarding before the trip",
+      "hierarchy": "The heading occupies a full-width dark-rule deck. A wide action button sits in the left lower compartment beside a right-hand support note.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask about boarding before the trip",
+        "body": "Describe what would help you board or ride comfortably. The service can say what it can provide for your chosen trip.",
+        "button": {
+          "label": "Ask about boarding",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-local-ride-access-request-step",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-community-ride-trip-types-station",
+      "name": "Community ride trip types station",
+      "industry": "Community transport programs",
+      "description": "Three opening cards share one route panel. A fourth service enquiry is framed below, with image and copy on opposite edges.",
+      "task": "Choose the right trip request",
+      "hierarchy": "Three opening cards share one route panel. A fourth service enquiry is framed below, with image and copy on opposite edges.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose the right trip request",
+        "items": [
+          {
+            "heading": "Regular route",
+            "body": "Ask which stops and days match your trip.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Check a listed route",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "One-off ride",
+            "body": "Say where you want to start and when you need to arrive.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about one trip",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Group ride",
+            "body": "Include the number of passengers and any timing limits.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a group",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "A route you do not see",
+            "body": "Ask about alternatives rather than assuming the map shows every option.",
+            "image_url": "/assets/builder-demos/auto-hero.webp",
+            "image_alt": "Example vehicle image for a general ride desk entry",
+            "button": {
+              "label": "Ask about other routes",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-community-ride-trip-types-station",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-shuttle-missed-pickup-questions",
+      "name": "Shuttle missed pickup questions",
+      "industry": "Neighborhood shuttle operators",
+      "description": "The main pickup question sits above two compact follow-ups. Its longer open answer appears under the heading on the right at wide sizes.",
+      "task": "When a pickup does not go to plan",
+      "hierarchy": "The main pickup question sits above two compact follow-ups. Its longer open answer appears under the heading on the right at wide sizes.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "When a pickup does not go to plan",
+        "entries": [
+          {
+            "question": "What if I cannot find the vehicle?",
+            "answer": "Confirm the stop name and use the contact listed in the trip message. Do not change stops without checking."
+          },
+          {
+            "question": "Will it wait if I am late?",
+            "answer": "Ask the operator. Do not assume the vehicle can wait for a late arrival."
+          },
+          {
+            "question": "Can I move the trip to a later time?",
+            "answer": "Check what is available before changing your onward plans."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-shuttle-missed-pickup-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-community-ride-fare-comparison-window",
+      "name": "Community ride fare comparison window",
+      "industry": "Shared ride services",
+      "description": "Three cost cards use staggered headings. The featured middle fare uses the widest panel, while the other two keep their short notes in smaller side columns.",
+      "task": "Compare ride options before you book",
+      "hierarchy": "Three cost cards use staggered headings. The featured middle fare uses the widest panel, while the other two keep their short notes in smaller side columns.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare ride options before you book",
+        "body": "Sample fare structures, not current prices. Confirm the amount, availability and how to pay with the service.",
+        "plans": [
+          {
+            "heading": "Single trip",
+            "price": "Current fare",
+            "unit": "for a listed ride",
+            "body": "One journey on an available route.",
+            "badge": "One journey",
+            "features": [
+              "Check how to pay."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about single trip",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Return trip",
+            "price": "Ask the desk",
+            "unit": "for both directions",
+            "body": "Plan the return before you book the first ride.",
+            "badge": "Both ways",
+            "features": [
+              "Check the return time.",
+              "Ask whether you get one or two confirmations."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about return trip",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Several rides",
+            "price": "By request",
+            "unit": "for agreed dates",
+            "body": "Ask how the service handles more than one travel day.",
+            "badge": "Repeat trips",
+            "features": [
+              "Confirm the dates individually."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about several rides",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-community-ride-fare-comparison-window",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-community-ride-schedule-change-receipt",
+      "name": "Community ride schedule change receipt",
+      "industry": "Ride service coordinators",
+      "description": "Three stations set out a simple top-down change log. The middle is narrower and the last spans the sheet as a distinct confirmation receipt.",
+      "task": "Change a ride without losing the details",
+      "hierarchy": "Three stations set out a simple top-down change log. The middle is narrower and the last spans the sheet as a distinct confirmation receipt.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          2,
+          8,
+          2
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Change a ride without losing the details",
+        "steps": [
+          {
+            "heading": "Find the booking",
+            "body": "Use the trip date and the stop from the original message."
+          },
+          {
+            "heading": "Request one change",
+            "body": "Say what needs to change and which parts should stay the same."
+          },
+          {
+            "heading": "Read the new details",
+            "body": "Check the date, time and stop after the service confirms."
+          }
+        ],
+        "style": {
+          "layout": "section-process-community-ride-schedule-change-receipt",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-ride-stop-directions-shortlist",
+      "name": "Ride stop directions shortlist",
+      "industry": "Shuttle route operators",
+      "description": "One thin left rail pairs with two wide right-side rows. A final cue wraps underneath both as an independent instruction strip.",
+      "task": "Make this stop easy to find",
+      "hierarchy": "One thin left rail pairs with two wide right-side rows. A final cue wraps underneath both as an independent instruction strip.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make this stop easy to find",
+        "items": [
+          "Name the side of the road or the entrance.",
+          "Write one landmark a visitor can identify.",
+          "Say where to wait if the usual area is closed.",
+          "Put any change in the same place as the pickup time."
+        ],
+        "style": {
+          "layout": "section-features-ride-stop-directions-shortlist",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-volunteer-ride-request-brief",
+      "name": "Volunteer ride request brief",
+      "industry": "Volunteer ride schemes",
+      "description": "A full-width header sits above a framed form with contact fields on the left and the trip note on the right. The last row stays clear for submit and status.",
+      "task": "Ask about a ride",
+      "hierarchy": "A full-width header sits above a framed form with contact fields on the left and the trip note on the right. The last row stays clear for submit and status.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about a ride",
+        "intro": "Give your travel date, general pickup area and how to reply. Leave complete addresses and any private details out of this first message.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a ride enquiry",
+        "success_message": "Your ride enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-volunteer-ride-request-brief",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-local-ride-pickup-landmark-strip",
+      "name": "Local ride pickup landmark strip",
+      "industry": "Shuttle services",
+      "description": "A wide left image anchors a two-by-two cluster of smaller context views. All images keep their original frame.",
+      "task": "Plan the photos for your pickup guide",
+      "hierarchy": "A wide left image anchors a two-by-two cluster of smaller context views. All images keep their original frame.",
+      "preview_rows": [
+        [
+          6,
+          3,
+          3
+        ],
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Plan the photos for your pickup guide",
+        "items": [
+          "/assets/builder-demos/auto-hero.webp",
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/auto-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-local-ride-pickup-landmark-strip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-ride-feedback-trip-clarity-slips",
+      "name": "Ride feedback trip clarity slips",
+      "industry": "Local mobility teams",
+      "description": "A single vertical list puts each prompt next to its source note. The second row uses a smaller continuous band halfway through the sequence.",
+      "task": "Ask what would make the next ride easier",
+      "hierarchy": "A single vertical list puts each prompt next to its source note. The second row uses a smaller continuous band halfway through the sequence.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask what would make the next ride easier",
+        "quotes": [
+          {
+            "quote": "Did you know where to wait before the vehicle arrived?",
+            "name": "Example trip prompt",
+            "role": "Review stop directions",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Was the change notice easy to find?",
+            "name": "Example schedule prompt",
+            "role": "Review updates",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What should we put on the confirmation next time?",
+            "name": "Example follow-up",
+            "role": "Improve the note",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-ride-feedback-trip-clarity-slips",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-ride-transfer-connection-reading-note",
+      "name": "Ride transfer connection reading note",
+      "industry": "Local transit information desks",
+      "description": "An open lead stands on the right of the image. The last part extends along a separate bottom strip instead of adding another destination tile.",
+      "task": "Put the transfer details beside the trip",
+      "hierarchy": "An open lead stands on the right of the image. The last part extends along a separate bottom strip instead of adding another destination tile.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Put the transfer details beside the trip",
+        "body": "Give the stop names for both services and show where people need to move between them. Include the time they should allow if the transfer takes longer than expected.\n\nSay where to check the latest times for each service.",
+        "image_url": "/assets/builder-demos/stay-hero.webp",
+        "image_alt": "Example exterior landmark used in a trip connection layout",
+        "style": {
+          "layout": "section-content-ride-transfer-connection-reading-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-ride-change-message-lines",
+      "name": "Ride change message lines",
+      "industry": "Mobility information desks",
+      "description": "A full-width change cue leads the board. Two smaller facts share the lower rail with a heavy rule between the old and new detail.",
+      "task": "What changed in this notice?",
+      "hierarchy": "A full-width change cue leads the board. Two smaller facts share the lower rail with a heavy rule between the old and new detail.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "What changed in this notice?",
+        "facts": [
+          {
+            "value": "The change",
+            "label": "Name the stop, day or time that is different."
+          },
+          {
+            "value": "When it starts",
+            "label": "Give the date and the first trip it affects."
+          },
+          {
+            "value": "Where to ask",
+            "label": "Use the contact shown on your trip message."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-ride-change-message-lines",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-neighborhood-shuttle-pretrip-pins",
+      "name": "Neighborhood shuttle pre-trip pins",
+      "industry": "Community trip planners",
+      "description": "A narrow first cue and wider second cue sit side by side. The two later reminders use distinct full-width strips beneath them.",
+      "task": "Get ready before heading to the stop",
+      "hierarchy": "A narrow first cue and wider second cue sit side by side. The two later reminders use distinct full-width strips beneath them.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Get ready before heading to the stop",
+        "items": [
+          "Keep the pickup note easy to open.",
+          "Check whether the pickup time is a window.",
+          "Plan what to do if the pickup point has changed.",
+          "Make sure you know how to reach the service."
+        ],
+        "style": {
+          "layout": "section-features-neighborhood-shuttle-pretrip-pins",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-shared-ride-items-and-guest-policy",
+      "name": "Shared ride items and guest policy",
+      "industry": "Shared transport operators",
+      "description": "Three equal question panels sit under one heading and a strong floor line. The middle one uses an independent accent frame.",
+      "task": "Check what can travel with you",
+      "hierarchy": "Three equal question panels sit under one heading and a strong floor line. The middle one uses an independent accent frame.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Check what can travel with you",
+        "entries": [
+          {
+            "question": "Can I bring bags?",
+            "answer": "Ask what space is available on the vehicle, especially for large items."
+          },
+          {
+            "question": "Can a second person travel with me?",
+            "answer": "Check capacity and tell the operator the number of passengers before booking."
+          },
+          {
+            "question": "Who can answer an access question?",
+            "answer": "Use the trip assistance contact listed by the operator."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-shared-ride-items-and-guest-policy",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-regional-shuttle-help-desk-outcomes",
+      "name": "Regional shuttle help desk outcomes",
+      "industry": "Regional shuttle help desks",
+      "description": "A wide key question sets the first row. Two separate actions use the lower split panels instead of sharing one link.",
+      "task": "Find the next message to send",
+      "hierarchy": "A wide key question sets the first row. Two separate actions use the lower split panels instead of sharing one link.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the next message to send",
+        "items": [
+          {
+            "heading": "Need help with an existing trip?",
+            "body": "Have the travel date and pickup point handy.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a booking",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Pass on a concern",
+            "body": "Say what happened and which trip was affected.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Tell the trip desk",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Plan another date",
+            "body": "Check the schedule before requesting a repeat.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about another trip",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-regional-shuttle-help-desk-outcomes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

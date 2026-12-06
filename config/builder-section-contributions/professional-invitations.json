@@ -1,0 +1,300 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-testimonials-statement-image-diptychs",
+      "name": "Statement and image diptychs",
+      "industry": "Design studios",
+      "description": "Read original studio principles beside explicitly illustrative working references.",
+      "task": "Read original studio principles beside explicitly illustrative working references.",
+      "hierarchy": "A substantial statement and a complete reference image share the upper spread. One continuous source register closes both beneath them; the source belongs to the whole diptych rather than the image alone. Without media the complete quotation spans the statement stage.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "The thinking beside the work.",
+        "quotes": [
+          {
+            "quote": "Start with the way the work will be used.",
+            "name": "Purpose before polish",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/studio-hero.webp",
+            "image_alt": "Illustrated green studio with a curved desk, shelving and plants; a working reference rather than a client portrait."
+          },
+          {
+            "quote": "Keep a reason beside each important choice.",
+            "name": "Decisions with context",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Illustrated notebook and fountain pen beside tiles showing a target, chart and chess knight."
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-statement-image-diptychs",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-illustrated-quote-covers",
+      "name": "Illustrated quotation covers",
+      "industry": "Creative services",
+      "description": "Explore original working principles as illustrated editorial covers, with clear source framing.",
+      "task": "Explore original working principles as illustrated editorial covers, with clear source framing.",
+      "hierarchy": "Each illustrated cover places the complete quotation on a solid inset reading panel within its image stage. The source remains outside that stage in a separate closing register. Independent covers share equal priority; without media each remains a complete quotation and source card.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "A practice with something behind it.",
+        "quotes": [
+          {
+            "quote": "Start with the way the work will be used.",
+            "name": "Purpose before polish",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/studio-hero.webp",
+            "image_alt": "Illustrated green studio with a curved desk, shelving and plants; a working reference rather than a client portrait."
+          },
+          {
+            "quote": "Keep a reason beside each important choice.",
+            "name": "Decisions with context",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Illustrated notebook and fountain pen beside tiles showing a target, chart and chess knight."
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-illustrated-quote-covers",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-working-principle-trail",
+      "name": "The working principle trail",
+      "industry": "Studios and agencies",
+      "description": "Read original studio principles for the beginning, exploration and handover of a project.",
+      "task": "Read original studio principles for the beginning, exploration and handover of a project.",
+      "hierarchy": "Complete principle notes occupy successive positions along a descending reading trail. Their labelled phases give the offsets a purpose, while a consistent source opening and quotation keep each note independently readable. Native source order remains top to bottom; narrow measures use one complete column.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          2,
+          8,
+          2
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Care at every part of the work.",
+        "quotes": [
+          {
+            "quote": "Before making, agree the question worth answering.",
+            "name": "At the beginning",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/studio-hero.webp",
+            "image_alt": "Illustrated green studio with a curved desk, shelving and plants; a working reference rather than a client portrait."
+          },
+          {
+            "quote": "While exploring, test the idea against its purpose.",
+            "name": "Through the work",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Illustrated notebook and fountain pen beside tiles showing a target, chart and chess knight."
+          },
+          {
+            "quote": "At the handover, leave the choices and reasons together.",
+            "name": "For the next person",
+            "role": "Studio working principle",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Illustrated working desk with material swatches, notebook and a brass lamp."
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-working-principle-trail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-consultation-statement",
+      "name": "The consultation statement",
+      "industry": "Garden design",
+      "description": "Begin a garden enquiry with the use of the space and the decision you need help making.",
+      "task": "Begin a garden enquiry with the use of the space and the decision you need help making.",
+      "hierarchy": "The identifying heading holds a quiet opening margin. The practical preparation becomes the dominant display statement in the adjoining measure, with its enquiry action closing that same measure. The body carries the invitation rather than a monumental action or a large heading.",
+      "preview_rows": [
+        [
+          3,
+          9
+        ],
+        [
+          3,
+          9
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "A garden conversation",
+        "body": "Tell us what you want the garden to make room for. Bring the setting, the way you use it and the question you want to explore.",
+        "button": {
+          "label": "Start the garden enquiry",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-consultation-statement",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-title-led-invitation",
+      "name": "The title-led invitation",
+      "industry": "Bookshops and cultural spaces",
+      "description": "Ask a bookshop about a reading group or gathering with useful context for its reply.",
+      "task": "Ask a bookshop about a reading group or gathering with useful context for its reply.",
+      "hierarchy": "A broad oversized title is the sole opening headline. A quieter lower register pairs the complete preparation with a compact enquiry at its outer end. The action supports the title and stays separate from the preparation rather than becoming the headline, a central seal or a full-width closing ribbon.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Make space for a good conversation.",
+        "body": "Tell the shop about the group, the kind of reading you share and the occasion you have in mind. Include the practical questions that still need a reply.",
+        "button": {
+          "label": "Ask about the gathering",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-title-led-invitation",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-enquiry-tab-header",
+      "name": "The enquiry tab header",
+      "industry": "Workshops and independent makers",
+      "description": "Begin a maker enquiry by sharing the intended use and the details that need a clearer answer.",
+      "task": "Begin a maker enquiry by sharing the intended use and the details that need a clearer answer.",
+      "hierarchy": "A distinct native enquiry tab belongs to the upper edge of a paper invitation, beside its heading. The preparation occupies the full lower reading area. The tab is a compact actual action rather than an interactive card frame or a full-height doorway; phones return to heading, preparation and action.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "An idea worth talking through.",
+        "body": "Share what you would like to make, where it will be used and the references that help explain it. Keep proposed dimensions or materials separate from details already agreed.",
+        "button": {
+          "label": "Discuss the idea",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-enquiry-tab-header",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-enquiry-pavilion",
+      "name": "The enquiry pavilion",
+      "industry": "Visitor attractions and group visits",
+      "description": "Send a group visit enquiry with the occasion, starting information and joining questions.",
+      "task": "Send a group visit enquiry with the occasion, starting information and joining questions.",
+      "hierarchy": "A large centred heading stands outside a contained writing pavilion. The authored preparation forms the pavilion\u2019s opening paper panel, directly joined to the native form beneath. Compact reply details and a broad message area belong to that one writing surface; the title remains a separate invitation above it.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Plan a useful first visit.",
+        "intro": "Tell us about the group, the visit you are considering and the questions that need a reply. Include the arrangements already known and mark any access or joining details you would like to discuss.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send the visit enquiry",
+        "success_message": "Thanks. Your visit enquiry was received.",
+        "style": {
+          "layout": "section-form-enquiry-pavilion",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "layout": "split"
+      }
+    },
+    {
+      "id": "section-form-brief-first-contact-spread",
+      "name": "The brief-first contact spread",
+      "industry": "Professional services",
+      "description": "Send a project enquiry that distinguishes the intended work, existing context and next decision.",
+      "task": "Send a project enquiry that distinguishes the intended work, existing context and next decision.",
+      "hierarchy": "A compact identifying masthead introduces a display-sized practical brief. That authored preparation occupies the first side of the spread, while reply details and the actual message form a complete adjoining writing panel. The preparation, rather than the title or a single field label, carries the introductory hierarchy. Narrow views retain the complete native reading and field sequence.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Begin with a clear question",
+        "intro": "Describe the decision you need help making. Bring the purpose, the people and the working references into the same conversation. Mark what is already agreed and what still needs an answer.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send the project enquiry",
+        "success_message": "Thanks. Your project enquiry was received.",
+        "style": {
+          "layout": "section-form-brief-first-contact-spread",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "layout": "split"
+      }
+    }
+  ]
+}

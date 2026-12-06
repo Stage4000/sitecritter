@@ -1,0 +1,327 @@
+{
+  "version": 2,
+  "verifiedHeroDesigns": 38,
+  "currentVerifiedCatalog": 1000,
+  "remainingTo1000": 0,
+  "integration": "All 38 use the integrated shared picker, approved local or owned media workflow and immutable releases.",
+  "sources": [
+    {
+      "path": "config/builder-hero-contributions/campaign-heroes.json",
+      "sha256": "628a3ce474f381414f45078ab3a0e1e88e378f73adadc647ab73b8c7154e209c"
+    },
+    {
+      "path": "config/builder-hero-contributions/coverage-heroes.json",
+      "sha256": "f4f04c05d0702633b4e53766421f40fe398c4b00e02842e04ba43584609de25e"
+    },
+    {
+      "path": "config/builder-hero-contributions/editorial-headers.json",
+      "sha256": "bce7c4fc605dec6c5ec3cfec50637d15702423dc438da2176224ee993fd2e646"
+    },
+    {
+      "path": "config/builder-hero-contributions/hero-decision-scenes.json",
+      "sha256": "9232c7b70435380995ddb2264013e07e7989a23d5085a95dd5b6735f4ab696a8"
+    },
+    {
+      "path": "config/builder-hero-contributions/hero-enquiry-perspectives.json",
+      "sha256": "fd7590150c46db9fda5e93e70ca3c134200e1d3045a72f13c70a6326e8f26d18"
+    },
+    {
+      "path": "config/builder-hero-contributions/hero-entryways.json",
+      "sha256": "94efb431439ec75a2365a6c8e01cde1bee3ed4679f921b89a1f5a69c1cb8acbd"
+    },
+    {
+      "path": "config/builder-hero-contributions/hero-openings.json",
+      "sha256": "eaabd262c56e71cd7dfe7dc64222e49a6508227a186e1e25a4358222678f600f"
+    },
+    {
+      "path": "config/builder-hero-contributions/hero-proposal-statement.json",
+      "sha256": "7904f513eb7ee13467cd30c1cf5ff9e454ea30659892f4f67160254325f0c72c"
+    },
+    {
+      "path": "config/builder-hero-contributions/hero-reading-joins.json",
+      "sha256": "62a3ba138e9249870fe53129b532d839dfe64605f287b8d7d9579a8c9dc5732b"
+    },
+    {
+      "path": "config/builder-hero-contributions/hero-scene-expansion.json",
+      "sha256": "db1c9fbdbbf0f6e6438ae8ca501167df453b24ac8eb91681c176c418f36f190f"
+    },
+    {
+      "path": "config/builder-hero-contributions/hero-visitor-editions.json",
+      "sha256": "9e3d27dc428b24a8db57e7a504a8d3a351eb34ad471fe660c522a8404bfc2ea0"
+    },
+    {
+      "path": "config/builder-hero-contributions/media-heroes.json",
+      "sha256": "771b06870ae721b21ba83329547245b6ddbaa63583024135a21e16dacfe860e3"
+    },
+    {
+      "path": "config/builder-hero-contributions/visual-direction-review.json",
+      "sha256": "7ef1dbf8cb4ce7b8b60c64546b80fccf12abdb273cbc205aa5642ff854744e9a"
+    }
+  ],
+  "designs": [
+    {
+      "id": "hero-campaign-poster",
+      "name": "Campaign poster",
+      "industry": "Nonprofit and community",
+      "hierarchy": "The campaign statement fills the opening row. A smaller brief and action sit below to one side; optional artwork occupies the opposite lower area."
+    },
+    {
+      "id": "hero-event-billboard",
+      "name": "Event billboard",
+      "industry": "Arts and culture",
+      "hierarchy": "The title and short invitation lead together. A ruled band separates practical participation copy from the enquiry action; optional media follows the whole invitation."
+    },
+    {
+      "id": "hero-launch-three-zone",
+      "name": "Three-zone launch",
+      "industry": "Education and training",
+      "hierarchy": "At wide sizes the launch title, optional image and supporting brief form separate zones. The enquiry action closes the brief. Without media, the title and brief become two complete text zones."
+    },
+    {
+      "id": "hero-opening-letter",
+      "name": "Opening letter",
+      "industry": "Professional services",
+      "hierarchy": "A modest title introduces a team note. The prose remains one reading column, with a signoff-style action below; an optional portrait sits beside the opening rather than becoming a hero backdrop."
+    },
+    {
+      "id": "hero-invitation-broadside",
+      "name": "Invitation broadside",
+      "industry": "Interiors and home services",
+      "hierarchy": "A modest identifying heading and compact enquiry action form the opening address band. The invitation in the lead field becomes the dominant full-width statement. Beneath it, an image and the practical preparation occupy an adjoining reference stage. The early action belongs to the identifying band, while the larger invitation leads the reading. This is not a campaign headline, body-led proposal or compact directory orientation. Narrow and enlarged-text views restore one complete heading, invitation, preparation, image and action sequence. Removing the image leaves complete preparation beneath the invitation."
+    },
+    {
+      "id": "hero-picture-caption-opening",
+      "name": "Picture caption opening",
+      "industry": "Travel and accommodation",
+      "hierarchy": "An image opens the wide composition. Only the identifying title and invitation share a contiguous opaque caption across its lower edge: the title begins inside the picture and the invitation continues just beyond it. The substantial preparation and enquiry action occupy a separate closing band below. This differs from a cover note containing the entire introduction, a title-only plaque inside the image, and a scene behind both opening and practical reading. The image is illustrative context; narrow, enlarged-text and no-image versions keep a complete linear introduction."
+    },
+    {
+      "id": "hero-editorial-masthead",
+      "name": "Editorial masthead",
+      "industry": "Professional services",
+      "hierarchy": "The masthead establishes the purpose before the visitor reaches a lower explanatory band. At desktop width, the action occupies a separate rail beside the brief. An optional image follows the complete masthead rather than forming a standard text/photo split."
+    },
+    {
+      "id": "hero-consultation-title-rail",
+      "name": "Consultation title rail",
+      "industry": "Home services",
+      "hierarchy": "The title holds the left rail while the lead, practical brief and action form one reading column on the right. The optional image sits beneath both rails, so the title and its supporting information remain together with or without a photo."
+    },
+    {
+      "id": "hero-compact-directory-header",
+      "name": "Compact directory header",
+      "industry": "Education",
+      "hierarchy": "The desktop top band puts the title and help action together. A short orientation and a separated comparison note sit below it. On small screens, the natural heading, explanation and action order remains readable without a fixed-height banner."
+    },
+    {
+      "id": "hero-document-cover",
+      "name": "Exhibition brief cover",
+      "industry": "Museums and culture",
+      "hierarchy": "The upper cover introduces the story; the lower footer explains what an enquiry should contain. An optional image joins only the upper cover, while the practical brief stays below. With no image, the heading and standfirst span the cover and the footer remains a separate band."
+    },
+    {
+      "id": "hero-setting-title-plaque",
+      "name": "Setting title plaque",
+      "industry": "Restaurants and hospitality",
+      "hierarchy": "Only the title sits on an opaque plaque inside the image stage. The invitation and practical enquiry brief follow outside that scene in separate reading lanes; the whole introduction is not an overlay card."
+    },
+    {
+      "id": "hero-choice-working-stage",
+      "name": "Choice working stage",
+      "industry": "Retail and ecommerce",
+      "hierarchy": "The title and standfirst form a complete opening. Below them the practical reading and image share a working stage; one full-width action closes both, rather than belonging to a text-only split column."
+    },
+    {
+      "id": "hero-brief-islands",
+      "name": "Brief islands",
+      "industry": "SaaS and IT",
+      "hierarchy": "An image connects two independently protected reading islands: title and standfirst introduce the purpose above; practical brief and action close below on the other side. Without media the islands become two complete adjacent reading zones with no reserved scene gap."
+    },
+    {
+      "id": "hero-practical-scene-note",
+      "name": "Practical scene note",
+      "industry": "Restaurants and hospitality",
+      "hierarchy": "The oversized title and invitation introduce the scene from outside it. Only the practical body occupies an opaque note inside the picture field; the native enquiry action is a separate tab crossing its lower edge. The scene is neither behind the entire introduction nor interrupted by a title-only plaque or contiguous title/lead caption. Narrow and enlarged-text views place the complete scene between invitation and preparation; removing media removes the scene overlap entirely."
+    },
+    {
+      "id": "hero-persistent-enquiry-margin",
+      "name": "Persistent enquiry margin",
+      "industry": "Creative studios and professional services",
+      "hierarchy": "A full-width headline and invitation introduce a source-ordered image-to-practical-reading sequence. The native enquiry action occupies its own persistent margin beside that sequence and stays available while the visitor reads; it does not accompany the opening headline, become a third full-height introduction zone or close a single text-only split column. Narrow, enlarged-text and reduced-motion views restore one linear introduction with an ordinary closing action. Without media, preparation and enquiry remain complete with no image gap."
+    },
+    {
+      "id": "hero-standfirst-compass",
+      "name": "Standfirst compass",
+      "industry": "Automotive services",
+      "hierarchy": "A practical standfirst holds a full-height preparation margin. The headline, image, detailed brief and action form the adjoining main record; the margin summarizes what to bring rather than repeating the title."
+    },
+    {
+      "id": "hero-captioned-reference",
+      "name": "Captioned reference",
+      "industry": "Travel and accommodation",
+      "hierarchy": "The image and its practical reading note share one reference column. The headline and invitation form a separate introduction beside it, and a shared action closes both columns."
+    },
+    {
+      "id": "hero-checking-console",
+      "name": "Checking console",
+      "industry": "Retail and ecommerce",
+      "hierarchy": "A complete title and standfirst open the header. The lower decision stage has independent preparation, image and action compartments, making the next step adjacent to the evidence rather than attaching it to the introduction."
+    },
+    {
+      "id": "hero-afterword-invitation",
+      "name": "Afterword invitation",
+      "industry": "Restaurants and hospitality",
+      "hierarchy": "The headline and preparation lead into the image. The standfirst becomes a concise afterword beside the final enquiry action, turning the visual pause into a closing invitation instead of putting the invitation before the reading."
+    },
+    {
+      "id": "hero-reference-companion",
+      "name": "Reference companion",
+      "industry": "Travel",
+      "hierarchy": "A complete heading and standfirst precede a reading stage. The reference image remains beside the practical reading as it scrolls, while the action belongs to the reading column. It is a native sticky companion, not a fixed backdrop or an image beside the entire introduction."
+    },
+    {
+      "id": "hero-inset-illustration",
+      "name": "Inset illustration",
+      "industry": "Home services",
+      "hierarchy": "The image occupies an inset inside the body reading stage. Opening lines flow beside it and later prose recovers the full measure underneath; heading, standfirst and final action remain outside that changing reading measure."
+    },
+    {
+      "id": "hero-picture-action-stage",
+      "name": "Picture action stage",
+      "industry": "Restaurants and hospitality",
+      "hierarchy": "The complete introductory reading comes before the image. The enquiry action is an opaque closing bar inside that image stage, so the visual pause leads directly to the next conversation rather than following an already completed call to action."
+    },
+    {
+      "id": "hero-enquiry-triptych",
+      "name": "Enquiry triptych",
+      "industry": "SaaS and IT",
+      "hierarchy": "Image, complete introduction and action are three independent full-height zones. The action has its own end compartment beside the whole reading, while the image remains a separate reference; it is not the title/image/support split used by the launch design."
+    },
+    {
+      "id": "hero-frontispiece-brief",
+      "name": "Frontispiece brief",
+      "industry": "Retail and ecommerce",
+      "hierarchy": "A broad image opens the desktop composition. Its standfirst forms a caption-like lane beneath, while the actual title, practical body and action form a complete adjacent brief. The headline belongs to the lower reading stage rather than sitting above or inside the picture."
+    },
+    {
+      "id": "hero-proposal-statement",
+      "name": "Proposal statement",
+      "industry": "Logistics and business services",
+      "hierarchy": "A modest h1 or h2 identifies the service. The compact lead occupies its own opening margin beside a larger, readable practical proposal in the body field. Below them, a complete reference image and a compact enquiry action form a separate evidence-and-next-step stage. The body, rather than the heading, carries the dominant statement. This differs from a campaign headline, an ordinary letter column, a title/image/brief triptych and an image beside the complete introduction. Without media, the action closes the proposal directly; narrow and enlarged-text layouts follow heading, invitation, proposal, image when present and action."
+    },
+    {
+      "id": "hero-title-bridge",
+      "name": "Title bridge",
+      "industry": "Restaurants and hospitality",
+      "hierarchy": "The heading alone bridges the seam between the reading panel and an adjoining image field. The invitation, practical brief and action remain entirely on paper underneath. This is an opaque title crossing the picture edge, not a complete overlay introduction or a title plaque inside the picture. Narrow and enlarged-text layouts put the whole image between the invitation and brief; without an image the complete introduction uses a normal reading measure."
+    },
+    {
+      "id": "hero-practical-reading-spread",
+      "name": "Practical reading spread",
+      "industry": "SaaS and IT services",
+      "hierarchy": "A compact opening and optional reference illustration form one introductory margin. The complete practical body flows continuously down two reading columns in the adjoining spread, with one action after that reading. These are source-ordered text columns within one editable body, not independent cards, multiple briefs or a title/photo split. At narrow widths and enlarged text the reading is linear. Removing the image leaves the complete opening and reading spread without an empty picture compartment."
+    },
+    {
+      "id": "hero-scene-reading-room",
+      "name": "Scene reading room",
+      "industry": "Hospitality",
+      "hierarchy": "The optional image occupies the whole section behind the introduction, including its padding. All copy and the action share one fully opaque reading surface inside that scene; the surface does not cross an image edge. Its height follows the complete copy. Without an image the reading surface becomes a plain, complete introduction, with no empty scene reserved."
+    },
+    {
+      "id": "hero-image-reading-plate",
+      "name": "Image reading plate",
+      "industry": "Retail and ecommerce",
+      "hierarchy": "The title stands above an optional full-width image shown without cropping. Below that image, the short invitation occupies a left reading lane while the practical preparation and its action share the right lane. The image is between the title and the complete supporting reading stage, rather than beside a title or after a finished introduction. Without an image, the same two reading roles follow the title directly. Phones read title, image when present, invitation, preparation and action in one column."
+    },
+    {
+      "id": "hero-table-medallion-masthead",
+      "name": "Table medallion masthead",
+      "industry": "Restaurants and dining",
+      "hierarchy": "A compact circular food medallion and quiet eyebrow open a broad typographic dining masthead. The monumental centred title is the principal image; a restrained practical footer and native action complete its base. The illustration acts as a small culinary signature above the statement rather than a panoramic picture stage or an image beside the complete invitation."
+    },
+    {
+      "id": "hero-retreat-picture-poster",
+      "name": "Retreat picture poster",
+      "industry": "Travel and accommodation",
+      "hierarchy": "A small opening line and oversized centred headline crown a complete destination scene. A compact full-measure practical footer follows the image, with its native enquiry at the far end. Stepped corner marks and a fine accent rail make one picture poster: the invitation is above the scene and the practical reading is below, with no overlay or adjacent hero copy panel."
+    },
+    {
+      "id": "hero-studio-closing-signature",
+      "name": "Studio closing signature",
+      "industry": "Creative studios",
+      "hierarchy": "An illustrated studio and a distinct invitation/preparation column establish the work before the monumental identifying headline signs the entire spread below. The compact native enquiry shares that closing baseline. The image does not accompany the headline in a standard split, and the headline is neither an overlaid plaque nor an opening campaign row. Phones restore a clear title-first introduction."
+    },
+    {
+      "id": "hero-product-stage",
+      "name": "Gather round the table",
+      "industry": "Restaurants and neighbourhood dining",
+      "hierarchy": "A compact eyebrow, oversized centred heading, concise dining invitation and native table enquiry precede a separate panoramic image stage. A stepped graphic edge frames the scene without introducing extra controls or factual claims. Mobile keeps the full invitation before a taller, legible image; the image is optional and all fields remain editable."
+    },
+    {
+      "id": "hero-cover-note",
+      "name": "The slow weekend",
+      "industry": "Hospitality",
+      "hierarchy": "A wide destination scene leads into a centred opaque paper invitation that crosses the lower image edge. Its eyebrow and oversized headline occupy an editorial column; complete practical copy and a native enquiry action occupy the adjoining lane. The whole introduction remains on the solid paper surface. Mobile moves to one deliberate reading column, while removing the image removes the overlap rather than leaving an empty stage."
+    },
+    {
+      "id": "hero-project-brief",
+      "name": "Project introduction",
+      "industry": "Design and professional services",
+      "hierarchy": "Image left and heading with lead right; a ruled project brief and action form a separate full-width lower reading stage."
+    },
+    {
+      "id": "hero-workbench-intro",
+      "name": "Workshop workbench",
+      "industry": "Making and workshops",
+      "hierarchy": "Left column holds the title and image; right column holds a ruled lead, practical preparation brief and session enquiry action across the stage height."
+    },
+    {
+      "id": "hero-invitation-running-start",
+      "name": "Studio project spotlight",
+      "industry": "Interior design and creative studios",
+      "hierarchy": "A compact service label introduces an oversized editorial headline. A concise invitation and clear enquiry action sit beside an arched project scene, framed by an offset accent shape and geometric detail. The image and copy have different visual roles, with an intentional stacked composition on small screens."
+    },
+    {
+      "id": "hero-captioned-afterbrief",
+      "name": "Workshop performance canvas",
+      "industry": "Vehicle and workshop services",
+      "hierarchy": "A compact invitation opens the charcoal canvas. A tightly tracked oversized title takes the foreground and extends over the image seam, while the concise practical brief and accent-color action remain on the solid reading side. A diagonal image edge and restrained graphic stripes give the reference a purposeful workshop frame. Narrow and enlarged-text layouts retain a strong title, complete uncropped image, practical copy and native action without overlay collisions. This is a replacement art-direction prototype for the existing hero-captioned-afterbrief, not another catalog count."
+    }
+  ],
+  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 24-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
+  "unapprovedPrototypeIds": [],
+  "qualityApprovedIds": [
+    "hero-invitation-running-start",
+    "hero-captioned-afterbrief"
+  ],
+  "qualityApprovedDesigns": 2,
+  "qualityRemaining": 998,
+  "independentlyReviewedBatchIds": [
+    "section-cards-illustrated-service-deck",
+    "section-cards-scene-title-tiles",
+    "section-pricing-consultation-duo",
+    "section-pricing-proposal-panels",
+    "section-faq-question-card-grid",
+    "section-faq-answer-reading-sheets",
+    "section-facts-enquiry-signal-tiles",
+    "section-facts-planning-diptych",
+    "section-cta-enquiry-doorway",
+    "section-cta-occasion-centre-stage",
+    "section-form-studio-enquiry-wall",
+    "section-form-correspondence-sheet",
+    "section-testimonials-illustrated-principle-notes",
+    "section-testimonials-source-headed-quotations",
+    "section-features-opening-brief-checks",
+    "section-features-editorial-preparation-notes",
+    "hero-table-medallion-masthead",
+    "hero-retreat-picture-poster",
+    "hero-studio-closing-signature",
+    "section-content-cut-corner-letter",
+    "section-content-studio-three-zone-article",
+    "section-content-photo-led-occasion-article",
+    "section-gallery-asymmetric-stay-lookbook",
+    "section-gallery-editorial-cover-spread"
+  ],
+  "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
+  "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78"
+}

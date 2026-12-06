@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "hero-standfirst-compass",
+      "name": "Standfirst compass",
+      "industry": "Automotive services",
+      "description": "A practical standfirst holds a full-height preparation margin. The headline, image, detailed brief and action form the adjoining main record; the margin summarizes what to bring rather than repeating the title.",
+      "task": "Give the vehicle assessment a clear starting point",
+      "hierarchy": "A practical standfirst holds a full-height preparation margin. The headline, image, detailed brief and action form the adjoining main record; the margin summarizes what to bring rather than repeating the title.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Give the vehicle assessment a clear starting point",
+        "subheading": "Bring the vehicle reference, what you noticed and when the change became apparent into one enquiry.",
+        "body": "Describe the observation in your own words and identify the vehicle or existing service record it concerns. Ask what information the assessment requires and how the proposed scope will be explained before work is authorized. Keep the applicable reference with later questions so the conversation stays connected to the same vehicle.",
+        "image_url": "/assets/builder-demos/auto-hero.webp",
+        "image_alt": "Illustrated dark blue car in a workshop with a lift, tool wall and wheeled yellow cabinet.",
+        "button": {
+          "label": "Discuss an assessment",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-standfirst-compass",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "hero-captioned-reference",
+      "name": "Captioned reference",
+      "industry": "Travel and accommodation",
+      "description": "The image and its practical reading note share one reference column. The headline and invitation form a separate introduction beside it, and a shared action closes both columns.",
+      "task": "Choose the room around the way you will stay",
+      "hierarchy": "The image and its practical reading note share one reference column. The headline and invitation form a separate introduction beside it, and a shared action closes both columns.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Choose the room around the way you will stay",
+        "subheading": "Start with who is travelling, the room arrangement you are considering and the details that would affect everyday use.",
+        "body": "Use the room description to check the bed arrangement, circulation and the facilities relevant to your plans. Keep questions about access, luggage or personal equipment with the room reference, then ask the team to confirm any detail that could change your choice.",
+        "image_url": "/assets/builder-demos/stay-detail.webp",
+        "image_alt": "Illustrated bedroom with a carved wooden bed, green blanket, armchair and garden-facing window.",
+        "button": {
+          "label": "Discuss a room choice",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-captioned-reference",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "hero-checking-console",
+      "name": "Checking console",
+      "industry": "Retail and ecommerce",
+      "description": "A complete title and standfirst open the header. The lower decision stage has independent preparation, image and action compartments, making the next step adjacent to the evidence rather than attaching it to the introduction.",
+      "task": "Connect the product detail to the choice you need to make",
+      "hierarchy": "A complete title and standfirst open the header. The lower decision stage has independent preparation, image and action compartments, making the next step adjacent to the evidence rather than attaching it to the introduction.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          4,
+          5,
+          3
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Connect the product detail to the choice you need to make",
+        "subheading": "Use the exact item reference to bring the description, the visual example and your practical question together.",
+        "body": "Explain the intended setting and the dimensions, material or care detail you want to check. Keep the option or finish you are considering with the enquiry so the answer concerns the actual item. A useful next step resolves the detail that would affect your choice before you order.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
+        "button": {
+          "label": "Check an item detail",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-checking-console",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "hero-afterword-invitation",
+      "name": "Afterword invitation",
+      "industry": "Restaurants and hospitality",
+      "description": "The headline and preparation lead into the image. The standfirst becomes a concise afterword beside the final enquiry action, turning the visual pause into a closing invitation instead of putting the invitation before the reading.",
+      "task": "Gather around a meal planned for your group",
+      "hierarchy": "The headline and preparation lead into the image. The standfirst becomes a concise afterword beside the final enquiry action, turning the visual pause into a closing invitation instead of putting the invitation before the reading.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Gather around a meal planned for your group",
+        "subheading": "Bring your dates, group and practical questions into the booking conversation.",
+        "body": "Start with the occasion and the people coming together. Explain which dates are fixed and the seating, access or dietary questions you would like the team to check. Keep the practical details in one enquiry so the discussion can concern the gathering you actually have in mind.",
+        "image_url": "/assets/builder-demos/table-detail.webp",
+        "image_alt": "Illustrated plate of roasted vegetables and herbs on a terracotta table with bowls and an oil jug.",
+        "button": {
+          "label": "Discuss your gathering",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-afterword-invitation",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

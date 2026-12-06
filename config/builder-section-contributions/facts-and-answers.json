@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-facts-arrival-brief",
+      "name": "Arrival brief and support index",
+      "industry": "Venues and visitor services",
+      "description": "One primary arrival explanation sits beside a compact index of supporting visit information.",
+      "task": "Find the arrival point first, then check the route, a quieter pause and the contact for access arrangements.",
+      "hierarchy": "The first fact becomes the primary reading brief: a compact value above a larger explanation. Three quieter supporting facts form an adjacent index, rather than competing with the arrival point.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Start your visit in the right place",
+        "facts": [
+          {
+            "value": "Arrival point",
+            "label": "Enter through the courtyard reception. The welcome team can help you find the lift and the route to your booked space."
+          },
+          {
+            "value": "Route guide",
+            "label": "The visitor map shows entrances, lifts and shared spaces. Keep it with your booking details."
+          },
+          {
+            "value": "Quiet pause",
+            "label": "A quieter waiting area is marked on the visitor map."
+          },
+          {
+            "value": "Ask ahead",
+            "label": "Contact the welcome team before your visit to discuss access arrangements."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-arrival-brief",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-captioned-preparation",
+      "name": "Captioned preparation notes",
+      "industry": "Making and workshops",
+      "description": "Practical explanations lead each note; short fact values become compact captions at its foot.",
+      "task": "Choose three useful things to bring to an initial workshop conversation.",
+      "hierarchy": "Three explanation-first notes give the practical reason before the quiet value caption. This reverses the usual large-value-over-small-label treatment without inventing statistics or extra fields.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Bring a useful starting point",
+        "facts": [
+          {
+            "value": "A notebook",
+            "label": "Keep your measurements, questions and ideas together so you can return to the details after the conversation."
+          },
+          {
+            "value": "A reference",
+            "label": "A sketch or reference picture helps explain the shape, finish or everyday use you have in mind."
+          },
+          {
+            "value": "A sample",
+            "label": "If the project involves an existing material, ask the host whether a small sample would help with the discussion."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-captioned-preparation",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-answer-desk",
+      "name": "Question and answer desk",
+      "industry": "Digital products",
+      "description": "An opened question stays in its own left-hand margin while the complete answer occupies the adjacent reading lane.",
+      "task": "Check the practical questions involved in moving a project into a shared workspace.",
+      "hierarchy": "Each native disclosure is an independent row. When opened on a wider screen, the question and answer sit alongside one another; phones place the answer beneath its question. Multiple answers stay separately visible.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Before you move a project",
+        "entries": [
+          {
+            "question": "Where should I start?",
+            "answer": "Choose one active project as a starting point. Gather its brief, current tasks and supporting files, then decide what the team needs to use first. Keeping the first move focused makes it easier to check the setup before bringing in more work."
+          },
+          {
+            "question": "What can I bring across?",
+            "answer": "Check the available import and file options before moving existing material. Keep the originals while you compare the imported notes, task details and file references with the source project."
+          },
+          {
+            "question": "How should I involve teammates?",
+            "answer": "Agree who needs access and what each person will work on. Invite the team after checking the project structure and permissions, then show everyone where to find the brief and active tasks."
+          },
+          {
+            "question": "How do I check the move?",
+            "answer": "Open the important files, review a few representative tasks and ask a teammate to check their access. Keep a note of anything still missing so the project team can resolve it before relying on the new workspace."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-answer-desk",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-reading-columns",
+      "name": "Long answer reading folio",
+      "industry": "Community workshops",
+      "description": "Full-width questions open into balanced reading columns for answers that need more explanation.",
+      "task": "Understand the preparation and coordination involved in arranging a group workshop.",
+      "hierarchy": "A full-width native question introduces each topic. The opened answer flows down its first reading column and continues in the second, with a rule marking the column boundary. Each answer has its own natural height; phones use a single column.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Plan a group workshop with the host",
+        "entries": [
+          {
+            "question": "What should our organiser discuss first?",
+            "answer": "Start with the kind of activity your group would enjoy and what people hope to take away from it. Tell the host about the group, the preferred dates and any experience people already have. A simple example or reference can help explain the idea.\n\nThe host can then discuss a suitable format, space and materials. Bring up access requirements and any practical limits at this stage, rather than leaving them until arrival. Before confirming, make sure you understand what the session includes, what the group needs to bring and who will coordinate further questions. Keep the agreed outline with your booking information so the organiser and host can refer to the same plan."
+          },
+          {
+            "question": "How should we prepare the group?",
+            "answer": "Share the agreed activity and practical arrangements with everyone taking part. Include the arrival point, the session information supplied by the host and any items people have been asked to bring. Make clear who in the group can answer planning questions or pass a question to the host.\n\nAsk participants to raise access or participation needs with the organiser in good time. If the group’s plan changes, check the change with the host before passing on revised instructions. Keep the preparation focused on the agreed activity: people should arrive knowing what to expect, while the host remains the source for workshop-specific guidance and any required tool introductions."
+          },
+          {
+            "question": "What happens when we arrive?",
+            "answer": "The organiser should meet the host at the agreed arrival point and confirm that the group is ready to begin. The host introduces the space, explains how the activity will run and covers the workshop arrangements relevant to the session. Give people time to ask questions before the practical work starts.\n\nDuring the session, use the agreed contact if a participant needs help or the group needs a pause. Leave time at the end to gather work, check any care or storage information provided by the host and make sure everyone knows what can be taken away. The organiser can bring any follow-up questions together after the visit, using the booking reference and the agreed session outline."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-reading-columns",
+          "tone": "dark",
+          "spacing": "roomy"
+        }
+      }
+    }
+  ]
+}

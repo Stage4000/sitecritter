@@ -1,0 +1,221 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-cards-scene-caption-choices",
+      "name": "Scene caption choices",
+      "industry": "Travel and hospitality",
+      "description": "Each subject introduces an image stage with its practical explanation on an opaque caption surface. The next action stays outside the picture, clearly attached to the complete choice.",
+      "task": "Ask about the part of the stay that shapes your plan",
+      "hierarchy": "Each subject introduces an image stage with its practical explanation on an opaque caption surface. The next action stays outside the picture, clearly attached to the complete choice.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Ask about the part of the stay that shapes your plan",
+        "items": [
+          {
+            "heading": "The setting for the stay",
+            "body": "Explain the dates and the kind of stay you are considering. Ask about the arrival point, the surrounding routes and any practical arrangement that could affect the plan before making travel commitments.",
+            "image_url": "/assets/builder-demos/stay-hero.webp",
+            "image_alt": "Illustrated timber cabin with a stone terrace, lit windows and a garden beside a misty forest.",
+            "button": {
+              "label": "Discuss the setting",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "The room arrangement",
+            "body": "Start with who is travelling and the room arrangement you need to discuss. Keep questions about circulation, luggage or personal equipment with the relevant room description.",
+            "image_url": "/assets/builder-demos/stay-detail.webp",
+            "image_alt": "Illustrated bedroom with a carved wooden bed, green blanket, armchair and garden-facing window.",
+            "button": {
+              "label": "Ask about the room",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "A meal together",
+            "body": "Share the occasion and the group you are considering. Bring the seating, access or dietary questions you would like the team to check for the actual gathering.",
+            "image_url": "/assets/builder-demos/table-hero.webp",
+            "image_alt": "Illustrated terracotta restaurant dining room with round tables, upholstered booths, pendant lights and an arched window.",
+            "button": {
+              "label": "Discuss a gathering",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-scene-caption-choices",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-image-action-cassettes",
+      "name": "Image action cassettes",
+      "industry": "Retail and home furnishings",
+      "description": "The descriptive brief owns one side of each choice; its image and enquiry action form a single adjoining cassette. The action belongs to the reference being examined, rather than ending the text column.",
+      "task": "Connect the reference to the detail you want to check",
+      "hierarchy": "The descriptive brief owns one side of each choice; its image and enquiry action form a single adjoining cassette. The action belongs to the reference being examined, rather than ending the text column.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Connect the reference to the detail you want to check",
+        "items": [
+          {
+            "heading": "Materials and finish",
+            "body": "Keep the exact item or finish reference with questions about material, care and the options shown. Explain the detail that could affect everyday use before treating a similar sample as the same selection.",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
+            "button": {
+              "label": "Check a finish detail",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Dimensions in context",
+            "body": "Describe the intended setting and the space that needs to remain usable around the item. Compare the published dimensions with that context and identify the point you want the team to confirm.",
+            "image_url": "/assets/builder-demos/studio-hero.webp",
+            "image_alt": "Illustrated green studio with a curved desk, computer, sofa and large window.",
+            "button": {
+              "label": "Discuss the room fit",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-image-action-cassettes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-outline-enquiry-pockets",
+      "name": "Outline enquiry pockets",
+      "industry": "Automotive services",
+      "description": "Each enquiry subject interrupts the top of its own outlined reading pocket. The explanation continues into an inline action, keeping the scope and its next conversation in one reading unit.",
+      "task": "Choose the conversation that matches the work record",
+      "hierarchy": "Each enquiry subject interrupts the top of its own outlined reading pocket. The explanation continues into an inline action, keeping the scope and its next conversation in one reading unit.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose the conversation that matches the work record",
+        "items": [
+          {
+            "heading": "Start an assessment",
+            "body": "Identify the vehicle and describe what you have observed. Ask which information is needed for the assessment and how its scope will be explained before work is authorized.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss an assessment",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Clarify a proposal",
+            "body": "Keep the proposed work reference with questions about the scope, exclusions or applicable terms. Identify the detail that needs clarification before treating the proposal as an agreed instruction.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a proposal",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Revisit a work record",
+            "body": "Use the vehicle and relevant work reference to connect a later question to the same record. Explain the point you want to revisit and retain any answer with the existing file.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss a work record",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-outline-enquiry-pockets",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-checkpoint-signatures",
+      "name": "Checkpoint signatures",
+      "industry": "SaaS and IT",
+      "description": "Each preparation passage closes with its native step number and a compact decision label. The sequence reads from the evidence into the checkpoint, rather than reserving a permanent number gutter beside the explanation.",
+      "task": "Make the next workflow decision traceable",
+      "hierarchy": "Each preparation passage closes with its native step number and a compact decision label. The sequence reads from the evidence into the checkpoint, rather than reserving a permanent number gutter beside the explanation.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Make the next workflow decision traceable",
+        "steps": [
+          {
+            "heading": "Agree the trial",
+            "body": "Before trying a change, identify one workflow, the people involved and the question the trial should answer. Keep the scope contained enough that the observations can be compared with that question."
+          },
+          {
+            "heading": "Review the example",
+            "body": "Use a small example of the actual work to check the proposed arrangement. Record what happened and distinguish a result you observed from an explanation that has not been confirmed."
+          },
+          {
+            "heading": "Confirm the scope",
+            "body": "Review the example with the person responsible for the workflow. Resolve the remaining question and record what the next stage covers before extending the change to more work or more people."
+          },
+          {
+            "heading": "Keep the decision",
+            "body": "Retain the agreed references, working owner and open questions together. The record should let another person understand which decision was made and where a later change request belongs."
+          }
+        ],
+        "style": {
+          "layout": "section-process-checkpoint-signatures",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

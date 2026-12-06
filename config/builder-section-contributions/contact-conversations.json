@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-form-message-workspace",
+      "name": "Message workspace",
+      "industry": "Professional services",
+      "description": "An identity-field rail sits beside a larger writing area, with the native privacy note and send action below.",
+      "task": "Send a project question with enough context to begin a useful scope discussion.",
+      "hierarchy": "The introduction leads to a form workspace: name, email and optional phone stay together; the message occupies the adjacent larger area.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Start with the question you want to resolve",
+        "intro": "Describe the work you are considering, the people it is for and the decision you need help making. A rough outline is enough to start the conversation.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send project enquiry",
+        "success_message": "Thanks. Your enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-message-workspace",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-enquiry-ledger",
+      "name": "Enquiry ledger",
+      "industry": "Workshops and education",
+      "description": "Full-width labeled rows present contact details and a message as a simple, readable enquiry record.",
+      "task": "Ask about a workshop while keeping contact information and the practical participation question easy to review.",
+      "hierarchy": "Each field has a dedicated label track beside its control; the message, privacy note and send action complete the same record.",
+      "preview_rows": [
+        [
+          3,
+          9
+        ],
+        [
+          3,
+          9
+        ],
+        [
+          3,
+          9
+        ],
+        [
+          3,
+          9
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about a workshop",
+        "intro": "Tell us the activity you want to explore and any starting skills or access arrangements that matter to your enquiry. Include the question you would like answered before choosing a session.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send workshop question",
+        "success_message": "Thanks. Your enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-enquiry-ledger",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-reply-rail",
+      "name": "Conversation reply rail",
+      "industry": "Community organizations",
+      "description": "A contact-details band opens into a writing area beside a clear privacy-and-send rail.",
+      "task": "Contact a community program about suitability or participation arrangements.",
+      "hierarchy": "Name, email and optional phone form the opening band; the message sits below beside the native handling note and send action.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Find the right starting conversation",
+        "intro": "Share the activity you are interested in and what you hope to take part in. If an arrangement would help you participate, describe what you need so it can be discussed before you make plans.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send participation enquiry",
+        "success_message": "Thanks. Your enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-reply-rail",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

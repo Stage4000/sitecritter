@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-facts-enquiry-reference-band",
+      "name": "Enquiry reference band",
+      "industry": "Retail and ecommerce",
+      "description": "A quiet aligned term masthead opens one shared band of substantial explanations.",
+      "task": "Distinguish the product detail, order record and delivery enquiry before contacting a store.",
+      "hierarchy": "Short terms share a continuous masthead while their larger explanations occupy a common reading band. These are not large-value tiles or an opening hero with supporting facts. Real list items remain intact through subgrid; narrow and enlarged text restores independent source-order notes.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Use the reference that belongs to your question",
+        "facts": [
+          {
+            "value": "Product",
+            "label": "Keep the item name, option and published details with a question about the piece itself. A similar item can have a different size, finish or set of options."
+          },
+          {
+            "value": "Order",
+            "label": "Use the order reference when asking about the purchase. Keep any change request with that record, and distinguish the request from a change the store has confirmed."
+          },
+          {
+            "value": "Delivery",
+            "label": "Keep the delivery details and the contact information supplied with the order together. Refer to the current dispatch information rather than assuming an earlier arrangement still applies."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-enquiry-reference-band",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-project-field-records",
+      "name": "Project field records",
+      "industry": "Professional services",
+      "description": "Each quiet term names an expansive explanatory field from within its upper boundary.",
+      "task": "Separate the three records needed for a useful project handover.",
+      "hierarchy": "Small terms act as inset field legends, not large statistical headings. Each complete explanation occupies a generous independent reading field beneath its own boundary; the content is primary and the term remains an attached reference. This is neither a governed enclosing case nor a label/detail ledger.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Keep the handover records distinct",
+        "facts": [
+          {
+            "value": "Working brief",
+            "label": "Retain the current purpose, the work included and the questions still open in one account. A person joining the project should be able to distinguish the agreed brief from an earlier idea."
+          },
+          {
+            "value": "Decision record",
+            "label": "Keep each decision with its reason and the material it concerns. Record who can confirm an open point, so later work does not depend on finding the original conversation."
+          },
+          {
+            "value": "Next owner",
+            "label": "Name the person or team taking the next action and keep the relevant contact route with that task. When responsibility changes, pass on the working context as well as the name."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-project-field-records",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-visit-position-statement",
+      "name": "Visit position statement",
+      "industry": "Public information",
+      "description": "A substantial opening statement precedes a quieter compact support digest.",
+      "task": "Understand the purpose and practical boundaries of a community-space visit before making arrangements.",
+      "hierarchy": "The opening account is the dominant full-width reading statement. The remaining details form one compact supporting digest beneath it; no floating premise, permanent sidebar or equal-weight card grid competes with that account. Source order keeps the same emphasis on phones.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Plan a visit to the community space",
+        "items": [
+          "A useful visit starts with the activity you want the space to support. Bring the question, the people involved and the setting you need to understand, so the conversation can focus on how the place would be used.",
+          "Keep the proposed date and the way the group will arrive with the enquiry. A request for a visit remains separate from a confirmed arrangement.",
+          "Raise access questions with the host before making plans for the group. Explain the practical requirement rather than assuming every area has the same arrangement.",
+          "Retain the host\u2019s directions and the contact route for a change to the plan. Share the confirmed details with the people who will attend."
+        ],
+        "style": {
+          "layout": "section-features-visit-position-statement",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

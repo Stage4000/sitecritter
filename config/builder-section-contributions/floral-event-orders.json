@@ -1,0 +1,701 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-floral-studio-event-order-intro",
+      "name": "Floral studio event order intro",
+      "industry": "Independent floral studios",
+      "description": "A wide room image joins a smaller opening note. A full-width closing strip keeps the next contact clear without covering the image.",
+      "task": "Start with the event and the room",
+      "hierarchy": "A wide room image joins a smaller opening note. A full-width closing strip keeps the next contact clear without covering the image.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with the event and the room",
+        "body": "Tell the florist what the event is, when it happens and where the pieces will go. A photo of the room can help show scale and how people move through it.\n\nAsk what sizes, colors and dates are helpful before the first quote.",
+        "image_url": "/assets/builder-demos/table-hero.webp",
+        "image_alt": "Example dressed dining room used to introduce an event floral plan",
+        "style": {
+          "layout": "section-content-floral-studio-event-order-intro",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-floral-order-event-start-keys",
+      "name": "Floral order event start keys",
+      "industry": "Florist order desks",
+      "description": "A wide date box makes the first line. The venue and table details share two smaller cells immediately beneath it.",
+      "task": "Three details to send first",
+      "hierarchy": "A wide date box makes the first line. The venue and table details share two smaller cells immediately beneath it.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Three details to send first",
+        "facts": [
+          {
+            "value": "Date",
+            "label": "Use the date and the time the pieces are needed."
+          },
+          {
+            "value": "Venue",
+            "label": "Name the room or site."
+          },
+          {
+            "value": "Where flowers go",
+            "label": "Say whether the pieces are for tables, an entrance or a gift."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-floral-order-event-start-keys",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-floral-event-ask-for-color-sample",
+      "name": "Floral event ask for color sample",
+      "industry": "Florist studios",
+      "description": "A large centered heading opens a narrow framed title rail. A low supporting note and action are split on the next line.",
+      "task": "Ask what colors can work together",
+      "hierarchy": "A large centered heading opens a narrow framed title rail. A low supporting note and action are split on the next line.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask what colors can work together",
+        "body": "Share the colors you want to keep and any tones you prefer to avoid. Ask the florist what it can source for your date.",
+        "button": {
+          "label": "Ask about color choices",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-floral-event-ask-for-color-sample",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-floral-event-order-scope-paths",
+      "name": "Floral event order scope paths",
+      "industry": "Event floral studios",
+      "description": "A wide illustrated first card gets the main choice above two narrower, independent routes for pickup and event delivery.",
+      "task": "Choose the kind of order to discuss",
+      "hierarchy": "A wide illustrated first card gets the main choice above two narrower, independent routes for pickup and event delivery.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose the kind of order to discuss",
+        "items": [
+          {
+            "heading": "Event pieces",
+            "body": "Show where the pieces will go and how much room there is.",
+            "image_url": "/assets/builder-demos/advisory-hero.webp",
+            "image_alt": "Example venue seating and side tables for an event flower order",
+            "button": {
+              "label": "Ask about event flowers",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Pickup order",
+            "body": "Tell the shop your date and likely collection time.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about pickup",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Venue delivery",
+            "body": "Name the venue and who can receive the order.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about delivery",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-floral-event-order-scope-paths",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-floral-studio-season-and-swap-questions",
+      "name": "Floral studio season and swap questions",
+      "industry": "Independent florists",
+      "description": "A wide answer opens the left pane. Two shorter questions form a taller list to its right without moving the main answer.",
+      "task": "What if a flower is not available?",
+      "hierarchy": "A wide answer opens the left pane. Two shorter questions form a taller list to its right without moving the main answer.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What if a flower is not available?",
+        "entries": [
+          {
+            "question": "Can you promise a specific flower?",
+            "answer": "Ask what can be confirmed for the date and which alternatives the florist recommends."
+          },
+          {
+            "question": "Can I name a color to avoid?",
+            "answer": "Tell the florist before the quote, and ask how that preference will be recorded."
+          },
+          {
+            "question": "Who agrees to a change?",
+            "answer": "Name the person who should confirm changes before the order is made."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-floral-studio-season-and-swap-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-floral-event-order-quote-compare",
+      "name": "Floral event order quote compare",
+      "industry": "Florist quote teams",
+      "description": "Two upper cards share uneven widths, and a full-width lower row explains the delivery scope separately.",
+      "task": "Compare what the floral quote includes",
+      "hierarchy": "Two upper cards share uneven widths, and a full-width lower row explains the delivery scope separately.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare what the floral quote includes",
+        "body": "Illustrative categories, not published prices. Confirm flowers, number of pieces and visit details before agreeing to a quote.",
+        "plans": [
+          {
+            "heading": "Pickup order",
+            "price": "Ask for total",
+            "unit": "for named pieces",
+            "body": "Choose what to collect and when it will be ready.",
+            "badge": "Collection",
+            "features": [
+              "Confirm count and size."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about pickup order",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Event pieces",
+            "price": "By scope",
+            "unit": "for agreed areas",
+            "body": "Describe the venue and type of display.",
+            "badge": "Event work",
+            "features": [
+              "Confirm each location."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about event pieces",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Delivery and setup",
+            "price": "Site quote",
+            "unit": "for agreed work",
+            "body": "Find out who can meet the florist and what room access is needed.",
+            "badge": "Venue handoff",
+            "features": [
+              "Check time and location."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about delivery and setup",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-floral-event-order-quote-compare",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-florist-event-order-date-to-handoff",
+      "name": "Florist event order date to handoff",
+      "industry": "Floral event teams",
+      "description": "Three stations share one low divider. The center is wider so the choice and changes can be explained without squeezing either end.",
+      "task": "Get from the first note to the handoff",
+      "hierarchy": "Three stations share one low divider. The center is wider so the choice and changes can be explained without squeezing either end.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Get from the first note to the handoff",
+        "steps": [
+          {
+            "heading": "Send the date",
+            "body": "Give the time and place."
+          },
+          {
+            "heading": "Check the quote",
+            "body": "Review the number of pieces, color direction and accepted changes."
+          },
+          {
+            "heading": "Confirm who receives it",
+            "body": "Use the agreed pickup or delivery contact."
+          }
+        ],
+        "style": {
+          "layout": "section-process-florist-event-order-date-to-handoff",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-florist-shared-vision-list",
+      "name": "Florist shared vision list",
+      "industry": "Floral consultation desks",
+      "description": "Two top prompts share an uneven label row. Two closing cues span the whole strip and use separate markers.",
+      "task": "Bring one useful plan to the florist",
+      "hierarchy": "Two top prompts share an uneven label row. Two closing cues span the whole strip and use separate markers.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Bring one useful plan to the florist",
+        "items": [
+          "Show the room or table shape if you can.",
+          "Choose the colors that matter most.",
+          "Note any pieces that must move between rooms.",
+          "Tell the florist who can confirm the final details."
+        ],
+        "style": {
+          "layout": "section-features-florist-shared-vision-list",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-floral-event-date-enquiry-slip",
+      "name": "Floral event date enquiry slip",
+      "industry": "Event florists",
+      "description": "The opening note spans full width above a clear two-column form. The compact contact fields sit beside a large event description field.",
+      "task": "Ask about flowers for your date",
+      "hierarchy": "The opening note spans full width above a clear two-column form. The compact contact fields sit beside a large event description field.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about flowers for your date",
+        "intro": "Give the event date, town and what you want flowers for. This is a question, not a confirmed booking.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send an event enquiry",
+        "success_message": "Your floral event enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-floral-event-date-enquiry-slip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-florist-event-room-and-detail-boards",
+      "name": "Florist event room and detail boards",
+      "industry": "Florist portfolios",
+      "description": "A wide first venue scene and narrower detail share the principal row. Three smaller images beneath keep their own complete frame edges.",
+      "task": "Plan the photos for a floral brief",
+      "hierarchy": "A wide first venue scene and narrower detail share the principal row. Three smaller images beneath keep their own complete frame edges.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Plan the photos for a floral brief",
+        "items": [
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/studio-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-florist-event-room-and-detail-boards",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-floral-event-handoff-review-prompts",
+      "name": "Floral event handoff review prompts",
+      "industry": "Event florists",
+      "description": "Two shorter review prompts share a row, with the final check available in a wide visually distinct background window.",
+      "task": "Ask what the venue handoff made clear",
+      "hierarchy": "Two shorter review prompts share a row, with the final check available in a wide visually distinct background window.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask what the venue handoff made clear",
+        "quotes": [
+          {
+            "quote": "Could the venue tell where each piece should go?",
+            "name": "Example venue question",
+            "role": "Check placement",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Did the contact get the right pickup or delivery time?",
+            "name": "Example timing prompt",
+            "role": "Check the handoff",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Which detail should be in the event note next time?",
+            "name": "Example closing prompt",
+            "role": "Improve the plan",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-floral-event-handoff-review-prompts",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-floral-pickup-care-note",
+      "name": "Floral pickup care note",
+      "industry": "Flower shop pickup desks",
+      "description": "A narrow image is set by the heading. A long body and a short reminder sit in two separate full-width reading bands below.",
+      "task": "Give the pickup person one clear note",
+      "hierarchy": "A narrow image is set by the heading. A long body and a short reminder sit in two separate full-width reading bands below.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Give the pickup person one clear note",
+        "body": "Give the pickup name, window and the shop entrance. Ask who will carry or collect the pieces and how the florist recommends moving them.\n\nPoint to the specific care guide for the items in the order.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Example workspace and materials for a flower order pickup guide",
+        "style": {
+          "layout": "section-content-floral-pickup-care-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-floral-event-order-count-and-room-map",
+      "name": "Floral event order count and room map",
+      "industry": "Florist delivery desks",
+      "description": "Two first-row cells leave more room for the event space. The lower cells reverse widths and highlight the on-site contact.",
+      "task": "Four details to check before delivery",
+      "hierarchy": "Two first-row cells leave more room for the event space. The lower cells reverse widths and highlight the on-site contact.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Four details to check before delivery",
+        "facts": [
+          {
+            "value": "Venue space",
+            "label": "Name the room or drop-off spot."
+          },
+          {
+            "value": "Count",
+            "label": "Match the number of pieces on the quote."
+          },
+          {
+            "value": "Time",
+            "label": "Use the agreed window."
+          },
+          {
+            "value": "Contact",
+            "label": "Know who will meet the delivery on site."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-floral-event-order-count-and-room-map",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-floral-event-final-venue-cues",
+      "name": "Floral event final venue cues",
+      "industry": "Floral production teams",
+      "description": "A pair of short prompts joins under one start rule, then two wider notes cover access and final changes on separate lines.",
+      "task": "Keep the final venue note easy to read",
+      "hierarchy": "A pair of short prompts joins under one start rule, then two wider notes cover access and final changes on separate lines.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Keep the final venue note easy to read",
+        "items": [
+          "Use the venue name from the booking.",
+          "Check the room names against the order.",
+          "Ask the venue where delivery should enter.",
+          "Confirm changes in one message rather than leaving several versions."
+        ],
+        "style": {
+          "layout": "section-features-floral-event-final-venue-cues",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-florist-event-cancel-or-adjust-questions",
+      "name": "Florist event cancel or adjust questions",
+      "industry": "Flower shop customer teams",
+      "description": "A left title line stands apart from three independent details. The middle and closing answers use different side rules.",
+      "task": "What if the event plan changes?",
+      "hierarchy": "A left title line stands apart from three independent details. The middle and closing answers use different side rules.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What if the event plan changes?",
+        "entries": [
+          {
+            "question": "Can the order be moved to a different date?",
+            "answer": "Check the written terms and ask which other dates the florist has available."
+          },
+          {
+            "question": "Can I change the number of pieces?",
+            "answer": "Ask when changes can still be made and whether the quote would change."
+          },
+          {
+            "question": "How will I know the new details are set?",
+            "answer": "Ask for a clear updated notice before relying on the change."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-florist-event-cancel-or-adjust-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-florist-event-next-note-resources",
+      "name": "Florist event next note resources",
+      "industry": "Event flower coordination desks",
+      "description": "Three short routes start at the top. A full-width final panel sets out a separate way to check the order with a venue contact.",
+      "task": "Find the note you need next",
+      "hierarchy": "Three short routes start at the top. A full-width final panel sets out a separate way to check the order with a venue contact.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the note you need next",
+        "items": [
+          {
+            "heading": "Quote",
+            "body": "Use the current version.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the quote",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Pickup",
+            "body": "Check place and time.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about pickup",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Delivery",
+            "body": "Name the venue and date.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about delivery",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Need an order detail for the venue?",
+            "body": "Say which event and which part of the order you need to confirm.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the florist",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-florist-event-next-note-resources",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

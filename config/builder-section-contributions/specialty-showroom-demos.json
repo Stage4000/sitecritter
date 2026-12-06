@@ -1,0 +1,719 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-lighting-showroom-room-first-brief",
+      "name": "Lighting showroom room-first brief",
+      "industry": "Independent lighting showrooms",
+      "description": "A central room image opens the page below the headline. A left reading note and right reminder appear as two separate frames underneath.",
+      "task": "Start with what you do in the room",
+      "hierarchy": "A central room image opens the page below the headline. A left reading note and right reminder appear as two separate frames underneath.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with what you do in the room",
+        "body": "Describe where you read, cook, work or relax. Tell the showroom what feels too bright or hard to see now, and show where the existing lights are.\n\nBring a room photo if it helps explain the layout.",
+        "image_url": "/assets/builder-demos/stay-detail.webp",
+        "image_alt": "Example interior to illustrate a room-focused lighting discussion",
+        "style": {
+          "layout": "section-content-lighting-showroom-room-first-brief",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-lighting-sample-visit-things-to-bring",
+      "name": "Lighting sample visit things to bring",
+      "industry": "Lighting retailers",
+      "description": "A short row cue fits inside a narrow left label area. Two later rows get wider and carry the examples in their own reading lane.",
+      "task": "Three things to bring to a demo",
+      "hierarchy": "A short row cue fits inside a narrow left label area. Two later rows get wider and carry the examples in their own reading lane.",
+      "preview_rows": [
+        [
+          3,
+          9
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Three things to bring to a demo",
+        "facts": [
+          {
+            "value": "A photo",
+            "label": "Show the room and where the fixture will go."
+          },
+          {
+            "value": "A note",
+            "label": "Include what you want to see or change."
+          },
+          {
+            "value": "A size",
+            "label": "Write down a few room or surface measurements, if known."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-lighting-sample-visit-things-to-bring",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-showroom-lighting-demo-appointment-window",
+      "name": "Showroom lighting demo appointment window",
+      "industry": "Lighting demo studios",
+      "description": "A wide title and slim action share the first line. A full lower border separates the actual comparison note beneath them.",
+      "task": "Ask to see two finishes side by side",
+      "hierarchy": "A wide title and slim action share the first line. A full lower border separates the actual comparison note beneath them.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask to see two finishes side by side",
+        "body": "Name the pieces or finishes you want to compare. Ask the showroom whether both can be set out for the same visit.",
+        "button": {
+          "label": "Ask about a comparison",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-showroom-lighting-demo-appointment-window",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-lighting-showroom-compare-sample-stations",
+      "name": "Lighting showroom compare sample stations",
+      "industry": "Fixture showrooms",
+      "description": "A wide image-led panel sits on the left. Two stacked comparison cards with smaller actions fill the right half.",
+      "task": "Choose what to compare in person",
+      "hierarchy": "A wide image-led panel sits on the left. Two stacked comparison cards with smaller actions fill the right half.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose what to compare in person",
+        "items": [
+          {
+            "heading": "See it in a room",
+            "body": "Look at the size and direction of the light from a few angles.",
+            "image_url": "/assets/builder-demos/table-hero.webp",
+            "image_alt": "Example hospitality room with warm fixture lighting",
+            "button": {
+              "label": "Ask to see a room example",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Compare finishes",
+            "body": "Ask whether the samples can be put under the same light.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Check finish samples",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Look at scale",
+            "body": "Bring a rough width or height so you can compare proportions.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about size",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-lighting-showroom-compare-sample-stations",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-lighting-demo-stock-and-sample-answers",
+      "name": "Lighting demo stock and sample answers",
+      "industry": "Lighting sample counters",
+      "description": "Three native disclosures form a vertical stack with alternate insets. The longest answer has the full center lane.",
+      "task": "Will the sample be there when you arrive?",
+      "hierarchy": "Three native disclosures form a vertical stack with alternate insets. The longest answer has the full center lane.",
+      "preview_rows": [
+        [
+          10,
+          2
+        ],
+        [
+          12
+        ],
+        [
+          2,
+          10
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Will the sample be there when you arrive?",
+        "entries": [
+          {
+            "question": "Is a sample always on display?",
+            "answer": "No. Ask the showroom to confirm the exact finish before you travel."
+          },
+          {
+            "question": "Can I borrow a sample?",
+            "answer": "Ask which pieces can leave the display and whether a return date or deposit applies."
+          },
+          {
+            "question": "Can I order what I see?",
+            "answer": "Check the quoted lead time and the exact item, not just its display name."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-lighting-demo-stock-and-sample-answers",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-lighting-consult-scope-comparison",
+      "name": "Lighting consult scope comparison",
+      "industry": "Lighting design retail studios",
+      "description": "A top row compares a brief consultation and a larger scope. A third option uses a centered bottom tile with its own quote cue.",
+      "task": "Compare help at the showroom",
+      "hierarchy": "A top row compares a brief consultation and a larger scope. A third option uses a centered bottom tile with its own quote cue.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          2,
+          8,
+          2
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare help at the showroom",
+        "body": "Sample scopes, not current prices. Confirm any charges with the showroom before booking.",
+        "plans": [
+          {
+            "heading": "Quick visit",
+            "price": "Ask the desk",
+            "unit": "for a short session",
+            "body": "Look at a few fixtures and ask basic product questions.",
+            "badge": "In-store visit",
+            "features": [
+              "Check which displays are available."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about quick visit",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Room review",
+            "price": "Quoted first",
+            "unit": "for one room",
+            "body": "Discuss your goals, room size and look before asking for a product list.",
+            "badge": "One room",
+            "features": [
+              "Ask what notes are included."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about room review",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Several rooms",
+            "price": "By request",
+            "unit": "for agreed rooms",
+            "body": "Confirm how you will share photos and decisions.",
+            "badge": "Larger scope",
+            "features": [
+              "Ask how many meetings are included."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about several rooms",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-lighting-consult-scope-comparison",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-lighting-showroom-compare-at-equal-steps",
+      "name": "Lighting showroom compare at equal steps",
+      "industry": "Lighting sample studios",
+      "description": "Three broad horizontal stations share a strong center divider. The second one is the longest highlighted step, not a separate selling message.",
+      "task": "Keep a fair comparison",
+      "hierarchy": "Three broad horizontal stations share a strong center divider. The second one is the longest highlighted step, not a separate selling message.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Keep a fair comparison",
+        "steps": [
+          {
+            "heading": "Name the room",
+            "body": "Start with the place that will use the light."
+          },
+          {
+            "heading": "Look from the same spot",
+            "body": "Compare the examples at a similar distance and height if the showroom can set that up."
+          },
+          {
+            "heading": "Keep the labels",
+            "body": "Write down the exact finish name or item number you saw."
+          }
+        ],
+        "style": {
+          "layout": "section-process-lighting-showroom-compare-at-equal-steps",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-decor-sample-at-home-checklist",
+      "name": "Decor sample at home checklist",
+      "industry": "Home finish showrooms",
+      "description": "Two balanced upper notes lead to a broad lower note framed like a countertop sample. The final decision cue sits out on a lower narrow strip.",
+      "task": "Check a sample in the room itself",
+      "hierarchy": "Two balanced upper notes lead to a broad lower note framed like a countertop sample. The final decision cue sits out on a lower narrow strip.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          3,
+          9
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Check a sample in the room itself",
+        "items": [
+          "Look at it where it would actually be used.",
+          "Check it in the light you usually have.",
+          "Compare it with nearby materials rather than on its own.",
+          "Return the sample by the agreed date."
+        ],
+        "style": {
+          "layout": "section-features-decor-sample-at-home-checklist",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-lighting-showroom-sample-request-register",
+      "name": "Lighting showroom sample request register",
+      "industry": "Fixture sample showrooms",
+      "description": "The note introduces the rule at the top. Below it, a broad single-column form is offset to the right with a generous place to name the samples.",
+      "task": "Ask to compare showroom samples",
+      "hierarchy": "The note introduces the rule at the top. Below it, a broad single-column form is offset to the right with a generous place to name the samples.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          3,
+          9
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask to compare showroom samples",
+        "intro": "Share the item names or finishes, the room and two times you could visit. The showroom will confirm what it can have ready.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a sample enquiry",
+        "success_message": "Your sample enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-lighting-showroom-sample-request-register",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-decor-showroom-light-and-surface-frames",
+      "name": "Decor showroom light and surface frames",
+      "industry": "Home lighting galleries",
+      "description": "A wide early room frame sits to the left of two smaller swatches. Beneath it, two equally sized room views complete the board.",
+      "task": "Lay out room and finish photos",
+      "hierarchy": "A wide early room frame sits to the left of two smaller swatches. Beneath it, two equally sized room views complete the board.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Lay out room and finish photos",
+        "items": [
+          "/assets/builder-demos/stay-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/table-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-decor-showroom-light-and-surface-frames",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-showroom-demo-visitor-note-tabs",
+      "name": "Showroom demo visitor note tabs",
+      "industry": "Home décor demo teams",
+      "description": "A set of three broad quote rows shares an outer rule. The strongest question has its caption beside the note instead of underneath it.",
+      "task": "Ask which comparison helped",
+      "hierarchy": "A set of three broad quote rows shares an outer rule. The strongest question has its caption beside the note instead of underneath it.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask which comparison helped",
+        "quotes": [
+          {
+            "quote": "Was it clear which finish you were looking at?",
+            "name": "Example visit question",
+            "role": "Check the labels",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Could you compare the same piece in two room settings?",
+            "name": "Example demo prompt",
+            "role": "Check what is comparable",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What would you want to see next time?",
+            "name": "Example follow-up",
+            "role": "Improve what is on display",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-showroom-demo-visitor-note-tabs",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-lighting-finish-decision-takeaway",
+      "name": "Lighting finish decision takeaway",
+      "industry": "Home lighting shops",
+      "description": "A compact image belongs beside the lower reading note instead of competing with the headline. A slim final cue spans the upper text panel.",
+      "task": "Take home a short record of the result",
+      "hierarchy": "A compact image belongs beside the lower reading note instead of competing with the headline. A slim final cue spans the upper text panel.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Take home a short record of the result",
+        "body": "Note the exact fixture, finish, and size you saw. If you rejected an option, write down why so it is easier to compare later.\n\nAsk when the quote or hold ends before you return.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Example small material and note workspace for a showroom decision",
+        "style": {
+          "layout": "section-content-lighting-finish-decision-takeaway",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-showroom-delivery-and-collection-logistics",
+      "name": "Showroom delivery and collection logistics",
+      "industry": "Independent furniture retailers",
+      "description": "Four facts read across a shallow track in two halves. The final delivery cue uses the longest box.",
+      "task": "Check what comes after the order",
+      "hierarchy": "Four facts read across a shallow track in two halves. The final delivery cue uses the longest box.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Check what comes after the order",
+        "facts": [
+          {
+            "value": "Lead time",
+            "label": "Ask when the item might reach the showroom."
+          },
+          {
+            "value": "Hold",
+            "label": "Check how long a confirmed item is set aside."
+          },
+          {
+            "value": "Pickup",
+            "label": "Check hours and packing size."
+          },
+          {
+            "value": "Delivery",
+            "label": "Ask what access details the delivery team needs."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-showroom-delivery-and-collection-logistics",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-furniture-showroom-demo-checks",
+      "name": "Furniture showroom demo checks",
+      "industry": "Furniture demo rooms",
+      "description": "A small opening lane is beside a broad check. The two final checks sit in their own shorter rows with different width, each under the same lower border.",
+      "task": "Compare what you use, not just what you see",
+      "hierarchy": "A small opening lane is beside a broad check. The two final checks sit in their own shorter rows with different width, each under the same lower border.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          10,
+          2
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Compare what you use, not just what you see",
+        "items": [
+          "Try the seat or surface at the height you would use it.",
+          "Check clearances with your own room measurements.",
+          "Ask which parts you can change later.",
+          "Confirm the exact example name before you leave."
+        ],
+        "style": {
+          "layout": "section-features-furniture-showroom-demo-checks",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-furniture-finish-and-fabric-sample-terms",
+      "name": "Furniture finish and fabric sample terms",
+      "industry": "Furniture sample desks",
+      "description": "A wide first question and two follow-ups align as a narrow stacked tray. The last opens under a stronger closing rule.",
+      "task": "Ask about the exact fabric or finish",
+      "hierarchy": "A wide first question and two follow-ups align as a narrow stacked tray. The last opens under a stronger closing rule.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Ask about the exact fabric or finish",
+        "entries": [
+          {
+            "question": "Can I see the fabric in another light?",
+            "answer": "Ask whether you can move the sample or borrow it. Color can look different in your own room."
+          },
+          {
+            "question": "Is the sample from the current range?",
+            "answer": "Ask for its exact name and check whether it can still be ordered."
+          },
+          {
+            "question": "What if my order looks different?",
+            "answer": "Ask how the showroom handles variation before placing an order."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-furniture-finish-and-fabric-sample-terms",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-showroom-specialty-purchase-questions-desk",
+      "name": "Showroom specialty purchase questions desk",
+      "industry": "Independent specialty retailers",
+      "description": "Four short actions form two ordered rows, with a wider note in the first column above and in the second column below.",
+      "task": "Ask one useful question before ordering",
+      "hierarchy": "Four short actions form two ordered rows, with a wider note in the first column above and in the second column below.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Ask one useful question before ordering",
+        "items": [
+          {
+            "heading": "Check the exact item",
+            "body": "Tell the shop what you saw, including the sample label.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about one item",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Check care",
+            "body": "Ask which care notes apply to that finish or material.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for care notes",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Check timing",
+            "body": "Confirm any lead time and whether it can change.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about timing",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Check the next step",
+            "body": "Find out what happens when you want to confirm the order.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask how to order",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-showroom-specialty-purchase-questions-desk",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

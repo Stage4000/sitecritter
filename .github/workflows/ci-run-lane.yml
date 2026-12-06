@@ -308,6 +308,7 @@ jobs:
           node --test tests/Browser/BuilderPublicationTest.mjs
           node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs
           node --test tests/Browser/BuilderSectionLibraryTest.mjs
+          node --test tests/Browser/BuilderCompositionCatalogTest.mjs tests/Browser/BuilderHeroCatalogTest.mjs
           node --test tests/Browser/BuilderTemplatePreviewTest.mjs
           node --test tests/Browser/PaidAccessOfferTest.mjs
           node --test tests/Browser/PaidMemberWorkspaceTest.mjs
@@ -528,6 +529,14 @@ jobs:
           node --test tests/Browser/OperatorAlertTriageTest.mjs
           node --test tests/Browser/StoreCatalogPublicationTest.mjs
 
+      - name: Run the full authored block render matrix
+        if: inputs.lane == 'Browser B'
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        run: node tests/Browser/BuilderAuthoredCatalogCi.mjs
+
       - name: Run browser suites in shard C
         if: inputs.profile == 'compatibility' && (inputs.lane == 'Browser C')
         env:
@@ -552,6 +561,7 @@ jobs:
           node --test tests/Browser/MediaDescriptionWorkflowTest.mjs
           node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs
           node --test tests/Browser/BuilderSectionLibraryTest.mjs
+          node --test tests/Browser/BuilderCompositionCatalogTest.mjs tests/Browser/BuilderHeroCatalogTest.mjs
           node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
           node --test tests/Browser/BlogStructuredBodyTest.mjs
           node --test tests/Browser/SiteConnectionWorkspaceTest.mjs

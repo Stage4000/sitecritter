@@ -1,0 +1,2529 @@
+{
+  "version": 2,
+  "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
+  "acceptedFloor": 1000,
+  "remainingTo1000": 0,
+  "registryDefinitions": 997,
+  "verifiedOriginalSectionDesigns": 905,
+  "verifiedHeroes": 38,
+  "verifiedExistingIds": 18,
+  "verifiedPriorCompositions": 39,
+  "existingIdCurations": 54,
+  "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
+  "definitionsByType": {
+    "cards": 127,
+    "content": 102,
+    "cta": 64,
+    "facts": 114,
+    "faq": 106,
+    "features": 107,
+    "form": 63,
+    "gallery": 66,
+    "hero": 38,
+    "pricing": 70,
+    "process": 78,
+    "testimonials": 62
+  },
+  "families": {
+    "config/builder-hero-contributions/campaign-heroes.json": {
+      "entries": 4,
+      "types": {
+        "hero": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/editorial-headers.json": {
+      "entries": 4,
+      "types": {
+        "hero": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/hero-scene-expansion.json": {
+      "entries": 2,
+      "types": {
+        "hero": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/media-heroes.json": {
+      "entries": 4,
+      "types": {
+        "hero": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/answer-navigation-expansion.json": {
+      "entries": 1,
+      "types": {
+        "faq": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/business-conversion-expansion.json": {
+      "entries": 4,
+      "types": {
+        "pricing": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/commerce-service-expansion.json": {
+      "entries": 8,
+      "types": {
+        "cards": 3,
+        "process": 3,
+        "facts": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/contact-conversations.json": {
+      "entries": 3,
+      "types": {
+        "form": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/decision-and-journey-expansion.json": {
+      "entries": 5,
+      "types": {
+        "cards": 2,
+        "process": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/facts-and-answers.json": {
+      "entries": 4,
+      "types": {
+        "facts": 2,
+        "faq": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/features-and-facts-expansion.json": {
+      "entries": 5,
+      "types": {
+        "features": 3,
+        "facts": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/media-and-contact-expansion.json": {
+      "entries": 3,
+      "types": {
+        "gallery": 1,
+        "form": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/offer-decisions.json": {
+      "entries": 4,
+      "types": {
+        "pricing": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/offers-and-voices-expansion.json": {
+      "entries": 2,
+      "types": {
+        "pricing": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/ordered-journeys.json": {
+      "entries": 4,
+      "types": {
+        "process": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/quotation-voices.json": {
+      "entries": 2,
+      "types": {
+        "testimonials": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reading-and-action-expansion.json": {
+      "entries": 3,
+      "types": {
+        "content": 1,
+        "cta": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reading-and-action.json": {
+      "entries": 4,
+      "types": {
+        "content": 1,
+        "cta": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reference-decisions.json": {
+      "entries": 2,
+      "types": {
+        "facts": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/service-pricing-decisions.json": {
+      "entries": 5,
+      "types": {
+        "pricing": 5
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/transaction-journeys.json": {
+      "entries": 7,
+      "types": {
+        "cards": 3,
+        "process": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/visitor-conversations.json": {
+      "entries": 3,
+      "types": {
+        "faq": 1,
+        "form": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/visitor-decision-cards.json": {
+      "entries": 3,
+      "types": {
+        "cards": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/gallery-stories.json": {
+      "entries": 3,
+      "types": {
+        "gallery": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-curated-contributions/compositions-a.json": {
+      "entries": 17,
+      "types": {
+        "cards": 4,
+        "faq": 5,
+        "facts": 1,
+        "process": 2,
+        "features": 5
+      },
+      "replacesExisting": true
+    },
+    "config/builder-curated-contributions/compositions-b.json": {
+      "entries": 16,
+      "types": {
+        "cards": 7,
+        "features": 2,
+        "faq": 3,
+        "facts": 2,
+        "process": 2
+      },
+      "replacesExisting": true
+    },
+    "config/builder-curated-contributions/named-layouts.json": {
+      "entries": 21,
+      "types": {
+        "facts": 3,
+        "process": 4,
+        "cards": 4,
+        "faq": 1,
+        "content": 2,
+        "cta": 2,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": true
+    },
+    "config/builder-hero-contributions/hero-decision-scenes.json": {
+      "entries": 3,
+      "types": {
+        "hero": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/illustrated-reading.json": {
+      "entries": 3,
+      "types": {
+        "content": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/gallery-reading.json": {
+      "entries": 2,
+      "types": {
+        "gallery": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/hero-openings.json": {
+      "entries": 5,
+      "types": {
+        "hero": 5
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/hero-entryways.json": {
+      "entries": 4,
+      "types": {
+        "hero": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/quotation-reading.json": {
+      "entries": 1,
+      "types": {
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reading-relationships.json": {
+      "entries": 2,
+      "types": {
+        "features": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reference-and-action.json": {
+      "entries": 3,
+      "types": {
+        "facts": 1,
+        "cta": 1,
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/service-decision-pages.json": {
+      "entries": 5,
+      "types": {
+        "pricing": 2,
+        "faq": 1,
+        "form": 1,
+        "gallery": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/choice-records.json": {
+      "entries": 4,
+      "types": {
+        "cards": 3,
+        "process": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/illustrated-document.json": {
+      "entries": 1,
+      "types": {
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/visitor-support-notes.json": {
+      "entries": 3,
+      "types": {
+        "pricing": 1,
+        "faq": 1,
+        "form": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/hero-reading-joins.json": {
+      "entries": 2,
+      "types": {
+        "hero": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/gathering-cycle.json": {
+      "entries": 1,
+      "types": {
+        "process": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/scope-relationships.json": {
+      "entries": 2,
+      "types": {
+        "features": 1,
+        "facts": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/facing-context-spreads.json": {
+      "entries": 1,
+      "types": {
+        "gallery": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/material-reading.json": {
+      "entries": 1,
+      "types": {
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/place-choice-plaques.json": {
+      "entries": 1,
+      "types": {
+        "cards": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/media-source-reading.json": {
+      "entries": 2,
+      "types": {
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reading-plates.json": {
+      "entries": 2,
+      "types": {
+        "content": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/editorial-decisions.json": {
+      "entries": 2,
+      "types": {
+        "content": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/context-reading.json": {
+      "entries": 2,
+      "types": {
+        "content": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reference-companion.json": {
+      "entries": 1,
+      "types": {
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/handover-margins.json": {
+      "entries": 1,
+      "types": {
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/faq-question-opening.json": {
+      "entries": 1,
+      "types": {
+        "faq": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/hero-proposal-statement.json": {
+      "entries": 1,
+      "types": {
+        "hero": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/coverage-heroes.json": {
+      "entries": 2,
+      "types": {
+        "hero": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/coverage-cards.json": {
+      "entries": 2,
+      "types": {
+        "cards": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/coverage-decisions.json": {
+      "entries": 2,
+      "types": {
+        "process": 1,
+        "pricing": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reference-spine-reading.json": {
+      "entries": 1,
+      "types": {
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/answer-contact.json": {
+      "entries": 3,
+      "types": {
+        "faq": 1,
+        "form": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/gallery-coverage.json": {
+      "entries": 2,
+      "types": {
+        "gallery": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/facts-features-coverage.json": {
+      "entries": 3,
+      "types": {
+        "facts": 2,
+        "features": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/visual-direction-review.json": {
+      "entries": 2,
+      "types": {
+        "hero": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/principle-art-direction.json": {
+      "entries": 2,
+      "types": {
+        "testimonials": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/setting-conversations.json": {
+      "entries": 2,
+      "types": {
+        "cards": 1,
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/offer-action-readings.json": {
+      "entries": 3,
+      "types": {
+        "cta": 1,
+        "pricing": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-media-contributions/gallery-visitor-studies.json": {
+      "entries": 3,
+      "types": {
+        "gallery": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/quotation-discovery.json": {
+      "entries": 3,
+      "types": {
+        "testimonials": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/writing-invitations.json": {
+      "entries": 3,
+      "types": {
+        "form": 2,
+        "cta": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/reading-scope-studies.json": {
+      "entries": 4,
+      "types": {
+        "content": 2,
+        "features": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/planning-architecture.json": {
+      "entries": 4,
+      "types": {
+        "facts": 2,
+        "process": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/scope-and-question-plates.json": {
+      "entries": 4,
+      "types": {
+        "pricing": 2,
+        "faq": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/hero-enquiry-perspectives.json": {
+      "entries": 2,
+      "types": {
+        "hero": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/picture-route-folios.json": {
+      "entries": 4,
+      "types": {
+        "cards": 4
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/invitation-reference-structures.json": {
+      "entries": 3,
+      "types": {
+        "cta": 1,
+        "gallery": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/complete-service-collections.json": {
+      "entries": 8,
+      "types": {
+        "cards": 2,
+        "pricing": 2,
+        "faq": 2,
+        "facts": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/professional-conversations.json": {
+      "entries": 8,
+      "types": {
+        "cta": 2,
+        "form": 2,
+        "testimonials": 2,
+        "features": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-hero-contributions/hero-visitor-editions.json": {
+      "entries": 3,
+      "types": {
+        "hero": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/visitor-editorial-editions.json": {
+      "entries": 5,
+      "types": {
+        "content": 3,
+        "gallery": 2
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/visitor-service-essentials.json": {
+      "entries": 4,
+      "types": {
+        "facts": 1,
+        "faq": 1,
+        "features": 1,
+        "process": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/professional-invitations.json": {
+      "entries": 8,
+      "types": {
+        "cta": 3,
+        "form": 2,
+        "testimonials": 3
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/community-editions.json": {
+      "entries": 4,
+      "types": {
+        "faq": 1,
+        "process": 1,
+        "facts": 1,
+        "features": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/service-preflight-editions.json": {
+      "entries": 4,
+      "types": {
+        "cards": 1,
+        "faq": 1,
+        "features": 1,
+        "process": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/arrival-editions.json": {
+      "entries": 8,
+      "types": {
+        "faq": 2,
+        "facts": 2,
+        "features": 1,
+        "process": 1,
+        "cards": 1,
+        "cta": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/hospitality-editions.json": {
+      "entries": 10,
+      "types": {
+        "pricing": 2,
+        "gallery": 2,
+        "cards": 1,
+        "faq": 1,
+        "features": 1,
+        "facts": 1,
+        "process": 1,
+        "cta": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/field-notes-editions.json": {
+      "entries": 12,
+      "types": {
+        "content": 2,
+        "testimonials": 2,
+        "form": 1,
+        "facts": 1,
+        "faq": 2,
+        "features": 1,
+        "process": 1,
+        "cta": 1,
+        "cards": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/learning-editions.json": {
+      "entries": 12,
+      "types": {
+        "facts": 2,
+        "gallery": 1,
+        "pricing": 1,
+        "cta": 1,
+        "faq": 1,
+        "testimonials": 1,
+        "form": 1,
+        "process": 1,
+        "content": 1,
+        "cards": 1,
+        "features": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/outdoors-editions.json": {
+      "entries": 13,
+      "types": {
+        "facts": 2,
+        "process": 1,
+        "cards": 1,
+        "faq": 2,
+        "gallery": 1,
+        "content": 1,
+        "form": 1,
+        "pricing": 1,
+        "testimonials": 1,
+        "cta": 1,
+        "features": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/studio-dispatch-editions.json": {
+      "entries": 14,
+      "types": {
+        "pricing": 1,
+        "form": 1,
+        "gallery": 2,
+        "content": 2,
+        "faq": 1,
+        "facts": 1,
+        "process": 1,
+        "cards": 2,
+        "cta": 1,
+        "testimonials": 1,
+        "features": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/neighborhood-editions.json": {
+      "entries": 12,
+      "types": {
+        "facts": 1,
+        "content": 1,
+        "cards": 2,
+        "faq": 1,
+        "form": 1,
+        "pricing": 1,
+        "process": 1,
+        "gallery": 1,
+        "cta": 1,
+        "testimonials": 1,
+        "features": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/retail-counter-editions.json": {
+      "entries": 14,
+      "types": {
+        "faq": 1,
+        "facts": 1,
+        "pricing": 1,
+        "gallery": 1,
+        "cards": 2,
+        "process": 1,
+        "cta": 1,
+        "content": 2,
+        "form": 1,
+        "features": 2,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/companion-care-editions.json": {
+      "entries": 12,
+      "types": {
+        "cta": 1,
+        "facts": 2,
+        "process": 1,
+        "faq": 1,
+        "pricing": 1,
+        "cards": 1,
+        "features": 1,
+        "form": 1,
+        "testimonials": 1,
+        "gallery": 1,
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/civic-wayfinding-editions.json": {
+      "entries": 12,
+      "types": {
+        "facts": 2,
+        "cta": 1,
+        "faq": 1,
+        "process": 1,
+        "cards": 1,
+        "pricing": 1,
+        "features": 1,
+        "content": 1,
+        "gallery": 1,
+        "testimonials": 1,
+        "form": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/production-exhibit-editions.json": {
+      "entries": 13,
+      "types": {
+        "cards": 2,
+        "facts": 2,
+        "process": 1,
+        "cta": 1,
+        "faq": 1,
+        "pricing": 1,
+        "features": 1,
+        "gallery": 1,
+        "testimonials": 1,
+        "form": 1,
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/producer-market-editions.json": {
+      "entries": 14,
+      "types": {
+        "cards": 2,
+        "facts": 2,
+        "process": 1,
+        "cta": 1,
+        "faq": 1,
+        "pricing": 1,
+        "features": 2,
+        "gallery": 1,
+        "form": 1,
+        "testimonials": 1,
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/focus-work-editions.json": {
+      "entries": 14,
+      "types": {
+        "content": 1,
+        "cards": 2,
+        "facts": 2,
+        "cta": 1,
+        "process": 1,
+        "faq": 1,
+        "pricing": 1,
+        "features": 2,
+        "gallery": 1,
+        "form": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/repair-hire-editions.json": {
+      "entries": 15,
+      "types": {
+        "facts": 2,
+        "cta": 2,
+        "process": 1,
+        "faq": 1,
+        "pricing": 1,
+        "cards": 2,
+        "features": 2,
+        "gallery": 1,
+        "testimonials": 1,
+        "form": 1,
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/home-transition-editions.json": {
+      "entries": 14,
+      "types": {
+        "process": 1,
+        "cards": 2,
+        "facts": 2,
+        "faq": 1,
+        "cta": 1,
+        "pricing": 1,
+        "features": 2,
+        "gallery": 1,
+        "form": 1,
+        "content": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/recreation-club-editions.json": {
+      "entries": 15,
+      "types": {
+        "facts": 2,
+        "cta": 1,
+        "process": 1,
+        "faq": 2,
+        "pricing": 1,
+        "cards": 2,
+        "features": 2,
+        "gallery": 1,
+        "form": 1,
+        "testimonials": 1,
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/member-chapter-editions.json": {
+      "entries": 15,
+      "types": {
+        "facts": 2,
+        "cards": 2,
+        "process": 1,
+        "cta": 1,
+        "faq": 2,
+        "pricing": 1,
+        "features": 2,
+        "gallery": 1,
+        "form": 1,
+        "testimonials": 1,
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/photo-print-editions.json": {
+      "entries": 15,
+      "types": {
+        "gallery": 1,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "testimonials": 1,
+        "content": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/independent-press-editions.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/precision-care-workshops.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/independent-screening-programs.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/language-access-services.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/community-energy-advice.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/creative-materials-exchange.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/community-music-ensembles.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/local-mobility-services.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/independent-course-studios.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/specialty-showroom-demos.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/heritage-house-visits.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/community-food-share.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/independent-guest-stays.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/mentoring-program-matches.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/trail-stewardship-days.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/artist-residency-calls.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/custom-sign-display-orders.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/independent-recording-sessions.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/independent-nursery-visits.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/independent-web-studio-projects.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/commercial-cleaning-briefs.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/floral-event-orders.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/marina-visitor-services.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/astronomy-outreach-visits.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/tailor-fitting-orders.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/digital-skills-help-desks.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/family-archive-digitization.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/independent-maker-fairs.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/movement-studio-classes.json": {
+      "entries": 18,
+      "types": {
+        "content": 2,
+        "facts": 3,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 2,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
+    }
+  },
+  "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
+  "policy": "1000 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
+  "unapprovedPrototypeIds": [],
+  "qualityApprovedIds": [
+    "hero-invitation-running-start",
+    "hero-captioned-afterbrief"
+  ],
+  "qualityApprovedDesigns": 2,
+  "qualityRemaining": 998,
+  "independentlyReviewedBatchIds": [
+    "section-cards-illustrated-service-deck",
+    "section-cards-scene-title-tiles",
+    "section-pricing-consultation-duo",
+    "section-pricing-proposal-panels",
+    "section-faq-question-card-grid",
+    "section-faq-answer-reading-sheets",
+    "section-facts-enquiry-signal-tiles",
+    "section-facts-planning-diptych",
+    "section-cta-enquiry-doorway",
+    "section-cta-occasion-centre-stage",
+    "section-form-studio-enquiry-wall",
+    "section-form-correspondence-sheet",
+    "section-testimonials-illustrated-principle-notes",
+    "section-testimonials-source-headed-quotations",
+    "section-features-opening-brief-checks",
+    "section-features-editorial-preparation-notes",
+    "hero-table-medallion-masthead",
+    "hero-retreat-picture-poster",
+    "hero-studio-closing-signature",
+    "section-content-cut-corner-letter",
+    "section-content-studio-three-zone-article",
+    "section-content-photo-led-occasion-article",
+    "section-gallery-asymmetric-stay-lookbook",
+    "section-gallery-editorial-cover-spread",
+    "section-testimonials-statement-image-diptychs",
+    "section-testimonials-illustrated-quote-covers",
+    "section-testimonials-working-principle-trail",
+    "section-cta-consultation-statement",
+    "section-cta-title-led-invitation",
+    "section-cta-enquiry-tab-header",
+    "section-form-enquiry-pavilion",
+    "section-form-brief-first-contact-spread"
+  ],
+  "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
+  "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
+  "nextDraftBatch": {
+    "source": "config/builder-section-contributions/visitor-service-essentials.json",
+    "ids": [
+      "section-facts-workshop-checkin-tally",
+      "section-faq-museum-visit-reference-desk",
+      "section-features-library-resource-threads",
+      "section-process-field-service-commissioning-ribbon"
+    ],
+    "status": "Passed phone/desktop visual review, 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
+  },
+  "communityDraftBatch": {
+    "source": "config/builder-section-contributions/community-editions.json",
+    "ids": [
+      "section-faq-school-admissions-drawer",
+      "section-process-repair-cafe-workbench",
+      "section-facts-community-stage-callcard",
+      "section-features-garden-shared-bed-plan"
+    ],
+    "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
+  },
+  "lastVisualBatchIds": [
+    "section-content-movement-studio-first-class-room-intro",
+    "section-facts-beginner-studio-class-arrival-keys",
+    "section-cta-movement-studio-class-fit-question",
+    "section-cards-movement-studio-first-visit-route-cards",
+    "section-faq-movement-class-first-visit-prep-questions",
+    "section-pricing-movement-studio-class-access-comparison",
+    "section-process-movement-class-booking-confirm-to-visit",
+    "section-features-studio-visit-what-to-share-privacy-list",
+    "section-form-movement-studio-class-enquiry-pane",
+    "section-gallery-movement-studio-visit-guide-room-photos",
+    "section-testimonials-movement-class-visit-reflection-tabs",
+    "section-content-movement-studio-session-change-note",
+    "section-facts-movement-class-booking-readback-items",
+    "section-features-movement-studio-class-transition-notes",
+    "section-faq-movement-studio-class-change-questions",
+    "section-cards-movement-studio-visit-details-navigation",
+    "section-facts-movement-studio-wait-list-status-stubs",
+    "section-process-movement-studio-try-and-choose-next"
+  ],
+  "servicePreflightDraft": {
+    "source": "config/builder-section-contributions/service-preflight-editions.json",
+    "ids": [
+      "section-cards-repair-coop-help-roster",
+      "section-faq-equipment-loan-fit-screen",
+      "section-features-shared-kitchen-preparation-plates",
+      "section-process-archive-reading-room-slip"
+    ],
+    "status": "Passed phone and desktop visual review; 108 checked/saved renders, 108 enlarged-text checks, native picker insertion/Undo and mixed-page editor save/preview/release."
+  },
+  "arrivalDraftBatch": {
+    "source": "config/builder-section-contributions/arrival-editions.json",
+    "ids": [
+      "section-faq-venue-quiet-visit-sidebar",
+      "section-facts-harbor-departure-board",
+      "section-features-venue-access-handoff-map",
+      "section-process-makers-market-foldout",
+      "section-cards-dining-counter-dispatch",
+      "section-cta-print-class-reservation-half-sheet",
+      "section-facts-fitting-room-preparation-tags",
+      "section-faq-climbing-centre-induction-dossier"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all eight designs."
+  },
+  "hospitalityDraftBatch": {
+    "source": "config/builder-section-contributions/hospitality-editions.json",
+    "ids": [
+      "section-pricing-cafe-counter-menu-folio",
+      "section-pricing-tea-tasting-service-column",
+      "section-gallery-stay-room-contact-rail",
+      "section-gallery-supper-worktop-image-docket",
+      "section-cards-guesthouse-extra-folders",
+      "section-faq-group-table-booking-register",
+      "section-features-dining-request-table-flags",
+      "section-facts-breakfast-service-dialboard",
+      "section-process-event-room-reset-workorder",
+      "section-cta-shared-table-correspondence"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all ten designs."
+  },
+  "fieldNotesDraftBatch": {
+    "source": "config/builder-section-contributions/field-notes-editions.json",
+    "ids": [
+      "section-content-restoration-condition-field-file",
+      "section-content-maker-materials-captioned-register",
+      "section-testimonials-installation-principle-margin-citations",
+      "section-testimonials-repair-principle-commonplace",
+      "section-form-service-visit-intake-bench",
+      "section-facts-service-van-arrival-signals",
+      "section-faq-restricted-access-appointment-tabs",
+      "section-features-maintenance-preparation-offset",
+      "section-process-collection-day-lead-ticket",
+      "section-cta-trade-sample-approval-rail",
+      "section-cards-training-offer-class-board",
+      "section-faq-repair-quote-clause-index"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all twelve designs."
+  },
+  "learningDraftBatch": {
+    "source": "config/builder-section-contributions/learning-editions.json",
+    "ids": [
+      "section-facts-workshop-evening-clockboard",
+      "section-gallery-studio-classroom-hanging-panels",
+      "section-pricing-evening-class-registration-slips",
+      "section-cta-learning-session-registration-counter",
+      "section-faq-family-workshop-question-pockets",
+      "section-testimonials-classroom-principles-evidence-board",
+      "section-form-workshop-access-request-mat",
+      "section-process-evening-repair-lab-walkthrough",
+      "section-content-study-notes-lenticular-reader",
+      "section-cards-learning-entry-door-board",
+      "section-facts-equipment-pickup-slot-rack",
+      "section-features-community-learning-shared-table"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all twelve designs."
+  },
+  "outdoorsDraftBatch": {
+    "source": "config/builder-section-contributions/outdoors-editions.json",
+    "ids": [
+      "section-facts-trail-status-recreation-ledger",
+      "section-process-allotment-orientation-signposts",
+      "section-cards-outdoor-stay-alternate-route-cards",
+      "section-faq-equipment-hire-fit-reference",
+      "section-gallery-garden-stay-illustrated-plates",
+      "section-content-garden-almanac-walk-note",
+      "section-form-outdoor-group-visit-request",
+      "section-pricing-garden-club-session-stubs",
+      "section-testimonials-garden-workday-practice-quotes",
+      "section-cta-garden-workday-yard-gate",
+      "section-features-shared-trail-stewardship-planks",
+      "section-facts-camp-arrival-four-corners",
+      "section-faq-foster-walk-handoff-questions"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all thirteen designs."
+  },
+  "studioDraftBatch": {
+    "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+    "ids": [
+      "section-pricing-creative-commission-scope-fan",
+      "section-form-exhibition-questionnaire-desk",
+      "section-gallery-studio-assemblage-bookends",
+      "section-gallery-reference-file-image-index",
+      "section-content-direction-brief-corner-plate",
+      "section-content-catalogue-half-title-image-sheet",
+      "section-faq-commission-decision-narrow-notes",
+      "section-facts-design-handoff-inventory-strips",
+      "section-process-print-preparation-embossed-strip",
+      "section-cards-material-sample-pockets",
+      "section-cards-revision-handoff-feedback-ledges",
+      "section-cta-commission-handoff-reply-band",
+      "section-testimonials-studio-principles-caption-footnotes",
+      "section-features-first-meeting-margin-notes"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fourteen designs."
+  },
+  "neighborhoodDraftBatch": {
+    "source": "config/builder-section-contributions/neighborhood-editions.json",
+    "ids": [
+      "section-facts-neighborhood-hours-arch",
+      "section-content-community-bulletin-announcement-band",
+      "section-cards-donation-dropoff-counter-rhythm",
+      "section-faq-pickup-options-bank-book",
+      "section-form-volunteer-skills-interview-sheet",
+      "section-pricing-membership-contribution-ledger",
+      "section-process-community-pantry-visit-rail",
+      "section-gallery-market-day-wide-centre-plates",
+      "section-cta-community-evening-open-envelope",
+      "section-testimonials-volunteer-welcome-quoted-broadsheet",
+      "section-features-library-volunteer-starter-routes",
+      "section-cards-neighborhood-directory-contact-ladders"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all twelve designs."
+  },
+  "retailDraftBatch": {
+    "source": "config/builder-section-contributions/retail-counter-editions.json",
+    "ids": [
+      "section-faq-stock-collection-flip-stand",
+      "section-facts-tailor-appointment-day-panels",
+      "section-pricing-repair-estimate-scope-tabs",
+      "section-gallery-object-study-atlas",
+      "section-cards-special-order-decision-shelves",
+      "section-process-returns-counter-tickets",
+      "section-cta-shop-front-question-callout",
+      "section-content-materials-care-hanglabel",
+      "section-content-first-collection-reading-break",
+      "section-form-special-order-ruled-request",
+      "section-features-seasonal-shelf-sign-cards",
+      "section-features-online-pickup-preparation-pocket",
+      "section-testimonials-repair-counter-practice-banner",
+      "section-cards-fitting-and-repair-entry-plates"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fourteen designs."
+  },
+  "companionDraftBatch": {
+    "source": "config/builder-section-contributions/companion-care-editions.json",
+    "ids": [
+      "section-cta-groomer-first-visit-salon-ledge",
+      "section-facts-boarding-handoff-four-corners",
+      "section-process-pet-sitter-access-checkpoints",
+      "section-faq-pet-adoption-aftercare-drawer",
+      "section-pricing-dog-walker-visit-comparison-book",
+      "section-cards-rescue-volunteer-role-crossroads",
+      "section-features-foster-room-reading-rail",
+      "section-form-pet-grooming-quiet-visit-intake",
+      "section-testimonials-training-practice-conversation",
+      "section-gallery-pet-boarding-space-photo-index",
+      "section-content-cat-visits-quiet-room-folio",
+      "section-facts-adoption-meet-join-notice-strip"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all twelve designs."
+  },
+  "civicDraftBatch": {
+    "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
+    "ids": [
+      "section-facts-station-information-twin-timetable",
+      "section-cta-service-change-corner-notice",
+      "section-faq-community-shuttle-accordion-desk",
+      "section-process-public-service-request-spine",
+      "section-cards-district-services-heading-ledger",
+      "section-pricing-community-room-access-rate-matrix",
+      "section-features-route-reading-zigzag-milestones",
+      "section-content-archive-reading-room-overview-folio",
+      "section-gallery-civic-exhibit-contact-sheet-wings",
+      "section-testimonials-public-consultation-contrast-leaves",
+      "section-form-public-visit-access-question-counter",
+      "section-facts-civic-venue-reach-us-mini-switchboard"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all twelve designs."
+  },
+  "exhibitDraftBatch": {
+    "source": "config/builder-section-contributions/production-exhibit-editions.json",
+    "ids": [
+      "section-cards-stage-department-scenic-callboard",
+      "section-facts-gallery-installation-wide-label-stub",
+      "section-process-show-call-cue-to-clear-columns",
+      "section-cta-preview-screening-side-admit-ticket",
+      "section-faq-exhibition-borrower-open-twin-manual",
+      "section-pricing-rehearsal-hours-long-short-strip",
+      "section-features-theater-front-house-mini-program",
+      "section-gallery-production-design-vertical-twin-contact-rail",
+      "section-testimonials-scene-rehearsal-side-note-margin",
+      "section-form-program-submission-narrow-spine",
+      "section-content-show-program-cover-plate",
+      "section-facts-screening-copy-tech-check-spine",
+      "section-cards-exhibit-credit-with-companion-panel"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all thirteen designs."
+  },
+  "marketDraftBatch": {
+    "source": "config/builder-section-contributions/producer-market-editions.json",
+    "ids": [
+      "section-cards-maker-market-stall-fit-bays",
+      "section-facts-grower-market-daily-message-pockets",
+      "section-process-harvest-box-pickup-order-receipt",
+      "section-cta-farm-stand-after-hours-break-label",
+      "section-faq-market-vendor-weather-help-window",
+      "section-pricing-subscription-box-calendar-stubs",
+      "section-features-food-coop-first-visit-field-notes",
+      "section-gallery-market-fresh-display-contact-diagonal",
+      "section-form-vendor-market-application-open-fold",
+      "section-testimonials-cooperative-grower-note-annotated-quote",
+      "section-content-farm-store-season-preview-reading-folio",
+      "section-facts-maker-fair-end-of-day-note-rule",
+      "section-cards-market-kitchen-order-two-level-plates",
+      "section-features-farmbox-texture-handling-side-tabs"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fourteen designs."
+  },
+  "focusWorkDraftBatch": {
+    "source": "config/builder-section-contributions/focus-work-editions.json",
+    "ids": [
+      "section-content-study-retreat-reading-vignette-inset",
+      "section-cards-coworking-seat-mode-index-cards",
+      "section-facts-focus-room-house-rules-compact-dials",
+      "section-cta-writing-retreat-one-page-first-step",
+      "section-process-research-room-citation-three-line-sheet",
+      "section-faq-silent-study-room-topics-bridge",
+      "section-pricing-workspace-trial-stepwise-rate-card",
+      "section-features-study-desk-circulating-note-layout",
+      "section-gallery-research-notebook-sample-margins-gallery",
+      "section-form-coworking-quiet-seat-enquiry-ribbon",
+      "section-testimonials-peer-review-annotated-comment-ladder",
+      "section-facts-retreat-break-time-mini-balance",
+      "section-cards-study-group-quiet-options-slot-switch",
+      "section-features-writing-room-before-leaving-edge-sheet"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fourteen designs."
+  },
+  "repairHireDraftBatch": {
+    "source": "config/builder-section-contributions/repair-hire-editions.json",
+    "ids": [
+      "section-facts-hire-desk-collection-two-column-tags",
+      "section-cta-repair-booking-corner-punch-card",
+      "section-process-workshop-intake-three-tier-checklog",
+      "section-faq-tool-library-late-return-split-manual",
+      "section-pricing-tool-hire-time-window-margin-notes",
+      "section-cards-repair-pickup-two-window-route",
+      "section-features-equipment-issue-handover-offset-squares",
+      "section-gallery-equipment-bench-inspection-sequence",
+      "section-testimonials-maintenance-note-diagnosis-credits-column",
+      "section-form-workbench-service-request-clamp-sheet",
+      "section-content-repair-studio-before-after-reading-strip",
+      "section-facts-service-centre-parts-list-wrap-bands",
+      "section-cards-service-item-four-state-bench-grid",
+      "section-features-tool-loan-safety-reference-leaf",
+      "section-cta-equipment-return-number-ticket-action"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fifteen designs."
+  },
+  "homeTransitionDraftBatch": {
+    "source": "config/builder-section-contributions/home-transition-editions.json",
+    "ids": [
+      "section-process-moving-day-room-label-inset-index",
+      "section-cards-home-reset-room-service-board",
+      "section-facts-relocation-desk-address-change-tags",
+      "section-faq-move-planning-bookend-open-cards",
+      "section-cta-home-setup-visit-request-bottom-window",
+      "section-pricing-home-reset-support-ledger-stack",
+      "section-features-downsizing-sorting-drawer-stepfold",
+      "section-gallery-home-settle-view-pair-gallery",
+      "section-form-room-reset-one-area-intake-riser",
+      "section-content-unpack-first-night-lead-and-coda",
+      "section-testimonials-relocation-check-in-exchange-margin",
+      "section-facts-property-walkthrough-room-notes-reverse",
+      "section-cards-home-storage-capture-two-pockets",
+      "section-features-moving-week-shared-contact-reference-rail"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fourteen designs."
+  },
+  "recreationClubDraftBatch": {
+    "source": "config/builder-section-contributions/recreation-club-editions.json",
+    "ids": [
+      "section-facts-recreation-drop-in-board-postmarks",
+      "section-cta-beginner-sports-tryout-outer-corner",
+      "section-process-club-session-first-to-last-clock-strip",
+      "section-faq-sports-club-guest-visit-ticket-bands",
+      "section-pricing-community-league-entry-day-rate-hybrid",
+      "section-cards-club-roles-roster-pullout",
+      "section-features-club-outing-four-corner-check-leaf",
+      "section-gallery-recreation-club-social-space-staggered-windows",
+      "section-form-recreation-trial-visit-phone-fold",
+      "section-testimonials-club-mentor-question-and-next-step-index",
+      "section-content-club-practice-visitor-brief-cover-and-strip",
+      "section-facts-venue-check-in-recreation-house-rail",
+      "section-cards-recreation-session-mode-looseleaf",
+      "section-features-beginner-club-session-closed-loop-list",
+      "section-faq-recreation-rain-day-callout-decision-dock"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fifteen designs."
+  },
+  "memberChapterDraftBatch": {
+    "source": "config/builder-section-contributions/member-chapter-editions.json",
+    "ids": [
+      "section-facts-chapter-meeting-time-place-panel-rail",
+      "section-cards-member-chapter-role-slotted-desk",
+      "section-process-committee-agenda-before-during-after-rail",
+      "section-cta-join-chapter-note-and-outer-counter",
+      "section-faq-association-membership-renewal-page-tabs",
+      "section-pricing-membership-options-short-form-matrix",
+      "section-features-committee-brief-write-a-decision-leaf",
+      "section-gallery-chapter-gathering-visual-program-board",
+      "section-form-membership-question-routed-contact-card",
+      "section-testimonials-member-assembly-quote-spread-window",
+      "section-content-chapter-welcome-short-reading-referral",
+      "section-facts-member-workgroup-commitment-scale-notes",
+      "section-cards-volunteer-starter-pack-resource-catalog",
+      "section-features-association-officer-transition-check-ledge",
+      "section-faq-working-group-new-member-ask-first-block"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fifteen designs."
+  },
+  "photoPrintDraftBatch": {
+    "source": "config/builder-section-contributions/photo-print-editions.json",
+    "ids": [
+      "section-gallery-photo-print-contact-proof-aframe",
+      "section-facts-print-order-paper-and-size-check",
+      "section-cta-framing-desk-bring-the-work-caption",
+      "section-cards-photo-session-brief-service-docket",
+      "section-faq-print-proof-reading-side-flap",
+      "section-pricing-photo-print-edition-three-labels",
+      "section-process-framer-piece-measure-protect-handoff",
+      "section-features-framing-sample-choices-four-window",
+      "section-form-print-project-first-quote-reading-lane",
+      "section-testimonials-photo-proof-annotated-reply-corner",
+      "section-content-photography-selects-essay-cutout-plate",
+      "section-facts-digital-prints-file-check-three-keys",
+      "section-cards-artist-edition-delivery-three-compartments",
+      "section-features-artist-print-edition-proof-milestone-shelf",
+      "section-faq-photo-studio-image-delivery-full-rail"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fifteen designs."
+  },
+  "independentPressDraftBatch": {
+    "source": "config/builder-section-contributions/independent-press-editions.json",
+    "ids": [
+      "section-content-small-press-release-introduction-spine",
+      "section-facts-bookshop-event-seat-info-gutter",
+      "section-cta-literary-reading-reserve-margin-stop",
+      "section-cards-bookshop-reading-route-pullout-cover",
+      "section-faq-author-event-signing-question-covers",
+      "section-pricing-bookshop-special-order-edition-checklist",
+      "section-process-bookseller-hold-request-press-proof-rail",
+      "section-features-literary-event-moderator-question-rail",
+      "section-form-independent-author-visit-booking-counterfoil",
+      "section-gallery-literary-program-cover-and-detail-spreads",
+      "section-testimonials-reading-group-question-response-folios",
+      "section-content-book-launch-event-takeaway-endpaper",
+      "section-facts-publisher-review-copy-response-tabs",
+      "section-cards-publisher-library-order-planning-cards",
+      "section-features-book-group-host-closed-reading-brief",
+      "section-faq-publisher-return-and-order-bridge-note"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "precisionCareDraftBatch": {
+    "source": "config/builder-section-contributions/precision-care-workshops.json",
+    "ids": [
+      "section-content-watch-care-bench-card",
+      "section-facts-instrument-case-intake-key",
+      "section-cta-heirloom-repair-decision-gate",
+      "section-cards-precision-repair-triage-workbench",
+      "section-faq-watch-intake-open-or-closed-tray",
+      "section-pricing-instrument-service-work-order-compare",
+      "section-process-jewelry-service-stop-points",
+      "section-features-reed-instrument-repair-preflight",
+      "section-form-collectible-condition-intake-sidecar",
+      "section-gallery-repair-documentation-pair-and-swatch",
+      "section-testimonials-repair-scope-customer-notes",
+      "section-content-guitar-restoration-scope-edge-label",
+      "section-facts-jewelry-collection-ticket-panes",
+      "section-features-camera-repair-comparison-drawers",
+      "section-faq-clock-workshop-return-guidance",
+      "section-cards-ceramic-repair-object-record"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "screeningProgramDraftBatch": {
+    "source": "config/builder-section-contributions/independent-screening-programs.json",
+    "ids": [
+      "section-content-film-program-poster-and-intent-leaf",
+      "section-facts-cinema-entry-stub-tiers",
+      "section-cta-screening-show-of-interest-marquee",
+      "section-cards-film-program-double-feature-deck",
+      "section-faq-screening-format-viewing-choices",
+      "section-pricing-film-club-pass-spec-sheet",
+      "section-process-film-night-partner-projection-handoff",
+      "section-features-outdoor-film-weather-plan-cues",
+      "section-form-cinema-host-group-screening-slip",
+      "section-gallery-screening-room-context-and-detail",
+      "section-testimonials-cinema-post-screening-questions",
+      "section-content-film-festival-schedule-caption-frame",
+      "section-facts-cinema-seat-details-table-tabs",
+      "section-features-film-club-host-materials-sidebar",
+      "section-faq-cinema-ticket-group-change-drawer",
+      "section-cards-film-program-community-companions"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "languageAccessDraftBatch": {
+    "source": "config/builder-section-contributions/language-access-services.json",
+    "ids": [
+      "section-content-language-access-request-first-read",
+      "section-facts-interpreter-visit-callout-stack",
+      "section-cta-translation-draft-sample-window",
+      "section-cards-localization-review-roles-desk",
+      "section-faq-interpreter-booking-use-cases",
+      "section-pricing-translation-project-quote-ladder",
+      "section-process-interpreter-project-check-in-rail",
+      "section-features-plain-language-review-memo",
+      "section-form-language-support-request-paired-form",
+      "section-gallery-translated-sample-workflow-gallery",
+      "section-testimonials-language-support-review-questions",
+      "section-content-translated-notice-context-proof",
+      "section-facts-bilingual-event-room-source-ledger",
+      "section-features-subtitles-playback-device-strip",
+      "section-faq-translated-page-maintenance-ledger",
+      "section-cards-language-request-contact-routing-switchboard"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "communityEnergyDraftBatch": {
+    "source": "config/builder-section-contributions/community-energy-advice.json",
+    "ids": [
+      "section-content-energy-advice-community-brief-window",
+      "section-facts-community-energy-session-visit-placard",
+      "section-cta-neighborhood-energy-question-hour-door",
+      "section-cards-community-energy-resident-paths-divider",
+      "section-faq-community-energy-decision-timing-desk",
+      "section-pricing-energy-advice-scope-comparison-fold",
+      "section-process-energy-advice-next-step-foldout",
+      "section-features-energy-advice-shared-household-note",
+      "section-form-community-energy-advice-desk-enquiry",
+      "section-gallery-neighborhood-energy-program-scene-board",
+      "section-testimonials-community-energy-session-feedback-slips",
+      "section-content-renter-energy-information-interior-note",
+      "section-facts-bill-review-question-pins",
+      "section-features-community-workshop-room-preparation",
+      "section-faq-energy-program-assistance-referral-check",
+      "section-cards-energy-workshop-take-home-index"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "creativeMaterialsDraftBatch": {
+    "source": "config/builder-section-contributions/creative-materials-exchange.json",
+    "ids": [
+      "section-content-materials-exchange-usable-offcuts-leaf",
+      "section-facts-materials-library-sample-hold-register",
+      "section-cta-creative-reuse-bulk-dropoff-preflight-cta",
+      "section-cards-materials-exchange-choice-swatchboard",
+      "section-faq-materials-donation-acceptance-split-ticket",
+      "section-pricing-maker-materials-access-option-counter",
+      "section-process-materials-exchange-donation-sort-line",
+      "section-features-material-sample-before-commit-cues",
+      "section-form-materials-exchange-stock-check-docket",
+      "section-gallery-material-library-mood-to-sample",
+      "section-testimonials-materials-exchange-maker-questions",
+      "section-content-reuse-room-starter-materials-map",
+      "section-facts-repair-cafe-materials-table-index",
+      "section-features-creative-reuse-storage-shelf-cues",
+      "section-faq-sample-room-group-visit-questions",
+      "section-cards-makerspace-material-study-reference-drawers"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "communityMusicDraftBatch": {
+    "source": "config/builder-section-contributions/community-music-ensembles.json",
+    "ids": [
+      "section-content-music-ensemble-start-note-and-stage",
+      "section-facts-ensemble-rehearsal-message-dock",
+      "section-cta-ensemble-open-rehearsal-observer-slot",
+      "section-cards-community-music-rehearsal-path-set",
+      "section-faq-ensemble-joining-voice-and-part-guide",
+      "section-pricing-ensemble-membership-cost-breakout",
+      "section-process-ensemble-program-rehearsal-week-plan",
+      "section-features-choir-score-marking-visual-key",
+      "section-form-music-group-placement-enquiry-pad",
+      "section-gallery-ensemble-concert-space-and-program-board",
+      "section-testimonials-ensemble-rehearsal-check-out-notes",
+      "section-content-ensemble-concert-night-guest-note",
+      "section-facts-concert-tech-setup-arrival-cues",
+      "section-features-choir-warmup-preflight-table",
+      "section-faq-music-group-season-break-questions",
+      "section-cards-music-ensemble-rehearsal-takeaway-pack"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "localMobilityDraftBatch": {
+    "source": "config/builder-section-contributions/local-mobility-services.json",
+    "ids": [
+      "section-content-local-shuttle-plan-a-trip-fold",
+      "section-facts-neighborhood-shuttle-arrival-board",
+      "section-cta-local-ride-access-request-step",
+      "section-cards-community-ride-trip-types-station",
+      "section-faq-shuttle-missed-pickup-questions",
+      "section-pricing-community-ride-fare-comparison-window",
+      "section-process-community-ride-schedule-change-receipt",
+      "section-features-ride-stop-directions-shortlist",
+      "section-form-volunteer-ride-request-brief",
+      "section-gallery-local-ride-pickup-landmark-strip",
+      "section-testimonials-ride-feedback-trip-clarity-slips",
+      "section-content-ride-transfer-connection-reading-note",
+      "section-facts-ride-change-message-lines",
+      "section-features-neighborhood-shuttle-pretrip-pins",
+      "section-faq-shared-ride-items-and-guest-policy",
+      "section-cards-regional-shuttle-help-desk-outcomes"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "independentCoursesDraftBatch": {
+    "source": "config/builder-section-contributions/independent-course-studios.json",
+    "ids": [
+      "section-content-independent-course-overview-syllabus-lens",
+      "section-facts-course-session-at-a-glance-registration-slip",
+      "section-cta-independent-course-fit-question-side-note",
+      "section-cards-independent-course-learning-path-drawer",
+      "section-faq-course-recordings-and-session-policy",
+      "section-pricing-short-course-enrollment-option-deck",
+      "section-process-course-first-day-readiness-line",
+      "section-features-independent-course-practice-planner",
+      "section-form-independent-course-availability-enquiry",
+      "section-gallery-course-studio-context-and-practice-board",
+      "section-testimonials-course-session-reflection-tabs",
+      "section-content-course-follow-up-reading-bridge",
+      "section-facts-course-access-requirements-ledger",
+      "section-features-class-instructor-lesson-prep-strips",
+      "section-faq-small-course-materials-swap-questions",
+      "section-cards-course-after-class-resource-switches"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "specialtyShowroomDraftBatch": {
+    "source": "config/builder-section-contributions/specialty-showroom-demos.json",
+    "ids": [
+      "section-content-lighting-showroom-room-first-brief",
+      "section-facts-lighting-sample-visit-things-to-bring",
+      "section-cta-showroom-lighting-demo-appointment-window",
+      "section-cards-lighting-showroom-compare-sample-stations",
+      "section-faq-lighting-demo-stock-and-sample-answers",
+      "section-pricing-lighting-consult-scope-comparison",
+      "section-process-lighting-showroom-compare-at-equal-steps",
+      "section-features-decor-sample-at-home-checklist",
+      "section-form-lighting-showroom-sample-request-register",
+      "section-gallery-decor-showroom-light-and-surface-frames",
+      "section-testimonials-showroom-demo-visitor-note-tabs",
+      "section-content-lighting-finish-decision-takeaway",
+      "section-facts-showroom-delivery-and-collection-logistics",
+      "section-features-furniture-showroom-demo-checks",
+      "section-faq-furniture-finish-and-fabric-sample-terms",
+      "section-cards-showroom-specialty-purchase-questions-desk"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "heritageHouseDraftBatch": {
+    "source": "config/builder-section-contributions/heritage-house-visits.json",
+    "ids": [
+      "section-content-historic-house-tour-story-ribbon",
+      "section-facts-historic-house-visit-door-tickets",
+      "section-cta-historic-house-visit-group-inquiry",
+      "section-cards-heritage-house-visit-reading-choices",
+      "section-faq-heritage-house-step-free-visit-questions",
+      "section-pricing-heritage-house-visit-choice-comparison",
+      "section-process-heritage-site-label-research-trail",
+      "section-features-heritage-guided-tour-group-cues",
+      "section-form-house-museum-tour-request-form-docket",
+      "section-gallery-heritage-house-object-and-room-sequence",
+      "section-testimonials-house-museum-post-tour-question-rail",
+      "section-content-heritage-garden-visit-before-you-go",
+      "section-facts-historic-collection-reading-room-slip",
+      "section-features-heritage-volunteer-opening-room-checks",
+      "section-faq-house-museum-photo-and-note-policy",
+      "section-cards-heritage-tour-follow-up-reference-boxes"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "communityFoodDraftBatch": {
+    "source": "config/builder-section-contributions/community-food-share.json",
+    "ids": [
+      "section-content-community-food-pickup-welcome-note",
+      "section-facts-community-food-pickup-check-in-slip",
+      "section-cta-food-pickup-help-before-arrival",
+      "section-cards-community-food-program-visit-choices",
+      "section-faq-food-program-pickup-plan-questions",
+      "section-pricing-community-kitchen-participation-options",
+      "section-process-community-food-volunteer-first-shift",
+      "section-features-community-food-share-notice-list",
+      "section-form-community-food-pickup-private-enquiry",
+      "section-gallery-community-kitchen-room-guide-photos",
+      "section-testimonials-food-pickup-visitor-feedback-card",
+      "section-content-community-food-share-change-notice",
+      "section-facts-neighborhood-food-donation-intake-lines",
+      "section-features-food-share-shift-end-checklist",
+      "section-faq-community-meal-visit-options",
+      "section-cards-community-food-share-resource-handoff"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "independentGuestStayDraftBatch": {
+    "source": "config/builder-section-contributions/independent-guest-stays.json",
+    "ids": [
+      "section-content-guesthouse-stay-overview-room-window",
+      "section-facts-guesthouse-check-in-arrival-plain-keys",
+      "section-cta-small-inn-ask-a-date-window",
+      "section-cards-guesthouse-room-choices-footnotes",
+      "section-faq-guesthouse-early-and-late-arrival-questions",
+      "section-pricing-guesthouse-stay-option-counterpanes",
+      "section-process-independent-inn-booking-to-arrival",
+      "section-features-guesthouse-quiet-hours-and-shared-spaces",
+      "section-form-guesthouse-access-route-enquiry",
+      "section-gallery-guesthouse-room-and-arrival-scene-strip",
+      "section-testimonials-guesthouse-check-in-feedback-cards",
+      "section-content-small-inn-shared-room-guest-expectations",
+      "section-facts-small-inn-checkout-leave-room-slip",
+      "section-features-guesthouse-compare-room-access-details",
+      "section-faq-guesthouses-change-room-booking-questions",
+      "section-cards-guesthouse-visitor-information-station"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "mentorProgramDraftBatch": {
+    "source": "config/builder-section-contributions/mentoring-program-matches.json",
+    "ids": [
+      "section-content-mentor-program-first-conversation-map",
+      "section-facts-mentor-program-meeting-details-list",
+      "section-cta-mentor-match-question-before-signup",
+      "section-cards-mentorship-program-participant-routes",
+      "section-faq-mentor-program-goals-and-expectations",
+      "section-pricing-mentoring-participation-scope-grid",
+      "section-process-mentor-pair-cycle-first-check",
+      "section-features-mentor-meeting-questions-prep-deck",
+      "section-form-mentoring-program-fit-enquiry",
+      "section-gallery-mentoring-program-session-context",
+      "section-testimonials-mentor-meeting-next-step-reflections",
+      "section-content-mentor-program-contact-boundaries-note",
+      "section-facts-mentor-program-coordinator-check-in-keys",
+      "section-features-mentoring-program-first-cycle-agreement",
+      "section-faq-mentor-program-changing-match-help",
+      "section-cards-mentor-coordinator-resource-cutaways"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "trailStewardshipDraftBatch": {
+    "source": "config/builder-section-contributions/trail-stewardship-days.json",
+    "ids": [
+      "section-content-trail-stewardship-project-first-map",
+      "section-facts-trail-volunteer-meeting-area-cues",
+      "section-cta-trail-crew-join-a-workday-tile",
+      "section-cards-trail-stewardship-volunteer-task-routes",
+      "section-faq-trail-workday-weather-and-arrival",
+      "section-pricing-trail-program-ways-to-participate",
+      "section-process-trail-workday-signin-to-wrap",
+      "section-features-trail-crew-day-notice-checklist",
+      "section-form-trail-volunteer-crewhost-enquiry",
+      "section-gallery-trail-approach-crew-briefing-moodboard",
+      "section-testimonials-trail-crew-shift-checkout-feedback",
+      "section-content-trail-update-visitor-route-note",
+      "section-facts-trail-crew-volunteer-start-readback",
+      "section-features-trail-crew-hand-off-cues",
+      "section-faq-trail-workday-accommodation-questions",
+      "section-cards-trail-stewardship-follow-up-resource-panes"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "artistResidencyDraftBatch": {
+    "source": "config/builder-section-contributions/artist-residency-calls.json",
+    "ids": [
+      "section-content-artist-residency-call-studio-frontpiece",
+      "section-facts-artist-residency-application-gate-facts",
+      "section-cta-artist-residency-fit-ask-before-applying",
+      "section-cards-residency-studio-use-paths-ribbon",
+      "section-faq-residency-submission-materials-details",
+      "section-pricing-artist-residency-studio-arrangement-grid",
+      "section-process-artist-residency-preparation-pack",
+      "section-features-artist-residency-stay-planning-cues",
+      "section-form-artist-residency-studio-question-intake",
+      "section-gallery-residency-studio-room-and-work-detail-strip",
+      "section-testimonials-artist-residency-studio-handback-prompts",
+      "section-content-artist-residency-public-open-studio-note",
+      "section-facts-artist-studio-residency-arrival-keys",
+      "section-features-artist-residency-end-of-stay-handoff",
+      "section-faq-artist-residency-public-output-questions",
+      "section-cards-residency-application-follow-up-resources"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "signDisplayDraftBatch": {
+    "source": "config/builder-section-contributions/custom-sign-display-orders.json",
+    "ids": [
+      "section-content-sign-shop-custom-order-intro-leaf",
+      "section-facts-sign-shop-quote-request-keys",
+      "section-cta-sign-production-sample-finish-request",
+      "section-cards-sign-display-job-type-choice-boards",
+      "section-faq-sign-shop-proof-and-revision-details",
+      "section-pricing-custom-sign-order-scope-options",
+      "section-process-custom-sign-proof-to-pickup-track",
+      "section-features-sign-proof-three-things-to-review",
+      "section-form-sign-shop-quote-request-intake",
+      "section-gallery-sign-shop-context-detail-and-surface",
+      "section-testimonials-sign-project-feedback-at-handoff",
+      "section-content-custom-graphic-install-day-brief",
+      "section-facts-sign-quote-approval-file-labels",
+      "section-features-portable-display-take-down-notes",
+      "section-faq-sign-shop-pickup-or-delivery-choices",
+      "section-cards-sign-project-post-approval-resources"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "recordingSessionsDraftBatch": {
+    "source": "config/builder-section-contributions/independent-recording-sessions.json",
+    "ids": [
+      "section-content-recording-studio-session-start-window",
+      "section-facts-recording-studio-session-start-keys",
+      "section-cta-recording-studio-availability-question",
+      "section-cards-recording-studio-session-type-paths",
+      "section-faq-recording-studio-files-and-session-prep",
+      "section-pricing-recording-studio-booking-scope-panel",
+      "section-process-session-recording-start-to-handoff",
+      "section-features-recording-studio-take-notes-shortlist",
+      "section-form-recording-studio-session-request-brief",
+      "section-gallery-recording-studio-session-room-and-notes",
+      "section-testimonials-recording-studio-session-close-prompts",
+      "section-content-recording-studio-voice-session-guidance",
+      "section-facts-recording-studio-delivery-file-checklist",
+      "section-features-recording-studio-shared-listen-notes",
+      "section-faq-recording-studio-cancel-and-reschedule",
+      "section-cards-studio-session-prep-and-followup-resources"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "independentNurseryDraftBatch": {
+    "source": "config/builder-section-contributions/independent-nursery-visits.json",
+    "ids": [
+      "section-content-garden-nursery-plan-a-visit-leaf",
+      "section-facts-nursery-visit-stock-availability-keys",
+      "section-cta-garden-shop-send-space-photo-request",
+      "section-cards-nursery-shopping-paths-and-help",
+      "section-faq-nursery-stock-hold-and-pickup",
+      "section-pricing-garden-nursery-visit-service-choices",
+      "section-process-nursery-reserve-to-pickup-check",
+      "section-features-garden-nursery-take-placement-notes",
+      "section-form-plant-nursery-stock-request-slip",
+      "section-gallery-garden-nursery-item-and-place-photos",
+      "section-testimonials-garden-shop-visit-feedback-labels",
+      "section-content-garden-shop-container-fit-cue",
+      "section-facts-nursery-plant-order-readback-cues",
+      "section-features-garden-shop-return-with-label-note",
+      "section-faq-independent-nursery-delivery-pickup-change",
+      "section-cards-nursery-seasonal-ask-the-desk-choices"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "independentWebStudioDraftBatch": {
+    "source": "config/builder-section-contributions/independent-web-studio-projects.json",
+    "ids": [
+      "section-content-web-studio-project-brief-first-read",
+      "section-facts-web-studio-project-start-clarity-facts",
+      "section-cta-web-studio-scope-call-slot",
+      "section-cards-web-studio-project-type-route-cards",
+      "section-faq-web-studio-content-and-review-questions",
+      "section-pricing-web-studio-quote-scope-compare",
+      "section-process-small-web-studio-draft-to-launch-line",
+      "section-features-website-owner-content-handoff-keys",
+      "section-form-web-studio-project-enquiry-brief",
+      "section-gallery-website-project-context-and-draft-board",
+      "section-testimonials-website-owner-launch-feedback-cards",
+      "section-content-web-studio-preview-notes-rail",
+      "section-facts-website-handoff-contacts-and-roles",
+      "section-features-site-refresh-before-and-after-walkthrough",
+      "section-faq-web-studio-after-launch-help-questions",
+      "section-cards-web-project-next-review-links"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "commercialCleaningDraftBatch": {
+    "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
+    "ids": [
+      "section-content-commercial-cleaning-space-scope-lead",
+      "section-facts-commercial-cleaning-site-walkthrough-keys",
+      "section-cta-commercial-cleaning-walkthrough-request",
+      "section-cards-commercial-cleaning-job-scope-options",
+      "section-faq-cleaning-site-prep-before-visit",
+      "section-pricing-cleaning-quote-frequency-scope-table",
+      "section-process-commercial-cleaning-first-week-plan",
+      "section-features-cleaning-crew-shift-site-note",
+      "section-form-cleaning-site-walkthrough-booking-enquiry",
+      "section-gallery-cleaning-quote-room-and-surface-board",
+      "section-testimonials-cleaning-visit-review-questions",
+      "section-content-cleaning-service-change-notice-caption",
+      "section-facts-commercial-cleaning-scope-readback-facts",
+      "section-features-cleaning-office-finish-check-notes",
+      "section-faq-commercial-cleaning-day-of-service-questions",
+      "section-cards-cleaning-service-next-visit-resources"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "floralEventDraftBatch": {
+    "source": "config/builder-section-contributions/floral-event-orders.json",
+    "ids": [
+      "section-content-floral-studio-event-order-intro",
+      "section-facts-floral-order-event-start-keys",
+      "section-cta-floral-event-ask-for-color-sample",
+      "section-cards-floral-event-order-scope-paths",
+      "section-faq-floral-studio-season-and-swap-questions",
+      "section-pricing-floral-event-order-quote-compare",
+      "section-process-florist-event-order-date-to-handoff",
+      "section-features-florist-shared-vision-list",
+      "section-form-floral-event-date-enquiry-slip",
+      "section-gallery-florist-event-room-and-detail-boards",
+      "section-testimonials-floral-event-handoff-review-prompts",
+      "section-content-floral-pickup-care-note",
+      "section-facts-floral-event-order-count-and-room-map",
+      "section-features-floral-event-final-venue-cues",
+      "section-faq-florist-event-cancel-or-adjust-questions",
+      "section-cards-florist-event-next-note-resources"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "marinaVisitorDraftBatch": {
+    "source": "config/builder-section-contributions/marina-visitor-services.json",
+    "ids": [
+      "section-content-waterfront-marina-visitor-arrival-note",
+      "section-facts-waterfront-guest-check-in-keys",
+      "section-cta-marina-visitor-request-date-panel",
+      "section-cards-marina-office-visitor-route-cards",
+      "section-faq-marina-visitor-change-and-access-answers",
+      "section-pricing-marina-visitor-service-scope-compare",
+      "section-process-marina-office-visit-confirmation-flow",
+      "section-features-waterfront-visitor-notice-brief-list",
+      "section-form-marina-visitor-office-enquiry",
+      "section-gallery-marina-reception-landmark-and-detail-photos",
+      "section-testimonials-waterfront-visitor-signage-feedback",
+      "section-content-marina-group-guest-plan-caption",
+      "section-facts-waterfront-handoff-readback-tickets",
+      "section-features-waterfront-visitor-follow-up-checks",
+      "section-faq-marina-access-and-shared-areas-questions",
+      "section-cards-waterfront-office-contact-next-steps"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "astronomyOutreachDraftBatch": {
+    "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
+    "ids": [
+      "section-content-astronomy-viewing-night-first-look",
+      "section-facts-astronomy-night-arrival-three-cues",
+      "section-cta-astronomy-club-ask-about-first-visit",
+      "section-cards-night-sky-club-viewing-paths",
+      "section-faq-public-astronomy-night-cancel-and-access",
+      "section-pricing-astronomy-club-visit-options-sample",
+      "section-process-astronomy-club-event-weather-flow",
+      "section-features-public-stargazing-first-visitor-notes",
+      "section-form-astronomy-club-visit-question-form",
+      "section-gallery-night-viewing-guide-scene-and-detail",
+      "section-testimonials-astronomy-public-night-visit-reflections",
+      "section-content-astronomy-club-indoor-fallback-note",
+      "section-facts-public-telescope-night-host-brief-facts",
+      "section-features-night-sky-outreach-volunteer-shift-note",
+      "section-faq-astronomy-session-gear-and-visitor-questions",
+      "section-cards-night-sky-club-next-visit-resources"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "tailorFittingDraftBatch": {
+    "source": "config/builder-section-contributions/tailor-fitting-orders.json",
+    "ids": [
+      "section-content-tailor-studio-fitting-first-note",
+      "section-facts-tailor-fitting-what-to-bring-cues",
+      "section-cta-tailor-alteration-time-check",
+      "section-cards-tailoring-service-first-route-types",
+      "section-faq-tailor-before-buying-for-alterations",
+      "section-pricing-tailor-fitting-service-scope-comparison",
+      "section-process-tailor-fitting-to-pickup-route",
+      "section-features-tailor-first-fitting-prep-notes",
+      "section-form-tailor-fitting-date-enquiry-form",
+      "section-gallery-tailor-workshop-garment-and-detail-frames",
+      "section-testimonials-tailor-pickup-review-cards",
+      "section-content-tailor-garment-repair-scope-note",
+      "section-facts-tailoring-order-final-pickup-readback",
+      "section-features-tailor-studio-final-care-notes",
+      "section-faq-tailor-fittings-change-or-reschedule",
+      "section-cards-tailor-fitting-next-visit-resources"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "digitalSkillsDraftBatch": {
+    "source": "config/builder-section-contributions/digital-skills-help-desks.json",
+    "ids": [
+      "section-content-digital-help-desk-first-visit-note",
+      "section-facts-digital-help-clinic-visit-keys",
+      "section-cta-digital-skills-help-ask-what-to-bring",
+      "section-cards-digital-coaching-topic-route-boards",
+      "section-faq-digital-help-desk-password-privacy-questions",
+      "section-pricing-digital-skills-program-participation-options",
+      "section-process-digital-help-clinic-start-to-practice",
+      "section-features-public-device-help-visit-notes",
+      "section-form-digital-clinic-ask-a-help-question",
+      "section-gallery-digital-skills-clinic-room-and-materials",
+      "section-testimonials-digital-help-visit-reflection-card",
+      "section-content-digital-class-follow-up-plain-note",
+      "section-facts-community-computer-class-next-visit-keys",
+      "section-features-public-computer-help-class-reminders",
+      "section-faq-digital-help-session-device-options",
+      "section-cards-digital-help-desk-follow-up-resource-paths"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "familyArchiveDraftBatch": {
+    "source": "config/builder-section-contributions/family-archive-digitization.json",
+    "ids": [
+      "section-content-family-archive-scan-project-starter",
+      "section-facts-family-archive-scan-intake-keys",
+      "section-cta-archive-digitization-batch-sample-request",
+      "section-cards-family-archive-organize-scan-paths",
+      "section-faq-archive-scan-return-and-file-questions",
+      "section-pricing-family-archive-scan-quote-scopes",
+      "section-process-family-archive-scan-order-to-return",
+      "section-features-family-archive-scan-what-to-label",
+      "section-form-family-archive-scan-enquiry-intake",
+      "section-gallery-family-archive-source-and-detail-photo-plan",
+      "section-testimonials-archive-scan-originals-return-review",
+      "section-content-archive-digitization-file-handoff-reading-note",
+      "section-facts-archive-scan-intake-count-and-labels-readback",
+      "section-features-archive-scan-privacy-first-pass-cues",
+      "section-faq-family-archive-scan-edit-and-order-questions",
+      "section-cards-archive-project-next-stage-resource-cards"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "independentMakerFairDraftBatch": {
+    "source": "config/builder-section-contributions/independent-maker-fairs.json",
+    "ids": [
+      "section-content-maker-fair-exhibitor-visit-intro",
+      "section-facts-maker-fair-vendor-load-in-keys",
+      "section-cta-maker-fair-vendor-space-check",
+      "section-cards-maker-fair-stall-visit-pathways",
+      "section-faq-maker-fair-tables-and-shared-space-rules",
+      "section-pricing-maker-fair-stall-scope-compare",
+      "section-process-maker-fair-day-check-in-to-open",
+      "section-features-maker-fair-visitor-information-checks",
+      "section-form-maker-fair-stall-enquiry-brief",
+      "section-gallery-maker-fair-stall-and-room-photo-map",
+      "section-testimonials-maker-fair-end-of-day-review-notes",
+      "section-content-maker-stall-packout-end-of-day-note",
+      "section-facts-maker-fair-vendor-confirmation-readback",
+      "section-features-maker-fair-shared-display-brief",
+      "section-faq-maker-fair-vendor-change-questions",
+      "section-cards-maker-fair-vendor-next-note-resources"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "movementStudioDraftBatch": {
+    "source": "config/builder-section-contributions/movement-studio-classes.json",
+    "ids": [
+      "section-content-movement-studio-first-class-room-intro",
+      "section-facts-beginner-studio-class-arrival-keys",
+      "section-cta-movement-studio-class-fit-question",
+      "section-cards-movement-studio-first-visit-route-cards",
+      "section-faq-movement-class-first-visit-prep-questions",
+      "section-pricing-movement-studio-class-access-comparison",
+      "section-process-movement-class-booking-confirm-to-visit",
+      "section-features-studio-visit-what-to-share-privacy-list",
+      "section-form-movement-studio-class-enquiry-pane",
+      "section-gallery-movement-studio-visit-guide-room-photos",
+      "section-testimonials-movement-class-visit-reflection-tabs",
+      "section-content-movement-studio-session-change-note",
+      "section-facts-movement-class-booking-readback-items",
+      "section-features-movement-studio-class-transition-notes",
+      "section-faq-movement-studio-class-change-questions",
+      "section-cards-movement-studio-visit-details-navigation",
+      "section-facts-movement-studio-wait-list-status-stubs",
+      "section-process-movement-studio-try-and-choose-next"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all eighteen designs."
+  }
+}

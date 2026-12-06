@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-gallery-opening-title-plate",
+      "name": "Opening title plate",
+      "industry": "Interior design and hospitality",
+      "description": "The uncropped first image is the exhibition opening: the actual section heading forms an opaque title plate across its lower-left edge. Subsequent illustrations are the collection beyond that introduction. The title is neither a detached heading, a persistent side rail nor the center of a four-image window. Narrow and enlarged text restore heading-first linear reading.",
+      "task": "Explore illustrated settings and details as a reference for a practical room brief; these are concept illustrations, not completed client projects.",
+      "hierarchy": "The uncropped first image is the exhibition opening: the actual section heading forms an opaque title plate across its lower-left edge. Subsequent illustrations are the collection beyond that introduction. The title is neither a detached heading, a persistent side rail nor the center of a four-image window. Narrow and enlarged text restore heading-first linear reading.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Illustrated spaces for working and gathering",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-opening-title-plate",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "media_alt_provenance": "Exact approved BuilderLibraryMedia alternatives; illustrative references, not delivered client work."
+    },
+    {
+      "id": "section-gallery-central-reference-table",
+      "name": "Central reference table",
+      "industry": "Interior design and hospitality",
+      "description": "The first illustration remains the large central reference, while smaller complete studies occupy independent positions along both sides. The viewer reads the main setting first and then considers its supporting references; the center contains actual primary media, not a title. This is a static reference hierarchy without overlapping insets, a side-lead storyboard or a scrolling comparison window. Narrow and enlarged text restore the full source-order sequence.",
+      "task": "Explore illustrated settings and details as a reference for a practical room brief; these are concept illustrations, not completed client projects.",
+      "hierarchy": "Each group of up to six illustrations begins with a large central reference. Within that group the first illustration remains the large central reference, while smaller complete studies occupy independent positions along both sides. The viewer reads the main setting first and then considers its supporting references; the center contains actual primary media, not a title. This is a static reference hierarchy without overlapping insets, a side-lead storyboard or a scrolling comparison window. Narrow and enlarged text restore the full source-order sequence.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "A working room beside its wider reference set",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-central-reference-table",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "media_alt_provenance": "Exact approved BuilderLibraryMedia alternatives; illustrative references, not delivered client work."
+    }
+  ]
+}

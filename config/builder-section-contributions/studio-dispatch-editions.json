@@ -1,0 +1,580 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-pricing-creative-commission-scope-fan",
+      "name": "Creative commission scope fan",
+      "industry": "Independent design practices",
+      "description": "One feature offer stretches across the top, with its scope and decision line side by side. Two smaller offers form a balanced lower pair.",
+      "task": "Begin with the scope you can describe",
+      "hierarchy": "One feature offer stretches across the top, with its scope and decision line side by side. Two smaller offers form a balanced lower pair.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Begin with the scope you can describe",
+        "body": "Use these starting points to frame the commission. The work, schedule and fee are confirmed in a written proposal.",
+        "plans": [
+          {
+            "heading": "Initial direction",
+            "price": "Proposal",
+            "unit": "for a short working brief",
+            "body": "Clarify the decision, work already in use and who needs to be part of the first conversation.",
+            "features": [
+              "Key uses and audience",
+              "References, unknowns and agreed next step"
+            ],
+            "badge": "Start here",
+            "featured": true,
+            "button": {
+              "label": "Discuss a brief",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Visual development",
+            "price": "Proposal",
+            "unit": "for an agreed design phase",
+            "body": "Develop a coherent direction once the audience, project edges and reviewers are known.",
+            "features": [
+              "A documented direction to consider",
+              "A review and revision plan"
+            ],
+            "badge": "Build the direction",
+            "featured": false,
+            "button": {
+              "label": "Ask about development",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Handover package",
+            "price": "Proposal",
+            "unit": "for the agreed outputs",
+            "body": "Collect the final materials, examples and the handover notes together.",
+            "features": [
+              "An asset inventory",
+              "Notes on use and ownership"
+            ],
+            "badge": "Leave a clear record",
+            "featured": false,
+            "button": {
+              "label": "Ask about handover",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-creative-commission-scope-fan",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-exhibition-questionnaire-desk",
+      "name": "Exhibition questionnaire desk",
+      "industry": "Independent galleries",
+      "description": "The form reads like a questionnaire: labels run in a quiet left margin and full native controls line up on the right. A wide footer keeps privacy and send together.",
+      "task": "Begin an exhibition enquiry",
+      "hierarchy": "The form reads like a questionnaire: labels run in a quiet left margin and full native controls line up on the right. A wide footer keeps privacy and send together.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Begin an exhibition enquiry",
+        "intro": "Tell us which work you are considering, the timing you have in mind and what you would like to ask. A short introduction is enough to get started.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send the exhibition enquiry",
+        "success_message": "Thanks. Your exhibition enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-exhibition-questionnaire-desk",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-studio-assemblage-bookends",
+      "name": "Studio assemblage bookends",
+      "industry": "Design and production studios",
+      "description": "Wide first and closing references frame two smaller middle plates on desktop. The entire image sequence remains uncropped and in its original order.",
+      "task": "Views from the studio table",
+      "hierarchy": "Wide first and closing references frame two smaller middle plates on desktop. The entire image sequence remains uncropped and in its original order.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Views from the studio table",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-studio-assemblage-bookends",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-reference-file-image-index",
+      "name": "Reference file image index",
+      "industry": "Independent architects",
+      "description": "Images mount in side-by-side file rows with small numbered tabs running down an outside rail. Frames retain each whole image.",
+      "task": "Open the reference file",
+      "hierarchy": "Images mount in side-by-side file rows with small numbered tabs running down an outside rail. Frames retain each whole image.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Open the reference file",
+        "items": [
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/stay-detail.webp",
+          "/assets/builder-demos/studio-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-reference-file-image-index",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-direction-brief-corner-plate",
+      "name": "Direction brief corner plate",
+      "industry": "Creative direction teams",
+      "description": "A spacious directional note uses a long first reading measure and a separate corner illustration below, set off by a long standing rule.",
+      "task": "What the direction needs to do",
+      "hierarchy": "A spacious directional note uses a long first reading measure and a separate corner illustration below, set off by a long standing rule.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "content",
+        "heading": "What the direction needs to do",
+        "body": "Write about the decision the design needs to help someone make. Keep a short list of the situations where the work will appear, and note what people should be able to do without asking for help.\n\nKeep the agreed requirements apart from the choices still open. Bring useful examples, but record why each reference matters so the team can test the idea rather than copy the example.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Illustrated notebook and pen beside chart and target tiles.",
+        "style": {
+          "layout": "section-content-direction-brief-corner-plate",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-catalogue-half-title-image-sheet",
+      "name": "Catalogue half-title image sheet",
+      "industry": "Independent collections",
+      "description": "An uncropped plate opens the printed sheet on desktop. The compact half-title and text sit below within an inset reading block and remain first in source order.",
+      "task": "Put the collection in context",
+      "hierarchy": "An uncropped plate opens the printed sheet on desktop. The compact half-title and text sit below within an inset reading block and remain first in source order.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "content": {
+        "type": "content",
+        "heading": "Put the collection in context",
+        "body": "Introduce the collection by explaining what holds it together. Name the setting, materials or choices that make the grouping useful, and point to a detail a visitor can compare across the pieces.\n\nUse the note to guide a closer look without recording a claim that the catalogue cannot support.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Illustrated worktable with swatches, notebook and a lamp.",
+        "style": {
+          "layout": "section-content-catalogue-half-title-image-sheet",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-commission-decision-narrow-notes",
+      "name": "Commission decision narrow notes",
+      "industry": "Commissioned creative work",
+      "description": "A wide title leads into a sequence of questions at alternating text measures. Each answer opens below its own question with no closed space reserved elsewhere.",
+      "task": "What to settle before a commission",
+      "hierarchy": "A wide title leads into a sequence of questions at alternating text measures. Each answer opens below its own question with no closed space reserved elsewhere.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What to settle before a commission",
+        "entries": [
+          {
+            "question": "When is the work booked?",
+            "answer": "Ask which dates can be confirmed and what must be in place before treating a proposal as a booking."
+          },
+          {
+            "question": "Who signs off the work?",
+            "answer": "Name the decision maker and agree how other feedback should reach the studio."
+          },
+          {
+            "question": "What can we use after delivery?",
+            "answer": "Ask how final files, examples and usage terms will be recorded in the proposal."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-commission-decision-narrow-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-design-handoff-inventory-strips",
+      "name": "Design handoff inventory strips",
+      "industry": "Creative production teams",
+      "description": "A two-column register puts a dark key strip beside each longer instruction, with the keys constrained to one consistent measure.",
+      "task": "Keep the handoff details together",
+      "hierarchy": "A two-column register puts a dark key strip beside each longer instruction, with the keys constrained to one consistent measure.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Keep the handoff details together",
+        "facts": [
+          {
+            "label": "The current exported files and one editable source when included",
+            "value": "Files"
+          },
+          {
+            "label": "Who can use each item and where it can appear",
+            "value": "Use notes"
+          },
+          {
+            "label": "The person to contact if anything is missing",
+            "value": "Next contact"
+          }
+        ],
+        "style": {
+          "layout": "section-facts-design-handoff-inventory-strips",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-print-preparation-embossed-strip",
+      "name": "Print preparation embossed strip",
+      "industry": "Independent print shops",
+      "description": "The sequence stays in one shared proof tray. Each of the three numbered notes is aligned along the same lower strip on wider displays.",
+      "task": "Prepare the proof before sending it to print",
+      "hierarchy": "The sequence stays in one shared proof tray. Each of the three numbered notes is aligned along the same lower strip on wider displays.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Prepare the proof before sending it to print",
+        "steps": [
+          {
+            "heading": "Check what the file should contain",
+            "body": "Ask for the shop’s preparation notes and check the size and number of pages."
+          },
+          {
+            "heading": "Read the proof as a reader",
+            "body": "Look for missing content and compare the names and details to the current copy."
+          },
+          {
+            "heading": "Agree the final version",
+            "body": "Keep the accepted proof with the instructions and confirm which file should go to print."
+          }
+        ],
+        "style": {
+          "layout": "section-process-print-preparation-embossed-strip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-material-sample-pockets",
+      "name": "Material sample pockets",
+      "industry": "Interiors and material suppliers",
+      "description": "One small specimen image sits above the opening of each paper pocket. The long material note stays in its own writing space and ends with a native action.",
+      "task": "Choose which samples to request",
+      "hierarchy": "One small specimen image sits above the opening of each paper pocket. The long material note stays in its own writing space and ends with a native action.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose which samples to request",
+        "items": [
+          {
+            "heading": "Surface references",
+            "body": "Compare the finish and touch you want before requesting larger material samples.",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Illustrated collection of swatches and notes on a desk.",
+            "button": {
+              "label": "Ask about finishes",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Space references",
+            "body": "Bring an overall reference for the room and note what is already in place.",
+            "image_url": "/assets/builder-demos/studio-hero.webp",
+            "image_alt": "Illustrated working studio with shelving and daylight.",
+            "button": {
+              "label": "Ask about space",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-material-sample-pockets",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-revision-handoff-feedback-ledges",
+      "name": "Revision handoff feedback ledges",
+      "industry": "Creative operations teams",
+      "description": "Complete notes alternate long and short at desktop widths and share a common flat ledge. Each remains complete even without an optional image.",
+      "task": "Find the right place to give feedback",
+      "hierarchy": "Complete notes alternate long and short at desktop widths and share a common flat ledge. Each remains complete even without an optional image.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the right place to give feedback",
+        "items": [
+          {
+            "heading": "Raise a new decision",
+            "body": "Point to the part of the work that needs a decision and explain the outcome you want without marking an open idea final.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Send a new decision",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Check an agreed change",
+            "body": "Use the relevant review note and say what still looks different from the agreed change.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Check a revision",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Hand back the next action",
+            "body": "Identify the person who needs to respond and state what would make the next step clear.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Send a handoff",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-revision-handoff-feedback-ledges",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-commission-handoff-reply-band",
+      "name": "Commission handoff reply band",
+      "industry": "Small design firms",
+      "description": "A colored heading plate and a quiet content sheet sit above a deliberately shorter reply band, aligned to the far edge on wide screens.",
+      "task": "Send the project in a useful shape",
+      "hierarchy": "A colored heading plate and a quiet content sheet sit above a deliberately shorter reply band, aligned to the far edge on wide screens.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Send the project in a useful shape",
+        "body": "Tell us what the work needs to achieve, where it will appear and which decisions are still open. Send a short note before gathering every possible reference.",
+        "button": {
+          "label": "Ask about a commission",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-commission-handoff-reply-band",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-studio-principles-caption-footnotes",
+      "name": "Studio principles caption footnotes",
+      "industry": "Independent production studios",
+      "description": "Two working principles share a wide editorial spread. Their small sources sit in continuous footer slots, without an invented customer story.",
+      "task": "Keep these ideas with the work",
+      "hierarchy": "Two working principles share a wide editorial spread. Their small sources sit in continuous footer slots, without an invented customer story.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Keep these ideas with the work",
+        "quotes": [
+          {
+            "quote": "Put the people who will use the work in the brief, not only in the review.",
+            "name": "Before the first brief",
+            "role": "Example studio principle",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Keep an ordinary copy of the final files with the handover notes.",
+            "name": "At delivery",
+            "role": "Example studio principle",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-studio-principles-caption-footnotes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-first-meeting-margin-notes",
+      "name": "First meeting margin notes",
+      "industry": "Independent consultants",
+      "description": "Four preparation notes share one stepped margin rule. The longer opening and closing ideas occupy separate wide spans around the paired middle notes.",
+      "task": "Make the first meeting easier to start",
+      "hierarchy": "Four preparation notes share one stepped margin rule. The longer opening and closing ideas occupy separate wide spans around the paired middle notes.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make the first meeting easier to start",
+        "items": [
+          "Name the decision. Say what you need to decide and what would make a useful outcome from the meeting.",
+          "Bring one example. Choose a reference that explains the problem without trying to solve it in advance.",
+          "List the people. Include who will make the decision and who can explain the practical constraints.",
+          "Leave with a next step. Agree who will do the next piece of work and how everyone will know it is ready."
+        ],
+        "style": {
+          "layout": "section-features-first-meeting-margin-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

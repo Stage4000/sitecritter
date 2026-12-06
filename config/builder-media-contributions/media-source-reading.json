@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-gallery-comparison-workboard",
+      "name": "Illustration comparison workboard",
+      "industry": "Design and planning",
+      "description": "A bounded native workboard lets the reader pan across and down complete setting-and-detail illustrations.",
+      "task": "Inspect the whole setting and closer details for two illustrated planning contexts while keeping their shared spatial arrangement.",
+      "hierarchy": "Two context/detail pairs share one two-dimensional comparison surface. Each complete illustration fits within the viewing window; ordinary horizontal and vertical scrolling reveals adjacent material. This is a shared comparison board, not a one-axis filmstrip, snapped image page or independent thumbnail grid. Small or enlarged-text views use the full linear sequence.",
+      "native_scroll": true,
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "media_alt_provenance": "Exact alternatives from the integrity-pinned BuilderLibraryMedia illustrations. These are concept illustrations, not photographs of client work.",
+      "media_alternatives": {
+        "/assets/builder-demos/studio-hero.webp": "Illustrated green studio with a curved desk, computer, sofa and large window.",
+        "/assets/builder-demos/studio-detail.webp": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
+        "/assets/builder-demos/advisory-hero.webp": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
+        "/assets/builder-demos/advisory-detail.webp": "Illustrated open notebook and fountain pen beside tiles showing a target, bar chart and chess knight."
+      },
+      "content": {
+        "type": "gallery",
+        "heading": "Compare scene studies and their details",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-comparison-workboard",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-attached-source-notes",
+      "name": "Quotation with attached source",
+      "industry": "Culture and education",
+      "description": "The excerpt has its own bounded statement panel, with its author and historical source visibly attached outside the quotation.",
+      "task": "Read verified historical excerpts while distinguishing the quoted words from their author and source context.",
+      "hierarchy": "Only the quoted words belong inside the statement panel. A small attachment leads to the separate source record below; any optional image sits with that record rather than inside the quotation. Whole figures remain independent source-ordered reading units, without an aligned credit wall or a quotation/credit reversal.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "source_urls": [
+        "https://home.nps.gov/frdo/learn/historyculture/thoughts-for-all-time.htm",
+        "https://tjrs.monticello.org/letter/1388"
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Historical excerpts with their source notes",
+        "quotes": [
+          {
+            "quote": "If there is no struggle, there is no progress.",
+            "name": "Frederick Douglass",
+            "role": "Historical speech excerpt · West India Emancipation · inspiration",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "I like the dreams of the future better than the history of the past.",
+            "name": "Thomas Jefferson",
+            "role": "Historical letter excerpt · to John Adams · inspiration",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-attached-source-notes",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

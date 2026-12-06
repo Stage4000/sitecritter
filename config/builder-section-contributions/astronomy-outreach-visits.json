@@ -1,0 +1,705 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-astronomy-viewing-night-first-look",
+      "name": "Astronomy viewing night first look",
+      "industry": "Astronomy clubs",
+      "description": "A wide headline shares its first row with a small outdoor frame. A plain guide and shorter update note sit under it in separate reading bands.",
+      "task": "Start with what visitors may see",
+      "hierarchy": "A wide headline shares its first row with a small outdoor frame. A plain guide and shorter update note sit under it in separate reading bands.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with what visitors may see",
+        "body": "Name what the host hopes to look at if conditions allow. Tell visitors whether the group provides a telescope or expects people to bring their own.\n\nUse one place to post the plan if the weather changes.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Example printed notes for a public night viewing program",
+        "style": {
+          "layout": "section-content-astronomy-viewing-night-first-look",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-astronomy-night-arrival-three-cues",
+      "name": "Astronomy night arrival three cues",
+      "industry": "Public sky groups",
+      "description": "A broad arrival notice runs across the top. Smaller time and update panels sit in separate lower slots.",
+      "task": "Check these details before you go",
+      "hierarchy": "A broad arrival notice runs across the top. Smaller time and update panels sit in separate lower slots.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Check these details before you go",
+        "facts": [
+          {
+            "value": "Where to meet",
+            "label": "Use the named meeting point."
+          },
+          {
+            "value": "Start time",
+            "label": "Check the listed time and the time zone."
+          },
+          {
+            "value": "Weather update",
+            "label": "Use the link or contact in the current event note."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-astronomy-night-arrival-three-cues",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-astronomy-club-ask-about-first-visit",
+      "name": "Astronomy club ask about first visit",
+      "industry": "Stargazing clubs",
+      "description": "A long title rests on a narrow left cue. A wider guidance strip and standalone action sit to the right on clearly separated tiers.",
+      "task": "Ask what to bring on your first night",
+      "hierarchy": "A long title rests on a narrow left cue. A wider guidance strip and standalone action sit to the right on clearly separated tiers.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask what to bring on your first night",
+        "body": "Say whether you have used a telescope before and whether you plan to bring one. The host can explain what guests may use on the night.",
+        "button": {
+          "label": "Ask about a first visit",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-astronomy-club-ask-about-first-visit",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-night-sky-club-viewing-paths",
+      "name": "Night sky club viewing paths",
+      "industry": "Astronomy outreach clubs",
+      "description": "A broad illustrated first route gives context. Two narrow beginner options stack beside it with separate actions.",
+      "task": "Choose a way to join the viewing night",
+      "hierarchy": "A broad illustrated first route gives context. Two narrow beginner options stack beside it with separate actions.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose a way to join the viewing night",
+        "items": [
+          {
+            "heading": "Visit the public night",
+            "body": "Check when sign-in opens and where the group meets.",
+            "image_url": "/assets/builder-demos/stay-hero.webp",
+            "image_alt": "Example site approach used for a night-viewing event guide",
+            "button": {
+              "label": "Ask about the public session",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Bring a telescope",
+            "body": "Ask how the group handles setups and where visitors can put their gear.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about bringing a scope",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Come to listen",
+            "body": "Find out whether the host offers a short talk or indoor plan.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the talk",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-night-sky-club-viewing-paths",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-public-astronomy-night-cancel-and-access",
+      "name": "Public astronomy night cancel and access",
+      "industry": "Observing event hosts",
+      "description": "The first question uses a tall left panel. The two shorter timing and entry questions open separately on its right.",
+      "task": "What if the viewing plan changes?",
+      "hierarchy": "The first question uses a tall left panel. The two shorter timing and entry questions open separately on its right.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What if the viewing plan changes?",
+        "entries": [
+          {
+            "question": "Will you cancel if there are clouds?",
+            "answer": "Check the current event notice. A group may change the time, switch to a talk or cancel."
+          },
+          {
+            "question": "Can I join after the start?",
+            "answer": "Ask the host where to check in if you cannot be there for the first briefing."
+          },
+          {
+            "question": "Can someone explain the route before I come?",
+            "answer": "Ask the host about the surfaces, distances and lighting on the route that will be used."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-public-astronomy-night-cancel-and-access",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-astronomy-club-visit-options-sample",
+      "name": "Astronomy club visit options sample",
+      "industry": "Observing clubs",
+      "description": "A wide primary public session occupies the upper tray. Two smaller activity choices sit beneath it with independent actions.",
+      "task": "Compare ways to visit or join",
+      "hierarchy": "A wide primary public session occupies the upper tray. Two smaller activity choices sit beneath it with independent actions.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare ways to visit or join",
+        "body": "Sample options only. Ask the club which sessions are open and what fees, if any, apply.",
+        "plans": [
+          {
+            "heading": "Public session",
+            "price": "Check listing",
+            "unit": "for the named night",
+            "body": "Attend an event that is open to guests.",
+            "badge": "One visit",
+            "features": [
+              "Confirm whether to reserve."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about public session",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Skills workshop",
+            "price": "Ask the club",
+            "unit": "for an available place",
+            "body": "Ask which tools or notes are included.",
+            "badge": "Learn together",
+            "features": [
+              "Check what to bring."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about skills workshop",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Club member",
+            "price": "Current terms",
+            "unit": "for agreed access",
+            "body": "Read what the membership includes.",
+            "badge": "Club access",
+            "features": [
+              "Confirm fees and dates."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about club member",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-astronomy-club-visit-options-sample",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-astronomy-club-event-weather-flow",
+      "name": "Astronomy club event weather flow",
+      "industry": "Sky event organizers",
+      "description": "Three simple steps share a baseline with the middle cue extended to hold the decision date and source. The order is preserved on phones.",
+      "task": "Keep one current plan for the night",
+      "hierarchy": "Three simple steps share a baseline with the middle cue extended to hold the decision date and source. The order is preserved on phones.",
+      "preview_rows": [
+        [
+          4,
+          5,
+          3
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Keep one current plan for the night",
+        "steps": [
+          {
+            "heading": "Find the event",
+            "body": "Use the group’s current listing."
+          },
+          {
+            "heading": "Check for a change",
+            "body": "Look for the latest update before leaving."
+          },
+          {
+            "heading": "Read the arrival note",
+            "body": "Save the meeting point and time."
+          }
+        ],
+        "style": {
+          "layout": "section-process-astronomy-club-event-weather-flow",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-public-stargazing-first-visitor-notes",
+      "name": "Public stargazing first visitor notes",
+      "industry": "Astronomy outreach groups",
+      "description": "Two opening facts share equal space. Two longer lines sit under them to separate route and weather updates.",
+      "task": "Set expectations for a first viewing",
+      "hierarchy": "Two opening facts share equal space. Two longer lines sit under them to separate route and weather updates.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Set expectations for a first viewing",
+        "items": [
+          "Say what the host hopes to show.",
+          "Tell visitors what they can use on site.",
+          "Name the meeting point and where people should ask questions.",
+          "Say when a weather decision will be posted."
+        ],
+        "style": {
+          "layout": "section-features-public-stargazing-first-visitor-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-astronomy-club-visit-question-form",
+      "name": "Astronomy club visit question form",
+      "industry": "Community astronomy programs",
+      "description": "A left context note stays outside the form on wide screens. The slim field panel remains easy to follow without changing field order.",
+      "task": "Ask about a viewing night",
+      "hierarchy": "A left context note stays outside the form on wide screens. The slim field panel remains easy to follow without changing field order.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about a viewing night",
+        "intro": "Name the event date and what you would like to know before coming. Include the best way to reach you about a change.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a viewing question",
+        "success_message": "Your viewing enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-astronomy-club-visit-question-form",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-night-viewing-guide-scene-and-detail",
+      "name": "Night viewing guide scene and detail",
+      "industry": "Astronomy event guide teams",
+      "description": "One wide setting image opens the frame. Two unequal pairs below show how a meeting landmark and small printed detail could sit together.",
+      "task": "Lay out the photos for a viewing guide",
+      "hierarchy": "One wide setting image opens the frame. Two unequal pairs below show how a meeting landmark and small printed detail could sit together.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Lay out the photos for a viewing guide",
+        "items": [
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-night-viewing-guide-scene-and-detail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-astronomy-public-night-visit-reflections",
+      "name": "Astronomy public night visit reflections",
+      "industry": "Astronomy outreach coordinators",
+      "description": "A broad initial question shares the sheet with two short follow-ups below. Each has its own caption showing what the host wants to learn.",
+      "task": "Ask which part of the night made sense",
+      "hierarchy": "A broad initial question shares the sheet with two short follow-ups below. Each has its own caption showing what the host wants to learn.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask which part of the night made sense",
+        "quotes": [
+          {
+            "quote": "Was the meeting place easy to find?",
+            "name": "Example visitor question",
+            "role": "Check the directions",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Did you know when a weather decision would be posted?",
+            "name": "Example schedule prompt",
+            "role": "Check updates",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What should we make clearer for new visitors next time?",
+            "name": "Example follow-up",
+            "role": "Improve the guide",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-astronomy-public-night-visit-reflections",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-astronomy-club-indoor-fallback-note",
+      "name": "Astronomy club indoor fallback note",
+      "industry": "Astronomy club event teams",
+      "description": "A small meeting scene shares the top line with the heading. The alternative plan and contact note have separate wide panels underneath.",
+      "task": "Explain the indoor backup plan",
+      "hierarchy": "A small meeting scene shares the top line with the heading. The alternative plan and contact note have separate wide panels underneath.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Explain the indoor backup plan",
+        "body": "Describe what visitors can still attend if the viewing session changes. Name the room, hours and people who can help at the indoor venue.\n\nTell visitors when the change becomes final and where they can check it.",
+        "image_url": "/assets/builder-demos/advisory-hero.webp",
+        "image_alt": "Example indoor meeting room used in an alternative event guide",
+        "style": {
+          "layout": "section-content-astronomy-club-indoor-fallback-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-public-telescope-night-host-brief-facts",
+      "name": "Public telescope night host brief facts",
+      "industry": "Volunteer astronomy hosts",
+      "description": "Two uneven first tiles make room for the sign-in description. The last row reverses the weights for a longer update note.",
+      "task": "Four details to read back before doors open",
+      "hierarchy": "Two uneven first tiles make room for the sign-in description. The last row reverses the weights for a longer update note.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Four details to read back before doors open",
+        "facts": [
+          {
+            "value": "Sign in",
+            "label": "Check which table or door to use."
+          },
+          {
+            "value": "Lead",
+            "label": "Know who starts the briefing."
+          },
+          {
+            "value": "Time",
+            "label": "Read back the current start time."
+          },
+          {
+            "value": "Update",
+            "label": "Confirm who will post a change."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-public-telescope-night-host-brief-facts",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-night-sky-outreach-volunteer-shift-note",
+      "name": "Night sky outreach volunteer shift note",
+      "industry": "Astronomy outreach volunteers",
+      "description": "Two equal short cues open at the top. A larger note about what to tell guests and a final action sit in wide marked bands below.",
+      "task": "Make the host handoff clear",
+      "hierarchy": "Two equal short cues open at the top. A larger note about what to tell guests and a final action sit in wide marked bands below.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make the host handoff clear",
+        "items": [
+          "Use the same meeting point name as the listing.",
+          "Confirm who is greeting people.",
+          "Tell visitors where to ask a question during the session.",
+          "Leave the next host a note about any change."
+        ],
+        "style": {
+          "layout": "section-features-night-sky-outreach-volunteer-shift-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-astronomy-session-gear-and-visitor-questions",
+      "name": "Astronomy session gear and visitor questions",
+      "industry": "Public astronomy clubs",
+      "description": "A fixed left title makes the right disclosure stack easy to find. The second opens as a narrow inset without changing the answer order.",
+      "task": "What can visitors use on the night?",
+      "hierarchy": "A fixed left title makes the right disclosure stack easy to find. The second opens as a narrow inset without changing the answer order.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What can visitors use on the night?",
+        "entries": [
+          {
+            "question": "Do we need a telescope?",
+            "answer": "Ask the host which telescopes, if any, are shared and what guests are welcome to bring."
+          },
+          {
+            "question": "Can I take photos?",
+            "answer": "Ask about the event rules and whether there are areas where a screen or light should not be used."
+          },
+          {
+            "question": "Will someone show us what to look at?",
+            "answer": "Ask whether the session includes a guide or a separate talk."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-astronomy-session-gear-and-visitor-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-night-sky-club-next-visit-resources",
+      "name": "Night sky club next visit resources",
+      "industry": "Volunteer astronomy clubs",
+      "description": "Three short topic cards open a wide strip. A larger last resource explains one place to ask about other details.",
+      "task": "Find the right note before the next event",
+      "hierarchy": "Three short topic cards open a wide strip. A larger last resource explains one place to ask about other details.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the right note before the next event",
+        "items": [
+          {
+            "heading": "Schedule",
+            "body": "Check the event date and time.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about dates",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Meeting point",
+            "body": "Use the latest route note.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask where to meet",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Weather",
+            "body": "Find where changes appear.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about updates",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "A question about the event?",
+            "body": "Tell the host which part of the visit you are checking before you make a trip.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the event host",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-night-sky-club-next-visit-resources",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

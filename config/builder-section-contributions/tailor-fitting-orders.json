@@ -1,0 +1,703 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-tailor-studio-fitting-first-note",
+      "name": "Tailor studio fitting first note",
+      "industry": "Independent tailors",
+      "description": "A large intro leads into an image strip to the left and the first fitting note on the right. The closing question runs below at its own width.",
+      "task": "Start with what needs to fit better",
+      "hierarchy": "A large intro leads into an image strip to the left and the first fitting note on the right. The closing question runs below at its own width.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with what needs to fit better",
+        "body": "Describe what feels too loose, too tight or difficult to wear. Bring the item and anything you plan to wear with it if the shop asks for that.\n\nAsk what should be decided at the first visit and which details can wait.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Example work surface in an alterations and fitting starter",
+        "style": {
+          "layout": "section-content-tailor-studio-fitting-first-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-tailor-fitting-what-to-bring-cues",
+      "name": "Tailor fitting what to bring cues",
+      "industry": "Alterations shop desks",
+      "description": "A long first label crosses the top of the register. Two compact lower cues hold a more specific item or request.",
+      "task": "Three things to bring to a fitting",
+      "hierarchy": "A long first label crosses the top of the register. Two compact lower cues hold a more specific item or request.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Three things to bring to a fitting",
+        "facts": [
+          {
+            "value": "The item",
+            "label": "Bring the garment you want to discuss."
+          },
+          {
+            "value": "What goes with it",
+            "label": "Ask whether to bring shoes or layers worn with it."
+          },
+          {
+            "value": "Date needed",
+            "label": "Say when you plan to wear it."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-tailor-fitting-what-to-bring-cues",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-tailor-alteration-time-check",
+      "name": "Tailor alteration time check",
+      "industry": "Alterations studios",
+      "description": "A wide reading rail leads to a narrow responsive button pane. A full-width title unifies the two beneath an even edge rule.",
+      "task": "Ask whether the date can work",
+      "hierarchy": "A wide reading rail leads to a narrow responsive button pane. A full-width title unifies the two beneath an even edge rule.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask whether the date can work",
+        "body": "Tell the shop what item needs work and when you need it. Ask how many visits it might take before relying on the date.",
+        "button": {
+          "label": "Ask about timing",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-tailor-alteration-time-check",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-tailoring-service-first-route-types",
+      "name": "Tailoring service first route types",
+      "industry": "Independent tailor shops",
+      "description": "A broad lead card sits first. A smaller paired set beneath it keeps pressing and repair requests visually separate.",
+      "task": "Choose the work to ask about",
+      "hierarchy": "A broad lead card sits first. A smaller paired set beneath it keeps pressing and repair requests visually separate.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose the work to ask about",
+        "items": [
+          {
+            "heading": "Fit",
+            "body": "Tell the tailor how you want the item to feel when you wear it.",
+            "image_url": "/assets/builder-demos/studio-hero.webp",
+            "image_alt": "Example studio space used for a fitting visit enquiry",
+            "button": {
+              "label": "Ask about a fitting",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Repair",
+            "body": "Show the damaged area and tell the shop what matters to keep.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about repair",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Finishing",
+            "body": "Ask which pressing or finishing work the shop accepts.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about finishing",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-tailoring-service-first-route-types",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-tailor-before-buying-for-alterations",
+      "name": "Tailor before buying for alterations",
+      "industry": "Alteration advisors",
+      "description": "A broad first disclosure opens above two smaller decisions, with the second right-hand panel using a shorter reading measure.",
+      "task": "Can the item be changed the way you want?",
+      "hierarchy": "A broad first disclosure opens above two smaller decisions, with the second right-hand panel using a shorter reading measure.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Can the item be changed the way you want?",
+        "entries": [
+          {
+            "question": "Can you tell before seeing the garment?",
+            "answer": "A description may help, but the shop may need to inspect seams and fabric before saying what can be changed."
+          },
+          {
+            "question": "Should I buy another size to alter?",
+            "answer": "Ask the tailor to assess the actual item rather than assuming a change will work."
+          },
+          {
+            "question": "What if I cannot come back for another fitting?",
+            "answer": "Tell the shop before agreeing to a plan so it can say what is possible."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-tailor-before-buying-for-alterations",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-tailor-fitting-service-scope-comparison",
+      "name": "Tailor fitting service scope comparison",
+      "industry": "Tailoring service teams",
+      "description": "The main item scope uses one broad top row. A paired lower rail gives optional follow-up and repair their own cost and scope notes.",
+      "task": "Compare what a fitting can cover",
+      "hierarchy": "The main item scope uses one broad top row. A paired lower rail gives optional follow-up and repair their own cost and scope notes.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare what a fitting can cover",
+        "body": "Example service scope, not quoted prices. Confirm the actual work, number of visits and cost before approving it.",
+        "plans": [
+          {
+            "heading": "Fit check",
+            "price": "Ask the shop",
+            "unit": "for one item",
+            "body": "Look at how an item fits and discuss options.",
+            "badge": "First visit",
+            "features": [
+              "Confirm whether there is a fee."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about fit check",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Follow-up visit",
+            "price": "By scope",
+            "unit": "for agreed work",
+            "body": "Check how the changes sit and what is still needed.",
+            "badge": "Second visit",
+            "features": [
+              "Check when you should return."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about follow-up visit",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Repair",
+            "price": "Quoted first",
+            "unit": "for the item",
+            "body": "Review the damaged area and materials before work.",
+            "badge": "Repair request",
+            "features": [
+              "Ask what can stay as it is."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about repair",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-tailor-fitting-service-scope-comparison",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-tailor-fitting-to-pickup-route",
+      "name": "Tailor fitting to pickup route",
+      "industry": "Alterations shop teams",
+      "description": "Three stations run through a long center next to two shorter cues. The visual sequence keeps its order on small screens.",
+      "task": "Get from fitting to pickup",
+      "hierarchy": "Three stations run through a long center next to two shorter cues. The visual sequence keeps its order on small screens.",
+      "preview_rows": [
+        [
+          4,
+          5,
+          3
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Get from fitting to pickup",
+        "steps": [
+          {
+            "heading": "Bring the item",
+            "body": "Say what you want to change."
+          },
+          {
+            "heading": "Agree the details",
+            "body": "Review the scope, quote and when you need to come back."
+          },
+          {
+            "heading": "Confirm pickup",
+            "body": "Use the name or ticket from the shop."
+          }
+        ],
+        "style": {
+          "layout": "section-process-tailor-fitting-to-pickup-route",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-tailor-first-fitting-prep-notes",
+      "name": "Tailor first fitting prep notes",
+      "industry": "Tailoring appointment desks",
+      "description": "A broad opening band sets the garment cue. Two small side-by-side prompts are followed by a last note docked on the right.",
+      "task": "Make the first visit useful",
+      "hierarchy": "A broad opening band sets the garment cue. Two small side-by-side prompts are followed by a last note docked on the right.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make the first visit useful",
+        "items": [
+          "Bring the exact item you want to discuss.",
+          "Say when you plan to wear it.",
+          "Ask what the shop wants you to bring with it.",
+          "Check how the shop will confirm the next step."
+        ],
+        "style": {
+          "layout": "section-features-tailor-first-fitting-prep-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-tailor-fitting-date-enquiry-form",
+      "name": "Tailor fitting date enquiry form",
+      "industry": "Independent tailoring studios",
+      "description": "A left intro runs beside the contact fields and broad garment note. The form retains one action and one place for its confirmation.",
+      "task": "Ask for a fitting date",
+      "hierarchy": "A left intro runs beside the contact fields and broad garment note. The form retains one action and one place for its confirmation.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask for a fitting date",
+        "intro": "Share what you need changed, what kind of item it is, and when you hope to collect it. The shop will tell you which dates are open.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a fitting enquiry",
+        "success_message": "Your fitting enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-tailor-fitting-date-enquiry-form",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-tailor-workshop-garment-and-detail-frames",
+      "name": "Tailor workshop garment and detail frames",
+      "industry": "Independent garment studios",
+      "description": "One wide context image opens the frame. Two smaller image pairs below use alternating lengths so detail photographs read differently from the room.",
+      "task": "Plan the photos for a fitting guide",
+      "hierarchy": "One wide context image opens the frame. Two smaller image pairs below use alternating lengths so detail photographs read differently from the room.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Plan the photos for a fitting guide",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/stay-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-tailor-workshop-garment-and-detail-frames",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-tailor-pickup-review-cards",
+      "name": "Tailor pickup review cards",
+      "industry": "Alterations shops",
+      "description": "A broad first question heads the spread. Two smaller review notes stand side by side below with their labels visually separate.",
+      "task": "Ask what the pickup note made clear",
+      "hierarchy": "A broad first question heads the spread. Two smaller review notes stand side by side below with their labels visually separate.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask what the pickup note made clear",
+        "quotes": [
+          {
+            "quote": "Was it clear which changes the shop had made?",
+            "name": "Example pickup question",
+            "role": "Check the work note",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Did the pickup time match the message?",
+            "name": "Example timing prompt",
+            "role": "Check the handoff",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What would you like on the ticket next time?",
+            "name": "Example final question",
+            "role": "Improve the note",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-tailor-pickup-review-cards",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-tailor-garment-repair-scope-note",
+      "name": "Tailor garment repair scope note",
+      "industry": "Garment repair shops",
+      "description": "A narrow photo panel meets a wide title line. The body and final caution each run in one full-width measure below.",
+      "task": "Explain what should stay as it is",
+      "hierarchy": "A narrow photo panel meets a wide title line. The body and final caution each run in one full-width measure below.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Explain what should stay as it is",
+        "body": "Show which details you want to keep before the tailor starts. Mention anything you know about earlier changes so the shop can inspect the right area.\n\nAsk how the shop will check in if the scope needs to change.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Example consultation notes to frame a garment repair request",
+        "style": {
+          "layout": "section-content-tailor-garment-repair-scope-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-tailoring-order-final-pickup-readback",
+      "name": "Tailoring order final pickup readback",
+      "industry": "Tailor reception desks",
+      "description": "Two upper tiles at different widths give more room to the work label. The bottom row reverses width for the final change note.",
+      "task": "Four things to check on the ticket",
+      "hierarchy": "Two upper tiles at different widths give more room to the work label. The bottom row reverses width for the final change note.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Four things to check on the ticket",
+        "facts": [
+          {
+            "value": "Work label",
+            "label": "Check which item the ticket names."
+          },
+          {
+            "value": "Name",
+            "label": "Match the pickup name."
+          },
+          {
+            "value": "Date",
+            "label": "Use the date in the current note."
+          },
+          {
+            "value": "Change",
+            "label": "Ask which changes to expect before you leave."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-tailoring-order-final-pickup-readback",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-tailor-studio-final-care-notes",
+      "name": "Tailor studio final care notes",
+      "industry": "Tailoring workrooms",
+      "description": "Two equal cells set up the first read. Two broad closing reminders have opposite border details to distinguish their purpose.",
+      "task": "Leave with one clear care note",
+      "hierarchy": "Two equal cells set up the first read. Two broad closing reminders have opposite border details to distinguish their purpose.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Leave with one clear care note",
+        "items": [
+          "Ask what care applies to the part that changed.",
+          "Keep the shop’s note with the garment label if useful.",
+          "Check where to ask if the fit changes.",
+          "Bring the item back before trying to change the new work yourself."
+        ],
+        "style": {
+          "layout": "section-features-tailor-studio-final-care-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-tailor-fittings-change-or-reschedule",
+      "name": "Tailor fittings change or reschedule",
+      "industry": "Alteration appointment desks",
+      "description": "A slim title stays on the left at desktop size. Three right-side disclosures have room to open on their own.",
+      "task": "What if your next fitting needs to move?",
+      "hierarchy": "A slim title stays on the left at desktop size. Three right-side disclosures have room to open on their own.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What if your next fitting needs to move?",
+        "entries": [
+          {
+            "question": "Can I move the fitting to another date?",
+            "answer": "Ask the shop what is available and whether that changes the expected pickup."
+          },
+          {
+            "question": "What if I need the item sooner?",
+            "answer": "Check with the shop before making plans. It may need time to finish the work."
+          },
+          {
+            "question": "Will the quote change with the date?",
+            "answer": "Ask whether any new terms apply before confirming the change."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-tailor-fittings-change-or-reschedule",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-tailor-fitting-next-visit-resources",
+      "name": "Tailor fitting next visit resources",
+      "industry": "Independent alteration desks",
+      "description": "Three equal cards introduce fitting, pickup and care. A broad fourth note includes the scope-change request as a separate action.",
+      "task": "Find the note you need for the next visit",
+      "hierarchy": "Three equal cards introduce fitting, pickup and care. A broad fourth note includes the scope-change request as a separate action.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the note you need for the next visit",
+        "items": [
+          {
+            "heading": "Next fit",
+            "body": "Use the date in the current note.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the next fitting",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Pickup",
+            "body": "Check place and time.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about pickup",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Care",
+            "body": "Find out which notes apply.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for the care advice",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Need to change the work?",
+            "body": "Tell the shop which item and which part of the scope you want to check.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the tailor",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-tailor-fitting-next-visit-resources",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

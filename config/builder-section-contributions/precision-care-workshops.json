@@ -1,0 +1,698 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-watch-care-bench-card",
+      "name": "Watch care bench card",
+      "industry": "Watch repair studios",
+      "description": "A wide lead and uncropped atmosphere image sit over an inset caption panel, which resembles a separate bench card.",
+      "task": "Before work reaches the bench",
+      "hierarchy": "A wide lead and uncropped atmosphere image sit over an inset caption panel, which resembles a separate bench card.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Before work reaches the bench",
+        "body": "Write down when the problem started, what the watch was doing and whether anyone has already looked at it.\n\nIf it has been stored for a long time, tell the shop before attempting to wind it.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Example studio material image for a repair-intake story",
+        "style": {
+          "layout": "section-content-watch-care-bench-card",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-instrument-case-intake-key",
+      "name": "Instrument case intake key",
+      "industry": "Instrument repair shops",
+      "description": "Three horizontal checklist rows sit beneath a title inside one enclosure. Each has a hard visual divide between key and note.",
+      "task": "Pack for the repair visit",
+      "hierarchy": "Three horizontal checklist rows sit beneath a title inside one enclosure. Each has a hard visual divide between key and note.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Pack for the repair visit",
+        "facts": [
+          {
+            "value": "The case",
+            "label": "Bring the instrument in a case that can close securely."
+          },
+          {
+            "value": "Loose parts",
+            "label": "Wrap and label anything that has already come off."
+          },
+          {
+            "value": "The problem",
+            "label": "Note when it happens. A short recording can help if the sound is hard to describe."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-instrument-case-intake-key",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-heirloom-repair-decision-gate",
+      "name": "Heirloom repair decision gate",
+      "industry": "Heirloom care studios",
+      "description": "An action is docked in a wide right response seat across two text rows, under a small attachment rule that distinguishes ask from explanation.",
+      "task": "Ask before changing the finish",
+      "hierarchy": "An action is docked in a wide right response seat across two text rows, under a small attachment rule that distinguishes ask from explanation.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask before changing the finish",
+        "body": "Tell the studio which marks or details you want to keep. Ask for written approval before any permanent change.",
+        "button": {
+          "label": "Ask about finish options",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-heirloom-repair-decision-gate",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-precision-repair-triage-workbench",
+      "name": "Precision repair triage workbench",
+      "industry": "Specialist repair studios",
+      "description": "A three-panel pinboard runs along the bottom of the section. The second card carries the mood photo and extends up from the aligned text cards.",
+      "task": "Send the request to the right bench",
+      "hierarchy": "A three-panel pinboard runs along the bottom of the section. The second card carries the mood photo and extends up from the aligned text cards.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Send the request to the right bench",
+        "items": [
+          {
+            "heading": "Running poorly",
+            "body": "Describe whether the problem is regular or intermittent.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Report a fault",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Visible damage",
+            "body": "Show the damaged area and the whole piece if you can.",
+            "image_url": "/assets/builder-demos/auto-detail.webp",
+            "image_alt": "Example close-up showing how a detail image can be framed in a repair panel",
+            "button": {
+              "label": "Ask about a damage check",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Routine care",
+            "body": "Say what was last done, if you know.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about routine care",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-precision-repair-triage-workbench",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-watch-intake-open-or-closed-tray",
+      "name": "Watch intake open or closed tray",
+      "industry": "Watch workshops",
+      "description": "A full-width first question leads into two boxed follow-ups below. Each uses a native disclosure with enough room for a long answer.",
+      "task": "What should travel with the watch?",
+      "hierarchy": "A full-width first question leads into two boxed follow-ups below. Each uses a native disclosure with enough room for a long answer.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What should travel with the watch?",
+        "entries": [
+          {
+            "question": "Should I bring the box and papers?",
+            "answer": "Ask first. The repairer may only need the watch and a record of any prior work."
+          },
+          {
+            "question": "Should I remove a damaged strap?",
+            "answer": "Tell the shop what came loose. Follow its directions rather than forcing a part free."
+          },
+          {
+            "question": "Can I send photos first?",
+            "answer": "Yes, if the shop accepts photo enquiries. Ask how it wants to receive them."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-watch-intake-open-or-closed-tray",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-instrument-service-work-order-compare",
+      "name": "Instrument service work order compare",
+      "industry": "Instrument service desks",
+      "description": "A wide top work-order panel establishes what an assessment covers. Two short service choices sit below and share a continuous footing.",
+      "task": "Compare the work before approving it",
+      "hierarchy": "A wide top work-order panel establishes what an assessment covers. Two short service choices sit below and share a continuous footing.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare the work before approving it",
+        "body": "Illustrative service categories, not prices or promises. Ask for a quote for your instrument.",
+        "plans": [
+          {
+            "heading": "Assessment",
+            "price": "Quoted first",
+            "unit": "after intake",
+            "body": "A technician reviews the issue and proposes a scope.",
+            "badge": "Start here",
+            "features": [
+              "Ask whether an assessment fee applies.",
+              "Confirm the proposed work in writing."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about assessment",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Adjustment",
+            "price": "By scope",
+            "unit": "after inspection",
+            "body": "A narrower job when the problem and parts are known.",
+            "badge": "Targeted work",
+            "features": [
+              "Check what is excluded."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about adjustment",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Repair",
+            "price": "Custom quote",
+            "unit": "based on parts and labour",
+            "body": "A larger job that may need parts or time estimates.",
+            "badge": "Parts and labour",
+            "features": [
+              "Agree before any added work starts."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about repair",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-instrument-service-work-order-compare",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-jewelry-service-stop-points",
+      "name": "Jewelry service stop points",
+      "industry": "Jewelry repair studios",
+      "description": "A staircase of three marked review stations makes the order readable without relying on colour or moving the DOM order.",
+      "task": "Agree on the work in three steps",
+      "hierarchy": "A staircase of three marked review stations makes the order readable without relying on colour or moving the DOM order.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          2,
+          8,
+          2
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Agree on the work in three steps",
+        "steps": [
+          {
+            "heading": "Describe the piece",
+            "body": "Explain what is loose, worn or missing, without trying to take it apart."
+          },
+          {
+            "heading": "Review what changes",
+            "body": "Ask the jeweler to show you what will stay and what may be replaced."
+          },
+          {
+            "heading": "Approve by item",
+            "body": "Confirm the list, cost and pickup estimate before work starts."
+          }
+        ],
+        "style": {
+          "layout": "section-process-jewelry-service-stop-points",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-reed-instrument-repair-preflight",
+      "name": "Reed instrument repair preflight",
+      "industry": "Woodwind workshops",
+      "description": "A wide top cue is followed by a two-up list and a closing reminder on a separate edge strip.",
+      "task": "What the bench needs to know",
+      "hierarchy": "A wide top cue is followed by a two-up list and a closing reminder on a separate edge strip.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "What the bench needs to know",
+        "items": [
+          "Name the instrument and where the issue appears.",
+          "Say which notes or keys bring it on.",
+          "Mention whether the issue is new or recurring.",
+          "Share any earlier repair notes you have."
+        ],
+        "style": {
+          "layout": "section-features-reed-instrument-repair-preflight",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-collectible-condition-intake-sidecar",
+      "name": "Collectible condition intake sidecar",
+      "industry": "Restoration studios",
+      "description": "A full-width intake brief sits above the ruled form. Contact details stack on the left and the larger damage note sits beside them on desktop.",
+      "task": "Request a condition review",
+      "hierarchy": "A full-width intake brief sits above the ruled form. Contact details stack on the left and the larger damage note sits beside them on desktop.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Request a condition review",
+        "intro": "Describe the item, the change you noticed and how to reach you. Keep valuables with you until the studio confirms how it takes in work.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send a review request",
+        "success_message": "Your condition review request was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-collectible-condition-intake-sidecar",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-repair-documentation-pair-and-swatch",
+      "name": "Repair documentation pair and swatch",
+      "industry": "Repair and conservation studios",
+      "description": "Two image pairs sit in offset rows with opposing measures. Framed images keep their full edge and are examples of neutral lighting or framing.",
+      "task": "Show condition at handoff",
+      "hierarchy": "Two image pairs sit in offset rows with opposing measures. Framed images keep their full edge and are examples of neutral lighting or framing.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Show condition at handoff",
+        "items": [
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/auto-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/auto-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-repair-documentation-pair-and-swatch",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-repair-scope-customer-notes",
+      "name": "Repair scope customer notes",
+      "industry": "Care and restoration studios",
+      "description": "An oversized pickup cue leads the left side while two compact notecards share a lower rail beneath it on the right.",
+      "task": "Use a clear pickup note",
+      "hierarchy": "An oversized pickup cue leads the left side while two compact notecards share a lower rail beneath it on the right.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Use a clear pickup note",
+        "quotes": [
+          {
+            "quote": "Before you leave, ask what changed and what to watch for.",
+            "name": "Example pickup prompt",
+            "role": "Studio handoff",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Can I see the part that was replaced?",
+            "name": "Example customer question",
+            "role": "Work record",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Who should I call if the problem comes back?",
+            "name": "Example follow-up question",
+            "role": "Contact point",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-repair-scope-customer-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-guitar-restoration-scope-edge-label",
+      "name": "Guitar restoration scope edge label",
+      "industry": "Luthier studios",
+      "description": "A narrow upper story sits beside a channel of example imagery, with the second reading note clipped to the left as a bordered decision label.",
+      "task": "Choose what to leave untouched",
+      "hierarchy": "A narrow upper story sits beside a channel of example imagery, with the second reading note clipped to the left as a bordered decision label.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Choose what to leave untouched",
+        "body": "Start with the work you actually want done. If finish wear or old repairs matter to you, say so before the guitar is inspected.\n\nAsk how the repairer will check with you if the work needs to change.",
+        "image_url": "/assets/builder-demos/studio-hero.webp",
+        "image_alt": "Example workshop mood image beside a restoration-scope note",
+        "style": {
+          "layout": "section-content-guitar-restoration-scope-edge-label",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-jewelry-collection-ticket-panes",
+      "name": "Jewelry collection ticket panes",
+      "industry": "Jewelry counters",
+      "description": "Two square cue panes sit side by side and a third stretches beneath them, like the bottom strip of a repair ticket.",
+      "task": "Have this ready for pickup",
+      "hierarchy": "Two square cue panes sit side by side and a third stretches beneath them, like the bottom strip of a repair ticket.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Have this ready for pickup",
+        "facts": [
+          {
+            "value": "Name",
+            "label": "Use the same name as the intake slip."
+          },
+          {
+            "value": "Ticket",
+            "label": "Bring the paper slip or the number from your message."
+          },
+          {
+            "value": "Collecting for someone?",
+            "label": "Check what the shop needs before making the trip."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-jewelry-collection-ticket-panes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-camera-repair-comparison-drawers",
+      "name": "Camera repair comparison drawers",
+      "industry": "Camera technicians",
+      "description": "A four-part memo sits under the heading. The opening two prompts are full-width measures; the closing two share an aligned checklist drawer.",
+      "task": "Document the fault before packing",
+      "hierarchy": "A four-part memo sits under the heading. The opening two prompts are full-width measures; the closing two share an aligned checklist drawer.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Document the fault before packing",
+        "items": [
+          "Start with the model and what you expect the camera to do.",
+          "Note what actually happens, including any message on the screen.",
+          "List the lens or other gear attached at the time.",
+          "Remember to remove your memory card unless the shop asks for it."
+        ],
+        "style": {
+          "layout": "section-features-camera-repair-comparison-drawers",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-clock-workshop-return-guidance",
+      "name": "Clock workshop return guidance",
+      "industry": "Clock repair workshops",
+      "description": "The heading stays in its own left panel while three individual disclosure faces sit in a right column with inset space for longer answers.",
+      "task": "Before bringing a clock home",
+      "hierarchy": "The heading stays in its own left panel while three individual disclosure faces sit in a right column with inset space for longer answers.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Before bringing a clock home",
+        "entries": [
+          {
+            "question": "Can I carry it on its side?",
+            "answer": "Ask about your model before collection. The workshop can explain which parts need to be secured first."
+          },
+          {
+            "question": "Will I need help setting it up?",
+            "answer": "Ask at pickup. Large clocks or unfamiliar movements may need extra help."
+          },
+          {
+            "question": "What do I do if it stops?",
+            "answer": "Note when it stopped and contact the repairer before trying to change the movement."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-clock-workshop-return-guidance",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-ceramic-repair-object-record",
+      "name": "Ceramic repair object record",
+      "industry": "Ceramic restoration shops",
+      "description": "Four linked record panels use an upper three-card file head and a full-width fourth entry that reads as a concluding note.",
+      "task": "Make an object record",
+      "hierarchy": "Four linked record panels use an upper three-card file head and a full-width fourth entry that reads as a concluding note.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Make an object record",
+        "items": [
+          {
+            "heading": "Whole piece",
+            "body": "Make it easy to see the profile and scale.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask what view helps",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Area of concern",
+            "body": "Describe any cracks or missing pieces without moving them.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about damage",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Earlier work",
+            "body": "Mention known repairs and what was used, if you know.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Add earlier notes",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "How it is used",
+            "body": "Tell the studio if the piece is for display or gets handled often.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss intended use",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-ceramic-repair-object-record",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

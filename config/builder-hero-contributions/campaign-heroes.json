@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "hero-campaign-poster",
+      "name": "Campaign poster",
+      "industry": "Nonprofit and community",
+      "description": "An oversized campaign statement with an offset practical brief and optional supporting artwork.",
+      "task": "Turn interest in a reuse campaign into an enquiry about a particular item.",
+      "hierarchy": "The campaign statement fills the opening row. A smaller brief and action sit below to one side; optional artwork occupies the opposite lower area.",
+      "content": {
+        "type": "hero",
+        "heading": "Keep useful things in circulation",
+        "subheading": "A new use can start with a simple conversation.",
+        "body": "Have something to repair, pass on or put to work again? Tell us what it is, its condition and what you hope will happen next. We can begin by finding the right question to explore together.",
+        "image_url": "",
+        "image_alt": "",
+        "button": {
+          "label": "Tell us about your item",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-campaign-poster",
+          "tone": "tint",
+          "spacing": "roomy"
+        }
+      },
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ]
+    },
+    {
+      "id": "hero-event-billboard",
+      "name": "Event billboard",
+      "industry": "Arts and culture",
+      "description": "A centered event invitation above a separate participation-and-action band, with optional panoramic media below.",
+      "task": "Help a visitor ask whether a making session suits their project and participation needs.",
+      "hierarchy": "The title and short invitation lead together. A ruled band separates practical participation copy from the enquiry action; optional media follows the whole invitation.",
+      "content": {
+        "type": "hero",
+        "heading": "Bring your unfinished ideas",
+        "subheading": "A making session begins with something you want to try.",
+        "body": "Start with a sketch, a small project or a question about a technique. Before choosing a session, ask about the activity, materials and access arrangements that would help you take part.",
+        "image_url": "",
+        "image_alt": "",
+        "button": {
+          "label": "Ask about a session",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-event-billboard",
+          "tone": "light",
+          "spacing": "roomy"
+        }
+      },
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ]
+      ]
+    },
+    {
+      "id": "hero-launch-three-zone",
+      "name": "Three-zone launch",
+      "industry": "Education and training",
+      "description": "A launch statement, optional central media and a separate orientation-and-action column.",
+      "task": "Introduce a learning space and help a prospective participant plan an informed first visit.",
+      "hierarchy": "At wide sizes the launch title, optional image and supporting brief form separate zones. The enquiry action closes the brief. Without media, the title and brief become two complete text zones.",
+      "content": {
+        "type": "hero",
+        "heading": "A new home for hands-on learning",
+        "subheading": "Explore the workshop before choosing your first project.",
+        "body": "Start with the tools you want to understand and the work you hope to make. A first conversation can cover the space, starting skills and preparation needed to choose a suitable activity.",
+        "image_url": "",
+        "image_alt": "",
+        "button": {
+          "label": "Plan a workshop visit",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-launch-three-zone",
+          "tone": "tint",
+          "spacing": "roomy"
+        }
+      },
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ]
+    },
+    {
+      "id": "hero-opening-letter",
+      "name": "Opening letter",
+      "industry": "Professional services",
+      "description": "A restrained introduction in a narrow reading column, ending with a signoff action and optional small portrait.",
+      "task": "Make a first project enquiry feel approachable while explaining what the opening conversation should resolve.",
+      "hierarchy": "A modest title introduces a team note. The prose remains one reading column, with a signoff-style action below; an optional portrait sits beside the opening rather than becoming a hero backdrop.",
+      "content": {
+        "type": "hero",
+        "heading": "A small note before we begin",
+        "subheading": "From the project team",
+        "body": "You do not need a polished brief to start a useful conversation. Begin with the problem you are trying to solve, the people it affects and anything that already feels clear.\n\nWe can use that starting point to discuss the work, the decisions still open and what a sensible next step would involve. Bring your questions as well as your plans.",
+        "image_url": "",
+        "image_alt": "",
+        "button": {
+          "label": "Write to the project team",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-opening-letter",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "preview_rows": [
+        [
+          9,
+          3
+        ]
+      ]
+    }
+  ]
+}

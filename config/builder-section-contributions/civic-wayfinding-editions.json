@@ -1,0 +1,485 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-facts-station-information-twin-timetable",
+      "name": "Station information twin timetable",
+      "industry": "Transport and public spaces",
+      "description": "Timetable pairs put values and labels into distinct columns. Two matched tables share the same horizontal line on a widescreen layout.",
+      "task": "Find your bearings at the station",
+      "hierarchy": "Timetable pairs put values and labels into distinct columns. Two matched tables share the same horizontal line on a widescreen layout.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Find your bearings at the station",
+        "facts": [
+          {
+            "value": "Main entrance",
+            "label": "Check the entrance shown on your ticket or operator's site."
+          },
+          {
+            "value": "Help point",
+            "label": "Look for a marked help point near the entrance."
+          },
+          {
+            "value": "Step-free route",
+            "label": "Check current lift availability before you set off."
+          },
+          {
+            "value": "Connections",
+            "label": "Use the departure board for current platform information."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-station-information-twin-timetable",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-service-change-corner-notice",
+      "name": "Service change corner notice",
+      "industry": "Public transportation",
+      "description": "A small elevated action panel sits outside the title-and-copy plate at the lower right. At narrow widths it sits immediately beneath the notice.",
+      "task": "Check changes before you travel",
+      "hierarchy": "A small elevated action panel sits outside the title-and-copy plate at the lower right. At narrow widths it sits immediately beneath the notice.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Check changes before you travel",
+        "body": "Departures, platforms and step-free access can change. Check the operator’s current information before you leave.",
+        "button": {
+          "label": "Ask about current service",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-service-change-corner-notice",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-community-shuttle-accordion-desk",
+      "name": "Community shuttle accordion desk",
+      "industry": "Community transport",
+      "description": "The first question crosses the entire desk. Below it, two independent native disclosure columns show the details riders need after booking.",
+      "task": "Get ready for a shuttle pickup",
+      "hierarchy": "The first question crosses the entire desk. Below it, two independent native disclosure columns show the details riders need after booking.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Get ready for a shuttle pickup",
+        "entries": [
+          {
+            "question": "How do I know a pickup is confirmed?",
+            "answer": "Wait for the service to confirm a pickup place and a time or time window. Ask how it will contact you about changes."
+          },
+          {
+            "question": "What if I need a hand getting on?",
+            "answer": "Describe what support you need when booking, so the service can say what it can provide."
+          },
+          {
+            "question": "What if I cannot make the trip?",
+            "answer": "Use the cancellation route the service gave you. Call if you no longer have the confirmation."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-community-shuttle-accordion-desk",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-public-service-request-spine",
+      "name": "Public service request spine",
+      "industry": "Municipal service desks",
+      "description": "A compact count runs down a shared center spine on wide screens, with alternating steps connected visually from the left and right.",
+      "task": "Follow the path of a request",
+      "hierarchy": "A compact count runs down a shared center spine on wide screens, with alternating steps connected visually from the left and right.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Follow the path of a request",
+        "steps": [
+          {
+            "heading": "Describe the issue",
+            "body": "Give the location and explain which part of the service needs attention."
+          },
+          {
+            "heading": "Keep your reference",
+            "body": "Save the number or email from the service desk so you can find the request later."
+          },
+          {
+            "heading": "Return to the same thread",
+            "body": "Reply with developments rather than opening a second request for the same issue."
+          }
+        ],
+        "style": {
+          "layout": "section-process-public-service-request-spine",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-district-services-heading-ledger",
+      "name": "District services heading ledger",
+      "industry": "Local government",
+      "description": "Each desk opens with a small label aligned on a common baseline. Its richer description and direct enquiry sit in an inset wide panel.",
+      "task": "Choose a service desk",
+      "hierarchy": "Each desk opens with a small label aligned on a common baseline. Its richer description and direct enquiry sit in an inset wide panel.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose a service desk",
+        "items": [
+          {
+            "heading": "Permits and applications",
+            "body": "Ask which application fits the work you want to do and which documents you should prepare.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the permits desk",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Public spaces",
+            "body": "Tell the desk which facility or location you are interested in and whether you plan to use it on a particular day.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a public space",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-district-services-heading-ledger",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-community-room-access-rate-matrix",
+      "name": "Community room access rate matrix",
+      "industry": "Community venues",
+      "description": "Two separate booking rows share a visible left-hand rate header and its own right-hand list and action. There are no side-by-side product cards.",
+      "task": "Compare room booking scopes",
+      "hierarchy": "Two separate booking rows share a visible left-hand rate header and its own right-hand list and action. There are no side-by-side product cards.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare room booking scopes",
+        "body": "Illustrative booking scopes. Ask the venue for the current rate and availability.",
+        "plans": [
+          {
+            "heading": "Room only",
+            "price": "Room rate",
+            "unit": "per reserved period",
+            "body": "A room for a session you set up yourself.",
+            "features": [
+              "Ask about entry and reset time.",
+              "Check the available tables and chairs."
+            ],
+            "badge": "Self-setup",
+            "featured": false,
+            "button": {
+              "label": "Ask for the room rate",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Room with support",
+            "price": "By arrangement",
+            "unit": "after a requirements check",
+            "body": "A room with agreed setup or on-site support.",
+            "features": [
+              "Describe the equipment you need.",
+              "Agree who will be on site."
+            ],
+            "badge": "Supported setup",
+            "featured": true,
+            "button": {
+              "label": "Discuss a supported booking",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-community-room-access-rate-matrix",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-route-reading-zigzag-milestones",
+      "name": "Route reading zigzag milestones",
+      "industry": "Walking and wayfinding",
+      "description": "The checklist starts under a spanning title, then forms short vertical milestones in separate tracks with a visible baseline.",
+      "task": "Read the route before you leave",
+      "hierarchy": "The checklist starts under a spanning title, then forms short vertical milestones in separate tracks with a visible baseline.",
+      "preview_rows": [
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Read the route before you leave",
+        "items": [
+          "Start point. Confirm the same entrance on the written directions and map.",
+          "Surface. Check for uneven ground or steps along the route.",
+          "Rest. Mark a place to pause before the longest stretch.",
+          "Return. Decide how to get back if you need to shorten the trip."
+        ],
+        "style": {
+          "layout": "section-features-route-reading-zigzag-milestones",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-archive-reading-room-overview-folio",
+      "name": "Archive reading room overview folio",
+      "industry": "Public archives",
+      "description": "An initial reading column leads into an image laid on a ruled plate. Later copy spans beneath both at desktop widths and follows the image on phones.",
+      "task": "Plan a first reading room visit",
+      "hierarchy": "An initial reading column leads into an image laid on a ruled plate. Later copy spans beneath both at desktop widths and follows the image on phones.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Plan a first reading room visit",
+        "body": "Find the reference for the material you would like to see and check whether the archive needs a request in advance. Bring questions if you are still narrowing the topic.\n\nCheck the reading room's guidance on bags, cameras and handling. Plan to make notes without needing to keep personal items on the same surface as the records.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Example reading material and a notebook on a work surface",
+        "style": {
+          "layout": "section-content-archive-reading-room-overview-folio",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-civic-exhibit-contact-sheet-wings",
+      "name": "Civic exhibit contact sheet wings",
+      "industry": "Visitor centers",
+      "description": "A central portrait-like opening frame is flanked by slim detail wings. A final pair sits on a separate lower glass strip without cropping the images.",
+      "task": "Show a place and its details",
+      "hierarchy": "A central portrait-like opening frame is flanked by slim detail wings. A final pair sits on a separate lower glass strip without cropping the images.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Show a place and its details",
+        "items": [
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/stay-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-civic-exhibit-contact-sheet-wings",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-public-consultation-contrast-leaves",
+      "name": "Public consultation contrast leaves",
+      "industry": "Public consultation",
+      "description": "Two example observations flow across large quotation and small attribution bands. The second reverses the band roles at desktop widths but keeps reading order on phones.",
+      "task": "Give people a useful way to comment",
+      "hierarchy": "Two example observations flow across large quotation and small attribution bands. The second reverses the band roles at desktop widths but keeps reading order on phones.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Give people a useful way to comment",
+        "quotes": [
+          {
+            "quote": "Tell us which entrance you tried and where the directions stopped being clear.",
+            "name": "Example consultation prompt",
+            "role": "Wayfinding feedback",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "I could find the building number, but the directions didn't say which of the two doors to use.",
+            "name": "Example response",
+            "role": "A detail the team could act on",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-public-consultation-contrast-leaves",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-public-visit-access-question-counter",
+      "name": "Public visit access question counter",
+      "industry": "Public venues",
+      "description": "A single wide message field crosses a paired identity row, all held within an open counter surface; the submit action sits at the far edge of the final rule.",
+      "task": "Ask about visiting access",
+      "hierarchy": "A single wide message field crosses a paired identity row, all held within an open counter surface; the submit action sits at the far edge of the final rule.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about visiting access",
+        "intro": "Tell the venue what information will help you plan a visit. Please don't include account passwords or medical records.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send an access question",
+        "success_message": "Your access question was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-public-visit-access-question-counter",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-civic-venue-reach-us-mini-switchboard",
+      "name": "Civic venue reach-us mini switchboard",
+      "industry": "Public venues",
+      "description": "One central contact purpose appears above two narrow follow-up pockets, with the entire board set on one surface.",
+      "task": "Pick the right way to get in touch",
+      "hierarchy": "One central contact purpose appears above two narrow follow-up pockets, with the entire board set on one surface.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Pick the right way to get in touch",
+        "facts": [
+          {
+            "value": "First visit",
+            "label": "Ask the desk about entry and where to check in."
+          },
+          {
+            "value": "Existing booking",
+            "label": "Have your confirmation ready if you want to change a detail."
+          },
+          {
+            "value": "Something else",
+            "label": "Tell the desk what you need so it can direct you."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-civic-venue-reach-us-mini-switchboard",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-testimonials-source-ledger",
+      "name": "Historical quotation ledger",
+      "industry": "Culture and education",
+      "description": "Verified historical excerpts presented for inspiration, with explicit attribution and no customer-endorsement claim.",
+      "task": "Read short historical quotations alongside clear source and speaker context.",
+      "hierarchy": "Each full-width reading entry places the quotation beside a dedicated attribution track; the historical and inspiration framing remains visible for every entry.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Historical quotations for reflection",
+        "quotes": [
+          {
+            "quote": "Well done is better than well said.",
+            "name": "Benjamin Franklin",
+            "role": "Historical maxim · Poor Richard’s Almanack · inspiration",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "I dwell in Possibility –",
+            "name": "Emily Dickinson",
+            "role": "Historical poem excerpt · Fr466 · inspiration",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "brevity is the soul of wit",
+            "name": "Polonius, in Hamlet",
+            "role": "William Shakespeare · historical dramatic excerpt · inspiration",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-source-ledger",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "source_urls": [
+        "https://fi.edu/en/science-and-education/benjamin-franklin/famous-quotes",
+        "https://www.emilydickinsonmuseum.org/emily-dickinson/poetry/tips-for-reading/",
+        "https://www.folger.edu/explore/shakespeares-works/hamlet/read/2/2/"
+      ]
+    },
+    {
+      "id": "section-testimonials-credit-wall",
+      "name": "Quotation credit wall",
+      "industry": "Culture and education",
+      "description": "Verified historical excerpts presented for inspiration, with explicit attribution and no customer-endorsement claim.",
+      "task": "Compare three short historical excerpts while keeping each attribution directly beneath its words.",
+      "hierarchy": "Quotations share an aligned upper reading band, with their corresponding source captions aligned in a separate credit band below.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Historical voices: an inspiration reading wall",
+        "quotes": [
+          {
+            "quote": "Well done is better than well said.",
+            "name": "Benjamin Franklin",
+            "role": "Historical maxim · Poor Richard’s Almanack · inspiration",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "I dwell in Possibility –",
+            "name": "Emily Dickinson",
+            "role": "Historical poem excerpt · Fr466 · inspiration",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "brevity is the soul of wit",
+            "name": "Polonius, in Hamlet",
+            "role": "William Shakespeare · historical dramatic excerpt · inspiration",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-credit-wall",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      },
+      "source_urls": [
+        "https://fi.edu/en/science-and-education/benjamin-franklin/famous-quotes",
+        "https://www.emilydickinsonmuseum.org/emily-dickinson/poetry/tips-for-reading/",
+        "https://www.folger.edu/explore/shakespeares-works/hamlet/read/2/2/"
+      ]
+    }
+  ]
+}

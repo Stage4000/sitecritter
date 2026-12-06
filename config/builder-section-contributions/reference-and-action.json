@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-facts-opening-term-notes",
+      "name": "Opening term notes",
+      "industry": "Software",
+      "description": "Each real reference term occupies the opening lines of its definition, which then regains the complete reading measure.",
+      "task": "Make a software handover useful to the person who will look after the work next.",
+      "hierarchy": "A substantial term enters the beginning of each complete note; the explanation first runs beside it and then continues beneath it. These are flowing definitions, not a permanent label column or statistic cards.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Keep the reference with the work",
+        "facts": [
+          {
+            "value": "Input",
+            "label": "The source information needs a named owner and a clear location. Record which material was used, how it was prepared and what still needs checking so another colleague can understand where the work begins."
+          },
+          {
+            "value": "Use",
+            "label": "A working example explains how the result is intended to be used. Keep the people, task and expected outcome with that example so a later reader can distinguish the intended workflow from an incidental setup choice."
+          },
+          {
+            "value": "Limit",
+            "label": "The handover should distinguish completed work from open questions. Keep known limits and unresolved choices visible, together with the information that would help the next person decide what to investigate or change."
+          },
+          {
+            "value": "Next",
+            "label": "A useful next step has a responsible person and a question to resolve. Record what needs attention and where its supporting material is kept, so the next conversation can begin with the work rather than reconstructing its history."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-opening-term-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-headline-conversation",
+      "name": "Headline conversation link",
+      "industry": "Professional services",
+      "description": "The genuine enquiry link completes the opening statement; the preparation passage follows as quieter supporting copy.",
+      "task": "Move from reading about a service to discussing a concrete brief.",
+      "hierarchy": "The heading and actual contact action form one wrapping headline, with no separated action rail. The supporting body sits beneath the complete invitation rather than carrying the link at the end of its prose.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "A useful next step:",
+        "body": "Bring the work you are considering, the decision it needs to support and the material you already have. A first conversation can clarify the scope and the questions that need answering before a proposal is prepared.",
+        "button": {
+          "label": "discuss the brief",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-headline-conversation",
+          "tone": "tint",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-chapter-working-spread",
+      "name": "Chapter and working spread",
+      "industry": "Agencies",
+      "description": "A persistent chapter column introduces a separate illustrated reading spread whose prose continues through two measures.",
+      "task": "Prepare a project brief that remains understandable when a colleague joins the work later.",
+      "hierarchy": "The heading owns the first reading column. A complete illustration opens the second, and the prose continues beneath it and through the third; the title is a persistent margin while image and body share genuine column flow.",
+      "media_before_body": true,
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "content",
+        "heading": "A working brief the whole team can use",
+        "body": "A project brief should help someone understand the work without having attended every earlier conversation. Begin with the result the work is intended to support and the audience who needs to use it. Keep the practical question more prominent than a list of proposed outputs.\n\nBring the existing material into the same account. Identify useful documents, examples and past decisions. Mark each detail as confirmed, provisional or awaiting a decision, so a new colleague knows what is ready to use and what still needs a conversation.\n\nSeparate the essential work from related possibilities. An idea can be worth recording without becoming part of the present commission. Clear boundaries give the team a way to discuss additional work openly instead of allowing it to appear as an assumption.\n\nThe brief should name the people responsible for supplying material, reviewing the work and approving the result. These responsibilities can be different, even when one person coordinates the conversation. Keep them close to the work they affect.\n\nFinish with a record of the agreed direction and the decisions still to make. The next phase can then begin with a usable account of the purpose, material and responsibilities, rather than a fresh attempt to piece together the project history.",
+        "image_url": "/assets/builder-demos/advisory-hero.webp",
+        "image_alt": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
+        "style": {
+          "layout": "section-content-chapter-working-spread",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-form-field-chapters",
+      "name": "Field chapters",
+      "industry": "Creative studios",
+      "description": "Give a creative enquiry a clear, sequential writing rhythm, led by the actual native field labels.",
+      "task": "Give a creative enquiry a clear, sequential writing rhythm, led by the actual native field labels.",
+      "hierarchy": "A compact title and preparation introduce a sequence of full-width field chapters. Each real native label is the large chapter opening, followed by its own control; contact fields never share a band or permanent identity rail. The message opens the final writing chapter. Native handling and the submit action close the sequence. Phone removal removes its complete chapter without leaving a gap.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Tell us what you have in mind.",
+        "intro": "Bring a question, a starting idea or a brief that needs a closer look. Describe the work you are considering and the decision you want help making.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send your brief",
+        "success_message": "Thanks. Your brief was received.",
+        "style": {
+          "layout": "section-form-field-chapters",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "layout": "split"
+      }
+    },
+    {
+      "id": "section-form-parallel-reply-lanes",
+      "name": "Parallel reply lanes",
+      "industry": "Independent service businesses",
+      "description": "Put the reply details and the practical question in one shared enquiry panel.",
+      "task": "Put the reply details and the practical question in one shared enquiry panel.",
+      "hierarchy": "At wide sizes name, email, optional phone and message open as simultaneous field lanes. The reply details share a handling area beneath their controls, while the message continues down its own wider lane. The send action closes the whole panel. This is neither a stacked identity rail nor an identity band above the message. Without phone, the two remaining reply lanes expand; small and enlarged layouts use the complete native source order.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          2,
+          2,
+          2,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "A clear question. A useful reply.",
+        "intro": "Name the service or item involved and explain what you would like to know. Include a reference if you already have one, together with any details that will help us understand the question.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send your question",
+        "success_message": "Thanks. Your question was received.",
+        "style": {
+          "layout": "section-form-parallel-reply-lanes",
+          "tone": "light",
+          "spacing": "normal"
+        },
+        "layout": "split"
+      }
+    },
+    {
+      "id": "section-cta-conversation-seal",
+      "name": "Conversation seal",
+      "industry": "Interior design studios",
+      "description": "Start a room-design conversation with an identifying heading and a complete preparation note, closed by one native enquiry action.",
+      "task": "Start a room-design conversation with an identifying heading and a complete preparation note, closed by one native enquiry action.",
+      "hierarchy": "A large heading and preparation share a bordered letter. The actual enquiry link sits as a circular closing seal across the lower frame edge, visually joining the complete letter to its next step. It is not a middle reading column, full-width action ribbon or heading-link sentence. Small screens retain heading, preparation and action in their native source order; the seal can grow with edited text.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Let’s talk about your space.",
+        "body": "Share the room you are thinking about, how you use it and what you would like to change. Photographs or an existing plan can help explain the starting point.\n\nUse the enquiry to explore the question. Any visit, design work or fee needs a separate agreement.",
+        "button": {
+          "label": "Start a conversation",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-conversation-seal",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

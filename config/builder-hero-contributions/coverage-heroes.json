@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "hero-invitation-broadside",
+      "name": "Invitation broadside",
+      "industry": "Interiors and home services",
+      "description": "A modest identifying heading and compact enquiry action form the opening address band. The invitation in the lead field becomes the dominant full-width statement. Beneath it, an image and the practical preparation occupy an adjoining reference stage. The early action belongs to the identifying band, while the larger invitation leads the reading. This is not a campaign headline, body-led proposal or compact directory orientation. Narrow and enlarged-text views restore one complete heading, invitation, preparation, image and action sequence. Removing the image leaves complete preparation beneath the invitation.",
+      "task": "Start a room-planning conversation from everyday use and the choices that need a clear brief.",
+      "hierarchy": "A modest identifying heading and compact enquiry action form the opening address band. The invitation in the lead field becomes the dominant full-width statement. Beneath it, an image and the practical preparation occupy an adjoining reference stage. The early action belongs to the identifying band, while the larger invitation leads the reading. This is not a campaign headline, body-led proposal or compact directory orientation. Narrow and enlarged-text views restore one complete heading, invitation, preparation, image and action sequence. Removing the image leaves complete preparation beneath the invitation.",
+      "preview_rows": [
+        [
+          9,
+          3
+        ],
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "Room planning studio",
+        "subheading": "Make space for the way you want to live, work and gather.",
+        "body": "Describe how the room is used today and what you want to make easier. Bring the measurements, photographs and product references already available, then identify the choices and practical questions that still need a conversation.",
+        "image_url": "/assets/builder-demos/studio-hero.webp",
+        "image_alt": "Illustrated green studio with a curved desk, computer, sofa and large window.",
+        "button": {
+          "label": "Discuss your space",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-invitation-broadside",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "hero-picture-caption-opening",
+      "name": "Picture caption opening",
+      "industry": "Travel and accommodation",
+      "description": "An image opens the wide composition. Only the identifying title and invitation share a contiguous opaque caption across its lower edge: the title begins inside the picture and the invitation continues just beyond it. The substantial preparation and enquiry action occupy a separate closing band below. This differs from a cover note containing the entire introduction, a title-only plaque inside the image, and a scene behind both opening and practical reading. The image is illustrative context; narrow, enlarged-text and no-image versions keep a complete linear introduction.",
+      "task": "Connect the atmosphere of a possible stay with the practical arrangements to confirm before booking.",
+      "hierarchy": "An image opens the wide composition. Only the identifying title and invitation share a contiguous opaque caption across its lower edge: the title begins inside the picture and the invitation continues just beyond it. The substantial preparation and enquiry action occupy a separate closing band below. This differs from a cover note containing the entire introduction, a title-only plaque inside the image, and a scene behind both opening and practical reading. The image is illustrative context; narrow, enlarged-text and no-image versions keep a complete linear introduction.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "hero",
+        "heading": "A stay shaped around your plans",
+        "subheading": "Picture the pause, then talk through the arrangements that make it possible.",
+        "body": "Explain who will be travelling, the dates you are considering and the parts of the stay that need coordination. Ask about arrival, access and the actual accommodation before confirming a booking. The illustration offers a setting for the conversation; the agreed details describe the stay.",
+        "image_url": "/assets/builder-demos/stay-hero.webp",
+        "image_alt": "Illustrated timber cabin with a stone terrace, lit windows and a garden beside a misty forest.",
+        "button": {
+          "label": "Discuss your stay",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "hero-picture-caption-opening",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}
