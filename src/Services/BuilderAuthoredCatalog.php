@@ -98,6 +98,7 @@ use App\Services\BuilderSectionStyles\LocalMobilityServices;
 use App\Services\BuilderSectionStyles\IndependentCourseStudios;
 use App\Services\BuilderSectionStyles\SpecialtyShowroomDemos;
 use App\Services\BuilderSectionStyles\HeritageHouseVisits;
+use App\Services\BuilderSectionStyles\CommunityFoodShare;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -137,6 +138,7 @@ final class BuilderAuthoredCatalog
         'independent-course-studios' => IndependentCourseStudios::class,
         'specialty-showroom-demos' => SpecialtyShowroomDemos::class,
         'heritage-house-visits' => HeritageHouseVisits::class,
+        'community-food-share' => CommunityFoodShare::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,

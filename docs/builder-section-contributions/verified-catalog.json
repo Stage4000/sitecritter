@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 710,
+  "verifiedDesigns": 726,
   "target": 1000,
-  "remaining": 290,
+  "remaining": 274,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "710 verified layouts. The latest heritage house layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "726 verified layouts. The latest community food share layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -550,6 +550,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-community-food-program-visit-choices",
+      "source": "config/builder-section-contributions/community-food-share.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-community-food-share-resource-handoff",
+      "source": "config/builder-section-contributions/community-food-share.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-community-music-rehearsal-path-set",
       "source": "config/builder-section-contributions/community-music-ensembles.json",
       "type": "cards",
@@ -1030,6 +1042,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-community-food-pickup-welcome-note",
+      "source": "config/builder-section-contributions/community-food-share.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-community-food-share-change-notice",
+      "source": "config/builder-section-contributions/community-food-share.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-composite-masthead-flow",
       "source": "config/builder-section-contributions/reading-scope-studies.json",
       "type": "content",
@@ -1426,6 +1450,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-food-pickup-help-before-arrival",
+      "source": "config/builder-section-contributions/community-food-share.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-framing-desk-bring-the-work-caption",
       "source": "config/builder-section-contributions/photo-print-editions.json",
       "type": "cta",
@@ -1708,6 +1738,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-community-food-pickup-check-in-slip",
+      "source": "config/builder-section-contributions/community-food-share.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-community-stage-callcard",
       "source": "config/builder-section-contributions/community-editions.json",
       "type": "facts",
@@ -1854,6 +1890,12 @@
     {
       "id": "section-facts-member-workgroup-commitment-scale-notes",
       "source": "config/builder-section-contributions/member-chapter-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-neighborhood-food-donation-intake-lines",
+      "source": "config/builder-section-contributions/community-food-share.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -2098,6 +2140,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-community-meal-visit-options",
+      "source": "config/builder-section-contributions/community-food-share.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-community-shuttle-accordion-desk",
       "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
       "type": "faq",
@@ -2142,6 +2190,12 @@
     {
       "id": "section-faq-family-workshop-question-pockets",
       "source": "config/builder-section-contributions/learning-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-food-program-pickup-plan-questions",
+      "source": "config/builder-section-contributions/community-food-share.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -2488,6 +2542,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-community-food-share-notice-list",
+      "source": "config/builder-section-contributions/community-food-share.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-community-learning-shared-table",
       "source": "config/builder-section-contributions/learning-editions.json",
       "type": "features",
@@ -2562,6 +2622,12 @@
     {
       "id": "section-features-food-coop-first-visit-field-notes",
       "source": "config/builder-section-contributions/producer-market-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-food-share-shift-end-checklist",
+      "source": "config/builder-section-contributions/community-food-share.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -2802,6 +2868,12 @@
     {
       "id": "section-form-community-energy-advice-desk-enquiry",
       "source": "config/builder-section-contributions/community-energy-advice.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-community-food-pickup-private-enquiry",
+      "source": "config/builder-section-contributions/community-food-share.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -3072,6 +3144,12 @@
     {
       "id": "section-gallery-civic-exhibit-contact-sheet-wings",
       "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-community-kitchen-room-guide-photos",
+      "source": "config/builder-section-contributions/community-food-share.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -3360,6 +3438,12 @@
     {
       "id": "section-pricing-commercial-sidenote",
       "source": "config/builder-media-contributions/service-decision-pages.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-community-kitchen-participation-options",
+      "source": "config/builder-section-contributions/community-food-share.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -3700,6 +3784,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-community-food-volunteer-first-shift",
+      "source": "config/builder-section-contributions/community-food-share.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-community-pantry-visit-rail",
       "source": "config/builder-section-contributions/neighborhood-editions.json",
       "type": "process",
@@ -4012,6 +4102,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-food-pickup-visitor-feedback-card",
+      "source": "config/builder-section-contributions/community-food-share.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-garden-workday-practice-quotes",
       "source": "config/builder-section-contributions/outdoors-editions.json",
       "type": "testimonials",
@@ -4313,21 +4409,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-historic-house-tour-story-ribbon",
-    "section-facts-historic-house-visit-door-tickets",
-    "section-cta-historic-house-visit-group-inquiry",
-    "section-cards-heritage-house-visit-reading-choices",
-    "section-faq-heritage-house-step-free-visit-questions",
-    "section-pricing-heritage-house-visit-choice-comparison",
-    "section-process-heritage-site-label-research-trail",
-    "section-features-heritage-guided-tour-group-cues",
-    "section-form-house-museum-tour-request-form-docket",
-    "section-gallery-heritage-house-object-and-room-sequence",
-    "section-testimonials-house-museum-post-tour-question-rail",
-    "section-content-heritage-garden-visit-before-you-go",
-    "section-facts-historic-collection-reading-room-slip",
-    "section-features-heritage-volunteer-opening-room-checks",
-    "section-faq-house-museum-photo-and-note-policy",
-    "section-cards-heritage-tour-follow-up-reference-boxes"
+    "section-content-community-food-pickup-welcome-note",
+    "section-facts-community-food-pickup-check-in-slip",
+    "section-cta-food-pickup-help-before-arrival",
+    "section-cards-community-food-program-visit-choices",
+    "section-faq-food-program-pickup-plan-questions",
+    "section-pricing-community-kitchen-participation-options",
+    "section-process-community-food-volunteer-first-shift",
+    "section-features-community-food-share-notice-list",
+    "section-form-community-food-pickup-private-enquiry",
+    "section-gallery-community-kitchen-room-guide-photos",
+    "section-testimonials-food-pickup-visitor-feedback-card",
+    "section-content-community-food-share-change-notice",
+    "section-facts-neighborhood-food-donation-intake-lines",
+    "section-features-food-share-shift-end-checklist",
+    "section-faq-community-meal-visit-options",
+    "section-cards-community-food-share-resource-handoff"
   ]
 }
