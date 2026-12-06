@@ -150,7 +150,9 @@ prospective observer are still required.
 The private transport component can exchange one bounded, canonical,
 nonce-bound record over an independently pinned local Unix peer. The client
 checks a fixed owner-only directory/socket, kernel credentials, process guard
-and unchanged endpoint before and after I/O. The private handler accepts only
+and unchanged endpoint before and after I/O. The client also requires the exact
+marker digest for its challenge and bound identity, not just a well-formed hash.
+The private handler accepts only
 the same independently checked evidence and a matching marker from its
 controlled endpoint, then rechecks before returning a digest. Neither component
 creates a listener, chooses a public route, installs a factory, or supplies

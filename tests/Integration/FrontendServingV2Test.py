@@ -818,7 +818,17 @@ class OwnedStorageTests(unittest.TestCase):
             self.assertTrue(raw.endswith(b'\n'))
             request = v.decode(bytes(raw[:-1]))
             self.assertEqual('private-frontend-probe', request['purpose'])
-            reply = dict(request, purpose='private-frontend-probe-reply', status=200, body_sha256='d' * 64)
+            expected_body = dict(purpose='private-frontend-probe-body', nonce=request['nonce'],
+                                 host=request['host'], service_id=request['service_id'],
+                                 customer_id=request['customer_id'],
+                                 runtime_attempt_id=request['runtime_attempt_id'],
+                                 fpm_generation=request['fpm_generation'])
+            reply = dict(request, purpose='private-frontend-probe-reply', status=200,
+                         body_sha256=v.digest(v.canonical(expected_body)))
+            if mode == 'fabricated_body':
+                reply['body_sha256'] = 'd' * 64
+            if mode == 'prior_nonce_body':
+                reply['body_sha256'] = v.digest(v.canonical(dict(expected_body, nonce='e' * 64)))
             if mode == 'nonce':
                 reply['nonce'] = 'f' * 64
             if mode == 'generation':
@@ -842,7 +852,8 @@ class OwnedStorageTests(unittest.TestCase):
                          'Private probe transport requires Linux kernel credentials.')
     def test_private_probe_uses_live_unix_credentials_and_exact_bounded_reply(self):
         import concurrent.futures
-        for mode in ('valid', 'wrong_pid', 'nonce', 'generation', 'trailing', 'oversized', 'replaced'):
+        for mode in ('valid', 'wrong_pid', 'nonce', 'generation', 'fabricated_body', 'prior_nonce_body',
+                     'trailing', 'oversized', 'replaced'):
             with self.subTest(mode=mode):
                 if mode != 'valid':
                     self.setUp()
@@ -854,8 +865,12 @@ class OwnedStorageTests(unittest.TestCase):
                 with self.private_probe_socket() as (server, path), concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
                     worker = pool.submit(self.probe_server_reply, server, mode, path)
                     if mode == 'valid':
-                        self.assertEqual('d' * 64, client.exchange(evidence, 'c' * 64))
+                        expected = v.digest(s.PrivateProbeHandler.expected_body(evidence, 'c' * 64))
+                        self.assertEqual(expected, client.exchange(evidence, 'c' * 64))
                         self.assertEqual([peer, peer, peer], checks)
+                    elif mode in ('fabricated_body', 'prior_nonce_body'):
+                        with self.assertRaisesRegex(v.a.Denied, 'probe_peer_body'):
+                            client.exchange(evidence, 'c' * 64)
                     else:
                         with self.assertRaises(v.a.Denied):
                             client.exchange(evidence, 'c' * 64)
@@ -900,9 +915,11 @@ class OwnedStorageTests(unittest.TestCase):
                             probe.collect(reservation, frame, HOST)
                     else:
                         result = probe.collect(reservation, frame, HOST)
-                        self.assertEqual('d' * 64, result.body_sha256)
                         self.assertEqual(v.digest(first), result.evidence.fpm_evidence_sha256)
                     request = work.result(timeout=3)
+                    if not change:
+                        expected = s.PrivateProbeHandler.expected_body(result.evidence, request['nonce'])
+                        self.assertEqual(v.digest(expected), result.body_sha256)
                     self.assertEqual(64, len(request['nonce']))
                     v.sha(request['nonce'])
                     self.assertEqual(v.digest(first), request['fpm_evidence_sha256'])

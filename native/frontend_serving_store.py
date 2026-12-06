@@ -459,6 +459,13 @@ class PrivateProbeProcessGuard:
             v.refuse('probe_peer_boot')
 
 
+def private_probe_body(binding):
+    """Canonical marker bytes for the already validated private wire binding."""
+    keys = ('nonce', 'host', 'service_id', 'customer_id', 'runtime_attempt_id', 'fpm_generation')
+    return v.canonical(dict({'purpose': 'private-frontend-probe-body'},
+                            **{key: binding[key] for key in keys}))
+
+
 class PrivateProbeExchange:
     """Bounded client for an independently approved, root-owned Unix peer.
 
@@ -570,7 +577,10 @@ class PrivateProbeExchange:
                 or type(reply['status']) is not int or reply['status'] != 200
                 or any(type(reply[key]) is not type(value) or reply[key] != value for key, value in binding.items())):
             v.refuse('probe_peer_binding')
-        return v.sha(reply['body_sha256'])
+        body = v.sha(reply['body_sha256'])
+        if body != v.digest(private_probe_body(binding)):
+            v.refuse('probe_peer_body')
+        return body
 
 @dataclasses.dataclass(frozen=True)
 class PrivateProspectiveProbeResult:
@@ -618,12 +628,7 @@ class PrivateProbeHandler:
 
     @staticmethod
     def expected_body(evidence, nonce):
-        expected = evidence.expected
-        return v.canonical({
-            'purpose': 'private-frontend-probe-body', 'nonce': nonce, 'host': expected.host,
-            'service_id': expected.service_id, 'customer_id': expected.customer_id,
-            'runtime_attempt_id': evidence.runtime_attempt_id, 'fpm_generation': evidence.fpm_generation,
-        })
+        return private_probe_body(PrivateProbeExchange.binding(evidence, nonce))
 
     def handle(self, stream, reservation, frame, host):
         deadline = time.monotonic() + 2
