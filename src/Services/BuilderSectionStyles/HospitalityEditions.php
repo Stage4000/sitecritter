@@ -1,0 +1,104 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Services\BuilderSectionStyles;
+
+/** Menu, stay, and gathering compositions with editable native content. */
+final class HospitalityEditions
+{
+    public static function css(): string
+    {
+        return <<<'CSS'
+[data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"],[data-layout="section-gallery-stay-room-contact-rail"],[data-layout="section-gallery-supper-worktop-image-docket"],[data-layout="section-cards-guesthouse-extra-folders"],[data-layout="section-faq-group-table-booking-register"],[data-layout="section-features-dining-request-table-flags"],[data-layout="section-facts-breakfast-service-dialboard"],[data-layout="section-process-event-room-reset-workorder"],[data-layout="section-cta-shared-table-correspondence"]){--hv-bg:#f2ece2;--hv-pane:#fffaf2;--hv-ink:#302d29;--hv-line:#735949;--hv-tint:#eadcc8;--hv-inv:#fffcf1;--builder-ink:var(--hv-ink);background:var(--hv-bg);color:var(--hv-ink);container:hospitality/inline-size;padding-block:clamp(2.5rem,6vw,6rem)}
+[data-builder-block][data-layout="section-pricing-tea-tasting-service-column"],[data-builder-block][data-layout="section-features-dining-request-table-flags"]{--hv-bg:#eaf0e5;--hv-pane:#fafff5;--hv-ink:#263c2e;--hv-line:#4e6d53;--hv-tint:#dce9d8}
+[data-builder-block][data-layout="section-gallery-stay-room-contact-rail"],[data-builder-block][data-layout="section-facts-breakfast-service-dialboard"]{--hv-bg:#eaf0f5;--hv-pane:#f7fbff;--hv-ink:#273d59;--hv-line:#526d89;--hv-tint:#d4e0f0}
+[data-builder-block][data-layout="section-gallery-supper-worktop-image-docket"],[data-builder-block][data-layout="section-cards-guesthouse-extra-folders"]{--hv-bg:#f4eae7;--hv-pane:#fff9f6;--hv-ink:#412c29;--hv-line:#805b55;--hv-tint:#ead4cc}
+[data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"],[data-layout="section-gallery-stay-room-contact-rail"],[data-layout="section-gallery-supper-worktop-image-docket"],[data-layout="section-cards-guesthouse-extra-folders"],[data-layout="section-faq-group-table-booking-register"],[data-layout="section-features-dining-request-table-flags"],[data-layout="section-facts-breakfast-service-dialboard"],[data-layout="section-process-event-room-reset-workorder"],[data-layout="section-cta-shared-table-correspondence"])[data-tone="tint"]{--hv-bg:#eaf2f0;--hv-pane:#f8fffd;--hv-ink:#1e413b;--hv-line:#416b60;--hv-tint:#d8eae4}
+[data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"],[data-layout="section-gallery-stay-room-contact-rail"],[data-layout="section-gallery-supper-worktop-image-docket"],[data-layout="section-cards-guesthouse-extra-folders"],[data-layout="section-faq-group-table-booking-register"],[data-layout="section-features-dining-request-table-flags"],[data-layout="section-facts-breakfast-service-dialboard"],[data-layout="section-process-event-room-reset-workorder"],[data-layout="section-cta-shared-table-correspondence"])[data-tone="dark"]{--hv-bg:#222c2e;--hv-pane:#2c3a3b;--hv-ink:#fbf6e9;--hv-line:#acc8bb;--hv-tint:#3a514a;--hv-inv:#202b29}
+[data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"],[data-layout="section-gallery-stay-room-contact-rail"],[data-layout="section-gallery-supper-worktop-image-docket"],[data-layout="section-cards-guesthouse-extra-folders"],[data-layout="section-faq-group-table-booking-register"],[data-layout="section-features-dining-request-table-flags"],[data-layout="section-facts-breakfast-service-dialboard"],[data-layout="section-process-event-room-reset-workorder"],[data-layout="section-cta-shared-table-correspondence"])>.shell{max-width:71rem;margin-inline:auto;padding-inline:clamp(12px,4cqi,45px)}
+[data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"],[data-layout="section-gallery-stay-room-contact-rail"],[data-layout="section-gallery-supper-worktop-image-docket"],[data-layout="section-cards-guesthouse-extra-folders"],[data-layout="section-faq-group-table-booking-register"],[data-layout="section-features-dining-request-table-flags"],[data-layout="section-facts-breakfast-service-dialboard"],[data-layout="section-process-event-room-reset-workorder"],[data-layout="section-cta-shared-table-correspondence"]) h2{color:inherit;font-size:clamp(1.55rem,5.4cqi,4.2rem);line-height:1.07;letter-spacing:-.044em;font-weight:770;margin:0 0 clamp(1rem,3.4cqi,2.55rem)}
+[data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"],[data-layout="section-gallery-stay-room-contact-rail"],[data-layout="section-gallery-supper-worktop-image-docket"],[data-layout="section-cards-guesthouse-extra-folders"],[data-layout="section-faq-group-table-booking-register"],[data-layout="section-features-dining-request-table-flags"],[data-layout="section-facts-breakfast-service-dialboard"],[data-layout="section-process-event-room-reset-workorder"],[data-layout="section-cta-shared-table-correspondence"]) :is(h2,h3,li,span,strong,a,summary,p,.content-copy){min-width:0;overflow-wrap:anywhere}
+[data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"]) .builder-pricing-list.row{grid-template-columns:minmax(0,1fr);gap:.7rem;margin-inline:0}
+[data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"]) .builder-price-card{min-width:0;width:auto;max-width:none;margin:0;padding:clamp(12px,2.5cqi,30px);color:inherit;background:var(--hv-pane);border:1px solid var(--hv-line);border-radius:0;box-shadow:none}
+[data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"]) .builder-price-card :is(h3,.content-copy,.builder-price-value,.builder-price-unit,.builder-price-badge){color:inherit;margin-block-start:0;max-width:none}
+[data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"]) .builder-price-value{font-size:clamp(1.25rem,3.8cqi,2.65rem);font-weight:760;line-height:1.12}
+[data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"]) .builder-price-badge{padding:.3rem .6rem;background:var(--hv-tint);color:var(--hv-ink);border-radius:0;overflow-wrap:anywhere;max-width:100%;white-space:normal}
+[data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"]) .builder-price-features{min-width:0;padding-inline-start:1rem;margin-block:.5rem}
+[data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"]) .builder-price-features>li{margin:.3rem 0;color:inherit}
+[data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"]) .builder-price-action,[data-builder-block][data-layout="section-cards-guesthouse-extra-folders"] .builder-entry-action,[data-builder-block][data-layout="section-cta-shared-table-correspondence"] .builder-cta-button{display:inline-flex;align-items:center;min-height:44px;width:auto;max-width:100%;box-sizing:border-box;white-space:normal;margin:.65rem 0 0;padding:.52rem .8rem;border:1px solid var(--hv-line);border-radius:0;background:var(--hv-tint);color:var(--hv-ink)}
+[data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"]) .builder-price-action:focus-visible,[data-builder-block][data-layout="section-cards-guesthouse-extra-folders"] .builder-entry-action:focus-visible,[data-builder-block][data-layout="section-cta-shared-table-correspondence"] .builder-cta-button:focus-visible,[data-builder-block][data-layout="section-faq-group-table-booking-register"] summary:focus-visible{outline:3px solid var(--hv-ink);outline-offset:4px}
+[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-pricing-list.row{gap:0;border-block:3px double var(--hv-line)}
+[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card{border:0;border-block-end:1px solid var(--hv-line)}
+[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card:last-child{border-block-end:0}
+[data-builder-block][data-layout="section-pricing-tea-tasting-service-column"] .builder-price-card{border-block-start:.45rem solid var(--hv-line);text-align:center;align-items:center}
+[data-builder-block][data-layout="section-pricing-tea-tasting-service-column"] .builder-price-card--featured{background:var(--hv-tint)}
+[data-builder-block][data-layout="section-pricing-tea-tasting-service-column"] .builder-price-features{text-align:start}
+[data-builder-block]:is([data-layout="section-gallery-stay-room-contact-rail"],[data-layout="section-gallery-supper-worktop-image-docket"]) .gallery-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(.6rem,2cqi,1.4rem);margin:0}
+[data-builder-block]:is([data-layout="section-gallery-stay-room-contact-rail"],[data-layout="section-gallery-supper-worktop-image-docket"]) .gallery-grid>*{min-width:0;width:auto;margin:0}
+[data-builder-block]:is([data-layout="section-gallery-stay-room-contact-rail"],[data-layout="section-gallery-supper-worktop-image-docket"]) .gallery-grid img{display:block;min-width:0;width:100%;max-width:100%;height:auto;aspect-ratio:auto;object-fit:contain;border-radius:0}
+[data-builder-block][data-layout="section-gallery-stay-room-contact-rail"] .gallery-grid>*{border:1px solid var(--hv-line);background:var(--hv-pane);padding:clamp(6px,1.3cqi,16px)}
+[data-builder-block][data-layout="section-gallery-supper-worktop-image-docket"] .gallery-grid{counter-reset:folio}
+[data-builder-block][data-layout="section-gallery-supper-worktop-image-docket"] .gallery-grid>*{counter-increment:folio;border:1px solid var(--hv-line);background:var(--hv-pane);padding:clamp(8px,1.9cqi,20px)}
+[data-builder-block][data-layout="section-gallery-supper-worktop-image-docket"] .gallery-grid>*::after{content:counter(folio,decimal-leading-zero);display:block;margin-top:.35rem;color:var(--hv-ink);font-size:1rem;font-weight:700}
+[data-builder-block]:is([data-layout="section-cards-guesthouse-extra-folders"],[data-layout="section-process-event-room-reset-workorder"]) .builder-structured-list.row{display:grid;grid-template-columns:minmax(0,1fr);margin-inline:0;gap:.85rem;padding:0}
+[data-builder-block]:is([data-layout="section-cards-guesthouse-extra-folders"],[data-layout="section-process-event-room-reset-workorder"]) .builder-structured-list>.builder-entry{min-width:0;width:auto;max-width:none;margin:0;padding:0;border:0;border-radius:0;background:var(--hv-pane);color:inherit;box-shadow:none}
+[data-builder-block]:is([data-layout="section-cards-guesthouse-extra-folders"],[data-layout="section-process-event-room-reset-workorder"]) .builder-entry-copy{min-width:0;padding:clamp(12px,2.6cqi,28px)}
+[data-builder-block]:is([data-layout="section-cards-guesthouse-extra-folders"],[data-layout="section-process-event-room-reset-workorder"]) .builder-entry-copy :is(h3,.content-copy){margin:.3rem 0 0;max-width:none;color:inherit}
+[data-builder-block][data-layout="section-cards-guesthouse-extra-folders"] .builder-structured-list>.builder-entry{border:1px solid var(--hv-line);border-block-end:.3rem solid var(--hv-line)}
+[data-builder-block][data-layout="section-cards-guesthouse-extra-folders"] .builder-entry-image{display:block;width:100%;max-width:100%;height:auto;min-width:0;aspect-ratio:auto;object-fit:contain;border-radius:0;margin:0}
+[data-builder-block][data-layout="section-faq-group-table-booking-register"] .builder-faq-entries.row{display:grid;gap:0;margin:0;border-inline-start:.4rem solid var(--hv-line);background:var(--hv-pane)}
+[data-builder-block][data-layout="section-faq-group-table-booking-register"] .builder-faq-entries>details{min-width:0;width:auto;margin:0;padding:clamp(10px,2.5cqi,24px);border:0;border-radius:0;border-block-end:1px solid var(--hv-line);color:inherit;background:none}
+[data-builder-block][data-layout="section-faq-group-table-booking-register"] summary{min-height:44px;color:inherit;font-weight:750}
+[data-builder-block][data-layout="section-faq-group-table-booking-register"] details>.content-copy{max-width:63ch;margin:.35rem 0 0;padding:.15rem 0;color:inherit;font-size:calc(.76rem + .48cqi)}
+[data-builder-block][data-layout="section-features-dining-request-table-flags"] .feature-list.row{display:grid;grid-template-columns:minmax(0,1fr);margin-inline:0;gap:.75rem;padding:0;list-style:none}
+[data-builder-block][data-layout="section-features-dining-request-table-flags"] .feature-list>li{width:auto;margin:0;padding:clamp(12px,3cqi,32px);border:0;border-block-start:.35rem solid var(--hv-line);border-radius:0;background:var(--hv-pane);color:inherit}
+[data-builder-block][data-layout="section-features-dining-request-table-flags"] .feature-list>li strong{display:block;color:inherit;margin-block-end:.65rem}
+[data-builder-block][data-layout="section-facts-breakfast-service-dialboard"] .builder-fact-list.row{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:0;list-style:none}
+[data-builder-block][data-layout="section-facts-breakfast-service-dialboard"] .builder-fact-list>li{width:auto;margin:0;padding:clamp(12px,3cqi,28px);border:0;border-block-start:1px solid var(--hv-line);border-radius:0;background:none;color:inherit}
+[data-builder-block][data-layout="section-facts-breakfast-service-dialboard"] .builder-fact-list>li::before{content:"";display:block;width:1.05rem;height:1.05rem;border:3px solid var(--hv-line);border-radius:50%;margin-block-end:.7rem}
+[data-builder-block][data-layout="section-facts-breakfast-service-dialboard"] .builder-fact-list>li strong{font-size:clamp(1.04rem,2.9cqi,1.6rem);line-height:1.28;color:inherit}
+[data-builder-block][data-layout="section-facts-breakfast-service-dialboard"] .builder-fact-list>li span{color:inherit;font-weight:680}
+[data-builder-block][data-layout="section-process-event-room-reset-workorder"] .builder-structured-list.row{gap:0;border-block:3px double var(--hv-line)}
+[data-builder-block][data-layout="section-process-event-room-reset-workorder"] .builder-structured-list>.builder-entry{border-block-end:1px solid var(--hv-line)}
+[data-builder-block][data-layout="section-process-event-room-reset-workorder"] .builder-structured-list>.builder-entry:last-child{border-block-end:.35rem solid var(--hv-line)}
+[data-builder-block][data-layout="section-cta-shared-table-correspondence"]>.shell{box-sizing:border-box;width:min(90%,64rem);padding:clamp(13px,4cqi,52px);border-inline-start:.65rem double var(--hv-line);background:var(--hv-pane);gap:.6rem}
+[data-builder-block][data-layout="section-cta-shared-table-correspondence"] .content-copy{color:inherit}
+[data-builder-block][data-layout="section-cta-shared-table-correspondence"] .builder-cta-button{background:var(--hv-ink);color:var(--hv-inv);padding:.65rem 1rem}
+@container hospitality (min-width:46em){
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,1fr);column-gap:1rem;align-items:start}
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card>*{grid-column:1/-1}
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card h3{grid-column:1;grid-row:2}
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card .builder-price-value{grid-column:2;grid-row:2;text-align:end}
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-unit{text-align:end}
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-action{justify-self:start}
+ [data-builder-block][data-layout="section-pricing-tea-tasting-service-column"] .builder-pricing-list.row,[data-builder-block][data-layout="section-features-dining-request-table-flags"] .feature-list.row,[data-builder-block][data-layout="section-facts-breakfast-service-dialboard"] .builder-fact-list.row{grid-template-columns:repeat(3,minmax(0,1fr))}
+ [data-builder-block][data-layout="section-pricing-tea-tasting-service-column"] .builder-price-action{margin-block-start:auto}
+ [data-builder-block][data-layout="section-gallery-stay-room-contact-rail"] .gallery-grid{grid-template-columns:minmax(0,8fr) minmax(0,4fr);align-items:start}
+ [data-builder-block][data-layout="section-gallery-stay-room-contact-rail"] .gallery-grid>*:first-child{grid-row:span 2}
+ [data-builder-block][data-layout="section-gallery-supper-worktop-image-docket"] .gallery-grid,[data-builder-block][data-layout="section-cards-guesthouse-extra-folders"] .builder-structured-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
+ [data-builder-block][data-layout="section-cards-guesthouse-extra-folders"] .builder-structured-list>.builder-entry:nth-child(even){margin-block-start:1.3rem}
+ [data-builder-block][data-layout="section-cards-guesthouse-extra-folders"] .builder-structured-list>.builder-entry:nth-child(odd){margin-block-end:1.3rem}
+ [data-builder-block][data-layout="section-faq-group-table-booking-register"] details[open]{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:1.5rem}
+ [data-builder-block][data-layout="section-features-dining-request-table-flags"] .feature-list>li:nth-child(even){border-block-start-style:double;border-block-start-width:.55rem}
+ [data-builder-block][data-layout="section-facts-breakfast-service-dialboard"] .builder-fact-list>li{border-inline-end:1px solid var(--hv-line)}
+ [data-builder-block][data-layout="section-facts-breakfast-service-dialboard"] .builder-fact-list>li:last-child{border-inline-end:0}
+ [data-builder-block][data-layout="section-process-event-room-reset-workorder"] .builder-entry-copy{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,5fr);gap:1.25rem}
+}
+[data-builder-block][data-layout="section-process-event-room-reset-workorder"] .builder-structured-list>.builder-entry:last-child{background:var(--hv-tint);border-block-end:.35rem solid var(--hv-line)}
+@container hospitality (min-width:46em){
+ [data-builder-block][data-layout="section-features-dining-request-table-flags"] .feature-list.row{border-block-start:2px solid var(--hv-line);padding-block-start:1rem;align-items:start}
+ [data-builder-block][data-layout="section-features-dining-request-table-flags"] .feature-list>li:nth-child(3n+2){margin-block-start:clamp(.75rem,3cqi,2.75rem)}
+ [data-builder-block][data-layout="section-features-dining-request-table-flags"] .feature-list>li:nth-child(3n){margin-block-start:clamp(1.5rem,6cqi,5.5rem)}
+ [data-builder-block][data-layout="section-process-event-room-reset-workorder"] .builder-structured-list.row{grid-template-columns:repeat(2,minmax(0,1fr));gap:0;border-block:3px double var(--hv-line)}
+ [data-builder-block][data-layout="section-process-event-room-reset-workorder"] .builder-structured-list>.builder-entry{border-inline-end:1px solid var(--hv-line);padding-block:12px}
+ [data-builder-block][data-layout="section-process-event-room-reset-workorder"] .builder-structured-list>.builder-entry:nth-child(2n){border-inline-end:0}
+ [data-builder-block][data-layout="section-process-event-room-reset-workorder"] .builder-entry-copy{display:block}
+}
+@container hospitality (min-width:62em){
+ [data-builder-block][data-layout="section-process-event-room-reset-workorder"] .builder-structured-list.row{grid-template-columns:repeat(4,minmax(0,1fr))}
+ [data-builder-block][data-layout="section-process-event-room-reset-workorder"] .builder-structured-list>.builder-entry:nth-child(2n){border-inline-end:1px solid var(--hv-line)}
+ [data-builder-block][data-layout="section-process-event-room-reset-workorder"] .builder-structured-list>.builder-entry:nth-child(4n){border-inline-end:0}
+}
+CSS;
+    }
+}

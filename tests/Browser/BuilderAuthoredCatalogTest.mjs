@@ -28,6 +28,8 @@ for(const id of ["section-cards-repair-coop-help-roster","section-faq-equipment-
 
 for(const id of ["section-faq-venue-quiet-visit-sidebar","section-facts-harbor-departure-board","section-features-venue-access-handoff-map","section-process-makers-market-foldout","section-cards-dining-counter-dispatch","section-cta-print-class-reservation-half-sheet","section-facts-fitting-room-preparation-tags","section-faq-climbing-centre-induction-dossier"])artDirectionReflowIds.add(id);
 
+for(const id of ["section-pricing-cafe-counter-menu-folio","section-pricing-tea-tasting-service-column","section-gallery-stay-room-contact-rail","section-gallery-supper-worktop-image-docket","section-cards-guesthouse-extra-folders","section-faq-group-table-booking-register","section-features-dining-request-table-flags","section-facts-breakfast-service-dialboard","section-process-event-room-reset-workorder","section-cta-shared-table-correspondence"])artDirectionReflowIds.add(id);
+
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
 function visibleCopy(value,key=''){

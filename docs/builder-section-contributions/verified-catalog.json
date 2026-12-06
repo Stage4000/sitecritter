@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 308,
+  "verifiedDesigns": 318,
   "target": 1000,
-  "remaining": 692,
+  "remaining": 682,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "308 verified layouts. The latest arrival layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "318 verified layouts. The latest hospitality layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -544,6 +544,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-guesthouse-extra-folders",
+      "source": "config/builder-section-contributions/hospitality-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-illustrated-service-deck",
       "source": "config/builder-section-contributions/complete-service-collections.json",
       "type": "cards",
@@ -886,6 +892,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-shared-table-correspondence",
+      "source": "config/builder-section-contributions/hospitality-editions.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-title-led-invitation",
       "source": "config/builder-section-contributions/professional-invitations.json",
       "type": "cta",
@@ -900,6 +912,12 @@
     {
       "id": "section-facts-arrival-brief",
       "source": "config/builder-section-contributions/facts-and-answers.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-breakfast-service-dialboard",
+      "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1048,6 +1066,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-group-table-booking-register",
+      "source": "config/builder-section-contributions/hospitality-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-museum-visit-reference-desk",
       "source": "config/builder-section-contributions/visitor-service-essentials.json",
       "type": "faq",
@@ -1134,6 +1158,12 @@
     {
       "id": "section-features-clause-flow",
       "source": "config/builder-section-contributions/features-and-facts-expansion.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-dining-request-table-flags",
+      "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -1408,8 +1438,20 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-stay-room-contact-rail",
+      "source": "config/builder-section-contributions/hospitality-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-sticky-image-leaves",
       "source": "config/builder-media-contributions/gallery-reading.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-supper-worktop-image-docket",
+      "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -1428,6 +1470,12 @@
     {
       "id": "section-pricing-bundle-and-support",
       "source": "config/builder-section-contributions/service-pricing-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-cafe-counter-menu-folio",
+      "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -1564,6 +1612,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-tea-tasting-service-column",
+      "source": "config/builder-section-contributions/hospitality-editions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-archive-reading-room-slip",
       "source": "config/builder-section-contributions/service-preflight-editions.json",
       "type": "process",
@@ -1608,6 +1662,12 @@
     {
       "id": "section-process-enquiry-register",
       "source": "config/builder-section-contributions/ordered-journeys.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-event-room-reset-workorder",
+      "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "process",
       "kind": "typed-section"
     },
@@ -1901,13 +1961,15 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-faq-venue-quiet-visit-sidebar",
-    "section-facts-harbor-departure-board",
-    "section-features-venue-access-handoff-map",
-    "section-process-makers-market-foldout",
-    "section-cards-dining-counter-dispatch",
-    "section-cta-print-class-reservation-half-sheet",
-    "section-facts-fitting-room-preparation-tags",
-    "section-faq-climbing-centre-induction-dossier"
+    "section-pricing-cafe-counter-menu-folio",
+    "section-pricing-tea-tasting-service-column",
+    "section-gallery-stay-room-contact-rail",
+    "section-gallery-supper-worktop-image-docket",
+    "section-cards-guesthouse-extra-folders",
+    "section-faq-group-table-booking-register",
+    "section-features-dining-request-table-flags",
+    "section-facts-breakfast-service-dialboard",
+    "section-process-event-room-reset-workorder",
+    "section-cta-shared-table-correspondence"
   ]
 }

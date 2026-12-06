@@ -1,0 +1,448 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-pricing-cafe-counter-menu-folio",
+      "name": "Café counter menu folio",
+      "industry": "Cafés",
+      "description": "A printed-menu folio puts each item and its price on the same line, followed by a short description across the full row.",
+      "task": "From the café counter",
+      "hierarchy": "A printed-menu folio puts each item and its price on the same line, followed by a short description across the full row.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "From the café counter",
+        "body": "A small daytime menu, with a few plates to share and one to keep for yourself. Ask what is on the counter today.",
+        "plans": [
+          {
+            "heading": "Roasted squash toast",
+            "price": "$12",
+            "unit": "per plate",
+            "body": "Warm sourdough, whipped ricotta and a spoonful of roasted seeds.",
+            "features": [
+              "Ask about substitutions before ordering."
+            ],
+            "badge": "From the oven",
+            "featured": false,
+            "button": {
+              "label": "Ask about toast",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Leek and potato bowl",
+            "price": "$10",
+            "unit": "per bowl",
+            "body": "A bowl of soup with a piece of grilled bread for dipping.",
+            "features": [
+              "Ask which soup is on today."
+            ],
+            "badge": "From the pot",
+            "featured": false,
+            "button": {
+              "label": "Ask about soup",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Lemon and almond cake",
+            "price": "$7",
+            "unit": "per slice",
+            "body": "A soft cake with tart lemon icing and toasted almonds.",
+            "features": [
+              "Check ingredients with the café."
+            ],
+            "badge": "From the counter",
+            "featured": false,
+            "button": {
+              "label": "Ask about cake",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-cafe-counter-menu-folio",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-tea-tasting-service-column",
+      "name": "Tea tasting service column",
+      "industry": "Tea rooms",
+      "description": "Three self-contained folios rise from a shared tea tray. The service label marks each folio and a centered amount anchors the reading.",
+      "task": "Pick a tea service",
+      "hierarchy": "Three self-contained folios rise from a shared tea tray. The service label marks each folio and a centered amount anchors the reading.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Pick a tea service",
+        "body": "Choose the time and attention you want to give the tea. Ask which loose-leaf teas are available for your visit.",
+        "plans": [
+          {
+            "heading": "One tea, unhurried",
+            "price": "$9",
+            "unit": "per guest",
+            "body": "One pot, a tasting cup and enough time to watch the tea open.",
+            "features": [
+              "One tea from the day's list",
+              "A separate hot-water refill"
+            ],
+            "badge": "One pot",
+            "featured": false,
+            "button": {
+              "label": "Ask about one pot",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Three cups to compare",
+            "price": "$20",
+            "unit": "per guest",
+            "body": "Taste three teas together and compare what changes from one cup to the next.",
+            "features": [
+              "Three small pours",
+              "A short tasting note for each"
+            ],
+            "badge": "Tasting flight",
+            "featured": true,
+            "button": {
+              "label": "Ask about a flight",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Tea at the table",
+            "price": "$46",
+            "unit": "for two guests",
+            "body": "A shared pot with a small sweet plate and a table set aside for conversation.",
+            "features": [
+              "One shared pot",
+              "Sweet plate for two"
+            ],
+            "badge": "For two",
+            "featured": false,
+            "button": {
+              "label": "Ask about a table",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-tea-tasting-service-column",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-stay-room-contact-rail",
+      "name": "Stay room contact rail",
+      "industry": "Guesthouses",
+      "description": "A narrow detail rail faces a complete room view on desktop. No image is cropped; on a phone each appears in the editor’s original order.",
+      "task": "A closer look at the stay",
+      "hierarchy": "A narrow detail rail faces a complete room view on desktop. No image is cropped; on a phone each appears in the editor’s original order.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "A closer look at the stay",
+        "items": [
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/stay-detail.webp",
+          "/assets/builder-demos/table-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-stay-room-contact-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-supper-worktop-image-docket",
+      "name": "Supper worktop image docket",
+      "industry": "Supper clubs",
+      "description": "Pictures mount in a numbered, equal-width two-column sheet with an inset paper mat around each image.",
+      "task": "From the worktop to the table",
+      "hierarchy": "Pictures mount in a numbered, equal-width two-column sheet with an inset paper mat around each image.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "From the worktop to the table",
+        "items": [
+          "/assets/builder-demos/table-detail.webp",
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/stay-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-supper-worktop-image-docket",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-guesthouse-extra-folders",
+      "name": "Guesthouse extra folders",
+      "industry": "Small inns",
+      "description": "Compact images cap staggered paper folders; short notes and their native links end along the same foot line when the folders share a row.",
+      "task": "Add a little more to the stay",
+      "hierarchy": "Compact images cap staggered paper folders; short notes and their native links end along the same foot line when the folders share a row.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Add a little more to the stay",
+        "items": [
+          {
+            "heading": "Breakfast at the house",
+            "body": "Ask what breakfast includes and when you should let the house know you would like it.",
+            "image_url": "/assets/builder-demos/table-detail.webp",
+            "image_alt": "An illustrated plate of food on a warm-toned table.",
+            "button": {
+              "label": "Ask about breakfast",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "A little more time",
+            "body": "Ask whether a later departure is possible for your room and when the house needs a decision.",
+            "image_url": "/assets/builder-demos/stay-detail.webp",
+            "image_alt": "Illustrated guesthouse room detail.",
+            "button": {
+              "label": "Ask about departure",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-guesthouse-extra-folders",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-group-table-booking-register",
+      "name": "Group table booking register",
+      "industry": "Restaurants",
+      "description": "A shared booking register uses a firm center rule, larger native question controls and full-answer space below each row.",
+      "task": "Before gathering at the table",
+      "hierarchy": "A shared booking register uses a firm center rule, larger native question controls and full-answer space below each row.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Before gathering at the table",
+        "entries": [
+          {
+            "question": "When is the group reservation confirmed?",
+            "answer": "Wait for the venue to confirm the date, group size and any deposit terms before treating the table as booked."
+          },
+          {
+            "question": "Can we change the number of guests?",
+            "answer": "Tell the venue as soon as the count changes. Ask when the final number is due and whether the table can still work."
+          },
+          {
+            "question": "Who should send the dietary details?",
+            "answer": "Choose one group contact and ask the venue how it prefers to collect requests. Let the venue explain what it can accommodate."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-group-table-booking-register",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-dining-request-table-flags",
+      "name": "Dining request table flags",
+      "industry": "Catering teams",
+      "description": "Three preparation flags hang at different depths from a shared rail on wide screens; on phones the complete flags stack in reading order.",
+      "task": "Put the right notes with the meal",
+      "hierarchy": "Three preparation flags hang at different depths from a shared rail on wide screens; on phones the complete flags stack in reading order.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Put the right notes with the meal",
+        "items": [
+          "Use plain language. Describe the ingredient or preparation you need to discuss and note which guest it concerns.",
+          "Ask what can be offered. Give the venue the date and group size so the team can confirm what it can accommodate.",
+          "Keep one record. Send agreed details through the booking contact and ask how to make a change before the event."
+        ],
+        "style": {
+          "layout": "section-features-dining-request-table-flags",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-breakfast-service-dialboard",
+      "name": "Breakfast service dialboard",
+      "industry": "Guesthouses and inns",
+      "description": "Quiet circular markers align to an open horizontal rule, with each service detail set below its own marker.",
+      "task": "A quick look at breakfast",
+      "hierarchy": "Quiet circular markers align to an open horizontal rule, with each service detail set below its own marker.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "A quick look at breakfast",
+        "facts": [
+          {
+            "label": "When",
+            "value": "Ask the house for the current breakfast hours"
+          },
+          {
+            "label": "Where",
+            "value": "Meet in the dining room unless told otherwise"
+          },
+          {
+            "label": "Before arriving",
+            "value": "Tell the house about requests when you confirm"
+          }
+        ],
+        "style": {
+          "layout": "section-facts-breakfast-service-dialboard",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-event-room-reset-workorder",
+      "name": "Event room reset work order",
+      "industry": "Independent venues",
+      "description": "A four-bay work order gives each step its own vertical lane at desktop widths, with a tinted, ruled closeout bay. Phones use the native reading order.",
+      "task": "Turn the room between bookings",
+      "hierarchy": "A four-bay work order gives each step its own vertical lane at desktop widths, with a tinted, ruled closeout bay. Phones use the native reading order.",
+      "preview_rows": [
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Turn the room between bookings",
+        "steps": [
+          {
+            "heading": "Clear the room",
+            "body": "Collect shared materials and look for belongings before moving furniture."
+          },
+          {
+            "heading": "Set the agreed plan",
+            "body": "Use the next booking’s room plan and keep signed access routes clear."
+          },
+          {
+            "heading": "Check shared equipment",
+            "body": "Confirm which items the next group will use and note anything that needs attention."
+          },
+          {
+            "heading": "Hand back to the host",
+            "body": "Walk the room with the host and record any open work before the next guests arrive."
+          }
+        ],
+        "style": {
+          "layout": "section-process-event-room-reset-workorder",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-shared-table-correspondence",
+      "name": "Shared table correspondence",
+      "industry": "Independent dining rooms",
+      "description": "A pale invitation letter runs down a strong margin rule with a dark reply slip anchored beneath the full note.",
+      "task": "Set a table for the people you want to gather",
+      "hierarchy": "A pale invitation letter runs down a strong margin rule with a dark reply slip anchored beneath the full note.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Set a table for the people you want to gather",
+        "body": "Tell us the date you have in mind, how many people are coming and what would make the meal feel right. Ask what the room can offer before you make plans.",
+        "button": {
+          "label": "Ask about a shared table",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-shared-table-correspondence",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}
