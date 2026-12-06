@@ -166,7 +166,11 @@ def fixture(second_held=False, cutover_raw=None):
                for mode in ('prepared', 'armed', 'accepted')}
     assert results['armed']['row']['context_json'] == initial['row']['context_json']
     assert results['accepted']['row']['context_json'] == initial['row']['context_json']
-    held = v.HoldFrame(v.canonical(v.hold_identity(json.loads(results['prepared']['row']['context_json']))), 9)
+    prepared = results['prepared']
+    if prepared['private_hold'] != prepared['row']['context_json']:
+        raise AssertionError('Prepared primary projection changed canonical context bytes')
+    held_context = json.loads(prepared['private_hold'])
+    held = v.HoldFrame(v.canonical(v.hold_identity(held_context)), held_context['pins']['generation'])
     return dict(artifact=artifact, manifest=manifest, candidate=candidate, acceptance=accepted, plan=plan,
                 context=context, results=results, held=held)
 

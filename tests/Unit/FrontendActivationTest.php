@@ -18,6 +18,41 @@ return [
         test_assert_true($current['activation_receipt_sha256']!==$after['activation_receipt_sha256']);
     },
 
+    'Prepared root hold projects only exact unmodified initial claim and gives no public operation' => static function(): void {
+        [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();
+        $observer->hook=static function(string $stage): void {
+            if ($stage==='hold') { throw new RuntimeException('hold_test_stop'); }
+        };
+        test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'hold_test_stop');
+        $ledger=new SiteCritter\Native\FrontendActivationLedger($pdo);
+        $row=$ledger->record(1);
+        $context=SiteCritter\Native\FrontendActivationLedger::decode($row['context_json']);
+        $identity=[(int)$row['id'],(int)$job['id'],(int)$job['attempt_id'],hash('sha256',$row['context_json'])];
+        test_assert_same('prepared',$row['phase']);
+        test_assert_same($row['context_json'],$ledger->currentPreparedHold(...$identity));
+        test_assert_same($row,$ledger->record(1));
+        foreach ($identity as $slot=>$value) {
+            $wrong=$identity;$wrong[$slot]=is_int($value)?$value+1:str_repeat('f',64);
+            test_assert_throws(static fn()=>$ledger->currentPreparedHold(...$wrong),RuntimeException::class);
+        }
+        $pdo->beginTransaction();
+        try {
+            test_assert_throws(static fn()=>$ledger->currentPreparedHold(...$identity),RuntimeException::class,'prepared_hold_refused');
+        } finally { $pdo->rollBack(); }
+        require_once dirname(__DIR__,2).'/native/sql-bridge.php';
+        $bridge=new SiteCritter\Native\NativeSqlBridge($pdo,'admission','panel.sitecritter.invalid',4,
+            SiteCritter\Native\native_root_readiness($pdo),'activation-admission-v2');
+        test_assert_throws(static fn()=>$bridge->dispatch(array_replace(frontend_activation_request(),
+            ['operation'=>'prepared-hold'])),RuntimeException::class,'native_sql');
+        $pdo->exec("UPDATE hosting_frontend_activations SET lease_sequence=1 WHERE id=1");
+        test_assert_throws(static fn()=>$ledger->currentPreparedHold(...$identity),RuntimeException::class,'prepared_hold_refused');
+        $pdo->exec("UPDATE hosting_frontend_activations SET lease_sequence=0 WHERE id=1");
+        $pdo->exec("UPDATE services SET status='suspended'");
+        test_assert_throws(static fn()=>$ledger->currentPreparedHold(...$identity),RuntimeException::class);
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+        test_assert_same('prepared',$ledger->record($context['activation_id'])['phase']);
+    },
+
     'Private armed projection binds the exact held observation without making public admission available' => static function(): void {
         [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();
         $observer->hook=static function(string $stage): void {

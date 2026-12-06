@@ -34,4 +34,8 @@ if ($argv[1]==='armed') {
     $privateProbe=$authority->currentArmedProbe(frontend_activation_request(),$context['activation_id'],$context['job_id'],
         $context['attempt_id'],$context['pins']['generation'],hash('sha256',$row['context_json']),hash('sha256',$row['receipt_json']));
 }
-echo FrontendActivationLedger::json(['row'=>$row,'sql'=>$sql,'private_probe'=>$privateProbe]);
+$privateHold=$argv[1]==='prepared'
+    ?(new FrontendActivationLedger($pdo))->currentPreparedHold($context['activation_id'],$context['job_id'],
+        $context['attempt_id'],hash('sha256',$row['context_json']))
+    :null;
+echo FrontendActivationLedger::json(['row'=>$row,'sql'=>$sql,'private_probe'=>$privateProbe,'private_hold'=>$privateHold]);

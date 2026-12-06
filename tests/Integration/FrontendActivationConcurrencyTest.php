@@ -347,6 +347,22 @@ activation_scenario($server,$serverDsn,static function(string $database,$app,PDO
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
     echo "[PASS] Private armed SQL evidence uses the exact running claim and is revoked by a separate committed suspension without public admission\n";
 });
+activation_scenario($server,$serverDsn,static function(string $database,$app,PDO $pdo,$observer,array $job,$activation) use($serverDsn): void {
+    $primary=new FrontendActivationLedger(activation_database($serverDsn,$database));
+    $observer->hook=static function(string $stage) use($database,$job,$primary): void {
+        if ($stage!=='hold') { return; }
+        $row=$primary->record(1);
+        $identity=[(int)$row['id'],(int)$job['id'],(int)$job['attempt_id'],hash('sha256',$row['context_json'])];
+        test_assert_same($row['context_json'],$primary->currentPreparedHold(...$identity));
+        test_assert_same('COMMITTED',activation_competitor($database,'suspend')['status']);
+        test_assert_throws(static fn()=>$primary->currentPreparedHold(...$identity),RuntimeException::class);
+        throw new RuntimeException('prepared_hold_finished_without_effects');
+    };
+    test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'prepared_hold_finished_without_effects');
+    test_assert_same('prepared',$pdo->query('SELECT phase FROM hosting_frontend_activations')->fetchColumn());
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+    echo "[PASS] Prepared primary projection refuses after a separate committed suspension before root effects\n";
+});
 $nativeAdmission=getenv('MIGRATION_TEST_NATIVE_ADMISSION')==='1';
 if ($nativeAdmission) {
     test_assert_true(str_contains($serverDsn,'unix_socket='),'Native admission acceptance requires the disposable local MariaDB socket.');
