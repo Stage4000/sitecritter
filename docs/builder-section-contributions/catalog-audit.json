@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 966,
-  "remainingTo1000": 34,
-  "registryDefinitions": 963,
-  "verifiedOriginalSectionDesigns": 871,
+  "acceptedFloor": 982,
+  "remainingTo1000": 18,
+  "registryDefinitions": 979,
+  "verifiedOriginalSectionDesigns": 887,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 123,
-    "content": 98,
-    "cta": 62,
-    "facts": 109,
-    "faq": 102,
-    "features": 103,
-    "form": 61,
-    "gallery": 64,
+    "cards": 125,
+    "content": 100,
+    "cta": 63,
+    "facts": 111,
+    "faq": 104,
+    "features": 105,
+    "form": 62,
+    "gallery": 65,
     "hero": 38,
-    "pricing": 68,
-    "process": 75,
-    "testimonials": 60
+    "pricing": 69,
+    "process": 76,
+    "testimonials": 61
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -1412,10 +1412,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/independent-maker-fairs.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "966 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "982 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1481,22 +1498,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-family-archive-scan-project-starter",
-    "section-facts-family-archive-scan-intake-keys",
-    "section-cta-archive-digitization-batch-sample-request",
-    "section-cards-family-archive-organize-scan-paths",
-    "section-faq-archive-scan-return-and-file-questions",
-    "section-pricing-family-archive-scan-quote-scopes",
-    "section-process-family-archive-scan-order-to-return",
-    "section-features-family-archive-scan-what-to-label",
-    "section-form-family-archive-scan-enquiry-intake",
-    "section-gallery-family-archive-source-and-detail-photo-plan",
-    "section-testimonials-archive-scan-originals-return-review",
-    "section-content-archive-digitization-file-handoff-reading-note",
-    "section-facts-archive-scan-intake-count-and-labels-readback",
-    "section-features-archive-scan-privacy-first-pass-cues",
-    "section-faq-family-archive-scan-edit-and-order-questions",
-    "section-cards-archive-project-next-stage-resource-cards"
+    "section-content-maker-fair-exhibitor-visit-intro",
+    "section-facts-maker-fair-vendor-load-in-keys",
+    "section-cta-maker-fair-vendor-space-check",
+    "section-cards-maker-fair-stall-visit-pathways",
+    "section-faq-maker-fair-tables-and-shared-space-rules",
+    "section-pricing-maker-fair-stall-scope-compare",
+    "section-process-maker-fair-day-check-in-to-open",
+    "section-features-maker-fair-visitor-information-checks",
+    "section-form-maker-fair-stall-enquiry-brief",
+    "section-gallery-maker-fair-stall-and-room-photo-map",
+    "section-testimonials-maker-fair-end-of-day-review-notes",
+    "section-content-maker-stall-packout-end-of-day-note",
+    "section-facts-maker-fair-vendor-confirmation-readback",
+    "section-features-maker-fair-shared-display-brief",
+    "section-faq-maker-fair-vendor-change-questions",
+    "section-cards-maker-fair-vendor-next-note-resources"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -2441,6 +2458,28 @@
       "section-features-archive-scan-privacy-first-pass-cues",
       "section-faq-family-archive-scan-edit-and-order-questions",
       "section-cards-archive-project-next-stage-resource-cards"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "independentMakerFairDraftBatch": {
+    "source": "config/builder-section-contributions/independent-maker-fairs.json",
+    "ids": [
+      "section-content-maker-fair-exhibitor-visit-intro",
+      "section-facts-maker-fair-vendor-load-in-keys",
+      "section-cta-maker-fair-vendor-space-check",
+      "section-cards-maker-fair-stall-visit-pathways",
+      "section-faq-maker-fair-tables-and-shared-space-rules",
+      "section-pricing-maker-fair-stall-scope-compare",
+      "section-process-maker-fair-day-check-in-to-open",
+      "section-features-maker-fair-visitor-information-checks",
+      "section-form-maker-fair-stall-enquiry-brief",
+      "section-gallery-maker-fair-stall-and-room-photo-map",
+      "section-testimonials-maker-fair-end-of-day-review-notes",
+      "section-content-maker-stall-packout-end-of-day-note",
+      "section-facts-maker-fair-vendor-confirmation-readback",
+      "section-features-maker-fair-shared-display-brief",
+      "section-faq-maker-fair-vendor-change-questions",
+      "section-cards-maker-fair-vendor-next-note-resources"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }
