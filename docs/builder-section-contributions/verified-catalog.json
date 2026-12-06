@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 758,
+  "verifiedDesigns": 774,
   "target": 1000,
-  "remaining": 242,
+  "remaining": 226,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "758 verified layouts. The latest mentoring program layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "774 verified layouts. The latest trail stewardship layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -976,6 +976,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-trail-stewardship-follow-up-resource-panes",
+      "source": "config/builder-section-contributions/trail-stewardship-days.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-trail-stewardship-volunteer-task-routes",
+      "source": "config/builder-section-contributions/trail-stewardship-days.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-training-offer-class-board",
       "source": "config/builder-section-contributions/field-notes-editions.json",
       "type": "cards",
@@ -1396,6 +1408,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-trail-stewardship-project-first-map",
+      "source": "config/builder-section-contributions/trail-stewardship-days.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-trail-update-visitor-route-note",
+      "source": "config/builder-section-contributions/trail-stewardship-days.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-translated-notice-context-proof",
       "source": "config/builder-section-contributions/language-access-services.json",
       "type": "content",
@@ -1686,6 +1710,12 @@
     {
       "id": "section-cta-trade-sample-approval-rail",
       "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-trail-crew-join-a-workday-tile",
+      "source": "config/builder-section-contributions/trail-stewardship-days.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -2146,8 +2176,20 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-trail-crew-volunteer-start-readback",
+      "source": "config/builder-section-contributions/trail-stewardship-days.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-trail-status-recreation-ledger",
       "source": "config/builder-section-contributions/outdoors-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-trail-volunteer-meeting-area-cues",
+      "source": "config/builder-section-contributions/trail-stewardship-days.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -2544,6 +2586,18 @@
     {
       "id": "section-faq-tool-library-late-return-split-manual",
       "source": "config/builder-section-contributions/repair-hire-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-trail-workday-accommodation-questions",
+      "source": "config/builder-section-contributions/trail-stewardship-days.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-trail-workday-weather-and-arrival",
+      "source": "config/builder-section-contributions/trail-stewardship-days.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -2962,6 +3016,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-trail-crew-day-notice-checklist",
+      "source": "config/builder-section-contributions/trail-stewardship-days.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-trail-crew-hand-off-cues",
+      "source": "config/builder-section-contributions/trail-stewardship-days.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-venue-access-handoff-map",
       "source": "config/builder-section-contributions/arrival-editions.json",
       "type": "features",
@@ -3228,6 +3294,12 @@
     {
       "id": "section-form-title-reading-margin",
       "source": "config/builder-section-contributions/answer-contact.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-trail-volunteer-crewhost-enquiry",
+      "source": "config/builder-section-contributions/trail-stewardship-days.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -3546,6 +3618,12 @@
     {
       "id": "section-gallery-supper-worktop-image-docket",
       "source": "config/builder-section-contributions/hospitality-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-trail-approach-crew-briefing-moodboard",
+      "source": "config/builder-section-contributions/trail-stewardship-days.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -3880,6 +3958,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-trail-program-ways-to-participate",
+      "source": "config/builder-section-contributions/trail-stewardship-days.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-translation-project-quote-ladder",
       "source": "config/builder-section-contributions/language-access-services.json",
       "type": "pricing",
@@ -4204,6 +4288,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-trail-workday-signin-to-wrap",
+      "source": "config/builder-section-contributions/trail-stewardship-days.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-workshop-intake-three-tier-checklog",
       "source": "config/builder-section-contributions/repair-hire-editions.json",
       "type": "process",
@@ -4474,6 +4564,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-trail-crew-shift-checkout-feedback",
+      "source": "config/builder-section-contributions/trail-stewardship-days.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-training-practice-conversation",
       "source": "config/builder-section-contributions/companion-care-editions.json",
       "type": "testimonials",
@@ -4601,21 +4697,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-mentor-program-first-conversation-map",
-    "section-facts-mentor-program-meeting-details-list",
-    "section-cta-mentor-match-question-before-signup",
-    "section-cards-mentorship-program-participant-routes",
-    "section-faq-mentor-program-goals-and-expectations",
-    "section-pricing-mentoring-participation-scope-grid",
-    "section-process-mentor-pair-cycle-first-check",
-    "section-features-mentor-meeting-questions-prep-deck",
-    "section-form-mentoring-program-fit-enquiry",
-    "section-gallery-mentoring-program-session-context",
-    "section-testimonials-mentor-meeting-next-step-reflections",
-    "section-content-mentor-program-contact-boundaries-note",
-    "section-facts-mentor-program-coordinator-check-in-keys",
-    "section-features-mentoring-program-first-cycle-agreement",
-    "section-faq-mentor-program-changing-match-help",
-    "section-cards-mentor-coordinator-resource-cutaways"
+    "section-content-trail-stewardship-project-first-map",
+    "section-facts-trail-volunteer-meeting-area-cues",
+    "section-cta-trail-crew-join-a-workday-tile",
+    "section-cards-trail-stewardship-volunteer-task-routes",
+    "section-faq-trail-workday-weather-and-arrival",
+    "section-pricing-trail-program-ways-to-participate",
+    "section-process-trail-workday-signin-to-wrap",
+    "section-features-trail-crew-day-notice-checklist",
+    "section-form-trail-volunteer-crewhost-enquiry",
+    "section-gallery-trail-approach-crew-briefing-moodboard",
+    "section-testimonials-trail-crew-shift-checkout-feedback",
+    "section-content-trail-update-visitor-route-note",
+    "section-facts-trail-crew-volunteer-start-readback",
+    "section-features-trail-crew-hand-off-cues",
+    "section-faq-trail-workday-accommodation-questions",
+    "section-cards-trail-stewardship-follow-up-resource-panes"
   ]
 }

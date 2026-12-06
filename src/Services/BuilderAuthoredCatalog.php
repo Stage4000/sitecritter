@@ -101,6 +101,7 @@ use App\Services\BuilderSectionStyles\HeritageHouseVisits;
 use App\Services\BuilderSectionStyles\CommunityFoodShare;
 use App\Services\BuilderSectionStyles\IndependentGuestStays;
 use App\Services\BuilderSectionStyles\MentoringProgramMatches;
+use App\Services\BuilderSectionStyles\TrailStewardshipDays;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -143,6 +144,7 @@ final class BuilderAuthoredCatalog
         'community-food-share' => CommunityFoodShare::class,
         'independent-guest-stays' => IndependentGuestStays::class,
         'mentoring-program-matches' => MentoringProgramMatches::class,
+        'trail-stewardship-days' => TrailStewardshipDays::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,

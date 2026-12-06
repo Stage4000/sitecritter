@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 758,
-  "remainingTo1000": 242,
-  "registryDefinitions": 755,
-  "verifiedOriginalSectionDesigns": 663,
+  "acceptedFloor": 774,
+  "remainingTo1000": 226,
+  "registryDefinitions": 771,
+  "verifiedOriginalSectionDesigns": 679,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 97,
-    "content": 72,
-    "cta": 49,
-    "facts": 83,
-    "faq": 76,
-    "features": 77,
-    "form": 48,
-    "gallery": 51,
+    "cards": 99,
+    "content": 74,
+    "cta": 50,
+    "facts": 85,
+    "faq": 78,
+    "features": 79,
+    "form": 49,
+    "gallery": 52,
     "hero": 38,
-    "pricing": 55,
-    "process": 62,
-    "testimonials": 47
+    "pricing": 56,
+    "process": 63,
+    "testimonials": 48
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -1191,10 +1191,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/trail-stewardship-days.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "758 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "774 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1260,22 +1277,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-mentor-program-first-conversation-map",
-    "section-facts-mentor-program-meeting-details-list",
-    "section-cta-mentor-match-question-before-signup",
-    "section-cards-mentorship-program-participant-routes",
-    "section-faq-mentor-program-goals-and-expectations",
-    "section-pricing-mentoring-participation-scope-grid",
-    "section-process-mentor-pair-cycle-first-check",
-    "section-features-mentor-meeting-questions-prep-deck",
-    "section-form-mentoring-program-fit-enquiry",
-    "section-gallery-mentoring-program-session-context",
-    "section-testimonials-mentor-meeting-next-step-reflections",
-    "section-content-mentor-program-contact-boundaries-note",
-    "section-facts-mentor-program-coordinator-check-in-keys",
-    "section-features-mentoring-program-first-cycle-agreement",
-    "section-faq-mentor-program-changing-match-help",
-    "section-cards-mentor-coordinator-resource-cutaways"
+    "section-content-trail-stewardship-project-first-map",
+    "section-facts-trail-volunteer-meeting-area-cues",
+    "section-cta-trail-crew-join-a-workday-tile",
+    "section-cards-trail-stewardship-volunteer-task-routes",
+    "section-faq-trail-workday-weather-and-arrival",
+    "section-pricing-trail-program-ways-to-participate",
+    "section-process-trail-workday-signin-to-wrap",
+    "section-features-trail-crew-day-notice-checklist",
+    "section-form-trail-volunteer-crewhost-enquiry",
+    "section-gallery-trail-approach-crew-briefing-moodboard",
+    "section-testimonials-trail-crew-shift-checkout-feedback",
+    "section-content-trail-update-visitor-route-note",
+    "section-facts-trail-crew-volunteer-start-readback",
+    "section-features-trail-crew-hand-off-cues",
+    "section-faq-trail-workday-accommodation-questions",
+    "section-cards-trail-stewardship-follow-up-resource-panes"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1934,6 +1951,28 @@
       "section-features-mentoring-program-first-cycle-agreement",
       "section-faq-mentor-program-changing-match-help",
       "section-cards-mentor-coordinator-resource-cutaways"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "trailStewardshipDraftBatch": {
+    "source": "config/builder-section-contributions/trail-stewardship-days.json",
+    "ids": [
+      "section-content-trail-stewardship-project-first-map",
+      "section-facts-trail-volunteer-meeting-area-cues",
+      "section-cta-trail-crew-join-a-workday-tile",
+      "section-cards-trail-stewardship-volunteer-task-routes",
+      "section-faq-trail-workday-weather-and-arrival",
+      "section-pricing-trail-program-ways-to-participate",
+      "section-process-trail-workday-signin-to-wrap",
+      "section-features-trail-crew-day-notice-checklist",
+      "section-form-trail-volunteer-crewhost-enquiry",
+      "section-gallery-trail-approach-crew-briefing-moodboard",
+      "section-testimonials-trail-crew-shift-checkout-feedback",
+      "section-content-trail-update-visitor-route-note",
+      "section-facts-trail-crew-volunteer-start-readback",
+      "section-features-trail-crew-hand-off-cues",
+      "section-faq-trail-workday-accommodation-questions",
+      "section-cards-trail-stewardship-follow-up-resource-panes"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }
