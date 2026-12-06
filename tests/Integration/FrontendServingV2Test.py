@@ -296,6 +296,31 @@ class ServingTests(unittest.TestCase):
         self.assertEqual(1, len(self.queries)); self.assertNotIn('frontend_generation', self.queries[0])
         self.assertEqual(9, manifest['generation']); self.assertEqual(5, contexts[1]['fpm_binding']['generation'])
 
+    def test_internal_readback_returns_only_current_exact_serving_attempt(self):
+        snap = self.publish()
+        self.assertTrue(self.gate())
+        self.queries.clear()
+        row = self.engine.readback(self.request)
+        _, contexts, proof = v.validate(snap, self.clock)
+        context = contexts[1]
+        self.assertEqual((HOST, 1, 2, context['activation_id']), (row.host, row.service_id, row.customer_id, row.activation_id))
+        self.assertEqual((context['job_id'], context['attempt_id']), (row.frontend_job_id, row.frontend_attempt_id))
+        self.assertEqual((context['runtime_job_id'], context['runtime_attempt_id']), (row.runtime_job_id, row.runtime_attempt_id))
+        self.assertEqual((9, self.sql['activation_lease_sequence'], self.sql['activation_claim_status']),
+                         (row.frontend_generation, row.lease_sequence, row.claim_status))
+        self.assertEqual(v.digest(v.php_json(context)), row.context_sha256)
+        self.assertEqual(v.digest(proof['route_arms']['1'].encode()), row.receipt_sha256)
+        self.assertEqual(1, len(self.queries))
+        self.assertNotIn('frontend_generation', self.queries[0])
+        self.sql['activation_id'] += 1
+        with self.assertRaises(v.a.Denied):
+            self.engine.readback(self.request)
+        self.assertFalse(self.engine.allow(self.request))
+
+    def test_disabled_gate_cannot_return_an_internal_readback(self):
+        with self.assertRaises(v.a.Denied):
+            v.Admission().readback(b'{}')
+
     def test_cutover_measurement_enters_complete_proof_and_matches_independent_manifest_hash(self):
         # Unit, cgroup and kernel capabilities are explicit fakes here. The
         # separate cutover suite exercises real child/socket retirement.
