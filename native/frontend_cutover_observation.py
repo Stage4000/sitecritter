@@ -20,10 +20,13 @@ import preparation_broker as prep
 import request_admission as admission
 
 UNIT = 'apache2.service'
+ALIAS = 'httpd.service'
+RESOLUTE_ALIAS_PROFILE = 'ubuntu-26.04-apache2-alias'
 CGROUP = '/system.slice/apache2.service'
 PROPERTIES = ('Id', 'Names', 'LoadState', 'ActiveState', 'SubState', 'UnitFileState', 'MainPID',
               'ControlGroup', 'FragmentPath', 'DropInPaths', 'NeedDaemonReload', 'TriggeredBy', 'Job', 'CanStart')
 SHOW = ['/usr/bin/systemctl', 'show', UNIT, '--property=' + ','.join(PROPERTIES)]
+ALIAS_SHOW = [*SHOW[:2], ALIAS, SHOW[3]]
 _CAPTURED = object()
 
 
@@ -32,21 +35,98 @@ def refuse(code):
 
 
 class ShowRunner(prep.CommandRunner):
-    """The accepted bounded executor gains this one read operation only."""
+    """Allow only the fixed canonical lookup and optional vendor alias."""
+    def __init__(self, policy, alias=False):
+        super().__init__(policy)
+        self.alias = alias
+
     def allowed(self, argv, payload):
-        return argv == SHOW and payload == b''
+        return payload == b'' and (argv == SHOW or self.alias and argv == ALIAS_SHOW)
+
+
+def alias_identity():
+    """Pin the packaged relative alias; local/runtime overrides refuse."""
+    with contextlib.ExitStack() as stack:
+        root = os.open('/', os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        stack.callback(os.close, root)
+        def path(parts, optional=False):
+            directory = root
+            for name in (None,*parts):
+                if name is not None:
+                    try:
+                        directory = os.open(name,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC,dir_fd=directory)
+                    except FileNotFoundError:
+                        if optional:
+                            return None
+                        raise
+                    stack.callback(os.close,directory)
+                info = os.fstat(directory)
+                if info.st_uid != 0 or info.st_mode & 0o022:
+                    refuse('alias_directory')
+            return directory
+        for parts in (('etc','systemd','system'),('run','systemd','system')):
+            directory = path(parts,True)
+            if directory is not None:
+                try:
+                    os.stat(ALIAS,dir_fd=directory,follow_symlinks=False)
+                except FileNotFoundError:
+                    continue
+                refuse('alias_override')
+        directory = path(('usr','lib','systemd','system'))
+        before = os.stat(ALIAS,dir_fd=directory,follow_symlinks=False)
+        if (not stat.S_ISLNK(before.st_mode) or before.st_uid != 0 or before.st_nlink != 1
+                or os.readlink(ALIAS,dir_fd=directory) != UNIT):
+            refuse('alias_target')
+        after = os.stat(ALIAS,dir_fd=directory,follow_symlinks=False)
+        def identity(info):
+            return (info.st_dev,info.st_ino,info.st_mode,info.st_uid,info.st_gid,info.st_nlink,info.st_mtime_ns,info.st_ctime_ns)
+        if identity(before) != identity(after):
+            refuse('alias_changed')
+        return identity(after)
+
+
+def normalize_vendor_alias(main, alias):
+    if main['LoadState'] == 'masked':
+        # Stock Resolute retains the vendor link to the canonical persistent
+        # mask, but splits the unusable alias into a non-loadable error record.
+        # Accept only that exact record, not any service merely reporting error.
+        masked = unit(main, True)
+        expected = dict(masked, Id=ALIAS, Names=ALIAS, LoadState='error', NeedDaemonReload='yes')
+        if alias != expected:
+            refuse('alias_mask_identity')
+        return masked
+    names = {UNIT,ALIAS}
+    if (set(main['Names'].split()) != names or len(main['Names'].split()) != len(names)
+            or set(alias['Names'].split()) != names or len(alias['Names'].split()) != len(names)
+            or any(main[key] != alias[key] for key in PROPERTIES if key != 'Names')):
+        refuse('alias_unit_identity')
+    return dict(main,Names=UNIT)
 
 
 class UnitReader:
-    def __init__(self, policy=None):
-        self.policy = policy
+    def __init__(self, policy=None, *, runtime_profile=None):
+        if runtime_profile is not None and (type(runtime_profile) is not str or runtime_profile != RESOLUTE_ALIAS_PROFILE):
+            refuse('alias_profile')
+        self.policy, self.runtime_profile = policy, runtime_profile
 
     def read(self):
         if self.policy is None:
             refuse('unit_approval_unavailable')
-        runner = ShowRunner(self.policy)
+        self.policy.assert_enabled()
+        vendor = self.runtime_profile == RESOLUTE_ALIAS_PROFILE
+        runner = ShowRunner(self.policy,vendor)
         runner.deadline = time.monotonic() + 1
-        return unit_properties(runner.run(SHOW.copy()))
+        if not vendor:
+            return unit_properties(runner.run(SHOW.copy()))
+        try:
+            anchor = alias_identity()
+            primary = unit_properties(runner.run(SHOW.copy()))
+            other = unit_properties(runner.run(ALIAS_SHOW.copy()))
+            if alias_identity() != anchor or unit_properties(runner.run(SHOW.copy())) != primary:
+                refuse('alias_changed')
+            return normalize_vendor_alias(primary,other)
+        except OSError as error:
+            raise admission.Denied('frontend_cutover_alias_unavailable') from error
 
 
 def unit_properties(raw):

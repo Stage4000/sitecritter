@@ -212,8 +212,16 @@ for (const width of [390, 1440]) {
         await page.waitForFunction(() => document.querySelector('input[name="revision"]')?.value === '2');
         await page.getByRole('link', { name: 'Back to variants and stock', exact: true }).press('Enter');
         await page.getByRole('navigation', { name: 'Store navigation', exact: true }).getByRole('link', { name: 'Settings', exact: true }).press('Enter');
+        const settingsRevision = await page.locator('[data-store-settings-form] input[name="revision"]').inputValue();
         await page.getByLabel('Low-stock threshold', { exact: true }).fill('4');
         await keyboard(page, page.getByRole('button', { name: 'Save settings', exact: true }));
+        // Native POST redirects to the same URL. The old page already has the
+        // Back link and edited threshold, so require the server's new revision.
+        await page.waitForFunction(saved => {
+            const form = document.querySelector('[data-store-settings-form]');
+            return form?.querySelector('input[name="revision"]')?.value === saved
+                && form.querySelector('input[name="low_stock_threshold"]')?.value === '4';
+        }, String(Number(settingsRevision) + 1));
         await page.getByRole('link', { name: 'Back to products', exact: true }).press('Enter');
         await page.getByRole('link', { name: 'Studio mug', exact: true }).press('Enter');
         await page.getByRole('link', { name: 'Manage variants and stock', exact: true }).press('Enter');

@@ -14,8 +14,33 @@ import stat
 
 BUNDLE='/usr/lib/sitecritter/native'
 APPROVAL='/etc/sitecritter/native.install.accepted.json'
+PROFILE_REVIEW='/etc/sitecritter/native.profile.review.json'
 JOURNAL='/etc/sitecritter/native.install.journal.json'
 INSTALL_FILES={'/etc/sitecritter/native.json','/usr/lib/tmpfiles.d/sitecritter-native.conf'}|{'/etc/systemd/system/sitecritter-native-'+name for name in ('control.socket','control.service','admission.socket','admission.service','monitor.service')}
+
+
+def review_disabled_profile(io, templates, approval):
+    """Check a distinct review receipt; never write files or activate a profile."""
+    keys={'version','purpose','runtime_profile','files','dependencies'}
+    if (type(approval) is not dict or set(approval)!=keys or type(approval['version']) is not int
+            or approval['version']!=2 or approval['purpose']!='review-disabled-native-profile'
+            or type(approval['runtime_profile']) is not str or approval['runtime_profile']!=templates.RESOLUTE):
+        raise RuntimeError('unknown_profile_review')
+    profile=approval['runtime_profile']
+    files=templates.candidate_files(profile)
+    paths=templates.candidate_dependencies(profile)
+    if (set(files)!=INSTALL_FILES or type(approval['files']) is not dict
+            or approval['files']!={path:hashlib.sha256(text.encode()).hexdigest() for path,text in files.items()}):
+        raise RuntimeError('profile_templates')
+    declared=approval['dependencies']
+    if (type(declared) is not dict or set(declared)!=set(paths)
+            or not all(type(digest) is str and len(digest)==64
+                       and all(c in '0123456789abcdef' for c in digest) for digest in declared.values())):
+        raise RuntimeError('profile_dependencies')
+    for path,mode in paths.items():
+        if declared[path]!=hashlib.sha256(io.file(path,mode,limit=64*1024*1024)).hexdigest():
+            raise RuntimeError('profile_dependency_drift')
+    return profile
 
 
 def exclusive(parent,name,raw,mode=0o644):
@@ -40,7 +65,10 @@ class Installer:
             return fd
         except BaseException:os.close(fd);raise
     def apply(self,files,approval):
-        if set(files)!=INSTALL_FILES or json.loads(files['/etc/sitecritter/native.json']).get('enabled') is not False:raise RuntimeError('invalid_install_plan')
+        if set(files)!=INSTALL_FILES:raise RuntimeError('invalid_install_plan')
+        config=json.loads(files['/etc/sitecritter/native.json'])
+        if (type(config) is not dict or config.get('enabled') is not False or type(config.get('version')) is not int
+                or config['version']!=1 or 'runtime_profile' in config):raise RuntimeError('invalid_install_plan')
         expected={path:hashlib.sha256(raw.encode()).hexdigest() for path,raw in files.items()}
         if (type(approval) is not dict or set(approval)!={'version','purpose','files'} or type(approval['version']) is not int or approval['version']!=1
                 or approval['purpose']!='install-disabled-native-source' or approval['files']!=expected):raise RuntimeError('installation_not_approved')
@@ -75,9 +103,28 @@ class Installer:
         finally:os.close(fd)
 
 
+def pinned_manifest(io, control, path, keys):
+    manifest=control.decode(io.file(path,0o600))
+    if (type(manifest) is not dict or set(manifest)!=keys|{'bundle'}
+            or type(manifest['bundle']) is not dict or set(manifest['bundle'])!=set(control.FILES)
+            or io.names()!=sorted(control.FILES)):
+        raise RuntimeError('untrusted_bundle')
+    for name in control.FILES:
+        if manifest['bundle'][name]!=hashlib.sha256(io.file(BUNDLE+'/'+name,limit=262144)).hexdigest():
+            raise RuntimeError('untrusted_bundle')
+    return {key:value for key,value in manifest.items() if key!='bundle'}
+
+
+def review_entry(io, control, load_templates):
+    approval=pinned_manifest(io,control,PROFILE_REVIEW,
+                             {'version','purpose','runtime_profile','files','dependencies'})
+    return review_disabled_profile(io,load_templates(),approval)
+
+
 def main():
     if not sys.flags.isolated or not sys.flags.no_site or not sys.dont_write_bytecode or __file__!=BUNDLE+'/native_install.py' or os.geteuid()!=0:raise RuntimeError('trusted_install_required')
-    if sys.argv[1:]!=['--install-disabled']:raise RuntimeError('explicit_opt_in_required')
+    command=sys.argv[1:]
+    if command not in (['--install-disabled'],['--review-disabled-resolute']):raise RuntimeError('explicit_opt_in_required')
     # The staged launcher and installer must already have been verified and
     # copied as immutable root code by the operator's trusted artifact bootstrap.
     def load(name):
@@ -89,18 +136,16 @@ def main():
             current+='/'+part;info=os.lstat(current)
             if info.st_uid!=0 or info.st_mode&0o022 or stat.S_ISLNK(info.st_mode):raise RuntimeError('untrusted_staged_code')
     control=load('control_plane');io=control.RootIO()
-    manifest=control.decode(io.file(APPROVAL,0o600))
-    # Installer approval pins the immutable bundle as well as all rendered files.
-    if type(manifest) is not dict or set(manifest)!={'version','purpose','files','bundle'} or type(manifest['bundle']) is not dict or set(manifest['bundle'])!=set(control.FILES) or io.names()!=sorted(control.FILES):raise RuntimeError('untrusted_bundle')
-    for name in control.FILES:
-        if manifest['bundle'][name]!=hashlib.sha256(io.file(BUNDLE+'/'+name,limit=262144)).hexdigest():raise RuntimeError('untrusted_bundle')
+    if command==['--review-disabled-resolute']:
+        print(review_entry(io,control,lambda:load('native_templates')))
+        return
+    approval=pinned_manifest(io,control,APPROVAL,{'version','purpose','files'})
     templates=load('native_templates')
     # Runtime directories, separate identities, grants and credentials are
     # independently provisioned only during an authorized disposable rehearsal.
     for role,name in control.ROLES.items():
         uid,gid=io.account(name)
         if uid<=0 or gid<=0:raise RuntimeError('identities_required')
-    approval={key:value for key,value in manifest.items() if key!='bundle'}
     Installer(io).apply(templates.files(),approval)
 
 

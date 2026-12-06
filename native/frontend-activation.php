@@ -126,6 +126,58 @@ final class FrontendActivationLedger
         $q=$this->pdo->prepare('SELECT * FROM hosting_frontend_activations WHERE id=:id AND id=(SELECT MAX(x.id) FROM hosting_frontend_activations x WHERE x.service_id=hosting_frontend_activations.service_id)');$q->execute(['id'=>$id]);$row=$q->fetch(PDO::FETCH_ASSOC);
         if (!$row) { throw new RuntimeException('activation_missing_or_superseded'); }return $row;
     }
+    /**
+     * Internal read-only projection for the initial pre-transition root hold.
+     * The protected caller still owns the root/source leases and original
+     * PublicationStore reservation. No transport selects this operation.
+     */
+    public function currentPreparedHold(int $id, int $jobId, int $attemptId, string $contextSha256): string
+    {
+        self::id($id);self::id($jobId);self::id($attemptId);self::sha($contextSha256);
+        if ($this->pdo->inTransaction()) { throw new RuntimeException('prepared_hold_refused'); }
+        $before=$this->record($id);
+        if ($before['phase']!=='prepared' || $before['renewal_state']!=='clear'
+            || self::counter($before['lease_sequence'])!==0
+            || $before['lease_json']!==null || $before['receipt_json']!==null
+            || self::id($before['job_id'])!==$jobId || self::id($before['attempt_id'])!==$attemptId
+            || !is_string($before['context_json']) || strlen($before['context_json'])>16384
+            || !hash_equals($contextSha256,hash('sha256',$before['context_json']))) {
+            throw new RuntimeException('prepared_hold_refused');
+        }
+        $context=self::decode($before['context_json']);
+        $keys=array_keys($context);sort($keys);
+        if ($keys!==['activation_id','attempt_id','customer_id','epoch_after','epoch_before','fpm_binding',
+            'job_id','notice_activation_id','origin','payload','pins','runtime_attempt_id','runtime_job_id','service_id']
+            || $context['activation_id']!==$id || $context['job_id']!==$jobId || $context['attempt_id']!==$attemptId
+            || $context['notice_activation_id']!==$id || $context['fpm_binding']!==null || $context['epoch_after']!==0
+            || !is_array($context['pins'])) { throw new RuntimeException('prepared_hold_refused'); }
+        $pins=array_keys($context['pins']);sort($pins);
+        if ($pins!==['bundle_sha256','generation','inventory_sha256','profile_sha256','source_sha256']
+            || !is_int($context['pins']['generation']) || $context['pins']['generation']<1) {
+            throw new RuntimeException('prepared_hold_refused');
+        }
+        foreach (['bundle_sha256','inventory_sha256','profile_sha256','source_sha256'] as $key) {
+            self::sha($context['pins'][$key]);
+        }
+        $reader=new CurrentFrontendPublicationAuthority($this->pdo,$this->trialEntitlements);
+        $authority=$reader->current($jobId,$attemptId);
+        $runtimeJobId=self::id($authority['runtime_job_id']);
+        $runtimeAttemptId=self::id($authority['runtime_attempt_id']);
+        $origin=(new CurrentFpmAuthority($this->pdo,$this->trialEntitlements))
+            ->current($runtimeJobId,$runtimeAttemptId,'refresh');
+        $payload=['service_id'=>$authority['service_id'],'expected_customer_id'=>$authority['customer_id'],
+            'origin_job_id'=>$authority['runtime_job_id'],'origin_attempt_id'=>$authority['runtime_attempt_id'],
+            'intent_epoch'=>$authority['intent_epoch']];
+        if ($context['payload']!==$payload || $context['origin']!==$origin
+            || $context['epoch_before']!==$authority['intent_epoch']
+            || $context['runtime_job_id']!==$authority['runtime_job_id'] || $context['runtime_attempt_id']!==$authority['runtime_attempt_id']
+            || $context['service_id']!==$authority['service_id'] || $context['service_id']!==self::id($before['service_id'])
+            || $context['customer_id']!==$authority['customer_id']
+            || $reader->current($jobId,$attemptId)!==$authority || $this->record($id)!==$before) {
+            throw new RuntimeException('prepared_hold_refused');
+        }
+        return $before['context_json'];
+    }
     /** Readonly history; callers must validate a live claimed successor separately.
      * @return array<mixed>
      */

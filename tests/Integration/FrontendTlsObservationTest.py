@@ -69,13 +69,13 @@ class Certificates:
                  '-addext', 'authorityKeyIdentifier=keyid:always')
         return key, cert
 
-    def issue(self, name, issuer, ca=False, san=True, days=2, dates=None):
+    def issue(self, name, issuer, ca=False, san=True, days=2, dates=None, *, names=(PANEL, SITE)):
         key, csr = self.request(name, name + '.authority.invalid' if ca else PANEL)
         cert, ext = self.root / (name + '.crt'), self.root / (name + '.ext')
         settings = ('basicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\n' if ca else
                     'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n')
         settings += 'subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n'
-        if not ca and san: settings += 'subjectAltName=DNS:' + PANEL + ',DNS:' + SITE + '\n'
+        if not ca and san: settings += 'subjectAltName=' + ','.join('DNS:' + host for host in names) + '\n'
         ext.write_text(settings)
         if dates is None:
             self.run('x509', '-req', '-in', csr, '-CA', issuer[1], '-CAkey', issuer[0], '-set_serial',
@@ -140,12 +140,13 @@ class Server:
         if self.thread.is_alive(): raise AssertionError('TLS fixture worker did not stop')
 
 
-def listener_reader(pid, endpoints):
+def listener_reader(pid, endpoints, *, clear_endpoints=()):
     with kernel.LinuxProc().open(pid) as entry: process = entry.process()
     identity = {key: getattr(process, key) for key in ('pid', 'started_ticks', 'uid', 'executable_sha256', 'argv_sha256')}
     identity['config_sha256'] = H  # Config acceptance is a separate scope.
-    rows = [dict(address=address, port=port, protocol='https', namespace_inode=process.namespace_inode,
-                 owner_pid=pid, owner_started_ticks=process.started_ticks) for address, port in endpoints]
+    rows = [dict(address=address, port=port, protocol=protocol, namespace_inode=process.namespace_inode,
+                 owner_pid=pid, owner_started_ticks=process.started_ticks)
+            for protocol, group in (('http', clear_endpoints), ('https', endpoints)) for address, port in group]
     return lambda: kernel.ListenerObservation().observe(identity, rows)
 
 
@@ -208,6 +209,18 @@ class RealTlsTests(unittest.TestCase):
                     with self.assertRaises(tls.admission.Denied):
                         self.observer(server).observe(self.targets(server, hosts))
                 finally: server.close()
+
+    def test_tls_runtime_is_explicit_and_refuses_noncanonical_or_mixed_interpreters(self):
+        self.assertEqual((3, 12), tls.runtime(None)[0])
+        self.assertEqual((3, 14), tls.runtime(tls.RESOLUTE_TLS_ABI)[0])
+        for value in (True, [], "/usr/bin/python3.14", "ubuntu-26.04-cpython3.12"):
+            with self.subTest(value=value), self.assertRaisesRegex(tls.admission.Denied, "runtime_abi"):
+                tls.TLSObservation(runtime_abi=value)
+        # Unknown runtime layouts fail before any certificates are imported;
+        # do not let a matching API conceal an unapproved interpreter path.
+        if sys.version_info[:2] == (3, 12):
+            with self.assertRaisesRegex(tls.admission.Denied, "interpreter"):
+                tls.context(None, runtime_abi=tls.RESOLUTE_TLS_ABI)
 
     def test_wrong_trust_does_not_fall_back_to_ambient_ca_file(self):
         server = self.serve()

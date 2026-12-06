@@ -757,3 +757,41 @@ test('custom website operations guide new domains without Builder or false uploa
     assert.equal(await guide.count(),0);
     assert.equal(await page.locator('#website').getByRole('heading',{name:'Payment is needed',exact:true}).count(),1);
 });
+test('mail setup notes are readable and selectable on a 320px phone without JavaScript', async t => {
+    const {page} = await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11#mail-connection');
+    const settings=page.locator('#mail-connection');
+    await settings.getByText('Copy mail app settings',{exact:true}).press('Enter');
+    const note=settings.getByRole('textbox',{name:'Mail app setup note',exact:true});
+    await note.waitFor();
+    const content=await note.inputValue();
+    assert.match(content,/Incoming \(IMAP\): mail\.example\.invalid:993/);
+    assert.match(content,/Incoming \(POP\): mail\.example\.invalid:995/);
+    assert.match(content,/Outgoing \(SMTP\): mail\.example\.invalid:465/);
+    assert.match(content,/Security: SSL\/TLS/);
+    assert.match(content,/Password is not included/);
+    assert.doesNotMatch(content,/@/);
+    assert.equal(await note.evaluate(input=>input.readOnly),true);
+    assert.equal(await settings.getByRole('button',{name:'Copy settings',exact:true}).count(),0);
+    await fits(page);
+});
+
+test('keyboard copy uses the real Clipboard API and falls back to manual selection on denial', async t => {
+    const {page,context} = await environment(t,{width:1280,theme:'light'});
+    await context.grantPermissions(['clipboard-read','clipboard-write'],{origin});
+    await page.goto(origin+'/services/11#mail-connection');
+    const settings=page.locator('#mail-connection');
+    const summary=settings.getByText('Copy mail app settings',{exact:true});
+    await summary.press('Enter');
+    const note=settings.getByRole('textbox',{name:'Mail app setup note',exact:true});
+    const button=settings.getByRole('button',{name:'Copy settings',exact:true});
+    await button.press('Enter');
+    await settings.getByText('Mail app settings copied.',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),await note.inputValue());
+    assert.equal(await button.evaluate(el=>document.activeElement===el),true);
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw new DOMException('denied','NotAllowedError');}}}));
+    await button.press('Enter');
+    await settings.getByText('Settings selected. Use your device’s Copy command.',{exact:true}).waitFor();
+    assert.equal(await note.evaluate(el=>document.activeElement===el&&el.selectionStart===0&&el.selectionEnd===el.value.length),true);
+    await fits(page);
+});

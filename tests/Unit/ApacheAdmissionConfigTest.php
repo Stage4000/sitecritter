@@ -13,6 +13,9 @@ return [
             test_assert_true(str_contains($disabled,'Service temporarily unavailable.'));test_assert_same(false,str_contains($disabled,'ProxyPassMatch'));
             $source=$renderer->render($target,$domains,'panel.control.invalid','active',true);
             test_assert_same(2,substr_count($source,'Require SiteCritterAdmission_1_2'));
+            test_assert_same(2,substr_count($source,'AuthzSendForbiddenOnFailure On'));
+            test_assert_same(2,substr_count($source,'RequireBasicAuth Off'));
+            test_assert_same(false,str_contains($disabled,'AuthzSendForbiddenOnFailure'));
             test_assert_same(2,substr_count($source,'<IfModule !authnz_fcgi_module>'));
             test_assert_same(2,substr_count($source,'<IfModule !setenvif_module>'));
             test_assert_true(strpos($source,'AuthnzFcgiDefineProvider')<strpos($source,'<VirtualHost'));
