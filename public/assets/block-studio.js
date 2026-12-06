@@ -30,6 +30,12 @@
     const favoritesStorageKey = /^[1-9][0-9]*$/.test(favoriteScope || '') ? 'sitecritter:block-favorites:v1:' + favoriteScope : null;
     let favoritesOnly = false;
     const favorites = new Set();
+    const recentToggle = studio.querySelector('[data-palette-recent]');
+    const clearRecentButton = studio.querySelector('[data-clear-palette-recent]');
+    const recentStorageKey = favoritesStorageKey === null ? null : 'sitecritter:block-recent:v1:' + favoriteScope;
+    const recentLimit = 12;
+    let recentOnly = false;
+    let recentBlocks = [];
     const undoButton = studio.querySelector('[data-undo-remove]');
     const historyUndo = studio.querySelector('[data-history-undo]');
     const historyRedo = studio.querySelector('[data-history-redo]');
@@ -161,7 +167,8 @@
     function filterPalette(announce = false) {
         const terms = paletteSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
         const category = paletteCategory?.value || '';
-        const matches = catalog.filter(entry => (!favoritesOnly || favorites.has(entry.favoriteKey))
+        const source = recentOnly ? recentBlocks.map(key => catalogByKey.get(key)).filter(Boolean) : catalog;
+        const matches = source.filter(entry => (!favoritesOnly || favorites.has(entry.favoriteKey))
             && (!category || entry.category === category) && terms.every(term => entry.search.includes(term)));
         const count = matches.length;
         const pages = Math.max(1, Math.ceil(count / palettePageSize));
@@ -171,7 +178,10 @@
         paletteEmpty.hidden = count > 0;
         paletteEmpty.textContent = favoritesOnly
             ? (favorites.size === 0 ? 'No favorites yet. Turn off Favorites and star a block to keep it here.' : 'No favorites match. Try a different search or category.')
-            : 'No blocks match. Try a different search.';
+            : recentOnly
+                ? (recentBlocks.length === 0 ? 'No recently used blocks yet. Insert a starter block to see it here.' : 'No recently used blocks match. Try a different search or category.')
+                : 'No blocks match. Try a different search.';
+        if (clearRecentButton) clearRecentButton.hidden = !recentOnly || recentBlocks.length === 0;
         if (paletteResultStatus) paletteResultStatus.textContent = count === 0
             ? '0 matching blocks.' : String(start + 1) + '–' + Math.min(start + palettePageSize, count) + ' of ' + count + ' blocks.';
         if (palettePagination) palettePagination.hidden = pages <= 1;
@@ -204,7 +214,9 @@
             palettePage = 0;
             paletteSearch.value = '';
             favoritesOnly = false;
+            recentOnly = false;
             favoritesToggle?.setAttribute('aria-pressed', 'false');
+            recentToggle?.setAttribute('aria-pressed', 'false');
             if (favoritesStatus) favoritesStatus.textContent = '';
             if (paletteCategory) paletteCategory.value = '';
             filterPalette();
@@ -906,7 +918,25 @@
             ? 'layout:' + content.style.layout : 'preset:' + type + ':' + title,
         search: [type, names[type], title, description, authoredTasks.get(content?.style?.layout), pickerCategory(type)?.textContent, pickerCategory(type)?.dataset.searchAliases].join(' ').toLowerCase(),
     }));
-    const catalogKeys = new Set(catalog.map(entry => entry.favoriteKey));
+    const catalogByKey = new Map(catalog.map(entry => [entry.favoriteKey, entry]));
+    const catalogKeys = new Set(catalogByKey.keys());
+    if (recentStorageKey) {
+        try {
+            const raw = window.sessionStorage.getItem(recentStorageKey);
+            if (raw && raw.length <= 10000) {
+                const ids = JSON.parse(raw);
+                if (Array.isArray(ids)) recentBlocks = [...new Set(ids.slice(0, recentLimit)
+                    .filter(key => typeof key === 'string' && catalogKeys.has(key)))];
+            }
+        } catch { /* Keep recent choices in memory if this tab cannot use storage. */ }
+    }
+
+    function rememberBlock(key) {
+        recentBlocks = [key, ...recentBlocks.filter(saved => saved !== key)].slice(0, recentLimit);
+        if (!recentStorageKey) return;
+        try { window.sessionStorage.setItem(recentStorageKey, JSON.stringify(recentBlocks)); }
+        catch { /* The current editor still has its in-memory recent list. */ }
+    }
     try {
         const stored = favoritesStorageKey ? window.localStorage.getItem(favoritesStorageKey) : null;
         if (stored && stored.length <= 24000) {
@@ -955,6 +985,7 @@
             const index = paletteInsertionIndex();
             if (index === null) { setStatus(stalePlacement); return; }
             stack.splice(index, 0, {type, ...JSON.parse(JSON.stringify(content))});
+            rememberBlock(favoriteKey);
             setPalette(false); sync(); draw(); focusCard(index);
             setStatus(title + ' added at position ' + (index + 1) + '.');
         }, 'studio-preset');
@@ -991,9 +1022,27 @@
     paletteCategory?.addEventListener('change', () => { palettePage = 0; filterPalette(true); });
     favoritesToggle?.addEventListener('click', () => {
         favoritesOnly = !favoritesOnly;
+        recentOnly = false;
         favoritesToggle.setAttribute('aria-pressed', String(favoritesOnly));
+        recentToggle?.setAttribute('aria-pressed', 'false');
         palettePage = 0;
         filterPalette();
+    });
+    recentToggle?.addEventListener('click', () => {
+        recentOnly = !recentOnly;
+        favoritesOnly = false;
+        recentToggle.setAttribute('aria-pressed', String(recentOnly));
+        favoritesToggle?.setAttribute('aria-pressed', 'false');
+        palettePage = 0;
+        filterPalette();
+    });
+    clearRecentButton?.addEventListener('click', () => {
+        recentBlocks = [];
+        if (recentStorageKey) {
+            try { window.sessionStorage.removeItem(recentStorageKey); } catch { /* Clear the current editor anyway. */ }
+        }
+        filterPalette();
+        recentToggle?.focus();
     });
     palettePrevious?.addEventListener('click', () => changePalettePage(-1));
     paletteNext?.addEventListener('click', () => changePalettePage(1));

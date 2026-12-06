@@ -30,7 +30,7 @@ $sectionLibraryAllowed = is_array($authUser ?? null)
 $sectionLibraryPath = '/services/' . (int) $service['id'] . '/builder/sections';
 $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 ?>
-<link rel="stylesheet" href="/assets/block-studio.css?v=builder-favorites-1">
+<link rel="stylesheet" href="/assets/block-studio.css?v=builder-recent-1">
 <section id="block-studio" class="block-studio" data-media-service="<?= isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY]) ? '0' : e((string) $service['id']) ?>" <?= $sectionLibraryAllowed ? 'data-section-library="' . e($sectionLibraryPath) . '"' : '' ?> aria-labelledby="block-studio-title" hidden>
     <input type="hidden" name="content_mode" data-stack-mode value="<?= $hasStack ? 'blocks' : '' ?>">
     <input type="hidden" name="block_stack_json" data-stack-input value="<?= e((string) json_encode($displayStack, $studioJson)) ?>">
@@ -75,7 +75,9 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
         <p id="block-category-help" class="studio-item-guidance" data-starter-control>Categories help you browse. Mix and match blocks from any category on the same page.</p>
         <div class="studio-actions studio-favorites-toolbar" data-starter-control>
             <button class="studio-button" type="button" data-palette-favorites aria-pressed="false" aria-describedby="block-favorites-help" aria-controls="block-palette-results">Favorites</button>
-            <p id="block-favorites-help" class="studio-item-guidance mb-0">Star blocks to find them again on this website and browser.</p>
+            <button class="studio-button" type="button" data-palette-recent aria-pressed="false" aria-describedby="block-favorites-help" aria-controls="block-palette-results">Recent blocks</button>
+            <button class="studio-button" type="button" data-clear-palette-recent aria-controls="block-palette-results" hidden>Clear recent blocks</button>
+            <p id="block-favorites-help" class="studio-item-guidance mb-0">Favorites stay in this browser. Recent blocks show the last 12 starter layouts you added to this website in this tab.</p>
         </div>
         <p class="studio-item-guidance" role="status" data-palette-favorite-status data-starter-control></p>
         <p hidden data-palette-empty>No blocks match. Try a different search.</p>
@@ -112,5 +114,5 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=builder-favorites-1" defer></script>
+<script src="/assets/block-studio.js?v=builder-recent-1" defer></script>
 <?php require __DIR__ . '/builder-outline-search.php'; ?>

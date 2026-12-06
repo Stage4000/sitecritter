@@ -388,3 +388,37 @@ test('favorite a Builder block without editing the draft and find it again after
  assert.equal(await payload.inputValue(),original);
  assert.deepEqual(e.posts,[]);
 });
+
+test('recent Builder layouts follow insertion order and remain private to this tab and site',async t=>{
+ const e=await environment(t,390,'dark',true);
+ const editor=origin+builder+'/pages/'+e.ready.home;
+ await e.page.goto(editor);
+ const studio=e.page.locator('#block-studio');
+ const payload=studio.locator('[data-stack-input]');
+ const original=await payload.inputValue();
+ const open=()=>keyboard(e.page,studio.getByRole('button',{name:'Add block',exact:true}));
+ const toggle=studio.getByRole('button',{name:'Recent blocks',exact:true});
+ const items=studio.locator('[data-palette-options] [data-insert]');
+ await open();await keyboard(e.page,toggle);
+ await studio.getByText('No recently used blocks yet.',{exact:false}).waitFor();
+ await keyboard(e.page,toggle);
+ const [first,second]=await items.locator('strong').evaluateAll(nodes=>nodes.slice(0,2).map(n=>n.textContent));
+ await keyboard(e.page,items.nth(0));await open();await keyboard(e.page,items.nth(1));
+ await open();await keyboard(e.page,toggle);
+ assert.deepEqual(await items.locator('strong').allTextContents(),[second,first]);
+ await keyboard(e.page,items.nth(1));
+ await e.page.reload();await open();await keyboard(e.page,toggle);
+ assert.deepEqual(await items.locator('strong').allTextContents(),[first,second]);
+ assert.equal(await payload.inputValue(),original,'Recent activity does not save an insertion');
+ const lookup=studio.getByRole('searchbox',{name:'Search blocks',exact:true});
+ await lookup.fill('does not match any recent preset');assert.equal(await items.count(),0);
+ await lookup.fill('');
+ await keyboard(e.page,studio.getByRole('button',{name:'Clear recent blocks',exact:true}));
+ assert.equal(await toggle.evaluate(el=>el===document.activeElement),true);
+ await studio.getByText('No recently used blocks yet.',{exact:false}).waitFor();
+ await e.page.reload();await open();await keyboard(e.page,toggle);
+ assert.equal(await items.count(),0);
+ assert.equal(await e.page.evaluate(()=>Object.keys(localStorage).some(key=>key.startsWith('sitecritter:block-recent:'))),false);
+ assert.deepEqual(e.posts,[]);
+ await shot(e,'picker-recent');
+});
