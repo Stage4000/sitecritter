@@ -722,6 +722,89 @@ class ServingTests(unittest.TestCase):
         with self.assertRaises(v.a.Denied): producer.publish()
         self.assertEqual('held', v.decode(self.io.read(v.ROOT + '/floor.json', v.LIMIT))['state'])
 
+    def test_topology_keeps_actual_scope_capabilities_inside_one_bracket(self):
+        import frontend_topology_capture as topo
+        frame = self.source.collect()
+        inputs = self.store.inputs()
+        plan = v.decode(inputs[1])
+        all_scopes = self.observer.observe(frame,*inputs,None)
+        read = lambda scope: dict(started_ns=self.clock.now,completed_ns=self.clock.now,facts=all_scopes[scope]['facts'])
+        events = []
+        active = False
+
+        class Process:
+            @property
+            def identity(capture):
+                self.assertTrue(active)
+                return read('process')['facts']
+
+            @property
+            def scope(capture):
+                self.assertFalse(active)
+                events.append('process-closed')
+                return read('process')
+
+        @contextlib.contextmanager
+        def open_process(acceptance,profile,source):
+            nonlocal active
+            self.assertEqual((acceptance,profile,source),(*inputs,frame))
+            active = True
+            try:
+                yield Process()
+            finally:
+                active = False
+
+        def observe_listeners(identity,expected):
+            self.assertTrue(active)
+            self.assertEqual(identity,read('process')['facts'])
+            self.assertEqual(expected,read('listeners')['facts'])
+            events.append('listeners')
+            return read('listeners')
+
+        def observe_cohort(identity,generation,manifest_sha,prior,bootstrap):
+            self.assertTrue(active)
+            self.assertEqual(generation,9)
+            self.assertEqual(manifest_sha,v.digest(frame.manifest))
+            self.assertEqual(prior,dict(generation=0,mpm_generation=0,workers=[],renewal=False))
+            self.assertEqual(bootstrap,plan['bootstrap_mpm_generation'])
+            return {scope:read(scope) for scope in ('cohort','drain')}
+
+        collector = topo.TopologyObservation(approval=self.store,policy=self.policy,baseline=lambda:'baseline',clock=self.clock,
+            process=types.SimpleNamespace(capture=open_process), modules=types.SimpleNamespace(observe=lambda *args:read('modules')),
+            listener=types.SimpleNamespace(observe=observe_listeners),
+            cohort=lambda handle:types.SimpleNamespace(observe=observe_cohort),
+            cutoff=types.SimpleNamespace(observe=lambda baseline,parent:read('cutover')))
+        with collector.capture(frame,*inputs,None) as live:
+            with self.assertRaisesRegex(v.a.Denied,'topology_incomplete'):
+                live.scopes
+            self.assertEqual(live.listeners(),read('listeners'))
+        self.assertEqual(events,['listeners','listeners','listeners','process-closed'])
+        self.assertEqual(set(live.scopes),topo.SCOPES)
+        with self.assertRaisesRegex(v.a.Denied,'topology_closed'):
+            live.listeners()
+
+        def tls_factory(listener_reader):
+            def observe(targets):
+                self.assertTrue(active)
+                self.assertEqual({target.sni for target in targets},{HOST,PANEL})
+                self.assertTrue(all(target.address=='127.0.0.1' and target.port==443 for target in targets))
+                self.assertEqual(listener_reader(),read('listeners'))
+                return read('tls')
+            return types.SimpleNamespace(observe=observe)
+
+        transport = topo.TransportTopology(topology=collector,trust=lambda name:topo.tls.Trust(b'unused test cert',H),
+                                           tls_factory=tls_factory)
+        self.assertEqual(set(transport.collect(frame,*inputs,None)),topo.SCOPES|{'tls'})
+        transport.trust = lambda name:topo.tls.Trust(b'wrong test cert','0'*64)
+        with self.assertRaisesRegex(v.a.Denied,'topology_tls_trust'):
+            transport.collect(frame,*inputs,None)
+
+        with self.assertRaisesRegex(v.a.Denied,'topology_changed'):
+            with collector.capture(frame,*inputs,None) as interrupted:
+                self.policy.role = 'worker'
+        with self.assertRaisesRegex(v.a.Denied,'topology_incomplete'):
+            interrupted.scopes
+
     def test_v5_prospective_routing_binds_both_transport_markers_and_distinct_challenges(self):
         self.data = copy.deepcopy(fixture(True, profile_version=5))
         self.io = MemoryIO(bootstrap(self.data)); self.store = s.PublicationStore(self.io)
