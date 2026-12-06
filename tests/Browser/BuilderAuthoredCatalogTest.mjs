@@ -26,6 +26,8 @@ for(const id of ["section-faq-school-admissions-drawer","section-process-repair-
 
 for(const id of ["section-cards-repair-coop-help-roster","section-faq-equipment-loan-fit-screen","section-features-shared-kitchen-preparation-plates","section-process-archive-reading-room-slip"])artDirectionReflowIds.add(id);
 
+for(const id of ["section-faq-venue-quiet-visit-sidebar","section-facts-harbor-departure-board","section-features-venue-access-handoff-map","section-process-makers-market-foldout","section-cards-dining-counter-dispatch","section-cta-print-class-reservation-half-sheet","section-facts-fitting-room-preparation-tags","section-faq-climbing-centre-induction-dossier"])artDirectionReflowIds.add(id);
+
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
 function visibleCopy(value,key=''){

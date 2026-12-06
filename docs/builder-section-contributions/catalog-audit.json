@@ -1,27 +1,27 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 300,
-  "remainingTo1000": 700,
-  "registryDefinitions": 297,
-  "verifiedOriginalSectionDesigns": 205,
+  "acceptedFloor": 308,
+  "remainingTo1000": 692,
+  "registryDefinitions": 305,
+  "verifiedOriginalSectionDesigns": 213,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 40,
+    "cards": 41,
     "content": 25,
-    "cta": 16,
-    "facts": 24,
-    "faq": 24,
-    "features": 23,
+    "cta": 17,
+    "facts": 26,
+    "faq": 26,
+    "features": 24,
     "form": 18,
     "gallery": 19,
     "hero": 38,
     "pricing": 24,
-    "process": 30,
+    "process": 31,
     "testimonials": 16
   },
   "families": {
@@ -657,10 +657,22 @@
         "process": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/arrival-editions.json": {
+      "entries": 8,
+      "types": {
+        "faq": 2,
+        "facts": 2,
+        "features": 1,
+        "process": 1,
+        "cards": 1,
+        "cta": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "300 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "308 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -726,10 +738,14 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-cards-repair-coop-help-roster",
-    "section-faq-equipment-loan-fit-screen",
-    "section-features-shared-kitchen-preparation-plates",
-    "section-process-archive-reading-room-slip"
+    "section-faq-venue-quiet-visit-sidebar",
+    "section-facts-harbor-departure-board",
+    "section-features-venue-access-handoff-map",
+    "section-process-makers-market-foldout",
+    "section-cards-dining-counter-dispatch",
+    "section-cta-print-class-reservation-half-sheet",
+    "section-facts-fitting-room-preparation-tags",
+    "section-faq-climbing-centre-induction-dossier"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -740,5 +756,19 @@
       "section-process-archive-reading-room-slip"
     ],
     "status": "Passed phone and desktop visual review; 108 checked/saved renders, 108 enlarged-text checks, native picker insertion/Undo and mixed-page editor save/preview/release."
+  },
+  "arrivalDraftBatch": {
+    "source": "config/builder-section-contributions/arrival-editions.json",
+    "ids": [
+      "section-faq-venue-quiet-visit-sidebar",
+      "section-facts-harbor-departure-board",
+      "section-features-venue-access-handoff-map",
+      "section-process-makers-market-foldout",
+      "section-cards-dining-counter-dispatch",
+      "section-cta-print-class-reservation-half-sheet",
+      "section-facts-fitting-room-preparation-tags",
+      "section-faq-climbing-centre-induction-dossier"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all eight designs."
   }
 }

@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 300,
+  "verifiedDesigns": 308,
   "target": 1000,
-  "remaining": 700,
+  "remaining": 692,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "300 verified layouts. The four service-preflight layouts passed responsive, native editor, and phone/desktop visual checks. Only two designs have user-confirmed visual approval; the wider audit remains open.",
+  "policy": "308 verified layouts. The latest arrival layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -532,6 +532,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-dining-counter-dispatch",
+      "source": "config/builder-section-contributions/arrival-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-enquiry-decision-bands",
       "source": "config/builder-section-contributions/setting-conversations.json",
       "type": "cards",
@@ -856,6 +862,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-print-class-reservation-half-sheet",
+      "source": "config/builder-section-contributions/arrival-editions.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-product-question-bridge",
       "source": "config/builder-section-contributions/reading-and-action.json",
       "type": "cta",
@@ -918,6 +930,18 @@
     {
       "id": "section-facts-enquiry-signal-tiles",
       "source": "config/builder-section-contributions/complete-service-collections.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-fitting-room-preparation-tags",
+      "source": "config/builder-section-contributions/arrival-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-harbor-departure-board",
+      "source": "config/builder-section-contributions/arrival-editions.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1006,6 +1030,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-climbing-centre-induction-dossier",
+      "source": "config/builder-section-contributions/arrival-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-equipment-loan-fit-screen",
       "source": "config/builder-section-contributions/service-preflight-editions.json",
       "type": "faq",
@@ -1084,6 +1114,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-venue-quiet-visit-sidebar",
+      "source": "config/builder-section-contributions/arrival-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-bookend-lanes",
       "source": "config/builder-section-contributions/features-and-facts-expansion.json",
       "type": "features",
@@ -1158,6 +1194,12 @@
     {
       "id": "section-features-shared-purpose-compass",
       "source": "config/builder-section-contributions/reading-scope-studies.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-venue-access-handoff-map",
+      "source": "config/builder-section-contributions/arrival-editions.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -1594,6 +1636,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-makers-market-foldout",
+      "source": "config/builder-section-contributions/arrival-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-museum-visit-folio",
       "source": "config/builder-section-contributions/ordered-journeys.json",
       "type": "process",
@@ -1853,9 +1901,13 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-cards-repair-coop-help-roster",
-    "section-faq-equipment-loan-fit-screen",
-    "section-features-shared-kitchen-preparation-plates",
-    "section-process-archive-reading-room-slip"
+    "section-faq-venue-quiet-visit-sidebar",
+    "section-facts-harbor-departure-board",
+    "section-features-venue-access-handoff-map",
+    "section-process-makers-market-foldout",
+    "section-cards-dining-counter-dispatch",
+    "section-cta-print-class-reservation-half-sheet",
+    "section-facts-fitting-room-preparation-tags",
+    "section-faq-climbing-centre-induction-dossier"
   ]
 }
