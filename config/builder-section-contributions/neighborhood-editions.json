@@ -1,0 +1,527 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-facts-neighborhood-hours-arch",
+      "name": "Neighborhood hours arch",
+      "industry": "Community storefronts",
+      "description": "A continuous hours board uses centered arch-topped place markers on a single narrow shelf. Time is the focal point, with each day beneath it.",
+      "task": "When to visit the neighborhood desk",
+      "hierarchy": "A continuous hours board uses centered arch-topped place markers on a single narrow shelf. Time is the focal point, with each day beneath it.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "When to visit the neighborhood desk",
+        "facts": [
+          {
+            "label": "Monday and Wednesday",
+            "value": "11 a.m. to 3 p.m."
+          },
+          {
+            "label": "Thursday",
+            "value": "3 p.m. to 7 p.m."
+          },
+          {
+            "label": "Saturday",
+            "value": "10 a.m. to noon"
+          }
+        ],
+        "style": {
+          "layout": "section-facts-neighborhood-hours-arch",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-community-bulletin-announcement-band",
+      "name": "Community bulletin announcement band",
+      "industry": "Neighborhood organizations",
+      "description": "A pronounced notice bar anchors the heading. The first paragraph is set in a separate highlight while remaining paragraphs keep a comfortable reading measure.",
+      "task": "A note for the neighborhood",
+      "hierarchy": "A pronounced notice bar anchors the heading. The first paragraph is set in a separate highlight while remaining paragraphs keep a comfortable reading measure.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "content",
+        "heading": "A note for the neighborhood",
+        "body": "The neighborhood desk is collecting practical suggestions for the shared meeting room. If there is a small change that would make it easier to use, write a short note about what happens now and what you would like to be different.\n\nSay where the change would happen and who it would affect. We will use the notes to pick a short list of ideas to discuss at a later meeting.\n\nKeep your suggestion focused on the room rather than on anyone who uses it. Give a contact only if you want someone to follow up with you.",
+        "image_url": "",
+        "image_alt": "",
+        "style": {
+          "layout": "section-content-community-bulletin-announcement-band",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-donation-dropoff-counter-rhythm",
+      "name": "Donation drop-off counter rhythm",
+      "industry": "Independent reuse centers",
+      "description": "An opening counter note takes most of the left side; two compact dispatch cards sit beside it. Each card keeps its optional image and its own follow-up action.",
+      "task": "Give the centre a useful first description",
+      "hierarchy": "An opening counter note takes most of the left side; two compact dispatch cards sit beside it. Each card keeps its optional image and its own follow-up action.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Give the centre a useful first description",
+        "items": [
+          {
+            "heading": "Tell us what you have",
+            "body": "Describe the item, how large it is and whether parts are missing. Ask before loading anything that may be difficult to carry.",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Illustrated working table with sample materials and notes.",
+            "button": {
+              "label": "Ask about an item",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Check when to bring it",
+            "body": "Find out whether the centre can take the item that day and where you should stop.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about drop-off",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Ask about another option",
+            "body": "If the item is not a fit, ask which other organisations may be able to help you decide what to do next.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about options",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-donation-dropoff-counter-rhythm",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-pickup-options-bank-book",
+      "name": "Pickup options bank-book spread",
+      "industry": "Community collection desks",
+      "description": "Two stitched question sheets share one narrow center binding. Each question opens its own complete answer rather than sharing a fixed answer region.",
+      "task": "Before collecting a reserved item",
+      "hierarchy": "Two stitched question sheets share one narrow center binding. Each question opens its own complete answer rather than sharing a fixed answer region.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Before collecting a reserved item",
+        "entries": [
+          {
+            "question": "What should I bring?",
+            "answer": "Have your reservation name and confirmation ready. Ask whether anything else is required before leaving home."
+          },
+          {
+            "question": "Can someone else pick it up?",
+            "answer": "Ask how to name another collector and what they should bring to the desk."
+          },
+          {
+            "question": "What if I will be late?",
+            "answer": "Ask the desk how long it can hold the item and what to do if you need a different time."
+          },
+          {
+            "question": "Where is the collection point?",
+            "answer": "Check the current location and tell the desk if you need another way to reach it."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-pickup-options-bank-book",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-volunteer-skills-interview-sheet",
+      "name": "Volunteer skills interview sheet",
+      "industry": "Volunteer-led organisations",
+      "description": "A narrow introductory sheet leads into a full-width interview area. Native identity fields use quiet filled boxes, with the open writing field on its own tinted mat.",
+      "task": "Tell us how you would like to help",
+      "hierarchy": "A narrow introductory sheet leads into a full-width interview area. Native identity fields use quiet filled boxes, with the open writing field on its own tinted mat.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Tell us how you would like to help",
+        "intro": "Tell us a little about what you would enjoy doing and when you could take part. You do not need to list every skill or share private information to ask a question.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send the volunteer note",
+        "success_message": "Thanks. Your volunteer note was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-volunteer-skills-interview-sheet",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-membership-contribution-ledger",
+      "name": "Membership contribution ledger",
+      "industry": "Neighborhood societies",
+      "description": "Three complete support cards form one horizontal register, with the fee in a prominent inset stamp and the follow-up held at the closing edge.",
+      "task": "Choose a way to support the society",
+      "hierarchy": "Three complete support cards form one horizontal register, with the fee in a prominent inset stamp and the follow-up held at the closing edge.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Choose a way to support the society",
+        "body": "These are example contribution choices. Ask what membership includes and how the society handles payments before joining.",
+        "plans": [
+          {
+            "heading": "Neighbour contribution",
+            "price": "$18",
+            "unit": "per year",
+            "body": "A low-cost way to take part in open meetings and get the society’s updates.",
+            "features": [
+              "Meeting notices",
+              "A way to ask about upcoming work"
+            ],
+            "badge": "Take part",
+            "featured": false,
+            "button": {
+              "label": "Ask about joining",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Supporting contribution",
+            "price": "$45",
+            "unit": "per year",
+            "body": "Help the society plan room hire and cover the basic costs of open events.",
+            "features": [
+              "The same open access",
+              "A little extra support for shared work"
+            ],
+            "badge": "Support events",
+            "featured": true,
+            "button": {
+              "label": "Ask about supporting",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Household contribution",
+            "price": "$60",
+            "unit": "per year",
+            "body": "Ask about joining together when two people in the same household want to take part.",
+            "features": [
+              "A shared contribution",
+              "Separate contacts for notices if requested"
+            ],
+            "badge": "Join together",
+            "featured": false,
+            "button": {
+              "label": "Ask about household membership",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-membership-contribution-ledger",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-community-pantry-visit-rail",
+      "name": "Community pantry visit rail",
+      "industry": "Community pantries",
+      "description": "A plain reading sign stays alongside the step column on desktop. Every step carries meaningful native text, and the sign returns above the steps on phones.",
+      "task": "Plan a first visit to the pantry",
+      "hierarchy": "A plain reading sign stays alongside the step column on desktop. Every step carries meaningful native text, and the sign returns above the steps on phones.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Plan a first visit to the pantry",
+        "steps": [
+          {
+            "heading": "Check how the pantry works",
+            "body": "Read the current opening information and ask if you need to book or if you can come during an open session."
+          },
+          {
+            "heading": "Arrive at the signed point",
+            "body": "Look for the named entrance. Tell a volunteer if you need help finding a quieter way to wait."
+          },
+          {
+            "heading": "Ask what happens next",
+            "body": "A volunteer can explain what is available that day and how to ask a question about a future visit."
+          }
+        ],
+        "style": {
+          "layout": "section-process-community-pantry-visit-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-market-day-wide-centre-plates",
+      "name": "Market day wide-centre plates",
+      "industry": "Neighborhood food markets",
+      "description": "A large central scene shares a shelf with two narrow reference plates. Each image is shown whole, and there is no image crop or dependency on a carousel.",
+      "task": "A look around the market",
+      "hierarchy": "A large central scene shares a shelf with two narrow reference plates. Each image is shown whole, and there is no image crop or dependency on a carousel.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "A look around the market",
+        "items": [
+          "/assets/builder-demos/table-detail.webp",
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/studio-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-market-day-wide-centre-plates",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-community-evening-open-envelope",
+      "name": "Community evening open envelope",
+      "industry": "Neighborhood event organizers",
+      "description": "The invitation sits on a pale open sheet with corner folds. A high-contrast native link rests in a separate stamped lower area.",
+      "task": "Bring a question to the next neighborhood evening",
+      "hierarchy": "The invitation sits on a pale open sheet with corner folds. A high-contrast native link rests in a separate stamped lower area.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Bring a question to the next neighborhood evening",
+        "body": "Tell us what you want to discuss so we can help you find the right part of the evening. Ask about the room, access or the way questions are collected.",
+        "button": {
+          "label": "Ask about the neighborhood evening",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-community-evening-open-envelope",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-volunteer-welcome-quoted-broadsheet",
+      "name": "Volunteer welcome quoted broadsheet",
+      "industry": "Volunteer induction teams",
+      "description": "One large working principle is the main focus of a full editorial panel; the small source record remains below in a ruled signature lane.",
+      "task": "A principle for welcoming the next person",
+      "hierarchy": "One large working principle is the main focus of a full editorial panel; the small source record remains below in a ruled signature lane.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "A principle for welcoming the next person",
+        "quotes": [
+          {
+            "quote": "Explain what happens next before asking someone to find their own way through the room. Leave a clear place for their questions and tell them who can help if they need someone else.",
+            "name": "Welcome practice",
+            "role": "Example volunteer principle",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-volunteer-welcome-quoted-broadsheet",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-library-volunteer-starter-routes",
+      "name": "Library volunteer starter routes",
+      "industry": "Community libraries",
+      "description": "Two main task notes share the opening row. The narrower second note continues beside an inset next-step pad, forming an L-shaped route on desktop.",
+      "task": "Find your first useful task in the library",
+      "hierarchy": "Two main task notes share the opening row. The narrower second note continues beside an inset next-step pad, forming an L-shaped route on desktop.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Find your first useful task in the library",
+        "items": [
+          "Help at an event. Read the session plan, ask where guests first arrive and find out who to refer questions to.",
+          "Help with a shared task. Ask the coordinator what should be done first and where a completed item goes.",
+          "Agree what comes next. Leave a short note about any unfinished work and ask someone before changing the usual way it is handled."
+        ],
+        "style": {
+          "layout": "section-features-library-volunteer-starter-routes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-neighborhood-directory-contact-ladders",
+      "name": "Neighborhood directory contact ladders",
+      "industry": "Local information hubs",
+      "description": "Separate directory entries stand on staggered lower ledges while still reading in order. Each one keeps a clear native action at the base of its own text.",
+      "task": "Find the right place to ask a practical question",
+      "hierarchy": "Separate directory entries stand on staggered lower ledges while still reading in order. Each one keeps a clear native action at the base of its own text.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the right place to ask a practical question",
+        "items": [
+          {
+            "heading": "Community room",
+            "body": "Ask how the room is scheduled and what groups can use it for.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the room",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Notice board",
+            "body": "Ask what can be displayed on the public notice board and how long a notice stays up.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about notices",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Local gathering",
+            "body": "Ask who organizes the next neighborhood gathering and what the usual format is.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about gatherings",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "General enquiry",
+            "body": "If you are unsure who handles a question, give a short description so it can be passed to the right place.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Send a question",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-neighborhood-directory-contact-ladders",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

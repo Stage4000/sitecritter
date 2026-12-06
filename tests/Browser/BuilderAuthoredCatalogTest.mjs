@@ -38,6 +38,8 @@ for(const id of ["section-facts-trail-status-recreation-ledger","section-process
 
 for(const id of ["section-pricing-creative-commission-scope-fan","section-form-exhibition-questionnaire-desk","section-gallery-studio-assemblage-bookends","section-gallery-reference-file-image-index","section-content-direction-brief-corner-plate","section-content-catalogue-half-title-image-sheet","section-faq-commission-decision-narrow-notes","section-facts-design-handoff-inventory-strips","section-process-print-preparation-embossed-strip","section-cards-material-sample-pockets","section-cards-revision-handoff-feedback-ledges","section-cta-commission-handoff-reply-band","section-testimonials-studio-principles-caption-footnotes","section-features-first-meeting-margin-notes"])artDirectionReflowIds.add(id);
 
+for(const id of ["section-facts-neighborhood-hours-arch","section-content-community-bulletin-announcement-band","section-cards-donation-dropoff-counter-rhythm","section-faq-pickup-options-bank-book","section-form-volunteer-skills-interview-sheet","section-pricing-membership-contribution-ledger","section-process-community-pantry-visit-rail","section-gallery-market-day-wide-centre-plates","section-cta-community-evening-open-envelope","section-testimonials-volunteer-welcome-quoted-broadsheet","section-features-library-volunteer-starter-routes","section-cards-neighborhood-directory-contact-ladders"])artDirectionReflowIds.add(id);
+
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
 function visibleCopy(value,key=''){

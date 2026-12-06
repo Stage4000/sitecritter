@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 369,
+  "verifiedDesigns": 381,
   "target": 1000,
-  "remaining": 631,
+  "remaining": 619,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "369 verified layouts. The latest studio layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "381 verified layouts. The latest neighborhood layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -538,6 +538,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-donation-dropoff-counter-rhythm",
+      "source": "config/builder-section-contributions/neighborhood-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-enquiry-decision-bands",
       "source": "config/builder-section-contributions/setting-conversations.json",
       "type": "cards",
@@ -594,6 +600,12 @@
     {
       "id": "section-cards-material-sample-pockets",
       "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-neighborhood-directory-contact-ladders",
+      "source": "config/builder-section-contributions/neighborhood-editions.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -726,6 +738,12 @@
     {
       "id": "section-content-closing-record-study",
       "source": "config/builder-section-contributions/editorial-decisions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-community-bulletin-announcement-band",
+      "source": "config/builder-section-contributions/neighborhood-editions.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -888,6 +906,12 @@
     {
       "id": "section-cta-commission-handoff-reply-band",
       "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-community-evening-open-envelope",
+      "source": "config/builder-section-contributions/neighborhood-editions.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -1072,6 +1096,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-neighborhood-hours-arch",
+      "source": "config/builder-section-contributions/neighborhood-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-nested-work-boundaries",
       "source": "config/builder-section-contributions/scope-relationships.json",
       "type": "facts",
@@ -1234,6 +1264,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-pickup-options-bank-book",
+      "source": "config/builder-section-contributions/neighborhood-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-question-card-grid",
       "source": "config/builder-section-contributions/complete-service-collections.json",
       "type": "faq",
@@ -1362,6 +1398,12 @@
     {
       "id": "section-features-library-resource-threads",
       "source": "config/builder-section-contributions/visitor-service-essentials.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-library-volunteer-starter-routes",
+      "source": "config/builder-section-contributions/neighborhood-editions.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -1546,6 +1588,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-volunteer-skills-interview-sheet",
+      "source": "config/builder-section-contributions/neighborhood-editions.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-workshop-access-request-mat",
       "source": "config/builder-section-contributions/learning-editions.json",
       "type": "form",
@@ -1632,6 +1680,12 @@
     {
       "id": "section-gallery-image-window",
       "source": "config/builder-media-contributions/gallery-stories.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-market-day-wide-centre-plates",
+      "source": "config/builder-section-contributions/neighborhood-editions.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -1792,6 +1846,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-membership-contribution-ledger",
+      "source": "config/builder-section-contributions/neighborhood-editions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-occasion-quote-headline",
       "source": "config/builder-section-contributions/coverage-decisions.json",
       "type": "pricing",
@@ -1908,6 +1968,12 @@
     {
       "id": "section-process-collection-day-lead-ticket",
       "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-community-pantry-visit-rail",
+      "source": "config/builder-section-contributions/neighborhood-editions.json",
       "type": "process",
       "kind": "typed-section"
     },
@@ -2152,6 +2218,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-volunteer-welcome-quoted-broadsheet",
+      "source": "config/builder-section-contributions/neighborhood-editions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-working-principle-trail",
       "source": "config/builder-section-contributions/professional-invitations.json",
       "type": "testimonials",
@@ -2267,19 +2339,17 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-pricing-creative-commission-scope-fan",
-    "section-form-exhibition-questionnaire-desk",
-    "section-gallery-studio-assemblage-bookends",
-    "section-gallery-reference-file-image-index",
-    "section-content-direction-brief-corner-plate",
-    "section-content-catalogue-half-title-image-sheet",
-    "section-faq-commission-decision-narrow-notes",
-    "section-facts-design-handoff-inventory-strips",
-    "section-process-print-preparation-embossed-strip",
-    "section-cards-material-sample-pockets",
-    "section-cards-revision-handoff-feedback-ledges",
-    "section-cta-commission-handoff-reply-band",
-    "section-testimonials-studio-principles-caption-footnotes",
-    "section-features-first-meeting-margin-notes"
+    "section-facts-neighborhood-hours-arch",
+    "section-content-community-bulletin-announcement-band",
+    "section-cards-donation-dropoff-counter-rhythm",
+    "section-faq-pickup-options-bank-book",
+    "section-form-volunteer-skills-interview-sheet",
+    "section-pricing-membership-contribution-ledger",
+    "section-process-community-pantry-visit-rail",
+    "section-gallery-market-day-wide-centre-plates",
+    "section-cta-community-evening-open-envelope",
+    "section-testimonials-volunteer-welcome-quoted-broadsheet",
+    "section-features-library-volunteer-starter-routes",
+    "section-cards-neighborhood-directory-contact-ladders"
   ]
 }

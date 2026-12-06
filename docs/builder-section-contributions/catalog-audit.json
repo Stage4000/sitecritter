@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 369,
-  "remainingTo1000": 631,
-  "registryDefinitions": 366,
-  "verifiedOriginalSectionDesigns": 274,
+  "acceptedFloor": 381,
+  "remainingTo1000": 619,
+  "registryDefinitions": 378,
+  "verifiedOriginalSectionDesigns": 286,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 47,
-    "content": 31,
-    "cta": 22,
-    "facts": 33,
-    "faq": 33,
-    "features": 29,
-    "form": 22,
-    "gallery": 25,
+    "cards": 49,
+    "content": 32,
+    "cta": 23,
+    "facts": 34,
+    "faq": 34,
+    "features": 30,
+    "form": 23,
+    "gallery": 26,
     "hero": 38,
-    "pricing": 29,
-    "process": 36,
-    "testimonials": 21
+    "pricing": 30,
+    "process": 37,
+    "testimonials": 22
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -749,10 +749,27 @@
         "features": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/neighborhood-editions.json": {
+      "entries": 12,
+      "types": {
+        "facts": 1,
+        "content": 1,
+        "cards": 2,
+        "faq": 1,
+        "form": 1,
+        "pricing": 1,
+        "process": 1,
+        "gallery": 1,
+        "cta": 1,
+        "testimonials": 1,
+        "features": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "369 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "381 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -818,20 +835,18 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-pricing-creative-commission-scope-fan",
-    "section-form-exhibition-questionnaire-desk",
-    "section-gallery-studio-assemblage-bookends",
-    "section-gallery-reference-file-image-index",
-    "section-content-direction-brief-corner-plate",
-    "section-content-catalogue-half-title-image-sheet",
-    "section-faq-commission-decision-narrow-notes",
-    "section-facts-design-handoff-inventory-strips",
-    "section-process-print-preparation-embossed-strip",
-    "section-cards-material-sample-pockets",
-    "section-cards-revision-handoff-feedback-ledges",
-    "section-cta-commission-handoff-reply-band",
-    "section-testimonials-studio-principles-caption-footnotes",
-    "section-features-first-meeting-margin-notes"
+    "section-facts-neighborhood-hours-arch",
+    "section-content-community-bulletin-announcement-band",
+    "section-cards-donation-dropoff-counter-rhythm",
+    "section-faq-pickup-options-bank-book",
+    "section-form-volunteer-skills-interview-sheet",
+    "section-pricing-membership-contribution-ledger",
+    "section-process-community-pantry-visit-rail",
+    "section-gallery-market-day-wide-centre-plates",
+    "section-cta-community-evening-open-envelope",
+    "section-testimonials-volunteer-welcome-quoted-broadsheet",
+    "section-features-library-volunteer-starter-routes",
+    "section-cards-neighborhood-directory-contact-ladders"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -947,5 +962,23 @@
       "section-features-first-meeting-margin-notes"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fourteen designs."
+  },
+  "neighborhoodDraftBatch": {
+    "source": "config/builder-section-contributions/neighborhood-editions.json",
+    "ids": [
+      "section-facts-neighborhood-hours-arch",
+      "section-content-community-bulletin-announcement-band",
+      "section-cards-donation-dropoff-counter-rhythm",
+      "section-faq-pickup-options-bank-book",
+      "section-form-volunteer-skills-interview-sheet",
+      "section-pricing-membership-contribution-ledger",
+      "section-process-community-pantry-visit-rail",
+      "section-gallery-market-day-wide-centre-plates",
+      "section-cta-community-evening-open-envelope",
+      "section-testimonials-volunteer-welcome-quoted-broadsheet",
+      "section-features-library-volunteer-starter-routes",
+      "section-cards-neighborhood-directory-contact-ladders"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all twelve designs."
   }
 }
