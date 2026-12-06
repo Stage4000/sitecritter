@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-faq-school-admissions-drawer",
+      "name": "Admissions answer drawers",
+      "industry": "Independent schools",
+      "description": "Quiet, individually bordered drawer fronts reveal a spacious inset answer beneath the same control, with a visible tab and no shared answer pane.",
+      "task": "Plan an admissions visit",
+      "hierarchy": "Quiet, individually bordered drawer fronts reveal a spacious inset answer beneath the same control, with a visible tab and no shared answer pane.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Plan an admissions visit",
+        "entries": [
+          {
+            "question": "Can we visit before applying?",
+            "answer": "Book a tour before you begin the application. Share the year group you are considering so the admissions team can plan a useful visit."
+          },
+          {
+            "question": "What should we bring to a tour?",
+            "answer": "Bring your questions about the school day, learning support and travel. You do not need to hand over application documents during the tour."
+          },
+          {
+            "question": "How do we ask about learning support?",
+            "answer": "Contact the admissions office before the visit so they can arrange a private conversation with the right member of staff."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-school-admissions-drawer",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-repair-cafe-workbench",
+      "name": "Repair café workbench",
+      "industry": "Community workshops",
+      "description": "Intake notes form an open workbench; the final handover becomes a wide, visibly perforated docket on its own line.",
+      "task": "Bring something back into use",
+      "hierarchy": "Intake notes form an open workbench; the final handover becomes a wide, visibly perforated docket on its own line.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Bring something back into use",
+        "steps": [
+          {
+            "heading": "Choose an item",
+            "body": "Bring one thing you can carry and describe what stopped working."
+          },
+          {
+            "heading": "Prepare the parts",
+            "body": "Pack any removable parts and accessories that help explain the problem."
+          },
+          {
+            "heading": "Meet a volunteer",
+            "body": "Explain what you know about the fault and agree what can be looked at during the session."
+          },
+          {
+            "heading": "Leave with a record",
+            "body": "Keep a note of what was tried, what remains unresolved, and any parts you need before returning."
+          }
+        ],
+        "style": {
+          "layout": "section-process-repair-cafe-workbench",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-community-stage-callcard",
+      "name": "Backstage call card",
+      "industry": "Community theatres",
+      "description": "A call sheet pairs a fixed label column with the detail column, then gives the bottom instruction a full-width, high-contrast call band.",
+      "task": "Ten minutes to places",
+      "hierarchy": "A call sheet pairs a fixed label column with the detail column, then gives the bottom instruction a full-width, high-contrast call band.",
+      "preview_rows": [
+        [
+          3,
+          9
+        ],
+        [
+          3,
+          9
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Ten minutes to places",
+        "facts": [
+          {
+            "label": "Enter",
+            "value": "Use the signed stage door and check in with the crew."
+          },
+          {
+            "label": "Wait",
+            "value": "Stay in the rehearsal room until your group is called."
+          },
+          {
+            "label": "Bring",
+            "value": "Have your shoes and costume pieces ready together."
+          },
+          {
+            "label": "On the call",
+            "value": "Follow the stage manager to your agreed waiting position."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-community-stage-callcard",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-garden-shared-bed-plan",
+      "name": "Shared garden bed plan",
+      "industry": "Community gardens",
+      "description": "Four equal plots read as one continuous growing plan with an open central path. Plot edges define the composition, not a stack of generic cards.",
+      "task": "Set up a shared growing bed",
+      "hierarchy": "Four equal plots read as one continuous growing plan with an open central path. Plot edges define the composition, not a stack of generic cards.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Set up a shared growing bed",
+        "items": [
+          "Agree a planting plan. Choose crops with the group before bringing seedlings, and label anything that will stay through the winter.",
+          "Share the watering. Put your name against a day you can reliably cover. Swap with another grower when you will be away.",
+          "Keep paths clear. Put tools back after use and keep bags, stakes and hoses inside your growing area.",
+          "Leave a harvest note. Record what is ready now and which plants the group should leave to flower or set seed."
+        ],
+        "style": {
+          "layout": "section-features-garden-shared-bed-plan",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}
