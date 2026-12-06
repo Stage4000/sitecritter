@@ -1,0 +1,687 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-guesthouse-stay-overview-room-window",
+      "name": "Guesthouse stay overview room window",
+      "industry": "Independent guesthouses",
+      "description": "A wide exterior frame sits under a short headline. A narrow room note and a larger reservation cue share the reading strip below it.",
+      "task": "Start with how a stay works",
+      "hierarchy": "A wide exterior frame sits under a short headline. A narrow room note and a larger reservation cue share the reading strip below it.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with how a stay works",
+        "body": "Start with what guests can expect from the room and which spaces are shared. Say how to check availability and when a reservation becomes final.\n\nPut the latest arrival details in one place instead of repeating old check-in times.",
+        "image_url": "/assets/builder-demos/stay-hero.webp",
+        "image_alt": "Example guesthouse exterior beside a stay introduction",
+        "style": {
+          "layout": "section-content-guesthouse-stay-overview-room-window",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-guesthouse-check-in-arrival-plain-keys",
+      "name": "Guesthouse check-in arrival plain keys",
+      "industry": "Guesthouse reception",
+      "description": "A purpose-built arrival line has three different tile widths, with the shared front-door note taking the center column.",
+      "task": "Know where to go at check-in",
+      "hierarchy": "A purpose-built arrival line has three different tile widths, with the shared front-door note taking the center column.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Know where to go at check-in",
+        "facts": [
+          {
+            "value": "Time",
+            "label": "Check when arrival starts."
+          },
+          {
+            "value": "Door",
+            "label": "Use the entrance named in your confirmation."
+          },
+          {
+            "value": "Late arrival",
+            "label": "Ask how to let the host know."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-guesthouse-check-in-arrival-plain-keys",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-small-inn-ask-a-date-window",
+      "name": "Small inn ask-a-date window",
+      "industry": "Independent inns",
+      "description": "A large inset title uses the left side of a long banner. Supporting copy sits in the right with the action separated below across a short border.",
+      "task": "Ask whether your dates are open",
+      "hierarchy": "A large inset title uses the left side of a long banner. Supporting copy sits in the right with the action separated below across a short border.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask whether your dates are open",
+        "body": "Send your likely arrival and departure dates, the number of guests and any room questions. A request is not a booking until the host confirms.",
+        "button": {
+          "label": "Ask about your dates",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-small-inn-ask-a-date-window",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-guesthouse-room-choices-footnotes",
+      "name": "Guesthouse room choices footnotes",
+      "industry": "Guesthouses",
+      "description": "A wide first room card has an uncropped image above its details. A second room and a flexible alternative stack to the right at desktop sizes.",
+      "task": "Compare two rooms before you book",
+      "hierarchy": "A wide first room card has an uncropped image above its details. A second room and a flexible alternative stack to the right at desktop sizes.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Compare two rooms before you book",
+        "items": [
+          {
+            "heading": "A quiet room",
+            "body": "Ask about its location and what spaces are nearby.",
+            "image_url": "/assets/builder-demos/stay-detail.webp",
+            "image_alt": "Example guest room for a room comparison",
+            "button": {
+              "label": "Ask about a quiet room",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Room for a longer stay",
+            "body": "Check the layout and what storage is available.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the layout",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "A flexible choice",
+            "body": "Let the host know which room features matter most.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for an alternative",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-guesthouse-room-choices-footnotes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-guesthouse-early-and-late-arrival-questions",
+      "name": "Guesthouse early and late arrival questions",
+      "industry": "Guest accommodations",
+      "description": "A tall first note shares two rows with shorter question cards. The longer first answer gets room to open without moving across columns.",
+      "task": "What if your arrival time changes?",
+      "hierarchy": "A tall first note shares two rows with shorter question cards. The longer first answer gets room to open without moving across columns.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What if your arrival time changes?",
+        "entries": [
+          {
+            "question": "Can we arrive before check-in?",
+            "answer": "Check whether the host can meet you earlier or hold your bags. Do not assume the room will be ready."
+          },
+          {
+            "question": "What if we arrive late?",
+            "answer": "Use the contact in your booking and ask for the late-arrival steps."
+          },
+          {
+            "question": "Who should get our updated time?",
+            "answer": "Tell the host or reception named in your booking confirmation."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-guesthouse-early-and-late-arrival-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-guesthouse-stay-option-counterpanes",
+      "name": "Guesthouse stay option counterpanes",
+      "industry": "Guesthouse booking desks",
+      "description": "A left-aligned overnight rate opens the comparison. The selected stay crosses the full width in a two-column window, followed by a right-aligned group option.",
+      "task": "Compare stay options for the same dates",
+      "hierarchy": "A left-aligned overnight rate opens the comparison. The selected stay crosses the full width in a two-column window, followed by a right-aligned group option.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare stay options for the same dates",
+        "body": "Example booking choices only. Check live availability, taxes and booking terms with the host.",
+        "plans": [
+          {
+            "heading": "Single night",
+            "price": "Check rate",
+            "unit": "for the named date",
+            "body": "Ask when you can arrive and leave.",
+            "badge": "One night",
+            "features": [
+              "Confirm check-in."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about single night",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Several nights",
+            "price": "Ask for a total",
+            "unit": "for the whole stay",
+            "body": "Compare the total and ask what is included.",
+            "badge": "Whole stay",
+            "features": [
+              "Confirm all nights.",
+              "Ask about changes."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about several nights",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Small group",
+            "price": "By request",
+            "unit": "for linked rooms",
+            "body": "Find out whether rooms can be booked together.",
+            "badge": "Group stay",
+            "features": [
+              "Give the number of guests."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about small group",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-guesthouse-stay-option-counterpanes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-independent-inn-booking-to-arrival",
+      "name": "Independent inn booking to arrival",
+      "industry": "Independent inns",
+      "description": "Three compact stages sit under the title in one frame. The final one has a wide row of its own for the complete arrival steps.",
+      "task": "Get from enquiry to check-in",
+      "hierarchy": "Three compact stages sit under the title in one frame. The final one has a wide row of its own for the complete arrival steps.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Get from enquiry to check-in",
+        "steps": [
+          {
+            "heading": "Send the dates",
+            "body": "Give arrival, departure and how many people are coming."
+          },
+          {
+            "heading": "Check your dates",
+            "body": "Check the room, dates and any deposit terms before relying on it."
+          },
+          {
+            "heading": "Keep the arrival note",
+            "body": "Save the entrance, time and the host's contact for the day you travel."
+          }
+        ],
+        "style": {
+          "layout": "section-process-independent-inn-booking-to-arrival",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-guesthouse-quiet-hours-and-shared-spaces",
+      "name": "Guesthouse quiet hours and shared spaces",
+      "industry": "Guesthouses with common rooms",
+      "description": "Two quick cues use equal upper cards. A wide lower strip sets out the shared space, and a compact last action docks to the right.",
+      "task": "Explain what guests share",
+      "hierarchy": "Two quick cues use equal upper cards. A wide lower strip sets out the shared space, and a compact last action docks to the right.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Explain what guests share",
+        "items": [
+          "Say which spaces are shared, and when they are open.",
+          "Keep quiet-hour details where guests will see them.",
+          "Label what can stay in common areas and when to clear it.",
+          "Name a contact for questions about the room."
+        ],
+        "style": {
+          "layout": "section-features-guesthouse-quiet-hours-and-shared-spaces",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-guesthouse-access-route-enquiry",
+      "name": "Guesthouse access route enquiry",
+      "industry": "Accessible guest accommodation hosts",
+      "description": "A tall note is anchored on the left. The short contact fields occupy the right panel above one roomy question field.",
+      "task": "Ask about the room and arrival route",
+      "hierarchy": "A tall note is anchored on the left. The short contact fields occupy the right panel above one roomy question field.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about the room and arrival route",
+        "intro": "Tell the host which dates interest you and what you need to know about the route or the room. Leave medical and private details out of the first note.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a room enquiry",
+        "success_message": "Your room enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-guesthouse-access-route-enquiry",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-guesthouse-room-and-arrival-scene-strip",
+      "name": "Guesthouse room and arrival scene strip",
+      "industry": "Independent lodging",
+      "description": "An exterior and a room frame set the widest pair. Three narrower images below them keep a clean line of visual detail.",
+      "task": "Plan the photos for a guest stay guide",
+      "hierarchy": "An exterior and a room frame set the widest pair. Three narrower images below them keep a clean line of visual detail.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Plan the photos for a guest stay guide",
+        "items": [
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/stay-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/studio-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-guesthouse-room-and-arrival-scene-strip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-guesthouse-check-in-feedback-cards",
+      "name": "Guesthouse check-in feedback cards",
+      "industry": "Guesthouse owners",
+      "description": "Two narrow reactions stand on either side of a wider middle question. The short caption labels make the purpose of each prompt visible.",
+      "task": "Ask how check-in went",
+      "hierarchy": "Two narrow reactions stand on either side of a wider middle question. The short caption labels make the purpose of each prompt visible.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask how check-in went",
+        "quotes": [
+          {
+            "quote": "Was the right door easy to find?",
+            "name": "Example arrival prompt",
+            "role": "Check directions",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What would make the arrival note easier to use?",
+            "name": "Example visit question",
+            "role": "Improve the confirmation",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Which detail did you look up again?",
+            "name": "Example follow-up",
+            "role": "Improve the guide",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-guesthouse-check-in-feedback-cards",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-small-inn-shared-room-guest-expectations",
+      "name": "Small inn shared room guest expectations",
+      "industry": "Small inns",
+      "description": "A two-column lead puts the image left of the title and short note. A single closing line runs across a separate caption below.",
+      "task": "Show what the common room is for",
+      "hierarchy": "A two-column lead puts the image left of the title and short note. A single closing line runs across a separate caption below.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Show what the common room is for",
+        "body": "Let guests know how they can use the common room, whether it has posted hours and where they should leave cups or books when they finish.\n\nAsk them to contact the host if they need to use the space at another time.",
+        "image_url": "/assets/builder-demos/advisory-hero.webp",
+        "image_alt": "Example shared indoor guest space",
+        "style": {
+          "layout": "section-content-small-inn-shared-room-guest-expectations",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-small-inn-checkout-leave-room-slip",
+      "name": "Small inn checkout leave room slip",
+      "industry": "Guest lodging reception",
+      "description": "Two opening cues have matching left and right tiles. A final card stretches across the bottom to hold the key-return note.",
+      "task": "Three details for leaving",
+      "hierarchy": "Two opening cues have matching left and right tiles. A final card stretches across the bottom to hold the key-return note.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Three details for leaving",
+        "facts": [
+          {
+            "value": "Room time",
+            "label": "Check the departure time in your booking."
+          },
+          {
+            "value": "Bags",
+            "label": "Ask where bags can wait if you leave later."
+          },
+          {
+            "value": "Key return",
+            "label": "Use the place described in your arrival note."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-small-inn-checkout-leave-room-slip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-guesthouse-compare-room-access-details",
+      "name": "Guesthouse compare room access details",
+      "industry": "Independent guest accommodation",
+      "description": "A small entry instruction precedes a wide right-side description. The two closing details each get a full-width strip marked at opposite edges.",
+      "task": "Ask about the route as well as the room",
+      "hierarchy": "A small entry instruction precedes a wide right-side description. The two closing details each get a full-width strip marked at opposite edges.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Ask about the route as well as the room",
+        "items": [
+          "Check the entrance you will actually use.",
+          "Ask about stairs, surfaces and any level changes on the route.",
+          "Confirm what space is available beside the bed or in the room.",
+          "Ask for a room or route photo if it would help you decide."
+        ],
+        "style": {
+          "layout": "section-features-guesthouse-compare-room-access-details",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-guesthouses-change-room-booking-questions",
+      "name": "Guesthouses change room booking questions",
+      "industry": "Independent guesthouse booking desks",
+      "description": "A long initial question sits above two equal booking-note tiles. A different footer rule separates the second answer from its untouched neighbor.",
+      "task": "What if you need to change your stay?",
+      "hierarchy": "A long initial question sits above two equal booking-note tiles. A different footer rule separates the second answer from its untouched neighbor.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What if you need to change your stay?",
+        "entries": [
+          {
+            "question": "Can we change our dates?",
+            "answer": "Check the terms in your confirmation, then ask which dates are still available."
+          },
+          {
+            "question": "Can we change which room we booked?",
+            "answer": "Ask the host what is available and whether the total would change."
+          },
+          {
+            "question": "Where can we see the updated booking?",
+            "answer": "Ask the host to send the new room and dates clearly before you rely on them."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-guesthouses-change-room-booking-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-guesthouse-visitor-information-station",
+      "name": "Guesthouse visitor information station",
+      "industry": "Guest accommodation guides",
+      "description": "Balanced upper cards point to arrival and the room. A full-width third contact note opens the next step below.",
+      "task": "Find the information you need next",
+      "hierarchy": "Balanced upper cards point to arrival and the room. A full-width third contact note opens the next step below.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the information you need next",
+        "items": [
+          {
+            "heading": "Arriving",
+            "body": "Check the entrance, time and what to do if your plans change.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about arrival",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "In your room",
+            "body": "Ask which room details or shared spaces apply to your booking.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the room",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Need one more detail?",
+            "body": "Tell the host which part of your stay you are checking.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the host",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-guesthouse-visitor-information-station",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

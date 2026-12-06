@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 726,
+  "verifiedDesigns": 742,
   "target": 1000,
-  "remaining": 274,
+  "remaining": 258,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "726 verified layouts. The latest community food share layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "742 verified layouts. The latest independent guest stay layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -658,6 +658,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-guesthouse-room-choices-footnotes",
+      "source": "config/builder-section-contributions/independent-guest-stays.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-guesthouse-visitor-information-station",
+      "source": "config/builder-section-contributions/independent-guest-stays.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-heritage-house-visit-reading-choices",
       "source": "config/builder-section-contributions/heritage-house-visits.json",
       "type": "cards",
@@ -1126,6 +1138,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-guesthouse-stay-overview-room-window",
+      "source": "config/builder-section-contributions/independent-guest-stays.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-guitar-restoration-scope-edge-label",
       "source": "config/builder-section-contributions/precision-care-workshops.json",
       "type": "content",
@@ -1320,6 +1338,12 @@
     {
       "id": "section-content-show-program-cover-plate",
       "source": "config/builder-section-contributions/production-exhibit-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-small-inn-shared-room-guest-expectations",
+      "source": "config/builder-section-contributions/independent-guest-stays.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1618,6 +1642,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-small-inn-ask-a-date-window",
+      "source": "config/builder-section-contributions/independent-guest-stays.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-title-led-invitation",
       "source": "config/builder-section-contributions/professional-invitations.json",
       "type": "cta",
@@ -1824,6 +1854,12 @@
     {
       "id": "section-facts-grower-market-daily-message-pockets",
       "source": "config/builder-section-contributions/producer-market-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-guesthouse-check-in-arrival-plain-keys",
+      "source": "config/builder-section-contributions/independent-guest-stays.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -2050,6 +2086,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-small-inn-checkout-leave-room-slip",
+      "source": "config/builder-section-contributions/independent-guest-stays.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-station-information-twin-timetable",
       "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
       "type": "facts",
@@ -2220,6 +2262,18 @@
     {
       "id": "section-faq-group-table-booking-register",
       "source": "config/builder-section-contributions/hospitality-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-guesthouse-early-and-late-arrival-questions",
+      "source": "config/builder-section-contributions/independent-guest-stays.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-guesthouses-change-room-booking-questions",
+      "source": "config/builder-section-contributions/independent-guest-stays.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -2656,6 +2710,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-guesthouse-compare-room-access-details",
+      "source": "config/builder-section-contributions/independent-guest-stays.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-guesthouse-quiet-hours-and-shared-spaces",
+      "source": "config/builder-section-contributions/independent-guest-stays.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-handover-cause-spine",
       "source": "config/builder-section-contributions/reading-relationships.json",
       "type": "features",
@@ -2916,6 +2982,12 @@
     {
       "id": "section-form-field-chapters",
       "source": "config/builder-section-contributions/writing-invitations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-guesthouse-access-route-enquiry",
+      "source": "config/builder-section-contributions/independent-guest-stays.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -3238,6 +3310,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-guesthouse-room-and-arrival-scene-strip",
+      "source": "config/builder-section-contributions/independent-guest-stays.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-heritage-house-object-and-room-sequence",
       "source": "config/builder-section-contributions/heritage-house-visits.json",
       "type": "gallery",
@@ -3528,6 +3606,12 @@
     {
       "id": "section-pricing-garden-club-session-stubs",
       "source": "config/builder-section-contributions/outdoors-editions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-guesthouse-stay-option-counterpanes",
+      "source": "config/builder-section-contributions/independent-guest-stays.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -3886,6 +3970,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-independent-inn-booking-to-arrival",
+      "source": "config/builder-section-contributions/independent-guest-stays.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-installation-closeout",
       "source": "config/builder-section-contributions/commerce-service-expansion.json",
       "type": "process",
@@ -4110,6 +4200,12 @@
     {
       "id": "section-testimonials-garden-workday-practice-quotes",
       "source": "config/builder-section-contributions/outdoors-editions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-guesthouse-check-in-feedback-cards",
+      "source": "config/builder-section-contributions/independent-guest-stays.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -4409,21 +4505,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-community-food-pickup-welcome-note",
-    "section-facts-community-food-pickup-check-in-slip",
-    "section-cta-food-pickup-help-before-arrival",
-    "section-cards-community-food-program-visit-choices",
-    "section-faq-food-program-pickup-plan-questions",
-    "section-pricing-community-kitchen-participation-options",
-    "section-process-community-food-volunteer-first-shift",
-    "section-features-community-food-share-notice-list",
-    "section-form-community-food-pickup-private-enquiry",
-    "section-gallery-community-kitchen-room-guide-photos",
-    "section-testimonials-food-pickup-visitor-feedback-card",
-    "section-content-community-food-share-change-notice",
-    "section-facts-neighborhood-food-donation-intake-lines",
-    "section-features-food-share-shift-end-checklist",
-    "section-faq-community-meal-visit-options",
-    "section-cards-community-food-share-resource-handoff"
+    "section-content-guesthouse-stay-overview-room-window",
+    "section-facts-guesthouse-check-in-arrival-plain-keys",
+    "section-cta-small-inn-ask-a-date-window",
+    "section-cards-guesthouse-room-choices-footnotes",
+    "section-faq-guesthouse-early-and-late-arrival-questions",
+    "section-pricing-guesthouse-stay-option-counterpanes",
+    "section-process-independent-inn-booking-to-arrival",
+    "section-features-guesthouse-quiet-hours-and-shared-spaces",
+    "section-form-guesthouse-access-route-enquiry",
+    "section-gallery-guesthouse-room-and-arrival-scene-strip",
+    "section-testimonials-guesthouse-check-in-feedback-cards",
+    "section-content-small-inn-shared-room-guest-expectations",
+    "section-facts-small-inn-checkout-leave-room-slip",
+    "section-features-guesthouse-compare-room-access-details",
+    "section-faq-guesthouses-change-room-booking-questions",
+    "section-cards-guesthouse-visitor-information-station"
   ]
 }

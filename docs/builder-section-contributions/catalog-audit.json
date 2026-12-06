@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 726,
-  "remainingTo1000": 274,
-  "registryDefinitions": 723,
-  "verifiedOriginalSectionDesigns": 631,
+  "acceptedFloor": 742,
+  "remainingTo1000": 258,
+  "registryDefinitions": 739,
+  "verifiedOriginalSectionDesigns": 647,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 93,
-    "content": 68,
-    "cta": 47,
-    "facts": 79,
-    "faq": 72,
-    "features": 73,
-    "form": 46,
-    "gallery": 49,
+    "cards": 95,
+    "content": 70,
+    "cta": 48,
+    "facts": 81,
+    "faq": 74,
+    "features": 75,
+    "form": 47,
+    "gallery": 50,
     "hero": 38,
-    "pricing": 53,
-    "process": 60,
-    "testimonials": 45
+    "pricing": 54,
+    "process": 61,
+    "testimonials": 46
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -1157,10 +1157,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/independent-guest-stays.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "726 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "742 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1226,22 +1243,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-community-food-pickup-welcome-note",
-    "section-facts-community-food-pickup-check-in-slip",
-    "section-cta-food-pickup-help-before-arrival",
-    "section-cards-community-food-program-visit-choices",
-    "section-faq-food-program-pickup-plan-questions",
-    "section-pricing-community-kitchen-participation-options",
-    "section-process-community-food-volunteer-first-shift",
-    "section-features-community-food-share-notice-list",
-    "section-form-community-food-pickup-private-enquiry",
-    "section-gallery-community-kitchen-room-guide-photos",
-    "section-testimonials-food-pickup-visitor-feedback-card",
-    "section-content-community-food-share-change-notice",
-    "section-facts-neighborhood-food-donation-intake-lines",
-    "section-features-food-share-shift-end-checklist",
-    "section-faq-community-meal-visit-options",
-    "section-cards-community-food-share-resource-handoff"
+    "section-content-guesthouse-stay-overview-room-window",
+    "section-facts-guesthouse-check-in-arrival-plain-keys",
+    "section-cta-small-inn-ask-a-date-window",
+    "section-cards-guesthouse-room-choices-footnotes",
+    "section-faq-guesthouse-early-and-late-arrival-questions",
+    "section-pricing-guesthouse-stay-option-counterpanes",
+    "section-process-independent-inn-booking-to-arrival",
+    "section-features-guesthouse-quiet-hours-and-shared-spaces",
+    "section-form-guesthouse-access-route-enquiry",
+    "section-gallery-guesthouse-room-and-arrival-scene-strip",
+    "section-testimonials-guesthouse-check-in-feedback-cards",
+    "section-content-small-inn-shared-room-guest-expectations",
+    "section-facts-small-inn-checkout-leave-room-slip",
+    "section-features-guesthouse-compare-room-access-details",
+    "section-faq-guesthouses-change-room-booking-questions",
+    "section-cards-guesthouse-visitor-information-station"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1856,6 +1873,28 @@
       "section-features-food-share-shift-end-checklist",
       "section-faq-community-meal-visit-options",
       "section-cards-community-food-share-resource-handoff"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "independentGuestStayDraftBatch": {
+    "source": "config/builder-section-contributions/independent-guest-stays.json",
+    "ids": [
+      "section-content-guesthouse-stay-overview-room-window",
+      "section-facts-guesthouse-check-in-arrival-plain-keys",
+      "section-cta-small-inn-ask-a-date-window",
+      "section-cards-guesthouse-room-choices-footnotes",
+      "section-faq-guesthouse-early-and-late-arrival-questions",
+      "section-pricing-guesthouse-stay-option-counterpanes",
+      "section-process-independent-inn-booking-to-arrival",
+      "section-features-guesthouse-quiet-hours-and-shared-spaces",
+      "section-form-guesthouse-access-route-enquiry",
+      "section-gallery-guesthouse-room-and-arrival-scene-strip",
+      "section-testimonials-guesthouse-check-in-feedback-cards",
+      "section-content-small-inn-shared-room-guest-expectations",
+      "section-facts-small-inn-checkout-leave-room-slip",
+      "section-features-guesthouse-compare-room-access-details",
+      "section-faq-guesthouses-change-room-booking-questions",
+      "section-cards-guesthouse-visitor-information-station"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }
