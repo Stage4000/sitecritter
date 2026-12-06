@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 296,
+  "verifiedDesigns": 300,
   "target": 1000,
-  "remaining": 704,
+  "remaining": 700,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "296 technically verified layouts. Eight visitor and community layouts passed native editor, responsive, enlarged-text and phone/desktop visual checks. Only two layouts have user-confirmed approval; the wider visual audit remains open.",
+  "policy": "300 verified layouts. The four service-preflight layouts passed responsive, native editor, and phone/desktop visual checks. Only two designs have user-confirmed visual approval; the wider audit remains open.",
   "designs": [
     {
       "id": "action-ticket",
@@ -610,6 +610,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-repair-coop-help-roster",
+      "source": "config/builder-section-contributions/service-preflight-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-repair-reference-panels",
       "source": "config/builder-section-contributions/transaction-journeys.json",
       "type": "cards",
@@ -1000,6 +1006,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-equipment-loan-fit-screen",
+      "source": "config/builder-section-contributions/service-preflight-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-group-order-reading-room",
       "source": "config/builder-section-contributions/visitor-conversations.json",
       "type": "faq",
@@ -1134,6 +1146,12 @@
     {
       "id": "section-features-shared-brief-intersection",
       "source": "config/builder-section-contributions/scope-relationships.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-shared-kitchen-preparation-plates",
+      "source": "config/builder-section-contributions/service-preflight-editions.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -1504,6 +1522,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-archive-reading-room-slip",
+      "source": "config/builder-section-contributions/service-preflight-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-borrowing-running-guide",
       "source": "config/builder-section-contributions/decision-and-journey-expansion.json",
       "type": "process",
@@ -1829,13 +1853,9 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-facts-workshop-checkin-tally",
-    "section-faq-museum-visit-reference-desk",
-    "section-features-library-resource-threads",
-    "section-process-field-service-commissioning-ribbon",
-    "section-faq-school-admissions-drawer",
-    "section-process-repair-cafe-workbench",
-    "section-facts-community-stage-callcard",
-    "section-features-garden-shared-bed-plan"
+    "section-cards-repair-coop-help-roster",
+    "section-faq-equipment-loan-fit-screen",
+    "section-features-shared-kitchen-preparation-plates",
+    "section-process-archive-reading-room-slip"
   ]
 }

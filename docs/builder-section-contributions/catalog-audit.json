@@ -1,10 +1,10 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 296,
-  "remainingTo1000": 704,
+  "acceptedFloor": 300,
+  "remainingTo1000": 700,
   "registryDefinitions": 297,
-  "verifiedOriginalSectionDesigns": 201,
+  "verifiedOriginalSectionDesigns": 205,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
@@ -660,14 +660,9 @@
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "296 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "300 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
-  "unapprovedPrototypeIds": [
-    "section-cards-repair-coop-help-roster",
-    "section-faq-equipment-loan-fit-screen",
-    "section-features-shared-kitchen-preparation-plates",
-    "section-process-archive-reading-room-slip"
-  ],
+  "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
     "hero-captioned-afterbrief"
@@ -731,14 +726,10 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-facts-workshop-checkin-tally",
-    "section-faq-museum-visit-reference-desk",
-    "section-features-library-resource-threads",
-    "section-process-field-service-commissioning-ribbon",
-    "section-faq-school-admissions-drawer",
-    "section-process-repair-cafe-workbench",
-    "section-facts-community-stage-callcard",
-    "section-features-garden-shared-bed-plan"
+    "section-cards-repair-coop-help-roster",
+    "section-faq-equipment-loan-fit-screen",
+    "section-features-shared-kitchen-preparation-plates",
+    "section-process-archive-reading-room-slip"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -748,6 +739,6 @@
       "section-features-shared-kitchen-preparation-plates",
       "section-process-archive-reading-room-slip"
     ],
-    "status": "Focused saved/checked, enlarged-text and native editor checks passed. Visual-review hold; excluded from the verified count."
+    "status": "Passed phone and desktop visual review; 108 checked/saved renders, 108 enlarged-text checks, native picker insertion/Undo and mixed-page editor save/preview/release."
   }
 }
