@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 475,
+  "verifiedDesigns": 489,
   "target": 1000,
-  "remaining": 525,
+  "remaining": 511,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "475 verified layouts. The latest repair and hire layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "489 verified layouts. The latest home transition layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -580,6 +580,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-home-reset-room-service-board",
+      "source": "config/builder-section-contributions/home-transition-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-home-storage-capture-two-pockets",
+      "source": "config/builder-section-contributions/home-transition-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-illustrated-service-deck",
       "source": "config/builder-section-contributions/complete-service-collections.json",
       "type": "cards",
@@ -1006,6 +1018,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-unpack-first-night-lead-and-coda",
+      "source": "config/builder-section-contributions/home-transition-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-workshop-picture-interlude",
       "source": "config/builder-section-contributions/reading-plates.json",
       "type": "content",
@@ -1092,6 +1110,12 @@
     {
       "id": "section-cta-headline-conversation",
       "source": "config/builder-section-contributions/reference-and-action.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-home-setup-visit-request-bottom-window",
+      "source": "config/builder-section-contributions/home-transition-editions.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -1360,6 +1384,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-property-walkthrough-room-notes-reverse",
+      "source": "config/builder-section-contributions/home-transition-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-relocation-desk-address-change-tags",
+      "source": "config/builder-section-contributions/home-transition-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-responsibility-tree",
       "source": "config/builder-section-contributions/features-and-facts-expansion.json",
       "type": "facts",
@@ -1516,6 +1552,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-move-planning-bookend-open-cards",
+      "source": "config/builder-section-contributions/home-transition-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-museum-visit-reference-desk",
       "source": "config/builder-section-contributions/visitor-service-essentials.json",
       "type": "faq",
@@ -1660,6 +1702,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-downsizing-sorting-drawer-stepfold",
+      "source": "config/builder-section-contributions/home-transition-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-editorial-preparation-notes",
       "source": "config/builder-section-contributions/professional-conversations.json",
       "type": "features",
@@ -1722,6 +1770,12 @@
     {
       "id": "section-features-maintenance-preparation-offset",
       "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-moving-week-shared-contact-reference-rail",
+      "source": "config/builder-section-contributions/home-transition-editions.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -1942,6 +1996,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-room-reset-one-area-intake-riser",
+      "source": "config/builder-section-contributions/home-transition-editions.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-service-case-folio",
       "source": "config/builder-media-contributions/service-decision-pages.json",
       "type": "form",
@@ -2082,6 +2142,12 @@
     {
       "id": "section-gallery-garden-stay-illustrated-plates",
       "source": "config/builder-section-contributions/outdoors-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-home-settle-view-pair-gallery",
+      "source": "config/builder-section-contributions/home-transition-editions.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -2274,6 +2340,12 @@
     {
       "id": "section-pricing-handover-premise",
       "source": "config/builder-section-contributions/offer-action-readings.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-home-reset-support-ledger-stack",
+      "source": "config/builder-section-contributions/home-transition-editions.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -2524,6 +2596,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-moving-day-room-label-inset-index",
+      "source": "config/builder-section-contributions/home-transition-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-museum-visit-folio",
       "source": "config/builder-section-contributions/ordered-journeys.json",
       "type": "process",
@@ -2734,6 +2812,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-relocation-check-in-exchange-margin",
+      "source": "config/builder-section-contributions/home-transition-editions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-repair-counter-practice-banner",
       "source": "config/builder-section-contributions/retail-counter-editions.json",
       "type": "testimonials",
@@ -2903,20 +2987,19 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-facts-hire-desk-collection-two-column-tags",
-    "section-cta-repair-booking-corner-punch-card",
-    "section-process-workshop-intake-three-tier-checklog",
-    "section-faq-tool-library-late-return-split-manual",
-    "section-pricing-tool-hire-time-window-margin-notes",
-    "section-cards-repair-pickup-two-window-route",
-    "section-features-equipment-issue-handover-offset-squares",
-    "section-gallery-equipment-bench-inspection-sequence",
-    "section-testimonials-maintenance-note-diagnosis-credits-column",
-    "section-form-workbench-service-request-clamp-sheet",
-    "section-content-repair-studio-before-after-reading-strip",
-    "section-facts-service-centre-parts-list-wrap-bands",
-    "section-cards-service-item-four-state-bench-grid",
-    "section-features-tool-loan-safety-reference-leaf",
-    "section-cta-equipment-return-number-ticket-action"
+    "section-process-moving-day-room-label-inset-index",
+    "section-cards-home-reset-room-service-board",
+    "section-facts-relocation-desk-address-change-tags",
+    "section-faq-move-planning-bookend-open-cards",
+    "section-cta-home-setup-visit-request-bottom-window",
+    "section-pricing-home-reset-support-ledger-stack",
+    "section-features-downsizing-sorting-drawer-stepfold",
+    "section-gallery-home-settle-view-pair-gallery",
+    "section-form-room-reset-one-area-intake-riser",
+    "section-content-unpack-first-night-lead-and-coda",
+    "section-testimonials-relocation-check-in-exchange-margin",
+    "section-facts-property-walkthrough-room-notes-reverse",
+    "section-cards-home-storage-capture-two-pockets",
+    "section-features-moving-week-shared-contact-reference-rail"
   ]
 }

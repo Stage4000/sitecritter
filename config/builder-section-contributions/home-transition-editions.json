@@ -1,0 +1,590 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-process-moving-day-room-label-inset-index",
+      "name": "Moving day room-label inset index",
+      "industry": "Moving services",
+      "description": "A wide top step establishes the label format. Three smaller index steps pack into a two-lane footer, with the last on its own unbroken strip.",
+      "task": "Label boxes so they land in the right room",
+      "hierarchy": "A wide top step establishes the label format. Three smaller index steps pack into a two-lane footer, with the last on its own unbroken strip.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Label boxes so they land in the right room",
+        "steps": [
+          {
+            "heading": "Start with the room",
+            "body": "Use the same short room name on the box and at the destination."
+          },
+          {
+            "heading": "Mark what to open first",
+            "body": "Keep the label on a side that will still be visible when boxes are stacked."
+          },
+          {
+            "heading": "Set aside essentials",
+            "body": "Keep items you need that day in a clearly separate group."
+          },
+          {
+            "heading": "Share the key",
+            "body": "Make sure everyone helping can recognise your labels."
+          }
+        ],
+        "style": {
+          "layout": "section-process-moving-day-room-label-inset-index",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-home-reset-room-service-board",
+      "name": "Home reset room service board",
+      "industry": "Home organizers",
+      "description": "A centered, image-led notice sits over two room links. Its title and image make one vertical piece. The flanking links below use separate inline frames.",
+      "task": "Pick a place to start",
+      "hierarchy": "A centered, image-led notice sits over two room links. Its title and image make one vertical piece. The flanking links below use separate inline frames.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Pick a place to start",
+        "items": [
+          {
+            "heading": "Start in the main room",
+            "body": "Choose one visible surface that would make your everyday routine easier.",
+            "image_url": "/assets/builder-demos/stay-detail.webp",
+            "image_alt": "Example room with a settled arrangement",
+            "button": {
+              "label": "Ask about a room reset",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Clear a work surface",
+            "body": "Tell the organizer what must be easy to reach while you work.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Plan a work surface",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Sort a storage area",
+            "body": "Start with a small collection you can review without moving everything at once.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss storage help",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-home-reset-room-service-board",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-relocation-desk-address-change-tags",
+      "name": "Relocation desk address-change tags",
+      "industry": "Relocation support",
+      "description": "A three-band facts sheet steps left, then right, then left across the page. Every label retains a strong inline border and the bands become continuous on phones.",
+      "task": "Keep new-address details handy",
+      "hierarchy": "A three-band facts sheet steps left, then right, then left across the page. Every label retains a strong inline border and the bands become continuous on phones.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Keep new-address details handy",
+        "facts": [
+          {
+            "value": "Building and unit",
+            "label": "Check the same unit format is used on each update."
+          },
+          {
+            "value": "Move date",
+            "label": "Keep the agreed day and actual access window separate."
+          },
+          {
+            "value": "Reply contact",
+            "label": "Use a contact method you will be able to check during the move."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-relocation-desk-address-change-tags",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-move-planning-bookend-open-cards",
+      "name": "Move planning bookend open cards",
+      "industry": "Relocation planning",
+      "description": "The center question has a taller framed body; matching narrower disclosures flank it on large screens and return to reading order on phones.",
+      "task": "Get the small questions out of the way",
+      "hierarchy": "The center question has a taller framed body; matching narrower disclosures flank it on large screens and return to reading order on phones.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Get the small questions out of the way",
+        "entries": [
+          {
+            "question": "What should I have at hand?",
+            "answer": "Keep the key contact and arrival detail easy to find. Ask before packing anything your helpers will need."
+          },
+          {
+            "question": "What if access is different than expected?",
+            "answer": "Call the contact you agreed with and describe what changed. Wait for an update instead of using an entrance you have not agreed to use."
+          },
+          {
+            "question": "Where does the last box go?",
+            "answer": "Use the room label. If the label is missing, use the agreed spot for unsorted boxes."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-move-planning-bookend-open-cards",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-home-setup-visit-request-bottom-window",
+      "name": "Home setup visit request bottom window",
+      "industry": "Home organizing",
+      "description": "An open heading sits on a wide paper band. A compact note drops into an inset window above the button, which holds a distinct solid edge.",
+      "task": "Ask about an unpacking visit",
+      "hierarchy": "An open heading sits on a wide paper band. A compact note drops into an inset window above the button, which holds a distinct solid edge.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask about an unpacking visit",
+        "body": "Tell the organizer which part of the home needs to work first and what you want to unpack yourselves.",
+        "button": {
+          "label": "Ask about an unpacking visit",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-home-setup-visit-request-bottom-window",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-home-reset-support-ledger-stack",
+      "name": "Home reset support ledger stack",
+      "industry": "Home organization",
+      "description": "A wide first scope fills one side as a longer ledger leaf. Two alternatives on the other side share a slim dividing rail and keep separate actions.",
+      "task": "Compare how much support you want",
+      "hierarchy": "A wide first scope fills one side as a longer ledger leaf. Two alternatives on the other side share a slim dividing rail and keep separate actions.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare how much support you want",
+        "body": "Example formats. Ask the organizer for a current price after describing the room and the result you want.",
+        "plans": [
+          {
+            "heading": "One-room plan",
+            "price": "Set scope",
+            "unit": "for an agreed room",
+            "body": "Work through an area and write down what belongs where.",
+            "badge": "A focused start",
+            "features": [
+              "Agree which surfaces and storage areas are included."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about one room",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Short reset",
+            "price": "By session",
+            "unit": "for a limited area",
+            "body": "Choose one everyday problem to work on at the visit.",
+            "badge": "Keep it small",
+            "features": [
+              "Take note of any items you want to keep available."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss a short reset",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Full home support",
+            "price": "By quote",
+            "unit": "after a walk-through",
+            "body": "Agree what should be done before and after the first visit.",
+            "badge": "More than one room",
+            "features": [
+              "Ask which rooms can be worked on at the same time."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask for a larger scope",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-home-reset-support-ledger-stack",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-downsizing-sorting-drawer-stepfold",
+      "name": "Downsizing sorting drawer stepfold",
+      "industry": "Home downsizing",
+      "description": "Two middle rows share a distinct callback strip, while the first and last set the entry and exit without hiding any list text.",
+      "task": "Set up one place to sort",
+      "hierarchy": "Two middle rows share a distinct callback strip, while the first and last set the entry and exit without hiding any list text.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Set up one place to sort",
+        "items": [
+          "Clear a surface. Choose one space for making decisions about items.",
+          "Set aside paperwork. Keep items needing a later check out of the giveaway pile.",
+          "Name a destination. Put a visible label on boxes that will leave the home.",
+          "Finish one set. Reset the work surface before bringing out the next group."
+        ],
+        "style": {
+          "layout": "section-features-downsizing-sorting-drawer-stepfold",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-home-settle-view-pair-gallery",
+      "name": "Home settle-in view pair gallery",
+      "industry": "Home setup",
+      "description": "Four uncropped references form two paired spreads. The second pair swaps the broad and narrow slots, rather than rendering an equal photo grid.",
+      "task": "Build a room-reading moodboard",
+      "hierarchy": "Four uncropped references form two paired spreads. The second pair swaps the broad and narrow slots, rather than rendering an equal photo grid.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Build a room-reading moodboard",
+        "items": [
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/stay-detail.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-home-settle-view-pair-gallery",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-room-reset-one-area-intake-riser",
+      "name": "Room reset one-area intake riser",
+      "industry": "Home organization",
+      "description": "The enquiry opening leads into a compact identity strip and a longer note in a ruled frame. A separate footer keeps submission distinct.",
+      "task": "Describe the first area to reset",
+      "hierarchy": "The enquiry opening leads into a compact identity strip and a longer note in a ruled frame. A separate footer keeps submission distinct.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Describe the first area to reset",
+        "intro": "Say which room or surface you want to start with and what keeps getting in the way. Do not include door codes or account details.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a room reset enquiry",
+        "success_message": "Your room reset enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-room-reset-one-area-intake-riser",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-unpack-first-night-lead-and-coda",
+      "name": "Unpack first night lead and coda",
+      "industry": "Moving and home setup",
+      "description": "The first note rests below an open title and above a wide visual center. A last paragraph sits as a shorter separate note under the photo.",
+      "task": "Make the first evening easier",
+      "hierarchy": "The first note rests below an open title and above a wide visual center. A last paragraph sits as a shorter separate note under the photo.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Make the first evening easier",
+        "body": "Plan what you will want in the first hour, not what should be visible on the first morning. Keep paperwork, a light, a change of clothes and basic toiletries in a bag you can identify easily.\n\nPick one place to set things down after arriving. If others are helping, tell them where that place is so it remains available throughout the day.",
+        "image_url": "/assets/builder-demos/stay-detail.webp",
+        "image_alt": "Example room with a small lamp and settled furniture",
+        "style": {
+          "layout": "section-content-unpack-first-night-lead-and-coda",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-relocation-check-in-exchange-margin",
+      "name": "Relocation check-in exchange margin",
+      "industry": "Relocation support",
+      "description": "Two short example messages pair with corresponding role labels across a common frame. The second has a separate tighter reading panel rather than a duplicate bubble.",
+      "task": "Make handover messages clear",
+      "hierarchy": "Two short example messages pair with corresponding role labels across a common frame. The second has a separate tighter reading panel rather than a duplicate bubble.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Make handover messages clear",
+        "quotes": [
+          {
+            "quote": "We have the address and arrival window. Is the same person still meeting us?",
+            "name": "Example move check-in",
+            "role": "Confirm the contact",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Use the agreed entrance. I’ll tell you when the room is ready; please wait for that message.",
+            "name": "Example location reply",
+            "role": "Keep the next action explicit",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-relocation-check-in-exchange-margin",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-property-walkthrough-room-notes-reverse",
+      "name": "Property walkthrough room notes reverse",
+      "industry": "Home setup",
+      "description": "Notes use a diagonal sheet: short first and last notes flank the broad central work-area label, with distinct upper and lower edges on a wide screen.",
+      "task": "Notice what needs a follow-up",
+      "hierarchy": "Notes use a diagonal sheet: short first and last notes flank the broad central work-area label, with distinct upper and lower edges on a wide screen.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Notice what needs a follow-up",
+        "facts": [
+          {
+            "value": "Access",
+            "label": "Notice whether doors and paths can stay clear."
+          },
+          {
+            "value": "Main work area",
+            "label": "Write down what must be usable as soon as you arrive."
+          },
+          {
+            "value": "Next check",
+            "label": "Leave a note with the question and who can answer it."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-property-walkthrough-room-notes-reverse",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-home-storage-capture-two-pockets",
+      "name": "Home storage capture two pockets",
+      "industry": "Home storage",
+      "description": "Both options start on a single strong line, then open to equal details. The second sits inside a pocket with its own independent action.",
+      "task": "Choose between two storage approaches",
+      "hierarchy": "Both options start on a single strong line, then open to equal details. The second sits inside a pocket with its own independent action.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose between two storage approaches",
+        "items": [
+          {
+            "heading": "Keep it close",
+            "body": "Keep things used most days easy to reach. Ask what should stay on a shelf or work surface.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Talk through everyday storage",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Put it away",
+            "body": "Choose places for items you need less often. Leave a clear label so you can find them later.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Plan longer-term storage",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-home-storage-capture-two-pockets",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-moving-week-shared-contact-reference-rail",
+      "name": "Moving week shared contact reference rail",
+      "industry": "Moving services",
+      "description": "A short title stands in a left-hand reference rail and four notes fill a continuous pane on the right. Wide screens pair notes on one line; phones keep them in order.",
+      "task": "Make a move-week contact list",
+      "hierarchy": "A short title stands in a left-hand reference rail and four notes fill a continuous pane on the right. Wide screens pair notes on one line; phones keep them in order.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make a move-week contact list",
+        "items": [
+          "Move contact. Write the name and method everyone should use for questions.",
+          "Access contact. Note who can help with the agreed entrance or arrival.",
+          "Delivery contact. Keep a reference and contact for each expected delivery.",
+          "Household contact. Share which calls someone else can take if you are busy."
+        ],
+        "style": {
+          "layout": "section-features-moving-week-shared-contact-reference-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}
