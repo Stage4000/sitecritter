@@ -259,6 +259,12 @@ final class StoreProductsController
             $variantPath = '/services/' . $service . '/store/products/' . $product . '/variants/' . $variant;
             $before = $request->input('before') === null ? null : $this->number($request->input('before'), 1);
             $context = $this->app->storeProducts()->stockHistoryWorkspace($customer, $service, $product, $variant, $actor, $before);
+            if ($request->input('download') === '1') {
+                return new Response(self::stockHistoryText($context), 200, $headers + [
+                    'Content-Type'=>'text/plain; charset=UTF-8',
+                    'Content-Disposition'=>'attachment; filename="store-stock-history-' . $variant . '.txt"',
+                ]);
+            }
             // Return hints select only native list context, never a destination or source identity.
             $return = [];
             try {
@@ -285,6 +291,40 @@ final class StoreProductsController
         } catch (Throwable) {
             return $this->app->render('customer/store-stock-history-unavailable', ['variantPath'=>$variantPath], 503)->withHeaders($headers);
         }
+    }
+
+    /** @param array<mixed> $context */
+    private static function stockHistoryText(array $context): string
+    {
+        $line = static fn (mixed $value): string => trim(preg_replace('/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/u', ' ', (string) $value) ?? '');
+        $lines = [
+            'Saved stock history',
+            'Product: ' . $line($context['product']['name']),
+            'Variant: ' . $line($context['variant']['name']),
+            'SKU: ' . $line($context['variant']['sku']),
+            'Currently saved stock on hand: ' . (int) $context['variant']['stock_quantity'],
+            '',
+            'Only the saved records shown on this page are included. Older records may not exist.',
+            'This report does not change or reserve stock. Editor identities are not included.',
+        ];
+        if ($context['history'] === []) {
+            $lines[] = '';
+            $lines[] = 'No stock records on this page.';
+        }
+        foreach ($context['history'] as $entry) {
+            $lines[] = '';
+            $lines[] = $line($entry['title']);
+            $lines[] = 'Recorded (server time): ' . $line($entry['recordedAt']);
+            if (!$entry['hasDetails']) {
+                $lines[] = 'Quantity details could not be verified.';
+                continue;
+            }
+            $lines[] = 'Previous stock on hand: ' . ($entry['previous'] ?? 'Not recorded yet');
+            $lines[] = 'Saved stock on hand: ' . $entry['current'];
+            if ($entry['change'] !== null) $lines[] = 'Quantity change: ' . $entry['change'];
+            $lines[] = 'Saved variant version: ' . $entry['revision'];
+        }
+        return implode("\n", $lines) . "\n";
     }
 
     public function stockCountWorksheet(Request $request): Response

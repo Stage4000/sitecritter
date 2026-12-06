@@ -69,6 +69,21 @@ return [
             test_assert_true(str_contains($body,'/variants/1?before=4&amp;stock=low&amp;q=Blue'));
             test_assert_true(str_contains($body,'/stock-history?stock=low&amp;q=Blue&amp;list_before=4'));
             test_assert_true(str_contains($body,'Newest stock records'));
+            $downloadPath='/services/10/store/products/1/variants/1/stock-history?download=1&before='.$first['historyNextBefore'];
+            test_assert_true(str_contains($body,str_replace('&','&amp;',$downloadPath)));
+            $beforeExport=stock_history_state($db);
+            $file=$send('GET',$downloadPath);
+            test_assert_same(200,$file['status']);
+            test_assert_same('text/plain; charset=UTF-8',$file['headers']['Content-Type']);
+            test_assert_same('attachment; filename="store-stock-history-1.txt"',$file['headers']['Content-Disposition']);
+            test_assert_same('private, no-store, max-age=0',$file['headers']['Cache-Control']);
+            test_assert_true(str_contains($file['body'],'Saved variant version: 10'));
+            test_assert_true(!str_contains($file['body'],'Saved variant version: 11'));
+            test_assert_true(!str_contains($file['body'],'Other owner'));
+            test_assert_same($beforeExport,stock_history_state($db));
+            $foreign=$send('GET',$downloadPath,[],2);
+            test_assert_same(404,$foreign['status']);
+            test_assert_true(!isset($foreign['headers']['Content-Disposition']));
         });
     },
     'Only audit records for the owned website product option and action can appear' => static function():void {
