@@ -48,9 +48,9 @@ try {
     $public = new CheckedBuilderReleaseHttp($publication);
     while(($line=fgets(STDIN))!==false){
         $input=json_decode($line,true,512,JSON_THROW_ON_ERROR);$_SESSION['_csrf_token']='publication-fixture-token';
-        if ($service === 1 && isset($input['admittedRequest'])) {
+        if (isset($input['admittedRequest'])) {
             $request = $input['admittedRequest'];
-            $response = $public->respond(1, 1, $request['host'], $request['method'], $request['target']);
+            $response = $public->respond(1, $service, $request['host'], $request['method'], $request['target']);
             echo json_encode(['status' => $status->getValue($response), 'headers' => $headers->getValue($response),
                 'body' => base64_encode($body->getValue($response))], JSON_THROW_ON_ERROR) . "\n";
             flush();

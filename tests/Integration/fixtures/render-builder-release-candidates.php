@@ -20,8 +20,8 @@ try {
     test_assert_same(null,$publication->selected(1,1));
     $first=$publication->publish(1,1,1,1,$publication->review(1,1)['candidate']['id']);
     $previous=$publication->selectedDelivery(1,1);
-    $builder->saveDraft(1,1,$about,['title'=>'Next about destination','slug'=>'/about','hero_heading'=>'Next about destination','hero_body'=>'This revision uses the updated About page.'],null);
-    $publication->save(1,1,1,2,"/old -> /about\n/earlier -> /old",[]);
+    $builder->saveDraft(1,1,$about,['title'=>'Next about destination','slug'=>'/about-us','hero_heading'=>'Next about destination','hero_body'=>'This revision uses the updated About page.'],null);
+    $publication->save(1,1,1,2,"/old -> /about-us\n/earlier -> /old\n/about -> /about-us",[]);
     test_assert_same($previous,$publication->selectedDelivery(1,1));
     test_assert_throws(fn()=>$publication->publish(1,1,1,3,$first),RuntimeException::class,'changed');
     test_assert_same($previous,$publication->selectedDelivery(1,1));
