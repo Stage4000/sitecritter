@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 790,
+  "verifiedDesigns": 806,
   "target": 1000,
-  "remaining": 210,
+  "remaining": 194,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "790 verified layouts. The latest artist residency layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "806 verified layouts. The latest custom sign and display layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -964,6 +964,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-sign-display-job-type-choice-boards",
+      "source": "config/builder-section-contributions/custom-sign-display-orders.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-sign-project-post-approval-resources",
+      "source": "config/builder-section-contributions/custom-sign-display-orders.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-special-order-decision-shelves",
       "source": "config/builder-section-contributions/retail-counter-editions.json",
       "type": "cards",
@@ -1122,6 +1134,12 @@
     {
       "id": "section-content-course-follow-up-reading-bridge",
       "source": "config/builder-section-contributions/independent-course-studios.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-custom-graphic-install-day-brief",
+      "source": "config/builder-section-contributions/custom-sign-display-orders.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1398,6 +1416,12 @@
     {
       "id": "section-content-show-program-cover-plate",
       "source": "config/builder-section-contributions/production-exhibit-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-sign-shop-custom-order-intro-leaf",
+      "source": "config/builder-section-contributions/custom-sign-display-orders.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1722,6 +1746,12 @@
     {
       "id": "section-cta-showroom-lighting-demo-appointment-window",
       "source": "config/builder-section-contributions/specialty-showroom-demos.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-sign-production-sample-finish-request",
+      "source": "config/builder-section-contributions/custom-sign-display-orders.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -2200,6 +2230,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-sign-quote-approval-file-labels",
+      "source": "config/builder-section-contributions/custom-sign-display-orders.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-sign-shop-quote-request-keys",
+      "source": "config/builder-section-contributions/custom-sign-display-orders.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-small-inn-checkout-leave-room-slip",
       "source": "config/builder-section-contributions/independent-guest-stays.json",
       "type": "facts",
@@ -2598,6 +2640,18 @@
     {
       "id": "section-faq-shuttle-missed-pickup-questions",
       "source": "config/builder-section-contributions/local-mobility-services.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-sign-shop-pickup-or-delivery-choices",
+      "source": "config/builder-section-contributions/custom-sign-display-orders.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-sign-shop-proof-and-revision-details",
+      "source": "config/builder-section-contributions/custom-sign-display-orders.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -3004,6 +3058,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-portable-display-take-down-notes",
+      "source": "config/builder-section-contributions/custom-sign-display-orders.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-premise-reading-flow",
       "source": "config/builder-section-contributions/reading-relationships.json",
       "type": "features",
@@ -3054,6 +3114,12 @@
     {
       "id": "section-features-shared-trail-stewardship-planks",
       "source": "config/builder-section-contributions/outdoors-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-sign-proof-three-things-to-review",
+      "source": "config/builder-section-contributions/custom-sign-display-orders.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -3348,6 +3414,12 @@
     {
       "id": "section-form-service-visit-intake-bench",
       "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-sign-shop-quote-request-intake",
+      "source": "config/builder-section-contributions/custom-sign-display-orders.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -3670,6 +3742,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-sign-shop-context-detail-and-surface",
+      "source": "config/builder-section-contributions/custom-sign-display-orders.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-stay-room-contact-rail",
       "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "gallery",
@@ -3798,6 +3876,12 @@
     {
       "id": "section-pricing-creative-commission-scope-fan",
       "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-custom-sign-order-scope-options",
+      "source": "config/builder-section-contributions/custom-sign-display-orders.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -4152,6 +4236,12 @@
     {
       "id": "section-process-course-first-day-readiness-line",
       "source": "config/builder-section-contributions/independent-course-studios.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-custom-sign-proof-to-pickup-track",
+      "source": "config/builder-section-contributions/custom-sign-display-orders.json",
       "type": "process",
       "kind": "typed-section"
     },
@@ -4636,6 +4726,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-sign-project-feedback-at-handoff",
+      "source": "config/builder-section-contributions/custom-sign-display-orders.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-source-headed-quotations",
       "source": "config/builder-section-contributions/professional-conversations.json",
       "type": "testimonials",
@@ -4793,21 +4889,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-artist-residency-call-studio-frontpiece",
-    "section-facts-artist-residency-application-gate-facts",
-    "section-cta-artist-residency-fit-ask-before-applying",
-    "section-cards-residency-studio-use-paths-ribbon",
-    "section-faq-residency-submission-materials-details",
-    "section-pricing-artist-residency-studio-arrangement-grid",
-    "section-process-artist-residency-preparation-pack",
-    "section-features-artist-residency-stay-planning-cues",
-    "section-form-artist-residency-studio-question-intake",
-    "section-gallery-residency-studio-room-and-work-detail-strip",
-    "section-testimonials-artist-residency-studio-handback-prompts",
-    "section-content-artist-residency-public-open-studio-note",
-    "section-facts-artist-studio-residency-arrival-keys",
-    "section-features-artist-residency-end-of-stay-handoff",
-    "section-faq-artist-residency-public-output-questions",
-    "section-cards-residency-application-follow-up-resources"
+    "section-content-sign-shop-custom-order-intro-leaf",
+    "section-facts-sign-shop-quote-request-keys",
+    "section-cta-sign-production-sample-finish-request",
+    "section-cards-sign-display-job-type-choice-boards",
+    "section-faq-sign-shop-proof-and-revision-details",
+    "section-pricing-custom-sign-order-scope-options",
+    "section-process-custom-sign-proof-to-pickup-track",
+    "section-features-sign-proof-three-things-to-review",
+    "section-form-sign-shop-quote-request-intake",
+    "section-gallery-sign-shop-context-detail-and-surface",
+    "section-testimonials-sign-project-feedback-at-handoff",
+    "section-content-custom-graphic-install-day-brief",
+    "section-facts-sign-quote-approval-file-labels",
+    "section-features-portable-display-take-down-notes",
+    "section-faq-sign-shop-pickup-or-delivery-choices",
+    "section-cards-sign-project-post-approval-resources"
   ]
 }

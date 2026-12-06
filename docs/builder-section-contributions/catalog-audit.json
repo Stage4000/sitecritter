@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 790,
-  "remainingTo1000": 210,
-  "registryDefinitions": 787,
-  "verifiedOriginalSectionDesigns": 695,
+  "acceptedFloor": 806,
+  "remainingTo1000": 194,
+  "registryDefinitions": 803,
+  "verifiedOriginalSectionDesigns": 711,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 101,
-    "content": 76,
-    "cta": 51,
-    "facts": 87,
-    "faq": 80,
-    "features": 81,
-    "form": 50,
-    "gallery": 53,
+    "cards": 103,
+    "content": 78,
+    "cta": 52,
+    "facts": 89,
+    "faq": 82,
+    "features": 83,
+    "form": 51,
+    "gallery": 54,
     "hero": 38,
-    "pricing": 57,
-    "process": 64,
-    "testimonials": 49
+    "pricing": 58,
+    "process": 65,
+    "testimonials": 50
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -1225,10 +1225,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/custom-sign-display-orders.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "790 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "806 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1294,22 +1311,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-artist-residency-call-studio-frontpiece",
-    "section-facts-artist-residency-application-gate-facts",
-    "section-cta-artist-residency-fit-ask-before-applying",
-    "section-cards-residency-studio-use-paths-ribbon",
-    "section-faq-residency-submission-materials-details",
-    "section-pricing-artist-residency-studio-arrangement-grid",
-    "section-process-artist-residency-preparation-pack",
-    "section-features-artist-residency-stay-planning-cues",
-    "section-form-artist-residency-studio-question-intake",
-    "section-gallery-residency-studio-room-and-work-detail-strip",
-    "section-testimonials-artist-residency-studio-handback-prompts",
-    "section-content-artist-residency-public-open-studio-note",
-    "section-facts-artist-studio-residency-arrival-keys",
-    "section-features-artist-residency-end-of-stay-handoff",
-    "section-faq-artist-residency-public-output-questions",
-    "section-cards-residency-application-follow-up-resources"
+    "section-content-sign-shop-custom-order-intro-leaf",
+    "section-facts-sign-shop-quote-request-keys",
+    "section-cta-sign-production-sample-finish-request",
+    "section-cards-sign-display-job-type-choice-boards",
+    "section-faq-sign-shop-proof-and-revision-details",
+    "section-pricing-custom-sign-order-scope-options",
+    "section-process-custom-sign-proof-to-pickup-track",
+    "section-features-sign-proof-three-things-to-review",
+    "section-form-sign-shop-quote-request-intake",
+    "section-gallery-sign-shop-context-detail-and-surface",
+    "section-testimonials-sign-project-feedback-at-handoff",
+    "section-content-custom-graphic-install-day-brief",
+    "section-facts-sign-quote-approval-file-labels",
+    "section-features-portable-display-take-down-notes",
+    "section-faq-sign-shop-pickup-or-delivery-choices",
+    "section-cards-sign-project-post-approval-resources"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -2012,6 +2029,28 @@
       "section-features-artist-residency-end-of-stay-handoff",
       "section-faq-artist-residency-public-output-questions",
       "section-cards-residency-application-follow-up-resources"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "signDisplayDraftBatch": {
+    "source": "config/builder-section-contributions/custom-sign-display-orders.json",
+    "ids": [
+      "section-content-sign-shop-custom-order-intro-leaf",
+      "section-facts-sign-shop-quote-request-keys",
+      "section-cta-sign-production-sample-finish-request",
+      "section-cards-sign-display-job-type-choice-boards",
+      "section-faq-sign-shop-proof-and-revision-details",
+      "section-pricing-custom-sign-order-scope-options",
+      "section-process-custom-sign-proof-to-pickup-track",
+      "section-features-sign-proof-three-things-to-review",
+      "section-form-sign-shop-quote-request-intake",
+      "section-gallery-sign-shop-context-detail-and-surface",
+      "section-testimonials-sign-project-feedback-at-handoff",
+      "section-content-custom-graphic-install-day-brief",
+      "section-facts-sign-quote-approval-file-labels",
+      "section-features-portable-display-take-down-notes",
+      "section-faq-sign-shop-pickup-or-delivery-choices",
+      "section-cards-sign-project-post-approval-resources"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }
