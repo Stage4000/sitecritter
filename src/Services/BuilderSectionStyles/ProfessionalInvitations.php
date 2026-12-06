@@ -21,18 +21,18 @@ final class ProfessionalInvitations
 [data-builder-block]:is([data-layout="section-testimonials-statement-image-diptychs"],[data-layout="section-testimonials-illustrated-quote-covers"],[data-layout="section-testimonials-working-principle-trail"]) figcaption strong{font-size:1rem;font-weight:750}
 [data-builder-block]:is([data-layout="section-testimonials-statement-image-diptychs"],[data-layout="section-testimonials-illustrated-quote-covers"],[data-layout="section-testimonials-working-principle-trail"]) figcaption span{color:var(--pi-muted)}
 [data-builder-block]:is([data-layout="section-testimonials-statement-image-diptychs"],[data-layout="section-testimonials-illustrated-quote-covers"],[data-layout="section-testimonials-working-principle-trail"]) .builder-entry-image{display:block;width:100%;max-width:100%;height:auto;aspect-ratio:auto;object-fit:contain;margin:0;border-radius:0;box-shadow:none}
-[data-builder-block][data-layout="section-testimonials-statement-image-diptychs"] .builder-entry{padding-block-end:1.5rem;border-block-end:1px solid var(--pi-rule)}
+[data-builder-block][data-layout="section-testimonials-statement-image-diptychs"] .builder-structured-list>.builder-entry{padding-block-end:1.5rem;border-block-end:1px solid var(--pi-rule)}
 [data-builder-block][data-layout="section-testimonials-statement-image-diptychs"] blockquote{grid-row:1}
 [data-builder-block][data-layout="section-testimonials-statement-image-diptychs"] .builder-entry-image{grid-row:2}
 [data-builder-block][data-layout="section-testimonials-statement-image-diptychs"] figcaption{grid-row:3;padding-block-start:1rem;border-block-start:4px solid var(--accent)}
-[data-builder-block][data-layout="section-testimonials-statement-image-diptychs"] .builder-entry:not(:has(>.builder-entry-image)) figcaption{grid-row:2}
-[data-builder-block][data-layout="section-testimonials-illustrated-quote-covers"] .builder-entry{gap:0;background:var(--pi-panel)}
+[data-builder-block][data-layout="section-testimonials-statement-image-diptychs"] .builder-structured-list>.builder-entry:not(:has(>.builder-entry-image)) figcaption{grid-row:2}
+[data-builder-block][data-layout="section-testimonials-illustrated-quote-covers"] .builder-structured-list>.builder-entry{gap:0;background:var(--pi-panel)}
 [data-builder-block][data-layout="section-testimonials-illustrated-quote-covers"] .builder-entry-image{grid-column:1;grid-row:1;align-self:stretch;object-fit:cover;min-height:17rem}
 [data-builder-block][data-layout="section-testimonials-illustrated-quote-covers"] blockquote{grid-column:1;grid-row:1;position:relative;align-self:center;margin:1.5rem;padding:1.5rem;background:var(--pi-panel);border-inline-start:4px solid var(--accent)}
 [data-builder-block][data-layout="section-testimonials-illustrated-quote-covers"] blockquote p{font-size:clamp(1.5rem,2.8vw,2rem);line-height:1.3}
 [data-builder-block][data-layout="section-testimonials-illustrated-quote-covers"] figcaption{grid-column:1;grid-row:2;padding:1.25rem 1.5rem;border-block-end:1px solid var(--pi-rule)}
-[data-builder-block][data-layout="section-testimonials-illustrated-quote-covers"] .builder-entry:not(:has(>.builder-entry-image)) blockquote{margin:0;border-block-start:4px solid var(--accent);border-inline-start:0;padding:2rem}
-[data-builder-block][data-layout="section-testimonials-working-principle-trail"] .builder-entry{padding:1.5rem;background:var(--pi-panel);border-block-start:4px solid var(--accent)}
+[data-builder-block][data-layout="section-testimonials-illustrated-quote-covers"] .builder-structured-list>.builder-entry:not(:has(>.builder-entry-image)) blockquote{margin:0;border-block-start:4px solid var(--accent);border-inline-start:0;padding:2rem}
+[data-builder-block][data-layout="section-testimonials-working-principle-trail"] .builder-structured-list>.builder-entry{padding:1.5rem;background:var(--pi-panel);border-block-start:4px solid var(--accent)}
 [data-builder-block][data-layout="section-testimonials-working-principle-trail"] figcaption{grid-column:1;grid-row:1}
 [data-builder-block][data-layout="section-testimonials-working-principle-trail"] blockquote{grid-column:1;grid-row:2}
 [data-builder-block][data-layout="section-testimonials-working-principle-trail"] .builder-entry-image{grid-column:1;grid-row:3;width:6rem}
@@ -67,18 +67,18 @@ final class ProfessionalInvitations
 [data-builder-block][data-layout="section-form-enquiry-pavilion"] .contact-shell>div:first-child>.small-note{margin-block:1rem 0}
 [data-builder-block][data-layout="section-form-brief-first-contact-spread"] .contact-shell>div:first-child>.content-copy{font-size:clamp(1.35rem,2.8vw,2rem);font-weight:550;line-height:1.4;letter-spacing:-.02em;color:var(--pi-ink)}
 @container professional-invitations (min-width:54em){
-[data-builder-block][data-layout="section-testimonials-statement-image-diptychs"] .builder-entry{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:1.5rem 3rem}
+[data-builder-block][data-layout="section-testimonials-statement-image-diptychs"] .builder-structured-list>.builder-entry{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:1.5rem 3rem}
 [data-builder-block][data-layout="section-testimonials-statement-image-diptychs"] blockquote{grid-row:1;grid-column:1;align-self:center}
 [data-builder-block][data-layout="section-testimonials-statement-image-diptychs"] blockquote p{font-size:clamp(2rem,4.2vw,3.25rem);max-width:22ch}
 [data-builder-block][data-layout="section-testimonials-statement-image-diptychs"] .builder-entry-image{grid-row:1;grid-column:2}
 [data-builder-block][data-layout="section-testimonials-statement-image-diptychs"] figcaption{grid-row:2;grid-column:1/-1;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}
-[data-builder-block][data-layout="section-testimonials-statement-image-diptychs"] .builder-entry:not(:has(>.builder-entry-image)) blockquote{grid-column:1/-1}
+[data-builder-block][data-layout="section-testimonials-statement-image-diptychs"] .builder-structured-list>.builder-entry:not(:has(>.builder-entry-image)) blockquote{grid-column:1/-1}
 [data-builder-block][data-layout="section-testimonials-illustrated-quote-covers"] .builder-structured-list.row{grid-template-columns:repeat(2,minmax(0,1fr));gap:2rem}
-[data-builder-block][data-layout="section-testimonials-illustrated-quote-covers"] .builder-entry:only-child{grid-column:1/-1;max-width:48rem}
+[data-builder-block][data-layout="section-testimonials-illustrated-quote-covers"] .builder-structured-list>.builder-entry:only-child{grid-column:1/-1;max-width:48rem}
 [data-builder-block][data-layout="section-testimonials-working-principle-trail"] .builder-structured-list.row{grid-template-columns:repeat(12,minmax(0,1fr));gap:1.75rem}
-[data-builder-block][data-layout="section-testimonials-working-principle-trail"] .builder-entry{grid-column:1/9;grid-template-columns:minmax(0,1fr) auto;gap:1.5rem;padding:2rem}
-[data-builder-block][data-layout="section-testimonials-working-principle-trail"] .builder-entry:nth-child(3n+2){grid-column:3/11}
-[data-builder-block][data-layout="section-testimonials-working-principle-trail"] .builder-entry:nth-child(3n){grid-column:5/13}
+[data-builder-block][data-layout="section-testimonials-working-principle-trail"] .builder-structured-list>.builder-entry{grid-column:1/9;grid-template-columns:minmax(0,1fr) auto;gap:1.5rem;padding:2rem}
+[data-builder-block][data-layout="section-testimonials-working-principle-trail"] .builder-structured-list>.builder-entry:nth-child(3n+2){grid-column:3/11}
+[data-builder-block][data-layout="section-testimonials-working-principle-trail"] .builder-structured-list>.builder-entry:nth-child(3n){grid-column:5/13}
 [data-builder-block][data-layout="section-testimonials-working-principle-trail"] .builder-entry-image{grid-column:2;grid-row:1;width:4rem}
 [data-builder-block][data-layout="section-testimonials-working-principle-trail"] blockquote{grid-column:1/-1;grid-row:2}
 [data-builder-block][data-layout="section-cta-consultation-statement"]>.shell{grid-template-columns:minmax(0,1fr) minmax(0,2.7fr);gap:2rem 4rem}
@@ -115,9 +115,9 @@ final class ProfessionalInvitations
 [data-builder-block]:is([data-layout="section-testimonials-statement-image-diptychs"],[data-layout="section-testimonials-illustrated-quote-covers"],[data-layout="section-testimonials-working-principle-trail"],[data-layout="section-cta-consultation-statement"],[data-layout="section-cta-title-led-invitation"],[data-layout="section-cta-enquiry-tab-header"],[data-layout="section-form-enquiry-pavilion"],[data-layout="section-form-brief-first-contact-spread"]) h2{font-size:max(1rem,8cqi);max-width:none}
 [data-builder-block]:is([data-layout="section-testimonials-statement-image-diptychs"],[data-layout="section-testimonials-illustrated-quote-covers"],[data-layout="section-testimonials-working-principle-trail"]) blockquote p{font-size:max(1rem,6cqi)}
 [data-builder-block][data-layout="section-testimonials-illustrated-quote-covers"] blockquote{margin:1rem .5rem;padding:1rem .5rem}
-[data-builder-block][data-layout="section-testimonials-illustrated-quote-covers"] .builder-entry:not(:has(>.builder-entry-image)) blockquote{padding:1rem .5rem}
+[data-builder-block][data-layout="section-testimonials-illustrated-quote-covers"] .builder-structured-list>.builder-entry:not(:has(>.builder-entry-image)) blockquote{padding:1rem .5rem}
 [data-builder-block][data-layout="section-testimonials-illustrated-quote-covers"] figcaption{padding:1rem .5rem}
-[data-builder-block][data-layout="section-testimonials-working-principle-trail"] .builder-entry{padding:1rem .5rem}
+[data-builder-block][data-layout="section-testimonials-working-principle-trail"] .builder-structured-list>.builder-entry{padding:1rem .5rem}
 [data-builder-block]:is([data-layout="section-cta-consultation-statement"],[data-layout="section-cta-title-led-invitation"],[data-layout="section-cta-enquiry-tab-header"]) .content-copy{font-size:1rem}
 [data-builder-block][data-layout="section-cta-consultation-statement"] .content-copy{font-size:max(1rem,7cqi)}
 [data-builder-block]:is([data-layout="section-cta-consultation-statement"],[data-layout="section-cta-title-led-invitation"],[data-layout="section-cta-enquiry-tab-header"]) .builder-cta-button{font-size:1rem;padding:1rem .5rem}

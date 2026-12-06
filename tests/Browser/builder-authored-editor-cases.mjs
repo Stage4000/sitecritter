@@ -68,8 +68,14 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
  });
  test('real mixed-industry authored page saves previews and serves checked images at all required widths',{timeout:120000},async t=>{
   const e=await environment(t,1200,'light',true);await mediaRoutes(e.page,e);await e.page.goto(origin+builder+'/pages/'+e.ready.contact);await e.page.locator('#block-studio').waitFor({state:'visible'});
-  const ids=["hero-table-medallion-masthead","hero-retreat-picture-poster","hero-studio-closing-signature","section-cards-illustrated-service-deck","section-cards-scene-title-tiles","section-pricing-consultation-duo","section-pricing-proposal-panels","section-faq-question-card-grid","section-faq-answer-reading-sheets","section-facts-enquiry-signal-tiles","section-facts-planning-diptych","section-cta-enquiry-doorway","section-cta-occasion-centre-stage","section-form-studio-enquiry-wall","section-testimonials-illustrated-principle-notes","section-testimonials-source-headed-quotations","section-features-opening-brief-checks","section-features-editorial-preparation-notes","section-content-cut-corner-letter","section-content-studio-three-zone-article","section-content-photo-led-occasion-article","section-gallery-asymmetric-stay-lookbook","section-gallery-editorial-cover-spread","section-process-stage-placards"];
+  const defaultIds=["hero-table-medallion-masthead","hero-retreat-picture-poster","hero-studio-closing-signature","section-cards-illustrated-service-deck","section-cards-scene-title-tiles","section-pricing-consultation-duo","section-pricing-proposal-panels","section-faq-question-card-grid","section-faq-answer-reading-sheets","section-facts-enquiry-signal-tiles","section-facts-planning-diptych","section-cta-enquiry-doorway","section-cta-occasion-centre-stage","section-form-studio-enquiry-wall","section-testimonials-illustrated-principle-notes","section-testimonials-source-headed-quotations","section-features-opening-brief-checks","section-features-editorial-preparation-notes","section-content-cut-corner-letter","section-content-studio-three-zone-article","section-content-photo-led-occasion-article","section-gallery-asymmetric-stay-lookbook","section-gallery-editorial-cover-spread","section-process-stage-placards"];
+  const focus=(process.env.BUILDER_EDITOR_MIXED_IDS||'').split(',').filter(Boolean);
+  const ids=focus.length?focus:defaultIds;
+  assert.equal(ids.length,new Set(ids).size,'mixed page includes no duplicate layouts');
   const selected=ids.map(id=>{const d=designs.find(d=>d.id===id);assert.ok(d,'admitted real design '+id);return d;});
+  assert.equal(selected.filter(d=>d.content.type==='form').length,1,'one native form on the mixed page');
+  const categories=new Set(selected.map(d=>d.content.type));
+  assert.ok(categories.size>=4,'mixed page proves interoperability across categories');
   const initial=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());for(const d of selected)await choose(e,d);
   const stack=JSON.parse(await e.page.locator('[data-stack-input]').inputValue());assert.deepEqual(stack.slice(0,initial.length),initial);
   const saving=e.page.waitForResponse(r=>r.url()===origin+builder+'/pages/'+e.ready.contact&&r.request().method()==='POST');await keyboard(e.page,e.page.locator('#builder-save-button'));assert.equal((await saving).status(),200);await e.page.getByText(/Draft saved/).first().waitFor();
@@ -91,7 +97,7 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
    assert.equal(await display.locator('form.contact-form').count(),kind==='checked'?1:0);
    if(process.env.BUILDER_AUTHORED_EVIDENCE){mkdirSync(process.env.BUILDER_AUTHORED_EVIDENCE,{recursive:true});await display.screenshot({path:resolve(process.env.BUILDER_AUTHORED_EVIDENCE,`mixed-editor-${kind}-${width}.png`),fullPage:true});if(width===1200)writeFileSync(resolve(process.env.BUILDER_AUTHORED_EVIDENCE,`mixed-editor-${kind}.html`),html);}
   }
-  await display.close();t.diagnostic('Twenty-four mixed-industry designs across twelve categories, existing ordinary content, real saved iframe and immutable checked media: 320/768/1200.');
+  await display.close();t.diagnostic(selected.length+' mixed-industry designs across '+categories.size+' categories, saved iframe and immutable checked media: 320/768/1200.');
  });
  test('authored public-resource insertion preserves a members-only draft including linked pricing',{timeout:60000},async t=>{
   const e=await environment(t,768,'light',true);await e.page.goto(origin+builder+'/pages/'+e.ready.contact);await e.page.locator('#block-studio').waitFor({state:'visible'});await e.page.getByLabel('Who can see this?',{exact:true}).selectOption('members');
