@@ -174,7 +174,7 @@ class FixtureAdmission:
 
 
 @contextmanager
-def protected_authorizer(targets, apache_port):
+def protected_authorizer(targets, server_ports):
     floor = int(Path("/proc/sys/net/ipv4/ip_unprivileged_port_start").read_text())
     sql.require(floor > AUTHORIZER_PORT, "Fixture authorizer port must be privilege-protected")
     engine = FixtureAdmission(targets)
@@ -191,7 +191,7 @@ def protected_authorizer(targets, apache_port):
                     connection, _ = listener.accept()
                 except socket.timeout:
                     continue
-                a.serve_fastcgi(connection, engine, ("80", str(apache_port)))
+                a.serve_fastcgi(connection, engine, server_ports)
 
         thread = threading.Thread(target=execute)
         thread.start()
@@ -204,16 +204,20 @@ def protected_authorizer(targets, apache_port):
 
 
 @contextmanager
-def apache_fixture(targets):
+def apache_fixture(targets, *, tls_fixture=None):
     with tempfile.TemporaryDirectory(prefix="sitecritter-php-db-apache-") as temp:
         root = Path(temp)
         root.chmod(0o755)
         with socket.socket() as available:
             available.bind(("127.0.0.1", 0))
             port = available.getsockname()[1]
+            if tls_fixture:
+                tls_fixture.reserve_port()
         config = root / "apache.conf"
-        modules = "".join(f'LoadModule {name}_module "/usr/lib/apache2/modules/mod_{name}.so"\n' for name in MODULES)
-        config.write_text(f"""
+        module_names = MODULES + (("ssl",) if tls_fixture else ())
+        modules = "".join(f'LoadModule {name}_module "/usr/lib/apache2/modules/mod_{name}.so"\n'
+                          for name in module_names)
+        rendered = f"""
 ServerRoot "{root}"
 ServerName localhost
 Listen 127.0.0.1:{port}
@@ -229,10 +233,16 @@ Group www-data
         Require all denied
     </Location>
 </VirtualHost>
-""" + render_sites(targets, port), encoding="ascii")
+""" + render_sites(targets, port)
+        if tls_fixture:
+            rendered = tls_fixture.configuration(rendered, port)
+        config.write_text(rendered, encoding="ascii")
         argv = [APACHE, "-f", str(config)]
         sql.run(*argv, "-t")
-        with protected_authorizer(targets, port) as admission, (root / "startup.log").open("wb") as log:
+        ports = ("80", str(port))
+        if tls_fixture:
+            ports += ("443", str(tls_fixture.port))
+        with protected_authorizer(targets, ports) as admission, (root / "startup.log").open("wb") as log:
             process = subprocess.Popen(argv + ["-DFOREGROUND"], env=sql.ENV, stdout=log, stderr=log)
             try:
                 for _ in range(50):
@@ -245,7 +255,15 @@ Group www-data
                         time.sleep(0.1)
                 else:
                     raise RuntimeError("Temporary Apache did not become ready")
+                if tls_fixture:
+                    tls_fixture.apache_started(process.pid, port)
                 yield port, admission
+            except Exception:
+                if tls_fixture:
+                    errors = root / "apache-error.log"
+                    if errors.is_file():
+                        tls_fixture.failure(errors.read_text(errors="replace"))
+                raise
             finally:
                 if process.poll() is None:
                     process.terminate()

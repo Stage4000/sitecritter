@@ -69,13 +69,13 @@ class Certificates:
                  '-addext', 'authorityKeyIdentifier=keyid:always')
         return key, cert
 
-    def issue(self, name, issuer, ca=False, san=True, days=2, dates=None):
+    def issue(self, name, issuer, ca=False, san=True, days=2, dates=None, *, names=(PANEL, SITE)):
         key, csr = self.request(name, name + '.authority.invalid' if ca else PANEL)
         cert, ext = self.root / (name + '.crt'), self.root / (name + '.ext')
         settings = ('basicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\n' if ca else
                     'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n')
         settings += 'subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n'
-        if not ca and san: settings += 'subjectAltName=DNS:' + PANEL + ',DNS:' + SITE + '\n'
+        if not ca and san: settings += 'subjectAltName=' + ','.join('DNS:' + host for host in names) + '\n'
         ext.write_text(settings)
         if dates is None:
             self.run('x509', '-req', '-in', csr, '-CA', issuer[1], '-CAkey', issuer[0], '-set_serial',
@@ -140,12 +140,13 @@ class Server:
         if self.thread.is_alive(): raise AssertionError('TLS fixture worker did not stop')
 
 
-def listener_reader(pid, endpoints):
+def listener_reader(pid, endpoints, *, clear_endpoints=()):
     with kernel.LinuxProc().open(pid) as entry: process = entry.process()
     identity = {key: getattr(process, key) for key in ('pid', 'started_ticks', 'uid', 'executable_sha256', 'argv_sha256')}
     identity['config_sha256'] = H  # Config acceptance is a separate scope.
-    rows = [dict(address=address, port=port, protocol='https', namespace_inode=process.namespace_inode,
-                 owner_pid=pid, owner_started_ticks=process.started_ticks) for address, port in endpoints]
+    rows = [dict(address=address, port=port, protocol=protocol, namespace_inode=process.namespace_inode,
+                 owner_pid=pid, owner_started_ticks=process.started_ticks)
+            for protocol, group in (('http', clear_endpoints), ('https', endpoints)) for address, port in group]
     return lambda: kernel.ListenerObservation().observe(identity, rows)
 
 
