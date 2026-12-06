@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 395,
-  "remainingTo1000": 605,
-  "registryDefinitions": 392,
-  "verifiedOriginalSectionDesigns": 300,
+  "acceptedFloor": 407,
+  "remainingTo1000": 593,
+  "registryDefinitions": 404,
+  "verifiedOriginalSectionDesigns": 312,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 51,
-    "content": 34,
-    "cta": 24,
-    "facts": 35,
-    "faq": 35,
-    "features": 32,
-    "form": 24,
-    "gallery": 27,
+    "cards": 52,
+    "content": 35,
+    "cta": 25,
+    "facts": 37,
+    "faq": 36,
+    "features": 33,
+    "form": 25,
+    "gallery": 28,
     "hero": 38,
-    "pricing": 31,
-    "process": 38,
-    "testimonials": 23
+    "pricing": 32,
+    "process": 39,
+    "testimonials": 24
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -783,10 +783,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/companion-care-editions.json": {
+      "entries": 12,
+      "types": {
+        "cta": 1,
+        "facts": 2,
+        "process": 1,
+        "faq": 1,
+        "pricing": 1,
+        "cards": 1,
+        "features": 1,
+        "form": 1,
+        "testimonials": 1,
+        "gallery": 1,
+        "content": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "395 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "407 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -852,20 +869,18 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-faq-stock-collection-flip-stand",
-    "section-facts-tailor-appointment-day-panels",
-    "section-pricing-repair-estimate-scope-tabs",
-    "section-gallery-object-study-atlas",
-    "section-cards-special-order-decision-shelves",
-    "section-process-returns-counter-tickets",
-    "section-cta-shop-front-question-callout",
-    "section-content-materials-care-hanglabel",
-    "section-content-first-collection-reading-break",
-    "section-form-special-order-ruled-request",
-    "section-features-seasonal-shelf-sign-cards",
-    "section-features-online-pickup-preparation-pocket",
-    "section-testimonials-repair-counter-practice-banner",
-    "section-cards-fitting-and-repair-entry-plates"
+    "section-cta-groomer-first-visit-salon-ledge",
+    "section-facts-boarding-handoff-four-corners",
+    "section-process-pet-sitter-access-checkpoints",
+    "section-faq-pet-adoption-aftercare-drawer",
+    "section-pricing-dog-walker-visit-comparison-book",
+    "section-cards-rescue-volunteer-role-crossroads",
+    "section-features-foster-room-reading-rail",
+    "section-form-pet-grooming-quiet-visit-intake",
+    "section-testimonials-training-practice-conversation",
+    "section-gallery-pet-boarding-space-photo-index",
+    "section-content-cat-visits-quiet-room-folio",
+    "section-facts-adoption-meet-join-notice-strip"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1019,5 +1034,23 @@
       "section-cards-fitting-and-repair-entry-plates"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fourteen designs."
+  },
+  "companionDraftBatch": {
+    "source": "config/builder-section-contributions/companion-care-editions.json",
+    "ids": [
+      "section-cta-groomer-first-visit-salon-ledge",
+      "section-facts-boarding-handoff-four-corners",
+      "section-process-pet-sitter-access-checkpoints",
+      "section-faq-pet-adoption-aftercare-drawer",
+      "section-pricing-dog-walker-visit-comparison-book",
+      "section-cards-rescue-volunteer-role-crossroads",
+      "section-features-foster-room-reading-rail",
+      "section-form-pet-grooming-quiet-visit-intake",
+      "section-testimonials-training-practice-conversation",
+      "section-gallery-pet-boarding-space-photo-index",
+      "section-content-cat-visits-quiet-room-folio",
+      "section-facts-adoption-meet-join-notice-strip"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all twelve designs."
   }
 }

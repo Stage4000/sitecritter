@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 395,
+  "verifiedDesigns": 407,
   "target": 1000,
-  "remaining": 605,
+  "remaining": 593,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "395 verified layouts. The latest retail layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "407 verified layouts. The latest companion-care layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -670,6 +670,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-rescue-volunteer-role-crossroads",
+      "source": "config/builder-section-contributions/companion-care-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-revision-handoff-feedback-ledges",
       "source": "config/builder-section-contributions/studio-dispatch-editions.json",
       "type": "cards",
@@ -732,6 +738,12 @@
     {
       "id": "section-content-approval-reading-boundary",
       "source": "config/builder-section-contributions/context-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-cat-visits-quiet-room-folio",
+      "source": "config/builder-section-contributions/companion-care-editions.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -970,6 +982,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-groomer-first-visit-salon-ledge",
+      "source": "config/builder-section-contributions/companion-care-editions.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-group-enquiry-close",
       "source": "config/builder-section-contributions/reading-and-action.json",
       "type": "cta",
@@ -1054,8 +1072,20 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-adoption-meet-join-notice-strip",
+      "source": "config/builder-section-contributions/companion-care-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-arrival-brief",
       "source": "config/builder-section-contributions/facts-and-answers.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-boarding-handoff-four-corners",
+      "source": "config/builder-section-contributions/companion-care-editions.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1300,6 +1330,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-pet-adoption-aftercare-drawer",
+      "source": "config/builder-section-contributions/companion-care-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-pickup-options-bank-book",
       "source": "config/builder-section-contributions/neighborhood-editions.json",
       "type": "faq",
@@ -1422,6 +1458,12 @@
     {
       "id": "section-features-first-meeting-margin-notes",
       "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-foster-room-reading-rail",
+      "source": "config/builder-section-contributions/companion-care-editions.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -1606,6 +1648,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-pet-grooming-quiet-visit-intake",
+      "source": "config/builder-section-contributions/companion-care-editions.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-property-enquiry-workbench",
       "source": "config/builder-section-contributions/visitor-conversations.json",
       "type": "form",
@@ -1768,6 +1816,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-pet-boarding-space-photo-index",
+      "source": "config/builder-section-contributions/companion-care-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-reference-canopy",
       "source": "config/builder-section-contributions/invitation-reference-structures.json",
       "type": "gallery",
@@ -1866,6 +1920,12 @@
     {
       "id": "section-pricing-deliverable-canvas",
       "source": "config/builder-section-contributions/business-conversion-expansion.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-dog-walker-visit-comparison-book",
+      "source": "config/builder-section-contributions/companion-care-editions.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -2116,6 +2176,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-pet-sitter-access-checkpoints",
+      "source": "config/builder-section-contributions/companion-care-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-preparation-bridge",
       "source": "config/builder-section-contributions/planning-architecture.json",
       "type": "process",
@@ -2302,6 +2368,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-training-practice-conversation",
+      "source": "config/builder-section-contributions/companion-care-editions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-volunteer-welcome-quoted-broadsheet",
       "source": "config/builder-section-contributions/neighborhood-editions.json",
       "type": "testimonials",
@@ -2423,19 +2495,17 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-faq-stock-collection-flip-stand",
-    "section-facts-tailor-appointment-day-panels",
-    "section-pricing-repair-estimate-scope-tabs",
-    "section-gallery-object-study-atlas",
-    "section-cards-special-order-decision-shelves",
-    "section-process-returns-counter-tickets",
-    "section-cta-shop-front-question-callout",
-    "section-content-materials-care-hanglabel",
-    "section-content-first-collection-reading-break",
-    "section-form-special-order-ruled-request",
-    "section-features-seasonal-shelf-sign-cards",
-    "section-features-online-pickup-preparation-pocket",
-    "section-testimonials-repair-counter-practice-banner",
-    "section-cards-fitting-and-repair-entry-plates"
+    "section-cta-groomer-first-visit-salon-ledge",
+    "section-facts-boarding-handoff-four-corners",
+    "section-process-pet-sitter-access-checkpoints",
+    "section-faq-pet-adoption-aftercare-drawer",
+    "section-pricing-dog-walker-visit-comparison-book",
+    "section-cards-rescue-volunteer-role-crossroads",
+    "section-features-foster-room-reading-rail",
+    "section-form-pet-grooming-quiet-visit-intake",
+    "section-testimonials-training-practice-conversation",
+    "section-gallery-pet-boarding-space-photo-index",
+    "section-content-cat-visits-quiet-room-folio",
+    "section-facts-adoption-meet-join-notice-strip"
   ]
 }

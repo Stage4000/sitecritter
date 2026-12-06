@@ -42,6 +42,8 @@ for(const id of ["section-facts-neighborhood-hours-arch","section-content-commun
 
 for(const id of ["section-faq-stock-collection-flip-stand","section-facts-tailor-appointment-day-panels","section-pricing-repair-estimate-scope-tabs","section-gallery-object-study-atlas","section-cards-special-order-decision-shelves","section-process-returns-counter-tickets","section-cta-shop-front-question-callout","section-content-materials-care-hanglabel","section-content-first-collection-reading-break","section-form-special-order-ruled-request","section-features-seasonal-shelf-sign-cards","section-features-online-pickup-preparation-pocket","section-testimonials-repair-counter-practice-banner","section-cards-fitting-and-repair-entry-plates"])artDirectionReflowIds.add(id);
 
+for(const id of ["section-cta-groomer-first-visit-salon-ledge","section-facts-boarding-handoff-four-corners","section-process-pet-sitter-access-checkpoints","section-faq-pet-adoption-aftercare-drawer","section-pricing-dog-walker-visit-comparison-book","section-cards-rescue-volunteer-role-crossroads","section-features-foster-room-reading-rail","section-form-pet-grooming-quiet-visit-intake","section-testimonials-training-practice-conversation","section-gallery-pet-boarding-space-photo-index","section-content-cat-visits-quiet-room-folio","section-facts-adoption-meet-join-notice-strip"])artDirectionReflowIds.add(id);
+
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
 function visibleCopy(value,key=''){
