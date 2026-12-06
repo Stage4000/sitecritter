@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import socket
 import subprocess
 import sys
@@ -64,7 +65,7 @@ class GuestPolicy:
         sql.require(os.geteuid() == 0 and os.getenv(sql.OPT_IN) == "1", "Disposable root guest required")
 
 
-def stage_fpm(resources, targets):
+def stage_fpm(resources, targets, private_scope=None):
     config = Path("/etc/sitecritter")
     log = Path("/var/log/sitecritter")
     for path in (config, log):
@@ -88,6 +89,11 @@ def stage_fpm(resources, targets):
         write(resources, data / "fixture.json", json.dumps(payload).encode(), 0o640, target.gid)
         write(resources, Path(target.runtime.base) / "public/index.php", source.read_bytes(),
               0o640, target.frontend_gid, target.uid)
+        if private_scope is not None and target == targets[0]:
+            write(resources, data / "private-probe.json", json.dumps(
+                {**private_scope, 'account': account, 'schema': schema}).encode(), 0o640, target.gid)
+            write(resources, Path(target.runtime.base) / "public/prospective-probe.php",
+                  source.with_name('prospective-probe.php').read_bytes(), 0o640, target.frontend_gid, target.uid)
         write(resources, Path(target.config), fpm.fpm_text(target))
         write(resources, Path(target.fragment), fpm.unit_text(target))
         resources.callback((data / "php-error.log").unlink, missing_ok=True)
@@ -276,12 +282,46 @@ def assert_site(target, response, rows):
                 "PHP returned the wrong tenant identity, database state or isolation result")
 
 
-def rehearse(identities, datadir):
+
+def assert_private_probe(port, targets, scope):
+    """Only a lab marker reader, not a trusted production prospective observer."""
+    import frontend_serving_store as serving
+    target = targets[0]
+    binding = serving.PrivateProbeBinding(scope['host'], target.service_id, target.customer_id, 1, 1, 1, 1,
+                                          '0' * 64, '0' * 64)
+    evidence = serving.PrivateProspectiveEvidence(binding, 1, scope['runtime_attempt_id'], scope['fpm_generation'],
+                                                  '0' * 64)
+    with http_client(port) as connection:
+        path = '/prospective-probe.php?nonce=' + scope['nonce']
+        def get(host, url, method='GET'):
+            connection.request(method, url, headers={'Host': host})
+            with connection.getresponse() as response:
+                return response.status, response.read(8192)
+        status, body = get(HOSTS[0], path)
+        sql.require(status == 200 and body == serving.PrivateProbeHandler.expected_body(evidence, scope['nonce']),
+                    'Actual FPM did not return the exact private probe marker from scoped SQL')
+        wrong = ('1' if scope['nonce'][0] == '0' else '0') + scope['nonce'][1:]
+        for host, url, method in ((HOSTS[0], '/prospective-probe.php?nonce=' + wrong, 'GET'),
+                                  (HOSTS[0], path + '&extra=1', 'GET'),
+                                  (HOSTS[0], path + '&nonce=' + scope['nonce'], 'GET'),
+                                  (HOSTS[0], path, 'POST'),
+                                  (HOSTS[1], path, 'GET')):
+            status, _ = get(host, url, method)
+            sql.require(status in (403, 404), 'Wrong nonce, extra input, write method or neighbor reached private marker')
+    print('[PASS] Real loopback Apache and chrooted PHP-FPM returned the exact nonce-bound marker from scoped SQL; wrong nonce, duplicate or extra input, POST, and neighbor refused.')
+    print('COMPONENT_ONLY: the marker ran behind disposable fixture admission, not a commissioned protected observer.')
+
+def rehearse(identities, datadir, *, private_probe=False):
     targets = database_targets(identities)
+    scope = (dict(host=HOSTS[0], nonce=secrets.token_hex(32), service_id=targets[0].service_id,
+                  customer_id=targets[0].customer_id, runtime_attempt_id=41, fpm_generation=9)
+             if private_probe else None)
     with ExitStack() as resources:
-        backend = stage_fpm(resources, targets)
+        backend = stage_fpm(resources, targets, scope)
         originals = [backend.healthy(target)["invocation"] for target in targets]
         with apache_fixture(targets) as (port, admission):
+            if scope is not None:
+                assert_private_probe(port, targets, scope)
             for target, host in zip(targets, HOSTS):
                 starting_rows = ["own write", f"tenant {target.service_id}"]
                 assert_site(target, request(port, host), starting_rows)

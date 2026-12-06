@@ -322,6 +322,31 @@ activation_scenario($server,$serverDsn,static function(string $database,$app,PDO
     test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
     echo "[PASS] Competing/replacement reproof attempts cannot adopt old or prepared successor work\n";
 });
+
+activation_scenario($server,$serverDsn,static function(string $database,$app,PDO $pdo,$observer,array $job,$activation) use($serverDsn): void {
+    $reader=new SiteCritter\Native\CurrentAdmissionAuthority(activation_database($serverDsn,$database),'panel.control.invalid');
+    $observer->hook=static function(string $stage) use($database,$pdo,$job,$reader): void {
+        if ($stage!=='publish') { return; }
+        $row=$pdo->query('SELECT * FROM hosting_frontend_activations')->fetch(PDO::FETCH_ASSOC);
+        $receipt=FrontendActivationLedger::decode($row['receipt_json']);
+        $identity=[(int)$row['id'],(int)$job['id'],(int)$job['attempt_id'],$receipt['generation'],
+            hash('sha256',$row['context_json']),hash('sha256',$row['receipt_json'])];
+        $request=frontend_activation_request();
+        $projection=$reader->currentArmedProbe($request,...$identity);
+        test_assert_same('running',$projection['activation_claim_status']);
+        test_assert_same($identity[5],$projection['activation_receipt_sha256']);
+        test_assert_throws(static fn()=>$reader->currentActivated($request),RuntimeException::class,'admission_denied');
+        $competing=activation_competitor($database,'suspend');
+        test_assert_same('COMMITTED',$competing['status']);
+        test_assert_throws(static fn()=>$reader->currentArmedProbe($request,...$identity),RuntimeException::class);
+        throw new RuntimeException('private_probe_finished_without_publication');
+    };
+    test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'private_probe_finished_without_publication');
+    test_assert_same('armed',$pdo->query('SELECT phase FROM hosting_frontend_activations')->fetchColumn());
+    test_assert_same('held',$activation->deliveryStatus(1));
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+    echo "[PASS] Private armed SQL evidence uses the exact running claim and is revoked by a separate committed suspension without public admission\n";
+});
 $nativeAdmission=getenv('MIGRATION_TEST_NATIVE_ADMISSION')==='1';
 if ($nativeAdmission) {
     test_assert_true(str_contains($serverDsn,'unix_socket='),'Native admission acceptance requires the disposable local MariaDB socket.');
@@ -367,4 +392,4 @@ if ($nativeAdmission) {
     });
 }
 
-echo 'Passed: '.(12+(int)$nativeAdmission)."; Failed: 0 (MariaDB activation/renewal/reproof SQL contention with synthetic OS observations only)\n";
+echo 'Passed: '.(13+(int)$nativeAdmission)."; Failed: 0 (MariaDB activation/renewal/reproof SQL contention with synthetic OS observations only)\n";

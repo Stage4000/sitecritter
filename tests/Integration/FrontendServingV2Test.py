@@ -487,6 +487,127 @@ class ServingTests(unittest.TestCase):
         with self.assertRaises(v.a.Denied): restarted.hold(self.source, self.policy, self.clock)
         with self.assertRaises(v.a.Denied): self.store.head(self.clock, dataclasses.replace(reservation))
 
+
+    def test_expected_private_probe_binding_uses_exact_held_armed_frame_without_writing(self):
+        reservation = self.store.hold(self.source, self.policy, self.clock)
+        context = self.data['context']
+        receipt = self.data['results']['armed']['row']['receipt_json']
+        before = copy.deepcopy(self.io.values), self.store.anchors, list(self.io.events)
+        evidence = self.store.expected_private_probe_binding(reservation, self.source.collect(), HOST, self.clock)
+        self.assertEqual(s.PrivateProbeBinding(
+            HOST, 1, 2, context['activation_id'], context['job_id'], context['attempt_id'],
+            9, v.digest(v.php_json(context)), v.digest(receipt.encode())), evidence)
+        self.assertEqual(before, (self.io.values, self.store.anchors, self.io.events))
+        sql = self.data['results']['armed']['private_probe']
+        self.assertEqual({
+            'activation_id': evidence.activation_id, 'host': evidence.host, 'service_id': evidence.service_id,
+            'customer_id': evidence.customer_id, 'frontend_generation': evidence.frontend_generation,
+            'activation_context_sha256': evidence.context_sha256, 'activation_receipt_sha256': evidence.receipt_sha256,
+        }, {key: sql[key] for key in (
+            'activation_id', 'host', 'service_id', 'customer_id', 'frontend_generation',
+            'activation_context_sha256', 'activation_receipt_sha256')})
+        self.assertEqual('running', sql['activation_claim_status'])
+        self.assertEqual(0, sql['activation_lease_sequence'])
+        self.assertNotEqual(sql['generation'], sql['frontend_generation'])
+        self.assertFalse(self.gate())
+
+    def test_private_probe_binding_denies_copied_or_changed_reservation_and_other_routes(self):
+        reservation = self.store.hold(self.source, self.policy, self.clock)
+        frame = self.source.collect()
+        for store, capability, candidate, host in (
+            (self.store, dataclasses.replace(reservation), frame, HOST),
+            (s.PublicationStore(self.io), reservation, frame, HOST),
+            (self.store, reservation, frame, 'foreign.invalid'),
+            (self.store, reservation, dataclasses.replace(frame, candidate=b'{}'), HOST),
+        ):
+            with self.subTest(host=host), self.assertRaises(v.a.Denied):
+                store.expected_private_probe_binding(capability, candidate, host, self.clock)
+        primary = v.decode(frame.primary)
+        primary['rows'][0]['receipt_json'] = self.data['results']['accepted']['row']['receipt_json']
+        with self.assertRaises(v.a.Denied):
+            self.store.expected_private_probe_binding(
+                reservation, dataclasses.replace(frame, primary=v.canonical(primary)), HOST, self.clock)
+        key = v.ROOT + '/floor.json'
+        value, inode = self.io.values[key]
+        self.io.values[key] = value, inode + 1
+        with self.assertRaises(v.a.Denied):
+            self.store.expected_private_probe_binding(reservation, frame, HOST, self.clock)
+
+    def test_private_probe_binding_denies_cross_boot_or_expired_readback(self):
+        reservation = self.store.hold(self.source, self.policy, self.clock)
+        frame = self.source.collect()
+        start = self.clock.now
+        for first, last in (
+            (('0' * 36, start), (BOOT, start)),
+            ((BOOT, start), ('0' * 36, start + 1)),
+            ((BOOT, start), (BOOT, start + v.a.LEASE_NS)),
+        ):
+            with self.subTest(first=first, last=last):
+                values = iter((first, last))
+                with self.assertRaises(v.a.Denied):
+                    self.store.expected_private_probe_binding(
+                        reservation, frame, HOST, types.SimpleNamespace(sample=lambda: next(values)))
+
+
+    def private_readback_fixture(self):
+        reservation = self.store.hold(self.source, self.policy, self.clock)
+        frame = self.source.collect()
+        evidence = v.a.canonical(v.a.lease_evidence(
+            self.data['context']['fpm_binding'], BOOT, self.clock.now - 100, self.clock.now, True))
+        return reservation, frame, evidence, self.data['results']['armed']['private_probe']
+
+    def test_private_readback_brackets_actual_php_projection_and_fpm_without_opening_the_hold(self):
+        reservation, frame, evidence, projection = self.private_readback_fixture()
+        seen, reads = [], []
+        def primary(identifiers):
+            seen.append(identifiers)
+            return copy.deepcopy(projection)
+        def readiness(sid):
+            reads.append(sid)
+            return evidence
+        before = copy.deepcopy(self.io.values), self.store.anchors
+        reader = s.PrivateProspectiveReadback(self.store, types.SimpleNamespace(current_armed_probe=primary),
+                                               types.SimpleNamespace(read=readiness), self.clock)
+        result = reader.read(reservation, frame, HOST)
+        context = self.data['context']
+        self.assertEqual((1, 1), tuple(reads))
+        self.assertEqual([result.expected, result.expected], seen)
+        self.assertEqual((context['runtime_job_id'], context['runtime_attempt_id'], context['fpm_binding']['generation']),
+                         (result.runtime_job_id, result.runtime_attempt_id, result.fpm_generation))
+        self.assertEqual(before, (self.io.values, self.store.anchors))
+        self.assertFalse(self.gate())
+
+    def test_private_readback_refuses_fpm_sql_and_held_floor_drift(self):
+        for change in ('claim', 'boolean_generation', 'receipt', 'fpm', 'floor', 'expired'):
+            with self.subTest(change=change):
+                self.setUp()
+                reservation, frame, evidence, projection = self.private_readback_fixture()
+                calls, reads = [], []
+                def primary(identifiers):
+                    calls.append(identifiers)
+                    value = copy.deepcopy(projection)
+                    if change == 'claim' and len(calls) == 2:
+                        value['activation_claim_status'] = 'completed'
+                    if change == 'boolean_generation':
+                        value['frontend_generation'] = True
+                    if change == 'receipt':
+                        value['activation_receipt_sha256'] = '0' * 64
+                    if change == 'floor' and len(calls) == 2:
+                        path = v.ROOT + '/floor.json'
+                        raw, identity = self.io.values[path]
+                        self.io.values[path] = raw, identity + 1
+                    if change == 'expired' and len(calls) == 2:
+                        self.clock.now += v.a.LEASE_NS
+                    return value
+                def readiness(sid):
+                    reads.append(sid)
+                    return b'{}' if change == 'fpm' and len(reads) == 2 else evidence
+                reader = s.PrivateProspectiveReadback(self.store, types.SimpleNamespace(current_armed_probe=primary),
+                                                       types.SimpleNamespace(read=readiness), self.clock)
+                with self.assertRaises(v.a.Denied):
+                    reader.read(reservation, frame, HOST)
+                self.assertEqual('held', v.decode(self.io.read(v.ROOT + '/floor.json', v.LIMIT))['state'])
+
     def test_producer_requires_exact_armed_primary_and_candidate(self):
         for mutate in (lambda p: p.update(authority='accepted-readonly'),
                        lambda p: p['rows'][0].update(phase='accepted'),
@@ -649,6 +770,256 @@ class OwnedStorageTests(unittest.TestCase):
         self.assertEqual(snapshot, v.Store(self.io).read()); v.validate(snapshot, clock)
         source.renewal = True; clock.now += 1_000_000
         v.Producer(source, Observer(clock), store, policy, clock).publish(renewal=True)
+
+
+
+    @contextlib.contextmanager
+    def private_probe_socket(self):
+        import socket
+        path = self.root / s.PrivateProbeExchange.PATH.lstrip('/')
+        path.parent.chmod(0o700)
+        fd = self.files.parent(s.PrivateProbeExchange.PATH)
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+                server.bind(f'/proc/self/fd/{fd}/{path.name}')
+                path.chmod(0o600)
+                server.listen(1)
+                server.settimeout(2)
+                yield server, path
+        finally:
+            path.unlink(missing_ok=True)
+            os.close(fd)
+
+    def private_exchange_evidence(self):
+        clock = Clock()
+        source = Source(copy.deepcopy(fixture()))
+        store = s.PublicationStore(self.io)
+        policy = types.SimpleNamespace(role='root', assert_enabled=lambda: None)
+        reservation = store.hold(source, policy, clock)
+        frame = source.collect()
+        context = source.data['context']
+        expected = store.expected_private_probe_binding(reservation, frame, HOST, clock)
+        return s.PrivateProspectiveEvidence(expected, context['runtime_job_id'], context['runtime_attempt_id'],
+                                           context['fpm_binding']['generation'], 'b' * 64)
+
+    def probe_server_reply(self, server, mode, path):
+        import socket
+        with server.accept()[0] as connection:
+            connection.settimeout(2)
+            raw = bytearray()
+            while len(raw) <= 8192:
+                part = connection.recv(8193 - len(raw))
+                if not part:
+                    break
+                raw.extend(part)
+            if mode == 'wrong_pid':
+                self.assertEqual(b'', raw)
+                return None
+            self.assertTrue(raw.endswith(b'\n'))
+            request = v.decode(bytes(raw[:-1]))
+            self.assertEqual('private-frontend-probe', request['purpose'])
+            reply = dict(request, purpose='private-frontend-probe-reply', status=200, body_sha256='d' * 64)
+            if mode == 'nonce':
+                reply['nonce'] = 'f' * 64
+            if mode == 'generation':
+                reply['frontend_generation'] += 1
+            wire = v.canonical(reply) + b'\n'
+            if mode == 'trailing':
+                wire += b'{}\n'
+            if mode == 'oversized':
+                wire += b' ' * 8192
+            if mode == 'replaced':
+                path.unlink()
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as replacement:
+                    replacement.bind(str(path))
+                    path.chmod(0o600)
+                    connection.sendall(wire)
+                return request
+            connection.sendall(wire)
+            return request
+
+    @unittest.skipUnless(hasattr(__import__('socket'), 'SO_PEERCRED') and Path('/proc/self/fd').is_dir(),
+                         'Private probe transport requires Linux kernel credentials.')
+    def test_private_probe_uses_live_unix_credentials_and_exact_bounded_reply(self):
+        import concurrent.futures
+        for mode in ('valid', 'wrong_pid', 'nonce', 'generation', 'trailing', 'oversized', 'replaced'):
+            with self.subTest(mode=mode):
+                if mode != 'valid':
+                    self.setUp()
+                evidence = self.private_exchange_evidence()
+                checks = []
+                peer = s.PrivateProbePeer(os.getpid() + (1 if mode == 'wrong_pid' else 0), 10)
+                guard = types.SimpleNamespace(assert_current=lambda value: checks.append(value))
+                client = s.PrivateProbeExchange(self.files, peer, guard)
+                with self.private_probe_socket() as (server, path), concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                    worker = pool.submit(self.probe_server_reply, server, mode, path)
+                    if mode == 'valid':
+                        self.assertEqual('d' * 64, client.exchange(evidence, 'c' * 64))
+                        self.assertEqual([peer, peer, peer], checks)
+                    else:
+                        with self.assertRaises(v.a.Denied):
+                            client.exchange(evidence, 'c' * 64)
+                    request = worker.result(timeout=3)
+                    if request is not None:
+                        self.assertEqual((HOST, 'c' * 64, evidence.runtime_attempt_id),
+                                         (request['host'], request['nonce'], request['runtime_attempt_id']))
+
+
+    @unittest.skipUnless(hasattr(__import__('socket'), 'SO_PEERCRED') and Path('/proc/self/fd').is_dir(),
+                         'Private probe transport requires Linux kernel credentials.')
+    def test_private_probe_collection_brackets_the_live_peer_exchange_with_current_evidence(self):
+        import concurrent.futures
+        for change in (False, True):
+            with self.subTest(change=change):
+                if change:
+                    self.setUp()
+                clock = Clock()
+                source = Source(copy.deepcopy(fixture()))
+                store = s.PublicationStore(self.io)
+                policy = types.SimpleNamespace(role='root', assert_enabled=lambda: None)
+                reservation = store.hold(source, policy, clock)
+                frame = source.collect()
+                binding = source.data['context']['fpm_binding']
+                first = v.a.canonical(v.a.lease_evidence(binding, BOOT, clock.now - 100, clock.now, True))
+                next_lease = v.a.canonical(v.a.lease_evidence(binding, BOOT, clock.now - 200, clock.now, True))
+                projection = source.data['results']['armed']['private_probe']
+                reads = []
+                def readiness(sid):
+                    reads.append(sid)
+                    return next_lease if change and len(reads) > 2 else first
+                readback = s.PrivateProspectiveReadback(
+                    store, types.SimpleNamespace(current_armed_probe=lambda expected: copy.deepcopy(projection)),
+                    types.SimpleNamespace(read=readiness), clock)
+                peer = s.PrivateProbeExchange(self.files, s.PrivateProbePeer(os.getpid(), 10),
+                                              types.SimpleNamespace(assert_current=lambda value: None))
+                probe = s.PrivateProspectiveProbe(readback, peer)
+                with self.private_probe_socket() as (server, path), concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                    work = pool.submit(self.probe_server_reply, server, 'valid', path)
+                    if change:
+                        with self.assertRaisesRegex(v.a.Denied, 'probe_observation_changed'):
+                            probe.collect(reservation, frame, HOST)
+                    else:
+                        result = probe.collect(reservation, frame, HOST)
+                        self.assertEqual('d' * 64, result.body_sha256)
+                        self.assertEqual(v.digest(first), result.evidence.fpm_evidence_sha256)
+                    request = work.result(timeout=3)
+                    self.assertEqual(64, len(request['nonce']))
+                    v.sha(request['nonce'])
+                    self.assertEqual(v.digest(first), request['fpm_evidence_sha256'])
+                    self.assertEqual([1, 1, 1, 1], reads)
+                    self.assertEqual('held', v.decode(self.io.read(v.ROOT + '/floor.json', v.LIMIT))['state'])
+
+    @unittest.skipUnless(hasattr(__import__('socket'), 'SO_PEERCRED') and Path('/proc/self/fd').is_dir(),
+                         'Private probe transport requires Linux kernel credentials.')
+    def test_private_probe_refuses_untrusted_permissions_and_a_spent_deadline_before_connect(self):
+        import time
+        evidence = self.private_exchange_evidence()
+        peer = s.PrivateProbePeer(os.getpid(), 10)
+        checks = []
+        client = s.PrivateProbeExchange(self.files, peer, types.SimpleNamespace(assert_current=lambda p: checks.append(p)))
+        with self.private_probe_socket() as (_, path):
+            with self.assertRaisesRegex(v.a.Denied, 'probe_peer_timeout'):
+                client.exchange(evidence, 'c' * 64, deadline=time.monotonic() - 1)
+            self.assertEqual([], checks)
+            path.chmod(0o666)
+            with self.assertRaisesRegex(v.a.Denied, 'probe_peer_metadata'):
+                client.exchange(evidence, 'c' * 64)
+            path.chmod(0o600)
+            path.parent.chmod(0o755)
+            with self.assertRaisesRegex(v.a.Denied, 'probe_peer_metadata'):
+                client.exchange(evidence, 'c' * 64)
+
+
+    @unittest.skipUnless(hasattr(__import__('socket'), 'SO_PEERCRED') and Path('/proc/self/fd').is_dir(),
+                         'Private probe transport requires Linux kernel credentials.')
+    def test_private_handler_checks_exact_evidence_and_measured_body_before_replying(self):
+        import concurrent.futures
+        for mode in ('good', 'foreign_host', 'different_body'):
+            with self.subTest(mode=mode):
+                if mode != 'good':
+                    self.setUp()
+                clock = Clock()
+                source = Source(copy.deepcopy(fixture()))
+                store = s.PublicationStore(self.io)
+                policy = types.SimpleNamespace(role='root', assert_enabled=lambda: None)
+                reservation = store.hold(source, policy, clock)
+                frame = source.collect()
+                context = source.data['context']
+                fpm_raw = v.a.canonical(v.a.lease_evidence(context['fpm_binding'], BOOT, clock.now - 100, clock.now, True))
+                projection = source.data['results']['armed']['private_probe']
+                readback = s.PrivateProspectiveReadback(
+                    store, types.SimpleNamespace(current_armed_probe=lambda expected: copy.deepcopy(projection)),
+                    types.SimpleNamespace(read=lambda sid: fpm_raw), clock)
+                expected = readback.read(reservation, frame, HOST)
+                peer = s.PrivateProbePeer(os.getpid(), 10)
+                guard = types.SimpleNamespace(assert_current=lambda value: None)
+                called = []
+                def fetch(evidence, nonce, deadline):
+                    called.append((evidence, nonce))
+                    body = s.PrivateProbeHandler.expected_body(evidence, nonce)
+                    return s.PrivateProbeBody(200, body if mode != 'different_body' else b'wrong marker')
+                handler = s.PrivateProbeHandler(readback, peer, guard, types.SimpleNamespace(get=fetch))
+                client = s.PrivateProbeExchange(self.files, peer, guard)
+                with self.private_probe_socket() as (server, _), concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                    def run_handler():
+                        with server.accept()[0] as stream:
+                            handler.handle(stream, reservation, frame, HOST)
+                    worker = pool.submit(run_handler)
+                    if mode == 'good':
+                        result = s.PrivateProspectiveProbe(readback, client).collect(reservation, frame, HOST)
+                        worker.result(timeout=3)
+                        self.assertEqual(expected, result.evidence)
+                        self.assertEqual(1, len(called))
+                        self.assertEqual(v.digest(s.PrivateProbeHandler.expected_body(*called[0])), result.body_sha256)
+                    else:
+                        bad = expected
+                        if mode == 'foreign_host':
+                            bad = dataclasses.replace(expected, expected=dataclasses.replace(expected.expected, host='foreign.invalid'))
+                        with self.assertRaises(v.a.Denied):
+                            client.exchange(bad, 'c' * 64)
+                        with self.assertRaisesRegex(v.a.Denied, 'probe_handler_binding' if mode == 'foreign_host' else 'probe_handler_body'):
+                            worker.result(timeout=3)
+                        self.assertEqual(0 if mode == 'foreign_host' else 1, len(called))
+                self.assertEqual('held', v.decode(self.io.read(v.ROOT + '/floor.json', v.LIMIT))['state'])
+
+
+    @unittest.skipUnless(Path('/proc/self/fd').is_dir(), 'Private probe peer guard requires Linux procfs.')
+    def test_private_peer_process_guard_pins_live_start_uid_namespace_executable_and_argv(self):
+        import frontend_listener_observation as listener
+        clock = v.Clock()
+        boot, _ = clock.sample()
+        with listener.LinuxProc().open(os.getpid()) as entry:
+            measured = entry.process()
+        peer = s.PrivateProbePeer(measured.pid, measured.started_ticks)
+        s.PrivateProbeProcessGuard(measured, boot).assert_current(peer)
+        with self.assertRaisesRegex(v.a.Denied, 'probe_peer_process_pin'):
+            s.PrivateProbeProcessGuard(measured, boot).assert_current(dataclasses.replace(peer, started_ticks=peer.started_ticks + 1))
+        with self.assertRaisesRegex(v.a.Denied, 'probe_peer_boot'):
+            s.PrivateProbeProcessGuard(measured, '00000000-0000-0000-0000-000000000000').assert_current(peer)
+        for key, val in (('namespace_inode', measured.namespace_inode + 1),
+                         ('executable_sha256', '0' * 64), ('argv_sha256', '1' * 64)):
+            with self.subTest(key=key), self.assertRaisesRegex(v.a.Denied, 'probe_peer_process_changed'):
+                s.PrivateProbeProcessGuard(dataclasses.replace(measured, **{key: val}), boot).assert_current(peer)
+
+    def test_private_probe_binding_refuses_byte_identical_replacement_of_real_held_floor(self):
+        clock = Clock()
+        source = Source(copy.deepcopy(fixture()))
+        store = s.PublicationStore(self.io)
+        policy = types.SimpleNamespace(role='root', assert_enabled=lambda: None)
+        reservation = store.hold(source, policy, clock)
+        frame = source.collect()
+        floor = self.root / (v.ROOT + '/floor.json').lstrip('/')
+        before = self.io.owned(v.ROOT + '/floor.json')
+        evidence = store.expected_private_probe_binding(reservation, frame, HOST, clock)
+        self.assertEqual(HOST, evidence.host)
+        self.assertEqual(before, self.io.owned(v.ROOT + '/floor.json'))
+        replacement = floor.with_name('floor-identical-bytes')
+        replacement.write_bytes(before[0]); replacement.chmod(0o644)
+        replacement.replace(floor)
+        self.assertEqual(before[0], floor.read_bytes())
+        self.assertNotEqual(before[1][:2], self.io.owned(v.ROOT + '/floor.json')[1][:2])
+        with self.assertRaises(v.a.Denied):
+            store.expected_private_probe_binding(reservation, frame, HOST, clock)
 
     def test_symlink_hardlink_mode_parent_and_path_refuse(self):
         target = self.root / v.ACCEPTED.lstrip('/'); body = target.read_bytes()

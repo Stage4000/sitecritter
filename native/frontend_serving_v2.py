@@ -733,6 +733,20 @@ def primary(frame, manifest, contexts, *, renewal=False, held=None):
     return leases, arms
 
 
+def checked_frame(frame):
+    """Validate the exact immutable manifests and matching candidate bytes."""
+    if type(frame) is not Frame:
+        refuse('source_frame')
+    artifact, manifest, contexts = pair(frame.artifact, frame.manifest)
+    candidate = decode(frame.candidate, 16 * 1024 * 1024, ordered=True)
+    if (type(candidate) is not dict or list(candidate) != [row['name'] for row in artifact['fragments']]
+            or digest(frame.candidate) != manifest['candidate_sha256']
+            or any(type(candidate[row['name']]) is not str or not 0 < len(candidate[row['name']].encode()) <= 65536
+                   or digest(candidate[row['name']].encode()) != row['sha256'] for row in artifact['fragments'])):
+        refuse('candidate')
+    return artifact, manifest, contexts
+
+
 class Producer:
     """Only a trusted root source selects work; publish accepts no JSON argument.
 
@@ -765,15 +779,7 @@ class Producer:
 
     def _publish(self, renewal):
         initial = self.source.collect()
-        if type(initial) is not Frame:
-            refuse('source_frame')
-        artifact, manifest, contexts = pair(initial.artifact, initial.manifest)
-        candidate = decode(initial.candidate, 16 * 1024 * 1024, ordered=True)
-        if (type(candidate) is not dict or list(candidate) != [row['name'] for row in artifact['fragments']]
-                or digest(initial.candidate) != manifest['candidate_sha256']
-                or any(type(candidate[row['name']]) is not str or not 0 < len(candidate[row['name']].encode()) <= 65536
-                       or digest(candidate[row['name']].encode()) != row['sha256'] for row in artifact['fragments'])):
-            refuse('candidate')
+        artifact, manifest, contexts = checked_frame(initial)
         with self.source.lease(initial), self.store.writer_lease():
             head = self.store.head(self.clock, None if renewal else self.reservation)
             accepted_raw, profile_raw, floor_raw, previous = head

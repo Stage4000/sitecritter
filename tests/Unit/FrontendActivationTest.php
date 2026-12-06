@@ -17,6 +17,55 @@ return [
         test_assert_same(hash('sha256',$json),$after['activation_receipt_sha256']);
         test_assert_true($current['activation_receipt_sha256']!==$after['activation_receipt_sha256']);
     },
+
+    'Private armed projection binds the exact held observation without making public admission available' => static function(): void {
+        [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();
+        $observer->hook=static function(string $stage): void {
+            if ($stage==='publish') { throw new RuntimeException('probe_test_stop'); }
+        };
+        test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'probe_test_stop');
+        $row=$pdo->query('SELECT * FROM hosting_frontend_activations')->fetch(PDO::FETCH_ASSOC);
+        $context=SiteCritter\Native\FrontendActivationLedger::decode($row['context_json']);
+        $receipt=SiteCritter\Native\FrontendActivationLedger::decode($row['receipt_json']);
+        test_assert_same('armed',$row['phase']);
+        $reader=new SiteCritter\Native\CurrentAdmissionAuthority($pdo,'panel.sitecritter.invalid');
+        $req=frontend_activation_request();
+        $identity=[(int)$row['id'],(int)$job['id'],(int)$job['attempt_id'],$receipt['generation'],
+            hash('sha256',$row['context_json']),hash('sha256',$row['receipt_json'])];
+        $evidence=$reader->currentArmedProbe($req,...$identity);
+        test_assert_same($context['activation_id'],$evidence['activation_id']);
+        test_assert_same($context['pins']['generation'],$evidence['frontend_generation']);
+        test_assert_same($context['runtime_attempt_id'],$evidence['attempt_id']);
+        test_assert_same('running',$evidence['activation_claim_status']);
+        test_assert_same(0,$evidence['activation_lease_sequence']);
+        test_assert_same($identity[4],$evidence['activation_context_sha256']);
+        test_assert_same($identity[5],$evidence['activation_receipt_sha256']);
+        test_assert_throws(static fn()=>$reader->currentActivated($req),RuntimeException::class,'admission_denied');
+        require_once dirname(__DIR__,2).'/native/sql-bridge.php';
+        $bridge=new SiteCritter\Native\NativeSqlBridge($pdo,'admission','panel.sitecritter.invalid',4,
+            SiteCritter\Native\native_root_readiness($pdo),'activation-admission-v2');
+        test_assert_throws(static fn()=>$bridge->dispatch(array_replace($req,['operation'=>'admit-activated'])),RuntimeException::class,'admission_denied');
+        test_assert_throws(static fn()=>$bridge->dispatch(array_replace($req,['operation'=>'admit-armed-probe'])),RuntimeException::class,'native_sql');
+        test_assert_same('held',$activation->deliveryStatus((int)$row['id']));
+        test_assert_same($row,$pdo->query('SELECT * FROM hosting_frontend_activations')->fetch(PDO::FETCH_ASSOC));
+        foreach ($identity as $slot=>$value) {
+            $wrong=$identity;$wrong[$slot]=is_int($value)?$value+1:str_repeat('f',64);
+            test_assert_throws(static fn()=>$reader->currentArmedProbe($req,...$wrong),RuntimeException::class,'armed_probe_denied');
+        }
+        test_assert_throws(static fn()=>$reader->currentArmedProbe(array_replace($req,['host'=>'foreign.invalid']),...$identity),RuntimeException::class);
+        $pdo->exec("UPDATE services SET status='suspended'");
+        test_assert_throws(static fn()=>$reader->currentArmedProbe($req,...$identity),RuntimeException::class);
+    },
+    'An accepted public row cannot be used as an armed private projection' => static function(): void {
+        [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$activation->run($job);
+        $row=$pdo->query('SELECT * FROM hosting_frontend_activations')->fetch(PDO::FETCH_ASSOC);
+        $receipt=SiteCritter\Native\FrontendActivationLedger::decode($row['receipt_json']);
+        $reader=new SiteCritter\Native\CurrentAdmissionAuthority($pdo,'panel.sitecritter.invalid');
+        $request=frontend_activation_request();
+        test_assert_same((int)$row['id'],$reader->currentActivated($request)['activation_id']);
+        test_assert_throws(static fn()=>$reader->currentArmedProbe($request,(int)$row['id'],(int)$job['id'],(int)$job['attempt_id'],
+            $receipt['generation'],$receipt['context_sha256'],hash('sha256',$row['receipt_json'])),RuntimeException::class,'admission_denied');
+    },
     'Activation SQLite adapter preserves digit-bearing hashes across conditional acceptance insert and update' => static function(): void {
         [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$activation->run($job);
         $before=$pdo->query('SELECT * FROM hosting_admission_acceptance')->fetch(PDO::FETCH_ASSOC);

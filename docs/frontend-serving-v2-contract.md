@@ -135,6 +135,28 @@ manifests, requires accepted/completed read-only primary authority and a new
 full observation. Expired records may supply history, never request permission
 or cached lease extension.
 
+An internal expected private-probe binding now pairs the original in-process
+held reservation with the exact armed primary projection. It validates the
+immutable artifact, manifest, candidate bytes, approved profile, host inventory,
+initial activation/attempt, observed receipt digest and stable boot/floor before
+returning identifiers. It does not mark the claim accepted, expose an operation,
+modify writer anchors, or replace independently measured FPM/socket and live
+SQL checks. The PHP private read-only projection remains unreachable through
+the public bridge; it refuses if the exact running armed row changes. Contract
+fixtures check Python/PHP identity parity and descriptor tests refuse a
+byte-identical replacement of the held floor. A protected endpoint and a full
+prospective observer are still required.
+
+The private transport component can exchange one bounded, canonical,
+nonce-bound record over an independently pinned local Unix peer. The client
+checks a fixed owner-only directory/socket, kernel credentials, process guard
+and unchanged endpoint before and after I/O. The private handler accepts only
+the same independently checked evidence and a matching marker from its
+controlled endpoint, then rechecks before returning a digest. Neither component
+creates a listener, chooses a public route, installs a factory, or supplies
+real protected endpoint measurements by itself. Component tests use real
+kernel sockets and an explicit synthetic measurement seam.
+
 ## Durable hold and publication
 
 Before configuration effects, `PublicationStore.hold` requires fresh trusted E0
