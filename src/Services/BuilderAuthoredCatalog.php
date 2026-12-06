@@ -109,6 +109,7 @@ use App\Services\BuilderSectionStyles\IndependentNurseryVisits;
 use App\Services\BuilderSectionStyles\IndependentWebStudioProjects;
 use App\Services\BuilderSectionStyles\CommercialCleaningBriefs;
 use App\Services\BuilderSectionStyles\FloralEventOrders;
+use App\Services\BuilderSectionStyles\MarinaVisitorServices;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -159,6 +160,7 @@ final class BuilderAuthoredCatalog
         'independent-web-studio-projects' => IndependentWebStudioProjects::class,
         'commercial-cleaning-briefs' => CommercialCleaningBriefs::class,
         'floral-event-orders' => FloralEventOrders::class,
+        'marina-visitor-services' => MarinaVisitorServices::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,

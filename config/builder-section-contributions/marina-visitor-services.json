@@ -1,0 +1,702 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-waterfront-marina-visitor-arrival-note",
+      "name": "Waterfront marina visitor arrival note",
+      "industry": "Independent marinas",
+      "description": "A low exterior scene shares the first row with a title. A wide intro band and separate enquiry note sit underneath.",
+      "task": "Start with how a visit works",
+      "hierarchy": "A low exterior scene shares the first row with a title. A wide intro band and separate enquiry note sit underneath.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with how a visit works",
+        "body": "Give the office location and say who can confirm a visit, berth or pickup. Ask visitors to use the current arrival instructions rather than relying on an old map.\n\nPut office hours and the visitor contact together in one place.",
+        "image_url": "/assets/builder-demos/stay-hero.webp",
+        "image_alt": "Example exterior wayfinding scene for a waterfront visitor guide",
+        "style": {
+          "layout": "section-content-waterfront-marina-visitor-arrival-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-waterfront-guest-check-in-keys",
+      "name": "Waterfront guest check-in keys",
+      "industry": "Marina visitor desks",
+      "description": "A long first cue holds check-in details. Two smaller cells underneath keep hours and contact notes apart.",
+      "task": "Three things to confirm before the visit",
+      "hierarchy": "A long first cue holds check-in details. Two smaller cells underneath keep hours and contact notes apart.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Three things to confirm before the visit",
+        "facts": [
+          {
+            "value": "Check in",
+            "label": "Use the entry point in the latest message."
+          },
+          {
+            "value": "Time",
+            "label": "Check office hours for the day you plan to visit."
+          },
+          {
+            "value": "Contact",
+            "label": "Use the number or message route in the visit note."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-waterfront-guest-check-in-keys",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-marina-visitor-request-date-panel",
+      "name": "Marina visitor request date panel",
+      "industry": "Waterfront clubs",
+      "description": "A thin title strip sits over a broad reading panel. A separate right-hand slot keeps its request button easy to find.",
+      "task": "Ask about a waterfront visit",
+      "hierarchy": "A thin title strip sits over a broad reading panel. A separate right-hand slot keeps its request button easy to find.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask about a waterfront visit",
+        "body": "Say which dates could work and what you need to arrange. Wait for the office to confirm before making plans that depend on the visit.",
+        "button": {
+          "label": "Ask about a visit",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-marina-visitor-request-date-panel",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-marina-office-visitor-route-cards",
+      "name": "Marina office visitor route cards",
+      "industry": "Marina desks",
+      "description": "An illustrated broad visitor note sits first above two narrower cards for the office and the scheduled handoff.",
+      "task": "Choose which waterfront detail to check",
+      "hierarchy": "An illustrated broad visitor note sits first above two narrower cards for the office and the scheduled handoff.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose which waterfront detail to check",
+        "items": [
+          {
+            "heading": "First visit",
+            "body": "Ask where to start and which parts of the site are open to visitors.",
+            "image_url": "/assets/builder-demos/advisory-hero.webp",
+            "image_alt": "Example visitor reception space for a waterfront guide",
+            "button": {
+              "label": "Ask for visitor details",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Office",
+            "body": "Check where it is and when someone can meet you.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the office",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Planned handoff",
+            "body": "Confirm who will meet whom and what should be ready.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the handoff",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-marina-office-visitor-route-cards",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-marina-visitor-change-and-access-answers",
+      "name": "Marina visitor change and access answers",
+      "industry": "Waterfront visitor teams",
+      "description": "A large opening question holds the main access note. Two shorter route checks sit to its right and each disclose on its own.",
+      "task": "What if the visit plan changes?",
+      "hierarchy": "A large opening question holds the main access note. Two shorter route checks sit to its right and each disclose on its own.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What if the visit plan changes?",
+        "entries": [
+          {
+            "question": "Who should we tell if our time changes?",
+            "answer": "Use the office contact in your confirmation and ask for the latest details."
+          },
+          {
+            "question": "Can we use a different entrance?",
+            "answer": "Ask which areas are open to visitors, and wait for the office to confirm the route."
+          },
+          {
+            "question": "Where will an update appear?",
+            "answer": "Use the contact or page named in the visit message instead of relying on an old notice."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-marina-visitor-change-and-access-answers",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-marina-visitor-service-scope-compare",
+      "name": "Marina visitor service scope compare",
+      "industry": "Waterfront services desks",
+      "description": "A compact first route and wider appointment scope share the upper row. A third quote note runs below, displaying transport and access details separately.",
+      "task": "Compare what a visit may include",
+      "hierarchy": "A compact first route and wider appointment scope share the upper row. A third quote note runs below, displaying transport and access details separately.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare what a visit may include",
+        "body": "Example categories, not published fees or promised space. Ask the office to confirm current options, terms and charges.",
+        "plans": [
+          {
+            "heading": "Office visit",
+            "price": "Check hours",
+            "unit": "for a listed day",
+            "body": "Talk through the available options.",
+            "badge": "Desk visit",
+            "features": [
+              "Confirm the time."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about office visit",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Reserved space",
+            "price": "Ask for terms",
+            "unit": "for the named dates",
+            "body": "Confirm which spot is included and who can use it.",
+            "badge": "Booked visit",
+            "features": [
+              "Check the dates and details."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about reserved space",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Group visit",
+            "price": "By request",
+            "unit": "for agreed capacity",
+            "body": "Tell the office how many people are coming.",
+            "badge": "Group plan",
+            "features": [
+              "Confirm access and timing."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about group visit",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-marina-visitor-service-scope-compare",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-marina-office-visit-confirmation-flow",
+      "name": "Marina office visit confirmation flow",
+      "industry": "Marina operations teams",
+      "description": "Three numbered route steps share a common frame, with a wider middle confirmation and small openers at each edge.",
+      "task": "Get from request to arrival",
+      "hierarchy": "Three numbered route steps share a common frame, with a wider middle confirmation and small openers at each edge.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Get from request to arrival",
+        "steps": [
+          {
+            "heading": "Send the request",
+            "body": "Give the date, purpose and contact."
+          },
+          {
+            "heading": "Check the reply",
+            "body": "Find the arrival point, time and who can meet you."
+          },
+          {
+            "heading": "Save one note",
+            "body": "Keep the newest reply handy."
+          }
+        ],
+        "style": {
+          "layout": "section-process-marina-office-visit-confirmation-flow",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-waterfront-visitor-notice-brief-list",
+      "name": "Waterfront visitor notice brief list",
+      "industry": "Waterfront site coordinators",
+      "description": "A narrow first direction sits beside a wide second cue. Two long rows beneath it keep timing and update details separate.",
+      "task": "Make the visitor notice easy to use",
+      "hierarchy": "A narrow first direction sits beside a wide second cue. Two long rows beneath it keep timing and update details separate.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make the visitor notice easy to use",
+        "items": [
+          "Use the same office name as the site sign.",
+          "Say which visitor entrance is open.",
+          "Give the date and time the notice applies.",
+          "Put later changes in the same place."
+        ],
+        "style": {
+          "layout": "section-features-waterfront-visitor-notice-brief-list",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-marina-visitor-office-enquiry",
+      "name": "Marina visitor office enquiry",
+      "industry": "Independent marina offices",
+      "description": "A wide intro rail sits above a split form. Short contact fields are aligned on the left, with a broad visit note in its own right-side region.",
+      "task": "Ask the office about a visit",
+      "hierarchy": "A wide intro rail sits above a split form. Short contact fields are aligned on the left, with a broad visit note in its own right-side region.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask the office about a visit",
+        "intro": "Share your preferred dates, the reason for the visit and a way to reach you. Do not include booking codes or private records in the first enquiry.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a visit enquiry",
+        "success_message": "Your waterfront visit enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-marina-visitor-office-enquiry",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-marina-reception-landmark-and-detail-photos",
+      "name": "Marina reception landmark and detail photos",
+      "industry": "Waterfront visitor pages",
+      "description": "A wide first context image fills the upper rail. Two unequal pairs below give any landmark close-ups their own image frames.",
+      "task": "Lay out the photos for a visit guide",
+      "hierarchy": "A wide first context image fills the upper rail. Two unequal pairs below give any landmark close-ups their own image frames.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Lay out the photos for a visit guide",
+        "items": [
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/auto-hero.webp",
+          "/assets/builder-demos/studio-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-marina-reception-landmark-and-detail-photos",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-waterfront-visitor-signage-feedback",
+      "name": "Waterfront visitor signage feedback",
+      "industry": "Waterfront guest services",
+      "description": "A wide first prompt stands out on the upper strip. Two shorter notes below keep their captions distinct.",
+      "task": "Ask which direction was clear",
+      "hierarchy": "A wide first prompt stands out on the upper strip. Two shorter notes below keep their captions distinct.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask which direction was clear",
+        "quotes": [
+          {
+            "quote": "Was the office easy to find from the entrance?",
+            "name": "Example visit prompt",
+            "role": "Check the route",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Did the hours match the note you saw?",
+            "name": "Example update question",
+            "role": "Check timing",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What would you put on the sign next time?",
+            "name": "Example closing question",
+            "role": "Improve the notice",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-waterfront-visitor-signage-feedback",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-marina-group-guest-plan-caption",
+      "name": "Marina group guest plan caption",
+      "industry": "Marina club organizers",
+      "description": "The headline and a small venue scene share the top. Two separate full-width notes say how to arrive and where to ask about changes.",
+      "task": "Keep a group visit plan in one place",
+      "hierarchy": "The headline and a small venue scene share the top. Two separate full-width notes say how to arrive and where to ask about changes.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Keep a group visit plan in one place",
+        "body": "Tell the group where to meet, which entrance to use and what time to arrive. Send one current plan so no one has to combine several drafts.\n\nGive the name of the person who will confirm a last-minute change.",
+        "image_url": "/assets/builder-demos/advisory-hero.webp",
+        "image_alt": "Example shared reception room for a group visit plan",
+        "style": {
+          "layout": "section-content-marina-group-guest-plan-caption",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-waterfront-handoff-readback-tickets",
+      "name": "Waterfront handoff readback tickets",
+      "industry": "Waterfront reception desks",
+      "description": "Two uneven top tiles include the date and meeting point. The next row reverses proportions to keep the notes easy to scan.",
+      "task": "Four details to read back at handoff",
+      "hierarchy": "Two uneven top tiles include the date and meeting point. The next row reverses proportions to keep the notes easy to scan.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Four details to read back at handoff",
+        "facts": [
+          {
+            "value": "Meeting point",
+            "label": "Use the place in the current note."
+          },
+          {
+            "value": "Date",
+            "label": "Check which day is booked."
+          },
+          {
+            "value": "Name",
+            "label": "Confirm who is arriving."
+          },
+          {
+            "value": "Contact",
+            "label": "Know who can answer a question on the day."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-waterfront-handoff-readback-tickets",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-waterfront-visitor-follow-up-checks",
+      "name": "Waterfront visitor follow-up checks",
+      "industry": "Waterfront operations teams",
+      "description": "The top pair holds two short questions. Two complete full-width follow-up reminders stack neatly below.",
+      "task": "Use one clear update after a visit",
+      "hierarchy": "The top pair holds two short questions. Two complete full-width follow-up reminders stack neatly below.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Use one clear update after a visit",
+        "items": [
+          "Record which point was easy to find.",
+          "Note which details were misunderstood.",
+          "Tell the office if the posted hours were different.",
+          "Put one suggested change in the next visitor note."
+        ],
+        "style": {
+          "layout": "section-features-waterfront-visitor-follow-up-checks",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-marina-access-and-shared-areas-questions",
+      "name": "Marina access and shared areas questions",
+      "industry": "Waterfront guest desks",
+      "description": "A title on the left sets up three tighter right-hand disclosure faces, with the middle opening in its own inset pocket.",
+      "task": "Check which areas are open to guests",
+      "hierarchy": "A title on the left sets up three tighter right-hand disclosure faces, with the middle opening in its own inset pocket.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Check which areas are open to guests",
+        "entries": [
+          {
+            "question": "Where do visitors check in?",
+            "answer": "Use the office contact to confirm which entrance and meeting point apply."
+          },
+          {
+            "question": "Can guests use the shared space?",
+            "answer": "Ask which spaces are open on the day and whether a host needs to meet you."
+          },
+          {
+            "question": "What if the route is hard to use?",
+            "answer": "Tell the office what information you need and ask for the route or a current photo."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-marina-access-and-shared-areas-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-waterfront-office-contact-next-steps",
+      "name": "Waterfront office contact next steps",
+      "industry": "Marina visitor contact desks",
+      "description": "Three equal visit notes make the upper row. A broad final question spans the bottom and keeps its response separate.",
+      "task": "Find the right next note for your visit",
+      "hierarchy": "Three equal visit notes make the upper row. A broad final question spans the bottom and keeps its response separate.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the right next note for your visit",
+        "items": [
+          {
+            "heading": "Find the entrance",
+            "body": "Check the place in your note.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about entry",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Check a date",
+            "body": "Use the current schedule.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about hours",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Meet a host",
+            "body": "Find who can meet you.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about check-in",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Something has changed",
+            "body": "Tell the office which part of the visit you need to check again.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the office",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-waterfront-office-contact-next-steps",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

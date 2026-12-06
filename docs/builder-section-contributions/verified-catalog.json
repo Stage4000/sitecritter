@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 886,
+  "verifiedDesigns": 902,
   "target": 1000,
-  "remaining": 114,
+  "remaining": 98,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "886 verified layouts. The latest floral event order layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "902 verified layouts. The latest marina visitor service layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -796,6 +796,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-marina-office-visitor-route-cards",
+      "source": "config/builder-section-contributions/marina-visitor-services.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-market-kitchen-order-two-level-plates",
       "source": "config/builder-section-contributions/producer-market-editions.json",
       "type": "cards",
@@ -1090,6 +1096,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-waterfront-office-contact-next-steps",
+      "source": "config/builder-section-contributions/marina-visitor-services.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-web-project-next-review-links",
       "source": "config/builder-section-contributions/independent-web-studio-projects.json",
       "type": "cards",
@@ -1366,6 +1378,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-marina-group-guest-plan-caption",
+      "source": "config/builder-section-contributions/marina-visitor-services.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-material-reference-reading",
       "source": "config/builder-section-contributions/material-reading.json",
       "type": "content",
@@ -1594,6 +1612,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-waterfront-marina-visitor-arrival-note",
+      "source": "config/builder-section-contributions/marina-visitor-services.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-web-studio-preview-notes-rail",
       "source": "config/builder-section-contributions/independent-web-studio-projects.json",
       "type": "content",
@@ -1800,6 +1824,12 @@
     {
       "id": "section-cta-local-ride-access-request-step",
       "source": "config/builder-section-contributions/local-mobility-services.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-marina-visitor-request-date-panel",
+      "source": "config/builder-section-contributions/marina-visitor-services.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -2482,6 +2512,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-waterfront-guest-check-in-keys",
+      "source": "config/builder-section-contributions/marina-visitor-services.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-waterfront-handoff-readback-tickets",
+      "source": "config/builder-section-contributions/marina-visitor-services.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-web-studio-project-start-clarity-facts",
       "source": "config/builder-section-contributions/independent-web-studio-projects.json",
       "type": "facts",
@@ -2712,6 +2754,18 @@
     {
       "id": "section-faq-lighting-demo-stock-and-sample-answers",
       "source": "config/builder-section-contributions/specialty-showroom-demos.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-marina-access-and-shared-areas-questions",
+      "source": "config/builder-section-contributions/marina-visitor-services.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-marina-visitor-change-and-access-answers",
+      "source": "config/builder-section-contributions/marina-visitor-services.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -3496,6 +3550,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-waterfront-visitor-follow-up-checks",
+      "source": "config/builder-section-contributions/marina-visitor-services.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-waterfront-visitor-notice-brief-list",
+      "source": "config/builder-section-contributions/marina-visitor-services.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-website-owner-content-handoff-keys",
       "source": "config/builder-section-contributions/independent-web-studio-projects.json",
       "type": "features",
@@ -3648,6 +3714,12 @@
     {
       "id": "section-form-lighting-showroom-sample-request-register",
       "source": "config/builder-section-contributions/specialty-showroom-demos.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-marina-visitor-office-enquiry",
+      "source": "config/builder-section-contributions/marina-visitor-services.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -4008,6 +4080,12 @@
     {
       "id": "section-gallery-local-ride-pickup-landmark-strip",
       "source": "config/builder-section-contributions/local-mobility-services.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-marina-reception-landmark-and-detail-photos",
+      "source": "config/builder-section-contributions/marina-visitor-services.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -4402,6 +4480,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-marina-visitor-service-scope-compare",
+      "source": "config/builder-section-contributions/marina-visitor-services.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-membership-contribution-ledger",
       "source": "config/builder-section-contributions/neighborhood-editions.json",
       "type": "pricing",
@@ -4788,6 +4872,12 @@
     {
       "id": "section-process-makers-market-foldout",
       "source": "config/builder-section-contributions/arrival-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-marina-office-visit-confirmation-flow",
+      "source": "config/builder-section-contributions/marina-visitor-services.json",
       "type": "process",
       "kind": "typed-section"
     },
@@ -5248,6 +5338,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-waterfront-visitor-signage-feedback",
+      "source": "config/builder-section-contributions/marina-visitor-services.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-website-owner-launch-feedback-cards",
       "source": "config/builder-section-contributions/independent-web-studio-projects.json",
       "type": "testimonials",
@@ -5369,21 +5465,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-floral-studio-event-order-intro",
-    "section-facts-floral-order-event-start-keys",
-    "section-cta-floral-event-ask-for-color-sample",
-    "section-cards-floral-event-order-scope-paths",
-    "section-faq-floral-studio-season-and-swap-questions",
-    "section-pricing-floral-event-order-quote-compare",
-    "section-process-florist-event-order-date-to-handoff",
-    "section-features-florist-shared-vision-list",
-    "section-form-floral-event-date-enquiry-slip",
-    "section-gallery-florist-event-room-and-detail-boards",
-    "section-testimonials-floral-event-handoff-review-prompts",
-    "section-content-floral-pickup-care-note",
-    "section-facts-floral-event-order-count-and-room-map",
-    "section-features-floral-event-final-venue-cues",
-    "section-faq-florist-event-cancel-or-adjust-questions",
-    "section-cards-florist-event-next-note-resources"
+    "section-content-waterfront-marina-visitor-arrival-note",
+    "section-facts-waterfront-guest-check-in-keys",
+    "section-cta-marina-visitor-request-date-panel",
+    "section-cards-marina-office-visitor-route-cards",
+    "section-faq-marina-visitor-change-and-access-answers",
+    "section-pricing-marina-visitor-service-scope-compare",
+    "section-process-marina-office-visit-confirmation-flow",
+    "section-features-waterfront-visitor-notice-brief-list",
+    "section-form-marina-visitor-office-enquiry",
+    "section-gallery-marina-reception-landmark-and-detail-photos",
+    "section-testimonials-waterfront-visitor-signage-feedback",
+    "section-content-marina-group-guest-plan-caption",
+    "section-facts-waterfront-handoff-readback-tickets",
+    "section-features-waterfront-visitor-follow-up-checks",
+    "section-faq-marina-access-and-shared-areas-questions",
+    "section-cards-waterfront-office-contact-next-steps"
   ]
 }
