@@ -32,6 +32,7 @@ return [
     'dashboard renders the scoped connection link for a saved custom website' => static function (): void {
         $policy = new \App\Services\OnboardingService();
         $service = ['id'=>317,'name'=>'Existing site','service_type'=>'website_hosting','status'=>'active',
+            'product_name'=>'Website hosting','plan_name'=>'Existing site plan','billing_status'=>'current',
             'website'=>['id'=>8], 'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'ssl_active']],
             'certificates'=>[['domain_id'=>12,'status'=>'active','expires_at'=>'2099-12-31 00:00:00']]];
         $inCustomerSupport = false;
