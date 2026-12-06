@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 381,
+  "verifiedDesigns": 395,
   "target": 1000,
-  "remaining": 619,
+  "remaining": 605,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "381 verified layouts. The latest neighborhood layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "395 verified layouts. The latest retail layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -550,6 +550,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-fitting-and-repair-entry-plates",
+      "source": "config/builder-section-contributions/retail-counter-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-guesthouse-extra-folders",
       "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "cards",
@@ -688,6 +694,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-special-order-decision-shelves",
+      "source": "config/builder-section-contributions/retail-counter-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-subject-caption-spreads",
       "source": "config/builder-section-contributions/picture-route-folios.json",
       "type": "cards",
@@ -772,6 +784,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-first-collection-reading-break",
+      "source": "config/builder-section-contributions/retail-counter-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-garden-almanac-walk-note",
       "source": "config/builder-section-contributions/outdoors-editions.json",
       "type": "content",
@@ -792,6 +810,12 @@
     {
       "id": "section-content-material-reference-reading",
       "source": "config/builder-section-contributions/material-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-materials-care-hanglabel",
+      "source": "config/builder-section-contributions/retail-counter-editions.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1006,6 +1030,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-shop-front-question-callout",
+      "source": "config/builder-section-contributions/retail-counter-editions.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-title-led-invitation",
       "source": "config/builder-section-contributions/professional-invitations.json",
       "type": "cta",
@@ -1174,6 +1204,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-tailor-appointment-day-panels",
+      "source": "config/builder-section-contributions/retail-counter-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-trail-status-recreation-ledger",
       "source": "config/builder-section-contributions/outdoors-editions.json",
       "type": "facts",
@@ -1336,6 +1372,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-stock-collection-flip-stand",
+      "source": "config/builder-section-contributions/retail-counter-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-venue-quiet-visit-sidebar",
       "source": "config/builder-section-contributions/arrival-editions.json",
       "type": "faq",
@@ -1420,6 +1462,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-online-pickup-preparation-pocket",
+      "source": "config/builder-section-contributions/retail-counter-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-opening-brief-checks",
       "source": "config/builder-section-contributions/professional-conversations.json",
       "type": "features",
@@ -1428,6 +1476,12 @@
     {
       "id": "section-features-premise-reading-flow",
       "source": "config/builder-section-contributions/reading-relationships.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-seasonal-shelf-sign-cards",
+      "source": "config/builder-section-contributions/retail-counter-editions.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -1576,6 +1630,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-special-order-ruled-request",
+      "source": "config/builder-section-contributions/retail-counter-editions.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-studio-enquiry-wall",
       "source": "config/builder-section-contributions/professional-conversations.json",
       "type": "form",
@@ -1686,6 +1746,12 @@
     {
       "id": "section-gallery-market-day-wide-centre-plates",
       "source": "config/builder-section-contributions/neighborhood-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-object-study-atlas",
+      "source": "config/builder-section-contributions/retail-counter-editions.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -1884,6 +1950,12 @@
     {
       "id": "section-pricing-quotation-sheet",
       "source": "config/builder-section-contributions/service-pricing-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-repair-estimate-scope-tabs",
+      "source": "config/builder-section-contributions/retail-counter-editions.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -2092,6 +2164,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-returns-counter-tickets",
+      "source": "config/builder-section-contributions/retail-counter-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-stage-placards",
       "source": "config/builder-section-contributions/planning-architecture.json",
       "type": "process",
@@ -2184,6 +2262,12 @@
     {
       "id": "section-testimonials-principle-reference-plates",
       "source": "config/builder-section-contributions/principle-art-direction.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-repair-counter-practice-banner",
+      "source": "config/builder-section-contributions/retail-counter-editions.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -2339,17 +2423,19 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-facts-neighborhood-hours-arch",
-    "section-content-community-bulletin-announcement-band",
-    "section-cards-donation-dropoff-counter-rhythm",
-    "section-faq-pickup-options-bank-book",
-    "section-form-volunteer-skills-interview-sheet",
-    "section-pricing-membership-contribution-ledger",
-    "section-process-community-pantry-visit-rail",
-    "section-gallery-market-day-wide-centre-plates",
-    "section-cta-community-evening-open-envelope",
-    "section-testimonials-volunteer-welcome-quoted-broadsheet",
-    "section-features-library-volunteer-starter-routes",
-    "section-cards-neighborhood-directory-contact-ladders"
+    "section-faq-stock-collection-flip-stand",
+    "section-facts-tailor-appointment-day-panels",
+    "section-pricing-repair-estimate-scope-tabs",
+    "section-gallery-object-study-atlas",
+    "section-cards-special-order-decision-shelves",
+    "section-process-returns-counter-tickets",
+    "section-cta-shop-front-question-callout",
+    "section-content-materials-care-hanglabel",
+    "section-content-first-collection-reading-break",
+    "section-form-special-order-ruled-request",
+    "section-features-seasonal-shelf-sign-cards",
+    "section-features-online-pickup-preparation-pocket",
+    "section-testimonials-repair-counter-practice-banner",
+    "section-cards-fitting-and-repair-entry-plates"
   ]
 }

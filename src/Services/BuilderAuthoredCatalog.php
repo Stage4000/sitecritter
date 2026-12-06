@@ -76,6 +76,7 @@ use App\Services\BuilderSectionStyles\LearningEditions;
 use App\Services\BuilderSectionStyles\OutdoorsEditions;
 use App\Services\BuilderSectionStyles\StudioDispatchEditions;
 use App\Services\BuilderSectionStyles\NeighborhoodEditions;
+use App\Services\BuilderSectionStyles\RetailCounterEditions;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -93,6 +94,7 @@ final class BuilderAuthoredCatalog
         'outdoors-editions' => OutdoorsEditions::class,
         'studio-dispatch-editions' => StudioDispatchEditions::class,
         'neighborhood-editions' => NeighborhoodEditions::class,
+        'retail-counter-editions' => RetailCounterEditions::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,

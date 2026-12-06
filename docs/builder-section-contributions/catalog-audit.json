@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 381,
-  "remainingTo1000": 619,
-  "registryDefinitions": 378,
-  "verifiedOriginalSectionDesigns": 286,
+  "acceptedFloor": 395,
+  "remainingTo1000": 605,
+  "registryDefinitions": 392,
+  "verifiedOriginalSectionDesigns": 300,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 49,
-    "content": 32,
-    "cta": 23,
-    "facts": 34,
-    "faq": 34,
-    "features": 30,
-    "form": 23,
-    "gallery": 26,
+    "cards": 51,
+    "content": 34,
+    "cta": 24,
+    "facts": 35,
+    "faq": 35,
+    "features": 32,
+    "form": 24,
+    "gallery": 27,
     "hero": 38,
-    "pricing": 30,
-    "process": 37,
-    "testimonials": 22
+    "pricing": 31,
+    "process": 38,
+    "testimonials": 23
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -766,10 +766,27 @@
         "features": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/retail-counter-editions.json": {
+      "entries": 14,
+      "types": {
+        "faq": 1,
+        "facts": 1,
+        "pricing": 1,
+        "gallery": 1,
+        "cards": 2,
+        "process": 1,
+        "cta": 1,
+        "content": 2,
+        "form": 1,
+        "features": 2,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "381 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "395 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -835,18 +852,20 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-facts-neighborhood-hours-arch",
-    "section-content-community-bulletin-announcement-band",
-    "section-cards-donation-dropoff-counter-rhythm",
-    "section-faq-pickup-options-bank-book",
-    "section-form-volunteer-skills-interview-sheet",
-    "section-pricing-membership-contribution-ledger",
-    "section-process-community-pantry-visit-rail",
-    "section-gallery-market-day-wide-centre-plates",
-    "section-cta-community-evening-open-envelope",
-    "section-testimonials-volunteer-welcome-quoted-broadsheet",
-    "section-features-library-volunteer-starter-routes",
-    "section-cards-neighborhood-directory-contact-ladders"
+    "section-faq-stock-collection-flip-stand",
+    "section-facts-tailor-appointment-day-panels",
+    "section-pricing-repair-estimate-scope-tabs",
+    "section-gallery-object-study-atlas",
+    "section-cards-special-order-decision-shelves",
+    "section-process-returns-counter-tickets",
+    "section-cta-shop-front-question-callout",
+    "section-content-materials-care-hanglabel",
+    "section-content-first-collection-reading-break",
+    "section-form-special-order-ruled-request",
+    "section-features-seasonal-shelf-sign-cards",
+    "section-features-online-pickup-preparation-pocket",
+    "section-testimonials-repair-counter-practice-banner",
+    "section-cards-fitting-and-repair-entry-plates"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -980,5 +999,25 @@
       "section-cards-neighborhood-directory-contact-ladders"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all twelve designs."
+  },
+  "retailDraftBatch": {
+    "source": "config/builder-section-contributions/retail-counter-editions.json",
+    "ids": [
+      "section-faq-stock-collection-flip-stand",
+      "section-facts-tailor-appointment-day-panels",
+      "section-pricing-repair-estimate-scope-tabs",
+      "section-gallery-object-study-atlas",
+      "section-cards-special-order-decision-shelves",
+      "section-process-returns-counter-tickets",
+      "section-cta-shop-front-question-callout",
+      "section-content-materials-care-hanglabel",
+      "section-content-first-collection-reading-break",
+      "section-form-special-order-ruled-request",
+      "section-features-seasonal-shelf-sign-cards",
+      "section-features-online-pickup-preparation-pocket",
+      "section-testimonials-repair-counter-practice-banner",
+      "section-cards-fitting-and-repair-entry-plates"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fourteen designs."
   }
 }

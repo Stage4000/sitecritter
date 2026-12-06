@@ -40,6 +40,8 @@ for(const id of ["section-pricing-creative-commission-scope-fan","section-form-e
 
 for(const id of ["section-facts-neighborhood-hours-arch","section-content-community-bulletin-announcement-band","section-cards-donation-dropoff-counter-rhythm","section-faq-pickup-options-bank-book","section-form-volunteer-skills-interview-sheet","section-pricing-membership-contribution-ledger","section-process-community-pantry-visit-rail","section-gallery-market-day-wide-centre-plates","section-cta-community-evening-open-envelope","section-testimonials-volunteer-welcome-quoted-broadsheet","section-features-library-volunteer-starter-routes","section-cards-neighborhood-directory-contact-ladders"])artDirectionReflowIds.add(id);
 
+for(const id of ["section-faq-stock-collection-flip-stand","section-facts-tailor-appointment-day-panels","section-pricing-repair-estimate-scope-tabs","section-gallery-object-study-atlas","section-cards-special-order-decision-shelves","section-process-returns-counter-tickets","section-cta-shop-front-question-callout","section-content-materials-care-hanglabel","section-content-first-collection-reading-break","section-form-special-order-ruled-request","section-features-seasonal-shelf-sign-cards","section-features-online-pickup-preparation-pocket","section-testimonials-repair-counter-practice-banner","section-cards-fitting-and-repair-entry-plates"])artDirectionReflowIds.add(id);
+
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
 function visibleCopy(value,key=''){
