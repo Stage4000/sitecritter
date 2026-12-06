@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 550,
-  "remainingTo1000": 450,
-  "registryDefinitions": 547,
-  "verifiedOriginalSectionDesigns": 455,
+  "acceptedFloor": 566,
+  "remainingTo1000": 434,
+  "registryDefinitions": 563,
+  "verifiedOriginalSectionDesigns": 471,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 71,
-    "content": 46,
-    "cta": 36,
-    "facts": 57,
-    "faq": 50,
-    "features": 51,
-    "form": 35,
-    "gallery": 38,
+    "cards": 73,
+    "content": 48,
+    "cta": 37,
+    "facts": 59,
+    "faq": 52,
+    "features": 53,
+    "form": 36,
+    "gallery": 39,
     "hero": 38,
-    "pricing": 42,
-    "process": 49,
-    "testimonials": 34
+    "pricing": 43,
+    "process": 50,
+    "testimonials": 35
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -970,10 +970,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/precision-care-workshops.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "550 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "566 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1039,22 +1056,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-small-press-release-introduction-spine",
-    "section-facts-bookshop-event-seat-info-gutter",
-    "section-cta-literary-reading-reserve-margin-stop",
-    "section-cards-bookshop-reading-route-pullout-cover",
-    "section-faq-author-event-signing-question-covers",
-    "section-pricing-bookshop-special-order-edition-checklist",
-    "section-process-bookseller-hold-request-press-proof-rail",
-    "section-features-literary-event-moderator-question-rail",
-    "section-form-independent-author-visit-booking-counterfoil",
-    "section-gallery-literary-program-cover-and-detail-spreads",
-    "section-testimonials-reading-group-question-response-folios",
-    "section-content-book-launch-event-takeaway-endpaper",
-    "section-facts-publisher-review-copy-response-tabs",
-    "section-cards-publisher-library-order-planning-cards",
-    "section-features-book-group-host-closed-reading-brief",
-    "section-faq-publisher-return-and-order-bridge-note"
+    "section-content-watch-care-bench-card",
+    "section-facts-instrument-case-intake-key",
+    "section-cta-heirloom-repair-decision-gate",
+    "section-cards-precision-repair-triage-workbench",
+    "section-faq-watch-intake-open-or-closed-tray",
+    "section-pricing-instrument-service-work-order-compare",
+    "section-process-jewelry-service-stop-points",
+    "section-features-reed-instrument-repair-preflight",
+    "section-form-collectible-condition-intake-sidecar",
+    "section-gallery-repair-documentation-pair-and-swatch",
+    "section-testimonials-repair-scope-customer-notes",
+    "section-content-guitar-restoration-scope-edge-label",
+    "section-facts-jewelry-collection-ticket-panes",
+    "section-features-camera-repair-comparison-drawers",
+    "section-faq-clock-workshop-return-guidance",
+    "section-cards-ceramic-repair-object-record"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1427,6 +1444,28 @@
       "section-cards-publisher-library-order-planning-cards",
       "section-features-book-group-host-closed-reading-brief",
       "section-faq-publisher-return-and-order-bridge-note"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "precisionCareDraftBatch": {
+    "source": "config/builder-section-contributions/precision-care-workshops.json",
+    "ids": [
+      "section-content-watch-care-bench-card",
+      "section-facts-instrument-case-intake-key",
+      "section-cta-heirloom-repair-decision-gate",
+      "section-cards-precision-repair-triage-workbench",
+      "section-faq-watch-intake-open-or-closed-tray",
+      "section-pricing-instrument-service-work-order-compare",
+      "section-process-jewelry-service-stop-points",
+      "section-features-reed-instrument-repair-preflight",
+      "section-form-collectible-condition-intake-sidecar",
+      "section-gallery-repair-documentation-pair-and-swatch",
+      "section-testimonials-repair-scope-customer-notes",
+      "section-content-guitar-restoration-scope-edge-label",
+      "section-facts-jewelry-collection-ticket-panes",
+      "section-features-camera-repair-comparison-drawers",
+      "section-faq-clock-workshop-return-guidance",
+      "section-cards-ceramic-repair-object-record"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }

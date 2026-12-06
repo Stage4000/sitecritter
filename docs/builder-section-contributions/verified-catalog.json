@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 550,
+  "verifiedDesigns": 566,
   "target": 1000,
-  "remaining": 450,
+  "remaining": 434,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "550 verified layouts. The latest independent-press layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "566 verified layouts. The latest precision-care layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -532,6 +532,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-ceramic-repair-object-record",
+      "source": "config/builder-section-contributions/precision-care-workshops.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-club-roles-roster-pullout",
       "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "cards",
@@ -714,6 +720,12 @@
     {
       "id": "section-cards-picture-spine-briefs",
       "source": "config/builder-section-contributions/picture-route-folios.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-precision-repair-triage-workbench",
+      "source": "config/builder-section-contributions/precision-care-workshops.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -952,6 +964,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-guitar-restoration-scope-edge-label",
+      "source": "config/builder-section-contributions/precision-care-workshops.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-handover-marginal-record",
       "source": "config/builder-section-contributions/handover-margins.json",
       "type": "content",
@@ -1102,6 +1120,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-watch-care-bench-card",
+      "source": "config/builder-section-contributions/precision-care-workshops.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-workshop-picture-interlude",
       "source": "config/builder-section-contributions/reading-plates.json",
       "type": "content",
@@ -1200,6 +1224,12 @@
     {
       "id": "section-cta-headline-conversation",
       "source": "config/builder-section-contributions/reference-and-action.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-heirloom-repair-decision-gate",
+      "source": "config/builder-section-contributions/precision-care-workshops.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -1450,6 +1480,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-instrument-case-intake-key",
+      "source": "config/builder-section-contributions/precision-care-workshops.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-jewelry-collection-ticket-panes",
+      "source": "config/builder-section-contributions/precision-care-workshops.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-maker-fair-end-of-day-note-rule",
       "source": "config/builder-section-contributions/producer-market-editions.json",
       "type": "facts",
@@ -1650,6 +1692,12 @@
     {
       "id": "section-faq-climbing-centre-induction-dossier",
       "source": "config/builder-section-contributions/arrival-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-clock-workshop-return-guidance",
+      "source": "config/builder-section-contributions/precision-care-workshops.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -1864,6 +1912,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-watch-intake-open-or-closed-tray",
+      "source": "config/builder-section-contributions/precision-care-workshops.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-working-group-new-member-ask-first-block",
       "source": "config/builder-section-contributions/member-chapter-editions.json",
       "type": "faq",
@@ -1902,6 +1956,12 @@
     {
       "id": "section-features-brief-branches",
       "source": "config/builder-section-contributions/features-and-facts-expansion.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-camera-repair-comparison-drawers",
+      "source": "config/builder-section-contributions/precision-care-workshops.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -2050,6 +2110,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-reed-instrument-repair-preflight",
+      "source": "config/builder-section-contributions/precision-care-workshops.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-route-reading-zigzag-milestones",
       "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
       "type": "features",
@@ -2124,6 +2190,12 @@
     {
       "id": "section-form-brief-first-contact-spread",
       "source": "config/builder-section-contributions/professional-invitations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-collectible-condition-intake-sidecar",
+      "source": "config/builder-section-contributions/precision-care-workshops.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -2506,6 +2578,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-repair-documentation-pair-and-swatch",
+      "source": "config/builder-section-contributions/precision-care-workshops.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-research-notebook-sample-margins-gallery",
       "source": "config/builder-section-contributions/focus-work-editions.json",
       "type": "gallery",
@@ -2670,6 +2748,12 @@
     {
       "id": "section-pricing-inclusion-docket",
       "source": "config/builder-section-contributions/offers-and-voices-expansion.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-instrument-service-work-order-compare",
+      "source": "config/builder-section-contributions/precision-care-workshops.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -2928,6 +3012,12 @@
     {
       "id": "section-process-itinerary-axis",
       "source": "config/builder-section-contributions/transaction-journeys.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-jewelry-service-stop-points",
+      "source": "config/builder-section-contributions/precision-care-workshops.json",
       "type": "process",
       "kind": "typed-section"
     },
@@ -3196,6 +3286,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-repair-scope-customer-notes",
+      "source": "config/builder-section-contributions/precision-care-workshops.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-scene-rehearsal-side-note-margin",
       "source": "config/builder-section-contributions/production-exhibit-editions.json",
       "type": "testimonials",
@@ -3353,21 +3449,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-small-press-release-introduction-spine",
-    "section-facts-bookshop-event-seat-info-gutter",
-    "section-cta-literary-reading-reserve-margin-stop",
-    "section-cards-bookshop-reading-route-pullout-cover",
-    "section-faq-author-event-signing-question-covers",
-    "section-pricing-bookshop-special-order-edition-checklist",
-    "section-process-bookseller-hold-request-press-proof-rail",
-    "section-features-literary-event-moderator-question-rail",
-    "section-form-independent-author-visit-booking-counterfoil",
-    "section-gallery-literary-program-cover-and-detail-spreads",
-    "section-testimonials-reading-group-question-response-folios",
-    "section-content-book-launch-event-takeaway-endpaper",
-    "section-facts-publisher-review-copy-response-tabs",
-    "section-cards-publisher-library-order-planning-cards",
-    "section-features-book-group-host-closed-reading-brief",
-    "section-faq-publisher-return-and-order-bridge-note"
+    "section-content-watch-care-bench-card",
+    "section-facts-instrument-case-intake-key",
+    "section-cta-heirloom-repair-decision-gate",
+    "section-cards-precision-repair-triage-workbench",
+    "section-faq-watch-intake-open-or-closed-tray",
+    "section-pricing-instrument-service-work-order-compare",
+    "section-process-jewelry-service-stop-points",
+    "section-features-reed-instrument-repair-preflight",
+    "section-form-collectible-condition-intake-sidecar",
+    "section-gallery-repair-documentation-pair-and-swatch",
+    "section-testimonials-repair-scope-customer-notes",
+    "section-content-guitar-restoration-scope-edge-label",
+    "section-facts-jewelry-collection-ticket-panes",
+    "section-features-camera-repair-comparison-drawers",
+    "section-faq-clock-workshop-return-guidance",
+    "section-cards-ceramic-repair-object-record"
   ]
 }

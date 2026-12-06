@@ -88,6 +88,7 @@ use App\Services\BuilderSectionStyles\RecreationClubEditions;
 use App\Services\BuilderSectionStyles\MemberChapterEditions;
 use App\Services\BuilderSectionStyles\PhotoPrintEditions;
 use App\Services\BuilderSectionStyles\IndependentPressEditions;
+use App\Services\BuilderSectionStyles\PrecisionCareWorkshops;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -117,6 +118,7 @@ final class BuilderAuthoredCatalog
         'member-chapter-editions' => MemberChapterEditions::class,
         'photo-print-editions' => PhotoPrintEditions::class,
         'independent-press-editions' => IndependentPressEditions::class,
+        'precision-care-workshops' => PrecisionCareWorkshops::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,
