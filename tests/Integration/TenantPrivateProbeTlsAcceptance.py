@@ -130,7 +130,11 @@ def rehearse(identities, unused):
 
         capture = routes.ProspectivePair(types.SimpleNamespace(read=fixed_test_readback), fixture.listeners,
                          runtime_abi=fixture.runtime_abi, nonce=iter((nonce, paired_nonce)).__next__)
+        admission.observed()
         measured = capture.collect(None, None, approved)
+        decisions = admission.observed()
+        sql.require(len(decisions) >= 2 and set(decisions) == {(host,primary.service_id,primary.customer_id,7,True)},
+                    'The marker pair did not also traverse current Apache-owned FastCGI generation')
         sql.require(len(checks) == 3 and [row.protocol for row in measured] == ['http','https'],
                     'Missing independently checked protocol pairs')
         for actual, challenge in zip(measured, (nonce,paired_nonce), strict=True):
@@ -172,6 +176,30 @@ def rehearse(identities, unused):
         print('[PASS] Live private route pair refused repeated challenge, certificate drift, authority drift and listener drift.', flush=True)
         path = '/prospective-probe.php?nonce=' + nonce
         expected = serving.PrivateProbeHandler.expected_body(evidence, nonce)
+        # Advance only the fixture's authorizer expectation. The real vhosts
+        # continue submitting their server-owned generation 7 over FastCGI.
+        admission.expect_frontend_generation(primary,host,8)
+        admission.observed()
+        try:
+            with native.http_client(port) as clear:
+                clear.request('GET',path,headers={'Host':host})
+                with clear.getresponse() as response:
+                    stale_http=(response.status,response.read(8193))
+            denied_http=admission.observed()
+            stale_tls=fixture.get(fixture.port,host,host,path)
+            denied_tls=admission.observed()
+            expected_refusal=(host,primary.service_id,primary.customer_id,7,False)
+            for protocol,response,trace in (('http',stale_http,denied_http),('https',stale_tls,denied_tls)):
+                marker = expected in response[1]
+                # Apache may return 401 from its authn branch or 403 from
+                # authz. Either is a refusal only with the exact denied trace.
+                print(f'STALE_AUTHOR_EXTENT {protocol} status={response[0]} marker={marker} '
+                      f'calls={[(row[3],row[4]) for row in trace]}', flush=True)
+                sql.require(response[0] in (401,403) and not marker and set(trace) == {expected_refusal},
+                            'Stale actual FastCGI generation did not refuse the marker')
+        finally:
+            admission.expect_frontend_generation(primary,host,7)
+        print('[PASS] Real HTTP and TLS traverse the protected FastCGI generation; advancing expectation refuses old-vhost markers.', flush=True)
         status, body = fixture.get(fixture.port, host, host, path)
         sql.require((status, body) == (200, expected),
                     f'Correct SNI did not return the real FPM marker: status={status}, bytes={len(body)}')

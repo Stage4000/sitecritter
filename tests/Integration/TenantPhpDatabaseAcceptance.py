@@ -1,5 +1,6 @@
 """Exercise real Apache, chrooted FPM and scoped MariaDB on a disposable Ubuntu guest."""
 
+from collections import deque
 from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 import hashlib
@@ -152,6 +153,8 @@ class FixtureAdmission:
 
     def __init__(self, targets):
         self.by_service = {}
+        self.lock = threading.Lock()
+        self.decisions = deque(maxlen=32)
         for target, host in zip(targets, HOSTS):
             fixture = AdmissionTest()
             fixture.setUp()
@@ -166,11 +169,29 @@ class FixtureAdmission:
 
     def allow(self, raw):
         identity = a.request(raw)
-        fixture = self.by_service.get(identity["service_id"])
-        return fixture is not None and fixture.engine.allow(raw)
+        with self.lock:
+            fixture = self.by_service.get(identity["service_id"])
+            allowed = fixture is not None and fixture.engine.allow(raw)
+            # Lab-only trace: sanitized FastCGI decision fields, not HTTP
+            # headers, paths, credentials, query values or live evidence.
+            self.decisions.append((identity['host'],identity['service_id'],identity['customer_id'],
+                                   identity['frontend_generation'],allowed))
+            return allowed
+
+    def observed(self):
+        with self.lock:
+            output = tuple(self.decisions)
+            self.decisions.clear()
+            return output
+
+    def expect_frontend_generation(self, target, host, generation):
+        with self.lock:
+            fixture = self.by_service[target.service_id]
+            fixture.engine.frontend = gate(fixture.target,host,fixture.clock,generation)
 
     def hold(self, target, value):
-        self.by_service[target.service_id].evidence["held"] = value
+        with self.lock:
+            self.by_service[target.service_id].evidence["held"] = value
 
 
 @contextmanager
