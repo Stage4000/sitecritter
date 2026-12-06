@@ -41,6 +41,31 @@ return [
         test_assert_same('/services/29#domains', $check['action_url']);
         test_assert_same('Review domain setup', $check['action_label']);
     },
+    'Site health does not attribute DNS or HTTPS records to an arbitrary primary domain' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $first = ['id'=>2, 'is_primary'=>true, 'status'=>'active', 'delegation_checked_at'=>'2026-11-14 11:00:00'];
+        $second = ['id'=>3, 'is_primary'=>'1', 'status'=>'active', 'delegation_checked_at'=>'2026-11-16 11:00:00'];
+        $service = ['id'=>21, 'domains'=>[$first,$second], 'certificates'=>[
+            ['domain_id'=>2, 'status'=>'failed', 'issued_at'=>'2026-11-14 11:00:00'],
+            ['domain_id'=>3, 'status'=>'pending'],
+        ]];
+        foreach ([[$first,$second],[$second,$first]] as $domains) {
+            $service['domains'] = $domains;
+            [$dns,$https] = $policy->checks($service,$now);
+            test_assert_same('pending',$dns['state']);
+            test_assert_same('unknown',$https['state']);
+            test_assert_same('',$dns['recorded_at']);
+            test_assert_same('',$https['recorded_at']);
+            test_assert_same('/services/21#domains',$dns['action_url']);
+            test_assert_true(str_contains($dns['description'], 'More than one primary domain'));
+        }
+        $second['is_primary'] = '0';
+        $service['domains'] = [$second,$first];
+        [$dns,$https] = $policy->checks($service,$now);
+        test_assert_same('stale',$dns['state']);
+        test_assert_same('failed',$https['state']);
+    },
     'Site health distinguishes stale records pending work failures and real primary domain selection' => static function (): void {
         $policy = new SiteHealthChecklist();$now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
         $service = ['id'=>21,'domains'=>[
