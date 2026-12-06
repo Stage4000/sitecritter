@@ -31,6 +31,7 @@ HOST = "site.customer-1.invalid"
 ORIGIN = "https://" + HOST
 SITE = {"website_id": 20, "service_id": 1, "customer_id": 1, "origin": ORIGIN}
 PAGE_PATHS = {"/", "/about", "/contact"}
+RENAMED_PAGE_PATHS = {"/", "/about-us", "/contact"}
 MODULES = ("mpm_event", "authz_core", "authn_core", "dir", "proxy", "proxy_fcgi", "authnz_fcgi", "setenvif")
 PHP_PATH = r"^/((?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.php)\z"
 RENDER_CONFIG = r"""
@@ -86,12 +87,14 @@ def verify_candidate(value):
         require(isinstance(page, dict) and set(page) == {"page_id", "revision_id", "path", "canonical"},
                 "Invalid page binding")
         path = page["path"]
-        require(isinstance(path, str) and path in PAGE_PATHS and path not in paths, "Invalid page path")
+        require(isinstance(path, str) and path in PAGE_PATHS | RENAMED_PAGE_PATHS and path not in paths, "Invalid page path")
         require(type(page["page_id"]) is int and page["page_id"] > 0 and page["page_id"] not in page_ids
                 and type(page["revision_id"]) is int and page["revision_id"] > 0, "Invalid revision binding")
         require(page["canonical"] == ORIGIN + directory_path(path), "Wrong canonical address")
         paths.add(path)
         page_ids.add(page["page_id"])
+
+    require(paths in (PAGE_PATHS, RENAMED_PAGE_PATHS), "Invalid fixed fixture page set")
 
     files = {}
     expected_files = {directory_path(path).lstrip("/") + "index.html" for path in paths} | {"sitemap.xml"}
@@ -289,7 +292,7 @@ def redirect_responder(path, rules):
     return fastcgi_responder(path, respond)
 
 
-def exercise(php, root, selection, release, generation, expected, about_text, invalid_candidates=(), documents=None):
+def exercise(php, root, selection, release, generation, expected, about_text, invalid_candidates=(), documents=None, missing=()):
     from ApacheAdmissionAcceptance import Authorizer, a, fixture_module, server
 
     assert release.rules == expected
@@ -335,7 +338,10 @@ def exercise(php, root, selection, release, generation, expected, about_text, in
             status, location, body = request(port, HOST, "/sitemap.xml")
             assert (status, location) == (200, None)
             locations = ElementTree.fromstring(body).findall("{*}url/{*}loc")
-            assert sorted(node.text for node in locations) == sorted(ORIGIN + directory_path(p) for p in PAGE_PATHS)
+            assert sorted(node.text for node in locations) == sorted(ORIGIN + path for path in documents)
+
+            for path in missing:
+                assert request(port, HOST, path)[:2] == (404, None), path
 
             for route in ("//old", "/old//", "/old/extra", "/%6Fld", "/%6Fld/", "/old%2F", "/old%2F/"):
                 status, location, _ = request(port, HOST, route)
@@ -400,11 +406,15 @@ def main(require_tools):
         previous = selection.select(artifacts["previous"])
         exercise(php, root, selection, previous, 7, {"/old": ORIGIN + "/contact/"}, "Previous about copy")
         following = selection.select(artifacts["next"])
-        exercise(php, root, selection, following, 8, {"/old": ORIGIN + "/about/", "/earlier": ORIGIN + "/about/"},
-                 "Next about destination", (tampered, wrong_alias, foreign))
+        renamed = ORIGIN + "/about-us/"
+        exercise(php, root, selection, following, 8, {"/old": renamed, "/earlier": renamed, "/about": renamed},
+                 "Next about destination", (tampered, wrong_alias, foreign),
+                 documents={"/": "Release fixture home", "/contact/": "Previous contact destination",
+                            "/about-us/": "Next about destination"})
         rolled_back = selection.select(artifacts["previous"])
         assert rolled_back.identifier == previous.identifier
-        exercise(php, root, selection, rolled_back, 9, {"/old": ORIGIN + "/contact/"}, "Previous about copy")
+        exercise(php, root, selection, rolled_back, 9, {"/old": ORIGIN + "/contact/"}, "Previous about copy",
+                 missing=("/about-us", "/about-us/"))
     print("[PASS] Rootless Apache served checked Builder files, post-admission redirects, and the prior release on rollback")
     print("[UNVERIFIED] This fixture uses synthetic authority and a redirect responder. No host activation or TLS was tested.")
     return 0

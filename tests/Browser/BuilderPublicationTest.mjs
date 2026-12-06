@@ -20,6 +20,28 @@ function bridge(t){
 }
 for(const width of [390,1440]) test(`owner rename remove revert publish rollback keyboard workflow ${width}px`,async t=>{
  const call=bridge(t),ctx=await browser.newContext({viewport:{width,height:950},reducedMotion:'reduce'});t.after(()=>ctx.close());const results=[],unexpected=[];
+ const host='site.customer-1.invalid', publicOrigin='https://'+host;
+ const publicGet=async target=>{
+  const response=await call({admittedRequest:{host,method:'GET',target}});
+  return {...response,body:Buffer.from(response.body,'base64').toString('utf8')};
+ };
+ async function liveRenameState(active, inactive, redirect) {
+  const page=await publicGet(active+'/');
+  assert.equal(page.status,200);
+  assert.ok(page.body.includes('<link rel="canonical" href="'+publicOrigin+active+'/">'));
+  const sitemap=await publicGet('/sitemap.xml');
+  assert.equal(sitemap.status,200);
+  assert.match(sitemap.headers['Content-Type'],/^application\/xml/);
+  assert.ok(sitemap.body.includes('<loc>'+publicOrigin+active+'/</loc>'));
+  assert.ok(!sitemap.body.includes('<loc>'+publicOrigin+inactive+'/</loc>'));
+  for(const spelling of [inactive,inactive+'/']){
+   const old=await publicGet(spelling);
+   assert.equal(old.status,redirect?308:404);
+   assert.equal(old.headers.Location,redirect?publicOrigin+active+'/':undefined);
+   assert.equal(old.body,'');
+  }
+ }
+
  await ctx.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin==='https://platform.example.test'&&url.pathname==='/assets/media-picker.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')});
@@ -50,6 +72,7 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  assert.equal(results.at(-1).selected,null,'Navigating between review stages did not select a release.');
  await page.getByLabel('I approve selecting this reviewed release.').check();await submit(page.getByRole('button',{name:'Publish checked release'}),true);
  await page.getByRole('status').waitFor();const first=results.at(-1).selected;assert.ok(first);
+ await liveRenameState('/contact','/reach',false);
  await page.goto(base+'/pages/2');await page.locator('[name=slug]').fill('/reach');
  // The fixture's redirect GET must commit before the next navigation.
  const previousRevision=await page.locator('[name=access_revision]').inputValue();
@@ -66,13 +89,17 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  await page.goto(base+'/releases');await page.getByText('/contact -> /reach',{exact:true}).waitFor();
  await openRedirects();await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /reach');await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}),true);await page.getByRole('status').waitFor();
  assert.equal(results.at(-1).selected.id,first.id);
+ await liveRenameState('/contact','/reach',false);
  await page.getByLabel('I approve selecting this reviewed release.').check();await submit(page.getByRole('button',{name:'Publish checked release'}));await page.getByRole('status').waitFor();const second=results.at(-1).selected;assert.notEqual(second.id,first.id);
  assert.ok(second.files['reach/index.html']);assert.ok(!second.files['contact/index.html']);
+ await liveRenameState('/reach','/contact',true);
  await openRedirects();await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /');await page.getByLabel('Leave out Contact (/reach)',{exact:true}).check();await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}));await page.getByRole('status').waitFor();assert.equal(results.at(-1).selected.id,second.id);
  await openRedirects();await submit(page.getByRole('button',{name:'Restore selected redirect draft'}));await page.getByRole('status').waitFor();await openRedirects();assert.equal(await page.getByLabel('Same-site redirects',{exact:true}).inputValue(),'/contact -> /reach');
  await openRedirects();await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /\n/reach -> /');await page.getByLabel('Leave out Contact (/reach)',{exact:true}).check();await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}));await page.getByRole('status').waitFor();
  await page.getByLabel('I approve selecting this reviewed release.').check();await submit(page.getByRole('button',{name:'Publish checked release'}));await page.getByRole('status').waitFor();assert.ok(!results.at(-1).selected.files['reach/index.html']);assert.ok(!results.at(-1).selected.files['sitemap.xml'].includes('/reach'));
+ const removed=await publicGet('/reach/');assert.equal(removed.status,308);assert.equal(removed.headers.Location,publicOrigin+'/');
  await page.getByText('Previous releases and withdrawal',{exact:true}).click();await page.getByLabel('Release',{exact:true}).selectOption(first.id);await page.getByLabel('I approve selecting this previous release.').check();await submit(page.getByRole('button',{name:'Select previous release'}),true);await page.getByRole('status').waitFor();assert.equal(results.at(-1).selected.id,first.id);
+ await liveRenameState('/contact','/reach',false);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const dir=process.env.BUILDER_RELEASE_SCREENSHOTS;if(dir){mkdirSync(dir,{recursive:true});await page.screenshot({path:resolve(dir,`publication-${width}.png`),fullPage:true});}
  const before=results.at(-1);const denied=await call({method:'POST',path:'/services/10/builder/releases',form:{_csrf:'wrong',action:'save',revision:before.revision,redirects:'/x -> /'}});assert.equal(denied.status,409);assert.equal(denied.revision,before.revision);assert.equal(denied.selected.id,first.id);
