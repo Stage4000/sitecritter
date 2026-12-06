@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 934,
+  "verifiedDesigns": 950,
   "target": 1000,
-  "remaining": 66,
+  "remaining": 50,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "934 verified layouts. The latest tailor fitting layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "950 verified layouts. The latest digital skills help layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -606,6 +606,18 @@
     {
       "id": "section-cards-decision-endcaps",
       "source": "config/builder-section-contributions/commerce-service-expansion.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-digital-coaching-topic-route-boards",
+      "source": "config/builder-section-contributions/digital-skills-help-desks.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-digital-help-desk-follow-up-resource-paths",
+      "source": "config/builder-section-contributions/digital-skills-help-desks.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -1276,6 +1288,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-digital-class-follow-up-plain-note",
+      "source": "config/builder-section-contributions/digital-skills-help-desks.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-digital-help-desk-first-visit-note",
+      "source": "config/builder-section-contributions/digital-skills-help-desks.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-direction-brief-corner-plate",
       "source": "config/builder-section-contributions/studio-dispatch-editions.json",
       "type": "content",
@@ -1750,6 +1774,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-digital-skills-help-ask-what-to-bring",
+      "source": "config/builder-section-contributions/digital-skills-help-desks.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-enquiry-doorway",
       "source": "config/builder-section-contributions/professional-conversations.json",
       "type": "cta",
@@ -2152,6 +2182,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-community-computer-class-next-visit-keys",
+      "source": "config/builder-section-contributions/digital-skills-help-desks.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-community-energy-session-visit-placard",
       "source": "config/builder-section-contributions/community-energy-advice.json",
       "type": "facts",
@@ -2190,6 +2226,12 @@
     {
       "id": "section-facts-design-handoff-inventory-strips",
       "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-digital-help-clinic-visit-keys",
+      "source": "config/builder-section-contributions/digital-skills-help-desks.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -2724,6 +2766,18 @@
     {
       "id": "section-faq-course-recordings-and-session-policy",
       "source": "config/builder-section-contributions/independent-course-studios.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-digital-help-desk-password-privacy-questions",
+      "source": "config/builder-section-contributions/digital-skills-help-desks.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-digital-help-session-device-options",
+      "source": "config/builder-section-contributions/digital-skills-help-desks.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -3544,6 +3598,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-public-computer-help-class-reminders",
+      "source": "config/builder-section-contributions/digital-skills-help-desks.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-public-device-help-visit-notes",
+      "source": "config/builder-section-contributions/digital-skills-help-desks.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-public-stargazing-first-visitor-notes",
       "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
       "type": "features",
@@ -3768,6 +3834,12 @@
     {
       "id": "section-form-delivery-brief-desk",
       "source": "config/builder-section-contributions/visitor-conversations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-digital-clinic-ask-a-help-question",
+      "source": "config/builder-section-contributions/digital-skills-help-desks.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -4128,6 +4200,12 @@
     {
       "id": "section-gallery-decor-showroom-light-and-surface-frames",
       "source": "config/builder-section-contributions/specialty-showroom-demos.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-digital-skills-clinic-room-and-materials",
+      "source": "config/builder-section-contributions/digital-skills-help-desks.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -4524,6 +4602,12 @@
     {
       "id": "section-pricing-deliverable-canvas",
       "source": "config/builder-section-contributions/business-conversion-expansion.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-digital-skills-program-participation-options",
+      "source": "config/builder-section-contributions/digital-skills-help-desks.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -4930,6 +5014,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-digital-help-clinic-start-to-practice",
+      "source": "config/builder-section-contributions/digital-skills-help-desks.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-dispatch-route",
       "source": "config/builder-section-contributions/commerce-service-expansion.json",
       "type": "process",
@@ -5280,6 +5370,12 @@
     {
       "id": "section-testimonials-credit-wall",
       "source": "config/builder-section-contributions/quotation-voices.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-digital-help-visit-reflection-card",
+      "source": "config/builder-section-contributions/digital-skills-help-desks.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -5657,21 +5753,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-tailor-studio-fitting-first-note",
-    "section-facts-tailor-fitting-what-to-bring-cues",
-    "section-cta-tailor-alteration-time-check",
-    "section-cards-tailoring-service-first-route-types",
-    "section-faq-tailor-before-buying-for-alterations",
-    "section-pricing-tailor-fitting-service-scope-comparison",
-    "section-process-tailor-fitting-to-pickup-route",
-    "section-features-tailor-first-fitting-prep-notes",
-    "section-form-tailor-fitting-date-enquiry-form",
-    "section-gallery-tailor-workshop-garment-and-detail-frames",
-    "section-testimonials-tailor-pickup-review-cards",
-    "section-content-tailor-garment-repair-scope-note",
-    "section-facts-tailoring-order-final-pickup-readback",
-    "section-features-tailor-studio-final-care-notes",
-    "section-faq-tailor-fittings-change-or-reschedule",
-    "section-cards-tailor-fitting-next-visit-resources"
+    "section-content-digital-help-desk-first-visit-note",
+    "section-facts-digital-help-clinic-visit-keys",
+    "section-cta-digital-skills-help-ask-what-to-bring",
+    "section-cards-digital-coaching-topic-route-boards",
+    "section-faq-digital-help-desk-password-privacy-questions",
+    "section-pricing-digital-skills-program-participation-options",
+    "section-process-digital-help-clinic-start-to-practice",
+    "section-features-public-device-help-visit-notes",
+    "section-form-digital-clinic-ask-a-help-question",
+    "section-gallery-digital-skills-clinic-room-and-materials",
+    "section-testimonials-digital-help-visit-reflection-card",
+    "section-content-digital-class-follow-up-plain-note",
+    "section-facts-community-computer-class-next-visit-keys",
+    "section-features-public-computer-help-class-reminders",
+    "section-faq-digital-help-session-device-options",
+    "section-cards-digital-help-desk-follow-up-resource-paths"
   ]
 }
