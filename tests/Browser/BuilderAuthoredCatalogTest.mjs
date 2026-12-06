@@ -24,6 +24,8 @@ for(const id of ["section-cards-illustrated-service-deck","section-cards-scene-t
 
 for(const id of ["section-faq-school-admissions-drawer","section-process-repair-cafe-workbench","section-facts-community-stage-callcard","section-features-garden-shared-bed-plan"])artDirectionReflowIds.add(id);
 
+for(const id of ["section-cards-repair-coop-help-roster","section-faq-equipment-loan-fit-screen","section-features-shared-kitchen-preparation-plates","section-process-archive-reading-room-slip"])artDirectionReflowIds.add(id);
+
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
 function visibleCopy(value,key=''){

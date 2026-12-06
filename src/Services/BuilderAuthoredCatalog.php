@@ -68,6 +68,7 @@ use App\Services\BuilderSectionStyles\OfferActionReadings;
 use App\Services\BuilderSectionStyles\ProfessionalInvitations;
 use App\Services\BuilderSectionStyles\VisitorServiceEssentials;
 use App\Services\BuilderSectionStyles\CommunityEditions;
+use App\Services\BuilderSectionStyles\ServicePreflightEditions;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -77,6 +78,7 @@ final class BuilderAuthoredCatalog
         'professional-invitations' => ProfessionalInvitations::class,
         'visitor-service-essentials' => VisitorServiceEssentials::class,
         'community-editions' => CommunityEditions::class,
+        'service-preflight-editions' => ServicePreflightEditions::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,
