@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 489,
-  "remainingTo1000": 511,
-  "registryDefinitions": 486,
-  "verifiedOriginalSectionDesigns": 394,
+  "acceptedFloor": 504,
+  "remainingTo1000": 496,
+  "registryDefinitions": 501,
+  "verifiedOriginalSectionDesigns": 409,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 63,
-    "content": 41,
-    "cta": 32,
-    "facts": 49,
-    "faq": 42,
-    "features": 43,
-    "form": 31,
-    "gallery": 34,
+    "cards": 65,
+    "content": 42,
+    "cta": 33,
+    "facts": 51,
+    "faq": 44,
+    "features": 45,
+    "form": 32,
+    "gallery": 35,
     "hero": 38,
-    "pricing": 38,
-    "process": 45,
-    "testimonials": 30
+    "pricing": 39,
+    "process": 46,
+    "testimonials": 31
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -902,10 +902,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/recreation-club-editions.json": {
+      "entries": 15,
+      "types": {
+        "facts": 2,
+        "cta": 1,
+        "process": 1,
+        "faq": 2,
+        "pricing": 1,
+        "cards": 2,
+        "features": 2,
+        "gallery": 1,
+        "form": 1,
+        "testimonials": 1,
+        "content": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "489 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "504 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -971,20 +988,21 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-process-moving-day-room-label-inset-index",
-    "section-cards-home-reset-room-service-board",
-    "section-facts-relocation-desk-address-change-tags",
-    "section-faq-move-planning-bookend-open-cards",
-    "section-cta-home-setup-visit-request-bottom-window",
-    "section-pricing-home-reset-support-ledger-stack",
-    "section-features-downsizing-sorting-drawer-stepfold",
-    "section-gallery-home-settle-view-pair-gallery",
-    "section-form-room-reset-one-area-intake-riser",
-    "section-content-unpack-first-night-lead-and-coda",
-    "section-testimonials-relocation-check-in-exchange-margin",
-    "section-facts-property-walkthrough-room-notes-reverse",
-    "section-cards-home-storage-capture-two-pockets",
-    "section-features-moving-week-shared-contact-reference-rail"
+    "section-facts-recreation-drop-in-board-postmarks",
+    "section-cta-beginner-sports-tryout-outer-corner",
+    "section-process-club-session-first-to-last-clock-strip",
+    "section-faq-sports-club-guest-visit-ticket-bands",
+    "section-pricing-community-league-entry-day-rate-hybrid",
+    "section-cards-club-roles-roster-pullout",
+    "section-features-club-outing-four-corner-check-leaf",
+    "section-gallery-recreation-club-social-space-staggered-windows",
+    "section-form-recreation-trial-visit-phone-fold",
+    "section-testimonials-club-mentor-question-and-next-step-index",
+    "section-content-club-practice-visitor-brief-cover-and-strip",
+    "section-facts-venue-check-in-recreation-house-rail",
+    "section-cards-recreation-session-mode-looseleaf",
+    "section-features-beginner-club-session-closed-loop-list",
+    "section-faq-recreation-rain-day-callout-decision-dock"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1274,5 +1292,26 @@
       "section-features-moving-week-shared-contact-reference-rail"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fourteen designs."
+  },
+  "recreationClubDraftBatch": {
+    "source": "config/builder-section-contributions/recreation-club-editions.json",
+    "ids": [
+      "section-facts-recreation-drop-in-board-postmarks",
+      "section-cta-beginner-sports-tryout-outer-corner",
+      "section-process-club-session-first-to-last-clock-strip",
+      "section-faq-sports-club-guest-visit-ticket-bands",
+      "section-pricing-community-league-entry-day-rate-hybrid",
+      "section-cards-club-roles-roster-pullout",
+      "section-features-club-outing-four-corner-check-leaf",
+      "section-gallery-recreation-club-social-space-staggered-windows",
+      "section-form-recreation-trial-visit-phone-fold",
+      "section-testimonials-club-mentor-question-and-next-step-index",
+      "section-content-club-practice-visitor-brief-cover-and-strip",
+      "section-facts-venue-check-in-recreation-house-rail",
+      "section-cards-recreation-session-mode-looseleaf",
+      "section-features-beginner-club-session-closed-loop-list",
+      "section-faq-recreation-rain-day-callout-decision-dock"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fifteen designs."
   }
 }

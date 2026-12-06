@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 489,
+  "verifiedDesigns": 504,
   "target": 1000,
-  "remaining": 511,
+  "remaining": 496,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "489 verified layouts. The latest home transition layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "504 verified layouts. The latest recreation club layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -520,6 +520,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-club-roles-roster-pullout",
+      "source": "config/builder-section-contributions/recreation-club-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-comparison-bench",
       "source": "config/builder-section-contributions/visitor-decision-cards.json",
       "type": "cards",
@@ -700,6 +706,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-recreation-session-mode-looseleaf",
+      "source": "config/builder-section-contributions/recreation-club-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-repair-coop-help-roster",
       "source": "config/builder-section-contributions/service-preflight-editions.json",
       "type": "cards",
@@ -834,6 +846,12 @@
     {
       "id": "section-content-closing-record-study",
       "source": "config/builder-section-contributions/editorial-decisions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-club-practice-visitor-brief-cover-and-strip",
+      "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1038,6 +1056,12 @@
     {
       "id": "section-cta-action-masthead",
       "source": "config/builder-section-contributions/invitation-reference-structures.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-beginner-sports-tryout-outer-corner",
+      "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -1390,6 +1414,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-recreation-drop-in-board-postmarks",
+      "source": "config/builder-section-contributions/recreation-club-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-relocation-desk-address-change-tags",
       "source": "config/builder-section-contributions/home-transition-editions.json",
       "type": "facts",
@@ -1458,6 +1488,12 @@
     {
       "id": "section-facts-trail-status-recreation-ledger",
       "source": "config/builder-section-contributions/outdoors-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-venue-check-in-recreation-house-rail",
+      "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1618,6 +1654,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-recreation-rain-day-callout-decision-dock",
+      "source": "config/builder-section-contributions/recreation-club-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-repair-quote-clause-index",
       "source": "config/builder-section-contributions/field-notes-editions.json",
       "type": "faq",
@@ -1638,6 +1680,12 @@
     {
       "id": "section-faq-silent-study-room-topics-bridge",
       "source": "config/builder-section-contributions/focus-work-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-sports-club-guest-visit-ticket-bands",
+      "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -1672,6 +1720,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-beginner-club-session-closed-loop-list",
+      "source": "config/builder-section-contributions/recreation-club-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-bookend-lanes",
       "source": "config/builder-section-contributions/features-and-facts-expansion.json",
       "type": "features",
@@ -1686,6 +1740,12 @@
     {
       "id": "section-features-clause-flow",
       "source": "config/builder-section-contributions/features-and-facts-expansion.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-club-outing-four-corner-check-leaf",
+      "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -1990,6 +2050,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-recreation-trial-visit-phone-fold",
+      "source": "config/builder-section-contributions/recreation-club-editions.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-reply-rail",
       "source": "config/builder-section-contributions/contact-conversations.json",
       "type": "form",
@@ -2200,6 +2266,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-recreation-club-social-space-staggered-windows",
+      "source": "config/builder-section-contributions/recreation-club-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-reference-canopy",
       "source": "config/builder-section-contributions/invitation-reference-structures.json",
       "type": "gallery",
@@ -2280,6 +2352,12 @@
     {
       "id": "section-pricing-commercial-sidenote",
       "source": "config/builder-media-contributions/service-decision-pages.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-community-league-entry-day-rate-hybrid",
+      "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -2518,6 +2596,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-club-session-first-to-last-clock-strip",
+      "source": "config/builder-section-contributions/recreation-club-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-collection-day-lead-ticket",
       "source": "config/builder-section-contributions/field-notes-editions.json",
       "type": "process",
@@ -2718,6 +2802,12 @@
     {
       "id": "section-testimonials-classroom-principles-evidence-board",
       "source": "config/builder-section-contributions/learning-editions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-club-mentor-question-and-next-step-index",
+      "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -2987,19 +3077,20 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-process-moving-day-room-label-inset-index",
-    "section-cards-home-reset-room-service-board",
-    "section-facts-relocation-desk-address-change-tags",
-    "section-faq-move-planning-bookend-open-cards",
-    "section-cta-home-setup-visit-request-bottom-window",
-    "section-pricing-home-reset-support-ledger-stack",
-    "section-features-downsizing-sorting-drawer-stepfold",
-    "section-gallery-home-settle-view-pair-gallery",
-    "section-form-room-reset-one-area-intake-riser",
-    "section-content-unpack-first-night-lead-and-coda",
-    "section-testimonials-relocation-check-in-exchange-margin",
-    "section-facts-property-walkthrough-room-notes-reverse",
-    "section-cards-home-storage-capture-two-pockets",
-    "section-features-moving-week-shared-contact-reference-rail"
+    "section-facts-recreation-drop-in-board-postmarks",
+    "section-cta-beginner-sports-tryout-outer-corner",
+    "section-process-club-session-first-to-last-clock-strip",
+    "section-faq-sports-club-guest-visit-ticket-bands",
+    "section-pricing-community-league-entry-day-rate-hybrid",
+    "section-cards-club-roles-roster-pullout",
+    "section-features-club-outing-four-corner-check-leaf",
+    "section-gallery-recreation-club-social-space-staggered-windows",
+    "section-form-recreation-trial-visit-phone-fold",
+    "section-testimonials-club-mentor-question-and-next-step-index",
+    "section-content-club-practice-visitor-brief-cover-and-strip",
+    "section-facts-venue-check-in-recreation-house-rail",
+    "section-cards-recreation-session-mode-looseleaf",
+    "section-features-beginner-club-session-closed-loop-list",
+    "section-faq-recreation-rain-day-callout-decision-dock"
   ]
 }
