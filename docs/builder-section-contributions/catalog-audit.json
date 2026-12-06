@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 432,
-  "remainingTo1000": 568,
-  "registryDefinitions": 429,
-  "verifiedOriginalSectionDesigns": 337,
+  "acceptedFloor": 446,
+  "remainingTo1000": 554,
+  "registryDefinitions": 443,
+  "verifiedOriginalSectionDesigns": 351,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 55,
-    "content": 37,
-    "cta": 27,
-    "facts": 41,
-    "faq": 38,
-    "features": 35,
-    "form": 27,
-    "gallery": 30,
+    "cards": 57,
+    "content": 38,
+    "cta": 28,
+    "facts": 43,
+    "faq": 39,
+    "features": 37,
+    "form": 28,
+    "gallery": 31,
     "hero": 38,
-    "pricing": 34,
-    "process": 41,
-    "testimonials": 26
+    "pricing": 35,
+    "process": 42,
+    "testimonials": 27
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -834,10 +834,27 @@
         "content": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/producer-market-editions.json": {
+      "entries": 14,
+      "types": {
+        "cards": 2,
+        "facts": 2,
+        "process": 1,
+        "cta": 1,
+        "faq": 1,
+        "pricing": 1,
+        "features": 2,
+        "gallery": 1,
+        "form": 1,
+        "testimonials": 1,
+        "content": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "432 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "446 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -903,19 +920,20 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-cards-stage-department-scenic-callboard",
-    "section-facts-gallery-installation-wide-label-stub",
-    "section-process-show-call-cue-to-clear-columns",
-    "section-cta-preview-screening-side-admit-ticket",
-    "section-faq-exhibition-borrower-open-twin-manual",
-    "section-pricing-rehearsal-hours-long-short-strip",
-    "section-features-theater-front-house-mini-program",
-    "section-gallery-production-design-vertical-twin-contact-rail",
-    "section-testimonials-scene-rehearsal-side-note-margin",
-    "section-form-program-submission-narrow-spine",
-    "section-content-show-program-cover-plate",
-    "section-facts-screening-copy-tech-check-spine",
-    "section-cards-exhibit-credit-with-companion-panel"
+    "section-cards-maker-market-stall-fit-bays",
+    "section-facts-grower-market-daily-message-pockets",
+    "section-process-harvest-box-pickup-order-receipt",
+    "section-cta-farm-stand-after-hours-break-label",
+    "section-faq-market-vendor-weather-help-window",
+    "section-pricing-subscription-box-calendar-stubs",
+    "section-features-food-coop-first-visit-field-notes",
+    "section-gallery-market-fresh-display-contact-diagonal",
+    "section-form-vendor-market-application-open-fold",
+    "section-testimonials-cooperative-grower-note-annotated-quote",
+    "section-content-farm-store-season-preview-reading-folio",
+    "section-facts-maker-fair-end-of-day-note-rule",
+    "section-cards-market-kitchen-order-two-level-plates",
+    "section-features-farmbox-texture-handling-side-tabs"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1124,5 +1142,25 @@
       "section-cards-exhibit-credit-with-companion-panel"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all thirteen designs."
+  },
+  "marketDraftBatch": {
+    "source": "config/builder-section-contributions/producer-market-editions.json",
+    "ids": [
+      "section-cards-maker-market-stall-fit-bays",
+      "section-facts-grower-market-daily-message-pockets",
+      "section-process-harvest-box-pickup-order-receipt",
+      "section-cta-farm-stand-after-hours-break-label",
+      "section-faq-market-vendor-weather-help-window",
+      "section-pricing-subscription-box-calendar-stubs",
+      "section-features-food-coop-first-visit-field-notes",
+      "section-gallery-market-fresh-display-contact-diagonal",
+      "section-form-vendor-market-application-open-fold",
+      "section-testimonials-cooperative-grower-note-annotated-quote",
+      "section-content-farm-store-season-preview-reading-folio",
+      "section-facts-maker-fair-end-of-day-note-rule",
+      "section-cards-market-kitchen-order-two-level-plates",
+      "section-features-farmbox-texture-handling-side-tabs"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fourteen designs."
   }
 }

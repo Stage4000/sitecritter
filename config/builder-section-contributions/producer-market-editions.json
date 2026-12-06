@@ -1,0 +1,601 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-cards-maker-market-stall-fit-bays",
+      "name": "Maker market stall fit bays",
+      "industry": "Maker markets",
+      "description": "An illustrated tall stall prospectus sits next to two smaller fit decisions. On phones the decisions follow the prospectus in order.",
+      "task": "Find the stall that fits your work",
+      "hierarchy": "An illustrated tall stall prospectus sits next to two smaller fit decisions. On phones the decisions follow the prospectus in order.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the stall that fits your work",
+        "items": [
+          {
+            "heading": "Live demo stall",
+            "body": "Use this path if visitors will watch you make something. Ask about space and what equipment the site can support.",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Example craft tools laid out on a work surface",
+            "button": {
+              "label": "Ask about a live demo",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Display stall",
+            "body": "Bring a short list of the items and display surfaces you expect to use.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about display space",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Shared table",
+            "body": "Let the organizer know which items will sell from your part of the table.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a shared table",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-maker-market-stall-fit-bays",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-grower-market-daily-message-pockets",
+      "name": "Grower market daily message pockets",
+      "industry": "Farmers markets",
+      "description": "Three tall notices rest on one continuous baseline. On wide screens the second has a long top tab, while the first and third use shorter notices.",
+      "task": "Check the details for a market visit",
+      "hierarchy": "Three tall notices rest on one continuous baseline. On wide screens the second has a long top tab, while the first and third use shorter notices.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Check the details for a market visit",
+        "facts": [
+          {
+            "value": "Days and hours",
+            "label": "Check the organizer’s notice for changes before leaving."
+          },
+          {
+            "value": "Payment options",
+            "label": "Ask the vendor which forms of payment they accept."
+          },
+          {
+            "value": "Pickup point",
+            "label": "Use the vendor’s instructions for advance orders."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-grower-market-daily-message-pockets",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-harvest-box-pickup-order-receipt",
+      "name": "Harvest box pickup order receipt",
+      "industry": "Farm subscriptions",
+      "description": "The first step is pinned as a high band. Later steps use a narrow numbered strip and travel down a ruled receipt; the final receipt edge closes the sequence.",
+      "task": "Pick up a box without guessing",
+      "hierarchy": "The first step is pinned as a high band. Later steps use a narrow numbered strip and travel down a ruled receipt; the final receipt edge closes the sequence.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Pick up a box without guessing",
+        "steps": [
+          {
+            "heading": "Read the pickup message",
+            "body": "Note the address, time and the name on the order."
+          },
+          {
+            "heading": "Find your order",
+            "body": "Check the desk instructions before taking a box. Ask if the labels aren’t clear."
+          },
+          {
+            "heading": "Report a missing box",
+            "body": "Use the contact method in your message and include the order reference."
+          }
+        ],
+        "style": {
+          "layout": "section-process-harvest-box-pickup-order-receipt",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-farm-stand-after-hours-break-label",
+      "name": "Farm stand after-hours break label",
+      "industry": "Farm stands",
+      "description": "A narrow title-and-copy strip shares a footprint with a separate horizontal action bar. The two edges shift right instead of becoming a conventional split column.",
+      "task": "Ask about the next farm stand opening",
+      "hierarchy": "A narrow title-and-copy strip shares a footprint with a separate horizontal action bar. The two edges shift right instead of becoming a conventional split column.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask about the next farm stand opening",
+        "body": "Ask what the stand expects to have and when staff will be there. Stock can change before you arrive.",
+        "button": {
+          "label": "Ask about the farm stand",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-farm-stand-after-hours-break-label",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-market-vendor-weather-help-window",
+      "name": "Market vendor weather help window",
+      "industry": "Market organizers",
+      "description": "Three independent disclosures stay in reading order. On desktop, two questions occupy outer lanes; a broader final decision sits in the center below.",
+      "task": "Know what to do if weather changes",
+      "hierarchy": "Three independent disclosures stay in reading order. On desktop, two questions occupy outer lanes; a broader final decision sits in the center below.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Know what to do if weather changes",
+        "entries": [
+          {
+            "question": "Who says if the market is moving?",
+            "answer": "Check the organizer’s official notice, not a repost. Follow its instructions for any change of address."
+          },
+          {
+            "question": "What if the setup window changes?",
+            "answer": "Wait for a revised arrival time before entering the loading area."
+          },
+          {
+            "question": "How will I learn about cancellation or refund terms?",
+            "answer": "Use the vendor contact in your registration. Ask what your agreement says about weather closures."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-market-vendor-weather-help-window",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-subscription-box-calendar-stubs",
+      "name": "Subscription box calendar stubs",
+      "industry": "Produce subscriptions",
+      "description": "A narrow top strip features the first commitment. A pair of independent alternatives, each with its own short action, open below it as a lower spread.",
+      "task": "Compare ways to try a produce share",
+      "hierarchy": "A narrow top strip features the first commitment. A pair of independent alternatives, each with its own short action, open below it as a lower spread.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare ways to try a produce share",
+        "body": "Illustrative formats. Ask the grower for current prices, locations and dates.",
+        "plans": [
+          {
+            "heading": "Try one box",
+            "price": "One pickup",
+            "unit": "no recurring commitment",
+            "body": "Pick up once to see what the share is like.",
+            "features": [
+              "Confirm the pickup window."
+            ],
+            "badge": "Try it",
+            "featured": true,
+            "button": {
+              "label": "Ask about a trial box",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Weekly share",
+            "price": "By season",
+            "unit": "subject to the grower’s schedule",
+            "body": "Plan to collect on the same day each week.",
+            "features": [
+              "Ask about missed weeks."
+            ],
+            "badge": "Regular",
+            "featured": false,
+            "button": {
+              "label": "Compare seasonal shares",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Flexible pickup",
+            "price": "By arrangement",
+            "unit": "where alternatives are offered",
+            "body": "Ask if the grower offers another pickup day or location.",
+            "features": [
+              "Check arrangements before paying."
+            ],
+            "badge": "Alternate",
+            "featured": false,
+            "button": {
+              "label": "Ask about another pickup",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-subscription-box-calendar-stubs",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-food-coop-first-visit-field-notes",
+      "name": "Food co-op first-visit field notes",
+      "industry": "Food cooperatives",
+      "description": "The left half offers two stacked reference labels; three shorter reminders read in a right column and flow in their original order on a phone.",
+      "task": "Make a first co-op visit easy",
+      "hierarchy": "The left half offers two stacked reference labels; three shorter reminders read in a right column and flow in their original order on a phone.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make a first co-op visit easy",
+        "items": [
+          "Check entry. Ask if visitors can browse without becoming members.",
+          "Bring a list. Stock can vary, so note which substitutions are useful.",
+          "Read the shelves. Look for the unit price if the package sizes are different.",
+          "Ask the desk. Find out how membership works before deciding.",
+          "Keep the receipt. It shows what to bring if a return is needed."
+        ],
+        "style": {
+          "layout": "section-features-food-coop-first-visit-field-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-market-fresh-display-contact-diagonal",
+      "name": "Market fresh display contact diagonal",
+      "industry": "Market produce displays",
+      "description": "Wide image rows place a small crop-free reference toward the first edge, a larger reference toward the far edge, and then two balanced closeups.",
+      "task": "Explore a market moodboard",
+      "hierarchy": "Wide image rows place a small crop-free reference toward the first edge, a larger reference toward the far edge, and then two balanced closeups.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Explore a market moodboard",
+        "items": [
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/table-detail.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/stay-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-market-fresh-display-contact-diagonal",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-vendor-market-application-open-fold",
+      "name": "Vendor market application open fold",
+      "industry": "Vendor applications",
+      "description": "The introduction occupies the upper fold. The form opens as a slightly inset long sheet whose paired contact fields share a band and keep the message underneath.",
+      "task": "Describe a stall before applying",
+      "hierarchy": "The introduction occupies the upper fold. The form opens as a slightly inset long sheet whose paired contact fields share a band and keep the message underneath.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Describe a stall before applying",
+        "intro": "Say what you make or grow, how much room your display needs, and which dates you are interested in. A message does not reserve a stall.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send a stall enquiry",
+        "success_message": "Your stall enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-vendor-market-application-open-fold",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-cooperative-grower-note-annotated-quote",
+      "name": "Cooperative grower note annotated quote",
+      "industry": "Food cooperatives",
+      "description": "One illustrative statement reads as a broad headline note, followed by a right-edge credit in a separate rail. The second note remains in plain order underneath.",
+      "task": "Explain how substitutions get decided",
+      "hierarchy": "One illustrative statement reads as a broad headline note, followed by a right-edge credit in a separate rail. The second note remains in plain order underneath.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Explain how substitutions get decided",
+        "quotes": [
+          {
+            "quote": "If a grower needs to swap an item, the first thing I want to know is what will be in the box instead.",
+            "name": "Example member question",
+            "role": "Produce planning",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Name the substitute directly and tell members how and by when they can contact you.",
+            "name": "Example organizer response",
+            "role": "A clear update",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "If the change affects a pickup, say that on the same line rather than in a second message.",
+            "name": "Example desk note",
+            "role": "Pickup communication",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-cooperative-grower-note-annotated-quote",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-farm-store-season-preview-reading-folio",
+      "name": "Farm store season preview reading folio",
+      "industry": "Farm shops",
+      "description": "A full-width image opens the page under the title, then a short reading note sits on a bound section below. An earlier paragraph remains an independent lead before the image.",
+      "task": "Show what a seasonal visit can be like",
+      "hierarchy": "A full-width image opens the page under the title, then a short reading note sits on a bound section below. An earlier paragraph remains an independent lead before the image.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Show what a seasonal visit can be like",
+        "body": "A new season can change what is on the shelves and how the farm shop works. Ask the team what they expect to have soon, especially if you are planning around a particular ingredient.\n\nIf you want to collect an item rather than browse, wait for confirmation and use the pickup instructions. The window and contact may differ from regular shopping.",
+        "image_url": "/assets/builder-demos/table-detail.webp",
+        "image_alt": "Example dish with seasonal vegetables",
+        "style": {
+          "layout": "section-content-farm-store-season-preview-reading-folio",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-maker-fair-end-of-day-note-rule",
+      "name": "Maker fair end-of-day note rule",
+      "industry": "Maker events",
+      "description": "A broad paper rail on one side sets the opening instruction while two smaller entries arrange themselves as short offset rows inside a common frame.",
+      "task": "Close a stall in the agreed order",
+      "hierarchy": "A broad paper rail on one side sets the opening instruction while two smaller entries arrange themselves as short offset rows inside a common frame.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Close a stall in the agreed order",
+        "facts": [
+          {
+            "value": "Cash and stock",
+            "label": "Finish transactions and do a count before taking down the display."
+          },
+          {
+            "value": "Pack-out",
+            "label": "Keep the aisle clear while traffic leaves."
+          },
+          {
+            "value": "Check out",
+            "label": "Tell the organizer when the space is ready for inspection."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-maker-fair-end-of-day-note-rule",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-market-kitchen-order-two-level-plates",
+      "name": "Market kitchen order two-level plates",
+      "industry": "Market kitchens",
+      "description": "A lead illustrated collection pane is followed by a second panel with a separate inset action and without imagery.",
+      "task": "Choose how to order for later",
+      "hierarchy": "A lead illustrated collection pane is followed by a second panel with a separate inset action and without imagery.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose how to order for later",
+        "items": [
+          {
+            "heading": "Collect a prepared order",
+            "body": "Agree what you are collecting and wait for the kitchen to confirm the pickup window.",
+            "image_url": "/assets/builder-demos/table-detail.webp",
+            "image_alt": "Example plated food for a prepared-order introduction",
+            "button": {
+              "label": "Ask about pickup",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Ask about a larger order",
+            "body": "Tell the kitchen how many people you need to serve and which day the order would be needed.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss a larger order",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-market-kitchen-order-two-level-plates",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-farmbox-texture-handling-side-tabs",
+      "name": "Farm box texture handling side tabs",
+      "industry": "Produce education",
+      "description": "Three instructions share a single descriptive spine, put in tall labels with a generous independent edge for reading them in sequence.",
+      "task": "Sort the box before putting it away",
+      "hierarchy": "Three instructions share a single descriptive spine, put in tall labels with a generous independent edge for reading them in sequence.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Sort the box before putting it away",
+        "items": [
+          "Sort by what needs attention. Notice items with bruises or damage before putting anything out of view.",
+          "Read the handling note. Use the grower’s guidance for unfamiliar items.",
+          "Plan one meal first. Choose which items to use soon and make a short plan for the rest."
+        ],
+        "style": {
+          "layout": "section-features-farmbox-texture-handling-side-tabs",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

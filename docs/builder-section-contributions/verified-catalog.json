@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 432,
+  "verifiedDesigns": 446,
   "target": 1000,
-  "remaining": 568,
+  "remaining": 554,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "432 verified layouts. The latest production and exhibit layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "446 verified layouts. The latest producer market layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -616,6 +616,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-maker-market-stall-fit-bays",
+      "source": "config/builder-section-contributions/producer-market-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-market-kitchen-order-two-level-plates",
+      "source": "config/builder-section-contributions/producer-market-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-material-sample-pockets",
       "source": "config/builder-section-contributions/studio-dispatch-editions.json",
       "type": "cards",
@@ -820,6 +832,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-farm-store-season-preview-reading-folio",
+      "source": "config/builder-section-contributions/producer-market-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-first-collection-reading-break",
       "source": "config/builder-section-contributions/retail-counter-editions.json",
       "type": "content",
@@ -1002,6 +1020,12 @@
     {
       "id": "section-cta-enquiry-tab-header",
       "source": "config/builder-section-contributions/professional-invitations.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-farm-stand-after-hours-break-label",
+      "source": "config/builder-section-contributions/producer-market-editions.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -1204,8 +1228,20 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-grower-market-daily-message-pockets",
+      "source": "config/builder-section-contributions/producer-market-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-harbor-departure-board",
       "source": "config/builder-section-contributions/arrival-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-maker-fair-end-of-day-note-rule",
+      "source": "config/builder-section-contributions/producer-market-editions.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1396,6 +1432,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-market-vendor-weather-help-window",
+      "source": "config/builder-section-contributions/producer-market-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-museum-visit-reference-desk",
       "source": "config/builder-section-contributions/visitor-service-essentials.json",
       "type": "faq",
@@ -1534,8 +1576,20 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-farmbox-texture-handling-side-tabs",
+      "source": "config/builder-section-contributions/producer-market-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-first-meeting-margin-notes",
       "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-food-coop-first-visit-field-notes",
+      "source": "config/builder-section-contributions/producer-market-editions.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -1798,6 +1852,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-vendor-market-application-open-fold",
+      "source": "config/builder-section-contributions/producer-market-editions.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-volunteer-skills-interview-sheet",
       "source": "config/builder-section-contributions/neighborhood-editions.json",
       "type": "form",
@@ -1902,6 +1962,12 @@
     {
       "id": "section-gallery-market-day-wide-centre-plates",
       "source": "config/builder-section-contributions/neighborhood-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-market-fresh-display-contact-diagonal",
+      "source": "config/builder-section-contributions/producer-market-editions.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -2182,6 +2248,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-subscription-box-calendar-stubs",
+      "source": "config/builder-section-contributions/producer-market-editions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-tea-tasting-service-column",
       "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "pricing",
@@ -2274,6 +2346,12 @@
     {
       "id": "section-process-gathering-planning-cycle",
       "source": "config/builder-section-contributions/gathering-cycle.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-harvest-box-pickup-order-receipt",
+      "source": "config/builder-section-contributions/producer-market-editions.json",
       "type": "process",
       "kind": "typed-section"
     },
@@ -2406,6 +2484,12 @@
     {
       "id": "section-testimonials-commonplace-flow",
       "source": "config/builder-section-contributions/offers-and-voices-expansion.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-cooperative-grower-note-annotated-quote",
+      "source": "config/builder-section-contributions/producer-market-editions.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -2645,18 +2729,19 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-cards-stage-department-scenic-callboard",
-    "section-facts-gallery-installation-wide-label-stub",
-    "section-process-show-call-cue-to-clear-columns",
-    "section-cta-preview-screening-side-admit-ticket",
-    "section-faq-exhibition-borrower-open-twin-manual",
-    "section-pricing-rehearsal-hours-long-short-strip",
-    "section-features-theater-front-house-mini-program",
-    "section-gallery-production-design-vertical-twin-contact-rail",
-    "section-testimonials-scene-rehearsal-side-note-margin",
-    "section-form-program-submission-narrow-spine",
-    "section-content-show-program-cover-plate",
-    "section-facts-screening-copy-tech-check-spine",
-    "section-cards-exhibit-credit-with-companion-panel"
+    "section-cards-maker-market-stall-fit-bays",
+    "section-facts-grower-market-daily-message-pockets",
+    "section-process-harvest-box-pickup-order-receipt",
+    "section-cta-farm-stand-after-hours-break-label",
+    "section-faq-market-vendor-weather-help-window",
+    "section-pricing-subscription-box-calendar-stubs",
+    "section-features-food-coop-first-visit-field-notes",
+    "section-gallery-market-fresh-display-contact-diagonal",
+    "section-form-vendor-market-application-open-fold",
+    "section-testimonials-cooperative-grower-note-annotated-quote",
+    "section-content-farm-store-season-preview-reading-folio",
+    "section-facts-maker-fair-end-of-day-note-rule",
+    "section-cards-market-kitchen-order-two-level-plates",
+    "section-features-farmbox-texture-handling-side-tabs"
   ]
 }

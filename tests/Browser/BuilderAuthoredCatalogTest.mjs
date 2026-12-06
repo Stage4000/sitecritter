@@ -48,6 +48,8 @@ for(const id of ["section-facts-station-information-twin-timetable","section-cta
 
 for(const id of ["section-cards-stage-department-scenic-callboard","section-facts-gallery-installation-wide-label-stub","section-process-show-call-cue-to-clear-columns","section-cta-preview-screening-side-admit-ticket","section-faq-exhibition-borrower-open-twin-manual","section-pricing-rehearsal-hours-long-short-strip","section-features-theater-front-house-mini-program","section-gallery-production-design-vertical-twin-contact-rail","section-testimonials-scene-rehearsal-side-note-margin","section-form-program-submission-narrow-spine","section-content-show-program-cover-plate","section-facts-screening-copy-tech-check-spine","section-cards-exhibit-credit-with-companion-panel"])artDirectionReflowIds.add(id);
 
+for(const id of ["section-cards-maker-market-stall-fit-bays","section-facts-grower-market-daily-message-pockets","section-process-harvest-box-pickup-order-receipt","section-cta-farm-stand-after-hours-break-label","section-faq-market-vendor-weather-help-window","section-pricing-subscription-box-calendar-stubs","section-features-food-coop-first-visit-field-notes","section-gallery-market-fresh-display-contact-diagonal","section-form-vendor-market-application-open-fold","section-testimonials-cooperative-grower-note-annotated-quote","section-content-farm-store-season-preview-reading-folio","section-facts-maker-fair-end-of-day-note-rule","section-cards-market-kitchen-order-two-level-plates","section-features-farmbox-texture-handling-side-tabs"])artDirectionReflowIds.add(id);
+
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
 function visibleCopy(value,key=''){
