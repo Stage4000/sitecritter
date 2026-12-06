@@ -111,6 +111,7 @@ use App\Services\BuilderSectionStyles\CommercialCleaningBriefs;
 use App\Services\BuilderSectionStyles\FloralEventOrders;
 use App\Services\BuilderSectionStyles\MarinaVisitorServices;
 use App\Services\BuilderSectionStyles\AstronomyOutreachVisits;
+use App\Services\BuilderSectionStyles\TailorFittingOrders;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -163,6 +164,7 @@ final class BuilderAuthoredCatalog
         'floral-event-orders' => FloralEventOrders::class,
         'marina-visitor-services' => MarinaVisitorServices::class,
         'astronomy-outreach-visits' => AstronomyOutreachVisits::class,
+        'tailor-fitting-orders' => TailorFittingOrders::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,

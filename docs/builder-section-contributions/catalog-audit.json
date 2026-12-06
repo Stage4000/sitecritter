@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 918,
-  "remainingTo1000": 82,
-  "registryDefinitions": 915,
-  "verifiedOriginalSectionDesigns": 823,
+  "acceptedFloor": 934,
+  "remainingTo1000": 66,
+  "registryDefinitions": 931,
+  "verifiedOriginalSectionDesigns": 839,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 117,
-    "content": 92,
-    "cta": 59,
-    "facts": 103,
-    "faq": 96,
-    "features": 97,
-    "form": 58,
-    "gallery": 61,
+    "cards": 119,
+    "content": 94,
+    "cta": 60,
+    "facts": 105,
+    "faq": 98,
+    "features": 99,
+    "form": 59,
+    "gallery": 62,
     "hero": 38,
-    "pricing": 65,
-    "process": 72,
-    "testimonials": 57
+    "pricing": 66,
+    "process": 73,
+    "testimonials": 58
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -1361,10 +1361,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/tailor-fitting-orders.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "918 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "934 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1430,22 +1447,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-astronomy-viewing-night-first-look",
-    "section-facts-astronomy-night-arrival-three-cues",
-    "section-cta-astronomy-club-ask-about-first-visit",
-    "section-cards-night-sky-club-viewing-paths",
-    "section-faq-public-astronomy-night-cancel-and-access",
-    "section-pricing-astronomy-club-visit-options-sample",
-    "section-process-astronomy-club-event-weather-flow",
-    "section-features-public-stargazing-first-visitor-notes",
-    "section-form-astronomy-club-visit-question-form",
-    "section-gallery-night-viewing-guide-scene-and-detail",
-    "section-testimonials-astronomy-public-night-visit-reflections",
-    "section-content-astronomy-club-indoor-fallback-note",
-    "section-facts-public-telescope-night-host-brief-facts",
-    "section-features-night-sky-outreach-volunteer-shift-note",
-    "section-faq-astronomy-session-gear-and-visitor-questions",
-    "section-cards-night-sky-club-next-visit-resources"
+    "section-content-tailor-studio-fitting-first-note",
+    "section-facts-tailor-fitting-what-to-bring-cues",
+    "section-cta-tailor-alteration-time-check",
+    "section-cards-tailoring-service-first-route-types",
+    "section-faq-tailor-before-buying-for-alterations",
+    "section-pricing-tailor-fitting-service-scope-comparison",
+    "section-process-tailor-fitting-to-pickup-route",
+    "section-features-tailor-first-fitting-prep-notes",
+    "section-form-tailor-fitting-date-enquiry-form",
+    "section-gallery-tailor-workshop-garment-and-detail-frames",
+    "section-testimonials-tailor-pickup-review-cards",
+    "section-content-tailor-garment-repair-scope-note",
+    "section-facts-tailoring-order-final-pickup-readback",
+    "section-features-tailor-studio-final-care-notes",
+    "section-faq-tailor-fittings-change-or-reschedule",
+    "section-cards-tailor-fitting-next-visit-resources"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -2324,6 +2341,28 @@
       "section-features-night-sky-outreach-volunteer-shift-note",
       "section-faq-astronomy-session-gear-and-visitor-questions",
       "section-cards-night-sky-club-next-visit-resources"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "tailorFittingDraftBatch": {
+    "source": "config/builder-section-contributions/tailor-fitting-orders.json",
+    "ids": [
+      "section-content-tailor-studio-fitting-first-note",
+      "section-facts-tailor-fitting-what-to-bring-cues",
+      "section-cta-tailor-alteration-time-check",
+      "section-cards-tailoring-service-first-route-types",
+      "section-faq-tailor-before-buying-for-alterations",
+      "section-pricing-tailor-fitting-service-scope-comparison",
+      "section-process-tailor-fitting-to-pickup-route",
+      "section-features-tailor-first-fitting-prep-notes",
+      "section-form-tailor-fitting-date-enquiry-form",
+      "section-gallery-tailor-workshop-garment-and-detail-frames",
+      "section-testimonials-tailor-pickup-review-cards",
+      "section-content-tailor-garment-repair-scope-note",
+      "section-facts-tailoring-order-final-pickup-readback",
+      "section-features-tailor-studio-final-care-notes",
+      "section-faq-tailor-fittings-change-or-reschedule",
+      "section-cards-tailor-fitting-next-visit-resources"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }

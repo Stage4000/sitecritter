@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 918,
+  "verifiedDesigns": 934,
   "target": 1000,
-  "remaining": 82,
+  "remaining": 66,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "918 verified layouts. The latest astronomy outreach layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "934 verified layouts. The latest tailor fitting layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -1066,6 +1066,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-tailor-fitting-next-visit-resources",
+      "source": "config/builder-section-contributions/tailor-fitting-orders.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-tailoring-service-first-route-types",
+      "source": "config/builder-section-contributions/tailor-fitting-orders.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-trail-stewardship-follow-up-resource-panes",
       "source": "config/builder-section-contributions/trail-stewardship-days.json",
       "type": "cards",
@@ -1606,6 +1618,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-tailor-garment-repair-scope-note",
+      "source": "config/builder-section-contributions/tailor-fitting-orders.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-tailor-studio-fitting-first-note",
+      "source": "config/builder-section-contributions/tailor-fitting-orders.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-trail-stewardship-project-first-map",
       "source": "config/builder-section-contributions/trail-stewardship-days.json",
       "type": "content",
@@ -1962,6 +1986,12 @@
     {
       "id": "section-cta-small-inn-ask-a-date-window",
       "source": "config/builder-section-contributions/independent-guest-stays.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-tailor-alteration-time-check",
+      "source": "config/builder-section-contributions/tailor-fitting-orders.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -2530,6 +2560,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-tailor-fitting-what-to-bring-cues",
+      "source": "config/builder-section-contributions/tailor-fitting-orders.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-tailoring-order-final-pickup-readback",
+      "source": "config/builder-section-contributions/tailor-fitting-orders.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-trail-crew-volunteer-start-readback",
       "source": "config/builder-section-contributions/trail-stewardship-days.json",
       "type": "facts",
@@ -3058,6 +3100,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-tailor-before-buying-for-alterations",
+      "source": "config/builder-section-contributions/tailor-fitting-orders.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-tailor-fittings-change-or-reschedule",
+      "source": "config/builder-section-contributions/tailor-fitting-orders.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-tool-library-late-return-split-manual",
       "source": "config/builder-section-contributions/repair-hire-editions.json",
       "type": "faq",
@@ -3580,6 +3634,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-tailor-first-fitting-prep-notes",
+      "source": "config/builder-section-contributions/tailor-fitting-orders.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-tailor-studio-final-care-notes",
+      "source": "config/builder-section-contributions/tailor-fitting-orders.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-theater-front-house-mini-program",
       "source": "config/builder-section-contributions/production-exhibit-editions.json",
       "type": "features",
@@ -3930,6 +3996,12 @@
     {
       "id": "section-form-studio-enquiry-wall",
       "source": "config/builder-section-contributions/professional-conversations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-tailor-fitting-date-enquiry-form",
+      "source": "config/builder-section-contributions/tailor-fitting-orders.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -4318,6 +4390,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-tailor-workshop-garment-and-detail-frames",
+      "source": "config/builder-section-contributions/tailor-fitting-orders.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-trail-approach-crew-briefing-moodboard",
       "source": "config/builder-section-contributions/trail-stewardship-days.json",
       "type": "gallery",
@@ -4692,6 +4770,12 @@
     {
       "id": "section-pricing-subscription-box-calendar-stubs",
       "source": "config/builder-section-contributions/producer-market-editions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-tailor-fitting-service-scope-comparison",
+      "source": "config/builder-section-contributions/tailor-fitting-orders.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -5098,6 +5182,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-tailor-fitting-to-pickup-route",
+      "source": "config/builder-section-contributions/tailor-fitting-orders.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-trail-workday-signin-to-wrap",
       "source": "config/builder-section-contributions/trail-stewardship-days.json",
       "type": "process",
@@ -5416,6 +5506,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-tailor-pickup-review-cards",
+      "source": "config/builder-section-contributions/tailor-fitting-orders.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-trail-crew-shift-checkout-feedback",
       "source": "config/builder-section-contributions/trail-stewardship-days.json",
       "type": "testimonials",
@@ -5561,21 +5657,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-astronomy-viewing-night-first-look",
-    "section-facts-astronomy-night-arrival-three-cues",
-    "section-cta-astronomy-club-ask-about-first-visit",
-    "section-cards-night-sky-club-viewing-paths",
-    "section-faq-public-astronomy-night-cancel-and-access",
-    "section-pricing-astronomy-club-visit-options-sample",
-    "section-process-astronomy-club-event-weather-flow",
-    "section-features-public-stargazing-first-visitor-notes",
-    "section-form-astronomy-club-visit-question-form",
-    "section-gallery-night-viewing-guide-scene-and-detail",
-    "section-testimonials-astronomy-public-night-visit-reflections",
-    "section-content-astronomy-club-indoor-fallback-note",
-    "section-facts-public-telescope-night-host-brief-facts",
-    "section-features-night-sky-outreach-volunteer-shift-note",
-    "section-faq-astronomy-session-gear-and-visitor-questions",
-    "section-cards-night-sky-club-next-visit-resources"
+    "section-content-tailor-studio-fitting-first-note",
+    "section-facts-tailor-fitting-what-to-bring-cues",
+    "section-cta-tailor-alteration-time-check",
+    "section-cards-tailoring-service-first-route-types",
+    "section-faq-tailor-before-buying-for-alterations",
+    "section-pricing-tailor-fitting-service-scope-comparison",
+    "section-process-tailor-fitting-to-pickup-route",
+    "section-features-tailor-first-fitting-prep-notes",
+    "section-form-tailor-fitting-date-enquiry-form",
+    "section-gallery-tailor-workshop-garment-and-detail-frames",
+    "section-testimonials-tailor-pickup-review-cards",
+    "section-content-tailor-garment-repair-scope-note",
+    "section-facts-tailoring-order-final-pickup-readback",
+    "section-features-tailor-studio-final-care-notes",
+    "section-faq-tailor-fittings-change-or-reschedule",
+    "section-cards-tailor-fitting-next-visit-resources"
   ]
 }
