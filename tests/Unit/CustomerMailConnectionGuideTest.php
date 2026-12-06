@@ -27,7 +27,7 @@ return [
         $html = $render($service, $onboarding);
         test_assert_true(preg_match('/<section[^>]+id="mail-connection"[^>]*>(.*?)<\/section>/s', $html, $section) === 1);
         test_assert_true(preg_match('/<details\s+class="border rounded bg-body text-body px-3 mt-3">\s*<summary[^>]*>Help: choose settings in your mail app<\/summary>/', $section[1]) === 1);
-        [$settings, $guide] = explode('<details', $section[1], 2);
+        [$settings, $guide] = explode('<details class="border rounded bg-body text-body px-3 mt-3">', $section[1], 2);
         test_assert_true(str_contains($settings, 'mail.example.invalid:993'));
         test_assert_true(str_contains($settings, 'mail.example.invalid:465'));
         test_assert_true(str_contains($settings, 'Synthetic TLS'));
