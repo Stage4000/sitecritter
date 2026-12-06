@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 870,
-  "remainingTo1000": 130,
-  "registryDefinitions": 867,
-  "verifiedOriginalSectionDesigns": 775,
+  "acceptedFloor": 886,
+  "remainingTo1000": 114,
+  "registryDefinitions": 883,
+  "verifiedOriginalSectionDesigns": 791,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 111,
-    "content": 86,
-    "cta": 56,
-    "facts": 97,
-    "faq": 90,
-    "features": 91,
-    "form": 55,
-    "gallery": 58,
+    "cards": 113,
+    "content": 88,
+    "cta": 57,
+    "facts": 99,
+    "faq": 92,
+    "features": 93,
+    "form": 56,
+    "gallery": 59,
     "hero": 38,
-    "pricing": 62,
-    "process": 69,
-    "testimonials": 54
+    "pricing": 63,
+    "process": 70,
+    "testimonials": 55
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -1310,10 +1310,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/floral-event-orders.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "870 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "886 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1379,22 +1396,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-commercial-cleaning-space-scope-lead",
-    "section-facts-commercial-cleaning-site-walkthrough-keys",
-    "section-cta-commercial-cleaning-walkthrough-request",
-    "section-cards-commercial-cleaning-job-scope-options",
-    "section-faq-cleaning-site-prep-before-visit",
-    "section-pricing-cleaning-quote-frequency-scope-table",
-    "section-process-commercial-cleaning-first-week-plan",
-    "section-features-cleaning-crew-shift-site-note",
-    "section-form-cleaning-site-walkthrough-booking-enquiry",
-    "section-gallery-cleaning-quote-room-and-surface-board",
-    "section-testimonials-cleaning-visit-review-questions",
-    "section-content-cleaning-service-change-notice-caption",
-    "section-facts-commercial-cleaning-scope-readback-facts",
-    "section-features-cleaning-office-finish-check-notes",
-    "section-faq-commercial-cleaning-day-of-service-questions",
-    "section-cards-cleaning-service-next-visit-resources"
+    "section-content-floral-studio-event-order-intro",
+    "section-facts-floral-order-event-start-keys",
+    "section-cta-floral-event-ask-for-color-sample",
+    "section-cards-floral-event-order-scope-paths",
+    "section-faq-floral-studio-season-and-swap-questions",
+    "section-pricing-floral-event-order-quote-compare",
+    "section-process-florist-event-order-date-to-handoff",
+    "section-features-florist-shared-vision-list",
+    "section-form-floral-event-date-enquiry-slip",
+    "section-gallery-florist-event-room-and-detail-boards",
+    "section-testimonials-floral-event-handoff-review-prompts",
+    "section-content-floral-pickup-care-note",
+    "section-facts-floral-event-order-count-and-room-map",
+    "section-features-floral-event-final-venue-cues",
+    "section-faq-florist-event-cancel-or-adjust-questions",
+    "section-cards-florist-event-next-note-resources"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -2207,6 +2224,28 @@
       "section-features-cleaning-office-finish-check-notes",
       "section-faq-commercial-cleaning-day-of-service-questions",
       "section-cards-cleaning-service-next-visit-resources"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "floralEventDraftBatch": {
+    "source": "config/builder-section-contributions/floral-event-orders.json",
+    "ids": [
+      "section-content-floral-studio-event-order-intro",
+      "section-facts-floral-order-event-start-keys",
+      "section-cta-floral-event-ask-for-color-sample",
+      "section-cards-floral-event-order-scope-paths",
+      "section-faq-floral-studio-season-and-swap-questions",
+      "section-pricing-floral-event-order-quote-compare",
+      "section-process-florist-event-order-date-to-handoff",
+      "section-features-florist-shared-vision-list",
+      "section-form-floral-event-date-enquiry-slip",
+      "section-gallery-florist-event-room-and-detail-boards",
+      "section-testimonials-floral-event-handoff-review-prompts",
+      "section-content-floral-pickup-care-note",
+      "section-facts-floral-event-order-count-and-room-map",
+      "section-features-floral-event-final-venue-cues",
+      "section-faq-florist-event-cancel-or-adjust-questions",
+      "section-cards-florist-event-next-note-resources"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }

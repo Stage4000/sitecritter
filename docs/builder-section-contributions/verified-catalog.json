@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 870,
+  "verifiedDesigns": 886,
   "target": 1000,
-  "remaining": 130,
+  "remaining": 114,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "870 verified layouts. The latest commercial cleaning layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "886 verified layouts. The latest floral event order layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -664,6 +664,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-floral-event-order-scope-paths",
+      "source": "config/builder-section-contributions/floral-event-orders.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-florist-event-next-note-resources",
+      "source": "config/builder-section-contributions/floral-event-orders.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-guesthouse-extra-folders",
       "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "cards",
@@ -1258,6 +1270,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-floral-pickup-care-note",
+      "source": "config/builder-section-contributions/floral-event-orders.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-floral-studio-event-order-intro",
+      "source": "config/builder-section-contributions/floral-event-orders.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-garden-almanac-walk-note",
       "source": "config/builder-section-contributions/outdoors-editions.json",
       "type": "content",
@@ -1674,6 +1698,12 @@
     {
       "id": "section-cta-farm-stand-after-hours-break-label",
       "source": "config/builder-section-contributions/producer-market-editions.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-floral-event-ask-for-color-sample",
+      "source": "config/builder-section-contributions/floral-event-orders.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -2100,6 +2130,18 @@
     {
       "id": "section-facts-fitting-room-preparation-tags",
       "source": "config/builder-section-contributions/arrival-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-floral-event-order-count-and-room-map",
+      "source": "config/builder-section-contributions/floral-event-orders.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-floral-order-event-start-keys",
+      "source": "config/builder-section-contributions/floral-event-orders.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -2586,6 +2628,18 @@
     {
       "id": "section-faq-family-workshop-question-pockets",
       "source": "config/builder-section-contributions/learning-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-floral-studio-season-and-swap-questions",
+      "source": "config/builder-section-contributions/floral-event-orders.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-florist-event-cancel-or-adjust-questions",
+      "source": "config/builder-section-contributions/floral-event-orders.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -3130,6 +3184,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-floral-event-final-venue-cues",
+      "source": "config/builder-section-contributions/floral-event-orders.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-florist-shared-vision-list",
+      "source": "config/builder-section-contributions/floral-event-orders.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-food-coop-first-visit-field-notes",
       "source": "config/builder-section-contributions/producer-market-editions.json",
       "type": "features",
@@ -3526,6 +3592,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-floral-event-date-enquiry-slip",
+      "source": "config/builder-section-contributions/floral-event-orders.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-guesthouse-access-route-enquiry",
       "source": "config/builder-section-contributions/independent-guest-stays.json",
       "type": "form",
@@ -3886,6 +3958,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-florist-event-room-and-detail-boards",
+      "source": "config/builder-section-contributions/floral-event-orders.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-garden-nursery-item-and-place-photos",
       "source": "config/builder-section-contributions/independent-nursery-visits.json",
       "type": "gallery",
@@ -4242,6 +4320,12 @@
     {
       "id": "section-pricing-film-club-pass-spec-sheet",
       "source": "config/builder-section-contributions/independent-screening-programs.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-floral-event-order-quote-compare",
+      "source": "config/builder-section-contributions/floral-event-orders.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -4636,6 +4720,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-florist-event-order-date-to-handoff",
+      "source": "config/builder-section-contributions/floral-event-orders.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-framer-piece-measure-protect-handoff",
       "source": "config/builder-section-contributions/photo-print-editions.json",
       "type": "process",
@@ -4920,6 +5010,12 @@
     {
       "id": "section-testimonials-ensemble-rehearsal-check-out-notes",
       "source": "config/builder-section-contributions/community-music-ensembles.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-floral-event-handoff-review-prompts",
+      "source": "config/builder-section-contributions/floral-event-orders.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -5273,21 +5369,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-commercial-cleaning-space-scope-lead",
-    "section-facts-commercial-cleaning-site-walkthrough-keys",
-    "section-cta-commercial-cleaning-walkthrough-request",
-    "section-cards-commercial-cleaning-job-scope-options",
-    "section-faq-cleaning-site-prep-before-visit",
-    "section-pricing-cleaning-quote-frequency-scope-table",
-    "section-process-commercial-cleaning-first-week-plan",
-    "section-features-cleaning-crew-shift-site-note",
-    "section-form-cleaning-site-walkthrough-booking-enquiry",
-    "section-gallery-cleaning-quote-room-and-surface-board",
-    "section-testimonials-cleaning-visit-review-questions",
-    "section-content-cleaning-service-change-notice-caption",
-    "section-facts-commercial-cleaning-scope-readback-facts",
-    "section-features-cleaning-office-finish-check-notes",
-    "section-faq-commercial-cleaning-day-of-service-questions",
-    "section-cards-cleaning-service-next-visit-resources"
+    "section-content-floral-studio-event-order-intro",
+    "section-facts-floral-order-event-start-keys",
+    "section-cta-floral-event-ask-for-color-sample",
+    "section-cards-floral-event-order-scope-paths",
+    "section-faq-floral-studio-season-and-swap-questions",
+    "section-pricing-floral-event-order-quote-compare",
+    "section-process-florist-event-order-date-to-handoff",
+    "section-features-florist-shared-vision-list",
+    "section-form-floral-event-date-enquiry-slip",
+    "section-gallery-florist-event-room-and-detail-boards",
+    "section-testimonials-floral-event-handoff-review-prompts",
+    "section-content-floral-pickup-care-note",
+    "section-facts-floral-event-order-count-and-room-map",
+    "section-features-floral-event-final-venue-cues",
+    "section-faq-florist-event-cancel-or-adjust-questions",
+    "section-cards-florist-event-next-note-resources"
   ]
 }
