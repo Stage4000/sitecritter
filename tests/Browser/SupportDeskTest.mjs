@@ -849,7 +849,7 @@ test('subject search reaches older matching tickets and keeps the open reply dra
  await agent.getByRole('button',{name:/Findable ticket 240 ·/}).click();
  await agent.getByRole('heading',{name:'Findable ticket 240',exact:true}).waitFor();
  await agent.getByLabel('Reply',{exact:true}).fill('Keep this selected ticket draft');
- const search=agent.getByLabel('Search ticket subjects',{exact:true}),submit=agent.getByRole('button',{name:'Search',exact:true});
+ const search=agent.getByLabel('Search by subject or ticket number',{exact:true}),submit=agent.getByRole('button',{name:'Search',exact:true});
  await search.fill('Findable');await submit.click();
  await agent.locator('#ticket-search-summary').filter({hasText:'Subject contains: Findable.'}).waitFor();
  assert.equal(await agent.locator('#inbox button').count(),100);
@@ -858,6 +858,17 @@ test('subject search reaches older matching tickets and keeps the open reply dra
  assert.equal(await agent.locator('#inbox button').count(),21);
  assert.equal(await agent.getByRole('heading',{name:'Findable ticket 240',exact:true}).count(),1);
  assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep this selected ticket draft');
+ const olderTicket=agent.getByRole('button',{name:/Findable ticket 0 ·/});
+ const ticketNumber=await olderTicket.getAttribute('data-ticket-id');
+ assert.match(ticketNumber,/^[1-9][0-9]*$/);
+ await search.fill('#'+ticketNumber);await submit.click();
+ await agent.locator('#ticket-search-summary').filter({hasText:'Ticket number: #'+ticketNumber+'.'}).waitFor();
+ await olderTicket.waitFor();
+ assert.equal(await agent.locator('#inbox button').count(),1);
+ assert.equal(await agent.getByRole('button',{name:'Newest tickets',exact:true}).isDisabled(),true);
+ assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep this selected ticket draft');
+ const foreign=await context.request.get(origin+'/support-api.php?action=inbox&workspace=2&search='+encodeURIComponent('#'+ticketNumber));
+ assert.equal(foreign.status(),403);
  await agent.getByRole('button',{name:'Clear search',exact:true}).click();
  await agent.getByRole('button',{name:/Invoice 100% _done!/}).waitFor();
  assert.equal(await agent.getByRole('button',{name:'Newest tickets',exact:true}).isDisabled(),true);
@@ -874,7 +885,7 @@ test('subject search reaches older matching tickets and keeps the open reply dra
 test('failed subject search restores its applied query and revoked access clears private search text',{timeout:30000},async t=>{
  const {agent,origin,fixture,context}=await environment(t,1280);fixture('search-tickets');
  await agent.goto(origin+'/support/?workspace=1');await agent.getByRole('button',{name:/Findable ticket 240 ·/}).waitFor();
- const search=agent.getByLabel('Search ticket subjects',{exact:true}),submit=agent.getByRole('button',{name:'Search',exact:true});
+ const search=agent.getByLabel('Search by subject or ticket number',{exact:true}),submit=agent.getByRole('button',{name:'Search',exact:true});
  await search.fill('Findable');await submit.click();
  await agent.locator('#ticket-search-summary').filter({hasText:'Subject contains: Findable.'}).waitFor();
  await context.route('**/support-api.php?**',async route=>{
@@ -1033,7 +1044,7 @@ test('my assignment queue pages combine with status and subject search while ret
  await agent.getByRole('button',{name:/Assignment ticket 360 · open/}).waitFor();
  assert.equal(await agent.locator('#inbox button').count(),61);assert.equal(await agent.getByRole('button',{name:'Newest tickets',exact:true}).isDisabled(),true);
  assert.ok((await agent.locator('#inbox button').allTextContents()).every(text=>text.includes(' · open · ')));
- await agent.getByLabel('Search ticket subjects',{exact:true}).fill('ticket 0');
+ await agent.getByLabel('Search by subject or ticket number',{exact:true}).fill('ticket 0');
  await agent.getByRole('button',{name:'Search',exact:true}).click();
  await agent.locator('#ticket-search-summary').filter({hasText:'Subject contains: ticket 0.'}).waitFor();
  await agent.getByRole('button',{name:/Assignment ticket 0 · open/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),1);
@@ -1295,7 +1306,7 @@ for(const width of [390,1280])test('per-agent reading queues page before limits 
  assert.deepEqual((await forged.json()).tickets.map(row=>row.id),rows.map(row=>row.id),'Reading cursors cannot be chosen with a forged user parameter.');
  for(const query of ['reading=unknown','reading[]=unread'])assert.equal((await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&'+query)).status(),400);
  assert.equal((await context.request.get(origin+'/support-api.php?action=inbox&workspace=2&reading=unread')).status(),403);
- await agent.getByLabel('Search ticket subjects',{exact:true}).fill('Reading ticket 482');
+ await agent.getByLabel('Search by subject or ticket number',{exact:true}).fill('Reading ticket 482');
  await agent.getByRole('button',{name:'Search',exact:true}).click();
  await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===1);
  assert.match(await agent.locator('#inbox').innerText(),/Reading ticket 482 · pending · 0 unread/);

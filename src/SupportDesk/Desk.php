@@ -310,12 +310,19 @@ final class Desk
         $search = trim($search);
         $parameters = [$actor->userId,$workspace,$before];
         if ($status !== '') { $parameters[]=$status; }
-        $subjectFilter = '';
+        $searchFilter = '';
         if ($search !== '') {
-            $search = $this->text($search,160,'search text');
-            // Treat SQL wildcard/escape characters as literal subject text.
-            $parameters[] = '%'.str_replace(['!','%','_'],['!!','!%','!_'],$search).'%';
-            $subjectFilter = " AND LOWER(c.subject) LIKE LOWER(?) ESCAPE '!'";
+            $search = $this->text($search, 160, 'search text');
+            if (preg_match('/\A#[1-9][0-9]*\z/', $search) === 1) {
+                $ticket = filter_var(substr($search, 1), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+                if ($ticket === false) { throw new SupportError('Enter a valid ticket number.'); }
+                $parameters[] = $ticket;
+                $searchFilter = ' AND c.id=?';
+            } else {
+                // Treat SQL wildcard/escape characters as literal subject text.
+                $parameters[] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search) . '%';
+                $searchFilter = " AND LOWER(c.subject) LIKE LOWER(?) ESCAPE '!'";
+            }
         }
         $assignmentFilter = '';
         if ($assignment === 'mine') { $assignmentFilter = ' AND c.assigned_user_id=?'; $parameters[]=$actor->userId; }
@@ -325,7 +332,7 @@ final class Desk
              AND m.workspace_id=c.workspace_id AND m.author_kind=\'visitor\'
              AND m.id>COALESCE((SELECT r.message_id FROM support_reads r
               WHERE r.workspace_id=c.workspace_id AND r.conversation_id=c.id AND r.user_id=?),0)) AS unread
-            FROM support_conversations c WHERE c.workspace_id=? AND c.id<?' . ($status !== '' ? ' AND c.status=?' : '') . $subjectFilter . $assignmentFilter;
+            FROM support_conversations c WHERE c.workspace_id=? AND c.id<?' . ($status !== '' ? ' AND c.status=?' : '') . $searchFilter . $assignmentFilter;
         // Filter the same actor-scoped count before pagination, on both SQLite and MySQL.
         if ($reading !== '') { $sql = 'SELECT * FROM (' . $sql . ') support_inbox WHERE unread' . ($reading === 'unread' ? '>0' : '=0'); }
         $s = $this->db->prepare($sql . ' ORDER BY id DESC LIMIT 100');
