@@ -210,6 +210,18 @@ class RealTlsTests(unittest.TestCase):
                         self.observer(server).observe(self.targets(server, hosts))
                 finally: server.close()
 
+    def test_tls_runtime_is_explicit_and_refuses_noncanonical_or_mixed_interpreters(self):
+        self.assertEqual((3, 12), tls.runtime(None)[0])
+        self.assertEqual((3, 14), tls.runtime(tls.RESOLUTE_TLS_ABI)[0])
+        for value in (True, [], "/usr/bin/python3.14", "ubuntu-26.04-cpython3.12"):
+            with self.subTest(value=value), self.assertRaisesRegex(tls.admission.Denied, "runtime_abi"):
+                tls.TLSObservation(runtime_abi=value)
+        # Unknown runtime layouts fail before any certificates are imported;
+        # do not let a matching API conceal an unapproved interpreter path.
+        if sys.version_info[:2] == (3, 12):
+            with self.assertRaisesRegex(tls.admission.Denied, "interpreter"):
+                tls.context(None, runtime_abi=tls.RESOLUTE_TLS_ABI)
+
     def test_wrong_trust_does_not_fall_back_to_ambient_ca_file(self):
         server = self.serve()
         with mock.patch.dict(os.environ, {'SSL_CERT_FILE': str(self.certs.root_ca[1])}):

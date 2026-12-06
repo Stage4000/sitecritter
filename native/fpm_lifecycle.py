@@ -34,6 +34,14 @@ DATABASE_MODULES = (
     ("pdo_sha256", "/usr/lib/php/20230831/pdo.so"),
     ("pdo_mysql_sha256", "/usr/lib/php/20230831/pdo_mysql.so"),
 )
+NOBLE_PHP_FPM = "/usr/sbin/php-fpm8.3"
+RESOLUTE_RUNTIME = "ubuntu-26.04-php8.5"
+RESOLUTE_PHP_FPM = "/usr/sbin/php-fpm8.5"
+RESOLUTE_DATABASE_MODULES = (
+    ("mysqlnd_sha256", "/usr/lib/php/20250925/mysqlnd.so"),
+    ("pdo_sha256", "/usr/lib/php/20250925/pdo.so"),
+    ("pdo_mysql_sha256", "/usr/lib/php/20250925/pdo_mysql.so"),
+)
 PING_CACHE_HEADERS={
     "expires":"Thu, 01 Jan 1970 00:00:00 GMT",
     "cache-control":"no-cache, no-store, must-revalidate, max-age=0",
@@ -73,24 +81,37 @@ class Target:
     frontend_gid: int
     binary_sha256: str
     database: DatabaseProfile | None = None
+    runtime_abi: str | None = None
 
     def __post_init__(self):
         if (not all(prep.positive(v) for v in (self.service_id,self.customer_id,self.uid,self.gid,self.frontend_uid,self.frontend_gid))
                 or self.uid<10000 or max(self.uid,self.gid,self.frontend_uid,self.frontend_gid)>2**31-2
                 or self.uid!=self.gid or self.uid==self.frontend_uid or self.gid==self.frontend_gid
                 or type(self.binary_sha256) is not str or re.fullmatch(r"[a-f0-9]{64}",self.binary_sha256) is None
-                or (self.database is not None and type(self.database) is not DatabaseProfile)): raise prep.Refused("invalid_target")
+                or (self.database is not None and type(self.database) is not DatabaseProfile)
+                or (self.runtime_abi is not None and (self.runtime_abi != RESOLUTE_RUNTIME or self.database is None))):
+            raise prep.Refused("invalid_target")
 
     @classmethod
     def from_approval(cls, value, version):
-        bare = {field.name for field in dataclasses.fields(cls)} - {"database"}
-        if type(version) is not int or version not in (1, 2) or type(value) is not dict:
+        bare = {field.name for field in dataclasses.fields(cls)} - {"database", "runtime_abi"}
+        if type(version) is not int or version not in (1, 2, 3) or type(value) is not dict:
             raise prep.Refused("artifact_approval_required")
         if version == 1 and set(value) == bare:
             return cls(**value)
         if version == 2 and set(value) == bare | {"database"}:
             return cls(**dict(value, database=DatabaseProfile.from_record(value["database"])))
+        if version == 3 and set(value) == bare | {"database", "runtime_abi"} and value["runtime_abi"] == RESOLUTE_RUNTIME:
+            return cls(**dict(value, database=DatabaseProfile.from_record(value["database"])))
         raise prep.Refused("artifact_approval_required")
+
+    @property
+    def fpm_binary(self):
+        return RESOLUTE_PHP_FPM if self.runtime_abi == RESOLUTE_RUNTIME else NOBLE_PHP_FPM
+
+    @property
+    def database_modules(self):
+        return RESOLUTE_DATABASE_MODULES if self.runtime_abi == RESOLUTE_RUNTIME else DATABASE_MODULES
 
     @property
     def runtime(self): return prep.Target(self.service_id,self.customer_id,prep.SITES)
@@ -108,13 +129,13 @@ class Target:
 
 def unit_text(target):
     base=target.runtime.base
-    extensions = "" if target.database is None else "".join(" -d extension=" + path for _, path in DATABASE_MODULES)
+    extensions = "" if target.database is None else "".join(" -d extension=" + path for _, path in target.database_modules)
     return f"""# Native source only; no installation or activation.
 [Unit]
 Description=SiteCritter isolated PHP service {target.service_id}
 [Service]
 Type=exec
-ExecStart=/usr/bin/env -i PATH=/usr/sbin:/usr/bin LANG=C /usr/sbin/php-fpm8.3 -n{extensions} -F -y {target.config}
+ExecStart=/usr/bin/env -i PATH=/usr/sbin:/usr/bin LANG=C {target.fpm_binary} -n{extensions} -F -y {target.config}
 Restart=no
 KillMode=control-group
 SendSIGKILL=yes
@@ -242,6 +263,11 @@ class PreparedTargets:
     The manifest and registry must be separately installed/accepted; this task
     never creates either. Application-writable code is never loaded as root.
     """
+    def __init__(self, *, runtime_abi=None):
+        if runtime_abi not in (None, RESOLUTE_RUNTIME):
+            raise prep.Refused("target_runtime_unavailable")
+        self.runtime_abi = runtime_abi
+
     def resolve(self,snapshot,operation,*,frontend_generation=None):
         if operation not in ('start','stop','refresh'):raise prep.Refused("invalid_operation")
         sid=snapshot['service_id']
@@ -272,12 +298,15 @@ class PreparedTargets:
         if not prep.positive(sid) or not prep.positive(cid):raise prep.Refused("invalid_target")
         keys = {"version", "service_id", "customer_id", "binary_sha256"}
         version = manifest.get("version") if type(manifest) is dict else None
-        if (type(version) is not int or version not in (1, 2)
-                or set(manifest) != (keys if version == 1 else keys | {"database"})
+        expected = (keys if version == 1 else keys | {"database"}) | ({"runtime_abi"} if version == 3 else set())
+        if (type(version) is not int or version not in (1, 2, 3)
+                or set(manifest) != expected
+                or (version == 3 and manifest["runtime_abi"] != RESOLUTE_RUNTIME)
+                or manifest.get("runtime_abi") != self.runtime_abi
                 or not prep.positive(manifest["service_id"]) or not prep.positive(manifest["customer_id"])
                 or manifest["service_id"] != sid or manifest["customer_id"] != cid):
             raise prep.Refused("target_acceptance_required")
-        database = DatabaseProfile.from_record(manifest["database"]) if version == 2 else None
+        database = DatabaseProfile.from_record(manifest["database"]) if version in (2, 3) else None
         import pwd
         import grp
         prep.trusted_directory(prep.REGISTRY,0o700)
@@ -293,7 +322,7 @@ class PreparedTargets:
             row=registry.db.execute('SELECT target,uid,gid FROM tenants WHERE service=?',(sid,)).fetchone()
             if row is None:raise prep.Refused("preparation_missing")
             target=Target(sid,cid,row[1],row[2],pwd.getpwnam('www-data').pw_uid,grp.getgrnam('www-data').gr_gid,
-                          manifest['binary_sha256'],database)
+                          manifest['binary_sha256'],database,self.runtime_abi)
             if row[0]!=target.runtime.fingerprint:raise prep.Refused("prepared_target_rebound")
             # Suspension must not depend on tenant-writable directory health or
             # application website paths. Root ledger + manifest bind the unit.
@@ -317,7 +346,8 @@ def verify_prepared_resources(target,registry,filesystem,accounts):
                 or actual is None or record[2]!=prep.canonical(actual)):raise prep.Refused('preparation_not_verified')
 
 
-def process(io,pid,target,master=False,*,executable="/usr/sbin/php-fpm8.3",cgroup=None):
+def process(io,pid,target,master=False,*,executable=None,cgroup=None):
+    executable = target.fpm_binary if executable is None else executable
     raw=io.proc(pid,"stat").decode("ascii")
     # comm can contain spaces and parentheses; starttime is field22.
     end=raw.rfind(") ");fields=raw[end+2:].split()
@@ -398,7 +428,7 @@ class SystemBackend:
     def __init__(self,runner,io=None,ping=None):self.runner=runner;self.io=io or SystemIO();self.ping=ping or FpmPing()
     def configuration(self,target):
         if (self.io.file(target.fragment)!=unit_text(target) or self.io.file(target.config)!=fpm_text(target)
-                or hashlib.sha256(self.io.file("/usr/sbin/php-fpm8.3",32*1024*1024)).hexdigest()!=target.binary_sha256):raise prep.Refused("configuration_drift")
+                or hashlib.sha256(self.io.file(target.fpm_binary,32*1024*1024)).hexdigest()!=target.binary_sha256):raise prep.Refused("configuration_drift")
     def unit(self,target):
         self.configuration(target)
         values=properties(self.runner.run(["/usr/bin/systemctl","show",target.unit,"--property="+",".join(PROPERTIES)]))
@@ -410,7 +440,7 @@ class SystemBackend:
             return
         import tenant_sql_socket as relay
 
-        for name, path in DATABASE_MODULES:
+        for name, path in target.database_modules:
             if hashlib.sha256(self.io.file(path, 64 * 1024 * 1024)).hexdigest() != getattr(target.database, name):
                 raise prep.Refused("tenant_database_module_drift")
 
@@ -524,6 +554,8 @@ def artifact_files(target):
     manifest=dict(version=1,service_id=target.service_id,customer_id=target.customer_id,binary_sha256=target.binary_sha256)
     if target.database is not None:
         manifest.update(version=2, database=dataclasses.asdict(target.database))
+    if target.runtime_abi is not None:
+        manifest.update(version=3, runtime_abi=target.runtime_abi)
     return {target.config:(fpm_text(target),0o644),target.fragment:(unit_text(target),0o644),
             f"/etc/sitecritter/fpm-targets/service-{target.service_id}.json":((prep.canonical(manifest)+'\n').encode(),0o600)}
 
@@ -532,6 +564,8 @@ def artifact_plan(target):
     record = dataclasses.asdict(target)
     if target.database is None:
         del record["database"]
+    if target.runtime_abi is None:
+        del record["runtime_abi"]
     return dict(target=record,files={path:hashlib.sha256(raw).hexdigest() for path,(raw,mode) in artifact_files(target).items()})
 
 

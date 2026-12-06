@@ -28,7 +28,9 @@ class GuestTls:
         self.key, self.leaf, self.chain = self.certs.issue(
             'tenant-routes', self.certs.intermediate, names=(DEFAULT, *native.HOSTS))
         self.trust = self.certs.trust()
-        self.ctx = tls.context(self.trust)
+        self.runtime_abi = (tls.RESOLUTE_TLS_ABI
+                            if os.getenv('SITECRITTER_FIXTURE_RUNTIME') == native.fpm.RESOLUTE_RUNTIME else None)
+        self.ctx = tls.context(self.trust, runtime_abi=self.runtime_abi)
 
     def reserve_port(self):
         with socket.socket() as reserved:
@@ -65,7 +67,7 @@ class GuestTls:
                     and {row['owner_pid'] for row in rows} == {pid}, 'One Apache parent must hold both listeners')
         targets = [tls.Target(name, '127.0.0.1', self.port, tls.namespace(), self.trust)
                    for name in sorted(native.HOSTS)]
-        actual = tls.TLSObservation(read).observe(targets)['facts']
+        actual = tls.TLSObservation(read, runtime_abi=self.runtime_abi).observe(targets)['facts']
         leaf_sha = hashlib.sha256(ssl.PEM_cert_to_DER_cert(self.leaf.read_text())).hexdigest()
         sql.require(set(actual) == set(native.HOSTS) and all(actual[name]['certificate_sha256'] == leaf_sha
                                                               for name in native.HOSTS),

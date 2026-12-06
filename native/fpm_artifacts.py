@@ -24,7 +24,7 @@ class Approvals:
 
 def approved_target(value,snapshot,request):
     if (type(value) is not dict or set(value)!={'version','purpose','job_id','attempt_id','target','files'}
-            or type(value['version']) is not int or value['version'] not in (1, 2) or value['purpose']!='install-disabled-tenant-fpm'
+            or type(value['version']) is not int or value['version'] not in (1, 2, 3) or value['purpose']!='install-disabled-tenant-fpm'
             or not prep.positive(value['job_id']) or not prep.positive(value['attempt_id'])
             or (value['job_id'],value['attempt_id'])!=(request.job_id,request.attempt_id)):
         raise prep.Refused('artifact_approval_required')
@@ -154,7 +154,7 @@ class Backend:
         if values['Names']!=target.unit or values['Id']!=target.unit or values['Transient']!='no':raise prep.Refused('artifact_unit_alias_or_transient')
         return values
     def preflight(self,target):
-        if hashlib.sha256(self.io.file('/usr/sbin/php-fpm8.3',32*1024*1024)).hexdigest()!=target.binary_sha256:raise prep.Refused('artifact_binary_drift')
+        if hashlib.sha256(self.io.file(target.fpm_binary,32*1024*1024)).hexdigest()!=target.binary_sha256:raise prep.Refused('artifact_binary_drift')
         self.system.database(target)
         values=self.state(target)
         if (values['UnitFileState'] not in ('','not-found') or values['LoadState']!='not-found' or values['ActiveState']!='inactive' or values['SubState']!='dead'

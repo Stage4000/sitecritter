@@ -1,4 +1,4 @@
-"""Exercise real Apache, chrooted FPM and scoped MariaDB on a disposable Noble VM."""
+"""Exercise real Apache, chrooted FPM and scoped MariaDB on a disposable Ubuntu guest."""
 
 from contextlib import ExitStack, contextmanager
 from dataclasses import replace
@@ -23,7 +23,6 @@ from NativeAdmissionTest import AdmissionTest, BOOT, a, gate
 
 fpm = sql.fpm
 SYSTEMCTL = "/usr/bin/systemctl"
-PHP_FPM = "/usr/sbin/php-fpm8.3"
 APACHE = "/usr/sbin/apache2"
 ROOT = Path(__file__).resolve().parents[2]
 HOSTS = ("www.fixture-alpha.invalid", "www.fixture-beta.invalid")
@@ -51,12 +50,13 @@ def write(resources, path, content, mode=0o644, gid=0, uid=0):
 
 
 def database_targets(targets):
-    module_dir = Path("/usr/lib/php/20230831")
-    profile = fpm.DatabaseProfile(*(digest(module_dir / (module + ".so"))
-                                    for module in ("mysqlnd", "pdo", "pdo_mysql")),
-                                  digest(sql.relay.PROXY))
-    return tuple(replace(target, database=profile, binary_sha256=digest(PHP_FPM)) for target in targets)
-
+    abi = sql.runtime_for_release(Path("/etc/os-release").read_text(), os.getenv("SITECRITTER_FIXTURE_RUNTIME"))
+    binary = fpm.RESOLUTE_PHP_FPM if abi else fpm.NOBLE_PHP_FPM
+    modules = fpm.RESOLUTE_DATABASE_MODULES if abi else fpm.DATABASE_MODULES
+    profile = fpm.DatabaseProfile(**{name: digest(path) for name, path in modules},
+                                  relay_binary_sha256=digest(sql.relay.PROXY))
+    return tuple(replace(target, database=profile, binary_sha256=digest(binary), runtime_abi=abi)
+                 for target in targets)
 
 class GuestPolicy:
     """Permit the existing allowlisted adapter from this explicit guest-only test."""

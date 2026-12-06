@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Explicitly disposable Noble VM proof of the rendered tenant SQL relay units."""
+"""Explicitly disposable Ubuntu guest proof of the rendered tenant SQL relay units."""
 
 from contextlib import ExitStack
 import grp
@@ -121,15 +121,29 @@ def assert_exclusions(source, other):
         require(result.returncode != 0, "Unexpected tenant access")
 
 
+def runtime_for_release(release, abi):
+    expected = "24.04" if abi is None else "26.04"
+    require(abi in (None, fpm.RESOLUTE_RUNTIME), "Unrecognized fixture runtime")
+    lines = release.splitlines()
+    version_lines = [line for line in lines if line.startswith("VERSION_ID=")]
+    require([line for line in lines if line.startswith("ID=")] == ["ID=ubuntu"]
+            and version_lines in ([f'VERSION_ID="{expected}"'], [f"VERSION_ID={expected}"]),
+            f"Ubuntu {expected} guest required")
+    return abi
+
+
 def preflight(targets, unit_names):
     require(os.geteuid() == 0 and os.getenv(OPT_IN) == "1", "Explicit disposable root guest opt-in required")
-    release = Path("/etc/os-release").read_text().splitlines()
-    require("ID=ubuntu" in release and 'VERSION_ID="24.04"' in release, "Ubuntu 24.04 guest required")
+    abi = runtime_for_release(Path("/etc/os-release").read_text(), os.getenv("SITECRITTER_FIXTURE_RUNTIME"))
+    if abi is not None:
+        require({path.name for path in Path("/sys/class/net").iterdir()} == {"lo"},
+                "Resolute runtime fixture requires a networkless guest")
     require(Path("/proc/1/comm").read_text().strip() == "systemd", "Systemd must be PID 1")
     for command in ("/usr/bin/systemctl", "/usr/bin/systemd-run", "/usr/bin/mariadb-install-db",
                     "/usr/bin/mariadb", "/usr/sbin/mariadbd", "/usr/bin/setpriv", relay.PROXY):
         require(Path(command).is_file(), f"Required stock guest tool missing: {command}")
     verify_fixture_absent(targets, unit_names)
+    return abi
 
 
 def verify_fixture_absent(targets, unit_names):
@@ -153,7 +167,7 @@ def main(*, rehearse_php=None):
     targets = tuple(fpm.Target(sid, cid, uid, uid, apache.pw_uid, apache.pw_gid, "0" * 64)
                     for sid, cid, uid in FIXTURES)
     rendered = {name: text for target in targets for name, text in relay.units(target).items()}
-    preflight(targets, rendered)
+    abi = preflight(targets, rendered)
 
     with tempfile.TemporaryDirectory(prefix="sitecritter-sql-proof-", dir="/var/lib") as workspace:
         # Register backend stop later and run the cleanup stack before deleting the data directory.
@@ -167,9 +181,17 @@ def main(*, rehearse_php=None):
             relay.BACKEND_DIRECTORY.mkdir(mode=0o751)
             resources.callback(relay.BACKEND_DIRECTORY.rmdir)
             os.chown(relay.BACKEND_DIRECTORY, BACKEND_ID, BACKEND_ID)
-            run("/usr/bin/mariadb-install-db", "--no-defaults", "--skip-test-db",
-                "--auth-root-authentication-method=socket", "--auth-root-socket-user=root",
-                f"--datadir={datadir}", f"--user={relay.BACKEND_ACCOUNT}")
+            init = ["/usr/bin/mariadb-install-db", "--no-defaults", "--skip-test-db",
+                    "--auth-root-authentication-method=socket", "--auth-root-socket-user=root", f"--datadir={datadir}"]
+            if abi == fpm.RESOLUTE_RUNTIME:
+                # Distro AppArmor expects MariaDB to arrive with its final UID.
+                # Check ordinary access separately from the confined daemon.
+                identity = ["/usr/bin/setpriv", f"--reuid={BACKEND_ID}", f"--regid={BACKEND_ID}",
+                            "--clear-groups", "--no-new-privs", "--"]
+                run(*identity, "/usr/bin/test", "-w", str(datadir))
+                run(*identity, *init)
+            else:
+                run(*init, f"--user={relay.BACKEND_ACCOUNT}")
             resources.callback(stop_backend)
             start_backend(datadir)
 
