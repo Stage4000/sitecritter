@@ -55,6 +55,41 @@ return [
             $fixture->close();
         }
     },
+    'Selecting body typography preserves both reading columns and the exact styled wrapper' => static function () use ($readingSpreadSource): void {
+        $fixture = new BuilderSectionLibraryFixture();
+        try {
+            $block = $readingSpreadSource()['content'];
+            $block['body'] = "Keep the selected reading rhythm.\n\nPreserve café notes and literal <em>markup</em>.";
+            $block['text_styles'] = ['body' => 'heading'];
+            $parsed = BuilderBlockStack::parse(json_encode([$block], JSON_THROW_ON_ERROR), [], 'https://platform.example.test')[0];
+            $html = $fixture->app->builder()->sectionPreviewHtml(1, 10, $parsed);
+            $expected = '<div class="content-copy"' . \App\Services\BuilderTextTypography::attribute($parsed, 'body') . '>';
+            test_assert_same(true, str_contains($expected, 'data-text-style="heading"'));
+            test_assert_same(true, str_contains($html, $expected . '<div class="builder-reading-before"><p>Keep the selected reading rhythm.</p>'));
+            test_assert_same(true, str_contains($html, '<div class="builder-reading-after"><p>Preserve café notes and literal &lt;em&gt;markup&lt;/em&gt;.</p>'));
+            test_assert_same(1, substr_count($html, '<div class="builder-reading-before">'));
+            test_assert_same(1, substr_count($html, '<div class="builder-reading-after">'));
+            test_assert_same(true, strpos($html, 'class="hero-image"') < strpos($html, $expected));
+            $builder = $fixture->app->builder();
+            $page = $builder->createPage(1, 10, ['title' => 'Styled reading', 'slug' => '/styled-reading',
+                'content_mode' => 'blocks', 'block_stack_json' => json_encode([$block], JSON_THROW_ON_ERROR)], 1);
+            test_assert_same(true, str_contains($builder->previewHtml(1, 10, $page), $expected . '<div class="builder-reading-before">'));
+            $release = $builder->buildWebsiteRelease(1, 10, 'https://site.customer-1.invalid', '');
+            \App\Services\BuilderReleaseAssets::verify($release);
+            $published = $release['files']['styled-reading/index.html'];
+            test_assert_same(true, str_contains($published, $expected . '<div class="builder-reading-before">'));
+            test_assert_same(true, str_contains($published, '<div class="builder-reading-after"><p>Preserve café notes and literal &lt;em&gt;markup&lt;/em&gt;.</p>'));
+
+            $block['body'] = 'A shorter edit keeps its style without creating empty columns.';
+            $parsed = BuilderBlockStack::parse(json_encode([$block], JSON_THROW_ON_ERROR), [], 'https://platform.example.test')[0];
+            $html = $fixture->app->builder()->sectionPreviewHtml(1, 10, $parsed);
+            test_assert_same(true, str_contains($html, $expected . $block['body'] . '</div>'));
+            test_assert_same(false, str_contains($html, '<div class="builder-reading-before">'));
+            test_assert_same(false, str_contains($html, '<div class="builder-reading-after">'));
+        } finally {
+            $fixture->close();
+        }
+    },
     'Reading spread metadata rejects invalid flags missing media order and cross-type use' => static function () use ($readingSpreadSource): void {
         $source = $readingSpreadSource();
         $validate = new ReflectionMethod(BuilderAuthoredCatalog::class, 'definition');

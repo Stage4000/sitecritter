@@ -473,7 +473,7 @@ final class BuilderAuthoredCatalog
     /** Preserve escaped paragraph text while giving a reading spread real flow containers. */
     private static function readingSpread(string $html): string
     {
-        return preg_replace_callback('/(<div class="content-copy">)(.*?)<\/div>/s', static function (array $match): string {
+        return preg_replace_callback('/(<div class="content-copy"(?: [a-z][a-z0-9-]*="[^"<>]*")*>)(.*?)<\/div>/s', static function (array $match): string {
             $paragraphs = preg_split('/(?:<br\s*\/?>[ \t]*\r?\n[ \t]*){2,}/i', $match[2]);
             if ($paragraphs === false) return $match[0];
             $paragraphs = array_values(array_filter($paragraphs, static fn (string $part): bool => trim($part) !== ''));
