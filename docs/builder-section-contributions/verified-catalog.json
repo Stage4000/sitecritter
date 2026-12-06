@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 950,
+  "verifiedDesigns": 966,
   "target": 1000,
-  "remaining": 50,
+  "remaining": 34,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "950 verified layouts. The latest digital skills help layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "966 verified layouts. The latest family archive layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -520,6 +520,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-archive-project-next-stage-resource-cards",
+      "source": "config/builder-section-contributions/family-archive-digitization.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-artist-edition-delivery-three-compartments",
       "source": "config/builder-section-contributions/photo-print-editions.json",
       "type": "cards",
@@ -654,6 +660,12 @@
     {
       "id": "section-cards-exhibit-credit-with-companion-panel",
       "source": "config/builder-section-contributions/production-exhibit-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-family-archive-organize-scan-paths",
+      "source": "config/builder-section-contributions/family-archive-digitization.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -1156,6 +1168,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-archive-digitization-file-handoff-reading-note",
+      "source": "config/builder-section-contributions/family-archive-digitization.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-archive-reading-room-overview-folio",
       "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
       "type": "content",
@@ -1314,6 +1332,12 @@
     {
       "id": "section-content-ensemble-concert-night-guest-note",
       "source": "config/builder-section-contributions/community-music-ensembles.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-family-archive-scan-project-starter",
+      "source": "config/builder-section-contributions/family-archive-digitization.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1720,6 +1744,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-archive-digitization-batch-sample-request",
+      "source": "config/builder-section-contributions/family-archive-digitization.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-artist-residency-fit-ask-before-applying",
       "source": "config/builder-section-contributions/artist-residency-calls.json",
       "type": "cta",
@@ -2074,6 +2104,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-archive-scan-intake-count-and-labels-readback",
+      "source": "config/builder-section-contributions/family-archive-digitization.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-arrival-brief",
       "source": "config/builder-section-contributions/facts-and-answers.json",
       "type": "facts",
@@ -2262,6 +2298,12 @@
     {
       "id": "section-facts-equipment-pickup-slot-rack",
       "source": "config/builder-section-contributions/learning-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-family-archive-scan-intake-keys",
+      "source": "config/builder-section-contributions/family-archive-digitization.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -2686,6 +2728,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-archive-scan-return-and-file-questions",
+      "source": "config/builder-section-contributions/family-archive-digitization.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-artist-residency-public-output-questions",
       "source": "config/builder-section-contributions/artist-residency-calls.json",
       "type": "faq",
@@ -2808,6 +2856,12 @@
     {
       "id": "section-faq-exhibition-borrower-open-twin-manual",
       "source": "config/builder-section-contributions/production-exhibit-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-family-archive-scan-edit-and-order-questions",
+      "source": "config/builder-section-contributions/family-archive-digitization.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -3220,6 +3274,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-archive-scan-privacy-first-pass-cues",
+      "source": "config/builder-section-contributions/family-archive-digitization.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-artist-print-edition-proof-milestone-shelf",
       "source": "config/builder-section-contributions/photo-print-editions.json",
       "type": "features",
@@ -3378,6 +3438,12 @@
     {
       "id": "section-features-equipment-issue-handover-offset-squares",
       "source": "config/builder-section-contributions/repair-hire-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-family-archive-scan-what-to-label",
+      "source": "config/builder-section-contributions/family-archive-digitization.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -3862,6 +3928,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-family-archive-scan-enquiry-intake",
+      "source": "config/builder-section-contributions/family-archive-digitization.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-field-chapters",
       "source": "config/builder-section-contributions/writing-invitations.json",
       "type": "form",
@@ -4242,6 +4314,12 @@
     {
       "id": "section-gallery-facing-context-spreads",
       "source": "config/builder-media-contributions/facing-context-spreads.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-family-archive-source-and-detail-photo-plan",
+      "source": "config/builder-section-contributions/family-archive-digitization.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -4638,6 +4716,12 @@
     {
       "id": "section-pricing-evening-class-registration-slips",
       "source": "config/builder-section-contributions/learning-editions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-family-archive-scan-quote-scopes",
+      "source": "config/builder-section-contributions/family-archive-digitization.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -5056,6 +5140,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-family-archive-scan-order-to-return",
+      "source": "config/builder-section-contributions/family-archive-digitization.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-field-service-commissioning-ribbon",
       "source": "config/builder-section-contributions/visitor-service-essentials.json",
       "type": "process",
@@ -5298,6 +5388,12 @@
     {
       "id": "section-testimonials-annotated-columns",
       "source": "config/builder-section-contributions/quotation-reading.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-archive-scan-originals-return-review",
+      "source": "config/builder-section-contributions/family-archive-digitization.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -5753,21 +5849,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-digital-help-desk-first-visit-note",
-    "section-facts-digital-help-clinic-visit-keys",
-    "section-cta-digital-skills-help-ask-what-to-bring",
-    "section-cards-digital-coaching-topic-route-boards",
-    "section-faq-digital-help-desk-password-privacy-questions",
-    "section-pricing-digital-skills-program-participation-options",
-    "section-process-digital-help-clinic-start-to-practice",
-    "section-features-public-device-help-visit-notes",
-    "section-form-digital-clinic-ask-a-help-question",
-    "section-gallery-digital-skills-clinic-room-and-materials",
-    "section-testimonials-digital-help-visit-reflection-card",
-    "section-content-digital-class-follow-up-plain-note",
-    "section-facts-community-computer-class-next-visit-keys",
-    "section-features-public-computer-help-class-reminders",
-    "section-faq-digital-help-session-device-options",
-    "section-cards-digital-help-desk-follow-up-resource-paths"
+    "section-content-family-archive-scan-project-starter",
+    "section-facts-family-archive-scan-intake-keys",
+    "section-cta-archive-digitization-batch-sample-request",
+    "section-cards-family-archive-organize-scan-paths",
+    "section-faq-archive-scan-return-and-file-questions",
+    "section-pricing-family-archive-scan-quote-scopes",
+    "section-process-family-archive-scan-order-to-return",
+    "section-features-family-archive-scan-what-to-label",
+    "section-form-family-archive-scan-enquiry-intake",
+    "section-gallery-family-archive-source-and-detail-photo-plan",
+    "section-testimonials-archive-scan-originals-return-review",
+    "section-content-archive-digitization-file-handoff-reading-note",
+    "section-facts-archive-scan-intake-count-and-labels-readback",
+    "section-features-archive-scan-privacy-first-pass-cues",
+    "section-faq-family-archive-scan-edit-and-order-questions",
+    "section-cards-archive-project-next-stage-resource-cards"
   ]
 }

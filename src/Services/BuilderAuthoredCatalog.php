@@ -113,6 +113,7 @@ use App\Services\BuilderSectionStyles\MarinaVisitorServices;
 use App\Services\BuilderSectionStyles\AstronomyOutreachVisits;
 use App\Services\BuilderSectionStyles\TailorFittingOrders;
 use App\Services\BuilderSectionStyles\DigitalSkillsHelpDesks;
+use App\Services\BuilderSectionStyles\FamilyArchiveDigitization;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -167,6 +168,7 @@ final class BuilderAuthoredCatalog
         'astronomy-outreach-visits' => AstronomyOutreachVisits::class,
         'tailor-fitting-orders' => TailorFittingOrders::class,
         'digital-skills-help-desks' => DigitalSkillsHelpDesks::class,
+        'family-archive-digitization' => FamilyArchiveDigitization::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,
