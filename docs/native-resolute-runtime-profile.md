@@ -33,3 +33,23 @@ The disposable fixture can explicitly select this runtime on a real Ubuntu
 only. It still uses controlled admission and cannot authorize customer serving.
 The worker bridge, root launcher, installation acceptance and complete protected
 observer remain separate gates; no production runtime is migrated by this source.
+
+### Read-only deployment review
+
+On an independently staged, immutable amd64 Ubuntu 26.04 test image,
+`/usr/bin/python3.14 -I -S -B /usr/lib/sitecritter/native/native_install.py --review-disabled-resolute`
+checks a separately prepared, root-owned mode-0600
+`/etc/sitecritter/native.profile.review.json`. The exact review receipt has
+integer version 2, purpose `review-disabled-native-profile`, runtime profile
+`ubuntu-26.04-amd64`, and complete SHA-256 maps `bundle`, `files`, and
+`dependencies`. Measure and review those maps independently of the staged
+system. The checker never creates a receipt or assumes acceptance from the OS
+version, local paths, or environment. It verifies the complete staged bundle
+before loading the renderer, then compares all disabled template bytes and all
+13 immutable dependency files. Success prints the reviewed profile name only.
+
+This is a review receipt, not authorization to install or activate. The
+legacy installer rejects candidate files and does not read the review receipt.
+The runtime's root acceptance remains independent; the reviewed units stay in
+memory and the candidate config remains disabled. Do not copy the rendered
+files into service paths or use review success as evidence of public serving.

@@ -427,6 +427,86 @@ class InstallTest(unittest.TestCase):
         self.files=templates.files();self.approval=dict(version=1,purpose='install-disabled-native-source',files={path:sha(value.encode()) for path,value in self.files.items()})
         self.installer=install.Installer(None,str(self.root),os.getuid())
     def tearDown(self):self.temp.cleanup()
+    def test_root_review_entry_pins_own_bundle_before_template_load(self):
+        io=IO()
+        files=templates.candidate_files(templates.RESOLUTE)
+        paths=templates.candidate_dependencies(templates.RESOLUTE)
+        for path in paths:io.data[path]=('candidate-content-'+path).encode()
+        pinned=dict(version=2,purpose='review-disabled-native-profile',runtime_profile=templates.RESOLUTE,
+                    files={path:sha(value.encode()) for path,value in files.items()},
+                    dependencies={path:sha(io.data[path]) for path in paths},bundle=io.accepted['files'])
+        io.data[install.PROFILE_REVIEW]=raw(pinned)
+        self.assertEqual(install.review_entry(io,c,lambda:templates),templates.RESOLUTE)
+        self.assertEqual(io.calls[0],(install.PROFILE_REVIEW,0o600,None))
+        self.assertNotIn(install.APPROVAL,{path for path,_,_ in io.calls})
+        file=c.BUNDLE+'/native_templates.py'
+        io.data[file]+=b'drift'
+        with self.assertRaisesRegex(RuntimeError,'untrusted_bundle'):
+            install.review_entry(io,c,lambda:self.fail('loaded unpinned templates'))
+        self.assertFalse((self.root/install.JOURNAL.lstrip('/')).exists())
+
+    def test_distinct_resolute_profile_review_validates_exact_hashes_read_only(self):
+        profile=templates.RESOLUTE
+        paths=templates.candidate_dependencies(profile)
+        files=templates.candidate_files(profile)
+        io=IO()
+        for path in paths:io.data[path]=('candidate-content-'+path).encode()
+        good=dict(version=2,purpose='review-disabled-native-profile',runtime_profile=profile,
+                  files={path:sha(value.encode()) for path,value in files.items()},
+                  dependencies={path:sha(io.data[path]) for path in paths})
+        self.assertEqual(install.review_disabled_profile(io,templates,good),profile)
+        self.assertEqual(io.calls,[(path,mode,None) for path,mode in paths.items()])
+        self.assertFalse((self.root/install.JOURNAL.lstrip('/')).exists())
+        self.assertFalse((self.root/'etc/sitecritter/native.json').exists())
+        wrong_files=dict(good['files']);wrong_files['/etc/sitecritter/native.json']='a'*64
+        wrong_deps=dict(good['dependencies']);wrong_deps['/usr/bin/php8.3']=wrong_deps.pop('/usr/bin/php8.5')
+        extra_deps=dict(good['dependencies']);extra_deps['/usr/bin/python3']='a'*64
+        bad_hash=dict(good['dependencies']);bad_hash['/usr/bin/php8.5']='G'*64
+        for change in (dict(version=True),dict(version=1),dict(purpose='install-disabled-native-source'),
+                       dict(runtime_profile='ubuntu-26.04-arm64'),dict(files=wrong_files),dict(dependencies=wrong_deps),
+                       dict(dependencies=extra_deps),dict(dependencies=bad_hash)):
+            io.calls.clear()
+            with self.subTest(change=change),self.assertRaises(RuntimeError):
+                install.review_disabled_profile(io,templates,dict(good,**change))
+            self.assertEqual(io.calls,[])
+        for path in ('/usr/bin/php8.5','/usr/lib/python3.14/ssl.py'):
+            original=io.data[path]
+            io.data[path]+=b'drift'
+            with self.subTest(path=path),self.assertRaisesRegex(RuntimeError,'profile_dependency_drift'):
+                install.review_disabled_profile(io,templates,good)
+            io.data[path]=original
+        with self.assertRaisesRegex(RuntimeError,'invalid_install_plan'):
+            self.installer.apply(files,good)
+
+    def test_resolute_candidate_is_fixed_disabled_and_cannot_use_legacy_approval(self):
+        profile=templates.RESOLUTE
+        files=templates.candidate_files(profile)
+        self.assertEqual(set(files),set(self.files))
+        self.assertEqual(len(files),7)
+        config=json.loads(files['/etc/sitecritter/native.json'])
+        self.assertEqual(config['version'],2)
+        self.assertEqual(config['runtime_profile'],profile)
+        self.assertIs(config['enabled'],False)
+        launcher='/usr/bin/python3.14 -I -S -B /usr/lib/sitecritter/native/control_plane.py'
+        for path,value in files.items():
+            if path.startswith('/etc/systemd/'):
+                self.assertEqual(value.count(launcher),1)
+                self.assertIn('ConditionPathExists=/etc/sitecritter/native.accepted.json',value)
+                self.assertNotIn('/usr/bin/python3.12',value)
+        dependencies=templates.candidate_dependencies(profile)
+        self.assertEqual(len(dependencies),13)
+        self.assertEqual(dependencies['/usr/bin/php8.5'],0o755)
+        self.assertEqual(dependencies['/usr/lib/php/20250925/posix.so'],0o644)
+        self.assertFalse(set(dependencies)&{'/usr/bin/python3.12','/usr/bin/php8.3'})
+        for name in (None,True,'ubuntu-26.04-arm64',profile+' '+profile,'/usr/bin/python3.14'):
+            with self.subTest(name=name),self.assertRaisesRegex(ValueError,'unknown_native_profile'):
+                templates.candidate_files(name)
+        approval=dict(self.approval,files={path:sha(value.encode()) for path,value in files.items()})
+        with self.assertRaisesRegex(RuntimeError,'invalid_install_plan'):
+            self.installer.apply(files,approval)
+        self.assertFalse((self.root/install.JOURNAL.lstrip('/')).exists())
+        self.assertFalse((self.root/'etc/sitecritter/native.json').exists())
+
     def test_disabled_templates_and_exclusive_owned_install_no_runtime_acceptance_or_enable(self):
         self.installer.apply(self.files,self.approval)
         self.assertFalse(json.loads((self.root/'etc/sitecritter/native.json').read_text())['enabled'])
