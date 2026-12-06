@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 446,
+  "verifiedDesigns": 460,
   "target": 1000,
-  "remaining": 554,
+  "remaining": 540,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "446 verified layouts. The latest producer market layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "460 verified layouts. The latest focused-work layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -526,6 +526,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-coworking-seat-mode-index-cards",
+      "source": "config/builder-section-contributions/focus-work-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-decision-endcaps",
       "source": "config/builder-section-contributions/commerce-service-expansion.json",
       "type": "cards",
@@ -732,6 +738,12 @@
     {
       "id": "section-cards-stage-department-scenic-callboard",
       "source": "config/builder-section-contributions/production-exhibit-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-study-group-quiet-options-slot-switch",
+      "source": "config/builder-section-contributions/focus-work-editions.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -970,6 +982,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-study-retreat-reading-vignette-inset",
+      "source": "config/builder-section-contributions/focus-work-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-workshop-picture-interlude",
       "source": "config/builder-section-contributions/reading-plates.json",
       "type": "content",
@@ -1138,6 +1156,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-writing-retreat-one-page-first-step",
+      "source": "config/builder-section-contributions/focus-work-editions.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-adoption-meet-join-notice-strip",
       "source": "config/builder-section-contributions/companion-care-editions.json",
       "type": "facts",
@@ -1222,6 +1246,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-focus-room-house-rules-compact-dials",
+      "source": "config/builder-section-contributions/focus-work-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-gallery-installation-wide-label-stub",
       "source": "config/builder-section-contributions/production-exhibit-editions.json",
       "type": "facts",
@@ -1296,6 +1326,12 @@
     {
       "id": "section-facts-responsibility-tree",
       "source": "config/builder-section-contributions/features-and-facts-expansion.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-retreat-break-time-mini-balance",
+      "source": "config/builder-section-contributions/focus-work-editions.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1516,6 +1552,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-silent-study-room-topics-bridge",
+      "source": "config/builder-section-contributions/focus-work-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-stepped-visit-trail",
       "source": "config/builder-section-contributions/scope-and-question-plates.json",
       "type": "faq",
@@ -1690,6 +1732,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-study-desk-circulating-note-layout",
+      "source": "config/builder-section-contributions/focus-work-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-theater-front-house-mini-program",
       "source": "config/builder-section-contributions/production-exhibit-editions.json",
       "type": "features",
@@ -1708,6 +1756,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-writing-room-before-leaving-edge-sheet",
+      "source": "config/builder-section-contributions/focus-work-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-brief-first-contact-spread",
       "source": "config/builder-section-contributions/professional-invitations.json",
       "type": "form",
@@ -1716,6 +1770,12 @@
     {
       "id": "section-form-correspondence-sheet",
       "source": "config/builder-section-contributions/professional-conversations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-coworking-quiet-seat-enquiry-ribbon",
+      "source": "config/builder-section-contributions/focus-work-editions.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -2014,6 +2074,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-research-notebook-sample-margins-gallery",
+      "source": "config/builder-section-contributions/focus-work-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-stay-room-contact-rail",
       "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "gallery",
@@ -2260,6 +2326,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-workspace-trial-stepwise-rate-card",
+      "source": "config/builder-section-contributions/focus-work-editions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-allotment-orientation-signposts",
       "source": "config/builder-section-contributions/outdoors-editions.json",
       "type": "process",
@@ -2440,6 +2512,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-research-room-citation-three-line-sheet",
+      "source": "config/builder-section-contributions/focus-work-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-returns-counter-tickets",
       "source": "config/builder-section-contributions/retail-counter-editions.json",
       "type": "process",
@@ -2526,6 +2604,12 @@
     {
       "id": "section-testimonials-open-principle-posters",
       "source": "config/builder-section-contributions/principle-art-direction.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-peer-review-annotated-comment-ladder",
+      "source": "config/builder-section-contributions/focus-work-editions.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -2729,19 +2813,19 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-cards-maker-market-stall-fit-bays",
-    "section-facts-grower-market-daily-message-pockets",
-    "section-process-harvest-box-pickup-order-receipt",
-    "section-cta-farm-stand-after-hours-break-label",
-    "section-faq-market-vendor-weather-help-window",
-    "section-pricing-subscription-box-calendar-stubs",
-    "section-features-food-coop-first-visit-field-notes",
-    "section-gallery-market-fresh-display-contact-diagonal",
-    "section-form-vendor-market-application-open-fold",
-    "section-testimonials-cooperative-grower-note-annotated-quote",
-    "section-content-farm-store-season-preview-reading-folio",
-    "section-facts-maker-fair-end-of-day-note-rule",
-    "section-cards-market-kitchen-order-two-level-plates",
-    "section-features-farmbox-texture-handling-side-tabs"
+    "section-content-study-retreat-reading-vignette-inset",
+    "section-cards-coworking-seat-mode-index-cards",
+    "section-facts-focus-room-house-rules-compact-dials",
+    "section-cta-writing-retreat-one-page-first-step",
+    "section-process-research-room-citation-three-line-sheet",
+    "section-faq-silent-study-room-topics-bridge",
+    "section-pricing-workspace-trial-stepwise-rate-card",
+    "section-features-study-desk-circulating-note-layout",
+    "section-gallery-research-notebook-sample-margins-gallery",
+    "section-form-coworking-quiet-seat-enquiry-ribbon",
+    "section-testimonials-peer-review-annotated-comment-ladder",
+    "section-facts-retreat-break-time-mini-balance",
+    "section-cards-study-group-quiet-options-slot-switch",
+    "section-features-writing-room-before-leaving-edge-sheet"
   ]
 }

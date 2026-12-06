@@ -1,0 +1,615 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-study-retreat-reading-vignette-inset",
+      "name": "Study retreat reading vignette",
+      "industry": "Study retreats",
+      "description": "A compact cover title leads to a tall reading card. An image rests on a shallow platform beneath the card instead of becoming a background behind text.",
+      "task": "Set up a day of quiet work",
+      "hierarchy": "A compact cover title leads to a tall reading card. An image rests on a shallow platform beneath the card instead of becoming a background behind text.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "content",
+        "heading": "Set up a day of quiet work",
+        "body": "Choose one thing to make progress on and bring only what you need to do it. If you share the room, let others know when you would like to work without interruptions.\n\nPlan a stopping point and a short break away from the desk. Leave the next day's first action in a note you can find quickly.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Example desk surface set out for quiet work",
+        "style": {
+          "layout": "section-content-study-retreat-reading-vignette-inset",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-coworking-seat-mode-index-cards",
+      "name": "Coworking seat mode index cards",
+      "industry": "Shared workspaces",
+      "description": "Two equally useful seats with a small inset image each use wider text bodies. A separate call booth card is laid across the pair as a full-width index tab.",
+      "task": "Choose a desk that matches the day",
+      "hierarchy": "Two equally useful seats with a small inset image each use wider text bodies. A separate call booth card is laid across the pair as a full-width index tab.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose a desk that matches the day",
+        "items": [
+          {
+            "heading": "Quiet seat",
+            "body": "Bring work you can do without a call. Ask the host where to take a break.",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Sample material and notes at a desk",
+            "button": {
+              "label": "Ask about a quiet seat",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Project table",
+            "body": "Tell the host how many people will use the table and whether you need space to spread things out.",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Example shared work surface and tools",
+            "button": {
+              "label": "Ask for a project table",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Call booth",
+            "body": "Check how to reserve a short slot and whether the booth has any time limit.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a call booth",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-coworking-seat-mode-index-cards",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-focus-room-house-rules-compact-dials",
+      "name": "Focus room house rules compact dials",
+      "industry": "Quiet work rooms",
+      "description": "Four concise values sit along one restrained baseline, with their explanations grouped in an open lower band rather than boxed separately.",
+      "task": "Know the room’s few house rules",
+      "hierarchy": "Four concise values sit along one restrained baseline, with their explanations grouped in an open lower band rather than boxed separately.",
+      "preview_rows": [
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Know the room’s few house rules",
+        "facts": [
+          {
+            "value": "Sound",
+            "label": "Use headphones and take calls outside."
+          },
+          {
+            "value": "Light",
+            "label": "Ask before adjusting shared lights."
+          },
+          {
+            "value": "Desk",
+            "label": "Leave the surface clear when you finish."
+          },
+          {
+            "value": "Breaks",
+            "label": "Keep the path to the door open."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-focus-room-house-rules-compact-dials",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-writing-retreat-one-page-first-step",
+      "name": "Writing retreat one-page first step",
+      "industry": "Writing retreats",
+      "description": "A title column and a separate note column share a page folded open. The lower action occupies the full edge of the note without obscuring any text.",
+      "task": "Bring just one writing question",
+      "hierarchy": "A title column and a separate note column share a page folded open. The lower action occupies the full edge of the note without obscuring any text.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Bring just one writing question",
+        "body": "You do not need to bring a finished chapter. Tell the host what you want to work on and what would make a focused session useful.",
+        "button": {
+          "label": "Ask about a writing session",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-writing-retreat-one-page-first-step",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-research-room-citation-three-line-sheet",
+      "name": "Research room citation three-line sheet",
+      "industry": "Research support",
+      "description": "Three numbered steps alternate vertical depth within one wide spine. A center step starts beneath a top reference rule and the last lines up with the first.",
+      "task": "Leave a citation you can find again",
+      "hierarchy": "Three numbered steps alternate vertical depth within one wide spine. A center step starts beneath a top reference rule and the last lines up with the first.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Leave a citation you can find again",
+        "steps": [
+          {
+            "heading": "Record the source",
+            "body": "Keep the title, author or collection name and the date you used it."
+          },
+          {
+            "heading": "Mark the exact location",
+            "body": "Note the page, folder or reference number next to the relevant passage."
+          },
+          {
+            "heading": "Check the link back",
+            "body": "Try to reopen the source using only the note you made."
+          }
+        ],
+        "style": {
+          "layout": "section-process-research-room-citation-three-line-sheet",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-silent-study-room-topics-bridge",
+      "name": "Silent study room topics bridge",
+      "industry": "Reading rooms",
+      "description": "The first and fourth disclosures bridge the full frame. The two middle questions make an independently operable pair.",
+      "task": "Read the rules before booking",
+      "hierarchy": "The first and fourth disclosures bridge the full frame. The two middle questions make an independently operable pair.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Read the rules before booking",
+        "entries": [
+          {
+            "question": "Can I speak briefly in the room?",
+            "answer": "Keep conversations outside unless the host explains a different arrangement."
+          },
+          {
+            "question": "Is there somewhere for calls?",
+            "answer": "Ask the host where calls are permitted before reserving a workstation."
+          },
+          {
+            "question": "Are snacks allowed?",
+            "answer": "Check the room rules and carry anything out when you finish."
+          },
+          {
+            "question": "Can I leave my things at a desk?",
+            "answer": "Ask how the room handles breaks and whether desks stay assigned between sessions."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-silent-study-room-topics-bridge",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-workspace-trial-stepwise-rate-card",
+      "name": "Workspace trial stepwise rate card",
+      "industry": "Day offices",
+      "description": "A horizontal first-visit lane leads into two slightly longer lower lanes, preserving separate actions and an obvious comparison without forcing a side-by-side table.",
+      "task": "Choose how long to try a desk",
+      "hierarchy": "A horizontal first-visit lane leads into two slightly longer lower lanes, preserving separate actions and an obvious comparison without forcing a side-by-side table.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Choose how long to try a desk",
+        "body": "Illustrative booking formats. Ask the host for current rates and what is included.",
+        "plans": [
+          {
+            "heading": "First visit",
+            "price": "One session",
+            "unit": "during staffed hours",
+            "body": "Try the room before making a regular booking.",
+            "badge": "Try once",
+            "features": [
+              "Ask where to check in."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Book a first visit",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Full day",
+            "price": "Day rate",
+            "unit": "for the day reserved",
+            "body": "Choose a longer window if you have a fixed work plan.",
+            "badge": "More time",
+            "features": [
+              "Ask whether you can leave and return."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about a day",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Regular desk",
+            "price": "By arrangement",
+            "unit": "when a regular desk is offered",
+            "body": "Talk through the times and workspace features you need.",
+            "badge": "Repeat visits",
+            "features": [
+              "Confirm payment terms before reserving."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss a regular desk",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-workspace-trial-stepwise-rate-card",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-study-desk-circulating-note-layout",
+      "name": "Study desk circulating note layout",
+      "industry": "Work lounges",
+      "description": "Three practical notes orbit a larger lead note that stays at the upper edge. The contrast comes from continuous borders and uneven space, not separate equal boxes.",
+      "task": "Share a desk without clutter",
+      "hierarchy": "Three practical notes orbit a larger lead note that stays at the upper edge. The contrast comes from continuous borders and uneven space, not separate equal boxes.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Share a desk without clutter",
+        "items": [
+          "Start clear. Put shared items back before you begin.",
+          "Stow your bag. Keep it out of paths used by other people.",
+          "Control sound. Keep calls and alerts off the shared table.",
+          "Finish clear. Leave the work surface ready for the next person."
+        ],
+        "style": {
+          "layout": "section-features-study-desk-circulating-note-layout",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-research-notebook-sample-margins-gallery",
+      "name": "Research notebook sample margins gallery",
+      "industry": "Study retreats",
+      "description": "A large featured image opens beside a short left-hand title. Three narrow image studies attach to a continuous lower rail; phones keep the reading order without cropping.",
+      "task": "Show the workspace mood",
+      "hierarchy": "A large featured image opens beside a short left-hand title. Three narrow image studies attach to a continuous lower rail; phones keep the reading order without cropping.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Show the workspace mood",
+        "items": [
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/stay-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-research-notebook-sample-margins-gallery",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-coworking-quiet-seat-enquiry-ribbon",
+      "name": "Coworking quiet seat enquiry ribbon",
+      "industry": "Shared workspaces",
+      "description": "A raised top strip groups identity fields. The longer enquiry sits on a plain writing region below, with an end-to-end confirmation action.",
+      "task": "Ask for a seat that fits your work",
+      "hierarchy": "A raised top strip groups identity fields. The longer enquiry sits on a plain writing region below, with an end-to-end confirmation action.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask for a seat that fits your work",
+        "intro": "Tell the host the day you want, the work you plan to do and any facilities you need. Please leave out passwords or payment details.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a desk enquiry",
+        "success_message": "Your desk enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-coworking-quiet-seat-enquiry-ribbon",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-peer-review-annotated-comment-ladder",
+      "name": "Peer review annotated comment ladder",
+      "industry": "Writing workshops",
+      "description": "Two illustrative comments step down the page in alternating short widths. A third sits on a separate final note ledge rather than repeating the first two.",
+      "task": "Give feedback someone can use",
+      "hierarchy": "Two illustrative comments step down the page in alternating short widths. A third sits on a separate final note ledge rather than repeating the first two.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Give feedback someone can use",
+        "quotes": [
+          {
+            "quote": "Point to the passage you were reading when your question came up.",
+            "name": "Example review prompt",
+            "role": "Make a comment easy to locate",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "I was following until the second example. I need one line that connects it to the claim.",
+            "name": "Example reader comment",
+            "role": "Give a concrete next step",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Say what should stay as well as what could change.",
+            "name": "Example editor reminder",
+            "role": "Keep parts that already work",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-peer-review-annotated-comment-ladder",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-retreat-break-time-mini-balance",
+      "name": "Retreat break time mini balance",
+      "industry": "Work retreats",
+      "description": "Two smaller bookend facts frame a larger center note. The reading order stays left to right on desktop and top to bottom on phones.",
+      "task": "Plan pauses into a work session",
+      "hierarchy": "Two smaller bookend facts frame a larger center note. The reading order stays left to right on desktop and top to bottom on phones.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Plan pauses into a work session",
+        "facts": [
+          {
+            "value": "Set a goal",
+            "label": "Name one useful result before you start."
+          },
+          {
+            "value": "Take a proper break",
+            "label": "Set aside time to leave the desk. Return with a next step in mind."
+          },
+          {
+            "value": "Wrap up",
+            "label": "Save or pack what you need for the next session."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-retreat-break-time-mini-balance",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-study-group-quiet-options-slot-switch",
+      "name": "Study group quiet options slot switch",
+      "industry": "Study groups",
+      "description": "Three independent route cards are presented as large stacked headers on desktop, with the main decision step and its action centered between the others.",
+      "task": "Choose how to work with the group",
+      "hierarchy": "Three independent route cards are presented as large stacked headers on desktop, with the main decision step and its action centered between the others.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose how to work with the group",
+        "items": [
+          {
+            "heading": "Work side by side",
+            "body": "Agree on an amount of time to work quietly together.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Start a quiet session",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Ask for a short check-in",
+            "body": "Bring one question and give the other person time to look at it.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Plan a check-in",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Review at the end",
+            "body": "Set aside a short interval to share next steps.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Arrange a wrap-up",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-study-group-quiet-options-slot-switch",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-writing-room-before-leaving-edge-sheet",
+      "name": "Writing room before-leaving edge sheet",
+      "industry": "Writing retreats",
+      "description": "Four tips sit in a squared page frame. The middle pair move inward without changing the usable width of the first and last lines.",
+      "task": "Leave the room ready for the next person",
+      "hierarchy": "Four tips sit in a squared page frame. The middle pair move inward without changing the usable width of the first and last lines.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Leave the room ready for the next person",
+        "items": [
+          "Save your work. Check that documents are closed before you leave.",
+          "Clear the desk. Take notes, charging cables and water bottles with you.",
+          "Return equipment. Put shared items back where you found them.",
+          "Report a problem. Use the room contact if something needs attention."
+        ],
+        "style": {
+          "layout": "section-features-writing-room-before-leaving-edge-sheet",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}
