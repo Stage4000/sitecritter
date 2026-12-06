@@ -372,6 +372,77 @@ activation_scenario($server,$serverDsn,static function(string $database,$app,PDO
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
     echo "[PASS] Prepared primary projection refuses after a separate committed suspension before root effects\n";
 });
+
+/** Exercise actual SQL reads through the constructor-only Python source. The
+ * pipes, profile and owned filesystem are fixtures, never deployed wiring.
+ * The Python peer and all its subprocesses have one bounded Linux deadline.
+ */
+foreach ([false,true] as $suspend) {
+    activation_scenario($server,$serverDsn,static function(string $database,$app,PDO $pdo,$observer,array $job,$activation) use($serverDsn,$suspend): void {
+        $readerPdo=activation_database($serverDsn,$database);
+        $ledger=new FrontendActivationLedger($readerPdo);
+        $inventory=new SiteCritter\Native\CurrentFrontendInventory($readerPdo);
+        $canonical=SiteCritter\Native\FrontendSourceBridge::canonical(
+            $inventory->read((int)$job['id'],(int)$job['attempt_id'],'start')['inventory']);
+        $pipes=[];$diagnostics=tmpfile();
+        test_assert_true(is_resource($diagnostics));
+        $peer=proc_open(['timeout','--signal=TERM','--kill-after=2s','18s','python3',
+            dirname(__DIR__).'/Fixtures/FrontendPreparedHoldPrimary.py'],[0=>['pipe','r'],1=>['pipe','w'],2=>$diagnostics],$pipes);
+        test_assert_true(is_resource($peer));
+        try {
+            $receive=static function() use($pipes): array {
+                $line=fgets($pipes[1],65538);
+                if (!is_string($line)||!str_ends_with($line,"\n")||strlen($line)>65536) {
+                    throw new RuntimeException('prepared_hold_peer_packet');
+                }
+                return json_decode($line,true,16,JSON_THROW_ON_ERROR);
+            };
+            $send=static function(array $value) use($pipes): void {
+                $data=json_encode($value,JSON_THROW_ON_ERROR)."\n";
+                if (strlen($data)>65536||fwrite($pipes[0],$data)!==strlen($data)||!fflush($pipes[0])) {
+                    throw new RuntimeException('prepared_hold_peer_send');
+                }
+            };
+            $hello=$receive();test_assert_same(['profile_sha256'],array_keys($hello));
+            $observer->inputOverrides=['inventory_sha256'=>hash('sha256',$canonical),
+                'profile_sha256'=>FrontendActivationLedger::sha($hello['profile_sha256'])];
+            $observer->hook=static function(string $stage) use($database,$job,$ledger,$inventory,$suspend,$send,$receive): void {
+                if ($stage!=='hold') { return; }
+                $row=$ledger->record(1);
+                $identity=[(int)$row['id'],(int)$job['id'],(int)$job['attempt_id'],hash('sha256',$row['context_json'])];
+                $send($identity);
+                for ($read=1;$read<=4;$read++) {
+                    test_assert_same(['read'=>$identity],$receive());
+                    if ($suspend&&$read===4) {
+                        test_assert_same('COMMITTED',activation_competitor($database,'suspend')['status']);
+                        test_assert_throws(static fn()=>$inventory->readPreparedHold(...$identity),RuntimeException::class);
+                        $send(['refused'=>true]);
+                    } else {
+                        $send($inventory->readPreparedHold(...$identity));
+                    }
+                }
+                test_assert_same(['outcome'=>$suspend?'refused':'held','reads'=>4,'untouched'=>$suspend,'reservation'=>!$suspend],$receive());
+                // The peer proved only a temporary held floor. Never let this
+                // exercise advance the application ledger or publish anything.
+                throw new RuntimeException('prepared_hold_peer_finished');
+            };
+            test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'prepared_hold_peer_finished');
+        } finally {
+            foreach ($pipes as $pipe) { if (is_resource($pipe)) { fclose($pipe); } }
+            $code=proc_close($peer);
+            rewind($diagnostics);
+            $error=(string)stream_get_contents($diagnostics,8192);
+            fclose($diagnostics);
+            if ($code!==0&&$error!=='') { fwrite(STDERR,$error); }
+        }
+        test_assert_same(0,$code,'Disposable E0 hold peer exit.');
+        test_assert_same('prepared',$pdo->query('SELECT phase FROM hosting_frontend_activations')->fetchColumn());
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+        echo $suspend
+            ? "[PASS] Committed MariaDB suspension inside writer lease preserves the real disposable floor\n"
+            : "[PASS] Real MariaDB prepared projection and actual local journal produce only a disposable held floor\n";
+    });
+}
 $nativeAdmission=getenv('MIGRATION_TEST_NATIVE_ADMISSION')==='1';
 if ($nativeAdmission) {
     test_assert_true(str_contains($serverDsn,'unix_socket='),'Native admission acceptance requires the disposable local MariaDB socket.');
@@ -417,4 +488,4 @@ if ($nativeAdmission) {
     });
 }
 
-echo 'Passed: '.(14+(int)$nativeAdmission)."; Failed: 0 (MariaDB activation/renewal/reproof SQL contention with synthetic OS observations only)\n";
+echo 'Passed: '.(16+(int)$nativeAdmission)."; Failed: 0 (Disposable MariaDB, synthetic serving observations, and actual E0 floor locks)\n";
