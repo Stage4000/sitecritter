@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 342,
+  "verifiedDesigns": 355,
   "target": 1000,
-  "remaining": 658,
+  "remaining": 645,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "342 verified layouts. The latest learning layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "355 verified layouts. The latest outdoors layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -592,6 +592,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-outdoor-stay-alternate-route-cards",
+      "source": "config/builder-section-contributions/outdoors-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-outline-enquiry-pockets",
       "source": "config/builder-media-contributions/choice-records.json",
       "type": "cards",
@@ -720,6 +726,12 @@
     {
       "id": "section-content-decision-reading-spread",
       "source": "config/builder-section-contributions/illustrated-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-garden-almanac-walk-note",
+      "source": "config/builder-section-contributions/outdoors-editions.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -874,6 +886,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-garden-workday-yard-gate",
+      "source": "config/builder-section-contributions/outdoors-editions.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-group-enquiry-close",
       "source": "config/builder-section-contributions/reading-and-action.json",
       "type": "cta",
@@ -960,6 +978,12 @@
     {
       "id": "section-facts-breakfast-service-dialboard",
       "source": "config/builder-section-contributions/hospitality-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-camp-arrival-four-corners",
+      "source": "config/builder-section-contributions/outdoors-editions.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1084,6 +1108,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-trail-status-recreation-ledger",
+      "source": "config/builder-section-contributions/outdoors-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-workshop-checkin-tally",
       "source": "config/builder-section-contributions/visitor-service-essentials.json",
       "type": "facts",
@@ -1114,6 +1144,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-equipment-hire-fit-reference",
+      "source": "config/builder-section-contributions/outdoors-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-equipment-loan-fit-screen",
       "source": "config/builder-section-contributions/service-preflight-editions.json",
       "type": "faq",
@@ -1122,6 +1158,12 @@
     {
       "id": "section-faq-family-workshop-question-pockets",
       "source": "config/builder-section-contributions/learning-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-foster-walk-handoff-questions",
+      "source": "config/builder-section-contributions/outdoors-editions.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -1318,6 +1360,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-shared-trail-stewardship-planks",
+      "source": "config/builder-section-contributions/outdoors-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-venue-access-handoff-map",
       "source": "config/builder-section-contributions/arrival-editions.json",
       "type": "features",
@@ -1392,6 +1440,12 @@
     {
       "id": "section-form-optional-reply-desk",
       "source": "config/builder-section-contributions/visitor-support-notes.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-outdoor-group-visit-request",
+      "source": "config/builder-section-contributions/outdoors-editions.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -1516,6 +1570,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-garden-stay-illustrated-plates",
+      "source": "config/builder-section-contributions/outdoors-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-image-window",
       "source": "config/builder-media-contributions/gallery-stories.json",
       "type": "gallery",
@@ -1630,6 +1690,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-garden-club-session-stubs",
+      "source": "config/builder-section-contributions/outdoors-editions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-handover-premise",
       "source": "config/builder-section-contributions/offer-action-readings.json",
       "type": "pricing",
@@ -1729,6 +1795,12 @@
       "id": "section-pricing-tea-tasting-service-column",
       "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-allotment-orientation-signposts",
+      "source": "config/builder-section-contributions/outdoors-editions.json",
+      "type": "process",
       "kind": "typed-section"
     },
     {
@@ -1914,6 +1986,12 @@
     {
       "id": "section-testimonials-credit-wall",
       "source": "config/builder-section-contributions/quotation-voices.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-garden-workday-practice-quotes",
+      "source": "config/builder-section-contributions/outdoors-editions.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -2105,17 +2183,18 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-facts-workshop-evening-clockboard",
-    "section-gallery-studio-classroom-hanging-panels",
-    "section-pricing-evening-class-registration-slips",
-    "section-cta-learning-session-registration-counter",
-    "section-faq-family-workshop-question-pockets",
-    "section-testimonials-classroom-principles-evidence-board",
-    "section-form-workshop-access-request-mat",
-    "section-process-evening-repair-lab-walkthrough",
-    "section-content-study-notes-lenticular-reader",
-    "section-cards-learning-entry-door-board",
-    "section-facts-equipment-pickup-slot-rack",
-    "section-features-community-learning-shared-table"
+    "section-facts-trail-status-recreation-ledger",
+    "section-process-allotment-orientation-signposts",
+    "section-cards-outdoor-stay-alternate-route-cards",
+    "section-faq-equipment-hire-fit-reference",
+    "section-gallery-garden-stay-illustrated-plates",
+    "section-content-garden-almanac-walk-note",
+    "section-form-outdoor-group-visit-request",
+    "section-pricing-garden-club-session-stubs",
+    "section-testimonials-garden-workday-practice-quotes",
+    "section-cta-garden-workday-yard-gate",
+    "section-features-shared-trail-stewardship-planks",
+    "section-facts-camp-arrival-four-corners",
+    "section-faq-foster-walk-handoff-questions"
   ]
 }

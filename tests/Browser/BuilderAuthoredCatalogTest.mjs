@@ -34,6 +34,8 @@ for(const id of ["section-content-restoration-condition-field-file","section-con
 
 for(const id of ["section-facts-workshop-evening-clockboard","section-gallery-studio-classroom-hanging-panels","section-pricing-evening-class-registration-slips","section-cta-learning-session-registration-counter","section-faq-family-workshop-question-pockets","section-testimonials-classroom-principles-evidence-board","section-form-workshop-access-request-mat","section-process-evening-repair-lab-walkthrough","section-content-study-notes-lenticular-reader","section-cards-learning-entry-door-board","section-facts-equipment-pickup-slot-rack","section-features-community-learning-shared-table"])artDirectionReflowIds.add(id);
 
+for(const id of ["section-facts-trail-status-recreation-ledger","section-process-allotment-orientation-signposts","section-cards-outdoor-stay-alternate-route-cards","section-faq-equipment-hire-fit-reference","section-gallery-garden-stay-illustrated-plates","section-content-garden-almanac-walk-note","section-form-outdoor-group-visit-request","section-pricing-garden-club-session-stubs","section-testimonials-garden-workday-practice-quotes","section-cta-garden-workday-yard-gate","section-features-shared-trail-stewardship-planks","section-facts-camp-arrival-four-corners","section-faq-foster-walk-handoff-questions"])artDirectionReflowIds.add(id);
+
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
 function visibleCopy(value,key=''){

@@ -1,0 +1,547 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-facts-trail-status-recreation-ledger",
+      "name": "Trail status recreation ledger",
+      "industry": "Parks and trail groups",
+      "description": "A matte status ledger gives each route note a left-hand condition stamp and a separate explanation; stamps are native text rather than icons.",
+      "task": "Check the route before setting out",
+      "hierarchy": "A matte status ledger gives each route note a left-hand condition stamp and a separate explanation; stamps are native text rather than icons.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Check the route before setting out",
+        "facts": [
+          {
+            "label": "Ask the land manager which path is open today",
+            "value": "Route"
+          },
+          {
+            "label": "Check whether the usual parking entrance is open",
+            "value": "Arrival"
+          },
+          {
+            "label": "Use the last posted update rather than relying on an old map",
+            "value": "Timing"
+          }
+        ],
+        "style": {
+          "layout": "section-facts-trail-status-recreation-ledger",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-allotment-orientation-signposts",
+      "name": "Allotment orientation signposts",
+      "industry": "Garden allotments",
+      "description": "The first two signposts share an opening row; the last spans both as a wide exit line, with the step number held above the native note.",
+      "task": "Start with the part of the garden you need",
+      "hierarchy": "The first two signposts share an opening row; the last spans both as a wide exit line, with the step number held above the native note.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Start with the part of the garden you need",
+        "steps": [
+          {
+            "heading": "Meet by the entrance",
+            "body": "Check where the coordinator will be waiting and ask about any changes to the public access route."
+          },
+          {
+            "heading": "Find your plot",
+            "body": "Look at the plot reference and agreed boundary before moving tools, stakes or plants."
+          },
+          {
+            "heading": "Note the shared spaces",
+            "body": "Ask which tools and water points are shared and where to report a problem before you leave."
+          }
+        ],
+        "style": {
+          "layout": "section-process-allotment-orientation-signposts",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-outdoor-stay-alternate-route-cards",
+      "name": "Outdoor stay alternate route cards",
+      "industry": "Nature lodges",
+      "description": "Each whole scene has a full reading panel. Outer edges alternate on desktop, while mobile places each image before its details and link.",
+      "task": "Choose how you want to spend the day",
+      "hierarchy": "Each whole scene has a full reading panel. Outer edges alternate on desktop, while mobile places each image before its details and link.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose how you want to spend the day",
+        "items": [
+          {
+            "heading": "Read by the guesthouse",
+            "body": "Stay near the house and ask where guests can sit outside and which spots stay quiet at different times.",
+            "image_url": "/assets/builder-demos/stay-detail.webp",
+            "image_alt": "Illustrated guesthouse detail with a reading space.",
+            "button": {
+              "label": "Ask about quiet spaces",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Set out for a short walk",
+            "body": "Ask which routes start nearby and what information is available before leaving the guesthouse.",
+            "image_url": "/assets/builder-demos/stay-hero.webp",
+            "image_alt": "Illustrated woodland lodging and its surrounding trees.",
+            "button": {
+              "label": "Ask about nearby walks",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-outdoor-stay-alternate-route-cards",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-equipment-hire-fit-reference",
+      "name": "Equipment hire fit reference",
+      "industry": "Outdoor hire desks",
+      "description": "An inset answer guide reads beneath each native question. Each open answer is set off by a dotted vertical rule within its own half of the reading.",
+      "task": "Check that the kit fits your plans",
+      "hierarchy": "An inset answer guide reads beneath each native question. Each open answer is set off by a dotted vertical rule within its own half of the reading.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Check that the kit fits your plans",
+        "entries": [
+          {
+            "question": "How do I pick a size?",
+            "answer": "Read the equipment description and ask the hire desk which measurements it needs before you reserve."
+          },
+          {
+            "question": "What if the size is not right?",
+            "answer": "Ask how to exchange the kit and what is available on the day you plan to collect it."
+          },
+          {
+            "question": "Can I check it at collection?",
+            "answer": "Ask the desk how it hands equipment over and how to raise a concern before leaving."
+          },
+          {
+            "question": "What if my plans change?",
+            "answer": "Tell the desk as early as you can and ask what the booking terms allow."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-equipment-hire-fit-reference",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-garden-stay-illustrated-plates",
+      "name": "Garden stay illustrated plates",
+      "industry": "Garden cottages",
+      "description": "The first illustrated plate takes the full opening width. Two companion plates sit below with different inset depths, keeping each whole reference uncropped.",
+      "task": "A few views around the cottage",
+      "hierarchy": "The first illustrated plate takes the full opening width. Two companion plates sit below with different inset depths, keeping each whole reference uncropped.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "A few views around the cottage",
+        "items": [
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/stay-detail.webp",
+          "/assets/builder-demos/table-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-garden-stay-illustrated-plates",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-garden-almanac-walk-note",
+      "name": "Garden almanac walk note",
+      "industry": "Garden estates",
+      "description": "The reading arrives first inside a broad heading sheet, followed by one whole picture along a low supporting rail. The article remains complete without a picture.",
+      "task": "Read the garden a little more slowly",
+      "hierarchy": "The reading arrives first inside a broad heading sheet, followed by one whole picture along a low supporting rail. The article remains complete without a picture.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "content",
+        "heading": "Read the garden a little more slowly",
+        "body": "Choose one part of the garden to spend time with rather than trying to see everything in one visit. Notice what is coming into leaf and what was left to stand from the season before.\n\nWrite down a detail you want to look for again. A return visit can tell you more about the place than a longer route on the same day.",
+        "image_url": "/assets/builder-demos/stay-hero.webp",
+        "image_alt": "Illustration of a woodland building surrounded by trees.",
+        "style": {
+          "layout": "section-content-garden-almanac-walk-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-outdoor-group-visit-request",
+      "name": "Outdoor group visit request",
+      "industry": "Nature learning centers",
+      "description": "A working admission note sits above the native form. The three contact fields fill a vertical side lane; the broad message shares that lane’s height on desktop.",
+      "task": "Ask about an outdoor group visit",
+      "hierarchy": "A working admission note sits above the native form. The three contact fields fill a vertical side lane; the broad message shares that lane’s height on desktop.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about an outdoor group visit",
+        "intro": "Tell us how many people are in the group, when you are thinking of coming and which parts of the visit you want to discuss. Share just the details you want us to have.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send a group visit question",
+        "success_message": "Thanks. Your group visit question was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-outdoor-group-visit-request",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-garden-club-session-stubs",
+      "name": "Garden club session stubs",
+      "industry": "Garden clubs",
+      "description": "Prices sit in a complete footer stub below the scope and supplies. At wide sizes each stub completes one lane in a shared session grid.",
+      "task": "Find a session to work outside",
+      "hierarchy": "Prices sit in a complete footer stub below the scope and supplies. At wide sizes each stub completes one lane in a shared session grid.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Find a session to work outside",
+        "body": "Start with a single day or pick a regular slot if you want to return to the same patch over time.",
+        "plans": [
+          {
+            "heading": "One garden hour",
+            "price": "$12",
+            "unit": "per visitor",
+            "body": "Join one practical hour and leave with a small task you can try again later.",
+            "features": [
+              "An introduction from the host",
+              "Shared hand tools where available"
+            ],
+            "badge": "One visit",
+            "featured": false,
+            "button": {
+              "label": "Ask about one hour",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Saturday workgroup",
+            "price": "$30",
+            "unit": "for three visits",
+            "body": "Return to the same garden over three Saturdays so you can see what changes.",
+            "features": [
+              "Three dates with a regular host",
+              "A shared work note to take home"
+            ],
+            "badge": "Repeat visits",
+            "featured": true,
+            "button": {
+              "label": "Ask about the workgroup",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Family growing hour",
+            "price": "$22",
+            "unit": "for a group of two",
+            "body": "Try an age-appropriate growing activity together and ask what can be planted at home.",
+            "features": [
+              "One shared growing activity",
+              "A small set of ideas to try"
+            ],
+            "badge": "Work together",
+            "featured": false,
+            "button": {
+              "label": "Ask about a family hour",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-garden-club-session-stubs",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-garden-workday-practice-quotes",
+      "name": "Garden workday practice quotes",
+      "industry": "Community gardens",
+      "description": "Two broad quotation pads keep their source lines together. A separate ruled closing line gives the last principle its own uninterrupted measure below.",
+      "task": "Good habits for a shared workday",
+      "hierarchy": "Two broad quotation pads keep their source lines together. A separate ruled closing line gives the last principle its own uninterrupted measure below.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Good habits for a shared workday",
+        "quotes": [
+          {
+            "quote": "Leave the path the way you would like to find it.",
+            "name": "On shared space",
+            "role": "Example garden practice",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Return borrowed tools before starting the next job.",
+            "name": "On tools",
+            "role": "Example garden practice",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Write a note when the next person needs to know what changed.",
+            "name": "On continuity",
+            "role": "Example garden practice",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-garden-workday-practice-quotes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-garden-workday-yard-gate",
+      "name": "Garden workday yard gate",
+      "industry": "Community garden programs",
+      "description": "An open introduction uses a long centered reading line before one full-width lower gate holds the native enquiry link.",
+      "task": "Come lend a hand in the garden",
+      "hierarchy": "An open introduction uses a long centered reading line before one full-width lower gate holds the native enquiry link.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Come lend a hand in the garden",
+        "body": "Tell us which workday you can attend and which kind of task you would like to try. Ask about access or supplies before coming.",
+        "button": {
+          "label": "Ask about a workday",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-garden-workday-yard-gate",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-shared-trail-stewardship-planks",
+      "name": "Shared trail stewardship planks",
+      "industry": "Trail volunteer programs",
+      "description": "Three practical notes make a single set of planks, with a quiet inset right edge and a wider center note on desktop.",
+      "task": "Help look after a shared route",
+      "hierarchy": "Three practical notes make a single set of planks, with a quiet inset right edge and a wider center note on desktop.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Help look after a shared route",
+        "items": [
+          "Leave the route open. Keep tools and supplies where others can pass.",
+          "Record useful details. Tell the coordinator where the issue is and what you saw, including anything that makes it harder for someone else to find.",
+          "Use the agreed channel. Check how the group handles reports before passing them on."
+        ],
+        "style": {
+          "layout": "section-features-shared-trail-stewardship-planks",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-camp-arrival-four-corners",
+      "name": "Camp arrival four corners",
+      "industry": "Group campgrounds",
+      "description": "Paired arrival details occupy four broad corners around an open center on desktop. Each corner keeps the complete native label and value.",
+      "task": "Four details before you arrive at camp",
+      "hierarchy": "Paired arrival details occupy four broad corners around an open center on desktop. Each corner keeps the complete native label and value.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Four details before you arrive at camp",
+        "facts": [
+          {
+            "label": "Meet",
+            "value": "Use the gathering point the host names"
+          },
+          {
+            "label": "Park",
+            "value": "Check where vehicles should wait"
+          },
+          {
+            "label": "Expect",
+            "value": "Ask when the host will be there"
+          },
+          {
+            "label": "Bring",
+            "value": "Keep the booking reference ready"
+          }
+        ],
+        "style": {
+          "layout": "section-facts-camp-arrival-four-corners",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-foster-walk-handoff-questions",
+      "name": "Foster walk handoff questions",
+      "industry": "Animal adoption centers",
+      "description": "Each native disclosure has its own number in an outer rail. An open question holds its complete answer alongside on desktop and directly beneath it on phones.",
+      "task": "Prepare for a supported first walk",
+      "hierarchy": "Each native disclosure has its own number in an outer rail. An open question holds its complete answer alongside on desktop and directly beneath it on phones.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Prepare for a supported first walk",
+        "entries": [
+          {
+            "question": "Who should I meet first?",
+            "answer": "Ask the center which staff member will meet you and where to wait before joining the walk."
+          },
+          {
+            "question": "Can I bring someone with me?",
+            "answer": "Tell the center how many people are coming. Ask which arrangements fit the animal’s current needs."
+          },
+          {
+            "question": "What if I need to stop early?",
+            "answer": "Tell the staff member leading the walk so they can explain what happens next."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-foster-walk-handoff-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

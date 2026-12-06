@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 342,
-  "remainingTo1000": 658,
-  "registryDefinitions": 339,
-  "verifiedOriginalSectionDesigns": 247,
+  "acceptedFloor": 355,
+  "remainingTo1000": 645,
+  "registryDefinitions": 352,
+  "verifiedOriginalSectionDesigns": 260,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 44,
-    "content": 28,
-    "cta": 20,
-    "facts": 30,
-    "faq": 30,
-    "features": 27,
-    "form": 20,
-    "gallery": 22,
+    "cards": 45,
+    "content": 29,
+    "cta": 21,
+    "facts": 32,
+    "faq": 32,
+    "features": 28,
+    "form": 21,
+    "gallery": 23,
     "hero": 38,
-    "pricing": 27,
-    "process": 34,
-    "testimonials": 19
+    "pricing": 28,
+    "process": 35,
+    "testimonials": 20
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -715,10 +715,27 @@
         "features": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/outdoors-editions.json": {
+      "entries": 13,
+      "types": {
+        "facts": 2,
+        "process": 1,
+        "cards": 1,
+        "faq": 2,
+        "gallery": 1,
+        "content": 1,
+        "form": 1,
+        "pricing": 1,
+        "testimonials": 1,
+        "cta": 1,
+        "features": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "342 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "355 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -784,18 +801,19 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-facts-workshop-evening-clockboard",
-    "section-gallery-studio-classroom-hanging-panels",
-    "section-pricing-evening-class-registration-slips",
-    "section-cta-learning-session-registration-counter",
-    "section-faq-family-workshop-question-pockets",
-    "section-testimonials-classroom-principles-evidence-board",
-    "section-form-workshop-access-request-mat",
-    "section-process-evening-repair-lab-walkthrough",
-    "section-content-study-notes-lenticular-reader",
-    "section-cards-learning-entry-door-board",
-    "section-facts-equipment-pickup-slot-rack",
-    "section-features-community-learning-shared-table"
+    "section-facts-trail-status-recreation-ledger",
+    "section-process-allotment-orientation-signposts",
+    "section-cards-outdoor-stay-alternate-route-cards",
+    "section-faq-equipment-hire-fit-reference",
+    "section-gallery-garden-stay-illustrated-plates",
+    "section-content-garden-almanac-walk-note",
+    "section-form-outdoor-group-visit-request",
+    "section-pricing-garden-club-session-stubs",
+    "section-testimonials-garden-workday-practice-quotes",
+    "section-cta-garden-workday-yard-gate",
+    "section-features-shared-trail-stewardship-planks",
+    "section-facts-camp-arrival-four-corners",
+    "section-faq-foster-walk-handoff-questions"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -872,5 +890,24 @@
       "section-features-community-learning-shared-table"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all twelve designs."
+  },
+  "outdoorsDraftBatch": {
+    "source": "config/builder-section-contributions/outdoors-editions.json",
+    "ids": [
+      "section-facts-trail-status-recreation-ledger",
+      "section-process-allotment-orientation-signposts",
+      "section-cards-outdoor-stay-alternate-route-cards",
+      "section-faq-equipment-hire-fit-reference",
+      "section-gallery-garden-stay-illustrated-plates",
+      "section-content-garden-almanac-walk-note",
+      "section-form-outdoor-group-visit-request",
+      "section-pricing-garden-club-session-stubs",
+      "section-testimonials-garden-workday-practice-quotes",
+      "section-cta-garden-workday-yard-gate",
+      "section-features-shared-trail-stewardship-planks",
+      "section-facts-camp-arrival-four-corners",
+      "section-faq-foster-walk-handoff-questions"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all thirteen designs."
   }
 }
