@@ -118,3 +118,54 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
         assert.deepEqual(unexpected,[]);
     });
 }
+
+
+test('backup reference lookup by keyboard keeps exact recovery shortcuts and cannot find another service’s records',async t=>{
+    const context=await browser.newContext({viewport:{width:320,height:950},colorScheme:'dark',javaScriptEnabled:false});
+    t.after(()=>context.close());
+    const unexpected=[];
+    await context.route('**/*',route=>{
+        const request=route.request(),url=new URL(request.url());
+        if(url.origin!==origin||request.method()!=='GET'){unexpected.push(request.method()+' '+url.href);return route.abort();}
+        if(url.pathname==='/services/10'){
+            const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),
+                'failure',url.searchParams.get('backup_reference')??''],{encoding:'utf8'});
+            assert.equal(php.status,0,php.stderr);assert.equal(php.stderr,'');
+            return route.fulfill({contentType:'text/html',body:php.stdout});
+        }
+        if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+        const asset=assets.get(url.pathname);
+        if(asset)return route.fulfill({contentType:asset[0],body:asset[1]});
+        unexpected.push(url.pathname);return route.abort();
+    });
+    const page=await context.newPage();
+    await page.goto(origin+'/services/10#backup-history');
+    const finder=page.getByRole('search',{name:'Find a saved backup'}),status=page.locator('#backup-history').getByRole('status');
+    const field=finder.getByRole('searchbox',{name:'Find by backup reference'});
+    const submit=finder.getByRole('button',{name:'Find backup',exact:true});
+    await field.fill('#0042');
+    await submit.press('Enter');
+    await page.waitForURL(origin+'/services/10?backup_reference=%230042#backup-history');
+    assert.equal(await status.textContent(),'Showing backup #42 for this service.');
+    assert.equal(await page.locator('[id^="backup-record-"]').count(),1);
+    assert.equal(await page.locator('#backup-record-42').count(),1);
+    assert.equal(await page.locator('#backup-record-41').count(),0);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.getByRole('link',{name:'View restore request #7',exact:true}).press('Enter');
+    await page.waitForURL(origin+'/services/10#restore-request-7');
+    assert.equal(await page.locator('#restore-request-7').evaluate(el=>el===document.activeElement),true);
+    await field.fill('999');
+    await submit.press('Enter');
+    await page.waitForURL(origin+'/services/10?backup_reference=999#backup-history');
+    assert.match(await status.textContent(),/No saved backup with that reference/);
+    assert.equal(await page.locator('[id^="backup-record-"]').count(),0);
+    await field.fill('<script>');
+    await submit.press('Enter');
+    await page.waitForURL(origin+'/services/10?backup_reference=%3Cscript%3E#backup-history');
+    assert.match(await status.textContent(),/Enter a backup reference as a number/);
+    assert.equal(await field.inputValue(),'');
+    await finder.getByRole('link',{name:'Show all backups'}).press('Enter');
+    await page.waitForURL(origin+'/services/10#backup-history');
+    assert.equal(await page.locator('[id^="backup-record-"]').count(),5);
+    assert.deepEqual(unexpected,[]);
+});

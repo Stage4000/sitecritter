@@ -42,6 +42,18 @@
                     $latestRestoreReference = $restoreId;
                 }
             }
+            // Scope the search to the already authorized service history, never a global reference.
+            $backupLookup = $backupReferenceInput ?? null;
+            $backupSearchActive = $backupLookup !== null && (!is_string($backupLookup) || trim($backupLookup) !== '');
+            $lookupReference = $backupSearchActive && is_string($backupLookup) && strlen($backupLookup) <= 32
+                && preg_match('/^#?([0-9]{1,19})$/D', trim($backupLookup), $lookupMatch) === 1
+                ? $backupReference(ltrim($lookupMatch[1], '0')) : false;
+            $backupHistory = $backupSearchActive
+                ? array_values(array_filter($service['backups'], static fn (array $entry): bool =>
+                    $lookupReference !== false && $backupReference($entry['id'] ?? null) === $lookupReference))
+                : $service['backups'];
+            $backupHistoryPath = '/services/' . (int) $service['id'];
+            $backupJumpBase = $backupSearchActive ? $backupHistoryPath : '';
             $recentReference = $backupReference($latestBackupEntry['id'] ?? null);
             $completedReference = $backupReference($latestCompletedEntry['id'] ?? null);
             ?>
@@ -69,7 +81,7 @@
                                             <div class="small site-backup-muted">Use the backup reference below when asking for help.</div>
                                         <?php endif; ?>
                                         <?php if ($recentReference !== false): ?>
-                                            <a class="site-link site-backup-jump" href="#backup-record-<?= $recentReference ?>">View latest backup (#<?= $recentReference ?>)</a>
+                                            <a class="site-link site-backup-jump" href="<?= e($backupJumpBase) ?>#backup-record-<?= $recentReference ?>">View latest backup (#<?= $recentReference ?>)</a>
                                         <?php endif; ?>
                                     </dd>
                                 </div>
@@ -84,7 +96,7 @@
                                             Recorded <?= e((string) $latestCompletedEntry['created_at']) ?>; completion time not recorded.
                                         <?php endif; ?>
                                         <?php if ($completedReference !== false && $completedReference !== $recentReference): ?>
-                                            <a class="site-link site-backup-jump" href="#backup-record-<?= $completedReference ?>">View last completed backup (#<?= $completedReference ?>)</a>
+                                            <a class="site-link site-backup-jump" href="<?= e($backupJumpBase) ?>#backup-record-<?= $completedReference ?>">View last completed backup (#<?= $completedReference ?>)</a>
                                         <?php endif; ?>
                                     </dd>
                                 </div>
@@ -104,7 +116,7 @@
                                                     default => 'Contact support if you need help confirming this result.',
                                                 }) ?>
                                             </div>
-                                            <a class="site-link site-backup-jump" href="#restore-request-<?= $latestRestoreReference ?>">View restore request #<?= $latestRestoreReference ?></a>
+                                            <a class="site-link site-backup-jump" href="<?= e($backupJumpBase) ?>#restore-request-<?= $latestRestoreReference ?>">View restore request #<?= $latestRestoreReference ?></a>
                                         </dd>
                                     </div>
                                 <?php endif; ?>
@@ -124,11 +136,28 @@
                             </ol>
                         </div>
                     </details>
-                    <div class="vstack gap-3">
-                        <?php if (!$service['backups']): ?>
+                    <div class="vstack gap-3" id="backup-history" tabindex="-1">
+                        <?php if (count($service['backups']) > 1 || $backupSearchActive): ?>
+                            <form method="get" role="search" aria-label="Find a saved backup" action="<?= e($backupHistoryPath) ?>#backup-history">
+                                <label for="lookup-backup-reference" class="form-label">Find by backup reference</label>
+                                <div class="d-flex flex-wrap gap-2 align-items-center">
+                                    <input type="search" name="backup_reference" id="lookup-backup-reference" class="form-control flex-grow-1" style="width:auto;min-width:9rem;min-height:44px"
+                                           maxlength="21" placeholder="For example, #41" value="<?= e($lookupReference === false ? '' : (string) $lookupReference) ?>">
+                                    <button type="submit" class="btn btn-outline-primary" style="min-height:44px">Find backup</button>
+                                    <?php if ($backupSearchActive): ?><a class="site-link site-backup-jump" href="<?= e($backupHistoryPath) ?>#backup-history">Show all backups</a><?php endif; ?>
+                                </div>
+                            </form>
+                        <?php endif; ?>
+                        <?php if ($backupSearchActive): ?>
+                            <p class="small site-backup-muted mb-0" role="status"><?= e(match (true) {
+                                $lookupReference === false => 'Enter a backup reference as a number, with or without #.',
+                                $backupHistory === [] => 'No saved backup with that reference on this service.',
+                                default => 'Showing backup #' . $lookupReference . ' for this service.',
+                            }) ?></p>
+                        <?php elseif (!$service['backups']): ?>
                             <p class="site-backup-muted mb-0">No backups yet.</p>
                         <?php endif; ?>
-                        <?php foreach ($service['backups'] as $backup): ?>
+                        <?php foreach ($backupHistory as $backup): ?>
                             <?php $reference = $backupReference($backup['id'] ?? null); ?>
                             <div class="rounded p-3 site-backup-record"<?= $reference === false ? '' : ' id="backup-record-' . $reference . '" tabindex="-1"' ?>>
                                 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
