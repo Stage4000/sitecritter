@@ -514,6 +514,25 @@ for(const [width,theme,javascript] of [[390,'dark',false],[1280,'light',true]])t
     assert.equal(await rows.count(),2);
     await fits(page);
 });
+test('saved DNS copy copies the exact filtered value and offers a keyboard fallback',async t=>{
+    const {page,context}=await environment(t,{width:390});
+    await context.grantPermissions(['clipboard-read','clipboard-write'],{origin});
+    await page.goto(origin+'/services/10?dns_type=TXT&dns_host=selector#dns-records');
+    const dns=page.getByRole('list',{name:'Saved DNS records'});
+    const card=dns.getByRole('listitem');
+    const [host,value]=await card.locator('code').allTextContents();
+    assert.equal(host,'selector._domainkey');
+    const copy=card.getByRole('button',{name:/Copy DNS value for TXT selector/});
+    await copy.press('Enter');
+    await page.locator('[data-dns-copy-status]').filter({hasText:'Value copied.'}).waitFor();
+    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),value);
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw new DOMException('denied','NotAllowedError');}}}));
+    await card.getByRole('button',{name:/Copy DNS host for TXT selector/}).press('Enter');
+    await page.locator('[data-dns-copy-status]').filter({hasText:'Host selected.'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.getSelection().toString()),host);
+    await fits(page);
+});
+
 test('saved DNS host search combines with type and keeps raw record values private to the owned service',async t=>{
     const {page}=await environment(t,{width:390,theme:'light',javascript:false});
     await page.goto(origin+'/services/10#dns-records');

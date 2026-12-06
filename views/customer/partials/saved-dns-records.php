@@ -19,7 +19,8 @@
     </form>
     <p class="small text-muted">Showing <?= count($savedDnsFilter['records']) ?> of <?= count($service['dns_records']) ?> saved records.</p>
     <?php if (!$savedDnsFilter['records']): ?><p class="small text-muted" role="status">No saved DNS records match these filters. Clear filters to review all saved records.</p><?php endif; ?>
-    <ul class="vstack gap-3 list-unstyled mb-0" aria-label="Saved DNS records" role="list">
+    <p class="small text-muted" role="status" data-dns-copy-status hidden></p>
+    <ul class="vstack gap-3 list-unstyled mb-0" aria-label="Saved DNS records" role="list" data-dns-copy-list>
         <?php foreach ($savedDnsFilter['records'] as $record): ?>
             <li class="border rounded p-3 bg-white">
                 <dl class="row g-2 mb-0">
@@ -33,11 +34,21 @@
                     </div>
                     <div class="col-12">
                         <dt>Host</dt>
-                        <dd class="mb-0"><code class="text-break" style="white-space:pre-wrap"><?= e($record['host']) ?></code></dd>
+                        <dd class="mb-0" data-dns-copy-field>
+                            <code class="text-break" style="white-space:pre-wrap" tabindex="-1"><?= e($record['host']) ?></code>
+                            <button class="btn btn-outline-secondary btn-sm d-inline-block mw-100 text-break ms-2" type="button" style="min-height:44px"
+                                    data-dns-copy="host" data-dns-value="<?= e(json_encode($record['host'], JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)) ?>"
+                                    aria-label="Copy DNS host for <?= e($record['type']) ?> <?= e($record['host']) ?>" hidden>Copy host</button>
+                        </dd>
                     </div>
                     <div class="col-12">
                         <dt>Value</dt>
-                        <dd class="mb-0"><code class="text-break" style="white-space:pre-wrap"><?= e($record['value']) ?></code></dd>
+                        <dd class="mb-0" data-dns-copy-field>
+                            <code class="text-break" style="white-space:pre-wrap" tabindex="-1"><?= e($record['value']) ?></code>
+                            <button class="btn btn-outline-secondary btn-sm d-inline-block mw-100 text-break ms-2" type="button" style="min-height:44px"
+                                    data-dns-copy="value" data-dns-value="<?= e(json_encode($record['value'], JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)) ?>"
+                                    aria-label="Copy DNS value for <?= e($record['type']) ?> <?= e($record['host']) ?>" hidden>Copy value</button>
+                        </dd>
                     </div>
                     <?php if (isset($record['ttl'])): ?>
                         <div class="col-12 col-sm-6">
@@ -55,4 +66,5 @@
             </li>
         <?php endforeach; ?>
     </ul>
+    <?php if ($savedDnsFilter['records'] !== []): ?><script src="/assets/saved-dns-copy.js" defer></script><?php endif; ?>
 <?php endif; ?>
