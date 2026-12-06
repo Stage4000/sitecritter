@@ -4,6 +4,7 @@ const panelSurface=document.querySelector('[data-support-surface=admin-panel]')!
 let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch=0,notify=false,quiet=false,known=new Map(),booted=false,pending=null,activeUser=0,rendered=new Set();
 let ticketDirty=false,ticketConflict=false,editVersion=0;
 let notificationProblem=false,deviceCursor='',deviceBusy=false;
+let notificationGeneration=0,visibleNotification=null;
 let moreHistoryRequest=null;
 let inboxBefore=0,nextInboxBefore=0,inboxStatus='',inboxSearch='',inboxAssignment='',inboxReading='';
 const batchTriage=$('support-batch')?new SupportBatchTriage({api,reload:loadInbox,canMutate:()=>!busy&&!pending}):{sync(){},clearPrivate(){}};
@@ -47,6 +48,7 @@ async function loadInbox(){
  const changedUser=activeUser&&activeUser!==Number(result.user_id);
  if(changedUser)clearPrivate('Select a ticket');
  activeUser=Number(result.user_id);
+ if(notify&&Notification.permission!=='granted')stopNotifications('Browser permission was removed. The inbox still receives updates.');
  choices('workspace',result.workspaces,'Choose a support workspace',changedUser);if(changedUser)$('workspace').value=String(workspace);
  choices('assigned',result.agents,'Unassigned',changedUser);
  selfAssignmentControl();
@@ -64,9 +66,16 @@ async function loadInbox(){
   if(booted&&!quiet&&notify&&Number(ticket.unread)>Number(previous??0)&&Notification.permission==='granted'){
    // No message body, requester name or subject on the lock screen.
    try{
-    const n=new Notification('SiteCritter support',{body:'Your support inbox has new activity.',tag:'sc-support-'+workspace+'-'+ticket.id});
-    n.onclick=()=>{window.focus();openTicket(ticket.id);n.close()};
-   }catch{notify=false;notificationProblem=true}
+    closeNotification();
+    const boundWorkspace=workspace,boundUser=activeUser,boundGeneration=notificationGeneration;
+    const n=new Notification('SiteCritter support',{body:'Your support inbox has new activity.',tag:'sc-support-inbox'});
+    visibleNotification=n;
+    n.onclick=()=>{
+     if(visibleNotification!==n||!notify||quiet||Notification.permission!=='granted'||workspace!==boundWorkspace||
+      activeUser!==boundUser||notificationGeneration!==boundGeneration)return;
+     closeNotification();window.focus();openTicket(ticket.id);
+    };
+   }catch{stopNotifications('Browser notifications are unavailable. Use the inbox.');notificationProblem=true}
   }
   known.set(ticket.id,ticket.unread);
  }
@@ -193,6 +202,7 @@ $('workspace-form').onsubmit=async e=>{
  e.preventDefault();
  if(!canLeave()){$('workspace').value=workspace?String(workspace):'';return}
  batchTriage.clearPrivate();
+ stopNotifications();
  clearSearch();clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();clearHistoryPage();$('body').value='';$('internal').checked=false;updateReplyMode();$('subject').textContent='Select a ticket';$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
@@ -276,11 +286,12 @@ function deviceControls(result){
  $('support-signin').hidden=result.persistent===false;
 }
 function clearPrivate(heading,forgetLink=true){
+ stopNotifications();
  batchTriage.clearPrivate();
  if(forgetLink)clearTicketLink();
  if($('support-configuration'))$('support-configuration').hidden=true;
  $('reply').querySelector('button').disabled=false;
- clearSearch();epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;activeUser=0;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
+ clearSearch();epoch++;conversation=0;cursor=0;pending=null;known.clear();rendered.clear();booted=false;activeUser=0;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();clearHistoryPage();$('body').value='';$('subject').textContent=heading;$('internal').checked=false;updateReplyMode();$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
  $('workspace').replaceChildren(option('','Choose a support workspace'));$('assigned').replaceChildren(option('','Unassigned'));
@@ -330,17 +341,39 @@ $('first-devices').onclick=()=>loadDevices().catch(error=>{$('device-status').te
 $('more-devices').onclick=()=>loadDevices(deviceCursor).catch(error=>{$('device-status').textContent=error.message});
 $('close-devices').onclick=()=>{clearDeviceView();$('manage-devices').focus()};
 $('forget').onclick=async()=>{
- try{await api('logout-device');clearDeviceView();state('Persistent device revoked. Sign out of SiteCritter separately to end its platform session.')}
+ try{await api('logout-device');stopNotifications();clearDeviceView();state('Persistent device revoked. Sign out of SiteCritter separately to end its platform session.')}
  catch(error){state(error.message,true)}
 };
+function closeNotification(){
+ const previous=visibleNotification;visibleNotification=null;
+ if(previous){try{previous.close()}catch{/* The inbox remains the fallback. */}}
+}
+function stopNotifications(message='Notifications are off for this window.'){
+ notificationGeneration++;notify=false;notificationProblem=false;closeNotification();
+ $('notify').textContent='Enable notifications';$('notify').disabled=false;
+ $('notification-status').textContent=message;
+}
 $('notify').onclick=async()=>{
- if(!('Notification'in window)){state('Notifications are unavailable. Use the inbox.');return}
+ if(notify){stopNotifications();return}
+ if(!workspace||!activeUser||!booted){
+  stopNotifications('Open a support inbox before enabling notifications.');return;
+ }
+ if(!('Notification'in window)){stopNotifications('This browser does not support notifications. Use the inbox.');return}
+ const attempt=++notificationGeneration,boundWorkspace=workspace,boundUser=activeUser;
+ $('notify').disabled=true;
  let permission;
- try{permission=await Notification.requestPermission()}catch{notificationProblem=true;notify=false;state('Browser notifications are unavailable. Use the inbox.');return}
- notify=permission==='granted';notificationProblem=false;
- state(notify?'Foreground notifications enabled for this window.':'Notifications disabled. The inbox remains available.');
+ try{permission=Notification.permission==='default'?await Notification.requestPermission():Notification.permission}
+ catch{if(attempt===notificationGeneration)stopNotifications('Browser notifications are unavailable. Use the inbox.');return}
+ if(attempt!==notificationGeneration||boundWorkspace!==workspace||boundUser!==activeUser)return;
+ if(permission!=='granted'){
+  stopNotifications(permission==='denied'?'Browser permission is blocked. You can change it in your browser settings.':'Notifications are off. The inbox remains available.');
+  return;
+ }
+ notify=true;notificationProblem=false;
+ $('notify').textContent='Disable notifications';$('notify').disabled=false;
+ $('notification-status').textContent='Foreground notifications are on for this window.';
 };
-$('quiet').onclick=()=>{quiet=!quiet;$('quiet').setAttribute('aria-pressed',String(quiet))};
+$('quiet').onclick=()=>{quiet=!quiet;if(quiet)closeNotification();$('quiet').setAttribute('aria-pressed',String(quiet))};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')poll()});
 const initial=new URL(location.href).searchParams.get('workspace');
 const requestedWorkspace=initial&&/^[0-9]+$/.test(initial)?Number(initial):0;

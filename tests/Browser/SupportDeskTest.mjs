@@ -148,7 +148,13 @@ test('older support tickets remain reachable and newest navigation returns to th
     const {agent,origin,fixture}=await environment(t,390);fixture('many-tickets');
     await agent.addInitScript(()=>{
         window.supportNotices=[];
-        class FixtureNotification {static permission='granted';static async requestPermission(){return 'granted'}constructor(title){window.supportNotices.push(title)}close(){}}
+        window.supportNoticeCloses=0;
+        class FixtureNotification {
+            static permission='granted';
+            static async requestPermission(){return 'granted'}
+            constructor(title){window.supportNotices.push(title)}
+            close(){window.supportNoticeCloses++}
+        }
         Object.defineProperty(window,'Notification',{value:FixtureNotification,configurable:true});
     });
     await agent.goto(origin+'/support/?workspace=1');
@@ -161,6 +167,10 @@ test('older support tickets remain reachable and newest navigation returns to th
     assert.deepEqual(await agent.evaluate(()=>window.supportNotices),[]);
     fixture('page-reply');
     await agent.waitForFunction(()=>window.supportNotices.length===1);
+    await keyboard(agent,agent.getByRole('button',{name:'Disable notifications',exact:true}));
+    await agent.locator('#notification-status').filter({hasText:'Notifications are off for this window.'}).waitFor();
+    assert.equal(await agent.evaluate(()=>window.supportNoticeCloses),1);
+    await agent.getByRole('button',{name:'Enable notifications',exact:true}).waitFor();
     await agent.getByRole('button',{name:/Paged ticket 0 ·/}).click();
     await agent.getByRole('heading',{name:'Paged ticket 0',exact:true}).waitFor();
     await agent.getByRole('button',{name:'Newest tickets',exact:true}).click();
