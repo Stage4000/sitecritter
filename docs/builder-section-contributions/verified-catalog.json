@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 534,
+  "verifiedDesigns": 550,
   "target": 1000,
-  "remaining": 466,
+  "remaining": 450,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "534 verified layouts. The latest photo-print layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "550 verified layouts. The latest independent-press layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -526,6 +526,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-bookshop-reading-route-pullout-cover",
+      "source": "config/builder-section-contributions/independent-press-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-club-roles-roster-pullout",
       "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "cards",
@@ -718,6 +724,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-publisher-library-order-planning-cards",
+      "source": "config/builder-section-contributions/independent-press-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-question-signatures",
       "source": "config/builder-section-contributions/commerce-service-expansion.json",
       "type": "cards",
@@ -846,6 +858,12 @@
     {
       "id": "section-content-archive-reading-room-overview-folio",
       "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-book-launch-event-takeaway-endpaper",
+      "source": "config/builder-section-contributions/independent-press-editions.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1054,6 +1072,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-small-press-release-introduction-spine",
+      "source": "config/builder-section-contributions/independent-press-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-studio-three-zone-article",
       "source": "config/builder-section-contributions/visitor-editorial-editions.json",
       "type": "content",
@@ -1204,6 +1228,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-literary-reading-reserve-margin-stop",
+      "source": "config/builder-section-contributions/independent-press-editions.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-occasion-centre-stage",
       "source": "config/builder-section-contributions/professional-conversations.json",
       "type": "cta",
@@ -1302,6 +1332,12 @@
     {
       "id": "section-facts-boarding-handoff-four-corners",
       "source": "config/builder-section-contributions/companion-care-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-bookshop-event-seat-info-gutter",
+      "source": "config/builder-section-contributions/independent-press-editions.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1486,6 +1522,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-publisher-review-copy-response-tabs",
+      "source": "config/builder-section-contributions/independent-press-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-recreation-drop-in-board-postmarks",
       "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "facts",
@@ -1600,6 +1642,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-author-event-signing-question-covers",
+      "source": "config/builder-section-contributions/independent-press-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-climbing-centre-induction-dossier",
       "source": "config/builder-section-contributions/arrival-editions.json",
       "type": "faq",
@@ -1704,6 +1752,12 @@
     {
       "id": "section-faq-print-proof-reading-side-flap",
       "source": "config/builder-section-contributions/photo-print-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-publisher-return-and-order-bridge-note",
+      "source": "config/builder-section-contributions/independent-press-editions.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -1834,6 +1888,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-book-group-host-closed-reading-brief",
+      "source": "config/builder-section-contributions/independent-press-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-bookend-lanes",
       "source": "config/builder-section-contributions/features-and-facts-expansion.json",
       "type": "features",
@@ -1944,6 +2004,12 @@
     {
       "id": "section-features-library-volunteer-starter-routes",
       "source": "config/builder-section-contributions/neighborhood-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-literary-event-moderator-question-rail",
+      "source": "config/builder-section-contributions/independent-press-editions.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -2112,6 +2178,12 @@
     {
       "id": "section-form-handling-preface",
       "source": "config/builder-section-contributions/answer-contact.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-independent-author-visit-booking-counterfoil",
+      "source": "config/builder-section-contributions/independent-press-editions.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -2362,6 +2434,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-literary-program-cover-and-detail-spreads",
+      "source": "config/builder-section-contributions/independent-press-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-market-day-wide-centre-plates",
       "source": "config/builder-section-contributions/neighborhood-editions.json",
       "type": "gallery",
@@ -2472,6 +2550,12 @@
     {
       "id": "section-pricing-agency-foundation-routes",
       "source": "config/builder-section-contributions/offer-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-bookshop-special-order-edition-checklist",
+      "source": "config/builder-section-contributions/independent-press-editions.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -2724,6 +2808,12 @@
     {
       "id": "section-process-archive-reading-room-slip",
       "source": "config/builder-section-contributions/service-preflight-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-bookseller-hold-request-press-proof-rail",
+      "source": "config/builder-section-contributions/independent-press-editions.json",
       "type": "process",
       "kind": "typed-section"
     },
@@ -3082,6 +3172,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-reading-group-question-response-folios",
+      "source": "config/builder-section-contributions/independent-press-editions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-relocation-check-in-exchange-margin",
       "source": "config/builder-section-contributions/home-transition-editions.json",
       "type": "testimonials",
@@ -3257,20 +3353,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-gallery-photo-print-contact-proof-aframe",
-    "section-facts-print-order-paper-and-size-check",
-    "section-cta-framing-desk-bring-the-work-caption",
-    "section-cards-photo-session-brief-service-docket",
-    "section-faq-print-proof-reading-side-flap",
-    "section-pricing-photo-print-edition-three-labels",
-    "section-process-framer-piece-measure-protect-handoff",
-    "section-features-framing-sample-choices-four-window",
-    "section-form-print-project-first-quote-reading-lane",
-    "section-testimonials-photo-proof-annotated-reply-corner",
-    "section-content-photography-selects-essay-cutout-plate",
-    "section-facts-digital-prints-file-check-three-keys",
-    "section-cards-artist-edition-delivery-three-compartments",
-    "section-features-artist-print-edition-proof-milestone-shelf",
-    "section-faq-photo-studio-image-delivery-full-rail"
+    "section-content-small-press-release-introduction-spine",
+    "section-facts-bookshop-event-seat-info-gutter",
+    "section-cta-literary-reading-reserve-margin-stop",
+    "section-cards-bookshop-reading-route-pullout-cover",
+    "section-faq-author-event-signing-question-covers",
+    "section-pricing-bookshop-special-order-edition-checklist",
+    "section-process-bookseller-hold-request-press-proof-rail",
+    "section-features-literary-event-moderator-question-rail",
+    "section-form-independent-author-visit-booking-counterfoil",
+    "section-gallery-literary-program-cover-and-detail-spreads",
+    "section-testimonials-reading-group-question-response-folios",
+    "section-content-book-launch-event-takeaway-endpaper",
+    "section-facts-publisher-review-copy-response-tabs",
+    "section-cards-publisher-library-order-planning-cards",
+    "section-features-book-group-host-closed-reading-brief",
+    "section-faq-publisher-return-and-order-bridge-note"
   ]
 }

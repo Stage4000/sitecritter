@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 534,
-  "remainingTo1000": 466,
-  "registryDefinitions": 531,
-  "verifiedOriginalSectionDesigns": 439,
+  "acceptedFloor": 550,
+  "remainingTo1000": 450,
+  "registryDefinitions": 547,
+  "verifiedOriginalSectionDesigns": 455,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 69,
-    "content": 44,
-    "cta": 35,
-    "facts": 55,
-    "faq": 48,
-    "features": 49,
-    "form": 34,
-    "gallery": 37,
+    "cards": 71,
+    "content": 46,
+    "cta": 36,
+    "facts": 57,
+    "faq": 50,
+    "features": 51,
+    "form": 35,
+    "gallery": 38,
     "hero": 38,
-    "pricing": 41,
-    "process": 48,
-    "testimonials": 33
+    "pricing": 42,
+    "process": 49,
+    "testimonials": 34
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -953,10 +953,27 @@
         "content": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/independent-press-editions.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "534 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "550 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1022,21 +1039,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-gallery-photo-print-contact-proof-aframe",
-    "section-facts-print-order-paper-and-size-check",
-    "section-cta-framing-desk-bring-the-work-caption",
-    "section-cards-photo-session-brief-service-docket",
-    "section-faq-print-proof-reading-side-flap",
-    "section-pricing-photo-print-edition-three-labels",
-    "section-process-framer-piece-measure-protect-handoff",
-    "section-features-framing-sample-choices-four-window",
-    "section-form-print-project-first-quote-reading-lane",
-    "section-testimonials-photo-proof-annotated-reply-corner",
-    "section-content-photography-selects-essay-cutout-plate",
-    "section-facts-digital-prints-file-check-three-keys",
-    "section-cards-artist-edition-delivery-three-compartments",
-    "section-features-artist-print-edition-proof-milestone-shelf",
-    "section-faq-photo-studio-image-delivery-full-rail"
+    "section-content-small-press-release-introduction-spine",
+    "section-facts-bookshop-event-seat-info-gutter",
+    "section-cta-literary-reading-reserve-margin-stop",
+    "section-cards-bookshop-reading-route-pullout-cover",
+    "section-faq-author-event-signing-question-covers",
+    "section-pricing-bookshop-special-order-edition-checklist",
+    "section-process-bookseller-hold-request-press-proof-rail",
+    "section-features-literary-event-moderator-question-rail",
+    "section-form-independent-author-visit-booking-counterfoil",
+    "section-gallery-literary-program-cover-and-detail-spreads",
+    "section-testimonials-reading-group-question-response-folios",
+    "section-content-book-launch-event-takeaway-endpaper",
+    "section-facts-publisher-review-copy-response-tabs",
+    "section-cards-publisher-library-order-planning-cards",
+    "section-features-book-group-host-closed-reading-brief",
+    "section-faq-publisher-return-and-order-bridge-note"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1389,5 +1407,27 @@
       "section-faq-photo-studio-image-delivery-full-rail"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fifteen designs."
+  },
+  "independentPressDraftBatch": {
+    "source": "config/builder-section-contributions/independent-press-editions.json",
+    "ids": [
+      "section-content-small-press-release-introduction-spine",
+      "section-facts-bookshop-event-seat-info-gutter",
+      "section-cta-literary-reading-reserve-margin-stop",
+      "section-cards-bookshop-reading-route-pullout-cover",
+      "section-faq-author-event-signing-question-covers",
+      "section-pricing-bookshop-special-order-edition-checklist",
+      "section-process-bookseller-hold-request-press-proof-rail",
+      "section-features-literary-event-moderator-question-rail",
+      "section-form-independent-author-visit-booking-counterfoil",
+      "section-gallery-literary-program-cover-and-detail-spreads",
+      "section-testimonials-reading-group-question-response-folios",
+      "section-content-book-launch-event-takeaway-endpaper",
+      "section-facts-publisher-review-copy-response-tabs",
+      "section-cards-publisher-library-order-planning-cards",
+      "section-features-book-group-host-closed-reading-brief",
+      "section-faq-publisher-return-and-order-bridge-note"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }
 }

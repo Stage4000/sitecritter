@@ -1,0 +1,672 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-small-press-release-introduction-spine",
+      "name": "Small press release introduction spine",
+      "industry": "Small presses",
+      "description": "A narrow editorial lead and an uncropped sample image rest on the same reading line. A second note extends into a clearly separate horizontal strip.",
+      "task": "Introduce a new reading edition",
+      "hierarchy": "A narrow editorial lead and an uncropped sample image rest on the same reading line. A second note extends into a clearly separate horizontal strip.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Introduce a new reading edition",
+        "body": "Describe the work in a sentence a new reader can remember. Mention the form or subject without telling the reader what they should think of the book.\n\nMake the next step concrete: say how to see a sample or where to learn about the available editions.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Example open printed material used in an edition introduction layout",
+        "style": {
+          "layout": "section-content-small-press-release-introduction-spine",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-bookshop-event-seat-info-gutter",
+      "name": "Bookshop event seat info gutter",
+      "industry": "Independent bookshops",
+      "description": "The title sits above a continuous strip of three event facts. Each value and explanation form a separate short column on desktop.",
+      "task": "Save the details of a reading",
+      "hierarchy": "The title sits above a continuous strip of three event facts. Each value and explanation form a separate short column on desktop.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Save the details of a reading",
+        "facts": [
+          {
+            "value": "Date and time",
+            "label": "Use the bookshop’s latest event notice."
+          },
+          {
+            "value": "Where to sit",
+            "label": "Ask the host about seating and when doors open."
+          },
+          {
+            "value": "Book a place",
+            "label": "Check whether you need to reserve ahead."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-bookshop-event-seat-info-gutter",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-literary-reading-reserve-margin-stop",
+      "name": "Literary reading reserve margin stop",
+      "industry": "Reading venues",
+      "description": "A headline slips under a narrow full-width book rule. The supporting note is indented a full measure beneath it and meets a full edge action on the same vertical page.",
+      "task": "Ask about coming to the next reading",
+      "hierarchy": "A headline slips under a narrow full-width book rule. The supporting note is indented a full measure beneath it and meets a full edge action on the same vertical page.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask about coming to the next reading",
+        "body": "Tell the host which reading you want to attend and the number of people coming. A message is not a seat reservation until the host confirms it.",
+        "button": {
+          "label": "Ask about the next reading",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-literary-reading-reserve-margin-stop",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-bookshop-reading-route-pullout-cover",
+      "name": "Bookshop reading route pullout cover",
+      "industry": "Booksellers",
+      "description": "A cover-style checked path sits beside a separate decision rail. Two cards in the rail offer simpler independent actions below their captions.",
+      "task": "Choose a way to follow a new book",
+      "hierarchy": "A cover-style checked path sits beside a separate decision rail. Two cards in the rail offer simpler independent actions below their captions.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose a way to follow a new book",
+        "items": [
+          {
+            "heading": "Read a sample",
+            "body": "Ask the shop or publisher where you can see the opening section.",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Example open printed material for a book-sample starter",
+            "button": {
+              "label": "Ask for a sample",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Find an edition",
+            "body": "Share the title and ask which format the shop can order.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about an edition",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Come to a reading",
+            "body": "Ask which events feature the book and whether there is room.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about an event",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-bookshop-reading-route-pullout-cover",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-author-event-signing-question-covers",
+      "name": "Author event signing question covers",
+      "industry": "Author events",
+      "description": "Three disclosures form a shallow center column, with the middle opening over a broader framed spine than the first and last.",
+      "task": "Know what to bring to a signing",
+      "hierarchy": "Three disclosures form a shallow center column, with the middle opening over a broader framed spine than the first and last.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Know what to bring to a signing",
+        "entries": [
+          {
+            "question": "Can I bring a book I already own?",
+            "answer": "Ask the organizer; different events handle brought-in copies differently."
+          },
+          {
+            "question": "What if I need a name written in the book?",
+            "answer": "Have the spelling ready and ask the organizer what the event can accommodate."
+          },
+          {
+            "question": "Where should I wait?",
+            "answer": "Follow the organizer’s instructions about where to line up or check in."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-author-event-signing-question-covers",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-bookshop-special-order-edition-checklist",
+      "name": "Bookshop special order edition checklist",
+      "industry": "Booksellers",
+      "description": "Three full-width order bands share one baseline for their headings and actions. The group-order band opens more space for its checklist while the shorter alternatives retain separate quotes.",
+      "task": "Compare special order options",
+      "hierarchy": "Three full-width order bands share one baseline for their headings and actions. The group-order band opens more space for its checklist while the shorter alternatives retain separate quotes.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare special order options",
+        "body": "Example orders. Ask the shop which editions are available and confirm the price before ordering.",
+        "plans": [
+          {
+            "heading": "Single copy",
+            "price": "Book price",
+            "unit": "for an available edition",
+            "body": "Ask what can be ordered and when the shop may receive it.",
+            "badge": "One copy",
+            "features": [
+              "Confirm the exact edition."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about one copy",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Reading group",
+            "price": "Group quote",
+            "unit": "once the number is known",
+            "body": "Give the title, number of copies and the date you need them.",
+            "badge": "Group order",
+            "features": [
+              "Confirm which format the group wants.",
+              "Ask about collecting together."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Request a group quote",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Special format",
+            "price": "By request",
+            "unit": "subject to availability",
+            "body": "Tell the shop which format you are looking for.",
+            "badge": "Specific edition",
+            "features": [
+              "Ask about alternatives if it is not available."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about a format",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-bookshop-special-order-edition-checklist",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-bookseller-hold-request-press-proof-rail",
+      "name": "Bookseller hold request press proof rail",
+      "industry": "Bookshops",
+      "description": "One broad instruction opens the list. Later numbered notes stay in narrower side-by-side columns and finish on a shared ruled edge.",
+      "task": "Ask the shop to put a copy aside",
+      "hierarchy": "One broad instruction opens the list. Later numbered notes stay in narrower side-by-side columns and finish on a shared ruled edge.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Ask the shop to put a copy aside",
+        "steps": [
+          {
+            "heading": "Send the title",
+            "body": "Include the author and edition if there are several books with the same name."
+          },
+          {
+            "heading": "Wait for a reply",
+            "body": "Ask the shop to confirm a copy is there and how long it can hold it."
+          },
+          {
+            "heading": "Use the pickup name",
+            "body": "Tell the desk which name or order reference it should look for."
+          }
+        ],
+        "style": {
+          "layout": "section-process-bookseller-hold-request-press-proof-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-literary-event-moderator-question-rail",
+      "name": "Literary event moderator question rail",
+      "industry": "Literary programs",
+      "description": "Four short notes open in two columns, while the final note is pulled into a narrower bookmark-like end strip.",
+      "task": "Prepare questions before the event",
+      "hierarchy": "Four short notes open in two columns, while the final note is pulled into a narrower bookmark-like end strip.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Prepare questions before the event",
+        "items": [
+          "Start with the work. Ask one question about a moment readers can locate.",
+          "Keep it open. Invite a reply rather than answering in the question.",
+          "Check the running time. Bring a few optional questions in case there is a gap.",
+          "Save audience time. Plan when you will bring the room into the conversation."
+        ],
+        "style": {
+          "layout": "section-features-literary-event-moderator-question-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-independent-author-visit-booking-counterfoil",
+      "name": "Independent author visit booking counterfoil",
+      "industry": "Author visits",
+      "description": "Short contact details occupy a left control column and a tall note takes the right. The footer remains a separate full-width action area.",
+      "task": "Ask about an author visit",
+      "hierarchy": "Short contact details occupy a left control column and a tall note takes the right. The footer remains a separate full-width action area.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about an author visit",
+        "intro": "Describe the audience, the room or online format, and two dates that could work. This is a request, not a confirmed booking.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a visit enquiry",
+        "success_message": "Your visit enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-independent-author-visit-booking-counterfoil",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-literary-program-cover-and-detail-spreads",
+      "name": "Literary program cover and detail spreads",
+      "industry": "Literary programs",
+      "description": "A first image makes a cover note; two pictures share the middle. The final two are displayed at different widths in a continuous bottom spread.",
+      "task": "Show sample spaces and reading details",
+      "hierarchy": "A first image makes a cover note; two pictures share the middle. The final two are displayed at different widths in a continuous bottom spread.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Show sample spaces and reading details",
+        "items": [
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/stay-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-literary-program-cover-and-detail-spreads",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-reading-group-question-response-folios",
+      "name": "Reading group question and response folios",
+      "industry": "Book groups",
+      "description": "Two example exchanges sit at different heights on a single reading spread. A short closing note spans the full measure below the pair.",
+      "task": "Invite someone into the conversation",
+      "hierarchy": "Two example exchanges sit at different heights on a single reading spread. A short closing note spans the full measure below the pair.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Invite someone into the conversation",
+        "quotes": [
+          {
+            "quote": "Which line did you come back to after you finished the story?",
+            "name": "Example opening question",
+            "role": "Use something readers can find again",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "The final letter changed what I thought the earlier scene meant.",
+            "name": "Example reader reply",
+            "role": "Say what shifted for you",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Let people explain a different reading without turning it into a quiz.",
+            "name": "Example host reminder",
+            "role": "Keep the discussion open",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-reading-group-question-response-folios",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-book-launch-event-takeaway-endpaper",
+      "name": "Book launch event takeaway endpaper",
+      "industry": "Book launches",
+      "description": "A picture and its surrounding page form a single vertical reading strip at desktop and phone widths. The card ends with a quieter inset note rather than another hero.",
+      "task": "Give readers an event takeaway",
+      "hierarchy": "A picture and its surrounding page form a single vertical reading strip at desktop and phone widths. The card ends with a quieter inset note rather than another hero.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Give readers an event takeaway",
+        "body": "When the event is over, help readers find the next step without going through the announcement again. Say whether they can order a copy, sign up for the next reading or get a transcript when it is available.\n\nIf something is not ready yet, say when readers should check back. Keep a short contact route for any questions about the event.",
+        "image_url": "/assets/builder-demos/advisory-hero.webp",
+        "image_alt": "Example reading-event room with seating and a shared table",
+        "style": {
+          "layout": "section-content-book-launch-event-takeaway-endpaper",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-publisher-review-copy-response-tabs",
+      "name": "Publisher review copy response tabs",
+      "industry": "Publishers",
+      "description": "Three facts attach to one folio beside its left-hand heading. On desktop two short value-and-note lines build to a deeper inset reply area.",
+      "task": "Keep a review copy request clear",
+      "hierarchy": "Three facts attach to one folio beside its left-hand heading. On desktop two short value-and-note lines build to a deeper inset reply area.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Keep a review copy request clear",
+        "facts": [
+          {
+            "value": "Title and form",
+            "label": "Tell the press the title and which format you can use."
+          },
+          {
+            "value": "Where it will appear",
+            "label": "Say where you plan to publish or share the review."
+          },
+          {
+            "value": "Next reply",
+            "label": "Wait for the press to confirm an available copy and how it will send it."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-publisher-review-copy-response-tabs",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-publisher-library-order-planning-cards",
+      "name": "Publisher library order planning cards",
+      "industry": "Library suppliers",
+      "description": "Two independent cards share a case but occupy different shapes. The second is held in a deep vertical window instead of a separate border box.",
+      "task": "Choose a route for a library order",
+      "hierarchy": "Two independent cards share a case but occupy different shapes. The second is held in a deep vertical window instead of a separate border box.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose a route for a library order",
+        "items": [
+          {
+            "heading": "Ask about one title",
+            "body": "Include the title, author and format. Ask for the information your library needs to place an order.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Check a title",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Discuss several books",
+            "body": "Send a short title list and ask the supplier to confirm availability and quote.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Talk through a library order",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-publisher-library-order-planning-cards",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-book-group-host-closed-reading-brief",
+      "name": "Book group host closed reading brief",
+      "industry": "Book groups",
+      "description": "Three practical notes rest on one solid page. Each label gets a left-side rail; a deeper central note makes the reading amount unambiguous.",
+      "task": "Keep a reading plan easy to follow",
+      "hierarchy": "Three practical notes rest on one solid page. Each label gets a left-side rail; a deeper central note makes the reading amount unambiguous.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Keep a reading plan easy to follow",
+        "items": [
+          "Choose a stopping point. Name the chapter or page number the group will reach.",
+          "Print the amount clearly. If copies differ, use a chapter title or another stable marker.",
+          "Share the next meeting. Put the time and place in the same note."
+        ],
+        "style": {
+          "layout": "section-features-book-group-host-closed-reading-brief",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-publisher-return-and-order-bridge-note",
+      "name": "Publisher return and order bridge note",
+      "industry": "Independent publishers",
+      "description": "The lead order question reads in a taller side lane. Two compact questions fill a wider joined rail below and to its right.",
+      "task": "Know whom to ask about an order",
+      "hierarchy": "The lead order question reads in a taller side lane. Two compact questions fill a wider joined rail below and to its right.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Know whom to ask about an order",
+        "entries": [
+          {
+            "question": "How can I check an order?",
+            "answer": "Use the contact from your order confirmation and give the order reference."
+          },
+          {
+            "question": "What if the book arrived damaged?",
+            "answer": "Tell the seller what arrived and follow the steps it gives you for return or replacement."
+          },
+          {
+            "question": "What if I bought it elsewhere?",
+            "answer": "Start with the shop or site that sold it to you. They can tell you which process applies."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-publisher-return-and-order-bridge-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}
