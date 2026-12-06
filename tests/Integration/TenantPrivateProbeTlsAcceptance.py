@@ -173,6 +173,20 @@ def rehearse(identities, unused):
             return captured
 
         refuse_pair('route_listeners', listeners=different_listener)
+        # The immutable-frame/host guard is exercised separately with the PHP
+        # claim fixture. This networkless guest tests just the real wire and
+        # listener/certificate evidence, without importing SQLite fixtures.
+        default_cert = tls.TLSObservation(fixture.listeners, runtime_abi=fixture.runtime_abi).observe(
+            [tls.Target(DEFAULT, '127.0.0.1', fixture.port, tls.namespace(), fixture.trust)])['facts'][DEFAULT]
+        default_target = dataclasses.replace(approved, host=DEFAULT,
+                             certificate_sha256=default_cert['certificate_sha256'],
+                             chain_sha256=default_cert['chain_sha256'])
+        denials = routes.DefaultRoutePair(fixture.listeners, runtime_abi=fixture.runtime_abi)._measure(
+            default_target, routes.ProspectivePair.expected(default_target))
+        sql.require([r.protocol for r in denials['responses']] == ['http', 'https']
+                    and all(r.status == 403 and len(r.body_sha256) == 64 for r in denials['responses']),
+                    'Default denial pair did not measure strict real HTTP and HTTPS refusals')
+        print('[PASS] Owned default vhost returned measured, bounded HTTP and verified HTTPS 403 responses.', flush=True)
         print('[PASS] Live private route pair refused repeated challenge, certificate drift, authority drift and listener drift.', flush=True)
         path = '/prospective-probe.php?nonce=' + nonce
         expected = serving.PrivateProbeHandler.expected_body(evidence, nonce)

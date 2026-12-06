@@ -35,11 +35,24 @@ class Marker:
     marker_sha256: str
 
 
+@dataclasses.dataclass(frozen=True)
+class DefaultDeniedResponse:
+    protocol: str
+    status: int
+    body_sha256: str
+
+
 def parse(raw):
+    return parse_response(raw, 200)
+
+
+def parse_response(raw, status):
+    if type(raw) is not bytes or status not in (200, 403):
+        v.refuse('route_status')
     header, sep, body = raw.partition(b'\r\n\r\n')
     lines = header.split(b'\r\n')
     if (not sep or len(raw) > LIMIT or len(lines) > 32
-            or not re.fullmatch(rb'HTTP/1\.[01] 200[ ]+[\x20-\x7e]{1,64}', lines[0])):
+            or not re.fullmatch(rb'HTTP/1\.[01] ' + str(status).encode('ascii') + rb'[ ]+[\x20-\x7e]{1,64}', lines[0])):
         v.refuse('route_status')
     fields = {}
     for line in lines[1:]:
@@ -170,3 +183,77 @@ class ProspectivePair:
                 return bytes(data)
             data.extend(part)
         v.refuse('route_response_limit')
+
+
+class DefaultRoutePair:
+    """Collect two literal default-route denials, not a full serving scope.
+
+    The approved default hostname must be absent from the current frame; the
+    first TLS chain and the live listener identities are independently pinned.
+    A network or TLS error never counts as a denial. A trusted root composer
+    still needs the remaining route cases and independent authorizer evidence.
+    """
+    def __init__(self, listeners, *, runtime_abi=None, clock=None):
+        self.listeners = listeners
+        self.runtime_abi = runtime_abi
+        self.clock = clock if clock is not None else tls.Clock()
+
+    def collect(self, frame, panel_host, target):
+        _, manifest, _ = v.checked_frame(frame)
+        expected = ProspectivePair.expected(target)
+        if target.host in {*v.origin_coverage(manifest, panel_host), v.a.hostname(panel_host)}:
+            v.refuse('default_route_covered')
+        return self._measure(target, expected)
+
+    def _measure(self, target, expected):
+        boot, start = self.clock.sample()
+        v.identity(start)
+        deadline = time.monotonic() + 3
+
+        def remaining():
+            current_boot, now = self.clock.sample()
+            left = deadline - time.monotonic()
+            if (current_boot != boot or type(now) is not int or not start <= now < start + v.a.LEASE_NS
+                    or left <= 0 or tls.namespace() != target.namespace_inode):
+                v.refuse('default_route_deadline')
+            return left
+
+        def observed():
+            remaining()
+            record = self.listeners()
+            current_boot, now = self.clock.sample()
+            if current_boot != boot:
+                v.refuse('default_route_listeners')
+            rows = tls.listener_rows(record, now)
+            if record['started_ns'] < start or any(row not in rows for row in expected.values()):
+                v.refuse('default_route_listeners')
+            remaining()
+
+        secure = tls.context(target.trust, runtime_abi=self.runtime_abi)
+        request = (f'GET /index.php HTTP/1.0\r\nHost: {target.host}'
+                   '\r\nConnection: close\r\n\r\n').encode('ascii')
+        responses = []
+        for proto, port in expected:
+            observed()
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as raw:
+                    raw.settimeout(remaining()); raw.connect((LOOPBACK, port))
+                    if proto == 'https':
+                        raw.settimeout(remaining())
+                        with secure.wrap_socket(raw, server_hostname=target.host) as connection:
+                            facts = tls.chain_facts(connection, target.host, target.trust.sha256)
+                            wall = self.clock.utc()
+                            if (facts['certificate_sha256'] != target.certificate_sha256
+                                    or facts['chain_sha256'] != target.chain_sha256
+                                    or not facts['not_before_utc_s'] <= wall < facts['not_after_utc_s']):
+                                v.refuse('default_route_certificate')
+                            reply = ProspectivePair.exchange(connection, request, remaining)
+                    else:
+                        reply = ProspectivePair.exchange(raw, request, remaining)
+            except OSError as error:
+                raise v.a.Denied('frontend_v2_default_route_io') from error
+            observed()
+            responses.append(DefaultDeniedResponse(proto, 403, v.digest(parse_response(reply, 403))))
+        _, end = self.clock.sample()
+        remaining()
+        return dict(started_ns=start, completed_ns=end, responses=tuple(responses))
