@@ -1,10 +1,10 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 288,
-  "remainingTo1000": 712,
+  "acceptedFloor": 296,
+  "remainingTo1000": 704,
   "registryDefinitions": 293,
-  "verifiedOriginalSectionDesigns": 193,
+  "verifiedOriginalSectionDesigns": 201,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
@@ -650,18 +650,9 @@
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "288 technically verified layouts. The new invitation batch passed responsive and editor checks and independently reviewed phone and desktop renders. The full 1,000-design audit is not complete.",
+  "policy": "296 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
-  "unapprovedPrototypeIds": [
-    "section-facts-workshop-checkin-tally",
-    "section-faq-museum-visit-reference-desk",
-    "section-features-library-resource-threads",
-    "section-process-field-service-commissioning-ribbon",
-    "section-faq-school-admissions-drawer",
-    "section-process-repair-cafe-workbench",
-    "section-facts-community-stage-callcard",
-    "section-features-garden-shared-bed-plan"
-  ],
+  "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
     "hero-captioned-afterbrief"
@@ -712,7 +703,7 @@
       "section-features-library-resource-threads",
       "section-process-field-service-commissioning-ribbon"
     ],
-    "status": "Four visitor layouts passed saved and checked renders at phone, tablet, and desktop widths with enlarged-text checks and native keyboard insertion and Undo. Visual review is separate."
+    "status": "Passed phone/desktop visual review, 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "communityDraftBatch": {
     "source": "config/builder-section-contributions/community-editions.json",
@@ -722,6 +713,16 @@
       "section-facts-community-stage-callcard",
       "section-features-garden-shared-bed-plan"
     ],
-    "status": "Four layouts passed the responsive and native editor checks. Excluded from the accepted inventory pending visual review."
-  }
+    "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
+  },
+  "lastVisualBatchIds": [
+    "section-facts-workshop-checkin-tally",
+    "section-faq-museum-visit-reference-desk",
+    "section-features-library-resource-threads",
+    "section-process-field-service-commissioning-ribbon",
+    "section-faq-school-admissions-drawer",
+    "section-process-repair-cafe-workbench",
+    "section-facts-community-stage-callcard",
+    "section-features-garden-shared-bed-plan"
+  ]
 }

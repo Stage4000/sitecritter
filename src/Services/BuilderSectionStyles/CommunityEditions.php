@@ -32,6 +32,8 @@ final class CommunityEditions
 [data-builder-block][data-layout="section-facts-community-stage-callcard"] .builder-fact-list>li{display:grid;grid-template-columns:minmax(0,1fr);gap:.3rem 1rem;width:auto;margin:0;padding:.8rem clamp(.6rem,2cqi,1.2rem);border:0;border-block-start:1px solid var(--ce-line);border-radius:0;background:none;color:inherit}
 [data-builder-block][data-layout="section-facts-community-stage-callcard"] .builder-fact-list>li :is(span,strong){display:block;color:inherit}
 [data-builder-block][data-layout="section-facts-community-stage-callcard"] .builder-fact-list>li span{color:var(--ce-muted)}
+[data-builder-block][data-layout="section-facts-community-stage-callcard"] .builder-fact-list>li strong{font-size:clamp(1.03rem,2.5cqi,1.4rem);line-height:1.33}
+[data-builder-block][data-layout="section-facts-community-stage-callcard"] .builder-fact-list>li span{margin-block-start:0;font-weight:700}
 [data-builder-block][data-layout="section-facts-community-stage-callcard"] .builder-fact-list>li:last-child{background:var(--ce-ink);color:var(--ce-bg);padding-block:1rem}
 [data-builder-block][data-layout="section-facts-community-stage-callcard"] .builder-fact-list>li:last-child span{color:inherit}
 [data-builder-block][data-layout="section-features-garden-shared-bed-plan"] .feature-list.row{list-style:none;grid-template-columns:minmax(0,1fr);gap:.55rem;margin-inline:0;border-block:1px solid var(--ce-line);padding:.7rem 0}
@@ -40,6 +42,8 @@ final class CommunityEditions
 @container community-editions (min-width:44em){
  [data-builder-block][data-layout="section-process-repair-cafe-workbench"] .builder-structured-list.row{grid-template-columns:repeat(3,minmax(0,1fr))}
  [data-builder-block][data-layout="section-facts-community-stage-callcard"] .builder-fact-list>li:not(:last-child){grid-template-columns:minmax(0,1fr) minmax(0,3fr)}
+ [data-builder-block][data-layout="section-facts-community-stage-callcard"] .builder-fact-list>li:not(:last-child) span{grid-area:1/1}
+ [data-builder-block][data-layout="section-facts-community-stage-callcard"] .builder-fact-list>li:not(:last-child) strong{grid-area:1/2}
  [data-builder-block][data-layout="section-features-garden-shared-bed-plan"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem clamp(1.6rem,8cqi,5.5rem);position:relative}
  [data-builder-block][data-layout="section-features-garden-shared-bed-plan"] .feature-list.row::after{content:"";position:absolute;pointer-events:none;inset-block:.7rem;inset-inline-start:50%;border-inline-start:1px dashed var(--ce-line)}
  [data-builder-block][data-layout="section-features-garden-shared-bed-plan"] .feature-list>li:nth-child(even){border-inline-start:0;border-inline-end:3px solid var(--ce-line)}

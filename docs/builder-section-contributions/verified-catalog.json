@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 288,
+  "verifiedDesigns": 296,
   "target": 1000,
-  "remaining": 712,
+  "remaining": 704,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "288 technically verified layouts. Eight invitation layouts passed independent phone and desktop review. Only the two explicitly user-confirmed designs are recorded as user-approved. The wider audit remains open.",
+  "policy": "296 technically verified layouts. Eight visitor and community layouts passed native editor, responsive, enlarged-text and phone/desktop visual checks. Only two layouts have user-confirmed approval; the wider visual audit remains open.",
   "designs": [
     {
       "id": "action-ticket",
@@ -898,6 +898,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-community-stage-callcard",
+      "source": "config/builder-section-contributions/community-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-enquiry-reference-band",
       "source": "config/builder-section-contributions/facts-features-coverage.json",
       "type": "facts",
@@ -976,6 +982,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-workshop-checkin-tally",
+      "source": "config/builder-section-contributions/visitor-service-essentials.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-answer-desk",
       "source": "config/builder-section-contributions/facts-and-answers.json",
       "type": "faq",
@@ -990,6 +1002,12 @@
     {
       "id": "section-faq-group-order-reading-room",
       "source": "config/builder-section-contributions/visitor-conversations.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-museum-visit-reference-desk",
+      "source": "config/builder-section-contributions/visitor-service-essentials.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -1036,6 +1054,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-school-admissions-drawer",
+      "source": "config/builder-section-contributions/community-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-stepped-visit-trail",
       "source": "config/builder-section-contributions/scope-and-question-plates.json",
       "type": "faq",
@@ -1072,8 +1096,20 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-garden-shared-bed-plan",
+      "source": "config/builder-section-contributions/community-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-handover-cause-spine",
       "source": "config/builder-section-contributions/reading-relationships.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-library-resource-threads",
+      "source": "config/builder-section-contributions/visitor-service-essentials.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -1510,6 +1546,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-field-service-commissioning-ribbon",
+      "source": "config/builder-section-contributions/visitor-service-essentials.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-gathering-planning-cycle",
       "source": "config/builder-section-contributions/gathering-cycle.json",
       "type": "process",
@@ -1554,6 +1596,12 @@
     {
       "id": "section-process-relocation-stage-chapters",
       "source": "config/builder-section-contributions/coverage-decisions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-repair-cafe-workbench",
+      "source": "config/builder-section-contributions/community-editions.json",
       "type": "process",
       "kind": "typed-section"
     },
@@ -1737,12 +1785,7 @@
     "composition-8-4_6-6_8-4"
   ],
   "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 24-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
-  "unapprovedPrototypeIds": [
-    "section-facts-workshop-checkin-tally",
-    "section-faq-museum-visit-reference-desk",
-    "section-features-library-resource-threads",
-    "section-process-field-service-commissioning-ribbon"
-  ],
+  "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
     "hero-captioned-afterbrief"
@@ -1784,5 +1827,15 @@
     "section-form-brief-first-contact-spread"
   ],
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
-  "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78"
+  "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
+  "lastVisualBatchIds": [
+    "section-facts-workshop-checkin-tally",
+    "section-faq-museum-visit-reference-desk",
+    "section-features-library-resource-threads",
+    "section-process-field-service-commissioning-ribbon",
+    "section-faq-school-admissions-drawer",
+    "section-process-repair-cafe-workbench",
+    "section-facts-community-stage-callcard",
+    "section-features-garden-shared-bed-plan"
+  ]
 }
