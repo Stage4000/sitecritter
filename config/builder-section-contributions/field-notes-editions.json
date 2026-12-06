@@ -1,0 +1,481 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-restoration-condition-field-file",
+      "name": "Restoration condition field file",
+      "industry": "Furniture restoration",
+      "description": "A formal file heading spans an inset field record. A small reference plate sits to the left of the continuous account; without an image the account holds the full measure.",
+      "task": "Record the piece before work begins",
+      "hierarchy": "A formal file heading spans an inset field record. A small reference plate sits to the left of the continuous account; without an image the account holds the full measure.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "media_before_body": true,
+      "content": {
+        "type": "content",
+        "heading": "Record the piece before work begins",
+        "body": "Photograph the entire piece as well as any loose joints, missing parts or changed finish. Keep the notes with the object rather than relying on memory after it moves.\n\nDescribe which marks matter to you and which simply show how it has been used. A condition record helps separate later changes from traces you want to keep.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Illustrated desk with material samples and a notebook.",
+        "style": {
+          "layout": "section-content-restoration-condition-field-file",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-maker-materials-captioned-register",
+      "name": "Maker’s materials captioned register",
+      "industry": "Independent makers",
+      "description": "The title opens in a dark label strip. The reading runs below in its own pale measure; a separate work sample is mounted along its trailing edge.",
+      "task": "What matters about the materials",
+      "hierarchy": "The title opens in a dark label strip. The reading runs below in its own pale measure; a separate work sample is mounted along its trailing edge.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "media_before_body": true,
+      "content": {
+        "type": "content",
+        "heading": "What matters about the materials",
+        "body": "The working sample is there to explain the choice, not to promise that every finished piece will look the same. Compare the texture, finish and care requirements before choosing what belongs in the project.\n\nKeep the final material note with the drawing so anyone reviewing the work can find the correct decision.",
+        "image_url": "/assets/builder-demos/studio-hero.webp",
+        "image_alt": "Illustration of a light-filled working studio with shelves and material samples.",
+        "style": {
+          "layout": "section-content-maker-materials-captioned-register",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-installation-principle-margin-citations",
+      "name": "Installation principle margin citations",
+      "industry": "Commercial installers",
+      "description": "Each working principle occupies a wide uninterrupted line; its small source mark sits beside it, separated by an open margin rule rather than inside the quote.",
+      "task": "Standards to take onto the site",
+      "hierarchy": "Each working principle occupies a wide uninterrupted line; its small source mark sits beside it, separated by an open margin rule rather than inside the quote.",
+      "preview_rows": [
+        [
+          9,
+          3
+        ],
+        [
+          9,
+          3
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Standards to take onto the site",
+        "quotes": [
+          {
+            "quote": "Write down what was agreed before unloading.",
+            "name": "Before work",
+            "role": "Example crew principle",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Keep questions about the work with the person who can answer them.",
+            "name": "During work",
+            "role": "Example crew principle",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Leave the next person a record they can actually use.",
+            "name": "Before handover",
+            "role": "Example crew principle",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-installation-principle-margin-citations",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-repair-principle-commonplace",
+      "name": "Repair principles commonplace",
+      "industry": "Restoration workshops",
+      "description": "A large opening principle breaks across the spread. Smaller notes sit beneath it inside one bounded commonplace book, rather than on separate framed quote cards.",
+      "task": "Keep the purpose of the repair clear",
+      "hierarchy": "A large opening principle breaks across the spread. Smaller notes sit beneath it inside one bounded commonplace book, rather than on separate framed quote cards.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Keep the purpose of the repair clear",
+        "quotes": [
+          {
+            "quote": "A repair should serve the way the object is used now without losing what matters about it.",
+            "name": "Working principle",
+            "role": "Workshop example",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Ask what should remain before deciding what to replace.",
+            "name": "Reason to pause",
+            "role": "Workshop example",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Write down what changed and what still needs attention.",
+            "name": "Reason to record",
+            "role": "Workshop example",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-repair-principle-commonplace",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-service-visit-intake-bench",
+      "name": "Service visit intake bench",
+      "industry": "Independent field services",
+      "description": "The native form opens under the description on a wide intake bench. Contact fields share a band of equal lanes; the message and send control have their own full-width writing area.",
+      "task": "Tell us what the visit needs to cover",
+      "hierarchy": "The native form opens under the description on a wide intake bench. Contact fields share a band of equal lanes; the message and send control have their own full-width writing area.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Tell us what the visit needs to cover",
+        "intro": "Describe what needs attention, where the work is and how someone can get in touch. A short description is enough to start the conversation.",
+        "enabled": true,
+        "collect_phone": true,
+        "submit_label": "Send the visit request",
+        "success_message": "Thanks. Your visit request was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-service-visit-intake-bench",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-service-van-arrival-signals",
+      "name": "Service van arrival signals",
+      "industry": "Home maintenance",
+      "description": "A tall dispatch sign shares an edge with three numbered arrival rows. Each action retains its label and its own full measure; phones put the sign above the rows.",
+      "task": "Three details that make arrival easier",
+      "hierarchy": "A tall dispatch sign shares an edge with three numbered arrival rows. Each action retains its label and its own full measure; phones put the sign above the rows.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Three details that make arrival easier",
+        "facts": [
+          {
+            "label": "How to find you",
+            "value": "Give the address and the entrance to use"
+          },
+          {
+            "label": "Where to stop",
+            "value": "Tell us about parking or a loading limit"
+          },
+          {
+            "label": "Who is there",
+            "value": "Give the name of the person meeting the crew"
+          }
+        ],
+        "style": {
+          "layout": "section-facts-service-van-arrival-signals",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-restricted-access-appointment-tabs",
+      "name": "Restricted access appointment tabs",
+      "industry": "Property maintenance",
+      "description": "Each native question has an offset identification tab above a broad, square answer surface; tabs are decorative and do not replace disclosure controls.",
+      "task": "Arrange a visit where access is limited",
+      "hierarchy": "Each native question has an offset identification tab above a broad, square answer surface; tabs are decorative and do not replace disclosure controls.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Arrange a visit where access is limited",
+        "entries": [
+          {
+            "question": "Who can give the crew access?",
+            "answer": "Name the contact who can meet the crew or explain the building’s access process."
+          },
+          {
+            "question": "What if a permit is needed?",
+            "answer": "Ask the building manager who arranges it and when it needs to be in place."
+          },
+          {
+            "question": "Can the visit happen after hours?",
+            "answer": "Ask which hours the building allows and whether someone will be there to let the crew in."
+          },
+          {
+            "question": "Where can equipment be brought in?",
+            "answer": "Share the approved route and any lift or loading limits before confirming a visit."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-restricted-access-appointment-tabs",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-maintenance-preparation-offset",
+      "name": "Maintenance preparation offset",
+      "industry": "Facilities teams",
+      "description": "One wide opening instruction anchors the row; two narrow companion notes keep their full height and sit at the same bottom edge.",
+      "task": "Set up a useful maintenance visit",
+      "hierarchy": "One wide opening instruction anchors the row; two narrow companion notes keep their full height and sit at the same bottom edge.",
+      "preview_rows": [
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Set up a useful maintenance visit",
+        "items": [
+          "Start with what changed. Write a short account of when the problem first appeared, what was happening around it and whether the same thing happens every time.",
+          "Gather the record. Have the asset reference and any recent service notes ready.",
+          "Agree who meets the crew. Share the contact and the place they will wait."
+        ],
+        "style": {
+          "layout": "section-features-maintenance-preparation-offset",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-collection-day-lead-ticket",
+      "name": "Collection day lead ticket",
+      "industry": "Estate sale organizers",
+      "description": "A full-width first ticket defines what to bring, then a shallow lane holds the smaller sequential instructions.",
+      "task": "Collect an item without holding up the next person",
+      "hierarchy": "A full-width first ticket defines what to bring, then a shallow lane holds the smaller sequential instructions.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Collect an item without holding up the next person",
+        "steps": [
+          {
+            "heading": "Bring the confirmation",
+            "body": "Have the order reference and the name on the purchase ready before entering the collection queue."
+          },
+          {
+            "heading": "Check in",
+            "body": "Show the reference at the signed desk and wait for someone to locate the item."
+          },
+          {
+            "heading": "Use the agreed route",
+            "body": "Follow the collection route and keep doors and paths clear."
+          },
+          {
+            "heading": "Check before leaving",
+            "body": "Confirm the item matches the reference and ask about any remaining collection instructions."
+          }
+        ],
+        "style": {
+          "layout": "section-process-collection-day-lead-ticket",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-trade-sample-approval-rail",
+      "name": "Trade sample approval rail",
+      "industry": "Trade suppliers",
+      "description": "The invitation starts in an accent rail, while the button sits against a clean closing line at the bottom of the reading rather than at the side of the heading.",
+      "task": "Ask for a working material sample",
+      "hierarchy": "The invitation starts in an accent rail, while the button sits against a clean closing line at the bottom of the reading rather than at the side of the heading.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask for a working material sample",
+        "body": "Tell us which material you want to compare and what it needs to do. Ask us which samples are useful before you decide what to specify.",
+        "button": {
+          "label": "Ask about material samples",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-trade-sample-approval-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-training-offer-class-board",
+      "name": "Training offer class board",
+      "industry": "Independent trade schools",
+      "description": "Two class notes sit on a common noticeboard. Small optional clipped-in illustrations support the writing rather than dominating a photograph-first card.",
+      "task": "Find the class that fits the work",
+      "hierarchy": "Two class notes sit on a common noticeboard. Small optional clipped-in illustrations support the writing rather than dominating a photograph-first card.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the class that fits the work",
+        "items": [
+          {
+            "heading": "Read a working drawing",
+            "body": "For learners who need to follow a set of dimensions and identify which statements are instructions and which are context.",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Illustrated notes with a chart and a pencil.",
+            "button": {
+              "label": "Ask about drawing class",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Record a useful handover",
+            "body": "For learners who need to leave a short, practical account of the work for whoever takes over.",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Illustrated notebook and material samples on a desk.",
+            "button": {
+              "label": "Ask about handovers",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-training-offer-class-board",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-repair-quote-clause-index",
+      "name": "Repair quote clause index",
+      "industry": "Independent repair services",
+      "description": "A numbered vertical index shares one contrasting margin. The full native disclosure stays on its own wide rule with the corresponding answer under it.",
+      "task": "Read a repair quote before approving it",
+      "hierarchy": "A numbered vertical index shares one contrasting margin. The full native disclosure stays on its own wide rule with the corresponding answer under it.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Read a repair quote before approving it",
+        "entries": [
+          {
+            "question": "What does this quote cover?",
+            "answer": "Read the services listed and ask whether labor, parts and collection are included under the same amount."
+          },
+          {
+            "question": "What if the scope changes?",
+            "answer": "Ask how the provider will describe the change and whether you will be asked before the extra work begins."
+          },
+          {
+            "question": "What happens after the work?",
+            "answer": "Ask what record you will receive and where to send a question about the work later."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-repair-quote-clause-index",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

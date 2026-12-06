@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 318,
-  "remainingTo1000": 682,
-  "registryDefinitions": 315,
-  "verifiedOriginalSectionDesigns": 223,
+  "acceptedFloor": 330,
+  "remainingTo1000": 670,
+  "registryDefinitions": 327,
+  "verifiedOriginalSectionDesigns": 235,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 42,
-    "content": 25,
-    "cta": 18,
-    "facts": 27,
-    "faq": 27,
-    "features": 25,
-    "form": 18,
+    "cards": 43,
+    "content": 27,
+    "cta": 19,
+    "facts": 28,
+    "faq": 29,
+    "features": 26,
+    "form": 19,
     "gallery": 21,
     "hero": 38,
     "pricing": 26,
-    "process": 32,
-    "testimonials": 16
+    "process": 33,
+    "testimonials": 18
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -683,10 +683,25 @@
         "cta": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/field-notes-editions.json": {
+      "entries": 12,
+      "types": {
+        "content": 2,
+        "testimonials": 2,
+        "form": 1,
+        "facts": 1,
+        "faq": 2,
+        "features": 1,
+        "process": 1,
+        "cta": 1,
+        "cards": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "318 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "330 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -752,16 +767,18 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-pricing-cafe-counter-menu-folio",
-    "section-pricing-tea-tasting-service-column",
-    "section-gallery-stay-room-contact-rail",
-    "section-gallery-supper-worktop-image-docket",
-    "section-cards-guesthouse-extra-folders",
-    "section-faq-group-table-booking-register",
-    "section-features-dining-request-table-flags",
-    "section-facts-breakfast-service-dialboard",
-    "section-process-event-room-reset-workorder",
-    "section-cta-shared-table-correspondence"
+    "section-content-restoration-condition-field-file",
+    "section-content-maker-materials-captioned-register",
+    "section-testimonials-installation-principle-margin-citations",
+    "section-testimonials-repair-principle-commonplace",
+    "section-form-service-visit-intake-bench",
+    "section-facts-service-van-arrival-signals",
+    "section-faq-restricted-access-appointment-tabs",
+    "section-features-maintenance-preparation-offset",
+    "section-process-collection-day-lead-ticket",
+    "section-cta-trade-sample-approval-rail",
+    "section-cards-training-offer-class-board",
+    "section-faq-repair-quote-clause-index"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -802,5 +819,23 @@
       "section-cta-shared-table-correspondence"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all ten designs."
+  },
+  "fieldNotesDraftBatch": {
+    "source": "config/builder-section-contributions/field-notes-editions.json",
+    "ids": [
+      "section-content-restoration-condition-field-file",
+      "section-content-maker-materials-captioned-register",
+      "section-testimonials-installation-principle-margin-citations",
+      "section-testimonials-repair-principle-commonplace",
+      "section-form-service-visit-intake-bench",
+      "section-facts-service-van-arrival-signals",
+      "section-faq-restricted-access-appointment-tabs",
+      "section-features-maintenance-preparation-offset",
+      "section-process-collection-day-lead-ticket",
+      "section-cta-trade-sample-approval-rail",
+      "section-cards-training-offer-class-board",
+      "section-faq-repair-quote-clause-index"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all twelve designs."
   }
 }

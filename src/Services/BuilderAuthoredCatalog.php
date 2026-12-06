@@ -71,6 +71,7 @@ use App\Services\BuilderSectionStyles\CommunityEditions;
 use App\Services\BuilderSectionStyles\ServicePreflightEditions;
 use App\Services\BuilderSectionStyles\ArrivalEditions;
 use App\Services\BuilderSectionStyles\HospitalityEditions;
+use App\Services\BuilderSectionStyles\FieldNotesEditions;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -83,6 +84,7 @@ final class BuilderAuthoredCatalog
         'service-preflight-editions' => ServicePreflightEditions::class,
         'arrival-editions' => ArrivalEditions::class,
         'hospitality-editions' => HospitalityEditions::class,
+        'field-notes-editions' => FieldNotesEditions::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,

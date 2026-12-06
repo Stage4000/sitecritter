@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 318,
+  "verifiedDesigns": 330,
   "target": 1000,
-  "remaining": 682,
+  "remaining": 670,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "318 verified layouts. The latest hospitality layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "330 verified layouts. The latest field-notes layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -658,6 +658,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-training-offer-class-board",
+      "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-travel-enquiry-passes",
       "source": "config/builder-section-contributions/transaction-journeys.json",
       "type": "cards",
@@ -718,6 +724,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-maker-materials-captioned-register",
+      "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-material-reference-reading",
       "source": "config/builder-section-contributions/material-reading.json",
       "type": "content",
@@ -762,6 +774,12 @@
     {
       "id": "section-content-reference-spine-reading",
       "source": "config/builder-section-contributions/reference-spine-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-restoration-condition-field-file",
+      "source": "config/builder-section-contributions/field-notes-editions.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -904,6 +922,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-trade-sample-approval-rail",
+      "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-workshop-start",
       "source": "config/builder-section-contributions/reading-and-action-expansion.json",
       "type": "cta",
@@ -1024,6 +1048,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-service-van-arrival-signals",
+      "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-shared-title-compass",
       "source": "config/builder-section-contributions/planning-architecture.json",
       "type": "facts",
@@ -1120,6 +1150,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-repair-quote-clause-index",
+      "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-restricted-access-appointment-tabs",
+      "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-school-admissions-drawer",
       "source": "config/builder-section-contributions/community-editions.json",
       "type": "faq",
@@ -1188,6 +1230,12 @@
     {
       "id": "section-features-library-resource-threads",
       "source": "config/builder-section-contributions/visitor-service-essentials.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-maintenance-preparation-offset",
+      "source": "config/builder-section-contributions/field-notes-editions.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -1326,6 +1374,12 @@
     {
       "id": "section-form-service-case-folio",
       "source": "config/builder-media-contributions/service-decision-pages.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-service-visit-intake-bench",
+      "source": "config/builder-section-contributions/field-notes-editions.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -1648,6 +1702,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-collection-day-lead-ticket",
+      "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-consignment-running-margin",
       "source": "config/builder-section-contributions/transaction-journeys.json",
       "type": "process",
@@ -1798,6 +1858,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-installation-principle-margin-citations",
+      "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-open-principle-posters",
       "source": "config/builder-section-contributions/principle-art-direction.json",
       "type": "testimonials",
@@ -1824,6 +1890,12 @@
     {
       "id": "section-testimonials-principle-reference-plates",
       "source": "config/builder-section-contributions/principle-art-direction.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-repair-principle-commonplace",
+      "source": "config/builder-section-contributions/field-notes-editions.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -1961,15 +2033,17 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-pricing-cafe-counter-menu-folio",
-    "section-pricing-tea-tasting-service-column",
-    "section-gallery-stay-room-contact-rail",
-    "section-gallery-supper-worktop-image-docket",
-    "section-cards-guesthouse-extra-folders",
-    "section-faq-group-table-booking-register",
-    "section-features-dining-request-table-flags",
-    "section-facts-breakfast-service-dialboard",
-    "section-process-event-room-reset-workorder",
-    "section-cta-shared-table-correspondence"
+    "section-content-restoration-condition-field-file",
+    "section-content-maker-materials-captioned-register",
+    "section-testimonials-installation-principle-margin-citations",
+    "section-testimonials-repair-principle-commonplace",
+    "section-form-service-visit-intake-bench",
+    "section-facts-service-van-arrival-signals",
+    "section-faq-restricted-access-appointment-tabs",
+    "section-features-maintenance-preparation-offset",
+    "section-process-collection-day-lead-ticket",
+    "section-cta-trade-sample-approval-rail",
+    "section-cards-training-offer-class-board",
+    "section-faq-repair-quote-clause-index"
   ]
 }

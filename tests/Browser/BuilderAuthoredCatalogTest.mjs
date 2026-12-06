@@ -30,6 +30,8 @@ for(const id of ["section-faq-venue-quiet-visit-sidebar","section-facts-harbor-d
 
 for(const id of ["section-pricing-cafe-counter-menu-folio","section-pricing-tea-tasting-service-column","section-gallery-stay-room-contact-rail","section-gallery-supper-worktop-image-docket","section-cards-guesthouse-extra-folders","section-faq-group-table-booking-register","section-features-dining-request-table-flags","section-facts-breakfast-service-dialboard","section-process-event-room-reset-workorder","section-cta-shared-table-correspondence"])artDirectionReflowIds.add(id);
 
+for(const id of ["section-content-restoration-condition-field-file","section-content-maker-materials-captioned-register","section-testimonials-installation-principle-margin-citations","section-testimonials-repair-principle-commonplace","section-form-service-visit-intake-bench","section-facts-service-van-arrival-signals","section-faq-restricted-access-appointment-tabs","section-features-maintenance-preparation-offset","section-process-collection-day-lead-ticket","section-cta-trade-sample-approval-rail","section-cards-training-offer-class-board","section-faq-repair-quote-clause-index"])artDirectionReflowIds.add(id);
+
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
 function visibleCopy(value,key=''){
