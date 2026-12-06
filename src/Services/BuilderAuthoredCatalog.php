@@ -94,6 +94,7 @@ use App\Services\BuilderSectionStyles\LanguageAccessServices;
 use App\Services\BuilderSectionStyles\CommunityEnergyAdvice;
 use App\Services\BuilderSectionStyles\CreativeMaterialsExchange;
 use App\Services\BuilderSectionStyles\CommunityMusicEnsembles;
+use App\Services\BuilderSectionStyles\LocalMobilityServices;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -129,6 +130,7 @@ final class BuilderAuthoredCatalog
         'community-energy-advice' => CommunityEnergyAdvice::class,
         'creative-materials-exchange' => CreativeMaterialsExchange::class,
         'community-music-ensembles' => CommunityMusicEnsembles::class,
+        'local-mobility-services' => LocalMobilityServices::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,

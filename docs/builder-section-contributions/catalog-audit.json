@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 646,
-  "remainingTo1000": 354,
-  "registryDefinitions": 643,
-  "verifiedOriginalSectionDesigns": 551,
+  "acceptedFloor": 662,
+  "remainingTo1000": 338,
+  "registryDefinitions": 659,
+  "verifiedOriginalSectionDesigns": 567,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 83,
-    "content": 58,
-    "cta": 42,
-    "facts": 69,
-    "faq": 62,
-    "features": 63,
-    "form": 41,
-    "gallery": 44,
+    "cards": 85,
+    "content": 60,
+    "cta": 43,
+    "facts": 71,
+    "faq": 64,
+    "features": 65,
+    "form": 42,
+    "gallery": 45,
     "hero": 38,
-    "pricing": 48,
-    "process": 55,
-    "testimonials": 40
+    "pricing": 49,
+    "process": 56,
+    "testimonials": 41
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -1072,10 +1072,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/local-mobility-services.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "646 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "662 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1141,22 +1158,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-music-ensemble-start-note-and-stage",
-    "section-facts-ensemble-rehearsal-message-dock",
-    "section-cta-ensemble-open-rehearsal-observer-slot",
-    "section-cards-community-music-rehearsal-path-set",
-    "section-faq-ensemble-joining-voice-and-part-guide",
-    "section-pricing-ensemble-membership-cost-breakout",
-    "section-process-ensemble-program-rehearsal-week-plan",
-    "section-features-choir-score-marking-visual-key",
-    "section-form-music-group-placement-enquiry-pad",
-    "section-gallery-ensemble-concert-space-and-program-board",
-    "section-testimonials-ensemble-rehearsal-check-out-notes",
-    "section-content-ensemble-concert-night-guest-note",
-    "section-facts-concert-tech-setup-arrival-cues",
-    "section-features-choir-warmup-preflight-table",
-    "section-faq-music-group-season-break-questions",
-    "section-cards-music-ensemble-rehearsal-takeaway-pack"
+    "section-content-local-shuttle-plan-a-trip-fold",
+    "section-facts-neighborhood-shuttle-arrival-board",
+    "section-cta-local-ride-access-request-step",
+    "section-cards-community-ride-trip-types-station",
+    "section-faq-shuttle-missed-pickup-questions",
+    "section-pricing-community-ride-fare-comparison-window",
+    "section-process-community-ride-schedule-change-receipt",
+    "section-features-ride-stop-directions-shortlist",
+    "section-form-volunteer-ride-request-brief",
+    "section-gallery-local-ride-pickup-landmark-strip",
+    "section-testimonials-ride-feedback-trip-clarity-slips",
+    "section-content-ride-transfer-connection-reading-note",
+    "section-facts-ride-change-message-lines",
+    "section-features-neighborhood-shuttle-pretrip-pins",
+    "section-faq-shared-ride-items-and-guest-policy",
+    "section-cards-regional-shuttle-help-desk-outcomes"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1661,6 +1678,28 @@
       "section-features-choir-warmup-preflight-table",
       "section-faq-music-group-season-break-questions",
       "section-cards-music-ensemble-rehearsal-takeaway-pack"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "localMobilityDraftBatch": {
+    "source": "config/builder-section-contributions/local-mobility-services.json",
+    "ids": [
+      "section-content-local-shuttle-plan-a-trip-fold",
+      "section-facts-neighborhood-shuttle-arrival-board",
+      "section-cta-local-ride-access-request-step",
+      "section-cards-community-ride-trip-types-station",
+      "section-faq-shuttle-missed-pickup-questions",
+      "section-pricing-community-ride-fare-comparison-window",
+      "section-process-community-ride-schedule-change-receipt",
+      "section-features-ride-stop-directions-shortlist",
+      "section-form-volunteer-ride-request-brief",
+      "section-gallery-local-ride-pickup-landmark-strip",
+      "section-testimonials-ride-feedback-trip-clarity-slips",
+      "section-content-ride-transfer-connection-reading-note",
+      "section-facts-ride-change-message-lines",
+      "section-features-neighborhood-shuttle-pretrip-pins",
+      "section-faq-shared-ride-items-and-guest-policy",
+      "section-cards-regional-shuttle-help-desk-outcomes"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }

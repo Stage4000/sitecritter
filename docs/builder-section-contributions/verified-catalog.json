@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 646,
+  "verifiedDesigns": 662,
   "target": 1000,
-  "remaining": 354,
+  "remaining": 338,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "646 verified layouts. The latest community music ensemble layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "662 verified layouts. The latest local mobility layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -556,6 +556,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-community-ride-trip-types-station",
+      "source": "config/builder-section-contributions/local-mobility-services.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-comparison-bench",
       "source": "config/builder-section-contributions/visitor-decision-cards.json",
       "type": "cards",
@@ -814,6 +820,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-regional-shuttle-help-desk-outcomes",
+      "source": "config/builder-section-contributions/local-mobility-services.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-repair-coop-help-roster",
       "source": "config/builder-section-contributions/service-preflight-editions.json",
       "type": "cards",
@@ -1066,6 +1078,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-local-shuttle-plan-a-trip-fold",
+      "source": "config/builder-section-contributions/local-mobility-services.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-maker-materials-captioned-register",
       "source": "config/builder-section-contributions/field-notes-editions.json",
       "type": "content",
@@ -1164,6 +1182,12 @@
     {
       "id": "section-content-reuse-room-starter-materials-map",
       "source": "config/builder-section-contributions/creative-materials-exchange.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-ride-transfer-connection-reading-note",
+      "source": "config/builder-section-contributions/local-mobility-services.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1392,6 +1416,12 @@
     {
       "id": "section-cta-literary-reading-reserve-margin-stop",
       "source": "config/builder-section-contributions/independent-press-editions.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-local-ride-access-request-step",
+      "source": "config/builder-section-contributions/local-mobility-services.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -1714,6 +1744,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-neighborhood-shuttle-arrival-board",
+      "source": "config/builder-section-contributions/local-mobility-services.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-nested-work-boundaries",
       "source": "config/builder-section-contributions/scope-relationships.json",
       "type": "facts",
@@ -1800,6 +1836,12 @@
     {
       "id": "section-facts-retreat-break-time-mini-balance",
       "source": "config/builder-section-contributions/focus-work-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-ride-change-message-lines",
+      "source": "config/builder-section-contributions/local-mobility-services.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -2134,6 +2176,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-shared-ride-items-and-guest-policy",
+      "source": "config/builder-section-contributions/local-mobility-services.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-shuttle-missed-pickup-questions",
+      "source": "config/builder-section-contributions/local-mobility-services.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-silent-study-room-topics-bridge",
       "source": "config/builder-section-contributions/focus-work-editions.json",
       "type": "faq",
@@ -2398,6 +2452,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-neighborhood-shuttle-pretrip-pins",
+      "source": "config/builder-section-contributions/local-mobility-services.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-nested-scope-boundaries",
       "source": "config/builder-section-contributions/reading-scope-studies.json",
       "type": "features",
@@ -2436,6 +2496,12 @@
     {
       "id": "section-features-reed-instrument-repair-preflight",
       "source": "config/builder-section-contributions/precision-care-workshops.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-ride-stop-directions-shortlist",
+      "source": "config/builder-section-contributions/local-mobility-services.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -2740,6 +2806,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-volunteer-ride-request-brief",
+      "source": "config/builder-section-contributions/local-mobility-services.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-volunteer-skills-interview-sheet",
       "source": "config/builder-section-contributions/neighborhood-editions.json",
       "type": "form",
@@ -2874,6 +2946,12 @@
     {
       "id": "section-gallery-literary-program-cover-and-detail-spreads",
       "source": "config/builder-section-contributions/independent-press-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-local-ride-pickup-landmark-strip",
+      "source": "config/builder-section-contributions/local-mobility-services.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -3054,6 +3132,12 @@
     {
       "id": "section-pricing-community-league-entry-day-rate-hybrid",
       "source": "config/builder-section-contributions/recreation-club-editions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-community-ride-fare-comparison-window",
+      "source": "config/builder-section-contributions/local-mobility-services.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -3366,6 +3450,12 @@
     {
       "id": "section-process-community-pantry-visit-rail",
       "source": "config/builder-section-contributions/neighborhood-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-community-ride-schedule-change-receipt",
+      "source": "config/builder-section-contributions/local-mobility-services.json",
       "type": "process",
       "kind": "typed-section"
     },
@@ -3772,6 +3862,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-ride-feedback-trip-clarity-slips",
+      "source": "config/builder-section-contributions/local-mobility-services.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-scene-rehearsal-side-note-margin",
       "source": "config/builder-section-contributions/production-exhibit-editions.json",
       "type": "testimonials",
@@ -3929,21 +4025,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-music-ensemble-start-note-and-stage",
-    "section-facts-ensemble-rehearsal-message-dock",
-    "section-cta-ensemble-open-rehearsal-observer-slot",
-    "section-cards-community-music-rehearsal-path-set",
-    "section-faq-ensemble-joining-voice-and-part-guide",
-    "section-pricing-ensemble-membership-cost-breakout",
-    "section-process-ensemble-program-rehearsal-week-plan",
-    "section-features-choir-score-marking-visual-key",
-    "section-form-music-group-placement-enquiry-pad",
-    "section-gallery-ensemble-concert-space-and-program-board",
-    "section-testimonials-ensemble-rehearsal-check-out-notes",
-    "section-content-ensemble-concert-night-guest-note",
-    "section-facts-concert-tech-setup-arrival-cues",
-    "section-features-choir-warmup-preflight-table",
-    "section-faq-music-group-season-break-questions",
-    "section-cards-music-ensemble-rehearsal-takeaway-pack"
+    "section-content-local-shuttle-plan-a-trip-fold",
+    "section-facts-neighborhood-shuttle-arrival-board",
+    "section-cta-local-ride-access-request-step",
+    "section-cards-community-ride-trip-types-station",
+    "section-faq-shuttle-missed-pickup-questions",
+    "section-pricing-community-ride-fare-comparison-window",
+    "section-process-community-ride-schedule-change-receipt",
+    "section-features-ride-stop-directions-shortlist",
+    "section-form-volunteer-ride-request-brief",
+    "section-gallery-local-ride-pickup-landmark-strip",
+    "section-testimonials-ride-feedback-trip-clarity-slips",
+    "section-content-ride-transfer-connection-reading-note",
+    "section-facts-ride-change-message-lines",
+    "section-features-neighborhood-shuttle-pretrip-pins",
+    "section-faq-shared-ride-items-and-guest-policy",
+    "section-cards-regional-shuttle-help-desk-outcomes"
   ]
 }
