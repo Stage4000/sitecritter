@@ -36,6 +36,26 @@ class Marker:
 
 
 @dataclasses.dataclass(frozen=True)
+class AuthorizerDecision:
+    """Independent private authorizer observation, not a tenant response field."""
+    host: str
+    protocol: str
+    service_id: int
+    customer_id: int
+    generation: int
+    allowed: bool
+    challenge_sha256: str
+    boot_id: str
+    observed_ns: int
+
+
+@dataclasses.dataclass(frozen=True)
+class BoundMarker:
+    marker: Marker
+    decision: AuthorizerDecision
+
+
+@dataclasses.dataclass(frozen=True)
 class RouteResponse:
     protocol: str
     status: int
@@ -97,6 +117,35 @@ class ProspectivePair:
                 for proto,port in (('http',target.http_port),('https',target.https_port))}
 
     def collect(self, reservation, frame, target):
+        return self._collect(reservation, frame, target, None)
+
+    def collect_bound(self, reservation, frame, target, authorizer_receipt):
+        """Require an independent, nonce-bound observation for each positive probe.
+
+        A trusted caller must pin the receipt reader to the protected FastCGI
+        decision stream. It must not synthesize evidence from expected values
+        or read it from the tenant response. This is not a full routing scope.
+        """
+        if not callable(authorizer_receipt):
+            v.refuse('route_authorizer_receipt')
+        return self._collect(reservation, frame, target, authorizer_receipt)
+
+    @staticmethod
+    def checked_decision(receipt, evidence, proto, challenge_hash, boot, started, completed):
+        expected = evidence.expected
+        if (type(receipt) is not AuthorizerDecision or receipt.host != expected.host
+                or receipt.protocol != proto or receipt.allowed is not True or receipt.boot_id != boot
+                or receipt.challenge_sha256 != challenge_hash
+                or type(receipt.observed_ns) is not int or not started <= receipt.observed_ns <= completed):
+            v.refuse('route_authorizer_receipt')
+        for value, wanted in ((receipt.service_id, expected.service_id),
+                              (receipt.customer_id, expected.customer_id),
+                              (receipt.generation, expected.frontend_generation)):
+            if type(value) is not int or value != wanted:
+                v.refuse('route_authorizer_receipt')
+        return receipt
+
+    def _collect(self, reservation, frame, target, authorizer_receipt):
         expected = self.expected(target)
         boot, start = self.clock.sample()
         v.identity(start)
@@ -142,6 +191,9 @@ class ProspectivePair:
             used.add(challenge)
             request = (f'GET {REQUEST_PATH}{challenge} HTTP/1.0\r\nHost: {target.host}'
                        '\r\nConnection: close\r\n\r\n').encode('ascii')
+            probe_boot, probe_started = self.clock.sample() if authorizer_receipt is not None else (boot,start)
+            if probe_boot != boot or type(probe_started) is not int or probe_started < start:
+                v.refuse('route_deadline')
             try:
                 with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as raw:
                     raw.settimeout(remaining()); raw.connect((LOOPBACK,port))
@@ -168,7 +220,22 @@ class ProspectivePair:
                 v.refuse('route_marker')
             marker = v.prospective_marker_digest(stable['host'],proto,stable['service_id'],stable['customer_id'],
                                                   stable['runtime_attempt_id'],stable['fpm_generation'])
-            results.append(Marker(proto,200,v.digest(body),marker))
+            captured = Marker(proto,200,v.digest(body),marker)
+            if authorizer_receipt is None:
+                results.append(captured)
+                continue
+            completed_boot, probe_completed = self.clock.sample()
+            if (completed_boot != boot or type(probe_completed) is not int
+                    or not probe_started <= probe_completed < start + v.a.LEASE_NS):
+                v.refuse('route_deadline')
+            challenge_hash = v.digest(challenge.encode('ascii'))
+            try:
+                receipt = authorizer_receipt(challenge_hash)
+            except Exception as error:
+                raise v.a.Denied('frontend_v2_route_authorizer_receipt') from error
+            decision = self.checked_decision(receipt,before,proto,challenge_hash,boot,probe_started,probe_completed)
+            remaining()
+            results.append(BoundMarker(captured,decision))
         remaining()
         return tuple(results)
 

@@ -15,6 +15,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parents[2]
@@ -885,6 +886,76 @@ class ServingTests(unittest.TestCase):
             self.assertEqual(normalized.pop('nonce'),nonce)
             normalized['protocol'] = kind
             self.assertEqual(v.prospective_marker_digest(HOST,kind,1,2,102,103),v.digest(v.canonical(normalized)))
+
+    def test_positive_authorizer_receipt_requires_exact_probe_generation_and_time(self):
+        import frontend_prospective_routes as routes
+        binding = s.PrivateProbeBinding(HOST,1,2,3,4,5,9,H,H)
+        evidence = s.PrivateProspectiveEvidence(binding,101,102,103,H)
+        challenge = v.digest(b'fresh challenge')
+        receipt = routes.AuthorizerDecision(HOST,'https',1,2,9,True,challenge,'fixture-boot',105)
+        checked = routes.ProspectivePair.checked_decision
+        expect = (evidence,'https',challenge,'fixture-boot',100,110)
+        self.assertIs(checked(receipt,*expect),receipt)
+        for change in (dict(generation=8),dict(generation=10),dict(protocol='http'),
+                       dict(challenge_sha256=H),dict(boot_id='earlier-boot'),dict(allowed=False),
+                       dict(service_id=True),dict(customer_id=3),dict(observed_ns=99),
+                       dict(observed_ns=111),dict(host='different.invalid')):
+            with self.subTest(change=change), self.assertRaisesRegex(v.a.Denied,'route_authorizer_receipt'):
+                checked(dataclasses.replace(receipt,**change),*expect)
+        with self.assertRaisesRegex(v.a.Denied,'route_authorizer_receipt'):
+            checked(None,*expect)
+
+    def test_bound_pair_requires_an_independently_timed_receipt_for_both_probes(self):
+        import frontend_prospective_routes as routes
+        binding = s.PrivateProbeBinding(HOST,1,2,3,4,5,9,H,H)
+        evidence = s.PrivateProspectiveEvidence(binding,101,102,103,H)
+        target = routes.Target(HOST,80,443,1,2,3,routes.tls.Trust(b'fixture',H),H,H)
+        challenges = ('a'*64,'b'*64)
+
+        def run(mode):
+            clock = Clock()
+            expected = routes.ProspectivePair.expected(target)
+            def listeners():
+                return dict(started_ns=clock.now, completed_ns=clock.now, facts=list(expected.values()))
+            pair = routes.ProspectivePair(types.SimpleNamespace(read=lambda *args:evidence), listeners,
+                                          nonce=iter(challenges).__next__, clock=clock)
+            calls = []
+            def probe(_connection, request, remaining):
+                remaining()
+                ordinal = len(calls)
+                challenge = challenges[ordinal]
+                self.assertIn(('nonce='+challenge).encode('ascii'),request)
+                clock.now += 10
+                body = s.PrivateProbeHandler.expected_body(evidence,challenge)
+                return b'HTTP/1.0 200 OK\r\n\r\n' + body
+
+            def witness(challenge_hash):
+                ordinal = len(calls)
+                self.assertEqual(challenge_hash,v.digest(challenges[ordinal].encode('ascii')))
+                calls.append(challenge_hash)
+                receipt = routes.AuthorizerDecision(HOST,('http','https')[ordinal],1,2,9,True,challenge_hash,clock.boot,clock.now)
+                if mode == 'stale' and ordinal == 1:
+                    receipt = dataclasses.replace(receipt,generation=8)
+                if mode == 'replay' and ordinal == 1:
+                    receipt = dataclasses.replace(receipt,challenge_sha256=calls[0])
+                if mode == 'expires' and ordinal == 1:
+                    clock.now += v.a.LEASE_NS
+                return receipt
+
+            chain = dict(certificate_sha256=H,chain_sha256=H,not_before_utc_s=clock.wall-1,not_after_utc_s=clock.wall+1)
+            with (mock.patch.object(routes.socket,'socket',return_value=mock.MagicMock()),
+                    mock.patch.object(routes.tls,'namespace',return_value=target.namespace_inode),
+                    mock.patch.object(routes.tls,'context',return_value=mock.MagicMock()),
+                    mock.patch.object(routes.tls,'chain_facts',return_value=chain),
+                    mock.patch.object(pair,'exchange',side_effect=probe)):
+                return pair.collect_bound(None,None,target,witness)
+
+        result = run('valid')
+        self.assertEqual([row.marker.protocol for row in result],['http','https'])
+        self.assertTrue(all(row.decision.generation==binding.frontend_generation for row in result))
+        for mode,reason in (('stale','route_authorizer_receipt'),('replay','route_authorizer_receipt'),('expires','route_deadline')):
+            with self.subTest(mode=mode),self.assertRaisesRegex(v.a.Denied,reason):
+                run(mode)
 
     def test_host_owned_prospective_response_requires_one_bounded_positive_result(self):
         import frontend_prospective_routes as routes
