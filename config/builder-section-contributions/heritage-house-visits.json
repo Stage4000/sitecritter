@@ -1,0 +1,707 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-historic-house-tour-story-ribbon",
+      "name": "Historic house tour story ribbon",
+      "industry": "House museums",
+      "description": "The story title and a narrow image share the top. A wider horizontal strip holds the intro and a small note about records underneath.",
+      "task": "Start with one story the rooms can tell",
+      "hierarchy": "The story title and a narrow image share the top. A wider horizontal strip holds the intro and a small note about records underneath.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with one story the rooms can tell",
+        "body": "Begin with a room or everyday object visitors can see. Explain what records tell you about who used it without filling in details that are not known.\n\nSay where visitors can read more about the sources used on the tour.",
+        "image_url": "/assets/builder-demos/stay-hero.webp",
+        "image_alt": "Example older house exterior in an interpretive tour starter",
+        "style": {
+          "layout": "section-content-historic-house-tour-story-ribbon",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-historic-house-visit-door-tickets",
+      "name": "Historic house visit door tickets",
+      "industry": "Living history sites",
+      "description": "A low left ticket holds the main arrival detail. Two shorter notes form a taller guide rail alongside it.",
+      "task": "Check how to start the visit",
+      "hierarchy": "A low left ticket holds the main arrival detail. Two shorter notes form a taller guide rail alongside it.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Check how to start the visit",
+        "facts": [
+          {
+            "value": "Meet here",
+            "label": "Use the door named in the visitor notice."
+          },
+          {
+            "value": "Tour length",
+            "label": "Ask whether time outside is included."
+          },
+          {
+            "value": "Arrival",
+            "label": "Check whether you can join after the tour starts."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-historic-house-visit-door-tickets",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-historic-house-visit-group-inquiry",
+      "name": "Historic house visit group inquiry",
+      "industry": "Historic house trusts",
+      "description": "A centered title ribbon opens a broad reading strip, followed by a narrower booking stub docked at the far right.",
+      "task": "Ask about bringing a group",
+      "hierarchy": "A centered title ribbon opens a broad reading strip, followed by a narrower booking stub docked at the far right.",
+      "preview_rows": [
+        [
+          2,
+          8,
+          2
+        ],
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask about bringing a group",
+        "body": "Give the group size, age range and dates you could use. Ask the site to confirm what can fit before making plans.",
+        "button": {
+          "label": "Ask about a group visit",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-historic-house-visit-group-inquiry",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-heritage-house-visit-reading-choices",
+      "name": "Heritage house visit reading choices",
+      "industry": "Heritage sites",
+      "description": "The first two short choices use narrow equal tiles. A taller illustrated right panel offers a different pace and preserves the image edge.",
+      "task": "Choose how to explore the house",
+      "hierarchy": "The first two short choices use narrow equal tiles. A taller illustrated right panel offers a different pace and preserves the image edge.",
+      "preview_rows": [
+        [
+          3,
+          3,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose how to explore the house",
+        "items": [
+          {
+            "heading": "Take a guided tour",
+            "body": "Ask which rooms the guide plans to visit.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a tour",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Read on your own",
+            "body": "Find out whether a visitor guide is available.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for the guide",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Spend time with one room",
+            "body": "Ask when there is room to pause and read the detailed notes.",
+            "image_url": "/assets/builder-demos/stay-detail.webp",
+            "image_alt": "Example furnished room to illustrate a closer look at one room",
+            "button": {
+              "label": "Ask about a slower visit",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-heritage-house-visit-reading-choices",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-heritage-house-step-free-visit-questions",
+      "name": "Heritage house step-free visit questions",
+      "industry": "Historic sites and gardens",
+      "description": "Two short access questions stand side by side under the title. The final support question gets a wider no-distraction rail.",
+      "task": "Find out which parts of the visit work for you",
+      "hierarchy": "Two short access questions stand side by side under the title. The final support question gets a wider no-distraction rail.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Find out which parts of the visit work for you",
+        "entries": [
+          {
+            "question": "What can I reach without using stairs?",
+            "answer": "Ask for the current route, including the entrance and any level changes inside."
+          },
+          {
+            "question": "Are there places to sit?",
+            "answer": "Check where seats are available and whether the tour stops there."
+          },
+          {
+            "question": "Can someone explain the route before I visit?",
+            "answer": "Ask the site what it can confirm about the rooms open that day and where to get help on arrival."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-heritage-house-step-free-visit-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-heritage-house-visit-choice-comparison",
+      "name": "Heritage house visit choice comparison",
+      "industry": "Heritage visitor centers",
+      "description": "The primary tour card sits in the center of two smaller options. The outside panels have separate next steps and consistent label treatment.",
+      "task": "Compare how to visit",
+      "hierarchy": "The primary tour card sits in the center of two smaller options. The outside panels have separate next steps and consistent label treatment.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare how to visit",
+        "body": "Sample entry options, not current prices. Confirm actual fees, open dates and access before planning travel.",
+        "plans": [
+          {
+            "heading": "Grounds",
+            "price": "Check entry",
+            "unit": "for open grounds",
+            "body": "Visit the outdoor space if that is offered.",
+            "badge": "Outdoor visit",
+            "features": [
+              "Ask what is open."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about grounds",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "House tour",
+            "price": "Current rate",
+            "unit": "for a listed date",
+            "body": "Join a guide in the rooms open on your visit date.",
+            "badge": "Guided visit",
+            "features": [
+              "Check where to start.",
+              "Ask about the route."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about house tour",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Group visit",
+            "price": "By request",
+            "unit": "for agreed date",
+            "body": "Ask what is available for a larger visit.",
+            "badge": "Group visit",
+            "features": [
+              "Confirm group size."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about group visit",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-heritage-house-visit-choice-comparison",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-heritage-site-label-research-trail",
+      "name": "Heritage site label research trail",
+      "industry": "Small museums",
+      "description": "A narrow first card begins the line; the middle gets a longer source field and the final card spans the full lower strip.",
+      "task": "Turn one object into a clear label",
+      "hierarchy": "A narrow first card begins the line; the middle gets a longer source field and the final card spans the full lower strip.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Turn one object into a clear label",
+        "steps": [
+          {
+            "heading": "Describe what is here",
+            "body": "Start with something a visitor can see."
+          },
+          {
+            "heading": "Check a source",
+            "body": "Note where you got the date, name or context. Leave a question open if the records disagree."
+          },
+          {
+            "heading": "Put a date on the note",
+            "body": "Give readers a way to tell when the label was prepared or reviewed."
+          }
+        ],
+        "style": {
+          "layout": "section-process-heritage-site-label-research-trail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-heritage-guided-tour-group-cues",
+      "name": "Heritage guided tour group cues",
+      "industry": "Volunteer tour hosts",
+      "description": "The first note has a narrow title panel. A second and third run in equal lanes and the closing cue keeps its own thicker edge.",
+      "task": "Prepare a short guide handoff",
+      "hierarchy": "The first note has a narrow title panel. A second and third run in equal lanes and the closing cue keeps its own thicker edge.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Prepare a short guide handoff",
+        "items": [
+          "Pick a place where all visitors can hear the opening.",
+          "Tell the group which rooms are open today.",
+          "Check how you will show a note if it is hard to hear.",
+          "Leave one clear place for a question afterward."
+        ],
+        "style": {
+          "layout": "section-features-heritage-guided-tour-group-cues",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-house-museum-tour-request-form-docket",
+      "name": "House museum tour request form docket",
+      "industry": "Historic home organizations",
+      "description": "The headline and short visitor note occupy one wide row. The lower form has a tight left contact rail opposite the long visit field.",
+      "task": "Ask about a house tour",
+      "hierarchy": "The headline and short visitor note occupy one wide row. The lower form has a tight left contact rail opposite the long visit field.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about a house tour",
+        "intro": "Tell the site which date might work, how many people are coming and any route questions. Wait for confirmation before making arrangements.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a tour enquiry",
+        "success_message": "Your tour enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-house-museum-tour-request-form-docket",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-heritage-house-object-and-room-sequence",
+      "name": "Heritage house object and room sequence",
+      "industry": "House museum curators",
+      "description": "An exterior frame on the left sits beside two smaller notes. Two wide room views underneath keep their complete image bounds.",
+      "task": "Lay out room photos and detail views",
+      "hierarchy": "An exterior frame on the left sits beside two smaller notes. Two wide room views underneath keep their complete image bounds.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Lay out room photos and detail views",
+        "items": [
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/stay-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-heritage-house-object-and-room-sequence",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-house-museum-post-tour-question-rail",
+      "name": "House museum post tour question rail",
+      "industry": "Tour evaluation teams",
+      "description": "A wide first question shares a frame with two narrower slips side by side beneath it. Each has a separate source label.",
+      "task": "Ask what visitors will remember",
+      "hierarchy": "A wide first question shares a frame with two narrower slips side by side beneath it. Each has a separate source label.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask what visitors will remember",
+        "quotes": [
+          {
+            "quote": "Which detail helped you picture how the room was used?",
+            "name": "Example tour question",
+            "role": "Ask about a visible feature",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What did you want to see more closely?",
+            "name": "Example room prompt",
+            "role": "Improve the stop",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Where did you look for more information?",
+            "name": "Example follow-up",
+            "role": "Improve the reading guide",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-house-museum-post-tour-question-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-heritage-garden-visit-before-you-go",
+      "name": "Heritage garden visit before you go",
+      "industry": "Historic gardens",
+      "description": "A deep image frame sits across the top, followed by a broad practical guide and a compact last line in its own task panel.",
+      "task": "Plan for the outdoor part of the visit",
+      "hierarchy": "A deep image frame sits across the top, followed by a broad practical guide and a compact last line in its own task panel.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Plan for the outdoor part of the visit",
+        "body": "Tell visitors which parts of the route are outdoors and what surfaces they will use. Say where to check if a path closes or the visit changes.\n\nPut the current opening notice in one place so people know where to look.",
+        "image_url": "/assets/builder-demos/stay-hero.webp",
+        "image_alt": "Example house and grounds for an outdoor visit guide",
+        "style": {
+          "layout": "section-content-heritage-garden-visit-before-you-go",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-historic-collection-reading-room-slip",
+      "name": "Historic collection reading room slip",
+      "industry": "Local history reading rooms",
+      "description": "Two upper boxes share an edge. The lower details have reverse proportions and a strong rule to separate request and return.",
+      "task": "Before you ask to see a record",
+      "hierarchy": "Two upper boxes share an edge. The lower details have reverse proportions and a strong rule to separate request and return.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Before you ask to see a record",
+        "facts": [
+          {
+            "value": "Record name",
+            "label": "Use the title or reference from the catalog if you have it."
+          },
+          {
+            "value": "Date",
+            "label": "Give the year or range you know."
+          },
+          {
+            "value": "What you need",
+            "label": "Say whether you want to read, cite or request a copy."
+          },
+          {
+            "value": "Next contact",
+            "label": "Ask when you should follow up if you do not hear back."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-historic-collection-reading-room-slip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-heritage-volunteer-opening-room-checks",
+      "name": "Heritage volunteer opening room checks",
+      "industry": "Small museum volunteers",
+      "description": "Two short lines open the trim strip, then two full-width rows set out the room and later questions.",
+      "task": "Make the first stop easy to enter",
+      "hierarchy": "Two short lines open the trim strip, then two full-width rows set out the room and later questions.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make the first stop easy to enter",
+        "items": [
+          "Put a visible sign near the right door.",
+          "Have the route notes ready before doors open.",
+          "Use the same room names on the map and on signs.",
+          "Tell visitors where they can ask about something later."
+        ],
+        "style": {
+          "layout": "section-features-heritage-volunteer-opening-room-checks",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-house-museum-photo-and-note-policy",
+      "name": "House museum photo and note policy",
+      "industry": "Museum visitor teams",
+      "description": "A tall left caption introduces a right-side pocket of three disclosures. The middle cue has a visibly separate inset.",
+      "task": "What can visitors record during the tour?",
+      "hierarchy": "A tall left caption introduces a right-side pocket of three disclosures. The middle cue has a visibly separate inset.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What can visitors record during the tour?",
+        "entries": [
+          {
+            "question": "Can I take photographs?",
+            "answer": "Ask which rooms allow photos and whether the rules are different for special displays."
+          },
+          {
+            "question": "Can I write a note while we stop?",
+            "answer": "Ask where there is enough space to pause without blocking the room route."
+          },
+          {
+            "question": "How can I credit something I share?",
+            "answer": "Ask the site for the name of the room, object or source and any credit wording it uses."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-house-museum-photo-and-note-policy",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-heritage-tour-follow-up-reference-boxes",
+      "name": "Heritage tour follow-up reference boxes",
+      "industry": "Community history organizations",
+      "description": "Two equally sized cards sit above a longer resource row, then a thin fourth card gives a contact that does not compete with the content.",
+      "task": "Point visitors to one good next read",
+      "hierarchy": "Two equally sized cards sit above a longer resource row, then a thin fourth card gives a contact that does not compete with the content.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Point visitors to one good next read",
+        "items": [
+          {
+            "heading": "Read about a room",
+            "body": "Start with the place you saw on the tour.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for room notes",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Find a source",
+            "body": "Ask where to look for the records behind a label.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the sources",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Share a memory",
+            "body": "Tell the site what you remember and whether you are happy to be contacted.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask how to share a memory",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Ask about a future visit",
+            "body": "Check when the house is open again.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the next date",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-heritage-tour-follow-up-reference-boxes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

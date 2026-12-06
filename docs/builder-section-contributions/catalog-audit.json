@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 694,
-  "remainingTo1000": 306,
-  "registryDefinitions": 691,
-  "verifiedOriginalSectionDesigns": 599,
+  "acceptedFloor": 710,
+  "remainingTo1000": 290,
+  "registryDefinitions": 707,
+  "verifiedOriginalSectionDesigns": 615,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 89,
-    "content": 64,
-    "cta": 45,
-    "facts": 75,
-    "faq": 68,
-    "features": 69,
-    "form": 44,
-    "gallery": 47,
+    "cards": 91,
+    "content": 66,
+    "cta": 46,
+    "facts": 77,
+    "faq": 70,
+    "features": 71,
+    "form": 45,
+    "gallery": 48,
     "hero": 38,
-    "pricing": 51,
-    "process": 58,
-    "testimonials": 43
+    "pricing": 52,
+    "process": 59,
+    "testimonials": 44
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -1123,10 +1123,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/heritage-house-visits.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "694 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "710 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1192,22 +1209,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-lighting-showroom-room-first-brief",
-    "section-facts-lighting-sample-visit-things-to-bring",
-    "section-cta-showroom-lighting-demo-appointment-window",
-    "section-cards-lighting-showroom-compare-sample-stations",
-    "section-faq-lighting-demo-stock-and-sample-answers",
-    "section-pricing-lighting-consult-scope-comparison",
-    "section-process-lighting-showroom-compare-at-equal-steps",
-    "section-features-decor-sample-at-home-checklist",
-    "section-form-lighting-showroom-sample-request-register",
-    "section-gallery-decor-showroom-light-and-surface-frames",
-    "section-testimonials-showroom-demo-visitor-note-tabs",
-    "section-content-lighting-finish-decision-takeaway",
-    "section-facts-showroom-delivery-and-collection-logistics",
-    "section-features-furniture-showroom-demo-checks",
-    "section-faq-furniture-finish-and-fabric-sample-terms",
-    "section-cards-showroom-specialty-purchase-questions-desk"
+    "section-content-historic-house-tour-story-ribbon",
+    "section-facts-historic-house-visit-door-tickets",
+    "section-cta-historic-house-visit-group-inquiry",
+    "section-cards-heritage-house-visit-reading-choices",
+    "section-faq-heritage-house-step-free-visit-questions",
+    "section-pricing-heritage-house-visit-choice-comparison",
+    "section-process-heritage-site-label-research-trail",
+    "section-features-heritage-guided-tour-group-cues",
+    "section-form-house-museum-tour-request-form-docket",
+    "section-gallery-heritage-house-object-and-room-sequence",
+    "section-testimonials-house-museum-post-tour-question-rail",
+    "section-content-heritage-garden-visit-before-you-go",
+    "section-facts-historic-collection-reading-room-slip",
+    "section-features-heritage-volunteer-opening-room-checks",
+    "section-faq-house-museum-photo-and-note-policy",
+    "section-cards-heritage-tour-follow-up-reference-boxes"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1778,6 +1795,28 @@
       "section-features-furniture-showroom-demo-checks",
       "section-faq-furniture-finish-and-fabric-sample-terms",
       "section-cards-showroom-specialty-purchase-questions-desk"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "heritageHouseDraftBatch": {
+    "source": "config/builder-section-contributions/heritage-house-visits.json",
+    "ids": [
+      "section-content-historic-house-tour-story-ribbon",
+      "section-facts-historic-house-visit-door-tickets",
+      "section-cta-historic-house-visit-group-inquiry",
+      "section-cards-heritage-house-visit-reading-choices",
+      "section-faq-heritage-house-step-free-visit-questions",
+      "section-pricing-heritage-house-visit-choice-comparison",
+      "section-process-heritage-site-label-research-trail",
+      "section-features-heritage-guided-tour-group-cues",
+      "section-form-house-museum-tour-request-form-docket",
+      "section-gallery-heritage-house-object-and-room-sequence",
+      "section-testimonials-house-museum-post-tour-question-rail",
+      "section-content-heritage-garden-visit-before-you-go",
+      "section-facts-historic-collection-reading-room-slip",
+      "section-features-heritage-volunteer-opening-room-checks",
+      "section-faq-house-museum-photo-and-note-policy",
+      "section-cards-heritage-tour-follow-up-reference-boxes"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }
