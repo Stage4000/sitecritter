@@ -14,10 +14,17 @@ $serviceSearch = $inCustomerSupport ? '' : ($serviceSearch ?? '');
 $invoiceFilter = \App\Services\DashboardInvoiceFilter::apply(
     $invoices,
     $invoiceFilterInput ?? null,
-    $inCustomerSupport ? null : ($invoiceSearchInput ?? null)
+    $inCustomerSupport ? null : ($invoiceSearchInput ?? null),
+    $inCustomerSupport ? null : ($invoiceDueFromInput ?? null),
+    $inCustomerSupport ? null : ($invoiceDueThroughInput ?? null)
 );
-$invoiceParams = array_filter(['invoice_status' => $invoiceFilter['type'], 'invoice_search' => $invoiceFilter['search']],
+$invoiceParams = array_filter(['invoice_status' => $invoiceFilter['type'], 'invoice_search' => $invoiceFilter['search'],
+    'invoice_due_from' => $invoiceFilter['dueFrom'], 'invoice_due_through' => $invoiceFilter['dueThrough']],
     static fn (string $value): bool => $value !== '');
+$invoiceDueActive = $invoiceFilter['dueFrom'] !== '' || $invoiceFilter['dueThrough'] !== '';
+$invoiceWithoutDates = array_filter(['service_search'=>$serviceSearch, 'invoice_status'=>$invoiceFilter['type'], 'invoice_search'=>$invoiceFilter['search']],
+    static fn (string $value): bool => $value !== '');
+$clearInvoiceDatesUrl = '/dashboard' . ($invoiceWithoutDates === [] ? '' : '?' . http_build_query($invoiceWithoutDates, '', '&', PHP_QUERY_RFC3986)) . '#invoices';
 $clearServiceUrl = '/dashboard' . ($invoiceParams === [] ? '' : '?' . http_build_query($invoiceParams, '', '&', PHP_QUERY_RFC3986)) . '#services';
 $searchMatches = static fn (array $service): bool => \App\Services\DashboardServiceSearch::matches($service, $serviceSearch);
 $visibleWebsites = $serviceSearch === '' ? $websiteServices : array_filter($websiteServices, $searchMatches);
@@ -278,6 +285,23 @@ $nextAction += [
                                 <label class="form-label" for="invoice-search">Find by invoice number or billed service</label>
                                 <input type="search" class="form-control mb-2" id="invoice-search" name="invoice_search" maxlength="120"
                                        value="<?= e($invoiceFilter['search']) ?>" placeholder="For example, #123 or Website hosting">
+                                <details class="mb-2"<?= $invoiceDueActive ? ' open' : '' ?>>
+                                    <summary class="fw-semibold py-2" style="min-height:44px">Filter by due date</summary>
+                                    <p class="small text-muted" id="invoice-due-help">Use the due dates shown on your invoices. Leave either date blank to keep that side of the range open.</p>
+                                    <div class="row g-2">
+                                        <div class="col-12 col-sm-6 col-xl-12">
+                                            <label class="form-label" for="invoice-due-from">Due from</label>
+                                            <input type="date" class="form-control" id="invoice-due-from" name="invoice_due_from"
+                                                   min="1000-01-01" max="9999-12-31" aria-describedby="invoice-due-help" value="<?= e($invoiceFilter['dueFrom']) ?>">
+                                        </div>
+                                        <div class="col-12 col-sm-6 col-xl-12">
+                                            <label class="form-label" for="invoice-due-through">Due through</label>
+                                            <input type="date" class="form-control" id="invoice-due-through" name="invoice_due_through"
+                                                   min="1000-01-01" max="9999-12-31" aria-describedby="invoice-due-help" value="<?= e($invoiceFilter['dueThrough']) ?>">
+                                        </div>
+                                    </div>
+                                    <?php if ($invoiceDueActive): ?><a class="site-link d-inline-block py-2" href="<?= e($clearInvoiceDatesUrl) ?>">Clear due dates</a><?php endif; ?>
+                                </details>
                             <?php endif; ?>
                             <label class="form-label" for="invoice-status">Invoice status</label>
                             <div class="d-flex flex-wrap gap-2 align-items-center">

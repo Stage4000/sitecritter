@@ -7,9 +7,9 @@ final class DashboardInvoiceFilter
     public const OPTIONS = [''=>'All invoices', 'needs_payment'=>'Needs payment', 'paid'=>'Paid', 'waived'=>'Payment waived'];
 
     /** @param array<mixed> $invoices
-     * @return array{rows:array<mixed>,type:string,search:string,notice:string}
+     * @return array{rows:array<mixed>,type:string,search:string,dueFrom:string,dueThrough:string,notice:string}
      */
-    public static function apply(array $invoices, mixed $input, mixed $searchInput = null): array
+    public static function apply(array $invoices, mixed $input, mixed $searchInput = null, mixed $fromInput = null, mixed $throughInput = null): array
     {
         $valid = $input === null || (is_string($input) && array_key_exists($input, self::OPTIONS));
         $type = $valid && is_string($input) ? $input : '';
@@ -19,9 +19,15 @@ final class DashboardInvoiceFilter
         }));
         $search = DashboardServiceSearch::query($searchInput);
         $notices = [];
+        $dueFrom = self::date($fromInput);
+        $dueThrough = self::date($throughInput);
+        if ($dueFrom === null || $dueThrough === null || ($dueThrough !== '' && $dueFrom > $dueThrough)) {
+            $dueFrom = $dueThrough = '';
+            $notices[] = 'Enter valid due dates, with the starting date on or before the ending date. No due-date filter was applied.';
+        }
         if (!$valid) {
             $notices[] = 'Choose an invoice status from the list. '
-                . ($search === '' ? 'Showing all invoices.' : 'No status filter was applied.');
+                . ($search === '' && $dueFrom === '' && $dueThrough === '' ? 'Showing all invoices.' : 'No status filter was applied.');
         }
         if ($searchInput !== null && $searchInput !== '' && $search === ''
             && (!is_string($searchInput) || trim($searchInput) !== '')) {
@@ -31,7 +37,26 @@ final class DashboardInvoiceFilter
             $rows = array_values(array_filter($rows, static fn (mixed $row): bool =>
                 is_array($row) && self::matches($row, $search)));
         }
-        return ['rows'=>$rows, 'type'=>$type, 'search'=>$search, 'notice'=>implode(' ', $notices)];
+        if ($dueFrom !== '' || $dueThrough !== '') {
+            $rows = array_values(array_filter($rows, static function (mixed $row) use ($dueFrom, $dueThrough): bool {
+                $saved = is_array($row) ? ($row['due_at'] ?? null) : null;
+                if (!is_string($saved) || (strlen($saved) > 10 && !in_array($saved[10], [' ', 'T'], true))) {
+                    return false;
+                }
+                $date = self::date(substr($saved, 0, 10));
+                return $date !== null && $date !== ''
+                    && ($dueFrom === '' || $date >= $dueFrom) && ($dueThrough === '' || $date <= $dueThrough);
+            }));
+        }
+        return ['rows'=>$rows, 'type'=>$type, 'search'=>$search, 'dueFrom'=>$dueFrom, 'dueThrough'=>$dueThrough,
+            'notice'=>implode(' ', $notices)];
+    }
+
+    private static function date(mixed $input): ?string
+    {
+        if ($input === null || $input === '') { return ''; }
+        if (!is_string($input) || preg_match('/\A[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}\z/D', $input) !== 1) { return null; }
+        return checkdate((int)substr($input, 5, 2), (int)substr($input, 8, 2), (int)substr($input, 0, 4)) ? $input : null;
     }
 
     /** @param array<mixed> $invoice */

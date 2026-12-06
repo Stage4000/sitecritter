@@ -98,6 +98,8 @@ class CustomerController
             'inCustomerSupport' => false,
             'invoiceFilterInput' => $request->input('invoice_status'),
             'invoiceSearchInput' => $request->input('invoice_search'),
+            'invoiceDueFromInput' => $request->input('invoice_due_from'),
+            'invoiceDueThroughInput' => $request->input('invoice_due_through'),
             'checkoutReturn' => $checkoutReturn,
             'serviceSearch' => DashboardServiceSearch::query($request->input('service_search')),
             'services' => $services,
