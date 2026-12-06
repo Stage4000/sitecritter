@@ -17,6 +17,11 @@ return [
         test_assert_same([71],array_column($result['forwarders'],'id'));
         test_assert_same([], EmailDirectorySearch::apply($service, null, null, null, 'foreign.example.invalid')['mailboxes']);
         test_assert_same('', EmailDirectorySearch::mailboxDomain(['north.example.invalid']));
+        $service['mailboxes'][] = false;
+        $service['mail_forwarders'] = 'not a record list';
+        $sparse = EmailDirectorySearch::apply($service, null, null, null, 'north.example.invalid');
+        test_assert_same([1,3], array_column($sparse['mailboxes'],'id'));
+        test_assert_same([], $sparse['forwarders']);
     },
     'Email directory filters the two saved lists independently without changing the service' => static function (): void {
         $service = [

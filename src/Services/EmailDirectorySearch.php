@@ -32,8 +32,8 @@ final class EmailDirectorySearch
     }
 
     /**
-     * @param array<string, mixed> $service
-     * @return array{mailboxQuery: string, forwarderQuery: string, mailboxState: string, mailboxDomain: string, mailboxDomains: list<string>, mailboxes: list<array<string, mixed>>, forwarders: list<array<string, mixed>>}
+     * @param array<mixed> $service
+     * @return array{mailboxQuery: string, forwarderQuery: string, mailboxState: string, mailboxDomain: string, mailboxDomains: list<string>, mailboxes: list<array<mixed>>, forwarders: list<array<mixed>>}
      */
     public static function apply(array $service, mixed $mailboxInput, mixed $forwarderInput, mixed $stateInput = null, mixed $domainInput = null): array
     {
@@ -44,7 +44,7 @@ final class EmailDirectorySearch
         $mailboxQuery = DashboardServiceSearch::query($mailboxInput);
         $forwarderQuery = DashboardServiceSearch::query($forwarderInput);
         $mailboxState = self::mailboxState($stateInput);
-        $savedMailboxes = $service['mailboxes'] ?? [];
+        $savedMailboxes = self::savedRecords($service['mailboxes'] ?? null);
         $domains = [];
         foreach ($savedMailboxes as $record) {
             $domain = self::domainFromAddress($record['email_address'] ?? null);
@@ -70,14 +70,20 @@ final class EmailDirectorySearch
             'mailboxDomain' => $mailboxDomain,
             'mailboxDomains' => $domains,
             'mailboxes' => $mailboxes,
-            'forwarders' => self::filter($service['mail_forwarders'] ?? [], $forwarderQuery, ['source_address']),
+            'forwarders' => self::filter(self::savedRecords($service['mail_forwarders'] ?? null), $forwarderQuery, ['source_address']),
         ];
     }
 
+    /** @return list<array<mixed>> */
+    private static function savedRecords(mixed $rows): array
+    {
+        return is_array($rows) ? array_values(array_filter($rows, 'is_array')) : [];
+    }
+
     /**
-     * @param list<array<string, mixed>> $records
+     * @param list<array<mixed>> $records
      * @param list<string> $fields
-     * @return list<array<string, mixed>>
+     * @return list<array<mixed>>
      */
     private static function filter(array $records, string $query, array $fields): array
     {
