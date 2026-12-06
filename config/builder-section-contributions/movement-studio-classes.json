@@ -1,0 +1,810 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-movement-studio-first-class-room-intro",
+      "name": "Movement studio first class room intro",
+      "industry": "Independent movement studios",
+      "description": "A wide photo and approachable title meet on the first reading line. Two lower notes keep the pace and next step easy to find.",
+      "task": "Show what a first class is like",
+      "hierarchy": "A wide photo and approachable title meet on the first reading line. Two lower notes keep the pace and next step easy to find.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Show what a first class is like",
+        "body": "Describe the pace, the room and what someone should expect in the first session. Tell visitors which classes are meant for people who have not been there before.\n\nGive one contact for asking about a class before booking.",
+        "image_url": "/assets/builder-demos/advisory-hero.webp",
+        "image_alt": "Example indoor gathering room for a first-class studio guide",
+        "style": {
+          "layout": "section-content-movement-studio-first-class-room-intro",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-beginner-studio-class-arrival-keys",
+      "name": "Beginner studio class arrival keys",
+      "industry": "Class-based studios",
+      "description": "An opening room cue has its own long rail. Two lower facts share a narrow arrival column and a wider what-to-bring note.",
+      "task": "Three things to check before class",
+      "hierarchy": "An opening room cue has its own long rail. Two lower facts share a narrow arrival column and a wider what-to-bring note.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Three things to check before class",
+        "facts": [
+          {
+            "value": "Room",
+            "label": "Find the studio or entrance named in your booking."
+          },
+          {
+            "value": "Time",
+            "label": "Check when the door opens."
+          },
+          {
+            "value": "Bring",
+            "label": "Ask what the class provides and what you should bring."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-beginner-studio-class-arrival-keys",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-movement-studio-class-fit-question",
+      "name": "Movement studio class fit question",
+      "industry": "Movement studio desks",
+      "description": "A left title and short note read together. A separate full-height action tile occupies the right edge and stays easy to reach on a phone.",
+      "task": "Ask which class is right to start",
+      "hierarchy": "A left title and short note read together. A separate full-height action tile occupies the right edge and stays easy to reach on a phone.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask which class is right to start",
+        "body": "Say what you want to try and when you can attend. Ask the studio what pace or experience the class expects.",
+        "button": {
+          "label": "Ask about the first class",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-movement-studio-class-fit-question",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-movement-studio-first-visit-route-cards",
+      "name": "Movement studio first visit route cards",
+      "industry": "Independent class studios",
+      "description": "A photo-led visit panel takes the first wide row. Two smaller choices underneath give private and group enquiries separate edges.",
+      "task": "Choose a way to get to know the studio",
+      "hierarchy": "A photo-led visit panel takes the first wide row. Two smaller choices underneath give private and group enquiries separate edges.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose a way to get to know the studio",
+        "items": [
+          {
+            "heading": "Read the visit guide",
+            "body": "Find the entrance, check-in time and who to ask when you arrive.",
+            "image_url": "/assets/builder-demos/studio-hero.webp",
+            "image_alt": "Example welcoming room for an introductory studio visit panel",
+            "button": {
+              "label": "Ask for the visit guide",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Try a group class",
+            "body": "Ask which class is suitable for someone new to the studio.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about group classes",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Ask for a private visit",
+            "body": "Find out if individual sessions are offered and how to book.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about an individual session",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-movement-studio-first-visit-route-cards",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-movement-class-first-visit-prep-questions",
+      "name": "Movement class first visit prep questions",
+      "industry": "Studio reception teams",
+      "description": "A longer first question spans a warm heading rail. Two short answers open independently beneath it at different widths.",
+      "task": "What can you check before class?",
+      "hierarchy": "A longer first question spans a warm heading rail. Two short answers open independently beneath it at different widths.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What can you check before class?",
+        "entries": [
+          {
+            "question": "What should I bring for class?",
+            "answer": "Use the latest class note or ask whether the room has items to borrow."
+          },
+          {
+            "question": "How early should I arrive?",
+            "answer": "Ask when check-in opens and whether new visitors need more time."
+          },
+          {
+            "question": "Can I join after the start?",
+            "answer": "Check with the studio rather than assuming the instructor can pause the class."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-movement-class-first-visit-prep-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-movement-studio-class-access-comparison",
+      "name": "Movement studio class access comparison",
+      "industry": "Independent class studios",
+      "description": "A wide center option leads the eye between two lower side cards. Each speaks separately to dates, included classes and the next action.",
+      "task": "Compare ways to book a class",
+      "hierarchy": "A wide center option leads the eye between two lower side cards. Each speaks separately to dates, included classes and the next action.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare ways to book a class",
+        "body": "Illustrative booking options, not advertised prices. Confirm the actual class, rate, expiry and change terms.",
+        "plans": [
+          {
+            "heading": "One class",
+            "price": "Current rate",
+            "unit": "for a named date",
+            "body": "Try one time before choosing a series.",
+            "badge": "Single visit",
+            "features": [
+              "Confirm which class it covers."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about one class",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Class series",
+            "price": "Check total",
+            "unit": "for agreed dates",
+            "body": "Choose a run of sessions with the same class group.",
+            "badge": "Series booking",
+            "features": [
+              "Confirm the date list and expiry."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about class series",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Private session",
+            "price": "By request",
+            "unit": "for a confirmed time",
+            "body": "Ask which formats and times are offered.",
+            "badge": "Individual session",
+            "features": [
+              "Check the quoted time."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about private session",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-movement-studio-class-access-comparison",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-movement-class-booking-confirm-to-visit",
+      "name": "Movement class booking confirm to visit",
+      "industry": "Class scheduling desks",
+      "description": "The first two steps use different widths to separate the booking and route. A broad final row holds the arrival note.",
+      "task": "Get from booking to the right door",
+      "hierarchy": "The first two steps use different widths to separate the booking and route. A broad final row holds the arrival note.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Get from booking to the right door",
+        "steps": [
+          {
+            "heading": "Read your booking",
+            "body": "Check the class name and date."
+          },
+          {
+            "heading": "Find the entrance",
+            "body": "Use the arrival note rather than assuming every class meets in the same room."
+          },
+          {
+            "heading": "Keep a contact",
+            "body": "Save who to ask if you need to change your visit."
+          }
+        ],
+        "style": {
+          "layout": "section-process-movement-class-booking-confirm-to-visit",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-studio-visit-what-to-share-privacy-list",
+      "name": "Studio visit what to share privacy list",
+      "industry": "Movement class providers",
+      "description": "Two compact top cues explain time and place. Two wider notes below mark privacy and access separately rather than mixing them.",
+      "task": "Make the welcome note useful",
+      "hierarchy": "Two compact top cues explain time and place. Two wider notes below mark privacy and access separately rather than mixing them.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make the welcome note useful",
+        "items": [
+          "Use the same class name as the booking page.",
+          "Say when check-in opens.",
+          "Give visitors a private way to ask an access question.",
+          "Do not ask people to put private health information in a public note."
+        ],
+        "style": {
+          "layout": "section-features-studio-visit-what-to-share-privacy-list",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-movement-studio-class-enquiry-pane",
+      "name": "Movement studio class enquiry pane",
+      "industry": "Movement studio teams",
+      "description": "A tall contact note is distinct from the entry panel. Contact fields share an upper line inside the form above a broader question.",
+      "task": "Ask about a class date",
+      "hierarchy": "A tall contact note is distinct from the entry panel. Contact fields share an upper line inside the form above a broader question.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about a class date",
+        "intro": "Name the class and date you are considering. Ask what you want to know about arrival or whether the class is intended for new visitors.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a class question",
+        "success_message": "Your class question was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-movement-studio-class-enquiry-pane",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-movement-studio-visit-guide-room-photos",
+      "name": "Movement studio visit guide room photos",
+      "industry": "Independent class spaces",
+      "description": "A broad space frame leads the upper pair. Three smaller room and detail views keep their full edges in a separate bottom line.",
+      "task": "Lay out the room photos for your visit guide",
+      "hierarchy": "A broad space frame leads the upper pair. Three smaller room and detail views keep their full edges in a separate bottom line.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Lay out the room photos for your visit guide",
+        "items": [
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/stay-detail.webp",
+          "/assets/builder-demos/table-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-movement-studio-visit-guide-room-photos",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-movement-class-visit-reflection-tabs",
+      "name": "Movement class visit reflection tabs",
+      "industry": "Class studio managers",
+      "description": "Two short check-in slips share the top row. A wide third prompt below keeps its own source label for a useful change.",
+      "task": "Ask what helped a new visitor",
+      "hierarchy": "Two short check-in slips share the top row. A wide third prompt below keeps its own source label for a useful change.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask what helped a new visitor",
+        "quotes": [
+          {
+            "quote": "Was it clear which entrance to use?",
+            "name": "Example arrival prompt",
+            "role": "Check directions",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Did the class note describe what to bring?",
+            "name": "Example preparation check",
+            "role": "Improve the note",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What would help the next visitor feel ready for class?",
+            "name": "Example follow-up",
+            "role": "Improve the first visit",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-movement-class-visit-reflection-tabs",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-movement-studio-session-change-note",
+      "name": "Movement studio session change note",
+      "industry": "Movement studio scheduling desks",
+      "description": "A small room image sits beside a broad heading. Separate full-width note bands below make the old and new details easy to compare.",
+      "task": "Write one current class change note",
+      "hierarchy": "A small room image sits beside a broad heading. Separate full-width note bands below make the old and new details easy to compare.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Write one current class change note",
+        "body": "Say which class changed and give the new date or room first. Mention what stays the same, and remove or mark the older notice.\n\nName the contact guests should use if they need to change their booking.",
+        "image_url": "/assets/builder-demos/studio-hero.webp",
+        "image_alt": "Example studio room for a class schedule update",
+        "style": {
+          "layout": "section-content-movement-studio-session-change-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-movement-class-booking-readback-items",
+      "name": "Movement class booking readback items",
+      "industry": "Studio front desks",
+      "description": "The class name gets a wide space in the first pair. A reverse lower row leaves more width for the current room directions.",
+      "task": "Four items to read back before you visit",
+      "hierarchy": "The class name gets a wide space in the first pair. A reverse lower row leaves more width for the current room directions.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Four items to read back before you visit",
+        "facts": [
+          {
+            "value": "Class",
+            "label": "Use the name from the booking note."
+          },
+          {
+            "value": "Date",
+            "label": "Check which day you chose."
+          },
+          {
+            "value": "Start",
+            "label": "Read back the start time."
+          },
+          {
+            "value": "Room",
+            "label": "Follow the newest entrance and room note."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-movement-class-booking-readback-items",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-movement-studio-class-transition-notes",
+      "name": "Movement studio class transition notes",
+      "industry": "Studio operations teams",
+      "description": "Two small opening cues share a quiet row. Two independently framed longer reminders separate a changed class from the visitor action.",
+      "task": "Give the next host one shift note",
+      "hierarchy": "Two small opening cues share a quiet row. Two independently framed longer reminders separate a changed class from the visitor action.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Give the next host one shift note",
+        "items": [
+          "List the next class by its exact name.",
+          "Use the current room and arrival time.",
+          "Tell the next host if an earlier notice changed.",
+          "Name who should answer any visitor questions."
+        ],
+        "style": {
+          "layout": "section-features-movement-studio-class-transition-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-movement-studio-class-change-questions",
+      "name": "Movement studio class change questions",
+      "industry": "Class booking desks",
+      "description": "A narrow title sits left of a three-question stack. An inset middle disclosure gives a shorter path for switching the date.",
+      "task": "What if you cannot attend that class?",
+      "hierarchy": "A narrow title sits left of a three-question stack. An inset middle disclosure gives a shorter path for switching the date.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What if you cannot attend that class?",
+        "entries": [
+          {
+            "question": "Can I move to another class?",
+            "answer": "Check the terms in your booking and ask the studio which class has a place."
+          },
+          {
+            "question": "Can someone else use my booking?",
+            "answer": "Ask the studio what it allows before giving the place to someone else."
+          },
+          {
+            "question": "How do I see the updated details?",
+            "answer": "Ask for a new confirmation with the class, time and room before using the change."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-movement-studio-class-change-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-movement-studio-visit-details-navigation",
+      "name": "Movement studio visit details navigation",
+      "industry": "Independent studio reception",
+      "description": "Three equal first steps open the panel. The closing room or class question has the complete row below and an independent action.",
+      "task": "Find the right note for your next visit",
+      "hierarchy": "Three equal first steps open the panel. The closing room or class question has the complete row below and an independent action.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the right note for your next visit",
+        "items": [
+          {
+            "heading": "Class list",
+            "body": "Find the date and level.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about classes",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Arrival",
+            "body": "Check the entrance.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask how to arrive",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Room",
+            "body": "See where the session meets.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the room",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Need to check something else?",
+            "body": "Tell the studio which class or date you want to check.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the studio",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-movement-studio-visit-details-navigation",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-movement-studio-wait-list-status-stubs",
+      "name": "Movement studio wait list status stubs",
+      "industry": "Independent class booking desks",
+      "description": "Three successive status stubs are placed on a narrow central rail, then a pair of contact details spreads out beneath them.",
+      "task": "Read each stage of the wait list",
+      "hierarchy": "Three successive status stubs are placed on a narrow central rail, then a pair of contact details spreads out beneath them.",
+      "preview_rows": [
+        [
+          3,
+          6,
+          3
+        ],
+        [
+          3,
+          6,
+          3
+        ],
+        [
+          3,
+          6,
+          3
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Read each stage of the wait list",
+        "facts": [
+          {
+            "value": "Request sent",
+            "label": "The studio has your enquiry, not a booking."
+          },
+          {
+            "value": "Offer sent",
+            "label": "Check its deadline before relying on it."
+          },
+          {
+            "value": "Place confirmed",
+            "label": "Use the new class and time in the confirmation."
+          },
+          {
+            "value": "Reply path",
+            "label": "Use the contact in the offer."
+          },
+          {
+            "value": "Change",
+            "label": "Ask if another date would work."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-movement-studio-wait-list-status-stubs",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-movement-studio-try-and-choose-next",
+      "name": "Movement studio try and choose next",
+      "industry": "Studio intro program teams",
+      "description": "A full-width first step becomes a wide left station with two small lower notes. A separate final receipt crosses the whole row.",
+      "task": "Choose a next class after trying one",
+      "hierarchy": "A full-width first step becomes a wide left station with two small lower notes. A separate final receipt crosses the whole row.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Choose a next class after trying one",
+        "steps": [
+          {
+            "heading": "Try the first class",
+            "body": "Notice whether the pace and room work for you."
+          },
+          {
+            "heading": "Ask one question",
+            "body": "Say what you want to try next."
+          },
+          {
+            "heading": "Check a date",
+            "body": "Look for a time you can keep."
+          },
+          {
+            "heading": "Keep the new details",
+            "body": "Use the class name, date and place that the studio confirms."
+          }
+        ],
+        "style": {
+          "layout": "section-process-movement-studio-try-and-choose-next",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

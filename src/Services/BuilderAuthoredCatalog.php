@@ -115,6 +115,7 @@ use App\Services\BuilderSectionStyles\TailorFittingOrders;
 use App\Services\BuilderSectionStyles\DigitalSkillsHelpDesks;
 use App\Services\BuilderSectionStyles\FamilyArchiveDigitization;
 use App\Services\BuilderSectionStyles\IndependentMakerFairs;
+use App\Services\BuilderSectionStyles\MovementStudioClasses;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -171,6 +172,7 @@ final class BuilderAuthoredCatalog
         'digital-skills-help-desks' => DigitalSkillsHelpDesks::class,
         'family-archive-digitization' => FamilyArchiveDigitization::class,
         'independent-maker-fairs' => IndependentMakerFairs::class,
+        'movement-studio-classes' => MovementStudioClasses::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,

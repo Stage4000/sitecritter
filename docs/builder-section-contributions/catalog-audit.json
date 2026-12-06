@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 982,
-  "remainingTo1000": 18,
-  "registryDefinitions": 979,
-  "verifiedOriginalSectionDesigns": 887,
+  "acceptedFloor": 1000,
+  "remainingTo1000": 0,
+  "registryDefinitions": 997,
+  "verifiedOriginalSectionDesigns": 905,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 125,
-    "content": 100,
-    "cta": 63,
-    "facts": 111,
-    "faq": 104,
-    "features": 105,
-    "form": 62,
-    "gallery": 65,
+    "cards": 127,
+    "content": 102,
+    "cta": 64,
+    "facts": 114,
+    "faq": 106,
+    "features": 107,
+    "form": 63,
+    "gallery": 66,
     "hero": 38,
-    "pricing": 69,
-    "process": 76,
-    "testimonials": 61
+    "pricing": 70,
+    "process": 78,
+    "testimonials": 62
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -1429,10 +1429,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/movement-studio-classes.json": {
+      "entries": 18,
+      "types": {
+        "content": 2,
+        "facts": 3,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 2,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "982 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "1000 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1498,22 +1515,24 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-maker-fair-exhibitor-visit-intro",
-    "section-facts-maker-fair-vendor-load-in-keys",
-    "section-cta-maker-fair-vendor-space-check",
-    "section-cards-maker-fair-stall-visit-pathways",
-    "section-faq-maker-fair-tables-and-shared-space-rules",
-    "section-pricing-maker-fair-stall-scope-compare",
-    "section-process-maker-fair-day-check-in-to-open",
-    "section-features-maker-fair-visitor-information-checks",
-    "section-form-maker-fair-stall-enquiry-brief",
-    "section-gallery-maker-fair-stall-and-room-photo-map",
-    "section-testimonials-maker-fair-end-of-day-review-notes",
-    "section-content-maker-stall-packout-end-of-day-note",
-    "section-facts-maker-fair-vendor-confirmation-readback",
-    "section-features-maker-fair-shared-display-brief",
-    "section-faq-maker-fair-vendor-change-questions",
-    "section-cards-maker-fair-vendor-next-note-resources"
+    "section-content-movement-studio-first-class-room-intro",
+    "section-facts-beginner-studio-class-arrival-keys",
+    "section-cta-movement-studio-class-fit-question",
+    "section-cards-movement-studio-first-visit-route-cards",
+    "section-faq-movement-class-first-visit-prep-questions",
+    "section-pricing-movement-studio-class-access-comparison",
+    "section-process-movement-class-booking-confirm-to-visit",
+    "section-features-studio-visit-what-to-share-privacy-list",
+    "section-form-movement-studio-class-enquiry-pane",
+    "section-gallery-movement-studio-visit-guide-room-photos",
+    "section-testimonials-movement-class-visit-reflection-tabs",
+    "section-content-movement-studio-session-change-note",
+    "section-facts-movement-class-booking-readback-items",
+    "section-features-movement-studio-class-transition-notes",
+    "section-faq-movement-studio-class-change-questions",
+    "section-cards-movement-studio-visit-details-navigation",
+    "section-facts-movement-studio-wait-list-status-stubs",
+    "section-process-movement-studio-try-and-choose-next"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -2482,5 +2501,29 @@
       "section-cards-maker-fair-vendor-next-note-resources"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "movementStudioDraftBatch": {
+    "source": "config/builder-section-contributions/movement-studio-classes.json",
+    "ids": [
+      "section-content-movement-studio-first-class-room-intro",
+      "section-facts-beginner-studio-class-arrival-keys",
+      "section-cta-movement-studio-class-fit-question",
+      "section-cards-movement-studio-first-visit-route-cards",
+      "section-faq-movement-class-first-visit-prep-questions",
+      "section-pricing-movement-studio-class-access-comparison",
+      "section-process-movement-class-booking-confirm-to-visit",
+      "section-features-studio-visit-what-to-share-privacy-list",
+      "section-form-movement-studio-class-enquiry-pane",
+      "section-gallery-movement-studio-visit-guide-room-photos",
+      "section-testimonials-movement-class-visit-reflection-tabs",
+      "section-content-movement-studio-session-change-note",
+      "section-facts-movement-class-booking-readback-items",
+      "section-features-movement-studio-class-transition-notes",
+      "section-faq-movement-studio-class-change-questions",
+      "section-cards-movement-studio-visit-details-navigation",
+      "section-facts-movement-studio-wait-list-status-stubs",
+      "section-process-movement-studio-try-and-choose-next"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all eighteen designs."
   }
 }
