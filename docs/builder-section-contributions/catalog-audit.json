@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 504,
-  "remainingTo1000": 496,
-  "registryDefinitions": 501,
-  "verifiedOriginalSectionDesigns": 409,
+  "acceptedFloor": 519,
+  "remainingTo1000": 481,
+  "registryDefinitions": 516,
+  "verifiedOriginalSectionDesigns": 424,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 65,
-    "content": 42,
-    "cta": 33,
-    "facts": 51,
-    "faq": 44,
-    "features": 45,
-    "form": 32,
-    "gallery": 35,
+    "cards": 67,
+    "content": 43,
+    "cta": 34,
+    "facts": 53,
+    "faq": 46,
+    "features": 47,
+    "form": 33,
+    "gallery": 36,
     "hero": 38,
-    "pricing": 39,
-    "process": 46,
-    "testimonials": 31
+    "pricing": 40,
+    "process": 47,
+    "testimonials": 32
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -919,10 +919,27 @@
         "content": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/member-chapter-editions.json": {
+      "entries": 15,
+      "types": {
+        "facts": 2,
+        "cards": 2,
+        "process": 1,
+        "cta": 1,
+        "faq": 2,
+        "pricing": 1,
+        "features": 2,
+        "gallery": 1,
+        "form": 1,
+        "testimonials": 1,
+        "content": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "504 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "519 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -988,21 +1005,21 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-facts-recreation-drop-in-board-postmarks",
-    "section-cta-beginner-sports-tryout-outer-corner",
-    "section-process-club-session-first-to-last-clock-strip",
-    "section-faq-sports-club-guest-visit-ticket-bands",
-    "section-pricing-community-league-entry-day-rate-hybrid",
-    "section-cards-club-roles-roster-pullout",
-    "section-features-club-outing-four-corner-check-leaf",
-    "section-gallery-recreation-club-social-space-staggered-windows",
-    "section-form-recreation-trial-visit-phone-fold",
-    "section-testimonials-club-mentor-question-and-next-step-index",
-    "section-content-club-practice-visitor-brief-cover-and-strip",
-    "section-facts-venue-check-in-recreation-house-rail",
-    "section-cards-recreation-session-mode-looseleaf",
-    "section-features-beginner-club-session-closed-loop-list",
-    "section-faq-recreation-rain-day-callout-decision-dock"
+    "section-facts-chapter-meeting-time-place-panel-rail",
+    "section-cards-member-chapter-role-slotted-desk",
+    "section-process-committee-agenda-before-during-after-rail",
+    "section-cta-join-chapter-note-and-outer-counter",
+    "section-faq-association-membership-renewal-page-tabs",
+    "section-pricing-membership-options-short-form-matrix",
+    "section-features-committee-brief-write-a-decision-leaf",
+    "section-gallery-chapter-gathering-visual-program-board",
+    "section-form-membership-question-routed-contact-card",
+    "section-testimonials-member-assembly-quote-spread-window",
+    "section-content-chapter-welcome-short-reading-referral",
+    "section-facts-member-workgroup-commitment-scale-notes",
+    "section-cards-volunteer-starter-pack-resource-catalog",
+    "section-features-association-officer-transition-check-ledge",
+    "section-faq-working-group-new-member-ask-first-block"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1311,6 +1328,27 @@
       "section-cards-recreation-session-mode-looseleaf",
       "section-features-beginner-club-session-closed-loop-list",
       "section-faq-recreation-rain-day-callout-decision-dock"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fifteen designs."
+  },
+  "memberChapterDraftBatch": {
+    "source": "config/builder-section-contributions/member-chapter-editions.json",
+    "ids": [
+      "section-facts-chapter-meeting-time-place-panel-rail",
+      "section-cards-member-chapter-role-slotted-desk",
+      "section-process-committee-agenda-before-during-after-rail",
+      "section-cta-join-chapter-note-and-outer-counter",
+      "section-faq-association-membership-renewal-page-tabs",
+      "section-pricing-membership-options-short-form-matrix",
+      "section-features-committee-brief-write-a-decision-leaf",
+      "section-gallery-chapter-gathering-visual-program-board",
+      "section-form-membership-question-routed-contact-card",
+      "section-testimonials-member-assembly-quote-spread-window",
+      "section-content-chapter-welcome-short-reading-referral",
+      "section-facts-member-workgroup-commitment-scale-notes",
+      "section-cards-volunteer-starter-pack-resource-catalog",
+      "section-features-association-officer-transition-check-ledge",
+      "section-faq-working-group-new-member-ask-first-block"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fifteen designs."
   }

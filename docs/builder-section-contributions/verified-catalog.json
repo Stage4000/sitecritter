@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 504,
+  "verifiedDesigns": 519,
   "target": 1000,
-  "remaining": 496,
+  "remaining": 481,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "504 verified layouts. The latest recreation club layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "519 verified layouts. The latest member chapter layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -658,6 +658,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-member-chapter-role-slotted-desk",
+      "source": "config/builder-section-contributions/member-chapter-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-neighborhood-directory-contact-ladders",
       "source": "config/builder-section-contributions/neighborhood-editions.json",
       "type": "cards",
@@ -814,6 +820,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-volunteer-starter-pack-resource-catalog",
+      "source": "config/builder-section-contributions/member-chapter-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-approval-reading-boundary",
       "source": "config/builder-section-contributions/context-reading.json",
       "type": "content",
@@ -834,6 +846,12 @@
     {
       "id": "section-content-catalogue-half-title-image-sheet",
       "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-chapter-welcome-short-reading-referral",
+      "source": "config/builder-section-contributions/member-chapter-editions.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1150,6 +1168,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-join-chapter-note-and-outer-counter",
+      "source": "config/builder-section-contributions/member-chapter-editions.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-learning-session-registration-counter",
       "source": "config/builder-section-contributions/learning-editions.json",
       "type": "cta",
@@ -1276,6 +1300,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-chapter-meeting-time-place-panel-rail",
+      "source": "config/builder-section-contributions/member-chapter-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-civic-venue-reach-us-mini-switchboard",
       "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
       "type": "facts",
@@ -1356,6 +1386,12 @@
     {
       "id": "section-facts-maker-fair-end-of-day-note-rule",
       "source": "config/builder-section-contributions/producer-market-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-member-workgroup-commitment-scale-notes",
+      "source": "config/builder-section-contributions/member-chapter-editions.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1518,6 +1554,12 @@
     {
       "id": "section-faq-answer-reading-sheets",
       "source": "config/builder-section-contributions/complete-service-collections.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-association-membership-renewal-page-tabs",
+      "source": "config/builder-section-contributions/member-chapter-editions.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -1720,6 +1762,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-working-group-new-member-ask-first-block",
+      "source": "config/builder-section-contributions/member-chapter-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-association-officer-transition-check-ledge",
+      "source": "config/builder-section-contributions/member-chapter-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-beginner-club-session-closed-loop-list",
       "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "features",
@@ -1746,6 +1800,12 @@
     {
       "id": "section-features-club-outing-four-corner-check-leaf",
       "source": "config/builder-section-contributions/recreation-club-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-committee-brief-write-a-decision-leaf",
+      "source": "config/builder-section-contributions/member-chapter-editions.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -2002,6 +2062,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-membership-question-routed-contact-card",
+      "source": "config/builder-section-contributions/member-chapter-editions.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-message-workspace",
       "source": "config/builder-section-contributions/contact-conversations.json",
       "type": "form",
@@ -2136,6 +2202,12 @@
     {
       "id": "section-gallery-chapter-break-essay",
       "source": "config/builder-media-contributions/gallery-visitor-studies.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-chapter-gathering-visual-program-board",
+      "source": "config/builder-section-contributions/member-chapter-editions.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -2452,6 +2524,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-membership-options-short-form-matrix",
+      "source": "config/builder-section-contributions/member-chapter-editions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-occasion-quote-headline",
       "source": "config/builder-section-contributions/coverage-decisions.json",
       "type": "pricing",
@@ -2604,6 +2682,12 @@
     {
       "id": "section-process-collection-day-lead-ticket",
       "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-committee-agenda-before-during-after-rail",
+      "source": "config/builder-section-contributions/member-chapter-editions.json",
       "type": "process",
       "kind": "typed-section"
     },
@@ -2860,6 +2944,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-member-assembly-quote-spread-window",
+      "source": "config/builder-section-contributions/member-chapter-editions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-open-principle-posters",
       "source": "config/builder-section-contributions/principle-art-direction.json",
       "type": "testimonials",
@@ -3077,20 +3167,20 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-facts-recreation-drop-in-board-postmarks",
-    "section-cta-beginner-sports-tryout-outer-corner",
-    "section-process-club-session-first-to-last-clock-strip",
-    "section-faq-sports-club-guest-visit-ticket-bands",
-    "section-pricing-community-league-entry-day-rate-hybrid",
-    "section-cards-club-roles-roster-pullout",
-    "section-features-club-outing-four-corner-check-leaf",
-    "section-gallery-recreation-club-social-space-staggered-windows",
-    "section-form-recreation-trial-visit-phone-fold",
-    "section-testimonials-club-mentor-question-and-next-step-index",
-    "section-content-club-practice-visitor-brief-cover-and-strip",
-    "section-facts-venue-check-in-recreation-house-rail",
-    "section-cards-recreation-session-mode-looseleaf",
-    "section-features-beginner-club-session-closed-loop-list",
-    "section-faq-recreation-rain-day-callout-decision-dock"
+    "section-facts-chapter-meeting-time-place-panel-rail",
+    "section-cards-member-chapter-role-slotted-desk",
+    "section-process-committee-agenda-before-during-after-rail",
+    "section-cta-join-chapter-note-and-outer-counter",
+    "section-faq-association-membership-renewal-page-tabs",
+    "section-pricing-membership-options-short-form-matrix",
+    "section-features-committee-brief-write-a-decision-leaf",
+    "section-gallery-chapter-gathering-visual-program-board",
+    "section-form-membership-question-routed-contact-card",
+    "section-testimonials-member-assembly-quote-spread-window",
+    "section-content-chapter-welcome-short-reading-referral",
+    "section-facts-member-workgroup-commitment-scale-notes",
+    "section-cards-volunteer-starter-pack-resource-catalog",
+    "section-features-association-officer-transition-check-ledge",
+    "section-faq-working-group-new-member-ask-first-block"
   ]
 }

@@ -85,6 +85,7 @@ use App\Services\BuilderSectionStyles\FocusWorkEditions;
 use App\Services\BuilderSectionStyles\RepairHireEditions;
 use App\Services\BuilderSectionStyles\HomeTransitionEditions;
 use App\Services\BuilderSectionStyles\RecreationClubEditions;
+use App\Services\BuilderSectionStyles\MemberChapterEditions;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -111,6 +112,7 @@ final class BuilderAuthoredCatalog
         'repair-hire-editions' => RepairHireEditions::class,
         'home-transition-editions' => HomeTransitionEditions::class,
         'recreation-club-editions' => RecreationClubEditions::class,
+        'member-chapter-editions' => MemberChapterEditions::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,
