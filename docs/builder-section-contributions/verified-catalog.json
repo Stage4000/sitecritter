@@ -1689,7 +1689,16 @@
     "composition-8-4_6-6_8-4"
   ],
   "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 24-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
-  "unapprovedPrototypeIds": [],
+  "unapprovedPrototypeIds": [
+    "section-cta-consultation-statement",
+    "section-cta-enquiry-tab-header",
+    "section-cta-title-led-invitation",
+    "section-form-brief-first-contact-spread",
+    "section-form-enquiry-pavilion",
+    "section-testimonials-illustrated-quote-covers",
+    "section-testimonials-statement-image-diptychs",
+    "section-testimonials-working-principle-trail"
+  ],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
     "hero-captioned-afterbrief"

@@ -65,12 +65,14 @@ use App\Services\BuilderSectionStyles\QuotationDiscovery;
 use App\Services\BuilderSectionStyles\GalleryVisitorStudies;
 use App\Services\BuilderSectionStyles\SettingConversations;
 use App\Services\BuilderSectionStyles\OfferActionReadings;
+use App\Services\BuilderSectionStyles\ProfessionalInvitations;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
 final class BuilderAuthoredCatalog
 {
     private const PROVIDERS = [
+        'professional-invitations' => ProfessionalInvitations::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,

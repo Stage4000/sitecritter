@@ -3,7 +3,7 @@
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
   "acceptedFloor": 280,
   "remainingTo1000": 720,
-  "registryDefinitions": 277,
+  "registryDefinitions": 285,
   "verifiedOriginalSectionDesigns": 185,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
@@ -13,16 +13,16 @@
   "definitionsByType": {
     "cards": 39,
     "content": 25,
-    "cta": 13,
+    "cta": 16,
     "facts": 22,
     "faq": 21,
     "features": 20,
-    "form": 16,
+    "form": 18,
     "gallery": 19,
     "hero": 38,
     "pricing": 24,
     "process": 27,
-    "testimonials": 13
+    "testimonials": 16
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -657,5 +657,19 @@
     "section-gallery-editorial-cover-spread"
   ],
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
-  "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78"
+  "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
+  "unverifiedDraftBatch": {
+    "source": "config/builder-section-contributions/professional-invitations.json",
+    "ids": [
+      "section-testimonials-statement-image-diptychs",
+      "section-testimonials-illustrated-quote-covers",
+      "section-testimonials-working-principle-trail",
+      "section-cta-consultation-statement",
+      "section-cta-title-led-invitation",
+      "section-cta-enquiry-tab-header",
+      "section-form-enquiry-pavilion",
+      "section-form-brief-first-contact-spread"
+    ],
+    "status": "Frozen on user request to push everything and pause. Typed registration parses; required render/editor/visual checks incomplete. Excluded from accepted count."
+  }
 }
