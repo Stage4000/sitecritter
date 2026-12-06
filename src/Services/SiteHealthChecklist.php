@@ -18,13 +18,16 @@ final class SiteHealthChecklist
         $now ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $base = '/services/' . (int) $service['id'];
         $savedDomains = (array) ($service['domains'] ?? []);
-        $primaryDomains = array_values(array_filter($savedDomains, static fn (array $d): bool => !empty($d['is_primary'])));
-        $domain = $primaryDomains[0] ?? null;
+        $primaryDomains = $this->primaryDomains($savedDomains);
+        $ambiguousPrimary = count($primaryDomains) > 1;
+        $domain = count($primaryDomains) === 1 ? $primaryDomains[0] : null;
         $checked = $this->time($domain['delegation_checked_at'] ?? null, $now);
-        $dnsState = 'unknown';
-        $dnsText = $savedDomains === []
-            ? 'No domain is connected yet. Open domain setup to connect a domain you already own or review registration options.'
-            : 'Domains are listed, but no primary domain is on record. Review your connected domains first.';
+        $dnsState = $ambiguousPrimary ? 'pending' : 'unknown';
+        $dnsText = match (true) {
+            $ambiguousPrimary => 'More than one primary domain is recorded. Review your connected domains before relying on DNS or HTTPS records.',
+            $savedDomains === [] => 'No domain is connected yet. Open domain setup to connect a domain you already own or review registration options.',
+            default => 'Domains are listed, but no primary domain is on record. Review your connected domains first.',
+        };
         if ($domain !== null) {
             $dnsText = 'No usable delegation check time is recorded. Review the domain and run its check when ready.';
             if ($checked !== null) {
@@ -57,7 +60,9 @@ final class SiteHealthChecklist
         $issued = $this->time($certificate['issued_at'] ?? null, $now);
         $expires = SavedTimestamp::parse($certificate['expires_at'] ?? null);
         $sslState = 'unknown';
-        $sslText = 'No verified live HTTPS connection is available. Review the certificate for your primary domain.';
+        $sslText = $ambiguousPrimary
+            ? 'HTTPS records are not shown here until there is a single primary domain. This does not mean HTTPS is down.'
+            : 'No verified live HTTPS connection is available. Review the certificate for your primary domain.';
         if (($certificate['status'] ?? '') === 'failed' || !empty($certificate['last_error']) || ($expires !== null && $expires <= $now)) {
             $sslState = 'failed';
             $sslText = 'The certificate record reports a failure or an expired certificate. Review SSL details before relying on HTTPS.';
@@ -153,6 +158,16 @@ final class SiteHealthChecklist
         return $checks;
     }
 
+    /**
+     * @param array<mixed> $domains
+     * @return list<array<mixed>>
+     */
+    private function primaryDomains(array $domains): array
+    {
+        return array_values(array_filter($domains, static fn (mixed $domain): bool =>
+            is_array($domain) && in_array($domain['is_primary'] ?? null, [1, '1', true], true)));
+    }
+
     /** @param array<mixed> $service */
     public function savedPublicAddress(array $service, ?DateTimeImmutable $now = null): ?string
     {
@@ -162,12 +177,7 @@ final class SiteHealthChecklist
             return null;
         }
 
-        $primary = [];
-        foreach ((array) ($service['domains'] ?? []) as $domain) {
-            if (is_array($domain) && in_array($domain['is_primary'] ?? null, [1, '1', true], true)) {
-                $primary[] = $domain;
-            }
-        }
+        $primary = $this->primaryDomains((array) ($service['domains'] ?? []));
         if (count($primary) !== 1) {
             return null;
         }
