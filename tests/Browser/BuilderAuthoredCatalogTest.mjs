@@ -32,6 +32,8 @@ for(const id of ["section-pricing-cafe-counter-menu-folio","section-pricing-tea-
 
 for(const id of ["section-content-restoration-condition-field-file","section-content-maker-materials-captioned-register","section-testimonials-installation-principle-margin-citations","section-testimonials-repair-principle-commonplace","section-form-service-visit-intake-bench","section-facts-service-van-arrival-signals","section-faq-restricted-access-appointment-tabs","section-features-maintenance-preparation-offset","section-process-collection-day-lead-ticket","section-cta-trade-sample-approval-rail","section-cards-training-offer-class-board","section-faq-repair-quote-clause-index"])artDirectionReflowIds.add(id);
 
+for(const id of ["section-facts-workshop-evening-clockboard","section-gallery-studio-classroom-hanging-panels","section-pricing-evening-class-registration-slips","section-cta-learning-session-registration-counter","section-faq-family-workshop-question-pockets","section-testimonials-classroom-principles-evidence-board","section-form-workshop-access-request-mat","section-process-evening-repair-lab-walkthrough","section-content-study-notes-lenticular-reader","section-cards-learning-entry-door-board","section-facts-equipment-pickup-slot-rack","section-features-community-learning-shared-table"])artDirectionReflowIds.add(id);
+
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
 function visibleCopy(value,key=''){

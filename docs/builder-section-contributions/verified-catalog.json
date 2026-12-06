@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 330,
+  "verifiedDesigns": 342,
   "target": 1000,
-  "remaining": 670,
+  "remaining": 658,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "330 verified layouts. The latest field-notes layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "342 verified layouts. The latest learning layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -580,6 +580,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-learning-entry-door-board",
+      "source": "config/builder-section-contributions/learning-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-library-route-hub",
       "source": "config/builder-section-contributions/visitor-decision-cards.json",
       "type": "cards",
@@ -820,6 +826,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-study-notes-lenticular-reader",
+      "source": "config/builder-section-contributions/learning-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-workshop-picture-interlude",
       "source": "config/builder-section-contributions/reading-plates.json",
       "type": "content",
@@ -876,6 +888,12 @@
     {
       "id": "section-cta-invitation-anchor",
       "source": "config/builder-section-contributions/offer-action-readings.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-learning-session-registration-counter",
+      "source": "config/builder-section-contributions/learning-editions.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -976,6 +994,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-equipment-pickup-slot-rack",
+      "source": "config/builder-section-contributions/learning-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-fitting-room-preparation-tags",
       "source": "config/builder-section-contributions/arrival-editions.json",
       "type": "facts",
@@ -1066,6 +1090,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-workshop-evening-clockboard",
+      "source": "config/builder-section-contributions/learning-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-answer-desk",
       "source": "config/builder-section-contributions/facts-and-answers.json",
       "type": "faq",
@@ -1086,6 +1116,12 @@
     {
       "id": "section-faq-equipment-loan-fit-screen",
       "source": "config/builder-section-contributions/service-preflight-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-family-workshop-question-pockets",
+      "source": "config/builder-section-contributions/learning-editions.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -1200,6 +1236,12 @@
     {
       "id": "section-features-clause-flow",
       "source": "config/builder-section-contributions/features-and-facts-expansion.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-community-learning-shared-table",
+      "source": "config/builder-section-contributions/learning-editions.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -1396,6 +1438,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-workshop-access-request-mat",
+      "source": "config/builder-section-contributions/learning-editions.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-asymmetric-stay-lookbook",
       "source": "config/builder-section-contributions/visitor-editorial-editions.json",
       "type": "gallery",
@@ -1504,6 +1552,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-studio-classroom-hanging-panels",
+      "source": "config/builder-section-contributions/learning-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-supper-worktop-image-docket",
       "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "gallery",
@@ -1566,6 +1620,12 @@
     {
       "id": "section-pricing-engagement-ledger",
       "source": "config/builder-section-contributions/service-pricing-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-evening-class-registration-slips",
+      "source": "config/builder-section-contributions/learning-editions.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -1726,6 +1786,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-evening-repair-lab-walkthrough",
+      "source": "config/builder-section-contributions/learning-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-event-room-reset-workorder",
       "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "process",
@@ -1830,6 +1896,12 @@
     {
       "id": "section-testimonials-attached-source-notes",
       "source": "config/builder-media-contributions/media-source-reading.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-classroom-principles-evidence-board",
+      "source": "config/builder-section-contributions/learning-editions.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -2033,17 +2105,17 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-restoration-condition-field-file",
-    "section-content-maker-materials-captioned-register",
-    "section-testimonials-installation-principle-margin-citations",
-    "section-testimonials-repair-principle-commonplace",
-    "section-form-service-visit-intake-bench",
-    "section-facts-service-van-arrival-signals",
-    "section-faq-restricted-access-appointment-tabs",
-    "section-features-maintenance-preparation-offset",
-    "section-process-collection-day-lead-ticket",
-    "section-cta-trade-sample-approval-rail",
-    "section-cards-training-offer-class-board",
-    "section-faq-repair-quote-clause-index"
+    "section-facts-workshop-evening-clockboard",
+    "section-gallery-studio-classroom-hanging-panels",
+    "section-pricing-evening-class-registration-slips",
+    "section-cta-learning-session-registration-counter",
+    "section-faq-family-workshop-question-pockets",
+    "section-testimonials-classroom-principles-evidence-board",
+    "section-form-workshop-access-request-mat",
+    "section-process-evening-repair-lab-walkthrough",
+    "section-content-study-notes-lenticular-reader",
+    "section-cards-learning-entry-door-board",
+    "section-facts-equipment-pickup-slot-rack",
+    "section-features-community-learning-shared-table"
   ]
 }

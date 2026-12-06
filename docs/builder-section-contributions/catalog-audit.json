@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 330,
-  "remainingTo1000": 670,
-  "registryDefinitions": 327,
-  "verifiedOriginalSectionDesigns": 235,
+  "acceptedFloor": 342,
+  "remainingTo1000": 658,
+  "registryDefinitions": 339,
+  "verifiedOriginalSectionDesigns": 247,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 43,
-    "content": 27,
-    "cta": 19,
-    "facts": 28,
-    "faq": 29,
-    "features": 26,
-    "form": 19,
-    "gallery": 21,
+    "cards": 44,
+    "content": 28,
+    "cta": 20,
+    "facts": 30,
+    "faq": 30,
+    "features": 27,
+    "form": 20,
+    "gallery": 22,
     "hero": 38,
-    "pricing": 26,
-    "process": 33,
-    "testimonials": 18
+    "pricing": 27,
+    "process": 34,
+    "testimonials": 19
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -698,10 +698,27 @@
         "cards": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/learning-editions.json": {
+      "entries": 12,
+      "types": {
+        "facts": 2,
+        "gallery": 1,
+        "pricing": 1,
+        "cta": 1,
+        "faq": 1,
+        "testimonials": 1,
+        "form": 1,
+        "process": 1,
+        "content": 1,
+        "cards": 1,
+        "features": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "330 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "342 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -767,18 +784,18 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-restoration-condition-field-file",
-    "section-content-maker-materials-captioned-register",
-    "section-testimonials-installation-principle-margin-citations",
-    "section-testimonials-repair-principle-commonplace",
-    "section-form-service-visit-intake-bench",
-    "section-facts-service-van-arrival-signals",
-    "section-faq-restricted-access-appointment-tabs",
-    "section-features-maintenance-preparation-offset",
-    "section-process-collection-day-lead-ticket",
-    "section-cta-trade-sample-approval-rail",
-    "section-cards-training-offer-class-board",
-    "section-faq-repair-quote-clause-index"
+    "section-facts-workshop-evening-clockboard",
+    "section-gallery-studio-classroom-hanging-panels",
+    "section-pricing-evening-class-registration-slips",
+    "section-cta-learning-session-registration-counter",
+    "section-faq-family-workshop-question-pockets",
+    "section-testimonials-classroom-principles-evidence-board",
+    "section-form-workshop-access-request-mat",
+    "section-process-evening-repair-lab-walkthrough",
+    "section-content-study-notes-lenticular-reader",
+    "section-cards-learning-entry-door-board",
+    "section-facts-equipment-pickup-slot-rack",
+    "section-features-community-learning-shared-table"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -835,6 +852,24 @@
       "section-cta-trade-sample-approval-rail",
       "section-cards-training-offer-class-board",
       "section-faq-repair-quote-clause-index"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all twelve designs."
+  },
+  "learningDraftBatch": {
+    "source": "config/builder-section-contributions/learning-editions.json",
+    "ids": [
+      "section-facts-workshop-evening-clockboard",
+      "section-gallery-studio-classroom-hanging-panels",
+      "section-pricing-evening-class-registration-slips",
+      "section-cta-learning-session-registration-counter",
+      "section-faq-family-workshop-question-pockets",
+      "section-testimonials-classroom-principles-evidence-board",
+      "section-form-workshop-access-request-mat",
+      "section-process-evening-repair-lab-walkthrough",
+      "section-content-study-notes-lenticular-reader",
+      "section-cards-learning-entry-door-board",
+      "section-facts-equipment-pickup-slot-rack",
+      "section-features-community-learning-shared-table"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all twelve designs."
   }
