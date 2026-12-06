@@ -275,3 +275,31 @@ test('invoice search by exact number or billed service combines with status on a
     assert.equal(await page.locator('.site-dashboard-record[id^="invoice-"]').count(),4);
     await widthCheck(page);
 });
+
+test('invoice due dates retain search and status without JavaScript or payment actions',async t=>{
+    const {page}=await environment(t,{surface:'dashboard',width:390,colorScheme:'dark',javascript:false,invoiceFixture:true,invoiceFilterJourney:true});
+    await page.goto(origin+'/dashboard?service_search=tools&invoice_search=workshop&invoice_status=paid#invoices');
+    const form=page.getByRole('form',{name:'Filter invoices',exact:true});
+    await form.getByText('Filter by due date',{exact:true}).press('Enter');
+    await form.getByLabel('Due from',{exact:true}).fill('2026-04-24');
+    await form.getByLabel('Due through',{exact:true}).fill('2026-04-24');
+    await form.getByRole('button',{name:'Filter invoices',exact:true}).press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('invoice_due_through')==='2026-04-24'&&url.hash==='#invoices');
+    await page.locator('#invoice-6').waitFor();
+    assert.equal(await page.locator('.site-dashboard-record[id^="invoice-"]').count(),1);
+    assert.equal(await page.getByRole('button',{name:'Pay with Stripe',exact:true}).count(),0);
+    await widthCheck(page);
+    await form.getByLabel('Due through',{exact:true}).fill('2026-04-23');
+    await form.getByRole('button',{name:'Filter invoices',exact:true}).press('Enter');
+    await page.getByRole('alert').filter({hasText:'No due-date filter was applied'}).waitFor();
+    assert.equal(await page.locator('#invoice-6').count(),1);
+    await page.goto(origin+'/dashboard?service_search=tools&invoice_search=workshop&invoice_status=paid&invoice_due_from=2026-04-25#invoices');
+    await page.getByText('No invoices match this filter.',{exact:true}).waitFor();
+    await form.getByRole('link',{name:'Clear due dates',exact:true}).press('Enter');
+    await page.waitForURL(url=>!url.searchParams.has('invoice_due_from')&&url.hash==='#invoices');
+    const query=new URL(page.url()).searchParams;
+    assert.equal(query.get('service_search'),'tools');
+    assert.equal(query.get('invoice_search'),'workshop');
+    assert.equal(query.get('invoice_status'),'paid');
+    assert.equal(await page.locator('#invoice-6').count(),1);
+});

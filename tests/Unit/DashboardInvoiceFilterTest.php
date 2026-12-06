@@ -35,4 +35,26 @@ return [
         test_assert_same([],DashboardInvoiceFilter::apply($rows,'waived')['rows']);
         test_assert_same('waived',DashboardInvoiceFilter::apply([],'waived')['type']);
     },
+
+
+    'Invoice due dates include both endpoints and retain status search order and amounts' => static function (): void {
+        $a=['id'=>8,'status'=>'paid','billed_service_name'=>'Studio mail','due_at'=>'2026-04-24 23:59:59','total_amount'=>'19.00'];
+        $b=['id'=>7,'status'=>'unpaid','billed_service_name'=>'Studio hosting','due_at'=>'2026-04-25 00:00:00','total_amount'=>'44.10'];
+        $c=['id'=>6,'status'=>'overdue','billed_service_name'=>'Other hosting','due_at'=>'2026-04-26 23:59:59','total_amount'=>'12.30'];
+        $d=['id'=>5,'status'=>'unpaid','billed_service_name'=>'Studio hosting','due_at'=>null,'total_amount'=>'20.30'];
+        $e=['id'=>4,'status'=>'unpaid','billed_service_name'=>'Studio backup','due_at'=>'2026-04-26 00:00:00','total_amount'=>'8.00'];
+        $rows=[$a,$b,$c,$d,$e];
+        test_assert_same([$b,$e],DashboardInvoiceFilter::apply($rows,'needs_payment','studio','2026-04-25','2026-04-26')['rows']);
+        test_assert_same([$b],DashboardInvoiceFilter::apply($rows,'needs_payment',null,'2026-04-25','2026-04-25')['rows']);
+        test_assert_same([$a,$b],DashboardInvoiceFilter::apply($rows,null,null,null,'2026-04-25')['rows']);
+        test_assert_same([$c,$e],DashboardInvoiceFilter::apply($rows,null,null,'2026-04-26')['rows']);
+        test_assert_same([$a,$b,$c,$d,$e],DashboardInvoiceFilter::apply($rows,null)['rows']);
+        foreach ([['2026-02-29',null],[null,'2026-04-25 00:00:00'],[['2026-04-25'],null],['2026-04-26','2026-04-25']] as [$start,$end]) {
+            $invalid=DashboardInvoiceFilter::apply($rows,'needs_payment','studio',$start,$end);
+            test_assert_same([$b,$d,$e],$invalid['rows']);
+            test_assert_same('', $invalid['dueFrom']);
+            test_assert_same('', $invalid['dueThrough']);
+            test_assert_true(str_contains($invalid['notice'],'No due-date filter was applied.'));
+        }
+    },
 ];
