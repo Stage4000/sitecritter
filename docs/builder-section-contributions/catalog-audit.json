@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 614,
-  "remainingTo1000": 386,
-  "registryDefinitions": 611,
-  "verifiedOriginalSectionDesigns": 519,
+  "acceptedFloor": 630,
+  "remainingTo1000": 370,
+  "registryDefinitions": 627,
+  "verifiedOriginalSectionDesigns": 535,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 79,
-    "content": 54,
-    "cta": 40,
-    "facts": 65,
-    "faq": 58,
-    "features": 59,
-    "form": 39,
-    "gallery": 42,
+    "cards": 81,
+    "content": 56,
+    "cta": 41,
+    "facts": 67,
+    "faq": 60,
+    "features": 61,
+    "form": 40,
+    "gallery": 43,
     "hero": 38,
-    "pricing": 46,
-    "process": 53,
-    "testimonials": 38
+    "pricing": 47,
+    "process": 54,
+    "testimonials": 39
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -1038,10 +1038,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/creative-materials-exchange.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "614 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "630 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1107,22 +1124,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-energy-advice-community-brief-window",
-    "section-facts-community-energy-session-visit-placard",
-    "section-cta-neighborhood-energy-question-hour-door",
-    "section-cards-community-energy-resident-paths-divider",
-    "section-faq-community-energy-decision-timing-desk",
-    "section-pricing-energy-advice-scope-comparison-fold",
-    "section-process-energy-advice-next-step-foldout",
-    "section-features-energy-advice-shared-household-note",
-    "section-form-community-energy-advice-desk-enquiry",
-    "section-gallery-neighborhood-energy-program-scene-board",
-    "section-testimonials-community-energy-session-feedback-slips",
-    "section-content-renter-energy-information-interior-note",
-    "section-facts-bill-review-question-pins",
-    "section-features-community-workshop-room-preparation",
-    "section-faq-energy-program-assistance-referral-check",
-    "section-cards-energy-workshop-take-home-index"
+    "section-content-materials-exchange-usable-offcuts-leaf",
+    "section-facts-materials-library-sample-hold-register",
+    "section-cta-creative-reuse-bulk-dropoff-preflight-cta",
+    "section-cards-materials-exchange-choice-swatchboard",
+    "section-faq-materials-donation-acceptance-split-ticket",
+    "section-pricing-maker-materials-access-option-counter",
+    "section-process-materials-exchange-donation-sort-line",
+    "section-features-material-sample-before-commit-cues",
+    "section-form-materials-exchange-stock-check-docket",
+    "section-gallery-material-library-mood-to-sample",
+    "section-testimonials-materials-exchange-maker-questions",
+    "section-content-reuse-room-starter-materials-map",
+    "section-facts-repair-cafe-materials-table-index",
+    "section-features-creative-reuse-storage-shelf-cues",
+    "section-faq-sample-room-group-visit-questions",
+    "section-cards-makerspace-material-study-reference-drawers"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1583,6 +1600,28 @@
       "section-features-community-workshop-room-preparation",
       "section-faq-energy-program-assistance-referral-check",
       "section-cards-energy-workshop-take-home-index"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "creativeMaterialsDraftBatch": {
+    "source": "config/builder-section-contributions/creative-materials-exchange.json",
+    "ids": [
+      "section-content-materials-exchange-usable-offcuts-leaf",
+      "section-facts-materials-library-sample-hold-register",
+      "section-cta-creative-reuse-bulk-dropoff-preflight-cta",
+      "section-cards-materials-exchange-choice-swatchboard",
+      "section-faq-materials-donation-acceptance-split-ticket",
+      "section-pricing-maker-materials-access-option-counter",
+      "section-process-materials-exchange-donation-sort-line",
+      "section-features-material-sample-before-commit-cues",
+      "section-form-materials-exchange-stock-check-docket",
+      "section-gallery-material-library-mood-to-sample",
+      "section-testimonials-materials-exchange-maker-questions",
+      "section-content-reuse-room-starter-materials-map",
+      "section-facts-repair-cafe-materials-table-index",
+      "section-features-creative-reuse-storage-shelf-cues",
+      "section-faq-sample-room-group-visit-questions",
+      "section-cards-makerspace-material-study-reference-drawers"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }

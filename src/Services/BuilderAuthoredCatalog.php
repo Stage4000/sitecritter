@@ -92,6 +92,7 @@ use App\Services\BuilderSectionStyles\PrecisionCareWorkshops;
 use App\Services\BuilderSectionStyles\IndependentScreeningPrograms;
 use App\Services\BuilderSectionStyles\LanguageAccessServices;
 use App\Services\BuilderSectionStyles\CommunityEnergyAdvice;
+use App\Services\BuilderSectionStyles\CreativeMaterialsExchange;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -125,6 +126,7 @@ final class BuilderAuthoredCatalog
         'independent-screening-programs' => IndependentScreeningPrograms::class,
         'language-access-services' => LanguageAccessServices::class,
         'community-energy-advice' => CommunityEnergyAdvice::class,
+        'creative-materials-exchange' => CreativeMaterialsExchange::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,

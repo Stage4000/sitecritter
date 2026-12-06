@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 614,
+  "verifiedDesigns": 630,
   "target": 1000,
-  "remaining": 386,
+  "remaining": 370,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "614 verified layouts. The latest community energy layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "630 verified layouts. The latest creative materials exchange layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -700,6 +700,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-makerspace-material-study-reference-drawers",
+      "source": "config/builder-section-contributions/creative-materials-exchange.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-market-kitchen-order-two-level-plates",
       "source": "config/builder-section-contributions/producer-market-editions.json",
       "type": "cards",
@@ -708,6 +714,12 @@
     {
       "id": "section-cards-material-sample-pockets",
       "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-materials-exchange-choice-swatchboard",
+      "source": "config/builder-section-contributions/creative-materials-exchange.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -1054,6 +1066,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-materials-exchange-usable-offcuts-leaf",
+      "source": "config/builder-section-contributions/creative-materials-exchange.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-menu-field-notes",
       "source": "config/builder-section-contributions/context-reading.json",
       "type": "content",
@@ -1116,6 +1134,12 @@
     {
       "id": "section-content-restoration-condition-field-file",
       "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-reuse-room-starter-materials-map",
+      "source": "config/builder-section-contributions/creative-materials-exchange.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1242,6 +1266,12 @@
     {
       "id": "section-cta-conversation-seal",
       "source": "config/builder-section-contributions/writing-invitations.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-creative-reuse-bulk-dropoff-preflight-cta",
+      "source": "config/builder-section-contributions/creative-materials-exchange.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -1624,6 +1654,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-materials-library-sample-hold-register",
+      "source": "config/builder-section-contributions/creative-materials-exchange.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-member-workgroup-commitment-scale-notes",
       "source": "config/builder-section-contributions/member-chapter-editions.json",
       "type": "facts",
@@ -1704,6 +1740,12 @@
     {
       "id": "section-facts-relocation-desk-address-change-tags",
       "source": "config/builder-section-contributions/home-transition-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-repair-cafe-materials-table-index",
+      "source": "config/builder-section-contributions/creative-materials-exchange.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1912,6 +1954,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-materials-donation-acceptance-split-ticket",
+      "source": "config/builder-section-contributions/creative-materials-exchange.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-move-planning-bookend-open-cards",
       "source": "config/builder-section-contributions/home-transition-editions.json",
       "type": "faq",
@@ -2010,6 +2058,12 @@
     {
       "id": "section-faq-restricted-access-appointment-tabs",
       "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-sample-room-group-visit-questions",
+      "source": "config/builder-section-contributions/creative-materials-exchange.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -2158,6 +2212,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-creative-reuse-storage-shelf-cues",
+      "source": "config/builder-section-contributions/creative-materials-exchange.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-dining-request-table-flags",
       "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "features",
@@ -2256,6 +2316,12 @@
     {
       "id": "section-features-maintenance-preparation-offset",
       "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-material-sample-before-commit-cues",
+      "source": "config/builder-section-contributions/creative-materials-exchange.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -2478,6 +2544,12 @@
     {
       "id": "section-form-letterhead-enquiry",
       "source": "config/builder-section-contributions/media-and-contact-expansion.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-materials-exchange-stock-check-docket",
+      "source": "config/builder-section-contributions/creative-materials-exchange.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -2736,6 +2808,12 @@
     {
       "id": "section-gallery-market-fresh-display-contact-diagonal",
       "source": "config/builder-section-contributions/producer-market-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-material-library-mood-to-sample",
+      "source": "config/builder-section-contributions/creative-materials-exchange.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -3000,6 +3078,12 @@
     {
       "id": "section-pricing-instrument-service-work-order-compare",
       "source": "config/builder-section-contributions/precision-care-workshops.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-maker-materials-access-option-counter",
+      "source": "config/builder-section-contributions/creative-materials-exchange.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -3298,6 +3382,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-materials-exchange-donation-sort-line",
+      "source": "config/builder-section-contributions/creative-materials-exchange.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-moving-day-room-label-inset-index",
       "source": "config/builder-section-contributions/home-transition-editions.json",
       "type": "process",
@@ -3492,6 +3582,12 @@
     {
       "id": "section-testimonials-maintenance-note-diagnosis-credits-column",
       "source": "config/builder-section-contributions/repair-hire-editions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-materials-exchange-maker-questions",
+      "source": "config/builder-section-contributions/creative-materials-exchange.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -3737,21 +3833,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-energy-advice-community-brief-window",
-    "section-facts-community-energy-session-visit-placard",
-    "section-cta-neighborhood-energy-question-hour-door",
-    "section-cards-community-energy-resident-paths-divider",
-    "section-faq-community-energy-decision-timing-desk",
-    "section-pricing-energy-advice-scope-comparison-fold",
-    "section-process-energy-advice-next-step-foldout",
-    "section-features-energy-advice-shared-household-note",
-    "section-form-community-energy-advice-desk-enquiry",
-    "section-gallery-neighborhood-energy-program-scene-board",
-    "section-testimonials-community-energy-session-feedback-slips",
-    "section-content-renter-energy-information-interior-note",
-    "section-facts-bill-review-question-pins",
-    "section-features-community-workshop-room-preparation",
-    "section-faq-energy-program-assistance-referral-check",
-    "section-cards-energy-workshop-take-home-index"
+    "section-content-materials-exchange-usable-offcuts-leaf",
+    "section-facts-materials-library-sample-hold-register",
+    "section-cta-creative-reuse-bulk-dropoff-preflight-cta",
+    "section-cards-materials-exchange-choice-swatchboard",
+    "section-faq-materials-donation-acceptance-split-ticket",
+    "section-pricing-maker-materials-access-option-counter",
+    "section-process-materials-exchange-donation-sort-line",
+    "section-features-material-sample-before-commit-cues",
+    "section-form-materials-exchange-stock-check-docket",
+    "section-gallery-material-library-mood-to-sample",
+    "section-testimonials-materials-exchange-maker-questions",
+    "section-content-reuse-room-starter-materials-map",
+    "section-facts-repair-cafe-materials-table-index",
+    "section-features-creative-reuse-storage-shelf-cues",
+    "section-faq-sample-room-group-visit-questions",
+    "section-cards-makerspace-material-study-reference-drawers"
   ]
 }
