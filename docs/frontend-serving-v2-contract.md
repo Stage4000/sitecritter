@@ -164,9 +164,11 @@ kernel sockets and an explicit synthetic measurement seam.
 The internal SQL ledger can read the exact initial prepared E0 context without
 exposing a bridge operation or changing state. It requires the current running
 claim and unchanged completed origin, validates the exact context digest, and
-checks both claim and ledger again before returning canonical bytes. Source/root
-leases and exact global inventory are still separately required; this read is
-not a reservation or a grant to apply configuration.
+checks both claim and ledger again before returning canonical bytes. An internal
+inventory projection on the same primary connection binds complete current
+canonical inventory to the context's independently pinned digest and repeats
+its reads to refuse drift. Source/root leases are still separately required;
+neither read is a reservation or a grant to apply configuration.
 
 Before configuration effects, `PublicationStore.hold` requires fresh trusted E0
 authority and normal global/affected-service lease order. It replaces the

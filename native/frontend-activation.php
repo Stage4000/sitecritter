@@ -161,8 +161,10 @@ final class FrontendActivationLedger
         }
         $reader=new CurrentFrontendPublicationAuthority($this->pdo,$this->trialEntitlements);
         $authority=$reader->current($jobId,$attemptId);
+        $runtimeJobId=self::id($authority['runtime_job_id']);
+        $runtimeAttemptId=self::id($authority['runtime_attempt_id']);
         $origin=(new CurrentFpmAuthority($this->pdo,$this->trialEntitlements))
-            ->current($authority['runtime_job_id'],$authority['runtime_attempt_id'],'refresh');
+            ->current($runtimeJobId,$runtimeAttemptId,'refresh');
         $payload=['service_id'=>$authority['service_id'],'expected_customer_id'=>$authority['customer_id'],
             'origin_job_id'=>$authority['runtime_job_id'],'origin_attempt_id'=>$authority['runtime_attempt_id'],
             'intent_epoch'=>$authority['intent_epoch']];

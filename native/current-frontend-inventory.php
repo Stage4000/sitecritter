@@ -47,6 +47,37 @@ final class CurrentFrontendInventory
         return ['authority'=>$before,'inventory'=>$rows];
     }
 
+    /**
+     * Internal initial-hold projection on the same primary connection. Global
+     * inventory must match the hash pinned when the service was prepared.
+     * This does not reserve the root floor or create any dispatch operation.
+     * @return array{context_json:string,inventory_json:string}
+     */
+    public function readPreparedHold(int $activationId,int $jobId,int $attemptId,string $contextSha256): array
+    {
+        $ledger=new FrontendActivationLedger($this->pdo,$this->trialEntitlements);
+        $before=$ledger->currentPreparedHold($activationId,$jobId,$attemptId,$contextSha256);
+        $context=FrontendActivationLedger::decode($before);
+        $rows=$this->canonicalInventory();
+        $pin=FrontendActivationLedger::sha($context['pins']['inventory_sha256']);
+        if (!hash_equals($pin,hash('sha256',$rows))
+            || $ledger->currentPreparedHold($activationId,$jobId,$attemptId,$contextSha256)!==$before
+            || $this->canonicalInventory()!==$rows) {
+            throw new RuntimeException('frontend_inventory_prepared_hold_changed');
+        }
+        return ['context_json'=>$before,'inventory_json'=>$rows];
+    }
+
+    private function canonicalInventory(): string
+    {
+        $rows=$this->inventory();
+        foreach ($rows as $key=>$row) {
+            ksort($row,SORT_STRING);
+            $rows[$key]=$row;
+        }
+        return json_encode($rows,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES);
+    }
+
     /** @return list<array{domain_name:string,service_id:int,customer_id:int,status:string,is_primary:int}> */
     private function inventory(): array
     {

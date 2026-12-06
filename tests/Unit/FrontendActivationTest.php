@@ -18,6 +18,31 @@ return [
         test_assert_true($current['activation_receipt_sha256']!==$after['activation_receipt_sha256']);
     },
 
+    'Prepared inventory binds the entire current primary inventory to its pinned bytes' => static function(): void {
+        require_once dirname(__DIR__,2).'/native/current-frontend-inventory.php';
+        require_once dirname(__DIR__,2).'/native/frontend-bridge.php';
+        foreach ([true,false] as $correctPin) {
+            [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();
+            $reader=new SiteCritter\Native\CurrentFrontendInventory($pdo);
+            $inventory=$reader->read((int)$job['id'],(int)$job['attempt_id'],'start')['inventory'];
+            $canonical=SiteCritter\Native\FrontendSourceBridge::canonical($inventory);
+            $observer->inputOverrides=['inventory_sha256'=>$correctPin?hash('sha256',$canonical):str_repeat('a',64)];
+            $observer->hook=static function(string $stage): void {
+                if ($stage==='hold') { throw new RuntimeException('hold_inventory_test_stop'); }
+            };
+            test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'hold_inventory_test_stop');
+            $ledger=new SiteCritter\Native\FrontendActivationLedger($pdo);$row=$ledger->record(1);
+            $ids=[(int)$row['id'],(int)$job['id'],(int)$job['attempt_id'],hash('sha256',$row['context_json'])];
+            if ($correctPin) {
+                test_assert_same(['context_json'=>$row['context_json'],'inventory_json'=>$canonical],$reader->readPreparedHold(...$ids));
+            } else {
+                test_assert_throws(static fn()=>$reader->readPreparedHold(...$ids),RuntimeException::class,'frontend_inventory_prepared_hold_changed');
+            }
+            test_assert_same($row,$ledger->record(1));
+            test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+        }
+    },
+
     'Prepared root hold projects only exact unmodified initial claim and gives no public operation' => static function(): void {
         [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();
         $observer->hook=static function(string $stage): void {

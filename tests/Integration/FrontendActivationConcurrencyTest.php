@@ -348,14 +348,23 @@ activation_scenario($server,$serverDsn,static function(string $database,$app,PDO
     echo "[PASS] Private armed SQL evidence uses the exact running claim and is revoked by a separate committed suspension without public admission\n";
 });
 activation_scenario($server,$serverDsn,static function(string $database,$app,PDO $pdo,$observer,array $job,$activation) use($serverDsn): void {
-    $primary=new FrontendActivationLedger(activation_database($serverDsn,$database));
-    $observer->hook=static function(string $stage) use($database,$job,$primary): void {
+    require_once dirname(__DIR__,2).'/native/current-frontend-inventory.php';
+    require_once dirname(__DIR__,2).'/native/frontend-bridge.php';
+    $readPdo=activation_database($serverDsn,$database);
+    $primary=new FrontendActivationLedger($readPdo);
+    $inventory=new SiteCritter\Native\CurrentFrontendInventory($readPdo);
+    $canonical=SiteCritter\Native\FrontendSourceBridge::canonical(
+        $inventory->read((int)$job['id'],(int)$job['attempt_id'],'start')['inventory']);
+    $observer->inputOverrides=['inventory_sha256'=>hash('sha256',$canonical)];
+    $observer->hook=static function(string $stage) use($database,$job,$primary,$inventory,$canonical): void {
         if ($stage!=='hold') { return; }
         $row=$primary->record(1);
         $identity=[(int)$row['id'],(int)$job['id'],(int)$job['attempt_id'],hash('sha256',$row['context_json'])];
         test_assert_same($row['context_json'],$primary->currentPreparedHold(...$identity));
+        test_assert_same(['context_json'=>$row['context_json'],'inventory_json'=>$canonical],$inventory->readPreparedHold(...$identity));
         test_assert_same('COMMITTED',activation_competitor($database,'suspend')['status']);
         test_assert_throws(static fn()=>$primary->currentPreparedHold(...$identity),RuntimeException::class);
+        test_assert_throws(static fn()=>$inventory->readPreparedHold(...$identity),RuntimeException::class);
         throw new RuntimeException('prepared_hold_finished_without_effects');
     };
     test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'prepared_hold_finished_without_effects');
@@ -408,4 +417,4 @@ if ($nativeAdmission) {
     });
 }
 
-echo 'Passed: '.(13+(int)$nativeAdmission)."; Failed: 0 (MariaDB activation/renewal/reproof SQL contention with synthetic OS observations only)\n";
+echo 'Passed: '.(14+(int)$nativeAdmission)."; Failed: 0 (MariaDB activation/renewal/reproof SQL contention with synthetic OS observations only)\n";
