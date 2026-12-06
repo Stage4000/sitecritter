@@ -226,6 +226,55 @@ class CustomerController
         return $this->app->redirect('/services/' . $service . '#website', 303);
     }
 
+    public function downloadInvoiceSummary(Request $request): Response
+    {
+        $this->app->auth()->refreshUser();
+        $user = $this->requireCustomer();
+        $headers = ['Cache-Control' => 'private, no-store, max-age=0', 'Referrer-Policy' => 'no-referrer'];
+        if ($user instanceof Response) {
+            return $user->withHeaders($headers);
+        }
+        if ($this->app->auth()->inCustomerSupport()) {
+            return new Response('Invoice downloads require a direct customer session.', 403, $headers);
+        }
+
+        $id = CustomerSupportGrants::id($request->route('id'));
+        if ($id === null) {
+            return new Response('Invoice summary not found.', 404, $headers);
+        }
+        $statement = $this->app->db()->pdo()->prepare(
+            "SELECT i.status, i.total_amount, i.currency, i.due_at, i.paid_at
+             FROM invoices i
+             INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id
+             WHERE i.id = :invoice_id AND i.customer_id = :customer_id AND i.status IN ('paid', 'waived')"
+        );
+        $statement->execute(['invoice_id' => $id, 'customer_id' => (int) $user['customer_id']]);
+        $invoice = $statement->fetch(PDO::FETCH_ASSOC);
+        if (!$invoice) {
+            return new Response('Invoice summary not found.', 404, $headers);
+        }
+
+        $paid = $invoice['status'] === 'paid';
+        $lines = [
+            'SiteCritter invoice summary',
+            'Invoice #' . $id,
+            'Status: ' . ($paid ? 'Paid' : 'Payment waived'),
+            'Invoice total: ' . $invoice['total_amount'] . ' ' . $invoice['currency'],
+            'Due: ' . $invoice['due_at'],
+        ];
+        if ($paid && !empty($invoice['paid_at'])) {
+            $lines[] = 'Paid: ' . $invoice['paid_at'];
+        } elseif (!$paid) {
+            $lines[] = 'No payment was collected for this invoice.';
+        }
+
+        return new Response(implode("\n", $lines) . "\n", 200, $headers + [
+            'Content-Type' => 'text/plain; charset=utf-8',
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Disposition' => 'attachment; filename="sitecritter-invoice-' . $id . '.txt"',
+        ]);
+    }
+
     public function startStripeCheckout(Request $request): Response
     {
         $user = $this->requireCustomer();

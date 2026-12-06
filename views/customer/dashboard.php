@@ -261,7 +261,7 @@ $nextAction += [
                     <div class="site-invoice-intro">
                         <h2 class="h5 mb-1" id="invoices" tabindex="-1">Invoices</h2>
                         <?php if (!$inCustomerSupport): ?>
-                            <p class="small text-muted mb-0">See what needs payment and find receipts or waived invoices in your history.</p>
+                            <p class="small text-muted mb-0">See what needs payment and download summaries of paid or waived invoices.</p>
                         <?php endif; ?>
                     </div>
                     <?php
@@ -361,6 +361,11 @@ $nextAction += [
                                                 <?php endif; ?>
                                             <?php elseif ($invoice['status'] === 'paid'): ?>
                                                 <div class="small text-muted">Paid <?= e((string) $invoice['paid_at']) ?></div>
+                                            <?php endif; ?>
+                                            <?php if (!$inCustomerSupport && in_array($invoice['status'], ['paid', 'waived'], true)): ?>
+                                                <a class="btn btn-outline-secondary btn-sm mt-1 align-self-start"
+                                                   href="/billing/invoices/<?= (int) $invoice['id'] ?>/summary"
+                                                   aria-label="Download summary for invoice #<?= (int) $invoice['id'] ?>">Download invoice summary</a>
                                             <?php endif; ?>
                                         </div>
                                     <?php endforeach; ?>

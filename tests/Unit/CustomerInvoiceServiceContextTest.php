@@ -19,14 +19,16 @@ return [
             $app = new class(['db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '',
                 'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]]]) extends Application {
                 public array $data = [];
+                public bool $supportMode = false;
 
                 public function auth(): AuthService
                 {
-                    return new class extends AuthService {
-                        public function __construct() {}
+                    return new class($this->supportMode) extends AuthService {
+                        public function __construct(private readonly bool $supportMode) {}
+                        public function refreshUser(): ?array { return $this->user(); }
                         public function user(): ?array { return ['id' => 7, 'customer_id' => 1, 'roles' => ['customer']]; }
                         public function hasRole(string $role): bool { return $role === 'customer'; }
-                        public function inCustomerSupport(): bool { return false; }
+                        public function inCustomerSupport(): bool { return $this->supportMode; }
                     };
                 }
 
@@ -64,7 +66,8 @@ return [
             };
             $app->db()->pdo()->exec(<<<'SQL'
                 CREATE TABLE invoices (id INTEGER PRIMARY KEY, customer_id INTEGER, order_id INTEGER, status TEXT,
-                    total_amount TEXT DEFAULT '19.00', due_at TEXT DEFAULT '2026-12-02', paid_at TEXT);
+                    total_amount TEXT DEFAULT '19.00', currency TEXT DEFAULT 'USD',
+                    due_at TEXT DEFAULT '2026-12-02', paid_at TEXT);
                 CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT);
                 CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
                 CREATE TABLE services (id INTEGER PRIMARY KEY, customer_id INTEGER, plan_id INTEGER, name TEXT,
@@ -83,7 +86,8 @@ return [
                     (104,20), (105,10), (105,NULL), (106,20);
                 INSERT INTO invoices (id,customer_id,order_id,status) VALUES (201,1,101,'unpaid'), (202,1,102,'paid'),
                     (203,1,103,'unpaid'), (204,1,104,'unpaid'), (205,1,105,'waived'),
-                    (206,1,106,'unpaid'), (207,1,107,'unpaid'), (208,2,106,'unpaid');
+                    (206,1,106,'paid'), (207,1,107,'unpaid'), (208,2,106,'paid');
+                UPDATE invoices SET paid_at='2026-12-01 18:10:05', total_amount='82.19', currency='CAD' WHERE id=202;
                 SQL);
             (new CustomerController($app))->dashboard(new Request('GET', '/dashboard', [], [], '', []));
             $invoices = array_column($app->data['invoices'], null, 'id');
@@ -110,6 +114,33 @@ return [
             test_assert_same(4, substr_count($output, 'action="/billing/checkout"'));
             $support = $render(array_replace($app->data, ['inCustomerSupport' => true, 'support_ordering_enabled' => true]));
             test_assert_true(!str_contains($support, 'Service: <a'));
+            test_assert_true(!str_contains($support, '/summary'));
+            test_assert_same(2, substr_count($output, '/summary"'));
+            test_assert_true(str_contains($output, '/billing/invoices/202/summary'));
+            test_assert_true(str_contains($output, '/billing/invoices/205/summary'));
+
+            $app->router()->get('/billing/invoices/{id}/summary', [CustomerController::class, 'downloadInvoiceSummary']);
+            $summary = static fn (string $id): Response => $app->router()->dispatch(
+                new Request('GET', '/billing/invoices/' . $id . '/summary', ['customer_id' => '2'], [], '', []), $app
+            );
+            $part = static fn (Response $response, string $key): mixed =>
+                (new ReflectionProperty(Response::class, $key))->getValue($response);
+            $paid = $summary('202');
+            test_assert_same(200, $part($paid, 'status'));
+            test_assert_same('attachment; filename="sitecritter-invoice-202.txt"', $part($paid, 'headers')['Content-Disposition']);
+            test_assert_same('private, no-store, max-age=0', $part($paid, 'headers')['Cache-Control']);
+            test_assert_same('text/plain; charset=utf-8', $part($paid, 'headers')['Content-Type']);
+            test_assert_true(str_contains($part($paid, 'body'), "Status: Paid\nInvoice total: 82.19 CAD"));
+            test_assert_true(str_contains($part($paid, 'body'), 'Paid: 2026-12-01 18:10:05'));
+            $waived = $part($summary('205'), 'body');
+            test_assert_true(str_contains($waived, 'Status: Payment waived'));
+            test_assert_true(str_contains($waived, 'No payment was collected'));
+            test_assert_true(!str_contains($waived, 'Paid:'));
+            foreach (['201', '206', '208', '999', '202e0'] as $unavailable) {
+                test_assert_same(404, $part($summary($unavailable), 'status'));
+            }
+            $app->supportMode = true;
+            test_assert_same(403, $part($summary('202'), 'status'));
         } finally {
             $_SESSION = $session;
         }
