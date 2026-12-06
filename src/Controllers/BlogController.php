@@ -393,7 +393,8 @@ final class BlogController
                     if(is_array($context['article']['content']['body']??null)&&$raw['body_mode']!=='structured')throw new BlogConflict('Open the structured article editor to keep every section.');
                     $raw['body']=\App\Services\BlogArticleBody::fromInput($raw);
                     $saved=$this->app->blog()->saveDraft($customer,$service,$id,$raw,$revision,(int)$user['id']);
-                flash('success','Article draft saved. It is not published.');return $this->app->redirect('/services/'.$service.'/articles/'.$saved.$draftListContext);
+                    \flash('success', 'Article draft saved. It is not published.');
+                    return $this->app->redirect('/services/' . $service . '/articles/' . $saved . $draftListContext);
                 }
             }catch(BlogConflict){
                 $notice=$id===null
