@@ -514,6 +514,25 @@ for(const [width,theme,javascript] of [[390,'dark',false],[1280,'light',true]])t
     assert.equal(await rows.count(),2);
     await fits(page);
 });
+test('saved DNS copy copies the exact filtered value and offers a keyboard fallback',async t=>{
+    const {page,context}=await environment(t,{width:390});
+    await context.grantPermissions(['clipboard-read','clipboard-write'],{origin});
+    await page.goto(origin+'/services/10?dns_type=TXT&dns_host=selector#dns-records');
+    const dns=page.getByRole('list',{name:'Saved DNS records'});
+    const card=dns.getByRole('listitem');
+    const [host,value]=await card.locator('code').allTextContents();
+    assert.equal(host,'selector._domainkey');
+    const copy=card.getByRole('button',{name:/Copy DNS value for TXT selector/});
+    await copy.press('Enter');
+    await page.locator('[data-dns-copy-status]').filter({hasText:'Value copied.'}).waitFor();
+    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),value);
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw new DOMException('denied','NotAllowedError');}}}));
+    await card.getByRole('button',{name:/Copy DNS host for TXT selector/}).press('Enter');
+    await page.locator('[data-dns-copy-status]').filter({hasText:'Host selected.'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.getSelection().toString()),host);
+    await fits(page);
+});
+
 test('saved DNS host search combines with type and keeps raw record values private to the owned service',async t=>{
     const {page}=await environment(t,{width:390,theme:'light',javascript:false});
     await page.goto(origin+'/services/10#dns-records');
@@ -807,5 +826,22 @@ test('keyboard copy uses the real Clipboard API and falls back to manual selecti
     await button.press('Enter');
     await settings.getByText('Settings selected. Use your device’s Copy command.',{exact:true}).waitFor();
     assert.equal(await note.evaluate(el=>document.activeElement===el&&el.selectionStart===0&&el.selectionEnd===el.value.length),true);
+    await fits(page);
+});
+
+test('mailbox domain filter selects the exact saved domain at 320px without JavaScript',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/25#business-email');
+    const mailbox=page.getByRole('search',{name:'Find a mailbox'});
+    await mailbox.getByRole('combobox',{name:'Mailbox domain'}).selectOption('second.example.invalid');
+    await mailbox.getByRole('button',{name:'Find'}).press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('mailbox_domain')==='second.example.invalid'&&url.hash==='#business-email');
+    await page.getByText('Showing 1 of 2 saved mailboxes.',{exact:true}).waitFor();
+    const selected=page.getByRole('region',{name:'billing@second.example.invalid',exact:true});
+    assert.ok(await selected.locator('input[name="mailbox_domain"][value="second.example.invalid"]').count()>0);
+    assert.equal(await page.getByRole('region',{name:'info@first.example.invalid',exact:true}).count(),0);
+    await mailbox.getByRole('link',{name:'Show all mailboxes'}).press('Enter');
+    await page.waitForURL(origin+'/services/25#business-email');
+    assert.equal(await page.getByRole('region',{name:'info@first.example.invalid',exact:true}).count(),1);
     await fits(page);
 });

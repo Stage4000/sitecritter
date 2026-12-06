@@ -78,6 +78,43 @@ final class StoreProducts
         ];
     }
 
+    /** Export a bounded, private view of saved product drafts across every list page.
+     * @return array<mixed>
+     */
+    public function catalogWorksheet(int $customerId, int $serviceId, string $search = '', string $availability = ''): array
+    {
+        if (!mb_check_encoding($search, 'UTF-8') || mb_strlen($search, 'UTF-8') > 80
+            || preg_match('/[\x00-\x1F\x7F]/', $search) === 1
+            || !in_array($availability, ['', 'available', 'unavailable'], true)) {
+            throw new StoreProductValidation('Choose a valid name, SKU or availability filter.');
+        }
+        $site = $this->ownedSite($customerId, $serviceId);
+        $websiteId = (int) $site['id'];
+        $sql = 'SELECT d.id, d.revision, d.name, d.sku, d.price_usd, d.available
+            FROM website_store_products d
+            INNER JOIN websites w ON w.id = d.website_id
+            INNER JOIN services s ON s.id = w.service_id
+            INNER JOIN plans p ON p.id = s.plan_id
+            WHERE d.website_id = :website AND s.customer_id = :customer AND s.id = :service
+                AND s.service_type = \'website_hosting\' AND p.builder_enabled = 1 AND w.builder_enrolled = 1';
+        $parameters = ['website'=>$websiteId, 'customer'=>$customerId, 'service'=>$serviceId];
+        if (trim($search) !== '') {
+            $pattern = '%' . strtr(trim($search), ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+            $sql .= " AND (d.name LIKE :search_name ESCAPE '!' OR d.sku LIKE :search_sku ESCAPE '!')";
+            $parameters['search_name'] = $pattern;
+            $parameters['search_sku'] = $pattern;
+        }
+        if ($availability !== '') {
+            $sql .= ' AND d.available = :available';
+            $parameters['available'] = $availability === 'available' ? 1 : 0;
+        }
+        $products = $this->rows($sql . ' ORDER BY d.id DESC LIMIT 5001', $parameters);
+        if (count($products) > 5000) {
+            throw new StoreProductValidation('More than 5,000 product drafts match. Narrow your filters before downloading.');
+        }
+        return ['website'=>$site, 'products'=>$products, 'recordedAt'=>gmdate('Y-m-d H:i:s') . ' UTC'];
+    }
+
     /** Saved product presentation only; all data retains the existing owner/site scope.
      * @return array<mixed>
      */
