@@ -5,6 +5,7 @@ from contextlib import ExitStack, closing
 import hashlib
 import http.client
 import os
+import dataclasses
 from pathlib import Path
 import re
 import secrets
@@ -17,6 +18,8 @@ sys.dont_write_bytecode = True
 import TenantPhpDatabaseAcceptance as native
 from FrontendTlsObservationTest import Certificates, listener_reader, tls
 import frontend_serving_store as serving
+import frontend_prospective_routes as routes
+import types
 
 sql = native.sql
 DEFAULT = 'default.hosting.invalid'
@@ -68,6 +71,7 @@ class GuestTls:
         targets = [tls.Target(name, '127.0.0.1', self.port, tls.namespace(), self.trust)
                    for name in sorted(native.HOSTS)]
         actual = tls.TLSObservation(read, runtime_abi=self.runtime_abi).observe(targets)['facts']
+        self.listeners, self.actual, self.owner_pid = read, actual, pid
         leaf_sha = hashlib.sha256(ssl.PEM_cert_to_DER_cert(self.leaf.read_text())).hexdigest()
         sql.require(set(actual) == set(native.HOSTS) and all(actual[name]['certificate_sha256'] == leaf_sha
                                                               for name in native.HOSTS),
@@ -99,7 +103,9 @@ def rehearse(identities, unused):
     primary, neighbor = targets
     host, other = native.HOSTS
     nonce = secrets.token_hex(32)
-    scope = dict(host=host, nonce=nonce, service_id=primary.service_id, customer_id=primary.customer_id,
+    paired_nonce = secrets.token_hex(32)
+    scope = dict(host=host, nonce=nonce, paired_nonce=paired_nonce,
+                 service_id=primary.service_id, customer_id=primary.customer_id,
                  runtime_attempt_id=41, fpm_generation=9)
     binding = serving.PrivateProbeBinding(host, primary.service_id, primary.customer_id, 1, 1, 1, 1,
                                           '0' * 64, '0' * 64)
@@ -109,6 +115,61 @@ def rehearse(identities, unused):
         fixture = GuestTls(Path(directory))
         native.stage_fpm(resources, targets, scope)
         port, admission = resources.enter_context(native.apache_fixture(targets, tls_fixture=fixture))
+        observed = fixture.actual[host]
+        owned = fixture.listeners()['facts']
+        owner_ticks = {row['owner_started_ticks'] for row in owned}
+        sql.require(len(owner_ticks) == 1, 'Distinct listener owners for marker pair')
+        approved = routes.Target(host, port, fixture.port, tls.namespace(), fixture.owner_pid, next(iter(owner_ticks)),
+                                 fixture.trust, observed['certificate_sha256'], observed['chain_sha256'])
+        checks = []
+
+        def fixed_test_readback(reservation, frame, selected_host):
+            sql.require(reservation is None and frame is None and selected_host == host, 'Wrong test authority target')
+            checks.append(selected_host)
+            return evidence
+
+        capture = routes.ProspectivePair(types.SimpleNamespace(read=fixed_test_readback), fixture.listeners,
+                         runtime_abi=fixture.runtime_abi, nonce=iter((nonce, paired_nonce)).__next__)
+        measured = capture.collect(None, None, approved)
+        sql.require(len(checks) == 3 and [row.protocol for row in measured] == ['http','https'],
+                    'Missing independently checked protocol pairs')
+        for actual, challenge in zip(measured, (nonce,paired_nonce), strict=True):
+            sql.require(actual.status == 200 and actual.challenge_body_sha256 == serving.v.digest(
+                        serving.PrivateProbeHandler.expected_body(evidence,challenge)), 'Incorrect measured challenge')
+        sql.require(measured[0].marker_sha256 != measured[1].marker_sha256, 'Marker did not bind protocol')
+        print('[PASS] Distinct HTTP and HTTPS challenges produced exact real FPM markers without publishing.', flush=True)
+
+        def refuse_pair(code, target=approved, supplied=(nonce,paired_nonce), read=fixed_test_readback,
+                        listeners=fixture.listeners):
+            candidate = routes.ProspectivePair(types.SimpleNamespace(read=read), listeners,
+                            runtime_abi=fixture.runtime_abi, nonce=iter(supplied).__next__)
+            try:
+                candidate.collect(None, None, target)
+            except serving.v.a.Denied as problem:
+                sql.require(str(problem) == 'frontend_v2_' + code, 'Unexpected route refusal: ' + str(problem))
+            else:
+                raise RuntimeError('Route pair accepted ' + code)
+
+        refuse_pair('route_challenge_reused', supplied=(nonce,nonce))
+        wrong = ('1' if approved.chain_sha256[0]=='0' else '0') + approved.chain_sha256[1:]
+        refuse_pair('route_certificate', target=dataclasses.replace(approved,chain_sha256=wrong))
+
+        def changed_readback(*args):
+            if args[2] != host:
+                raise RuntimeError('Wrong test authority host')
+            seen.append(args[2])
+            return evidence if len(seen) == 1 else dataclasses.replace(evidence,fpm_generation=10)
+
+        seen = []
+        refuse_pair('route_marker', read=changed_readback)
+
+        def different_listener():
+            captured = fixture.listeners()
+            captured['facts'][0]['owner_started_ticks'] += 1
+            return captured
+
+        refuse_pair('route_listeners', listeners=different_listener)
+        print('[PASS] Live private route pair refused repeated challenge, certificate drift, authority drift and listener drift.', flush=True)
         path = '/prospective-probe.php?nonce=' + nonce
         expected = serving.PrivateProbeHandler.expected_body(evidence, nonce)
         status, body = fixture.get(fixture.port, host, host, path)

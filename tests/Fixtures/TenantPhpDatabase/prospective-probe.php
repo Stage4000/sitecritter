@@ -8,7 +8,9 @@ $nonce = $_GET['nonce'] ?? null;
 if (PHP_SAPI !== 'fpm-fcgi' || ($_SERVER['REMOTE_ADDR'] ?? null) !== '127.0.0.1'
     || ($_SERVER['REQUEST_METHOD'] ?? null) !== 'GET' || ($_SERVER['HTTP_HOST'] ?? null) !== $probe['host']
     || array_keys($_GET) !== ['nonce'] || !is_string($nonce) || preg_match('/\A[a-f0-9]{64}\z/D', $nonce) !== 1
-    || ($_SERVER['QUERY_STRING'] ?? null) !== 'nonce=' . $nonce || !hash_equals($probe['nonce'], $nonce)) {
+    || ($_SERVER['QUERY_STRING'] ?? null) !== 'nonce=' . $nonce
+    || (!hash_equals($probe['nonce'], $nonce)
+        && (!is_string($probe['paired_nonce'] ?? null) || !hash_equals($probe['paired_nonce'], $nonce)))) {
     http_response_code(403);
     exit;
 }

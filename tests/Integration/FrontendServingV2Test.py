@@ -711,6 +711,28 @@ class ServingTests(unittest.TestCase):
         with self.assertRaises(v.a.Denied): producer.publish()
         self.assertEqual('held', v.decode(self.io.read(v.ROOT + '/floor.json', v.LIMIT))['state'])
 
+    def test_host_owned_prospective_response_requires_one_bounded_positive_result(self):
+        import frontend_prospective_routes as routes
+        frame = b'HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\n{}'
+        self.assertEqual(routes.parse(frame), b'{}')
+        self.assertEqual(routes.parse(b'HTTP/1.0 200 OK\r\n\r\n{}'), b'{}')
+        for raw in (b'', frame+b'extra', frame.replace(b'200', b'302'),
+                    frame.replace(b'Content-Length: 2', b'Content-Length: 2\r\ncontent-length: 2'),
+                    frame.replace(b'Content-Length: 2', b'Transfer-Encoding: chunked'),
+                    frame.replace(b'Content-Length: 2', b'Content-Encoding: gzip'),
+                    frame.replace(b'Content-Length: 2', b' folded'),
+                    frame.replace(b'{}', b''), frame + b'x'*routes.LIMIT):
+            with self.subTest(raw=raw[:80]),self.assertRaises(v.a.Denied):
+                routes.parse(raw)
+        tls = routes.tls.Trust(b'fixture', H)
+        target = routes.Target(HOST,80,443,1,2,3,tls,H,H)
+        self.assertEqual({(row['address'], row['port'], row['protocol']) for row in routes.ProspectivePair.expected(target).values()},
+                         {('127.0.0.1',80,'http'),('127.0.0.1',443,'https')})
+        for change in (dict(https_port=80),dict(http_port=0),dict(http_port=True),
+                       dict(host='site.customer.invalid\r\nAddress: bad'),dict(owner_pid=0),dict(chain_sha256='')):
+            with self.subTest(change=change),self.assertRaises(v.a.Denied):
+                routes.ProspectivePair.expected(dataclasses.replace(target,**change))
+
     def test_duplicate_noncanonical_and_unbounded_json_denied(self):
         for raw in (b'{"a":1,"a":2}', b'{ "a":1}', b'{"a":1.0}', b'{"a":NaN}', b'{}\n', b'', b'[]' * v.LIMIT):
             with self.subTest(raw=raw[:20]):
