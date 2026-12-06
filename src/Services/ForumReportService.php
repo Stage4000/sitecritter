@@ -32,9 +32,9 @@ final class ForumReportService
     }
 
     /** @return array<mixed> */
-    public function queue(int $customerId, int $serviceId, bool $resolved, ?int $before, ?ForumReportSearch $search = null): array
+    public function queue(int $customerId, int $serviceId, bool $resolved, ?int $before, ?ForumReportSearch $search = null, ?int $categoryId = null): array
     {
-        $context = $this->app->forumCategories()->workspace($customerId, $serviceId);
+        $context = $this->app->forumCategories()->workspace($customerId, $serviceId, $categoryId);
         $search ??= ForumReportSearch::fromInput();
         $params = ['service' => $serviceId, 'customer' => $customerId, 'resolved' => (int) $resolved];
         $cursor = '';
@@ -48,11 +48,16 @@ final class ForumReportService
             $params['title_search'] = $search->pattern();
             $params['reason_search'] = $search->pattern();
         }
+        $categoryScope = '';
+        if ($categoryId !== null) {
+            $categoryScope = ' AND c.id = :category';
+            $params['category'] = $categoryId;
+        }
         $reports = $search->error !== '' ? [] : $this->query(
             'SELECT r.id, r.reason, r.created_at, t.title AS thread_title'
             . ForumWorkspaceRules::SITE_JOINS . self::REPORT_SCOPE . self::CURRENT_DECISION
             . ' WHERE ' . ForumWorkspaceRules::SITE_SCOPE . ' AND COALESCE(d.is_resolved, 0) = :resolved'
-            . $matching . $cursor . ' ORDER BY r.id DESC LIMIT ' . (self::PAGE_SIZE + 1),
+            . $categoryScope . $matching . $cursor . ' ORDER BY r.id DESC LIMIT ' . (self::PAGE_SIZE + 1),
             $params
         )->fetchAll(PDO::FETCH_ASSOC);
         $next = count($reports) > self::PAGE_SIZE ? (int) $reports[self::PAGE_SIZE - 1]['id'] : null;
@@ -60,7 +65,7 @@ final class ForumReportService
         return [
             'service' => $context['service'], 'website' => $context['website'], 'canEdit' => true,
             'reports' => array_slice($reports, 0, self::PAGE_SIZE), 'resolved' => $resolved, 'before' => $before, 'nextBefore' => $next,
-            'reportSearch' => $search,
+            'reportSearch' => $search, 'reportCategory' => $context['category'],
         ];
     }
 

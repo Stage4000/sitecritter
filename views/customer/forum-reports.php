@@ -2,16 +2,20 @@
 $forumPath = '/services/' . (int) $service['id'] . '/forum';
 $queuePath = $forumPath . '/reports';
 $reportSearch = $reportSearch ?? \App\Services\ForumReportSearch::fromInput();
-$filterQuery = ['state' => $resolved ? 'resolved' : 'open'];
-if ($reportSearch->term !== '') $filterQuery['q'] = $reportSearch->term;
-$filterPath = $queuePath . '?' . http_build_query($filterQuery);
-$openPath = $queuePath . ($reportSearch->term === '' ? '' : '?' . http_build_query(['q' => $reportSearch->term]));
-$resolvedPath = $queuePath . '?' . http_build_query(['state' => 'resolved'] + ($reportSearch->term === '' ? [] : ['q' => $reportSearch->term]));
+$reportCategory ??= null;
+$categoryQuery = $reportCategory === null ? [] : ['category' => (int) $reportCategory['id']];
+$searchQuery = $reportSearch->term === '' ? [] : ['q' => $reportSearch->term];
+$stateQuery = ['state' => $resolved ? 'resolved' : 'open'];
+$filterPath = $queuePath . '?' . http_build_query($stateQuery + $categoryQuery + $searchQuery);
+$openQuery = $categoryQuery + $searchQuery;
+$openPath = $queuePath . ($openQuery === [] ? '' : '?' . http_build_query($openQuery));
+$resolvedPath = $queuePath . '?' . http_build_query(['state' => 'resolved'] + $openQuery);
 $detailQuery = ['queue_state' => $resolved ? 'resolved' : 'open'];
 if ($before !== null) {
     $detailQuery['queue_before'] = (int) $before;
 }
 if ($reportSearch->term !== '') $detailQuery['queue_q'] = $reportSearch->term;
+if ($reportCategory !== null) $detailQuery['queue_category'] = (int) $reportCategory['id'];
 $detailSuffix = '?' . http_build_query($detailQuery);
 ?>
 <div class="site-workspace forum-workspace">
@@ -23,6 +27,11 @@ $detailSuffix = '?' . http_build_query($detailQuery);
     $forumReportsUrl = $filterPath . ($before === null ? '' : '&before=' . (int) $before);
     require __DIR__ . '/partials/forum-workspace.php';
     ?>
+    <?php if ($reportCategory !== null): ?>
+        <p>Reports in <strong class="text-break"><?= e($reportCategory['name']) ?></strong>
+            <a class="site-link" href="<?= e($queuePath . '?' . http_build_query($stateQuery + $searchQuery)) ?>">Show reports in all categories</a>
+        </p>
+    <?php endif; ?>
     <details class="site-module-help">
         <summary>What happens when I resolve a report?</summary>
         <p>Resolving moves the saved report to the Resolved queue and records your decision. It does not lock the thread or change what visitors can see. Reopen the report if it needs another review.</p>
@@ -36,12 +45,13 @@ $detailSuffix = '?' . http_build_query($detailQuery);
 
     <form method="get" action="<?= e($queuePath) ?>" class="d-grid gap-2 mb-3" role="search" aria-label="Search owner reports">
         <input type="hidden" name="state" value="<?= $resolved ? 'resolved' : 'open' ?>">
+        <?php if ($reportCategory !== null): ?><input type="hidden" name="category" value="<?= (int) $reportCategory['id'] ?>"><?php endif; ?>
         <label for="report-search" class="form-label mb-0">Search thread titles or report reasons</label>
         <input type="search" id="report-search" name="q" class="form-control" maxlength="120" value="<?= e($reportSearch->value) ?>" aria-describedby="report-search-hint<?= $reportSearch->error !== '' ? ' report-search-error' : '' ?>"<?= $reportSearch->error !== '' ? ' aria-invalid="true"' : '' ?>>
         <p id="report-search-hint" class="mb-0">Search this website's <?= $resolved ? 'resolved' : 'open' ?> reports.</p>
         <div class="d-flex flex-wrap gap-2 align-items-center">
             <button type="submit" class="btn btn-primary">Search reports</button>
-            <?php if ($reportSearch->term !== '' || $reportSearch->error !== ''): ?><a class="site-link" href="<?= e($queuePath . '?state=' . ($resolved ? 'resolved' : 'open')) ?>">Clear search</a><?php endif; ?>
+            <?php if ($reportSearch->term !== '' || $reportSearch->error !== ''): ?><a class="site-link" href="<?= e($queuePath . '?' . http_build_query($stateQuery + $categoryQuery)) ?>">Clear search</a><?php endif; ?>
         </div>
     </form>
 
@@ -57,10 +67,10 @@ $detailSuffix = '?' . http_build_query($detailQuery);
                 <p>No <?= $resolved ? 'resolved' : 'open' ?> reports match this search. Try a shorter title or reason, clear the search, or check the other status above.</p>
             <?php elseif ($resolved): ?>
                 <p>Reports appear here after a decision is saved.</p>
-                <div><a class="site-link" href="<?= e($queuePath) ?>">View open reports</a></div>
+                <div><a class="site-link" href="<?= e($openPath) ?>">View open reports</a></div>
             <?php else: ?>
                 <p>Nothing is waiting for review. To flag an issue, open a thread and choose Report thread.</p>
-                <div><a class="site-link" href="<?= e($forumPath) ?>/threads">Browse threads</a></div>
+                <div><a class="site-link" href="<?= e($forumPath . '/threads' . ($categoryQuery === [] ? '' : '?' . http_build_query($categoryQuery))) ?>">Browse threads</a></div>
             <?php endif; ?>
         </section>
     <?php else: ?>

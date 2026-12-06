@@ -61,8 +61,10 @@ final class ForumReportController
                     return $this->unavailable(404);
                 }
                 $search = ForumReportSearch::fromInput($request->input('q'));
+                $categoryInput = $request->input('category');
+                $category = $categoryInput === null ? null : $this->id($categoryInput);
                 return $this->app->render('customer/forum-reports',
-                    $reports->queue($customerId, $serviceId, $state === 'resolved', $before, $search) + $navigation,
+                    $reports->queue($customerId, $serviceId, $state === 'resolved', $before, $search, $category) + $navigation,
                     $search->error === '' ? 200 : 422)->withHeaders(['Cache-Control' => 'private, no-store']);
             }
 
@@ -189,6 +191,11 @@ final class ForumReportController
         $query = $before === false ? ['queue_state' => $state] : ['queue_state' => $state, 'queue_before' => $before];
         $search = ForumReportSearch::fromInput($request->input('queue_q'));
         if ($search->error === '' && $search->term !== '') $query['queue_q'] = $search->term;
+        $categoryInput = $request->input('queue_category');
+        if (is_string($categoryInput) || is_int($categoryInput)) {
+            $category = filter_var($categoryInput, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+            if ($category !== false) $query['queue_category'] = $category;
+        }
         return $query;
     }
 

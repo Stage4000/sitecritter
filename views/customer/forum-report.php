@@ -15,6 +15,7 @@ if (isset($queueQuery['queue_before'])) {
 if (isset($queueQuery['queue_q'])) {
     $backQuery['q'] = $queueQuery['queue_q'];
 }
+if (isset($queueQuery['queue_category'])) $backQuery['category'] = $queueQuery['queue_category'];
 $queueReturnPath = $queuePath . ($backQuery === [] ? '' : '?' . http_build_query($backQuery));
 $submittedDecision = match ($submittedAction) {
     'resolve' => 'Resolve report',
