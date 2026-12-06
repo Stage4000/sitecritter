@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 407,
-  "remainingTo1000": 593,
-  "registryDefinitions": 404,
-  "verifiedOriginalSectionDesigns": 312,
+  "acceptedFloor": 419,
+  "remainingTo1000": 581,
+  "registryDefinitions": 416,
+  "verifiedOriginalSectionDesigns": 324,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 52,
-    "content": 35,
-    "cta": 25,
-    "facts": 37,
-    "faq": 36,
-    "features": 33,
-    "form": 25,
-    "gallery": 28,
+    "cards": 53,
+    "content": 36,
+    "cta": 26,
+    "facts": 39,
+    "faq": 37,
+    "features": 34,
+    "form": 26,
+    "gallery": 29,
     "hero": 38,
-    "pricing": 32,
-    "process": 39,
-    "testimonials": 24
+    "pricing": 33,
+    "process": 40,
+    "testimonials": 25
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -800,10 +800,27 @@
         "content": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/civic-wayfinding-editions.json": {
+      "entries": 12,
+      "types": {
+        "facts": 2,
+        "cta": 1,
+        "faq": 1,
+        "process": 1,
+        "cards": 1,
+        "pricing": 1,
+        "features": 1,
+        "content": 1,
+        "gallery": 1,
+        "testimonials": 1,
+        "form": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "407 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "419 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -869,18 +886,18 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-cta-groomer-first-visit-salon-ledge",
-    "section-facts-boarding-handoff-four-corners",
-    "section-process-pet-sitter-access-checkpoints",
-    "section-faq-pet-adoption-aftercare-drawer",
-    "section-pricing-dog-walker-visit-comparison-book",
-    "section-cards-rescue-volunteer-role-crossroads",
-    "section-features-foster-room-reading-rail",
-    "section-form-pet-grooming-quiet-visit-intake",
-    "section-testimonials-training-practice-conversation",
-    "section-gallery-pet-boarding-space-photo-index",
-    "section-content-cat-visits-quiet-room-folio",
-    "section-facts-adoption-meet-join-notice-strip"
+    "section-facts-station-information-twin-timetable",
+    "section-cta-service-change-corner-notice",
+    "section-faq-community-shuttle-accordion-desk",
+    "section-process-public-service-request-spine",
+    "section-cards-district-services-heading-ledger",
+    "section-pricing-community-room-access-rate-matrix",
+    "section-features-route-reading-zigzag-milestones",
+    "section-content-archive-reading-room-overview-folio",
+    "section-gallery-civic-exhibit-contact-sheet-wings",
+    "section-testimonials-public-consultation-contrast-leaves",
+    "section-form-public-visit-access-question-counter",
+    "section-facts-civic-venue-reach-us-mini-switchboard"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1050,6 +1067,24 @@
       "section-gallery-pet-boarding-space-photo-index",
       "section-content-cat-visits-quiet-room-folio",
       "section-facts-adoption-meet-join-notice-strip"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all twelve designs."
+  },
+  "civicDraftBatch": {
+    "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
+    "ids": [
+      "section-facts-station-information-twin-timetable",
+      "section-cta-service-change-corner-notice",
+      "section-faq-community-shuttle-accordion-desk",
+      "section-process-public-service-request-spine",
+      "section-cards-district-services-heading-ledger",
+      "section-pricing-community-room-access-rate-matrix",
+      "section-features-route-reading-zigzag-milestones",
+      "section-content-archive-reading-room-overview-folio",
+      "section-gallery-civic-exhibit-contact-sheet-wings",
+      "section-testimonials-public-consultation-contrast-leaves",
+      "section-form-public-visit-access-question-counter",
+      "section-facts-civic-venue-reach-us-mini-switchboard"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all twelve designs."
   }

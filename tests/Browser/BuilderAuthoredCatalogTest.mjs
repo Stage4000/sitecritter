@@ -44,6 +44,8 @@ for(const id of ["section-faq-stock-collection-flip-stand","section-facts-tailor
 
 for(const id of ["section-cta-groomer-first-visit-salon-ledge","section-facts-boarding-handoff-four-corners","section-process-pet-sitter-access-checkpoints","section-faq-pet-adoption-aftercare-drawer","section-pricing-dog-walker-visit-comparison-book","section-cards-rescue-volunteer-role-crossroads","section-features-foster-room-reading-rail","section-form-pet-grooming-quiet-visit-intake","section-testimonials-training-practice-conversation","section-gallery-pet-boarding-space-photo-index","section-content-cat-visits-quiet-room-folio","section-facts-adoption-meet-join-notice-strip"])artDirectionReflowIds.add(id);
 
+for(const id of ["section-facts-station-information-twin-timetable","section-cta-service-change-corner-notice","section-faq-community-shuttle-accordion-desk","section-process-public-service-request-spine","section-cards-district-services-heading-ledger","section-pricing-community-room-access-rate-matrix","section-features-route-reading-zigzag-milestones","section-content-archive-reading-room-overview-folio","section-gallery-civic-exhibit-contact-sheet-wings","section-testimonials-public-consultation-contrast-leaves","section-form-public-visit-access-question-counter","section-facts-civic-venue-reach-us-mini-switchboard"])artDirectionReflowIds.add(id);
+
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
 function visibleCopy(value,key=''){

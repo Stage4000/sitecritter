@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 407,
+  "verifiedDesigns": 419,
   "target": 1000,
-  "remaining": 593,
+  "remaining": 581,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "407 verified layouts. The latest companion-care layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "419 verified layouts. The latest civic-wayfinding layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -538,6 +538,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-district-services-heading-ledger",
+      "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-donation-dropoff-counter-rhythm",
       "source": "config/builder-section-contributions/neighborhood-editions.json",
       "type": "cards",
@@ -738,6 +744,12 @@
     {
       "id": "section-content-approval-reading-boundary",
       "source": "config/builder-section-contributions/context-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-archive-reading-room-overview-folio",
+      "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1042,6 +1054,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-service-change-corner-notice",
+      "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-shared-table-correspondence",
       "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "cta",
@@ -1104,6 +1122,12 @@
     {
       "id": "section-facts-captioned-preparation",
       "source": "config/builder-section-contributions/facts-and-answers.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-civic-venue-reach-us-mini-switchboard",
+      "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1234,6 +1258,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-station-information-twin-timetable",
+      "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-tailor-appointment-day-panels",
       "source": "config/builder-section-contributions/retail-counter-editions.json",
       "type": "facts",
@@ -1278,6 +1308,12 @@
     {
       "id": "section-faq-commission-decision-narrow-notes",
       "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-community-shuttle-accordion-desk",
+      "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -1522,6 +1558,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-route-reading-zigzag-milestones",
+      "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-seasonal-shelf-sign-cards",
       "source": "config/builder-section-contributions/retail-counter-editions.json",
       "type": "features",
@@ -1660,6 +1702,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-public-visit-access-question-counter",
+      "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-reply-rail",
       "source": "config/builder-section-contributions/contact-conversations.json",
       "type": "form",
@@ -1722,6 +1770,12 @@
     {
       "id": "section-gallery-chapter-break-essay",
       "source": "config/builder-media-contributions/gallery-visitor-studies.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-civic-exhibit-contact-sheet-wings",
+      "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -1896,6 +1950,12 @@
     {
       "id": "section-pricing-commercial-sidenote",
       "source": "config/builder-media-contributions/service-decision-pages.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-community-room-access-rate-matrix",
+      "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -2200,6 +2260,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-public-service-request-spine",
+      "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-release-descent",
       "source": "config/builder-section-contributions/commerce-service-expansion.json",
       "type": "process",
@@ -2328,6 +2394,12 @@
     {
       "id": "section-testimonials-principle-reference-plates",
       "source": "config/builder-section-contributions/principle-art-direction.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-public-consultation-contrast-leaves",
+      "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -2495,17 +2567,17 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-cta-groomer-first-visit-salon-ledge",
-    "section-facts-boarding-handoff-four-corners",
-    "section-process-pet-sitter-access-checkpoints",
-    "section-faq-pet-adoption-aftercare-drawer",
-    "section-pricing-dog-walker-visit-comparison-book",
-    "section-cards-rescue-volunteer-role-crossroads",
-    "section-features-foster-room-reading-rail",
-    "section-form-pet-grooming-quiet-visit-intake",
-    "section-testimonials-training-practice-conversation",
-    "section-gallery-pet-boarding-space-photo-index",
-    "section-content-cat-visits-quiet-room-folio",
-    "section-facts-adoption-meet-join-notice-strip"
+    "section-facts-station-information-twin-timetable",
+    "section-cta-service-change-corner-notice",
+    "section-faq-community-shuttle-accordion-desk",
+    "section-process-public-service-request-spine",
+    "section-cards-district-services-heading-ledger",
+    "section-pricing-community-room-access-rate-matrix",
+    "section-features-route-reading-zigzag-milestones",
+    "section-content-archive-reading-room-overview-folio",
+    "section-gallery-civic-exhibit-contact-sheet-wings",
+    "section-testimonials-public-consultation-contrast-leaves",
+    "section-form-public-visit-access-question-counter",
+    "section-facts-civic-venue-reach-us-mini-switchboard"
   ]
 }
