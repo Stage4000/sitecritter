@@ -105,14 +105,18 @@ def probe(host, protocol, handler, *, sid=0, cid=0, sni=None, authorizer='$gener
 
 
 @functools.lru_cache(maxsize=2)
-def fixture(second_held=False, cutover_raw=None):
+def fixture(second_held=False, cutover_raw=None, profile_version=4):
     inventory = [dict(domain_name=HOST, service_id=1, customer_id=2, status='dns_ready', is_primary=1)]
     cutover = v.decode(cutover_raw) if cutover_raw is not None else dict(legacy_processes=[], remaining_processes=[], legacy_listeners=[], remaining_listeners=[])
     routing = {}
     for protocol in ('http', 'https'):
         routing['default:' + protocol] = probe('unknown.example.invalid', protocol, 'denied')
         routing['panel:' + protocol] = probe(PANEL, protocol, 'panel')
-        routing[HOST + ':' + protocol] = probe(HOST, protocol, 'fpm', sid=1, cid=2)
+        case = HOST + ':' + protocol
+        routing[case] = probe(HOST, protocol, 'fpm', sid=1, cid=2)
+        if profile_version == 5:
+            routing[case].pop('body_sha256')
+            routing[case]['marker_sha256'] = '$prospective:' + case
     routing[HOST + ':wrong-sni'] = probe(HOST, 'https', 'denied', sni='wrong.example.invalid')
     routing[HOST + ':old-authorizer'] = probe(HOST, 'https', 'denied', authorizer=0)
     if second_held:
@@ -136,7 +140,7 @@ def fixture(second_held=False, cutover_raw=None):
                     routing=routing)
     configuration = dict(files={v.process_observation.LAYOUT.master:H}, environment_sha256=H,
                          cohort_key_sha256=H, worker_uid=33, probe_port=990)
-    plan = v.canonical(dict(version=4, purpose='frontend-serving-profile', panel_host=PANEL,
+    plan = v.canonical(dict(version=profile_version, purpose='frontend-serving-profile', panel_host=PANEL,
                             bootstrap_mpm_generation=0, executable_images=images, apache_configuration=configuration, expected=expected))
     inventory_sha = v.digest(v.canonical(inventory))
     initial = php('accepted', v.digest(plan), 'e' * 64, 'f' * 64, inventory_sha)
@@ -159,7 +163,7 @@ def fixture(second_held=False, cutover_raw=None):
     manifest = v.canonical(dict(version=2, purpose='frontend-serving-manifest', **shared,
                                artifact_sha256=v.digest(artifact), inventory=inventory, retained=[], publication=publication,
                                routes=routes))
-    accepted = v.canonical(dict(version=4, purpose='native-frontend-serving-acceptance', profile_sha256=v.digest(plan),
+    accepted = v.canonical(dict(version=profile_version, purpose='native-frontend-serving-acceptance', profile_sha256=v.digest(plan),
                                bundle_sha256='b' * 64, source_sha256='c' * 64, producer_sha256='d' * 64,
                                boot_id=BOOT, minimum_generation=9, evidence_sha256=H))
     results = {mode: php(mode, v.digest(plan), v.digest(artifact), v.digest(manifest), inventory_sha)
@@ -227,7 +231,14 @@ class Observer:
                         candidate_sha256=manifest['candidate_sha256'])
         bindings['configuration_sha256'] = v.process_observation.configuration_digest(
             plan['apache_configuration'], manifest['generation'], v.decode(frame.artifact)['fragments'], v.digest(frame.manifest))
+        markers = {}
+        if plan['version'] == 5:
+            _, _, contexts = v.pair(frame.artifact,frame.manifest)
+            markers = v.prospective_rows(manifest,contexts)
+            bindings.update({f'prospective:{name}':marker for name,marker in markers.items()})
         facts = {key: v.resolve(value, bindings) for key, value in plan['expected'].items()}
+        for name in markers:
+            facts['routing'][name]['challenge_body_sha256'] = v.digest(f'{name}:{self.clock.now}'.encode())
         old = v.decode(previous.proof) if previous is not None else None
         old_cohort = old['observations']['cohort']['facts'] if old else None
         new = old is not None and old['generation'] != manifest['generation']
@@ -710,6 +721,62 @@ class ServingTests(unittest.TestCase):
         producer = v.Producer(self.source, self.observer, self.store, self.policy, self.clock, reservation)
         with self.assertRaises(v.a.Denied): producer.publish()
         self.assertEqual('held', v.decode(self.io.read(v.ROOT + '/floor.json', v.LIMIT))['state'])
+
+    def test_v5_prospective_routing_binds_both_transport_markers_and_distinct_challenges(self):
+        self.data = copy.deepcopy(fixture(True, profile_version=5))
+        self.io = MemoryIO(bootstrap(self.data)); self.store = s.PublicationStore(self.io)
+        self.source = Source(self.data)
+        snapshot = self.publish()
+        manifest, contexts, proof = v.validate(snapshot,self.clock)
+        captures = proof['observations']['routing']['facts']
+        markers = v.prospective_rows(manifest,contexts)
+        first, second = HOST + ':http', HOST + ':https'
+        self.assertEqual(set(markers),{first,second})
+        self.assertNotEqual(markers[first],markers[second])
+        self.assertTrue(all(captures[case]['marker_sha256']==marker for case,marker in markers.items()))
+        self.assertNotEqual(captures[first]['challenge_body_sha256'],captures[second]['challenge_body_sha256'])
+        self.assertIn('body_sha256',captures['held.second.invalid:https'])
+        for mutate in (
+            lambda rows: rows[first].pop('challenge_body_sha256'),
+            lambda rows: rows[first].update(challenge_body_sha256=rows[second]['challenge_body_sha256']),
+            lambda rows: rows[first].update(challenge_body_sha256=rows[second]['marker_sha256']),
+            lambda rows: rows[first].update(marker_sha256=rows[second]['marker_sha256']),
+            lambda rows: rows[first].update(body_sha256=rows[first]['marker_sha256']),
+            lambda rows: rows['held.second.invalid:https'].update(challenge_body_sha256='a'*64),
+        ):
+            with self.subTest(mutate=mutate),self.assertRaises(v.a.Denied):
+                v.validate(self.rewrite(snapshot,'proof',lambda p:mutate(p['observations']['routing']['facts'])),self.clock)
+
+    def test_v5_renewal_rejects_fresh_timestamps_with_preceding_challenge_digest(self):
+        self.data = copy.deepcopy(fixture(profile_version=5))
+        self.io = MemoryIO(bootstrap(self.data)); self.store = s.PublicationStore(self.io)
+        self.source = Source(self.data)
+        previous = self.publish()
+        old = v.decode(previous.proof)
+        first = HOST + ':http'
+        reused = old['observations']['routing']['facts'][first]['challenge_body_sha256']
+        self.source.renewal = True; self.clock.now += 10_000_000_000; self.clock.wall += 10
+
+        def replay(observed):
+            observed['routing']['facts'][first]['challenge_body_sha256'] = reused
+            return observed
+
+        self.observer.transform = replay
+        with self.assertRaisesRegex(v.a.Denied,'prospective_challenge_replay'):
+            self.producer.publish(renewal=True)
+        self.assertEqual(self.store.read(),previous)
+        self.observer.transform = lambda value:value
+        renewed = self.producer.publish(renewal=True)
+        self.assertTrue(v.challenges(v.decode(renewed.proof)).isdisjoint(v.challenges(old)))
+
+    def test_prospective_marker_identity_matches_exact_nonced_protocol_body(self):
+        probe = s.PrivateProbeBinding(HOST,1,2,3,4,5,9,H,H)
+        reading = s.PrivateProspectiveEvidence(probe,101,102,103,H)
+        for kind,nonce in (('http','a'*64),('https','b'*64)):
+            normalized = v.decode(s.PrivateProbeHandler.expected_body(reading,nonce))
+            self.assertEqual(normalized.pop('nonce'),nonce)
+            normalized['protocol'] = kind
+            self.assertEqual(v.prospective_marker_digest(HOST,kind,1,2,102,103),v.digest(v.canonical(normalized)))
 
     def test_host_owned_prospective_response_requires_one_bounded_positive_result(self):
         import frontend_prospective_routes as routes

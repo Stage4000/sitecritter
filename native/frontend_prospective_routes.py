@@ -153,8 +153,9 @@ class ProspectivePair:
             stable = v.decode(body)
             if stable.pop('nonce',None) != challenge:
                 v.refuse('route_marker')
-            stable['protocol'] = proto
-            results.append(Marker(proto,200,v.digest(body),v.digest(v.canonical(stable))))
+            marker = v.prospective_marker_digest(stable['host'],proto,stable['service_id'],stable['customer_id'],
+                                                  stable['runtime_attempt_id'],stable['fpm_generation'])
+            results.append(Marker(proto,200,v.digest(body),marker))
         remaining()
         return tuple(results)
 

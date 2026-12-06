@@ -53,3 +53,18 @@ legacy installer rejects candidate files and does not read the review receipt.
 The runtime's root acceptance remains independent; the reviewed units stay in
 memory and the candidate config remains disabled. Do not copy the rendered
 files into service paths or use review success as evidence of public serving.
+
+### Prospective routing proof inputs
+
+Profile version 5 explicitly distinguishes the repeatable, protocol-bound
+`marker_sha256` of the verified FPM identity from each measured response's
+`challenge_body_sha256`. Neither digest substitutes for the other. Positive
+HTTP and HTTPS routes must contribute separate non-replayed challenge digests;
+the producer refuses any that overlap the preceding validated proof. Version 4
+retains its earlier exact matching rules and does not adopt these fields.
+Version 5 leaves held and negative case schemas unchanged.
+
+This verifies the proof shape and archived binding. It does not supply the
+missing root observer or independently approve its measurements. In particular,
+the private positive response proves its protocol and FPM marker, not the
+measured authorizer generation in the complete routing scope.
