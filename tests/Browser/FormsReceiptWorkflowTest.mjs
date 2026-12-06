@@ -811,3 +811,40 @@ test('dashboard opens the real form inbox, and filter recovery preserves archive
     const final=await fixture({method:'GET',path:'/services/10/forms',customer:1});
     assert.equal(final.state.jobs,seeded.state.jobs);
 });
+
+test('Forms received-date filter narrows saved results and survives the keyboard-only archive round trip', async t => {
+    const { page, fixture, redirects, unexpected } = await environment(t, { width: 390, javascript: false });
+    await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, seedInbox: true,
+        seedInboxDates: true, seedAlertAttention: true });
+    await page.goto(inbox + '?q=visitor&alerts=attention');
+    await page.getByText('Filter by received date', { exact: true }).press('Enter');
+    await page.getByLabel('Received from', { exact: true }).fill('2026-12-05');
+    await page.getByLabel('Received through', { exact: true }).fill('2026-12-05');
+    await page.getByRole('button', { name: 'Apply date filter' }).press('Enter');
+    await page.waitForURL(url => url.searchParams.get('received_through') === '2026-12-05');
+    assert.equal(await page.locator('.message-card').count(), 1);
+    await page.locator('#website-message-27').press('Enter');
+    await page.getByRole('button', { name: 'Archive message' }).press('Enter');
+    await page.getByText('This message is saved in your archive.', { exact:true }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('q'), 'visitor');
+    assert.equal(new URL(page.url()).searchParams.get('received_from'), '2026-12-05');
+    assert.equal(new URL(page.url()).searchParams.get('received_through'), '2026-12-05');
+    await page.getByRole('link', { name:'Back to messages', exact:true }).press('Enter');
+    await page.getByRole('heading', { name:'No matching messages', exact:true }).waitFor();
+    await page.getByRole('link', { name: /Archive \(/ }).press('Enter');
+    await page.waitForURL(url => url.searchParams.get('view') === 'archived');
+    assert.equal(await page.locator('.message-card').count(), 2);
+    const clear = page.getByRole('link', { name:'Clear date filter', exact:true });
+    const target = new URL(await clear.getAttribute('href'), platformOrigin);
+    assert.equal(target.searchParams.has('received_from'), false);
+    assert.equal(target.searchParams.get('view'), 'archived');
+    assert.equal(target.searchParams.get('alerts'), 'attention');
+    assert.equal(target.searchParams.get('q'), 'visitor');
+    const invalid = await page.goto(inbox + '?received_from=2026-12-06&received_through=2026-12-05');
+    assert.equal(invalid.status(), 422);
+    assert.match(await page.getByRole('alert').innerText(), /Showing this folder without a date filter/);
+    const foreign = await fixture({ method:'GET', path:'/services/10/forms', query:{received_through:'2026-12-05'}, customer:2 });
+    assert.equal(foreign.status, 404);
+    assert.deepEqual(redirects, [{ status:302, path:'/services/10/forms/27?alerts=attention&q=visitor&received_from=2026-12-05&received_through=2026-12-05' }]);
+    assert.deepEqual(unexpected, []);
+});

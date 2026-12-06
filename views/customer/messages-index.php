@@ -4,13 +4,15 @@ $messageArchiveView = !empty($archiveView);
 $messageAttention = !empty($alertAttention);
 $messageSearch = $messageSearch ?? '';
 $messageSourcePage = $messageSourcePage ?? null;
+$messageDates = $messageDates ?? null;
+$filterDatesActive = $messageDates?->active() ?? false;
 $messageFolder = $messageArchiveView ? 'archived' : null;
-$messageListUrl = static function (?string $folder, bool $attention, ?int $cursor = null, bool $clearSearch = false, bool $clearPage = false) use ($messageWorkspacePath, $messageSearch, $messageSourcePage): string {
-    $query = http_build_query(['view'=>$folder, 'before'=>$cursor, 'alerts'=>$attention ? 'attention' : null, 'q'=>$clearSearch || $messageSearch === '' ? null : $messageSearch, 'source_page'=>$clearPage ? null : $messageSourcePage]);
+$messageListUrl = static function (?string $folder, bool $attention, ?int $cursor = null, bool $clearSearch = false, bool $clearPage = false, bool $clearDates = false) use ($messageWorkspacePath, $messageSearch, $messageSourcePage, $messageDates): string {
+    $query = http_build_query(['view'=>$folder, 'before'=>$cursor, 'alerts'=>$attention ? 'attention' : null, 'q'=>$clearSearch || $messageSearch === '' ? null : $messageSearch, 'source_page'=>$clearPage ? null : $messageSourcePage, 'received_from'=>$clearDates ? null : $messageDates?->from, 'received_through'=>$clearDates ? null : $messageDates?->through]);
     return $messageWorkspacePath . ($query !== '' ? '?' . $query : '');
 };
 $messageFolderStart = $messageListUrl($messageFolder, $messageAttention);
-$messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before, 'alerts'=>$messageAttention ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch, 'source_page'=>$messageSourcePage]);
+$messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before, 'alerts'=>$messageAttention ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch, 'source_page'=>$messageSourcePage, 'received_from'=>$messageDates?->from, 'received_through'=>$messageDates?->through]);
 ?>
 <div class="site-workspace site-messages">
     <header class="site-module-header">
@@ -57,6 +59,22 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         </div>
         <span class="visually-hidden" id="message-search-help">Names, email addresses or message text.</span>
         <?php if ($messageSearch !== ''): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, null, true)) ?>">Clear search</a><?php endif; ?>
+        <details class="site-inbox-date-filter"<?= $filterDatesActive ? ' open' : '' ?>>
+            <summary>Filter by received date</summary>
+            <p class="small mb-1" id="message-date-help">Dates match the saved message times shown here. Leave either date blank for an open-ended range.</p>
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-sm-5">
+                    <label for="message-date-from" class="form-label">Received from</label>
+                    <input class="form-control" type="date" id="message-date-from" name="received_from" min="1000-01-01" max="9998-12-31" value="<?= e($messageDates?->from ?? '') ?>" aria-describedby="message-date-help">
+                </div>
+                <div class="col-12 col-sm-5">
+                    <label for="message-date-through" class="form-label">Received through</label>
+                    <input class="form-control" type="date" id="message-date-through" name="received_through" min="1000-01-01" max="9998-12-31" value="<?= e($messageDates?->through ?? '') ?>" aria-describedby="message-date-help">
+                </div>
+                <div class="col-auto"><button class="btn btn-outline-primary" type="submit">Apply date filter</button></div>
+            </div>
+            <?php if ($filterDatesActive): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, null, false, false, true)) ?>">Clear date filter</a><?php endif; ?>
+        </details>
     </form>
     </div>
     <details class="site-module-help">
@@ -68,8 +86,11 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
     </details>
     <?php if ($messages === []): ?>
         <section class="site-empty-state" aria-labelledby="messages-empty-heading">
-            <h2 id="messages-empty-heading"><?= ($messageSearch !== '' || $messageSourcePage !== null) ? 'No matching messages' : ($messageAttention ? ($before !== null ? 'No older matching messages' : 'No failed or unconfirmed alerts in this folder') : ($before !== null ? 'No older messages' : ($messageArchiveView ? 'No archived messages' : 'No messages yet'))) ?></h2>
-            <?php if ($messageSearch !== '' || $messageSourcePage !== null): ?>
+            <h2 id="messages-empty-heading"><?= ($messageSearch !== '' || $messageSourcePage !== null || $filterDatesActive) ? 'No matching messages' : ($messageAttention ? ($before !== null ? 'No older matching messages' : 'No failed or unconfirmed alerts in this folder') : ($before !== null ? 'No older messages' : ($messageArchiveView ? 'No archived messages' : 'No messages yet'))) ?></h2>
+            <?php if ($filterDatesActive): ?>
+                <p>No saved messages in this view match the selected dates and other filters. Clear the date filter to try a broader range.</p>
+                <a class="btn btn-outline-primary" href="<?= e($messageListUrl($messageFolder, $messageAttention, null, false, false, true)) ?>">Show messages from any date</a>
+            <?php elseif ($messageSearch !== '' || $messageSourcePage !== null): ?>
                 <p>No saved messages in this view match the current search or page filter. Clear those filters to start again in this folder.</p>
                 <a class="btn btn-outline-primary" href="<?= e($messageListUrl($messageFolder, $messageAttention, null, true, true)) ?>"><?= $messageSearch !== '' && $messageSourcePage !== null ? 'Clear search and page filter' : ($messageSearch !== '' ? 'Clear message search' : 'Clear page filter') ?></a>
             <?php elseif ($before !== null): ?>

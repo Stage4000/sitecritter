@@ -38,7 +38,7 @@ class FormService
     /** Standalone workspace, including sites not enrolled in the builder.
      * @return array<mixed>
      */
-    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null): array
+    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null, ?FormInboxDateRange $dates = null): array
     {
         if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1) || ($submissionId !== null && $submissionId < 1) || ($sourcePage !== null && $sourcePage < 1)) {
             throw new RuntimeException('Website messages are unavailable.');
@@ -85,6 +85,8 @@ class FormService
             if ($alertAttention) { $sql .= " AND d.state IN ('failed_preflight', 'unknown')"; }
             if ($before !== null) { $sql .= ' AND m.id<:before'; }
             if ($sourcePage !== null) { $sql .= ' AND COALESCE(m.source_page_id,m.page_id)=:source_page'; }
+            if ($dates?->from !== null) { $sql .= ' AND m.created_at>=:date_from'; }
+            if ($dates?->through !== null) { $sql .= ' AND m.created_at<:date_end'; }
             if ($messageSearch !== '') {
                 $sql .= " AND (m.submitted_name LIKE :search_name ESCAPE '!' OR m.submitted_email LIKE :search_email ESCAPE '!' OR m.submitted_message LIKE :search_body ESCAPE '!')";
             }
@@ -96,6 +98,12 @@ class FormService
         elseif ($before !== null) { $parameters['before']=$before; }
         if ($submissionId === null && $sourcePage !== null) { $parameters['source_page']=$sourcePage; }
         foreach ($parameters as $key=>$value) { $query->bindValue($key, $value, PDO::PARAM_INT); }
+        if ($submissionId === null && $dates?->from !== null) {
+            $query->bindValue('date_from', $dates->from . ' 00:00:00', PDO::PARAM_STR);
+        }
+        if ($submissionId === null && ($end = $dates?->endExclusive()) !== null) {
+            $query->bindValue('date_end', $end, PDO::PARAM_STR);
+        }
         if ($submissionId === null && $messageSearch !== '') {
             $pattern = '%' . strtr($messageSearch, ['!'=>'!!', '%'=>'!%', '_'=>'!_']) . '%';
             foreach (['search_name','search_email','search_body'] as $key) { $query->bindValue($key, $pattern, PDO::PARAM_STR); }
@@ -122,7 +130,7 @@ class FormService
             'message'=>$submissionId !== null ? $messages[0] : null,
             'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null,
             'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention, 'messageSearch'=>$messageSearch, 'messageSourcePage'=>$sourcePage,
-            'folderCounts'=>$folderCounts];
+            'folderCounts'=>$folderCounts, 'messageDates'=>$dates];
     }
 
     public static function messageSearch(mixed $value): ?string

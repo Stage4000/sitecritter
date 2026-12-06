@@ -195,23 +195,34 @@ final class SiteWorkspaceController
             $before = $this->inboxCursor($request);
             $submission = $detail ? $this->positiveId($request->route('submissionId')) : null;
             $messageSearch = \App\Services\FormService::messageSearch($request->input('q', ''));
+            $dates = $this->messageDates($request);
             $context = $this->app->forms()->workspace((int)($user['customer_id'] ?? 0), $serviceId, $before,
-                $submission, $request->input('view') === 'archived', $request->input('alerts') === 'attention', $messageSearch ?? '', $this->sourcePage($request));
+                $submission, $request->input('view') === 'archived', $request->input('alerts') === 'attention', $messageSearch ?? '', $this->sourcePage($request), $dates);
             $context['canChangeInbox'] = in_array('customer', (array)($user['roles'] ?? []), true);
         } catch (RuntimeException $error) {
             return $this->app->render('customer/messages-unavailable', [], 404);
         }
-        $context['messageNotice'] = $messageSearch === null ? 'Use up to 120 characters to search sender names, email addresses or message text. Showing this folder without a search.' : '';
-        return $this->app->render($detail ? 'customer/message-detail' : 'customer/messages-index', $context, $messageSearch === null ? 422 : 200);
+        $notices = [];
+        if ($messageSearch === null) { $notices[] = 'Use up to 120 characters to search sender names, email addresses or message text. Showing this folder without a search.'; }
+        if ($dates === null) { $notices[] = 'Enter valid dates, with the starting date on or before the ending date. Showing this folder without a date filter.'; }
+        $context['messageNotice'] = implode(' ', $notices);
+        return $this->app->render($detail ? 'customer/message-detail' : 'customer/messages-index', $context, $notices !== [] ? 422 : 200);
     }
 
     private function messagePath(Request $request, int $service, int $submission): string
     {
         $search = \App\Services\FormService::messageSearch($request->input('q', '')) ?? '';
+        $dates = $this->messageDates($request);
         $query = http_build_query(['view'=>$request->input('view') === 'archived' ? 'archived' : null,
             'before'=>$this->inboxCursor($request), 'alerts'=>$request->input('alerts') === 'attention' ? 'attention' : null,
-            'q'=>$search === '' ? null : $search, 'source_page'=>$this->sourcePage($request)]);
+            'q'=>$search === '' ? null : $search, 'source_page'=>$this->sourcePage($request),
+            'received_from'=>$dates?->from, 'received_through'=>$dates?->through]);
         return '/services/' . $service . '/forms/' . $submission . ($query !== '' ? '?' . $query : '');
+    }
+
+    private function messageDates(Request $request): ?\App\Services\FormInboxDateRange
+    {
+        return \App\Services\FormInboxDateRange::fromInput($request->input('received_from'), $request->input('received_through'));
     }
 
     private function sourcePage(Request $request): ?int
