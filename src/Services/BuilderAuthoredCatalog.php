@@ -90,6 +90,7 @@ use App\Services\BuilderSectionStyles\PhotoPrintEditions;
 use App\Services\BuilderSectionStyles\IndependentPressEditions;
 use App\Services\BuilderSectionStyles\PrecisionCareWorkshops;
 use App\Services\BuilderSectionStyles\IndependentScreeningPrograms;
+use App\Services\BuilderSectionStyles\LanguageAccessServices;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -121,6 +122,7 @@ final class BuilderAuthoredCatalog
         'independent-press-editions' => IndependentPressEditions::class,
         'precision-care-workshops' => PrecisionCareWorkshops::class,
         'independent-screening-programs' => IndependentScreeningPrograms::class,
+        'language-access-services' => LanguageAccessServices::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,

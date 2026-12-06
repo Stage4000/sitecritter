@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 582,
-  "remainingTo1000": 418,
-  "registryDefinitions": 579,
-  "verifiedOriginalSectionDesigns": 487,
+  "acceptedFloor": 598,
+  "remainingTo1000": 402,
+  "registryDefinitions": 595,
+  "verifiedOriginalSectionDesigns": 503,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 75,
-    "content": 50,
-    "cta": 38,
-    "facts": 61,
-    "faq": 54,
-    "features": 55,
-    "form": 37,
-    "gallery": 40,
+    "cards": 77,
+    "content": 52,
+    "cta": 39,
+    "facts": 63,
+    "faq": 56,
+    "features": 57,
+    "form": 38,
+    "gallery": 41,
     "hero": 38,
-    "pricing": 44,
-    "process": 51,
-    "testimonials": 36
+    "pricing": 45,
+    "process": 52,
+    "testimonials": 37
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -1004,10 +1004,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/language-access-services.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "582 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "598 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1073,22 +1090,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-film-program-poster-and-intent-leaf",
-    "section-facts-cinema-entry-stub-tiers",
-    "section-cta-screening-show-of-interest-marquee",
-    "section-cards-film-program-double-feature-deck",
-    "section-faq-screening-format-viewing-choices",
-    "section-pricing-film-club-pass-spec-sheet",
-    "section-process-film-night-partner-projection-handoff",
-    "section-features-outdoor-film-weather-plan-cues",
-    "section-form-cinema-host-group-screening-slip",
-    "section-gallery-screening-room-context-and-detail",
-    "section-testimonials-cinema-post-screening-questions",
-    "section-content-film-festival-schedule-caption-frame",
-    "section-facts-cinema-seat-details-table-tabs",
-    "section-features-film-club-host-materials-sidebar",
-    "section-faq-cinema-ticket-group-change-drawer",
-    "section-cards-film-program-community-companions"
+    "section-content-language-access-request-first-read",
+    "section-facts-interpreter-visit-callout-stack",
+    "section-cta-translation-draft-sample-window",
+    "section-cards-localization-review-roles-desk",
+    "section-faq-interpreter-booking-use-cases",
+    "section-pricing-translation-project-quote-ladder",
+    "section-process-interpreter-project-check-in-rail",
+    "section-features-plain-language-review-memo",
+    "section-form-language-support-request-paired-form",
+    "section-gallery-translated-sample-workflow-gallery",
+    "section-testimonials-language-support-review-questions",
+    "section-content-translated-notice-context-proof",
+    "section-facts-bilingual-event-room-source-ledger",
+    "section-features-subtitles-playback-device-strip",
+    "section-faq-translated-page-maintenance-ledger",
+    "section-cards-language-request-contact-routing-switchboard"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1505,6 +1522,28 @@
       "section-features-film-club-host-materials-sidebar",
       "section-faq-cinema-ticket-group-change-drawer",
       "section-cards-film-program-community-companions"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "languageAccessDraftBatch": {
+    "source": "config/builder-section-contributions/language-access-services.json",
+    "ids": [
+      "section-content-language-access-request-first-read",
+      "section-facts-interpreter-visit-callout-stack",
+      "section-cta-translation-draft-sample-window",
+      "section-cards-localization-review-roles-desk",
+      "section-faq-interpreter-booking-use-cases",
+      "section-pricing-translation-project-quote-ladder",
+      "section-process-interpreter-project-check-in-rail",
+      "section-features-plain-language-review-memo",
+      "section-form-language-support-request-paired-form",
+      "section-gallery-translated-sample-workflow-gallery",
+      "section-testimonials-language-support-review-questions",
+      "section-content-translated-notice-context-proof",
+      "section-facts-bilingual-event-room-source-ledger",
+      "section-features-subtitles-playback-device-strip",
+      "section-faq-translated-page-maintenance-ledger",
+      "section-cards-language-request-contact-routing-switchboard"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }

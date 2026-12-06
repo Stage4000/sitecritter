@@ -1,0 +1,700 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-language-access-request-first-read",
+      "name": "Language access request first read",
+      "industry": "Language access providers",
+      "description": "A narrow title block and wide reading rail sit above a grounded image, with the closing cue attached to the frame.",
+      "task": "Start with the language and setting",
+      "hierarchy": "A narrow title block and wide reading rail sit above a grounded image, with the closing cue attached to the frame.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with the language and setting",
+        "body": "Name the language and whether the conversation is in person, by phone or online. Include the date and the length you expect.\n\nTell the coordinator how to contact you in a way that works for you.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Example paperwork and writing surface for a language access introduction",
+        "style": {
+          "layout": "section-content-language-access-request-first-read",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-interpreter-visit-callout-stack",
+      "name": "Interpreter visit callout stack",
+      "industry": "Interpreting cooperatives",
+      "description": "A narrow opener gives way to two side-by-side meeting details. A stepped track keeps the full sequence readable on phones.",
+      "task": "Set out the basics of the appointment",
+      "hierarchy": "A narrow opener gives way to two side-by-side meeting details. A stepped track keeps the full sequence readable on phones.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Set out the basics of the appointment",
+        "facts": [
+          {
+            "value": "Language",
+            "label": "Give the language name and regional preference if it matters."
+          },
+          {
+            "value": "Where",
+            "label": "Name the venue or the meeting platform."
+          },
+          {
+            "value": "When",
+            "label": "Give date, start time, time zone and likely length."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-interpreter-visit-callout-stack",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-translation-draft-sample-window",
+      "name": "Translation draft sample window",
+      "industry": "Translation studios",
+      "description": "A modest headline sits in a narrow left read beside a wider tinted note. The action docks below only the note rather than stretching between the columns.",
+      "task": "Ask what a sample could cover",
+      "hierarchy": "A modest headline sits in a narrow left read beside a wider tinted note. The action docks below only the note rather than stretching between the columns.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask what a sample could cover",
+        "body": "Tell the team the type of document, the language and the audience. Ask how to share a short sample without sending private records by email.",
+        "button": {
+          "label": "Ask about a sample",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-translation-draft-sample-window",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-localization-review-roles-desk",
+      "name": "Localization review roles desk",
+      "industry": "Localization teams",
+      "description": "A left stack accommodates the first two tasks. An illustrated third station is inset to the right for the final check.",
+      "task": "Choose who checks each part",
+      "hierarchy": "A left stack accommodates the first two tasks. An illustrated third station is inset to the right for the final check.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose who checks each part",
+        "items": [
+          {
+            "heading": "Language review",
+            "body": "Check whether the copy sounds natural in its intended setting.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Plan review scope",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Layout check",
+            "body": "Look at labels, menus and any space where words might wrap.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Plan layout checks",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Final sign-off",
+            "body": "Choose who can approve the finished version after the edits come back.",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Example review desk with a notebook and planning material",
+            "button": {
+              "label": "Set sign-off roles",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-localization-review-roles-desk",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-interpreter-booking-use-cases",
+      "name": "Interpreter booking use cases",
+      "industry": "Interpretation services",
+      "description": "Three bordered question tabs are organized by one compact left column and two wider cards beneath the listing heading.",
+      "task": "Choose the right kind of help",
+      "hierarchy": "Three bordered question tabs are organized by one compact left column and two wider cards beneath the listing heading.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Choose the right kind of help",
+        "entries": [
+          {
+            "question": "Do I need an interpreter or a translator?",
+            "answer": "An interpreter works with a live conversation. A translator usually works with written material. Ask if your request involves both."
+          },
+          {
+            "question": "What if I do not know the language name?",
+            "answer": "Tell the coordinator what you know. Avoid guessing if the wrong language would delay the appointment."
+          },
+          {
+            "question": "Can the interpreter join by phone?",
+            "answer": "Ask about the available modes, what participants need and how to share a call link."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-interpreter-booking-use-cases",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-translation-project-quote-ladder",
+      "name": "Translation project quote ladder",
+      "industry": "Document translation teams",
+      "description": "Three plan cards climb a shallow set of steps. Each has its own scope note and action, so the distinction is visible without relying on badges.",
+      "task": "Compare what goes into a quote",
+      "hierarchy": "Three plan cards climb a shallow set of steps. Each has its own scope note and action, so the distinction is visible without relying on badges.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare what goes into a quote",
+        "body": "Example quote categories, not fixed prices. Ask for the full scope and applicable fees before sending materials.",
+        "plans": [
+          {
+            "heading": "Short text",
+            "price": "By scope",
+            "unit": "for a defined piece",
+            "body": "A brief notice, sign or letter with a specific audience.",
+            "badge": "Small request",
+            "features": [
+              "Tell the team where it will appear."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about short text",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Document set",
+            "price": "Custom quote",
+            "unit": "for an agreed set",
+            "body": "Several documents may share terms and call for one review pass.",
+            "badge": "Grouped work",
+            "features": [
+              "Confirm the count and file types."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about document set",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Website section",
+            "price": "Project quote",
+            "unit": "for agreed pages",
+            "body": "Ask whether visual layout review is included.",
+            "badge": "Website copy",
+            "features": [
+              "Share the page list and audience."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about website section",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-translation-project-quote-ladder",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-interpreter-project-check-in-rail",
+      "name": "Interpreter project check-in rail",
+      "industry": "Community access coordinators",
+      "description": "A slim first note is paired with a broad middle review station. The final handoff spans both as a separate, plain-language receipt.",
+      "task": "Confirm the appointment before the day",
+      "hierarchy": "A slim first note is paired with a broad middle review station. The final handoff spans both as a separate, plain-language receipt.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Confirm the appointment before the day",
+        "steps": [
+          {
+            "heading": "Collect basics",
+            "body": "Write down the language, date and expected length."
+          },
+          {
+            "heading": "Confirm who will join",
+            "body": "Check the interpreter, host and participant know how to join and whom to reach about a change."
+          },
+          {
+            "heading": "Share the final details",
+            "body": "Give each person only the information they need and record who confirmed."
+          }
+        ],
+        "style": {
+          "layout": "section-process-interpreter-project-check-in-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-plain-language-review-memo",
+      "name": "Plain language review memo",
+      "industry": "Accessible communications teams",
+      "description": "Four memo rows sit beside the title rather than below it. Each opens from the same edge and uses a small ruled marker, not an icon font.",
+      "task": "Review a notice before it goes out",
+      "hierarchy": "Four memo rows sit beside the title rather than below it. Each opens from the same edge and uses a small ruled marker, not an icon font.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Review a notice before it goes out",
+        "items": [
+          "Read the first line aloud to check that the purpose is clear.",
+          "Keep the date, place and next step easy to find.",
+          "Define any specialist term that needs to stay.",
+          "Check that the contact information is up to date."
+        ],
+        "style": {
+          "layout": "section-features-plain-language-review-memo",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-language-support-request-paired-form",
+      "name": "Language support request paired form",
+      "industry": "Community language desks",
+      "description": "A stepped header leads into a two-column form that keeps the contact fields together and separates the longer request note.",
+      "task": "Ask for language support",
+      "hierarchy": "A stepped header leads into a two-column form that keeps the contact fields together and separates the longer request note.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask for language support",
+        "intro": "Share the language, date and the best way to reply. Leave case numbers and sensitive details out of this first message.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a language request",
+        "success_message": "Your language support request was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-language-support-request-paired-form",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-translated-sample-workflow-gallery",
+      "name": "Translated sample workflow gallery",
+      "industry": "Translation portfolios",
+      "description": "A wide first image has slender independent context frames below, grouped as a proof strip without trimming the source art.",
+      "task": "Show how a sample is reviewed",
+      "hierarchy": "A wide first image has slender independent context frames below, grouped as a proof strip without trimming the source art.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          3,
+          3,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Show how a sample is reviewed",
+        "items": [
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/studio-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-translated-sample-workflow-gallery",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-language-support-review-questions",
+      "name": "Language support review questions",
+      "industry": "Community interpretation programs",
+      "description": "A top question receives a full measure. The replies below alternate inset columns and preserve their captions as separate labels.",
+      "task": "Log what was clear and what was not",
+      "hierarchy": "A top question receives a full measure. The replies below alternate inset columns and preserve their captions as separate labels.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Log what was clear and what was not",
+        "quotes": [
+          {
+            "quote": "Could everyone tell when it was their turn to speak?",
+            "name": "Example session check",
+            "role": "Ask about the pace",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Did the signs match the words used at the desk?",
+            "name": "Example venue check",
+            "role": "Check labels and directions",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What should we explain earlier next time?",
+            "name": "Example follow-up question",
+            "role": "Record one change",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-language-support-review-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-translated-notice-context-proof",
+      "name": "Translated notice context proof",
+      "industry": "Public information offices",
+      "description": "One vertical reading frame has a shallow side image. The nearby delivery note runs across the bottom as a separate proof label.",
+      "task": "Show where the notice will appear",
+      "hierarchy": "One vertical reading frame has a shallow side image. The nearby delivery note runs across the bottom as a separate proof label.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Show where the notice will appear",
+        "body": "Tell the team where people will see the notice, from a lobby sign to a small screen. Mention any physical size or line limit early.\n\nSay which terms carry a fixed meaning, and who can answer if the wording is unclear.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Example marked-up media used to illustrate checking a notice against its intended format",
+        "style": {
+          "layout": "section-content-translated-notice-context-proof",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-bilingual-event-room-source-ledger",
+      "name": "Bilingual event room source ledger",
+      "industry": "Bilingual event organizers",
+      "description": "Two main confirmations open the ledger above two smaller logistical notes on their own baseline.",
+      "task": "Before you publish the event listing",
+      "hierarchy": "Two main confirmations open the ledger above two smaller logistical notes on their own baseline.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Before you publish the event listing",
+        "facts": [
+          {
+            "value": "Language format",
+            "label": "Say which parts are in each language and when help is offered."
+          },
+          {
+            "value": "Room details",
+            "label": "Name the entrance or link to the platform."
+          },
+          {
+            "value": "Check-in",
+            "label": "Explain what guests do when they arrive."
+          },
+          {
+            "value": "Schedule",
+            "label": "Share the start time and time zone."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-bilingual-event-room-source-ledger",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-subtitles-playback-device-strip",
+      "name": "Subtitles playback device strip",
+      "industry": "Caption and subtitle teams",
+      "description": "The two middle prompts share a low band bracketed by an opening cue and a narrow full-width closing rule.",
+      "task": "Check subtitles where people actually watch",
+      "hierarchy": "The two middle prompts share a low band bracketed by an opening cue and a narrow full-width closing rule.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Check subtitles where people actually watch",
+        "items": [
+          "Start with the player or device people will use.",
+          "Test captions at the smallest screen size you support.",
+          "Check readability over light and dark frames.",
+          "Confirm the file on the final player before publishing."
+        ],
+        "style": {
+          "layout": "section-features-subtitles-playback-device-strip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-translated-page-maintenance-ledger",
+      "name": "Translated page maintenance ledger",
+      "industry": "Multilingual web teams",
+      "description": "A short first question is set apart as its own source note. Longer policy answers appear below in a clear paired register.",
+      "task": "Who updates the other languages?",
+      "hierarchy": "A short first question is set apart as its own source note. Longer policy answers appear below in a clear paired register.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Who updates the other languages?",
+        "entries": [
+          {
+            "question": "Where is the source copy?",
+            "answer": "Link the team to the current source, and record who can approve edits."
+          },
+          {
+            "question": "What happens when a date changes?",
+            "answer": "Update the source and affected translations together when possible. Put the change in the same task so it is not missed."
+          },
+          {
+            "question": "Can we publish one language first?",
+            "answer": "Decide up front how you will mark the other page, and set a date to check it."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-translated-page-maintenance-ledger",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-language-request-contact-routing-switchboard",
+      "name": "Language request contact routing switchboard",
+      "industry": "Service intake teams",
+      "description": "Stacked routes change structure between a full-width opening item and three smaller task columns without forcing lengthy links onto one line.",
+      "task": "Route the request to the right person",
+      "hierarchy": "Stacked routes change structure between a full-width opening item and three smaller task columns without forcing lengthy links onto one line.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Route the request to the right person",
+        "items": [
+          {
+            "heading": "Not sure where it goes?",
+            "body": "Describe whether you need help with a conversation, a document or a public notice.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask where to start",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Live conversation",
+            "body": "Share how and when it takes place.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about an interpreter",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Written material",
+            "body": "Describe the format and language.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a translation",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Public listing",
+            "body": "Say where the information will go.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about public copy",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-language-request-contact-routing-switchboard",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

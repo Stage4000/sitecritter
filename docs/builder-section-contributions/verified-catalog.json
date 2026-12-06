@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 582,
+  "verifiedDesigns": 598,
   "target": 1000,
-  "remaining": 418,
+  "remaining": 402,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "582 verified layouts. The latest independent screening layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "598 verified layouts. The latest language access layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -658,6 +658,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-language-request-contact-routing-switchboard",
+      "source": "config/builder-section-contributions/language-access-services.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-learning-entry-door-board",
       "source": "config/builder-section-contributions/learning-editions.json",
       "type": "cards",
@@ -666,6 +672,12 @@
     {
       "id": "section-cards-library-route-hub",
       "source": "config/builder-section-contributions/visitor-decision-cards.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-localization-review-roles-desk",
+      "source": "config/builder-section-contributions/language-access-services.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -1000,6 +1012,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-language-access-request-first-read",
+      "source": "config/builder-section-contributions/language-access-services.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-maker-materials-captioned-register",
       "source": "config/builder-section-contributions/field-notes-editions.json",
       "type": "content",
@@ -1134,6 +1152,12 @@
     {
       "id": "section-content-study-retreat-reading-vignette-inset",
       "source": "config/builder-section-contributions/focus-work-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-translated-notice-context-proof",
+      "source": "config/builder-section-contributions/language-access-services.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1366,6 +1390,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-translation-draft-sample-window",
+      "source": "config/builder-section-contributions/language-access-services.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-workshop-start",
       "source": "config/builder-section-contributions/reading-and-action-expansion.json",
       "type": "cta",
@@ -1386,6 +1416,12 @@
     {
       "id": "section-facts-arrival-brief",
       "source": "config/builder-section-contributions/facts-and-answers.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-bilingual-event-room-source-ledger",
+      "source": "config/builder-section-contributions/language-access-services.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1524,6 +1560,12 @@
     {
       "id": "section-facts-instrument-case-intake-key",
       "source": "config/builder-section-contributions/precision-care-workshops.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-interpreter-visit-callout-stack",
+      "source": "config/builder-section-contributions/language-access-services.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1804,6 +1846,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-interpreter-booking-use-cases",
+      "source": "config/builder-section-contributions/language-access-services.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-market-vendor-weather-help-window",
       "source": "config/builder-section-contributions/producer-market-editions.json",
       "type": "faq",
@@ -1956,6 +2004,12 @@
     {
       "id": "section-faq-tool-library-late-return-split-manual",
       "source": "config/builder-section-contributions/repair-hire-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-translated-page-maintenance-ledger",
+      "source": "config/builder-section-contributions/language-access-services.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -2170,6 +2224,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-plain-language-review-memo",
+      "source": "config/builder-section-contributions/language-access-services.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-premise-reading-flow",
       "source": "config/builder-section-contributions/reading-relationships.json",
       "type": "features",
@@ -2220,6 +2280,12 @@
     {
       "id": "section-features-study-desk-circulating-note-layout",
       "source": "config/builder-section-contributions/focus-work-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-subtitles-playback-device-strip",
+      "source": "config/builder-section-contributions/language-access-services.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -2328,6 +2394,12 @@
     {
       "id": "section-form-independent-author-visit-booking-counterfoil",
       "source": "config/builder-section-contributions/independent-press-editions.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-language-support-request-paired-form",
+      "source": "config/builder-section-contributions/language-access-services.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -2698,6 +2770,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-translated-sample-workflow-gallery",
+      "source": "config/builder-section-contributions/language-access-services.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-whole-image-reader",
       "source": "config/builder-media-contributions/service-decision-pages.json",
       "type": "gallery",
@@ -2962,6 +3040,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-translation-project-quote-ladder",
+      "source": "config/builder-section-contributions/language-access-services.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-workspace-trial-stepwise-rate-card",
       "source": "config/builder-section-contributions/focus-work-editions.json",
       "type": "pricing",
@@ -3096,6 +3180,12 @@
     {
       "id": "section-process-installation-closeout",
       "source": "config/builder-section-contributions/commerce-service-expansion.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-interpreter-project-check-in-rail",
+      "source": "config/builder-section-contributions/language-access-services.json",
       "type": "process",
       "kind": "typed-section"
     },
@@ -3294,6 +3384,12 @@
     {
       "id": "section-testimonials-installation-principle-margin-citations",
       "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-language-support-review-questions",
+      "source": "config/builder-section-contributions/language-access-services.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -3545,21 +3641,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-film-program-poster-and-intent-leaf",
-    "section-facts-cinema-entry-stub-tiers",
-    "section-cta-screening-show-of-interest-marquee",
-    "section-cards-film-program-double-feature-deck",
-    "section-faq-screening-format-viewing-choices",
-    "section-pricing-film-club-pass-spec-sheet",
-    "section-process-film-night-partner-projection-handoff",
-    "section-features-outdoor-film-weather-plan-cues",
-    "section-form-cinema-host-group-screening-slip",
-    "section-gallery-screening-room-context-and-detail",
-    "section-testimonials-cinema-post-screening-questions",
-    "section-content-film-festival-schedule-caption-frame",
-    "section-facts-cinema-seat-details-table-tabs",
-    "section-features-film-club-host-materials-sidebar",
-    "section-faq-cinema-ticket-group-change-drawer",
-    "section-cards-film-program-community-companions"
+    "section-content-language-access-request-first-read",
+    "section-facts-interpreter-visit-callout-stack",
+    "section-cta-translation-draft-sample-window",
+    "section-cards-localization-review-roles-desk",
+    "section-faq-interpreter-booking-use-cases",
+    "section-pricing-translation-project-quote-ladder",
+    "section-process-interpreter-project-check-in-rail",
+    "section-features-plain-language-review-memo",
+    "section-form-language-support-request-paired-form",
+    "section-gallery-translated-sample-workflow-gallery",
+    "section-testimonials-language-support-review-questions",
+    "section-content-translated-notice-context-proof",
+    "section-facts-bilingual-event-room-source-ledger",
+    "section-features-subtitles-playback-device-strip",
+    "section-faq-translated-page-maintenance-ledger",
+    "section-cards-language-request-contact-routing-switchboard"
   ]
 }
