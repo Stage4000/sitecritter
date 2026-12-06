@@ -14,7 +14,8 @@ final class StatisticsAggregate
     {
         return ['state'=>'unavailable', 'updated'=>null, 'views'=>null, 'visitors'=>null,
             'previousViews'=>null, 'previousVisitors'=>null, 'pages'=>[],
-            'daily'=>array_map(static fn(string $date): array => ['date'=>$date, 'views'=>null, 'visitors'=>null], $period->dates())];
+            'daily'=>array_map(static fn(string $date): array => ['date'=>$date, 'views'=>null, 'visitors'=>null], $period->dates()),
+            'previousDaily'=>[]];
     }
 
     /** The caller must supply server-verified site identity and a public page-ID allowlist.
@@ -85,6 +86,6 @@ final class StatisticsAggregate
             'visitors'=>$complete ? array_sum(array_column($current, 'visitors')) : null,
             'previousViews'=>$previousComplete ? array_sum(array_column($previous, 'views')) : null,
             'previousVisitors'=>$previousComplete ? array_sum(array_column($previous, 'visitors')) : null,
-            'daily'=>$current, 'pages'=>$ranked];
+            'daily'=>$current, 'previousDaily'=>$previous, 'pages'=>$ranked];
     }
 }

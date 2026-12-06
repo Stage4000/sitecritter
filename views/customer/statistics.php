@@ -122,6 +122,17 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
                 <div class="stats-range"><span><?= e($period->start->format('d M')) ?></span><span><?= e($period->end->format('d M')) ?></span></div>
             <?php endif; ?>
             <details<?= $state === 'unavailable' ? '' : ' open' ?>><summary>Traffic data table</summary><table><caption>Daily totals · <?= e($period->timezone) ?>. — means unavailable.</caption><thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead><tbody><?php foreach ($report['daily'] as $row): ?><tr><th scope="row"><?= e($row['date']) ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody></table></details>
+            <?php $previousDaily = $report['previousDaily'] ?? []; ?>
+            <?php if (array_filter($previousDaily, static fn (array $row): bool => $row['views'] !== null) !== []): ?>
+                <details id="statistics-previous-daily">
+                    <summary>Previous period daily totals</summary>
+                    <table>
+                        <caption><?= e($period->previousStart->format('d M Y')) ?> – <?= e($period->start->modify('-1 day')->format('d M Y')) ?> · <?= e($period->timezone) ?>. — means unavailable, not zero.</caption>
+                        <thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead>
+                        <tbody><?php foreach ($previousDaily as $row): ?><tr><th scope="row"><?= e($row['date']) ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody>
+                    </table>
+                </details>
+            <?php endif; ?>
         </section>
         <section class="stats-card" aria-labelledby="statistics-pages"><h2 id="statistics-pages">Popular pages</h2><p>Ranked by eligible page views.</p><?php if ($report['pages'] === []): ?><p class="stats-note" style="margin-top:24px"><?= $report['views'] === 0 ? 'No eligible page views in this completed period.' : 'Page rankings are unavailable until complete traffic history is connected.' ?></p><?php else: ?><ol><?php foreach ($report['pages'] as $page): ?><li><div class="stats-page"><span>Public page <?= e($page['page']) ?></span><strong><?= $number($page['views']) ?> views</strong></div></li><?php endforeach; ?></ol><p class="stats-note">Only approved public page identifiers are shown. No URLs, queries or private page paths.</p><?php endif; ?></section>
     </div>
