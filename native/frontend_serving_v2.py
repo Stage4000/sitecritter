@@ -753,7 +753,11 @@ class Producer:
     source.lease(frame) must acquire the existing global lease, affected service
     leases in ID order, and verify the root journal/hold and primary identities.
     collect() must use current primary authority, including an owned armed edge
-    or separately authorized running stop. There is no implementation by default.
+    or separately authorized running stop, and validate the original storage
+    anchor. Under the same lease revalidate() obtains a fresh authoritative frame
+    without requiring the old floor or an unspent reservation after the writer
+    enters pending. The store still checks each exact owned replacement. There
+    is no implementation or fallback by default.
     The observer must genuinely measure all eight finite scopes, including private
     prospective admission probes. A disabled cohort cannot supply the 200/FPM
     measurements required here. Production source/observer composition is open.
@@ -780,6 +784,9 @@ class Producer:
     def _publish(self, renewal):
         initial = self.source.collect()
         artifact, manifest, contexts = checked_frame(initial)
+        revalidate = getattr(self.source, 'revalidate', None)
+        if not callable(revalidate):
+            refuse('revalidation_unavailable')
         with self.source.lease(initial), self.store.writer_lease():
             head = self.store.head(self.clock, None if renewal else self.reservation)
             accepted_raw, profile_raw, floor_raw, previous = head
@@ -809,10 +816,16 @@ class Producer:
                         refuse('carry_context')
             held_frame = self.store.reserved_frame(self.reservation) if not renewal else None
             leases, arms = primary(initial, manifest, contexts, renewal=renewal, held=held_frame)
-            def current():
+            def checked(read):
                 self.policy.assert_enabled()
-                if self.source.collect() != initial or self.store.inputs() != (accepted_raw, profile_raw):
+                if read() != initial or self.store.inputs() != (accepted_raw, profile_raw):
                     refuse('producer_changed')
+
+            def current():
+                checked(self.source.collect)
+
+            def during_write():
+                checked(revalidate)
             current(); observed_utc = self.clock.utc()
             measurements = self.observer.observe(initial, accepted_raw, profile_raw, previous)
             completed_utc = self.clock.utc(); boot, now = self.clock.sample()
@@ -834,8 +847,8 @@ class Producer:
                          previous_mpm_generation=previous_mpm, previous_ownership=previous_ownership)
             snapshot = Snapshot(accepted_raw, profile_raw, canonical(floor), canonical(proof), initial.artifact, initial.manifest)
             validate(snapshot, self.clock); current()
-            self.store.commit(head, snapshot, current)
-            current()
+            self.store.commit(head, snapshot, current, during_write)
+            during_write()
             if self.store.read() != snapshot:
                 refuse('publication_unconfirmed')
             validate(snapshot, self.clock)

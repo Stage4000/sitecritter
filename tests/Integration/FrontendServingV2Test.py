@@ -187,6 +187,9 @@ class Source:
         return self.data['held']
 
     def collect(self):
+        return self.revalidate()
+
+    def revalidate(self):
         self.calls += 1
         if self.hook:
             self.hook(self)
@@ -649,6 +652,15 @@ class ServingTests(unittest.TestCase):
                     reader.read(reservation, frame, HOST)
                 self.assertEqual('held', v.decode(self.io.read(v.ROOT + '/floor.json', v.LIMIT))['state'])
 
+    def test_producer_without_write_revalidation_fails_before_pending(self):
+        reservation = self.store.hold(self.source, self.policy, self.clock)
+        source = types.SimpleNamespace(collect=self.source.collect, lease=self.source.lease)
+        producer = v.Producer(source, self.observer, self.store, self.policy, self.clock, reservation)
+        with self.assertRaisesRegex(v.a.Denied, 'revalidation_unavailable'):
+            producer.publish()
+        self.assertEqual('held', v.decode(self.io.read(v.ROOT + '/floor.json', v.LIMIT))['state'])
+        self.assertIsNone(self.store.reservation)
+
     def test_producer_requires_exact_armed_primary_and_candidate(self):
         for mutate in (lambda p: p.update(authority='accepted-readonly'),
                        lambda p: p['rows'][0].update(phase='accepted'),
@@ -926,6 +938,67 @@ class OwnedStorageTests(unittest.TestCase):
             self.assertEqual(snapshot, replacement.head[3])
             self.assertIs(anchors, store.anchors)
             prior = replacement
+
+    def test_anchored_source_is_never_reopened_after_pending_transition(self):
+        for revoke in (False, True):
+            with self.subTest(revoke=revoke):
+                if revoke:
+                    # Reinitialize an independent real store for the revoked case.
+                    self.setUp()
+                clock = Clock(); store = s.PublicationStore(self.io)
+                policy = types.SimpleNamespace(role='root', assert_enabled=lambda: None)
+                owner = self
+
+                class Anchored(Source):
+                    def __init__(self, data):
+                        super().__init__(data)
+                        self.reservation = None
+                        self.phases = []
+                        self.leased = False
+
+                    def floor(self):
+                        return v.decode(owner.io.read(v.ROOT + '/floor.json', v.LIMIT))['state']
+
+                    def collect(self):
+                        store.reserved_frame(self.reservation)
+                        owner.assertEqual(self.floor(), 'held')
+                        self.phases.append('anchored')
+                        return super().revalidate()
+
+                    @contextlib.contextmanager
+                    def lease(self, frame):
+                        owner.assertEqual(frame, self.collect())
+                        self.leased = True
+                        try:
+                            yield
+                        finally:
+                            self.leased = False
+
+                    def revalidate(self):
+                        owner.assertTrue(self.leased)
+                        owner.assertIsNone(store.reservation)
+                        floor = self.floor()
+                        owner.assertIn(floor, ('pending', 'complete'))
+                        self.phases.append(floor)
+                        frame = super().revalidate()
+                        return dataclasses.replace(frame, primary=b'{}') if floor == 'pending' and revoke else frame
+
+                source = Anchored(copy.deepcopy(fixture()))
+                reservation = source.reservation = store.hold(source, policy, clock)
+                producer = v.Producer(source, Observer(clock), store, policy, clock, reservation)
+                if revoke:
+                    with self.assertRaisesRegex(v.a.Denied, 'producer_changed'):
+                        producer.publish()
+                    self.assertEqual(source.floor(), 'pending')
+                    self.assertNotIn('complete', source.phases)
+                    self.assertFalse((self.root / (v.ROOT + '/current.json').lstrip('/')).exists())
+                else:
+                    snapshot = producer.publish()
+                    self.assertEqual(self.io.read(v.ROOT + '/floor.json', v.LIMIT), snapshot.floor)
+                    self.assertGreater(source.phases.count('pending'), 3)
+                    self.assertEqual(source.phases[-1], 'complete')
+                self.assertIn('anchored', source.phases)
+                self.assertIsNone(store.reservation)
 
     def test_real_owned_publication_and_exclusive_writer(self):
         clock = Clock(); source = Source(copy.deepcopy(fixture())); store = s.PublicationStore(self.io)

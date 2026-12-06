@@ -358,25 +358,33 @@ class PublicationStore(v.Store):
         if reservation is self.reservation:
             self.reservation = None
 
-    def commit(self, head, snapshot, current):
+    def commit(self, head, snapshot, before_pending, revalidate):
         if self.anchors is None:
             v.refuse('storage_head')
         floor_owned, proof_owned = self.anchors
         if head[:3] != (snapshot.acceptance, snapshot.profile, floor_owned[0]):
             v.refuse('storage_head')
         value = v.decode(snapshot.floor); number, sequence = value['generation'], value['sequence']
+        reservation = None
         if v.decode(head[2])['state'] == 'held':
-            if self.reservation is None or self.reservation.held != floor_owned:
+            reservation = self.reservation
+            if reservation is None or reservation.held != floor_owned:
                 v.refuse('reservation')
-            self.reservation = None
         prefix = v.ROOT + '/private/'
-        current(); self.io.same(v.ROOT + '/floor.json', floor_owned); self.io.same(v.ROOT + '/current.json', proof_owned)
+        before_pending(); self.io.same(v.ROOT + '/floor.json', floor_owned); self.io.same(v.ROOT + '/current.json', proof_owned)
         hold = dict(value, state='pending'); path = prefix + f'hold-{number}-{sequence}.json'
         staged = self.io.write(path, v.canonical(hold))
+        # The last anchored check must still see the original reservation, even
+        # if staging itself took time. The writer compares the exact owned floor.
+        before_pending()
+        self.io.same(v.ROOT + '/current.json', proof_owned)
         held = self.io.replace(v.ROOT + '/floor.json', floor_owned, path, staged)
-        # From here every interruption leaves a durable pending floor. No
-        # automatic cleanup, acceptance inference or repeat publication follows.
-        current()
+        if reservation is not None:
+            self.invalidate(reservation)
+        # The original storage anchor now no longer exists. Re-read full
+        # authority under the same leases, not a cached claim or the old floor.
+        # Interruption before the complete replacement leaves durable pending.
+        revalidate()
         for part, raw in (('artifacts', snapshot.artifact), ('manifests', snapshot.manifest)):
             target = v.ROOT + '/' + part + '/' + v.digest(raw) + '.json'
             if head[3] is not None and raw == (head[3].artifact if part == 'artifacts' else head[3].manifest):
@@ -384,11 +392,11 @@ class PublicationStore(v.Store):
                     v.refuse('storage_immutable_changed')
             else:
                 self.io.write(target, raw)
-            current()
+            revalidate()
         path = prefix + f'proof-{number}-{sequence}.json'; staged = self.io.write(path, snapshot.proof)
-        current(); self.io.replace(v.ROOT + '/current.json', proof_owned, path, staged)
-        current(); path = prefix + f'commit-{number}-{sequence}.json'; staged = self.io.write(path, snapshot.floor)
-        current(); self.io.replace(v.ROOT + '/floor.json', held, path, staged)
+        revalidate(); self.io.replace(v.ROOT + '/current.json', proof_owned, path, staged)
+        revalidate(); path = prefix + f'commit-{number}-{sequence}.json'; staged = self.io.write(path, snapshot.floor)
+        revalidate(); self.io.replace(v.ROOT + '/floor.json', held, path, staged)
         self.anchors = None
 
 @dataclasses.dataclass(frozen=True)
