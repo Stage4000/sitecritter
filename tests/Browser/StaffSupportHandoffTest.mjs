@@ -91,13 +91,13 @@ for(const options of [{width:390,dark:false},{width:1440,dark:true}])test(`staff
  const denied=await e.context.request.get(e.origin+'/support-api.php?action=inbox&workspace=1',{headers:{'X-SiteCritter-Support-Surface':'admin-panel'}});assert.equal(denied.status(),403);assert.equal((await denied.text()).includes('PRIVATE CUSTOMER WEBSITE'),false);
  await page.waitForLoadState('networkidle');
  await page.getByLabel('Ticket status',{exact:true}).selectOption('pending');await page.getByRole('button',{name:'Filter tickets',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#inbox').children.length===1);
- await page.getByLabel('Search ticket subjects',{exact:true}).fill('Platform account');await page.locator('#apply-search').click();await page.waitForFunction(()=>document.querySelector('#ticket-search-summary').textContent.includes('Platform account'));assert.equal(await page.locator('#inbox button').count(),1);
+ await page.getByLabel('Search by subject or ticket number',{exact:true}).fill('Platform account');await page.locator('#apply-search').click();await page.waitForFunction(()=>document.querySelector('#ticket-search-summary').textContent.includes('Platform account'));assert.equal(await page.locator('#inbox button').count(),1);
  const reset=page.getByRole('button',{name:'Reset queue filters',exact:true});const unchangedQueue=e.state();
  await reset.press('Enter');await page.getByText('Queue filters reset. 100 tickets on this page.',{exact:true}).waitFor();
  assert.equal(await page.locator('#ticket-search').evaluate(el=>document.activeElement===el&&el.value===''),true);
  for(const id of ['ticket-filter-status','ticket-filter-assignment','ticket-filter-reading'])assert.equal(await page.locator('#'+id).inputValue(),'');
  assert.equal(await page.locator('#inbox button').count(),100);assert.deepEqual(e.state(),unchangedQueue);
- await page.getByLabel('Search ticket subjects',{exact:true}).fill('Platform account');await page.locator('#apply-search').click();await page.waitForFunction(()=>document.querySelector('#ticket-search-summary').textContent.includes('Platform account'));
+ await page.getByLabel('Search by subject or ticket number',{exact:true}).fill('Platform account');await page.locator('#apply-search').click();await page.waitForFunction(()=>document.querySelector('#ticket-search-summary').textContent.includes('Platform account'));
  await page.locator('#clear-search').click();await page.waitForFunction(()=>document.querySelector('#ticket-search').value==='');
  await page.evaluate(()=>window.scrollTo(0,0));
  if(process.env.STAFF_SUPPORT_SCREENSHOTS){mkdirSync(process.env.STAFF_SUPPORT_SCREENSHOTS,{recursive:true});await page.screenshot({path:join(process.env.STAFF_SUPPORT_SCREENSHOTS,'staff-'+options.width+'.png'),fullPage:true});}

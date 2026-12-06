@@ -69,14 +69,15 @@
                     <button type="submit">Filter tickets</button>
                 </form>
                 <p id="inbox-empty" role="status" hidden>No tickets match this filter.</p>
-                <form id="ticket-search-form" role="search" aria-label="Support ticket subjects">
+                <form id="ticket-search-form" role="search" aria-label="Support ticket search">
                     <div class="support-field">
-                        <label for="ticket-search">Search ticket subjects</label>
-                        <input id="ticket-search" type="search" maxlength="160" aria-describedby="ticket-search-summary">
+                        <label for="ticket-search">Search by subject or ticket number</label>
+                        <input id="ticket-search" type="search" maxlength="160" aria-describedby="ticket-search-help ticket-search-summary">
                     </div>
                     <button id="apply-search">Search</button>
                     <button id="clear-search" type="button" disabled>Clear search</button>
                 </form>
+                <p id="ticket-search-help" class="support-hint">Use # followed by the ticket number, for example #284, to find an exact match. Other searches match the subject.</p>
                 <p id="ticket-search-summary" class="support-hint"></p>
                 <p id="empty-inbox" class="support-hint" hidden></p>
                 <details id="support-batch" class="support-batch" hidden>

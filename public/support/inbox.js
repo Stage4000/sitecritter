@@ -1,5 +1,6 @@
 import {SupportBatchTriage} from './batch-triage.js?v=1';
 const $=id=>document.getElementById(id);
+const isTicketNumberSearch=value=>/^#[1-9][0-9]*$/.test(value);
 const panelSurface=document.querySelector('[data-support-surface=admin-panel]')!==null;
 let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch=0,notify=false,quiet=false,known=new Map(),booted=false,pending=null,activeUser=0,rendered=new Set();
 let ticketDirty=false,ticketConflict=false,editVersion=0;
@@ -70,9 +71,10 @@ async function loadInbox(){
   }
   known.set(ticket.id,ticket.unread);
  }
- $('ticket-search-summary').textContent=inboxSearch?'Subject contains: '+inboxSearch+'.':'Showing all ticket subjects.';
+ const byNumber=isTicketNumberSearch(inboxSearch);
+ $('ticket-search-summary').textContent=inboxSearch?(byNumber?'Ticket number: ':'Subject contains: ')+inboxSearch+'.':'Showing all tickets matching the current filters.';
  $('clear-search').disabled=!inboxSearch;
- $('empty-inbox').textContent=inboxSearch?'No tickets match this subject search.':'No tickets on this page.';
+ $('empty-inbox').textContent=byNumber?'No ticket matches this number and the current filters.':inboxSearch?'No tickets match this subject search.':'No tickets on this page.';
  $('empty-inbox').hidden=result.tickets.length!==0||!inboxSearch;
  booted=true;
  // Insert new tickets without replacing a focused existing control. Skipping
@@ -174,7 +176,7 @@ async function searchTickets(value,resetFilters=false){
     for(const id of ['ticket-filter-status','ticket-filter-assignment','ticket-filter-reading'])$(id).value='';
     if(document.activeElement===$('reset-staff-queue'))$('ticket-search').focus();
    }
-   state((resetFilters?'Queue filters reset. ':inboxSearch?'Subject search applied. ':'Search cleared. ')+count+' tickets on this page.');
+   state((resetFilters?'Queue filters reset. ':inboxSearch?'Ticket search applied. ':'Search cleared. ')+count+' tickets on this page.');
   }
  }catch(error){
   if(generation===epoch){inboxSearch=previous;inboxBefore=previousBefore;[inboxStatus,inboxAssignment,inboxReading]=previousFilters;booted=wasBooted;$('ticket-search').value=previous;state(error.message,true)}
