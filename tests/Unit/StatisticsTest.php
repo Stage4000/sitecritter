@@ -31,6 +31,8 @@ return [
         $f=statistics_fixture();$f['source']['completeDates']=$f['period']->dates();
         $r=StatisticsAggregate::build($f['identity'],[1,2],$f['period'],$f['source'],$f['now']);
         test_assert_same(40,$r['views']);test_assert_same(null,$r['previousViews']);
+        test_assert_same($f['period']->dates(true), array_column($r['previousDaily'], 'date'));
+        test_assert_true(in_array(null, array_column($r['previousDaily'], 'views'), true));
     },
     'Statistics reject foreign identity sensitive fields oversized batches and ambiguous duplicates'=>static function (): void {
         foreach (['identity','timezone','foreignEvent','sensitive','limit'] as $case) {

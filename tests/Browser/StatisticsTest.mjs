@@ -191,7 +191,7 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
         await page.getByText('Traffic data table',{exact:true}).click();
         await page.getByRole('table').waitFor();
         assert.equal(await page.locator('tbody tr').count(),7);
-        assert.equal(await page.locator('.stats-chart,.stats-missing').count(),0);
+        assert.equal(await page.locator('.stats-chart,.stats-missing,#statistics-previous-daily').count(),0);
         assert.match(await page.locator('.stats-empty-chart').innerText(),/No traffic history to chart/);
         assert.match(await page.locator('table caption').innerText(),/means unavailable/);
         assert.equal(await page.getByText('Synthetic preview — not real traffic.',{exact:false}).count(),0);
@@ -249,7 +249,15 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
             if(state==='ready') {
                 assert.deepEqual(await page.locator('.stats-value').allTextContents(),['20','40']);
                 assert.equal(await page.locator('ol li').count(),2);
-                assert.equal(await page.locator('tbody tr').count(),7);
+                assert.equal(await page.getByRole('table').getByRole('row').count(),8);
+                const prior=page.locator('#statistics-previous-daily');
+                assert.equal(await prior.getAttribute('open'),null);
+                await prior.locator('summary').press('Enter');
+                const values=await prior.getByRole('table').locator('tbody tr td:last-child').allTextContents();
+                assert.equal(values.length,7);
+                assert.equal(values.reduce((sum,value)=>sum+Number(value),0),7);
+                assert.match(await prior.locator('caption').textContent(),/unavailable, not zero/);
+
             }
             if(state==='empty') {assert.deepEqual(await page.locator('.stats-value').allTextContents(),['0','0']);assert.match(await page.locator('#statistics-pages + p').innerText(),/Ranked/);assert.match(await page.locator('#statistics').innerText(),/No eligible page views/);}
             if(state==='partial') {assert.equal(await page.locator('.stats-missing').count(),1);assert.match(await page.locator('#statistics-status').innerText(),/History incomplete/);}
