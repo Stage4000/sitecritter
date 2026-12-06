@@ -29,11 +29,39 @@ final class CurrentAdmissionAuthority
      */
     public function currentActivated(array $request): array { return $this->read($request,true); }
 
-    /** @param array<mixed> $request
+
+    /**
+     * Read-only SQL evidence for a future protected, private probe. The caller
+     * must independently pin the held root reservation and the actual probe
+     * endpoint. This is deliberately unavailable through the public SQL bridge
+     * and does not grant, publish, complete, or start customer serving.
+     *
+     * @param array<mixed> $request
      * @return array<string,int|string>
      */
-    private function read(array $request,bool $activated): array
+    public function currentArmedProbe(
+        array $request,
+        int $activationId,
+        int $jobId,
+        int $attemptId,
+        int $frontendGeneration,
+        string $contextSha256,
+        string $receiptSha256
+    ): array {
+        if (min($activationId,$jobId,$attemptId,$frontendGeneration)<1) { throw new RuntimeException('armed_probe_identity'); }
+        FrontendActivationLedger::sha($contextSha256);FrontendActivationLedger::sha($receiptSha256);
+        return $this->read($request,true,[
+            'activation_id'=>$activationId,'job_id'=>$jobId,'attempt_id'=>$attemptId,
+            'frontend_generation'=>$frontendGeneration,'context_sha256'=>$contextSha256,'receipt_sha256'=>$receiptSha256,
+        ]);
+    }
+    /** @param array<mixed> $request
+     * @param array{activation_id:int,job_id:int,attempt_id:int,frontend_generation:int,context_sha256:string,receipt_sha256:string}|null $probe
+     * @return array<string,int|string>
+     */
+    private function read(array $request,bool $activated,?array $probe=null): array
     {
+        $armed=$probe!==null;
         $keys=array_keys($request);sort($keys);
         if ($keys!==['customer_id','host','operation','service_id','version'] || $request['version']!==1 || $request['operation']!=='admit'
             || !is_int($request['service_id']) || !is_int($request['customer_id']) || !is_string($request['host'])
@@ -46,7 +74,8 @@ final class CurrentAdmissionAuthority
         $activationFields=$activated?",z.id AS activation_id,z.lease_sequence AS activation_lease_sequence,z.job_id AS activation_job_id,z.attempt_id AS activation_attempt_id,z.context_json AS activation_context,z.receipt_json AS activation_receipt,
             zj.status AS activation_status,zj.payload_json AS activation_payload,zj.attempts AS activation_attempts,zj.reserved_by AS activation_worker,
             za.status AS activation_attempt_status,za.payload_json AS activation_attempt_payload,za.attempt_number AS activation_attempt_number,za.worker_name AS activation_attempt_worker":'';
-        $activationJoins=$activated?" JOIN hosting_frontend_activations z ON z.service_id=h.service_id AND z.phase='accepted' AND z.renewal_state='clear'
+        $phase=$armed?'armed':'accepted';
+        $activationJoins=$activated?" JOIN hosting_frontend_activations z ON z.service_id=h.service_id AND z.phase='$phase' AND z.renewal_state='clear'
             AND z.id=(SELECT MAX(z2.id) FROM hosting_frontend_activations z2 WHERE z2.service_id=h.service_id)
             JOIN jobs zj ON zj.id=z.job_id AND zj.type='service.frontend_publish'
             AND zj.id=(SELECT MAX(zj2.id) FROM jobs zj2 WHERE zj2.type='service.frontend_publish' AND CAST(JSON_UNQUOTE(JSON_EXTRACT(zj2.payload_json,'$.service_id')) AS UNSIGNED)=h.service_id)
@@ -71,7 +100,7 @@ final class CurrentAdmissionAuthority
         if ($rows===[] || count($rows)>10000) { throw new RuntimeException('admission_denied'); } $row=$rows[0];
         $payload=json_decode((string)$row['payload_json'],true,16,JSON_THROW_ON_ERROR);
         $billingAllowed=in_array($row['billing_status'],['paid','current'],true)
-            ||($this->trialEntitlements&&$row['billing_status']==='trialing'&&is_array($payload)
+            ||(!$armed&&$this->trialEntitlements&&$row['billing_status']==='trialing'&&is_array($payload)
                 &&TrialEntitlement::allows($row['trial_entitlement_json']??null,$service,$customer,
                     $this->id($row['job_id']),$payload['trial_terms_sha256']??null));
         if (!is_array($payload) || $row['payload_json']!==json_encode($payload,JSON_THROW_ON_ERROR)
@@ -110,15 +139,24 @@ final class CurrentAdmissionAuthority
                 'attempt_number'=>$row['activation_attempt_number'],'job_status'=>$row['activation_status'],'attempt_status'=>$row['activation_attempt_status'],
                 'reserved_by'=>$row['activation_worker'],'worker_name'=>$row['activation_attempt_worker']];
             $publication=(new CurrentFpmAuthority($this->pdo))->claimedPayload($claim);
+            $purpose=$armed?'observed-frontend-v2':'serving-frontend-v2';
             if ($context['job_id']!==$this->id($row['activation_job_id'])||$context['attempt_id']!==$this->id($row['activation_attempt_id'])||$publication!==$context['payload']||$context['activation_id']!==$this->id($row['activation_id'])||$context['service_id']!==$service||$context['customer_id']!==$customer
                 ||$context['runtime_job_id']!==$this->id($row['job_id'])||$context['runtime_attempt_id']!==$this->id($row['attempt_id'])
                 ||$context['origin']['hosts_sha256']!==$hash||$context['origin']['website_path']!==$row['site_path']||$context['epoch_after']!==$this->id($row['intent_epoch'])||!FrontendActivationLedger::epochEdge($context)
-                ||($receipt['purpose']??null)!=='serving-frontend-v2'||$receipt['version']!==2||$receipt['context_sha256']!==hash('sha256',FrontendActivationLedger::json($context))||$receipt['generation']!==$context['pins']['generation']) { throw new RuntimeException('activation_admission_denied'); }
+                ||($receipt['purpose']??null)!==$purpose||$receipt['version']!==2||$receipt['context_sha256']!==hash('sha256',FrontendActivationLedger::json($context))||$receipt['generation']!==$context['pins']['generation']) { throw new RuntimeException('activation_admission_denied'); }
             foreach (['service_id','customer_id','job_id','attempt_id','generation','target_fingerprint','hosts_sha256','intent_epoch'] as $key) {
                 if (!is_array($context['fpm_binding'])||!array_key_exists($key,$context['fpm_binding'])||(string)$context['fpm_binding'][$key]!== (string)$row[$key]) { throw new RuntimeException('activation_fpm_revoked'); }
             }
             $activation=['activation_id'=>$this->id($row['activation_id']),'activation_lease_sequence'=>FrontendActivationLedger::counter($row['activation_lease_sequence']),'activation_context_sha256'=>$receipt['context_sha256'],
                 'activation_receipt_sha256'=>hash('sha256',FrontendActivationLedger::json($receipt)),'activation_claim_status'=>(string)$row['activation_status']];
+            if ($probe!==null) {
+                if (isset($context['reproof_of'])||($context['notice_activation_id']??null)!==$probe['activation_id']
+                    ||$activation['activation_claim_status']!=='running'||$activation['activation_lease_sequence']!==0
+                    ||$activation['activation_id']!==$probe['activation_id']||$context['job_id']!==$probe['job_id']||$context['attempt_id']!==$probe['attempt_id']
+                    ||$receipt['generation']!==$probe['frontend_generation']||!hash_equals($activation['activation_context_sha256'],$probe['context_sha256'])
+                    ||!hash_equals($activation['activation_receipt_sha256'],$probe['receipt_sha256'])) { throw new RuntimeException('armed_probe_denied'); }
+                $activation['frontend_generation']=$receipt['generation'];
+            }
         }
         return $activation+['intent_epoch'=>$this->id($row['intent_epoch']),'host'=>$request['host'],'service_id'=>$service,'customer_id'=>$customer,'job_id'=>$this->id($row['job_id']),
             'attempt_id'=>$this->id($row['attempt_id']),'generation'=>$this->id($row['generation']),'target_fingerprint'=>$fingerprint,'hosts_sha256'=>$hash];

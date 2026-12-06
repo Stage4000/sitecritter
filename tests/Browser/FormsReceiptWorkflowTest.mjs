@@ -531,6 +531,7 @@ test('builder saves form choices and preview stays non-submitting even for a liv
     const pageId = new URL(action).pathname.split('/').at(-1);
     const editor = platformOrigin + '/services/10/builder/pages/' + pageId;
     await page.goto(editor);
+    const beforeRevision = await page.locator('#builder-editor-form input[name="access_revision"]').inputValue();
     await page.getByLabel('Layout', { exact: true }).selectOption('stacked');
     await page.getByLabel('Phone field', { exact: true }).selectOption('hidden');
     const appearance = page.locator('.builder-secondary');
@@ -542,12 +543,21 @@ test('builder saves form choices and preview stays non-submitting even for a liv
     assert.equal(await appearanceToggle.evaluate(el => el === document.activeElement), true);
     await page.locator('[name="accent_color"]').fill('#fff4cc');
     const saveDraft = page.locator('#section-form').getByRole('button', { name: 'Save draft', exact: true });
-    await Promise.all([
+    const [submitted] = await Promise.all([
+        page.waitForRequest(request => request.url() === editor && request.method() === 'POST'),
         page.waitForResponse(response => response.url() === editor && response.request().method() === 'GET' && response.ok()),
         saveDraft.press('Enter'),
     ]);
+    const fields = new URLSearchParams(submitted.postData() || '');
+    assert.equal(fields.get('form_layout'), 'stacked');
+    assert.equal(fields.get('form_phone'), 'hidden');
     assert.deepEqual(redirects, [{ status: 302, path: new URL(editor).pathname }]);
-    await page.waitForLoadState();
+    // A same-URL follow-up response can arrive before the saved document replaces
+    // the previous or refresh-only document. Wait for the persisted revision.
+    await page.waitForFunction(previous => {
+        const revision = document.querySelector('#builder-editor-form input[name="access_revision"]')?.value;
+        return revision && Number(revision) > Number(previous);
+    }, beforeRevision);
     assert.equal(await page.getByLabel('Layout', { exact: true }).inputValue(), 'stacked');
     assert.equal(await page.getByLabel('Phone field', { exact: true }).inputValue(), 'hidden');
 

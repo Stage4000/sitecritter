@@ -26,6 +26,11 @@ MAX_CHAIN = 1024 * 1024
 MAX_CERTIFICATES = 64
 MAX_TARGETS = 6401  # v2's 64 services * 100 names, plus the panel.
 CONNECT_SECONDS = 2.0
+RESOLUTE_TLS_ABI = 'ubuntu-26.04-cpython3.14'
+NOBLE_TLS_RUNTIME = ((3, 12), '/usr/lib/python3.12/ssl.py',
+                     '/usr/lib/python3.12/lib-dynload/_ssl.cpython-312-x86_64-linux-gnu.so')
+RESOLUTE_TLS_RUNTIME = ((3, 14), '/usr/lib/python3.14/ssl.py',
+                        '/usr/lib/python3.14/lib-dynload/_ssl.cpython-314-x86_64-linux-gnu.so')
 PEM = re.compile(rb'\s*-----BEGIN CERTIFICATE-----\s+([A-Za-z0-9+/=\r\n]+)-----END CERTIFICATE-----\s*')
 
 
@@ -80,15 +85,24 @@ def trust_bytes(trust):
         raise admission.Denied('frontend_tls_trust_pem') from error
 
 
-def context(trust):
+def runtime(abi):
+    if abi is None:
+        return NOBLE_TLS_RUNTIME
+    if type(abi) is str and abi == RESOLUTE_TLS_ABI:
+        return RESOLUTE_TLS_RUNTIME
+    refuse('runtime_abi')
+
+
+def context(trust, *, runtime_abi=None):
     # Lazy import: verified native module loading performs no TLS setup or I/O.
     import ssl
     import _ssl
-    if (sys.implementation.name != 'cpython' or sys.version_info[:2] != (3, 12)
-            or ssl.__file__ != '/usr/lib/python3.12/ssl.py'
-            or _ssl.__file__ != '/usr/lib/python3.12/lib-dynload/_ssl.cpython-312-x86_64-linux-gnu.so'
+    required_version, stdlib, extension = runtime(runtime_abi)
+    certificate_type = getattr(_ssl, 'Certificate', None)
+    if (sys.implementation.name != 'cpython' or sys.version_info[:2] != required_version
+            or ssl.__file__ != stdlib or _ssl.__file__ != extension
             or not ssl.HAS_NEVER_CHECK_COMMON_NAME or not ssl.HAS_SNI
-            or not all(hasattr(_ssl.Certificate, key) for key in ('public_bytes', 'get_info'))
+            or not all(hasattr(certificate_type, key) for key in ('public_bytes', 'get_info'))
             or not hasattr(_ssl._SSLSocket, 'get_verified_chain')):
         refuse('interpreter')
     value = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -105,7 +119,7 @@ def context(trust):
 
 
 def chain_facts(secured, hostname, trust_sha256):
-    """CPython3.12's verified X509 objects, not the unverified wire chain.
+    """Pinned CPython verified X509 objects, not the unverified wire chain.
 
     There is no leaf-only fallback. The accepted native installation pins the
     Python ssl.py and _ssl extension used by these internal, versioned methods.
@@ -180,7 +194,11 @@ class TLSObservation:
     evidence under its approved root/source leases. No request JSON, filesystem
     paths, credentials or external DNS/CA-store discovery enter this interface.
     """
-    def __init__(self, listener_reader=None, clock=None, namespace_reader=None, socket_factory=None):
+    def __init__(self, listener_reader=None, clock=None, namespace_reader=None, socket_factory=None, *, runtime_abi=None):
+        # A future commissioned caller must pin every selected dependency by
+        # digest. An import path check is not a substitute for that approval.
+        runtime(runtime_abi)
+        self.runtime_abi = runtime_abi
         self.listeners = listener_reader
         self.clock = clock if clock is not None else Clock()
         self.namespace = namespace_reader if namespace_reader is not None else namespace
@@ -241,7 +259,7 @@ class TLSObservation:
                     total_trust += len(target.trust.pem)
                     if total_trust > MAX_TRUST_TOTAL:
                         refuse('trust_limit')
-                    contexts[target.trust.sha256] = context(target.trust)
+                    contexts[target.trust.sha256] = context(target.trust, runtime_abi=self.runtime_abi)
                 names.append(target.sni); prepared.append((target, family))
             if names != sorted(set(names)):
                 refuse('target_names')

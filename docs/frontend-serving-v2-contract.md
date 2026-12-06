@@ -135,7 +135,40 @@ manifests, requires accepted/completed read-only primary authority and a new
 full observation. Expired records may supply history, never request permission
 or cached lease extension.
 
+An internal expected private-probe binding now pairs the original in-process
+held reservation with the exact armed primary projection. It validates the
+immutable artifact, manifest, candidate bytes, approved profile, host inventory,
+initial activation/attempt, observed receipt digest and stable boot/floor before
+returning identifiers. It does not mark the claim accepted, expose an operation,
+modify writer anchors, or replace independently measured FPM/socket and live
+SQL checks. The PHP private read-only projection remains unreachable through
+the public bridge; it refuses if the exact running armed row changes. Contract
+fixtures check Python/PHP identity parity and descriptor tests refuse a
+byte-identical replacement of the held floor. A protected endpoint and a full
+prospective observer are still required.
+
+The private transport component can exchange one bounded, canonical,
+nonce-bound record over an independently pinned local Unix peer. The client
+checks a fixed owner-only directory/socket, kernel credentials, process guard
+and unchanged endpoint before and after I/O. The client also requires the exact
+marker digest for its challenge and bound identity, not just a well-formed hash.
+The private handler accepts only
+the same independently checked evidence and a matching marker from its
+controlled endpoint, then rechecks before returning a digest. Neither component
+creates a listener, chooses a public route, installs a factory, or supplies
+real protected endpoint measurements by itself. Component tests use real
+kernel sockets and an explicit synthetic measurement seam.
+
 ## Durable hold and publication
+
+The internal SQL ledger can read the exact initial prepared E0 context without
+exposing a bridge operation or changing state. It requires the current running
+claim and unchanged completed origin, validates the exact context digest, and
+checks both claim and ledger again before returning canonical bytes. An internal
+inventory projection on the same primary connection binds complete current
+canonical inventory to the context's independently pinned digest and repeats
+its reads to refuse drift. Source/root leases are still separately required;
+neither read is a reservation or a grant to apply configuration.
 
 Before configuration effects, `PublicationStore.hold` requires fresh trusted E0
 authority and normal global/affected-service lease order. It replaces the
@@ -143,7 +176,15 @@ complete floor with `held`, binding the claim and previous floor. Old proof
 immediately denies. Only the original in-process reservation can continue;
 restarts, new attempts and copied reservations cannot adopt a held floor. The
 trusted source must recheck current SQL authority on every collection, including
-the armed E1 edge. Source and lease adapters have no default implementation.
+the armed E1 edge. The constructor-only prepared source implements the E0 part:
+validate the exact context and inventory against the commissioned profile, plan
+locks from current and historical inactive/retired owners, take the existing
+artifact-journal global lease and sorted service leases, and re-read SQL and the
+owned complete predecessor on both sides of lease acquisition. The final read
+inside the producer writer lease refuses drift or journal uncertainty before
+the floor changes. History is used only to scope locks; it cannot grant serving
+authority or renew old proof. At rest this source remains uninstalled, with no
+dispatcher, default adapter, armed E1 implementation, or observer.
 
 Under source/producer locks, publication writes a durable `pending` floor,
 immutable content-addressed artifact/manifest files, replaced proof, then the

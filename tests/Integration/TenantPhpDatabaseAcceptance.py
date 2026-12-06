@@ -1,5 +1,6 @@
-"""Exercise real Apache, chrooted FPM and scoped MariaDB on a disposable Noble VM."""
+"""Exercise real Apache, chrooted FPM and scoped MariaDB on a disposable Ubuntu guest."""
 
+from collections import deque
 from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 import hashlib
@@ -8,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import socket
 import subprocess
 import sys
@@ -22,7 +24,6 @@ from NativeAdmissionTest import AdmissionTest, BOOT, a, gate
 
 fpm = sql.fpm
 SYSTEMCTL = "/usr/bin/systemctl"
-PHP_FPM = "/usr/sbin/php-fpm8.3"
 APACHE = "/usr/sbin/apache2"
 ROOT = Path(__file__).resolve().parents[2]
 HOSTS = ("www.fixture-alpha.invalid", "www.fixture-beta.invalid")
@@ -50,12 +51,13 @@ def write(resources, path, content, mode=0o644, gid=0, uid=0):
 
 
 def database_targets(targets):
-    module_dir = Path("/usr/lib/php/20230831")
-    profile = fpm.DatabaseProfile(*(digest(module_dir / (module + ".so"))
-                                    for module in ("mysqlnd", "pdo", "pdo_mysql")),
-                                  digest(sql.relay.PROXY))
-    return tuple(replace(target, database=profile, binary_sha256=digest(PHP_FPM)) for target in targets)
-
+    abi = sql.runtime_for_release(Path("/etc/os-release").read_text(), os.getenv("SITECRITTER_FIXTURE_RUNTIME"))
+    binary = fpm.RESOLUTE_PHP_FPM if abi else fpm.NOBLE_PHP_FPM
+    modules = fpm.RESOLUTE_DATABASE_MODULES if abi else fpm.DATABASE_MODULES
+    profile = fpm.DatabaseProfile(**{name: digest(path) for name, path in modules},
+                                  relay_binary_sha256=digest(sql.relay.PROXY))
+    return tuple(replace(target, database=profile, binary_sha256=digest(binary), runtime_abi=abi)
+                 for target in targets)
 
 class GuestPolicy:
     """Permit the existing allowlisted adapter from this explicit guest-only test."""
@@ -64,7 +66,7 @@ class GuestPolicy:
         sql.require(os.geteuid() == 0 and os.getenv(sql.OPT_IN) == "1", "Disposable root guest required")
 
 
-def stage_fpm(resources, targets):
+def stage_fpm(resources, targets, private_scope=None):
     config = Path("/etc/sitecritter")
     log = Path("/var/log/sitecritter")
     for path in (config, log):
@@ -88,6 +90,11 @@ def stage_fpm(resources, targets):
         write(resources, data / "fixture.json", json.dumps(payload).encode(), 0o640, target.gid)
         write(resources, Path(target.runtime.base) / "public/index.php", source.read_bytes(),
               0o640, target.frontend_gid, target.uid)
+        if private_scope is not None and target == targets[0]:
+            write(resources, data / "private-probe.json", json.dumps(
+                {**private_scope, 'account': account, 'schema': schema}).encode(), 0o640, target.gid)
+            write(resources, Path(target.runtime.base) / "public/prospective-probe.php",
+                  source.with_name('prospective-probe.php').read_bytes(), 0o640, target.frontend_gid, target.uid)
         write(resources, Path(target.config), fpm.fpm_text(target))
         write(resources, Path(target.fragment), fpm.unit_text(target))
         resources.callback((data / "php-error.log").unlink, missing_ok=True)
@@ -146,6 +153,8 @@ class FixtureAdmission:
 
     def __init__(self, targets):
         self.by_service = {}
+        self.lock = threading.Lock()
+        self.decisions = deque(maxlen=32)
         for target, host in zip(targets, HOSTS):
             fixture = AdmissionTest()
             fixture.setUp()
@@ -160,15 +169,33 @@ class FixtureAdmission:
 
     def allow(self, raw):
         identity = a.request(raw)
-        fixture = self.by_service.get(identity["service_id"])
-        return fixture is not None and fixture.engine.allow(raw)
+        with self.lock:
+            fixture = self.by_service.get(identity["service_id"])
+            allowed = fixture is not None and fixture.engine.allow(raw)
+            # Lab-only trace: sanitized FastCGI decision fields, not HTTP
+            # headers, paths, credentials, query values or live evidence.
+            self.decisions.append((identity['host'],identity['service_id'],identity['customer_id'],
+                                   identity['frontend_generation'],allowed))
+            return allowed
+
+    def observed(self):
+        with self.lock:
+            output = tuple(self.decisions)
+            self.decisions.clear()
+            return output
+
+    def expect_frontend_generation(self, target, host, generation):
+        with self.lock:
+            fixture = self.by_service[target.service_id]
+            fixture.engine.frontend = gate(fixture.target,host,fixture.clock,generation)
 
     def hold(self, target, value):
-        self.by_service[target.service_id].evidence["held"] = value
+        with self.lock:
+            self.by_service[target.service_id].evidence["held"] = value
 
 
 @contextmanager
-def protected_authorizer(targets, apache_port):
+def protected_authorizer(targets, server_ports):
     floor = int(Path("/proc/sys/net/ipv4/ip_unprivileged_port_start").read_text())
     sql.require(floor > AUTHORIZER_PORT, "Fixture authorizer port must be privilege-protected")
     engine = FixtureAdmission(targets)
@@ -185,7 +212,7 @@ def protected_authorizer(targets, apache_port):
                     connection, _ = listener.accept()
                 except socket.timeout:
                     continue
-                a.serve_fastcgi(connection, engine, ("80", str(apache_port)))
+                a.serve_fastcgi(connection, engine, server_ports)
 
         thread = threading.Thread(target=execute)
         thread.start()
@@ -198,16 +225,20 @@ def protected_authorizer(targets, apache_port):
 
 
 @contextmanager
-def apache_fixture(targets):
+def apache_fixture(targets, *, tls_fixture=None):
     with tempfile.TemporaryDirectory(prefix="sitecritter-php-db-apache-") as temp:
         root = Path(temp)
         root.chmod(0o755)
         with socket.socket() as available:
             available.bind(("127.0.0.1", 0))
             port = available.getsockname()[1]
+            if tls_fixture:
+                tls_fixture.reserve_port()
         config = root / "apache.conf"
-        modules = "".join(f'LoadModule {name}_module "/usr/lib/apache2/modules/mod_{name}.so"\n' for name in MODULES)
-        config.write_text(f"""
+        module_names = MODULES + (("ssl",) if tls_fixture else ())
+        modules = "".join(f'LoadModule {name}_module "/usr/lib/apache2/modules/mod_{name}.so"\n'
+                          for name in module_names)
+        rendered = f"""
 ServerRoot "{root}"
 ServerName localhost
 Listen 127.0.0.1:{port}
@@ -223,10 +254,16 @@ Group www-data
         Require all denied
     </Location>
 </VirtualHost>
-""" + render_sites(targets, port), encoding="ascii")
+""" + render_sites(targets, port)
+        if tls_fixture:
+            rendered = tls_fixture.configuration(rendered, port)
+        config.write_text(rendered, encoding="ascii")
         argv = [APACHE, "-f", str(config)]
         sql.run(*argv, "-t")
-        with protected_authorizer(targets, port) as admission, (root / "startup.log").open("wb") as log:
+        ports = ("80", str(port))
+        if tls_fixture:
+            ports += ("443", str(tls_fixture.port))
+        with protected_authorizer(targets, ports) as admission, (root / "startup.log").open("wb") as log:
             process = subprocess.Popen(argv + ["-DFOREGROUND"], env=sql.ENV, stdout=log, stderr=log)
             try:
                 for _ in range(50):
@@ -239,7 +276,15 @@ Group www-data
                         time.sleep(0.1)
                 else:
                     raise RuntimeError("Temporary Apache did not become ready")
+                if tls_fixture:
+                    tls_fixture.apache_started(process.pid, port)
                 yield port, admission
+            except Exception:
+                if tls_fixture:
+                    errors = root / "apache-error.log"
+                    if errors.is_file():
+                        tls_fixture.failure(errors.read_text(errors="replace"))
+                raise
             finally:
                 if process.poll() is None:
                     process.terminate()
@@ -276,12 +321,46 @@ def assert_site(target, response, rows):
                 "PHP returned the wrong tenant identity, database state or isolation result")
 
 
-def rehearse(identities, datadir):
+
+def assert_private_probe(port, targets, scope):
+    """Only a lab marker reader, not a trusted production prospective observer."""
+    import frontend_serving_store as serving
+    target = targets[0]
+    binding = serving.PrivateProbeBinding(scope['host'], target.service_id, target.customer_id, 1, 1, 1, 1,
+                                          '0' * 64, '0' * 64)
+    evidence = serving.PrivateProspectiveEvidence(binding, 1, scope['runtime_attempt_id'], scope['fpm_generation'],
+                                                  '0' * 64)
+    with http_client(port) as connection:
+        path = '/prospective-probe.php?nonce=' + scope['nonce']
+        def get(host, url, method='GET'):
+            connection.request(method, url, headers={'Host': host})
+            with connection.getresponse() as response:
+                return response.status, response.read(8192)
+        status, body = get(HOSTS[0], path)
+        sql.require(status == 200 and body == serving.PrivateProbeHandler.expected_body(evidence, scope['nonce']),
+                    'Actual FPM did not return the exact private probe marker from scoped SQL')
+        wrong = ('1' if scope['nonce'][0] == '0' else '0') + scope['nonce'][1:]
+        for host, url, method in ((HOSTS[0], '/prospective-probe.php?nonce=' + wrong, 'GET'),
+                                  (HOSTS[0], path + '&extra=1', 'GET'),
+                                  (HOSTS[0], path + '&nonce=' + scope['nonce'], 'GET'),
+                                  (HOSTS[0], path, 'POST'),
+                                  (HOSTS[1], path, 'GET')):
+            status, _ = get(host, url, method)
+            sql.require(status in (403, 404), 'Wrong nonce, extra input, write method or neighbor reached private marker')
+    print('[PASS] Real loopback Apache and chrooted PHP-FPM returned the exact nonce-bound marker from scoped SQL; wrong nonce, duplicate or extra input, POST, and neighbor refused.')
+    print('COMPONENT_ONLY: the marker ran behind disposable fixture admission, not a commissioned protected observer.')
+
+def rehearse(identities, datadir, *, private_probe=False):
     targets = database_targets(identities)
+    scope = (dict(host=HOSTS[0], nonce=secrets.token_hex(32), service_id=targets[0].service_id,
+                  customer_id=targets[0].customer_id, runtime_attempt_id=41, fpm_generation=9)
+             if private_probe else None)
     with ExitStack() as resources:
-        backend = stage_fpm(resources, targets)
+        backend = stage_fpm(resources, targets, scope)
         originals = [backend.healthy(target)["invocation"] for target in targets]
         with apache_fixture(targets) as (port, admission):
+            if scope is not None:
+                assert_private_probe(port, targets, scope)
             for target, host in zip(targets, HOSTS):
                 starting_rows = ["own write", f"tenant {target.service_id}"]
                 assert_site(target, request(port, host), starting_rows)

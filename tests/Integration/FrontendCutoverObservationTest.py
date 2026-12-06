@@ -107,6 +107,37 @@ class ContractTests(unittest.TestCase):
     def ready(self):
         f = Fixture(); baseline = f.capture(); f.retired(); return f, baseline
 
+    def test_resolute_vendor_alias_requires_exact_same_unit_and_is_opt_in(self):
+        row = unit()
+        canonical = dict(row,Names='apache2.service httpd.service')
+        alias = dict(row,Names='httpd.service apache2.service')
+        self.assertEqual(c.unit(c.normalize_vendor_alias(canonical,alias),False),row)
+        with self.assertRaises(c.admission.Denied):
+            c.unit(canonical,False)
+        for change in (dict(Names='apache2.service httpd.service extra.service'),
+                       dict(Names='apache2.service apache2.service httpd.service'),
+                       dict(Names='apache2.service'),dict(Id='httpd.service'),
+                       dict(FragmentPath='/tmp/apache2.service'),dict(CanStart='unknown'),
+                       dict(DropInPaths='/etc/systemd/system/httpd.service.d/alias.conf')):
+            with self.subTest(change=change),self.assertRaises(c.admission.Denied):
+                c.normalize_vendor_alias(canonical,dict(alias,**change))
+        masked = unit(retired=True)
+        alias_mask = dict(masked,Id=c.ALIAS,Names=c.ALIAS,LoadState='error',NeedDaemonReload='yes')
+        self.assertEqual(c.normalize_vendor_alias(masked,alias_mask),masked)
+        for change in (dict(CanStart='yes'),dict(LoadState='loaded'),dict(MainPID='12'),
+                       dict(FragmentPath='/etc/systemd/system/httpd.service'),dict(Job='1'),
+                       dict(TriggeredBy='httpd.socket'),dict(DropInPaths='/etc/systemd/system/httpd.service.d/local.conf'),
+                       dict(LoadState='not-found'),dict(Names='apache2.service httpd.service')):
+            with self.subTest(change=change),self.assertRaises(c.admission.Denied):
+                c.normalize_vendor_alias(masked,dict(alias_mask,**change))
+        with self.assertRaises(c.admission.Denied):
+            c.normalize_vendor_alias(dict(masked,NeedDaemonReload='yes'),alias_mask)
+        self.assertTrue(c.ShowRunner(None,True).allowed(c.ALIAS_SHOW,b''))
+        self.assertFalse(c.ShowRunner(None).allowed(c.ALIAS_SHOW,b''))
+        self.assertFalse(c.ShowRunner(None,True).allowed(c.ALIAS_SHOW+['--user'],b''))
+        with self.assertRaises(c.admission.Denied):
+            c.UnitReader(runtime_profile='unknown-alias')
+
     def test_live_capture_and_two_fresh_passes_return_exact_v2_scope(self):
         f, baseline = self.ready(); value = f.observe(baseline)
         self.assertEqual(dict(started_ns=200, completed_ns=201, facts=dict(

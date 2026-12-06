@@ -185,6 +185,41 @@ class DatabaseProfileTest(unittest.TestCase):
         self.assertIn(b"RestrictAddressFamilies=AF_UNIX", f.unit_text(self.target))
         self.assertIn(("pdo_mysql.default_socket] = " + f.DATABASE_SOCKET).encode(), f.fpm_text(self.target))
 
+    def test_resolute_profile_is_exact_and_does_not_rewrite_legacy_artifacts(self):
+        request = f.prep.Request(10, 20)
+        snapshot = {"service_id": 1, "customer_id": 2}
+        resolute = dataclasses.replace(self.target, runtime_abi=f.RESOLUTE_RUNTIME)
+        legacy = f.artifact_plan(self.target)
+        self.assertNotIn("runtime_abi", legacy["target"])
+        self.assertIn(b"/usr/sbin/php-fpm8.3", f.unit_text(self.target))
+        self.assertIn(b"/usr/lib/php/20230831/pdo_mysql.so", f.unit_text(self.target))
+        plan = f.artifact_plan(resolute)
+        approval = dict(version=3, purpose="install-disabled-tenant-fpm", job_id=10, attempt_id=20, **plan)
+        self.assertEqual(resolute, artifacts.approved_target(approval, snapshot, request))
+        raw = f.unit_text(resolute)
+        self.assertIn(b"/usr/sbin/php-fpm8.5", raw)
+        self.assertIn(b"/usr/lib/php/20250925/pdo_mysql.so", raw)
+        self.assertNotIn(b"20230831", raw)
+        self.assertNotIn(b"php-fpm8.3", raw)
+        path = "/etc/sitecritter/fpm-targets/service-1.json"
+        manifest = f.prep.decode(f.artifact_files(resolute)[path][0])
+        self.assertEqual(3, manifest["version"])
+        self.assertEqual(f.RESOLUTE_RUNTIME, manifest["runtime_abi"])
+        with self.assertRaisesRegex(f.prep.Refused, "target_acceptance_required"):
+            f.PreparedTargets().resolve_manifest(snapshot, "stop", manifest)
+        legacy_manifest = f.prep.decode(f.artifact_files(self.target)[path][0])
+        with self.assertRaisesRegex(f.prep.Refused, "target_acceptance_required"):
+            f.PreparedTargets(runtime_abi=f.RESOLUTE_RUNTIME).resolve_manifest(snapshot, "stop", legacy_manifest)
+        for bad in (None, True, "/tmp/php-fpm", "ubuntu-26.04-php8.3"):
+            with self.subTest(bad=bad), self.assertRaises(f.prep.Refused):
+                artifacts.approved_target(dict(approval, target=dict(plan["target"], runtime_abi=bad)), snapshot, request)
+        self.io.files[resolute.fragment] = f.unit_text(resolute)
+        self.io.files[resolute.fpm_binary] = BIN
+        self.backend.configuration(resolute)
+        self.io.files[resolute.fpm_binary] = b"substitute"
+        with self.assertRaisesRegex(f.prep.Refused, "configuration_drift"):
+            self.backend.configuration(resolute)
+
     def test_prepared_relay_is_pinned_before_start_and_rechecked(self):
         self.backend.change(self.target, "start")
         self.transport.assert_called_once_with(self.target, self.target.database.relay_binary_sha256)

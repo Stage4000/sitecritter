@@ -284,6 +284,52 @@ class PhpAuthority:
         return target_from_authority(decode(self.runner.run(argv, request.encoded())), request, self.sites)
 
 
+class _ShadowRecord(ctypes.Structure):
+    # glibc shadow.h's Linux struct spwd. Keep pointers opaque: only inspect
+    # the requested username and the first byte of the password field.
+    _fields_ = [('name', ctypes.c_void_p), ('password', ctypes.c_void_p),
+                ('changed', ctypes.c_long), ('minimum', ctypes.c_long),
+                ('maximum', ctypes.c_long), ('warning', ctypes.c_long),
+                ('inactive', ctypes.c_long), ('expires', ctypes.c_long),
+                ('flags', ctypes.c_ulong)]
+
+
+def _resolute_shadow_locked(name, lookup=None):
+    if (sys.platform != 'linux' or os.geteuid() != 0 or type(name) is not str
+            or re.fullmatch(r'[a-z_][a-z0-9_-]{0,31}', name) is None):
+        raise Refused('account_lock_unconfirmed')
+    raw_name = name.encode('ascii')
+    buf = ctypes.create_string_buffer(65536)
+    record, result = _ShadowRecord(), ctypes.c_void_p()
+    if lookup is None:
+        try:
+            lookup = ctypes.CDLL(None, use_errno=True).getspnam_r
+        except (AttributeError, OSError) as error:
+            raise Refused('account_lock_unconfirmed') from error
+        lookup.argtypes = [ctypes.c_char_p, ctypes.POINTER(_ShadowRecord), ctypes.c_void_p,
+                           ctypes.c_size_t, ctypes.POINTER(ctypes.c_void_p)]
+        lookup.restype = ctypes.c_int
+    base = ctypes.addressof(buf)
+    try:
+        status = lookup(raw_name, ctypes.byref(record), buf, len(buf), ctypes.byref(result))
+        if (status != 0 or result.value != ctypes.addressof(record)
+                or record.name is None or not base <= record.name <= base + len(buf) - len(raw_name) - 1
+                or record.password is None or not base <= record.password < base + len(buf)):
+            raise Refused('account_lock_unconfirmed')
+        if buf[record.name - base:record.name - base + len(raw_name) + 1] != raw_name + b'\0':
+            raise Refused('account_lock_unconfirmed')
+        return buf[record.password - base] in (b'!', b'*')
+    finally:
+        ctypes.memset(buf, 0, len(buf))
+
+
+def account_password_locked(name):
+    if sys.implementation.name == 'cpython' and sys.version_info[:2] == (3, 14):
+        return _resolute_shadow_locked(name)
+    import spwd  # Legacy Ubuntu 24.04 Python 3.12 only, lazily imported.
+    return spwd.getspnam(name).sp_pwdp.startswith(("!", "*"))
+
+
 class NativeAccounts:
     def __init__(self, runner):
         self.runner = runner
@@ -315,8 +361,7 @@ class NativeAccounts:
             user = pwd.getpwnam(spec["name"])
         except KeyError:
             return None
-        import spwd  # Ubuntu 24.04 Python 3.12; never imported by disabled entry.
-        locked = spwd.getspnam(spec["name"]).sp_pwdp.startswith(("!", "*"))
+        locked = account_password_locked(spec["name"])
         supplemental = [g.gr_gid for g in grp.getgrall() if spec["name"] in g.gr_mem]
         if (user.pw_uid != spec["uid"] or user.pw_gid != spec["gid"] or user.pw_dir != spec["home"]
                 or user.pw_shell != spec["shell"] or not locked or supplemental
