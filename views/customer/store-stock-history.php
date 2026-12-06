@@ -21,6 +21,11 @@ $historyUrl = static function (?int $cursor = null) use ($historyPath, $historyQ
     <p><?= e($product['name']) ?> · SKU <?= e($variant['sku']) ?></p>
     <p><strong>Currently saved stock on hand: <?= e((string) $variant['stock_quantity']) ?></strong></p>
     <p>Review earlier saved counts before editing the current variant. This page does not change or reserve stock. Some older saves may not have a history record.</p>
+    <?php if ($history !== []): ?>
+        <?php $downloadQuery = ['download'=>'1'] + ($historyBefore === null ? [] : ['before'=>(int)$historyBefore]); ?>
+        <p><a class="btn btn-outline-primary" href="<?= e($historyPath . '?' . http_build_query($downloadQuery, '', '&', PHP_QUERY_RFC3986)) ?>" download>Download these stock records</a></p>
+        <p class="small">The text file includes this page only and leaves out editor names.</p>
+    <?php endif; ?>
     <?php if ($history === []): ?>
         <div class="card card-body p-4 site-empty-state"><h3 class="h5">No <?= $historyBefore === null ? '' : 'older ' ?>stock records to show</h3><p class="mb-0">The current saved count remains available in the variant editor.</p></div>
     <?php else: ?>
