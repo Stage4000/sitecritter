@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 902,
+  "verifiedDesigns": 918,
   "target": 1000,
-  "remaining": 98,
+  "remaining": 82,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "902 verified layouts. The latest marina visitor service layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "918 verified layouts. The latest astronomy outreach layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -850,6 +850,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-night-sky-club-next-visit-resources",
+      "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-night-sky-club-viewing-paths",
+      "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-nursery-seasonal-ask-the-desk-choices",
       "source": "config/builder-section-contributions/independent-nursery-visits.json",
       "type": "cards",
@@ -1134,6 +1146,18 @@
     {
       "id": "section-content-artist-residency-public-open-studio-note",
       "source": "config/builder-section-contributions/artist-residency-calls.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-astronomy-club-indoor-fallback-note",
+      "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-astronomy-viewing-night-first-look",
+      "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1654,6 +1678,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-astronomy-club-ask-about-first-visit",
+      "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-beginner-sports-tryout-outer-corner",
       "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "cta",
@@ -1998,6 +2028,12 @@
     {
       "id": "section-facts-artist-studio-residency-arrival-keys",
       "source": "config/builder-section-contributions/artist-residency-calls.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-astronomy-night-arrival-three-cues",
+      "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -2362,6 +2398,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-public-telescope-night-host-brief-facts",
+      "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-publisher-review-copy-response-tabs",
       "source": "config/builder-section-contributions/independent-press-editions.json",
       "type": "facts",
@@ -2568,6 +2610,12 @@
     {
       "id": "section-faq-association-membership-renewal-page-tabs",
       "source": "config/builder-section-contributions/member-chapter-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-astronomy-session-gear-and-visitor-questions",
+      "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -2844,6 +2892,12 @@
     {
       "id": "section-faq-print-proof-reading-side-flap",
       "source": "config/builder-section-contributions/photo-print-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-public-astronomy-night-cancel-and-access",
+      "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -3394,6 +3448,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-night-sky-outreach-volunteer-shift-note",
+      "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-online-pickup-preparation-pocket",
       "source": "config/builder-section-contributions/retail-counter-editions.json",
       "type": "features",
@@ -3426,6 +3486,12 @@
     {
       "id": "section-features-premise-reading-flow",
       "source": "config/builder-section-contributions/reading-relationships.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-public-stargazing-first-visitor-notes",
+      "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -3576,6 +3642,12 @@
     {
       "id": "section-form-artist-residency-studio-question-intake",
       "source": "config/builder-section-contributions/artist-residency-calls.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-astronomy-club-visit-question-form",
+      "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -4120,6 +4192,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-night-viewing-guide-scene-and-detail",
+      "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-object-study-atlas",
       "source": "config/builder-section-contributions/retail-counter-editions.json",
       "type": "gallery",
@@ -4272,6 +4350,12 @@
     {
       "id": "section-pricing-artist-residency-studio-arrangement-grid",
       "source": "config/builder-section-contributions/artist-residency-calls.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-astronomy-club-visit-options-sample",
+      "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -4666,6 +4750,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-astronomy-club-event-weather-flow",
+      "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-bookseller-hold-request-press-proof-rail",
       "source": "config/builder-section-contributions/independent-press-editions.json",
       "type": "process",
@@ -5034,6 +5124,12 @@
     {
       "id": "section-testimonials-artist-residency-studio-handback-prompts",
       "source": "config/builder-section-contributions/artist-residency-calls.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-astronomy-public-night-visit-reflections",
+      "source": "config/builder-section-contributions/astronomy-outreach-visits.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -5465,21 +5561,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-waterfront-marina-visitor-arrival-note",
-    "section-facts-waterfront-guest-check-in-keys",
-    "section-cta-marina-visitor-request-date-panel",
-    "section-cards-marina-office-visitor-route-cards",
-    "section-faq-marina-visitor-change-and-access-answers",
-    "section-pricing-marina-visitor-service-scope-compare",
-    "section-process-marina-office-visit-confirmation-flow",
-    "section-features-waterfront-visitor-notice-brief-list",
-    "section-form-marina-visitor-office-enquiry",
-    "section-gallery-marina-reception-landmark-and-detail-photos",
-    "section-testimonials-waterfront-visitor-signage-feedback",
-    "section-content-marina-group-guest-plan-caption",
-    "section-facts-waterfront-handoff-readback-tickets",
-    "section-features-waterfront-visitor-follow-up-checks",
-    "section-faq-marina-access-and-shared-areas-questions",
-    "section-cards-waterfront-office-contact-next-steps"
+    "section-content-astronomy-viewing-night-first-look",
+    "section-facts-astronomy-night-arrival-three-cues",
+    "section-cta-astronomy-club-ask-about-first-visit",
+    "section-cards-night-sky-club-viewing-paths",
+    "section-faq-public-astronomy-night-cancel-and-access",
+    "section-pricing-astronomy-club-visit-options-sample",
+    "section-process-astronomy-club-event-weather-flow",
+    "section-features-public-stargazing-first-visitor-notes",
+    "section-form-astronomy-club-visit-question-form",
+    "section-gallery-night-viewing-guide-scene-and-detail",
+    "section-testimonials-astronomy-public-night-visit-reflections",
+    "section-content-astronomy-club-indoor-fallback-note",
+    "section-facts-public-telescope-night-host-brief-facts",
+    "section-features-night-sky-outreach-volunteer-shift-note",
+    "section-faq-astronomy-session-gear-and-visitor-questions",
+    "section-cards-night-sky-club-next-visit-resources"
   ]
 }
