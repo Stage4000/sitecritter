@@ -16,6 +16,9 @@ $staffInboxMarkup = str_replace('Review incoming tickets, reply to customers, an
 $staffInboxMarkup = str_replace('<nav class="support-panel support-tickets" aria-label="Support tickets">',
     '<nav class="support-panel support-tickets" id="staff-support-queue" tabindex="-1" aria-label="Support tickets">', $staffInboxMarkup);
 $staffInboxMarkup = str_replace('<h2 id="subject">', '<h2 id="subject" tabindex="-1">', $staffInboxMarkup);
+$staffInboxMarkup = str_replace('<button id="clear-search" type="button" disabled>Clear search</button>',
+    '<button id="clear-search" type="button" disabled>Clear search</button>'
+    . '<button id="reset-staff-queue" type="button" hidden>Reset queue filters</button>', $staffInboxMarkup);
 ob_start();
 ?>
     <nav class="staff-inbox-shortcuts" aria-label="Staff inbox shortcuts">
@@ -45,4 +48,4 @@ $staffInboxMarkup = str_replace('<div class="support-toolbar support-panel">', $
     <a id="support-signin" class="support-button support-primary" href="/login" hidden>Sign in to SiteCritter</a>
     <?= $staffInboxMarkup /* Fixed local markup; all existing controls and client bindings are retained. */ ?>
 </div>
-<script type="module" src="/support/inbox.js?panel=1&v=batch-triage-1"></script>
+<script type="module" src="/support/inbox.js?panel=1&v=queue-reset-1"></script>
