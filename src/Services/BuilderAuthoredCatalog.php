@@ -106,6 +106,7 @@ use App\Services\BuilderSectionStyles\ArtistResidencyCalls;
 use App\Services\BuilderSectionStyles\CustomSignDisplayOrders;
 use App\Services\BuilderSectionStyles\IndependentRecordingSessions;
 use App\Services\BuilderSectionStyles\IndependentNurseryVisits;
+use App\Services\BuilderSectionStyles\IndependentWebStudioProjects;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -153,6 +154,7 @@ final class BuilderAuthoredCatalog
         'custom-sign-display-orders' => CustomSignDisplayOrders::class,
         'independent-recording-sessions' => IndependentRecordingSessions::class,
         'independent-nursery-visits' => IndependentNurseryVisits::class,
+        'independent-web-studio-projects' => IndependentWebStudioProjects::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,

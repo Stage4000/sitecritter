@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 838,
+  "verifiedDesigns": 854,
   "target": 1000,
-  "remaining": 162,
+  "remaining": 146,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "838 verified layouts. The latest independent nursery visit layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "854 verified layouts. The latest independent web studio layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -1066,6 +1066,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-web-project-next-review-links",
+      "source": "config/builder-section-contributions/independent-web-studio-projects.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-web-studio-project-type-route-cards",
+      "source": "config/builder-section-contributions/independent-web-studio-projects.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-approval-reading-boundary",
       "source": "config/builder-section-contributions/context-reading.json",
       "type": "content",
@@ -1534,6 +1546,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-web-studio-preview-notes-rail",
+      "source": "config/builder-section-contributions/independent-web-studio-projects.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-web-studio-project-brief-first-read",
+      "source": "config/builder-section-contributions/independent-web-studio-projects.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-workshop-picture-interlude",
       "source": "config/builder-section-contributions/reading-plates.json",
       "type": "content",
@@ -1842,6 +1866,12 @@
     {
       "id": "section-cta-translation-draft-sample-window",
       "source": "config/builder-section-contributions/language-access-services.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-web-studio-scope-call-slot",
+      "source": "config/builder-section-contributions/independent-web-studio-projects.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -2368,6 +2398,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-web-studio-project-start-clarity-facts",
+      "source": "config/builder-section-contributions/independent-web-studio-projects.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-website-handoff-contacts-and-roles",
+      "source": "config/builder-section-contributions/independent-web-studio-projects.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-workshop-checkin-tally",
       "source": "config/builder-section-contributions/visitor-service-essentials.json",
       "type": "facts",
@@ -2836,6 +2878,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-web-studio-after-launch-help-questions",
+      "source": "config/builder-section-contributions/independent-web-studio-projects.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-web-studio-content-and-review-questions",
+      "source": "config/builder-section-contributions/independent-web-studio-projects.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-working-group-new-member-ask-first-block",
       "source": "config/builder-section-contributions/member-chapter-editions.json",
       "type": "faq",
@@ -3256,6 +3310,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-site-refresh-before-and-after-walkthrough",
+      "source": "config/builder-section-contributions/independent-web-studio-projects.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-study-desk-circulating-note-layout",
       "source": "config/builder-section-contributions/focus-work-editions.json",
       "type": "features",
@@ -3300,6 +3360,12 @@
     {
       "id": "section-features-visit-position-statement",
       "source": "config/builder-section-contributions/facts-features-coverage.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-website-owner-content-handoff-keys",
+      "source": "config/builder-section-contributions/independent-web-studio-projects.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -3606,6 +3672,12 @@
     {
       "id": "section-form-volunteer-skills-interview-sheet",
       "source": "config/builder-section-contributions/neighborhood-editions.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-web-studio-project-enquiry-brief",
+      "source": "config/builder-section-contributions/independent-web-studio-projects.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -3942,6 +4014,12 @@
     {
       "id": "section-gallery-translated-sample-workflow-gallery",
       "source": "config/builder-section-contributions/language-access-services.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-website-project-context-and-draft-board",
+      "source": "config/builder-section-contributions/independent-web-studio-projects.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -4306,6 +4384,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-web-studio-quote-scope-compare",
+      "source": "config/builder-section-contributions/independent-web-studio-projects.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-workspace-trial-stepwise-rate-card",
       "source": "config/builder-section-contributions/focus-work-editions.json",
       "type": "pricing",
@@ -4642,6 +4726,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-small-web-studio-draft-to-launch-line",
+      "source": "config/builder-section-contributions/independent-web-studio-projects.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-stage-placards",
       "source": "config/builder-section-contributions/planning-architecture.json",
       "type": "process",
@@ -4966,6 +5056,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-website-owner-launch-feedback-cards",
+      "source": "config/builder-section-contributions/independent-web-studio-projects.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-working-principle-trail",
       "source": "config/builder-section-contributions/professional-invitations.json",
       "type": "testimonials",
@@ -5081,21 +5177,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-garden-nursery-plan-a-visit-leaf",
-    "section-facts-nursery-visit-stock-availability-keys",
-    "section-cta-garden-shop-send-space-photo-request",
-    "section-cards-nursery-shopping-paths-and-help",
-    "section-faq-nursery-stock-hold-and-pickup",
-    "section-pricing-garden-nursery-visit-service-choices",
-    "section-process-nursery-reserve-to-pickup-check",
-    "section-features-garden-nursery-take-placement-notes",
-    "section-form-plant-nursery-stock-request-slip",
-    "section-gallery-garden-nursery-item-and-place-photos",
-    "section-testimonials-garden-shop-visit-feedback-labels",
-    "section-content-garden-shop-container-fit-cue",
-    "section-facts-nursery-plant-order-readback-cues",
-    "section-features-garden-shop-return-with-label-note",
-    "section-faq-independent-nursery-delivery-pickup-change",
-    "section-cards-nursery-seasonal-ask-the-desk-choices"
+    "section-content-web-studio-project-brief-first-read",
+    "section-facts-web-studio-project-start-clarity-facts",
+    "section-cta-web-studio-scope-call-slot",
+    "section-cards-web-studio-project-type-route-cards",
+    "section-faq-web-studio-content-and-review-questions",
+    "section-pricing-web-studio-quote-scope-compare",
+    "section-process-small-web-studio-draft-to-launch-line",
+    "section-features-website-owner-content-handoff-keys",
+    "section-form-web-studio-project-enquiry-brief",
+    "section-gallery-website-project-context-and-draft-board",
+    "section-testimonials-website-owner-launch-feedback-cards",
+    "section-content-web-studio-preview-notes-rail",
+    "section-facts-website-handoff-contacts-and-roles",
+    "section-features-site-refresh-before-and-after-walkthrough",
+    "section-faq-web-studio-after-launch-help-questions",
+    "section-cards-web-project-next-review-links"
   ]
 }

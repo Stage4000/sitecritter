@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 838,
-  "remainingTo1000": 162,
-  "registryDefinitions": 835,
-  "verifiedOriginalSectionDesigns": 743,
+  "acceptedFloor": 854,
+  "remainingTo1000": 146,
+  "registryDefinitions": 851,
+  "verifiedOriginalSectionDesigns": 759,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 107,
-    "content": 82,
-    "cta": 54,
-    "facts": 93,
-    "faq": 86,
-    "features": 87,
-    "form": 53,
-    "gallery": 56,
+    "cards": 109,
+    "content": 84,
+    "cta": 55,
+    "facts": 95,
+    "faq": 88,
+    "features": 89,
+    "form": 54,
+    "gallery": 57,
     "hero": 38,
-    "pricing": 60,
-    "process": 67,
-    "testimonials": 52
+    "pricing": 61,
+    "process": 68,
+    "testimonials": 53
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -1276,10 +1276,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/independent-web-studio-projects.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "838 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "854 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1345,22 +1362,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-garden-nursery-plan-a-visit-leaf",
-    "section-facts-nursery-visit-stock-availability-keys",
-    "section-cta-garden-shop-send-space-photo-request",
-    "section-cards-nursery-shopping-paths-and-help",
-    "section-faq-nursery-stock-hold-and-pickup",
-    "section-pricing-garden-nursery-visit-service-choices",
-    "section-process-nursery-reserve-to-pickup-check",
-    "section-features-garden-nursery-take-placement-notes",
-    "section-form-plant-nursery-stock-request-slip",
-    "section-gallery-garden-nursery-item-and-place-photos",
-    "section-testimonials-garden-shop-visit-feedback-labels",
-    "section-content-garden-shop-container-fit-cue",
-    "section-facts-nursery-plant-order-readback-cues",
-    "section-features-garden-shop-return-with-label-note",
-    "section-faq-independent-nursery-delivery-pickup-change",
-    "section-cards-nursery-seasonal-ask-the-desk-choices"
+    "section-content-web-studio-project-brief-first-read",
+    "section-facts-web-studio-project-start-clarity-facts",
+    "section-cta-web-studio-scope-call-slot",
+    "section-cards-web-studio-project-type-route-cards",
+    "section-faq-web-studio-content-and-review-questions",
+    "section-pricing-web-studio-quote-scope-compare",
+    "section-process-small-web-studio-draft-to-launch-line",
+    "section-features-website-owner-content-handoff-keys",
+    "section-form-web-studio-project-enquiry-brief",
+    "section-gallery-website-project-context-and-draft-board",
+    "section-testimonials-website-owner-launch-feedback-cards",
+    "section-content-web-studio-preview-notes-rail",
+    "section-facts-website-handoff-contacts-and-roles",
+    "section-features-site-refresh-before-and-after-walkthrough",
+    "section-faq-web-studio-after-launch-help-questions",
+    "section-cards-web-project-next-review-links"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -2129,6 +2146,28 @@
       "section-features-garden-shop-return-with-label-note",
       "section-faq-independent-nursery-delivery-pickup-change",
       "section-cards-nursery-seasonal-ask-the-desk-choices"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "independentWebStudioDraftBatch": {
+    "source": "config/builder-section-contributions/independent-web-studio-projects.json",
+    "ids": [
+      "section-content-web-studio-project-brief-first-read",
+      "section-facts-web-studio-project-start-clarity-facts",
+      "section-cta-web-studio-scope-call-slot",
+      "section-cards-web-studio-project-type-route-cards",
+      "section-faq-web-studio-content-and-review-questions",
+      "section-pricing-web-studio-quote-scope-compare",
+      "section-process-small-web-studio-draft-to-launch-line",
+      "section-features-website-owner-content-handoff-keys",
+      "section-form-web-studio-project-enquiry-brief",
+      "section-gallery-website-project-context-and-draft-board",
+      "section-testimonials-website-owner-launch-feedback-cards",
+      "section-content-web-studio-preview-notes-rail",
+      "section-facts-website-handoff-contacts-and-roles",
+      "section-features-site-refresh-before-and-after-walkthrough",
+      "section-faq-web-studio-after-launch-help-questions",
+      "section-cards-web-project-next-review-links"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }
