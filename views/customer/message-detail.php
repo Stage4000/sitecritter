@@ -52,6 +52,7 @@ $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message
         <p>To reply, copy a valid email address into your usual email app. Replying to the visitor is separate from a form alert.</p>
     <?php endif; ?>
     <?php if ($canChangeInbox ?? false): ?>
+    <p class="mb-3"><a class="site-link" href="<?= e($messageWorkspacePath . '/' . (int)$message['id'] . '/download') ?>">Download message text (.txt)</a></p>
     <form method="post" action="<?= e($messageWorkspacePath . '/' . $message['id'] . '/inbox-status' . $messageListSuffix) ?>">
         <?= csrf_input() ?>
         <input type="hidden" name="revision" value="<?= e((string)($message['inbox_revision'] ?? 0)) ?>">

@@ -94,7 +94,7 @@ async function environment(t, { width, javascript }) {
         const saving = url.origin === platformOrigin && /^\/services\/10\/builder\/pages\/\d+$/.test(url.pathname) && request.method() === 'POST';
         const archiving = url.origin === platformOrigin && /^\/services\/10\/forms\/\d+\/inbox-status$/.test(url.pathname) && request.method() === 'POST';
         const visiting = request.method() === 'GET' && ((url.origin === siteOrigin && url.pathname === '/contact')
-            || (url.origin === platformOrigin && /^\/services\/10(?:\/builder(?:\/pages\/\d+(?:\/preview)?)?|\/forms(?:\/(?:\d+|email-settings))?)?$/.test(url.pathname)));
+            || (url.origin === platformOrigin && /^\/services\/10(?:\/builder(?:\/pages\/\d+(?:\/preview)?)?|\/forms(?:\/(?:\d+(?:\/download)?|email-settings))?)?$/.test(url.pathname)));
         if (!submitting && !visiting && !saving && !archiving && !settingsSave) {
             unexpected.push(url.href);
             return route.abort();
@@ -114,6 +114,9 @@ async function environment(t, { width, javascript }) {
             // Start a fresh navigation so Playwright intercepts the next hop instead of sending it to the network.
             return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8',
                 headers: { refresh: `0; url=${destination.href}`, 'cache-control': 'no-store' }, body: '' });
+        }
+        if (url.pathname.endsWith('/download') && result.status === 200) {
+            return route.fulfill({ status:result.status, headers:result.headers, body:result.body });
         }
         const headers = result.location ? { location: result.location } : {};
         return route.fulfill({ status: result.status, contentType: 'text/html; charset=utf-8', body: result.body, headers });
@@ -847,4 +850,43 @@ test('Forms received-date filter narrows saved results and survives the keyboard
     assert.equal(foreign.status, 404);
     assert.deepEqual(redirects, [{ status:302, path:'/services/10/forms/27?alerts=attention&q=visitor&received_from=2026-12-05&received_through=2026-12-05' }]);
     assert.deepEqual(unexpected, []);
+});
+
+test('Forms customer downloads one plain-text message by keyboard without exposing delivery or contact fields', async t => {
+    const {page,fixture,unexpected} = await environment(t,{width:390,javascript:false});
+    const seed=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedAlertAttention:true});
+    await page.goto(inbox+'?view=archived&alerts=attention&q=visitor');
+    await page.locator('#website-message-28').press('Enter');
+    const link=page.getByRole('link',{name:'Download message text (.txt)',exact:true});
+    const current=page.url();
+    const downloaded=page.waitForEvent('download');
+    await link.press('Enter');
+    const file=await downloaded;
+    assert.equal(file.suggestedFilename(),'website-message-28.txt');
+    assert.equal(page.url(),current);
+    const saved=readFileSync(await file.path(),'utf8');
+    assert.match(saved,/^Website form message\nPage: Contact\nReceived \(as saved\): \d{4}-\d{2}-\d{2} .+\nFrom: Archived sample visitor\n\nFirst message line\n/);
+    assert.doesNotMatch(saved,/sample-visitor@example\.test|fixture@example\.test|555-0100|failed_preflight|<html/i);
+    assert.match(await page.getByRole('link',{name:'Back to archive',exact:true}).getAttribute('href'),/view=archived&alerts=attention&q=visitor/);
+    const path='/services/10/forms/28/download';
+    const own=await fixture({method:'GET',path,customer:1});
+    assert.equal(own.status,200);
+    assert.equal(own.headers['Content-Type'],'text/plain; charset=UTF-8');
+    assert.equal(own.headers['Cache-Control'],'private, no-store');
+    assert.equal(own.headers['X-Content-Type-Options'],'nosniff');
+    assert.equal(own.body,saved);
+    for (const request of [
+        {customer:2,path,status:404},
+        {customer:1,path:'/services/10/forms/999/download',status:404},
+        {customer:null,path,status:302,location:'/login'},
+        {customer:1,administrator:true,path,status:302,location:'/admin'},
+    ]) {
+        const result=await fixture({method:'GET',...request});
+        assert.equal(result.status,request.status);
+        assert.equal(result.location,request.location??null);
+        assert.equal(result.headers['Content-Disposition'],undefined);
+        assert.doesNotMatch(result.body,/Archived sample visitor|First message line/);
+    }
+    assert.deepEqual(own.state,seed.state);
+    assert.deepEqual(unexpected,[]);
 });
