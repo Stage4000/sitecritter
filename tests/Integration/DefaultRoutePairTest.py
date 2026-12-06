@@ -6,7 +6,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'native'))
 import frontend_prospective_routes as routes
-from FrontendServingV2Test import Source, fixture
+from FrontendServingV2Test import Clock, Source, fixture
 
 
 class DefaultRoutePairTest(unittest.TestCase):
@@ -53,6 +53,31 @@ class DefaultRoutePairTest(unittest.TestCase):
                 with self.subTest(name=name), self.assertRaisesRegex(routes.v.a.Denied, 'held_route_not_held'):
                     instance.collect(frame, panel, altered)
             observe.assert_called_once()
+
+    def test_panel_requires_exact_host_and_stable_body_on_both_protocols(self):
+        data = fixture(second_held=True)
+        frame = Source(data).collect()
+        plan = routes.v.decode(data['plan'])
+        panel = plan['panel_host']
+        instance = routes.PanelRoutePair(mock.Mock(side_effect=AssertionError('Touched a socket')), clock=Clock())
+        expected_pins = plan['expected']['tls'][panel]
+        trust = routes.tls.Trust(b'', expected_pins['trust_sha256'])
+        target = routes.Target(panel, 8080, 8443, 1, 1, 1, trust,
+                               expected_pins['certificate_sha256'], expected_pins['chain_sha256'])
+        raw = dict(responses=tuple(routes.RouteResponse(proto, 200, plan['expected']['routing']['panel:' + proto]['body_sha256'])
+                                   for proto in ('http','https')))
+        with mock.patch.object(instance, '_measure', return_value=raw) as observe:
+            self.assertIs(instance.collect(frame, data['acceptance'], data['plan'], target), raw)
+            wrong = routes.dataclasses.replace(target, host='held.second.invalid')
+            with self.assertRaisesRegex(routes.v.a.Denied, 'panel_route_identity'):
+                instance.collect(frame, data['acceptance'], data['plan'], wrong)
+            mismatched = routes.dataclasses.replace(target, chain_sha256='0' * 64)
+            with self.assertRaisesRegex(routes.v.a.Denied, 'panel_route_trust'):
+                instance.collect(frame, data['acceptance'], data['plan'], mismatched)
+            observe.assert_called_once()
+            observe.return_value = dict(responses=(raw['responses'][0], routes.RouteResponse('https', 200, '0' * 64)))
+            with self.assertRaisesRegex(routes.v.a.Denied, 'panel_route_marker'):
+                instance.collect(frame, data['acceptance'], data['plan'], target)
 
 
 if __name__ == '__main__':

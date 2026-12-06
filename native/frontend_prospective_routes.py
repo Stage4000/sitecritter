@@ -36,7 +36,7 @@ class Marker:
 
 
 @dataclasses.dataclass(frozen=True)
-class DefaultDeniedResponse:
+class RouteResponse:
     protocol: str
     status: int
     body_sha256: str
@@ -185,8 +185,10 @@ class ProspectivePair:
         v.refuse('route_response_limit')
 
 
-class _DeniedRoutePair:
+class _StaticRoutePair:
     """Shared bounded wire evidence, with no authorization or routing scope."""
+    status = 403
+    path = "/index.php"
     def __init__(self, listeners, *, runtime_abi=None, clock=None):
         self.listeners = listeners
         self.runtime_abi = runtime_abi
@@ -219,7 +221,7 @@ class _DeniedRoutePair:
             remaining()
 
         secure = tls.context(target.trust, runtime_abi=self.runtime_abi)
-        request = (f'GET /index.php HTTP/1.0\r\nHost: {target.host}'
+        request = (f'GET {self.path} HTTP/1.0\r\nHost: {target.host}'
                    '\r\nConnection: close\r\n\r\n').encode('ascii')
         responses = []
         for proto, port in expected:
@@ -242,7 +244,7 @@ class _DeniedRoutePair:
             except OSError as error:
                 raise v.a.Denied('frontend_v2_' + self.refusal + '_io') from error
             observed()
-            responses.append(DefaultDeniedResponse(proto, 403, v.digest(parse_response(reply, 403))))
+            responses.append(RouteResponse(proto, self.status, v.digest(parse_response(reply, self.status))))
         end_boot, end = self.clock.sample()
         if end_boot != boot or type(end) is not int or not start <= end < start + v.a.LEASE_NS:
             v.refuse(self.refusal + '_deadline')
@@ -250,7 +252,7 @@ class _DeniedRoutePair:
         return dict(started_ns=start, completed_ns=end, responses=tuple(responses))
 
 
-class DefaultRoutePair(_DeniedRoutePair):
+class DefaultRoutePair(_StaticRoutePair):
     """Collect two literal default-route denials, not a full serving scope.
 
     The approved default hostname must be absent from the current frame; the
@@ -266,7 +268,7 @@ class DefaultRoutePair(_DeniedRoutePair):
         return self._measure(target, expected)
 
 
-class HeldRoutePair(_DeniedRoutePair):
+class HeldRoutePair(_StaticRoutePair):
     """Read explicit 403s for a held name, without inferring an authorizer result.
 
     A retired route, the panel, or any admission host cannot be substituted.
@@ -284,3 +286,51 @@ class HeldRoutePair(_DeniedRoutePair):
         ):
             v.refuse('held_route_not_held')
         return self._measure(target, expected)
+
+
+class PanelRoutePair(_StaticRoutePair):
+    """Read a fixed non-sensitive marker on the exact approved panel origin."""
+    refusal = 'panel_route'
+    status = 200
+    path = '/sitecritter-frontend-health'
+
+    def collect(self, frame, accepted_raw, profile_raw, target):
+        _, manifest, _ = v.checked_frame(frame)
+        accepted, plan = v.profile(v.Snapshot(accepted_raw, profile_raw, b'', b'', b'', b''))
+        expected = ProspectivePair.expected(target)
+        panel = plan['panel_host']
+        v.origin_coverage(manifest, panel)
+        if (target.host != panel
+                or any(manifest[key] != accepted[key] for key in ('profile_sha256', 'bundle_sha256', 'source_sha256'))):
+            v.refuse('panel_route_identity')
+        approved_tls = plan['expected']['tls']
+        expected_routing = plan['expected']['routing']
+        if type(approved_tls) is not dict or type(expected_routing) is not dict:
+            v.refuse('panel_route_profile')
+        wanted = approved_tls.get(panel)
+        if (type(wanted) is not dict or wanted.get('sni') != panel or type(target.trust) is not tls.Trust
+                or any(wanted.get(field) != measured for field, measured in (
+                    ('certificate_sha256', target.certificate_sha256), ('chain_sha256', target.chain_sha256),
+                    ('trust_sha256', target.trust.sha256)))):
+            v.refuse('panel_route_trust')
+        boot, _ = self.clock.sample()
+        if boot != accepted['boot_id']:
+            v.refuse('panel_route_identity')
+        expected_digests = {}
+        for protocol in ('http', 'https'):
+            row = expected_routing.get('panel:' + protocol)
+            if (type(row) is not dict or row.get('host') != panel or row.get('protocol') != protocol
+                    or row.get('sni') != (panel if protocol == 'https' else '') or row.get('status') != 200
+                    or row.get('handler') != 'panel' or row.get('service_id') != 0 or row.get('customer_id') != 0):
+                v.refuse('panel_route_profile')
+            expected_digests[protocol] = v.sha(row.get('body_sha256'))
+        result = self._measure(target, expected)
+        self.verify_marker(result, expected_digests)
+        return result
+
+    @staticmethod
+    def verify_marker(result, digests):
+        rows = result['responses']
+        if (tuple(row.protocol for row in rows) != ('http', 'https')
+                or any(row.status != 200 or row.body_sha256 != digests[row.protocol] for row in rows)):
+            v.refuse('panel_route_marker')

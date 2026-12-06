@@ -24,13 +24,16 @@ import types
 sql = native.sql
 DEFAULT = 'default.hosting.invalid'
 HELD = 'held.second.invalid'
+PANEL = 'panel.control-plane.invalid'
+PANEL_MARKER = b'SiteCritter isolated panel ready\n'
 
 
 class GuestTls:
-    def __init__(self, directory):
+    def __init__(self, directory, panel_root):
+        self.panel_root = panel_root
         self.certs = Certificates(directory)
         self.key, self.leaf, self.chain = self.certs.issue(
-            'tenant-routes', self.certs.intermediate, names=(DEFAULT, *native.HOSTS, HELD))
+            'tenant-routes', self.certs.intermediate, names=(DEFAULT, *native.HOSTS, HELD, PANEL))
         self.trust = self.certs.trust()
         self.runtime_abi = (tls.RESOLUTE_TLS_ABI
                             if os.getenv('SITECRITTER_FIXTURE_RUNTIME') == native.fpm.RESOLUTE_RUNTIME else None)
@@ -50,6 +53,10 @@ class GuestTls:
         rendered += (f'\n<VirtualHost 127.0.0.1:{port}>\n    ServerName {HELD}\n'
                      '    ErrorDocument 403 "Synthetic held route stays closed"\n'
                      '    <Location "/">\n        Require all denied\n    </Location>\n</VirtualHost>\n')
+        rendered += (f'\n<VirtualHost 127.0.0.1:{port}>\n    ServerName {PANEL}\n'
+                     f'    DocumentRoot "{self.panel_root}"\n'
+                     f'    <Directory "{self.panel_root}">\n'
+                     '        Require all granted\n    </Directory>\n</VirtualHost>\n')
         pattern = re.compile(r'(\n<VirtualHost [^\n]+>\n    ServerName ([a-z.-]+)\n)(.*?)\n</VirtualHost>', re.S)
         names = []
         def decorate(match):
@@ -58,13 +65,15 @@ class GuestTls:
             names.append(host)
             ssl_config = (f'    SSLEngine On\n    SSLCertificateFile "{self.chain}"\n'
                           f'    SSLCertificateKeyFile "{self.key}"\n    SSLProtocol -all +TLSv1.2 +TLSv1.3\n')
-            if host not in (DEFAULT, HELD):
+            if host == PANEL:
+                body = body.replace("Require all granted", f"""Require expr "%{{SSL:SSL_TLS_SNI}} == '{PANEL}'" """.rstrip())
+            elif host not in (DEFAULT, HELD):
                 body, count = re.subn(r'(?m)^([ ]*Require expr )"([^\n]*)"$',
                                       lambda m: m[1] + f'"%{{SSL:SSL_TLS_SNI}} == \'{host}\' && ({m[2]})"', body)
                 sql.require(count == 2, 'Both tenant allow branches must bind SNI')
             return header + ssl_config + body + '\n</VirtualHost>'
         secure = ''.join(decorate(match) for match in pattern.finditer(rendered))
-        sql.require(names == [DEFAULT, *native.HOSTS, HELD], 'Missing HTTPS fixture vhost')
+        sql.require(names == [DEFAULT, *native.HOSTS, HELD, PANEL], 'Missing HTTPS fixture vhost')
         return rendered + secure + '\n'
 
     def apache_started(self, pid, port):
@@ -116,7 +125,10 @@ def rehearse(identities, unused):
     evidence = serving.PrivateProspectiveEvidence(binding, 1, 41, 9, '0' * 64)
     with ExitStack() as resources:
         directory = resources.enter_context(tempfile.TemporaryDirectory(prefix='sitecritter-private-tls-'))
-        fixture = GuestTls(Path(directory))
+        panel_root = Path(resources.enter_context(tempfile.TemporaryDirectory(prefix='sitecritter-panel-static-')))
+        panel_root.chmod(0o755)
+        (panel_root / routes.PanelRoutePair.path[1:]).write_bytes(PANEL_MARKER)
+        fixture = GuestTls(Path(directory), panel_root)
         native.stage_fpm(resources, targets, scope)
         port, admission = resources.enter_context(native.apache_fixture(targets, tls_fixture=fixture))
         observed = fixture.actual[host]
@@ -206,6 +218,21 @@ def rehearse(identities, unused):
         native.assert_site(neighbor, fixture.get(fixture.port, other, other),
                            ['own write', f'tenant {neighbor.service_id}'])
         print('[PASS] A distinct owned held vhost denied HTTP and verified HTTPS without authorizer calls while the neighbor served.', flush=True)
+
+        panel_cert = tls.TLSObservation(fixture.listeners, runtime_abi=fixture.runtime_abi).observe(
+            [tls.Target(PANEL, '127.0.0.1', fixture.port, tls.namespace(), fixture.trust)])['facts'][PANEL]
+        panel_target = dataclasses.replace(approved, host=PANEL,
+                           certificate_sha256=panel_cert['certificate_sha256'], chain_sha256=panel_cert['chain_sha256'])
+        reader = routes.PanelRoutePair(fixture.listeners, runtime_abi=fixture.runtime_abi)
+        admission.observed()
+        panel_result = reader._measure(panel_target, routes.ProspectivePair.expected(panel_target))
+        reader.verify_marker(panel_result, dict.fromkeys(('http','https'), serving.v.digest(PANEL_MARKER)))
+        sql.require(not admission.observed(), 'Panel marker hit a tenant authorizer')
+        mismatched = fixture.get(fixture.port, other, PANEL, reader.path)
+        sql.require(mismatched[0] in (403,421) and PANEL_MARKER not in mismatched[1],
+                    'Panel marker served with a wrong TLS name')
+        print('[PASS] Owned panel HTTP and verified HTTPS served the pinned marker; wrong SNI refused.', flush=True)
+
         print('[PASS] Live private route pair refused repeated challenge, certificate drift, authority drift and listener drift.', flush=True)
         path = '/prospective-probe.php?nonce=' + nonce
         expected = serving.PrivateProbeHandler.expected_body(evidence, nonce)
