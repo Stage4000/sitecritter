@@ -1,0 +1,704 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-independent-course-overview-syllabus-lens",
+      "name": "Independent course overview syllabus lens",
+      "industry": "Independent instructors",
+      "description": "A large lead on the left shares an image column with the body below. The final line sits under a shared rule, separated from the visual.",
+      "task": "Show what the first lesson makes possible",
+      "hierarchy": "A large lead on the left shares an image column with the body below. The final line sits under a shared rule, separated from the visual.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Show what the first lesson makes possible",
+        "body": "Explain what a learner will make, write or try in the first session. Say what they need to know before starting, and what you will cover together.\n\nPoint to one clear way to ask about fit before they enroll.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Example study materials in a first lesson planning layout",
+        "style": {
+          "layout": "section-content-independent-course-overview-syllabus-lens",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-course-session-at-a-glance-registration-slip",
+      "name": "Course session at a glance registration slip",
+      "industry": "Small teaching studios",
+      "description": "Three compact labels share two rows. The start time gets the wide upper seat, while the location and preparation notes are narrower below.",
+      "task": "Check the basics before you sign up",
+      "hierarchy": "Three compact labels share two rows. The start time gets the wide upper seat, while the location and preparation notes are narrower below.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Check the basics before you sign up",
+        "facts": [
+          {
+            "value": "First session",
+            "label": "Check the date, time and time zone."
+          },
+          {
+            "value": "Where it meets",
+            "label": "Find out whether the meeting is online or in a named room."
+          },
+          {
+            "value": "What you need",
+            "label": "Check for reading, tools or sign-in before the first day."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-course-session-at-a-glance-registration-slip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-independent-course-fit-question-side-note",
+      "name": "Independent course fit question side note",
+      "industry": "Short course providers",
+      "description": "A framed headline fills the right-hand panel. The supporting note and button form an independent left ticket without taking focus away from the title.",
+      "task": "Ask if the course is a good fit",
+      "hierarchy": "A framed headline fills the right-hand panel. The supporting note and button form an independent left ticket without taking focus away from the title.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask if the course is a good fit",
+        "body": "Say what you want to learn and what you have tried so far. The instructor can explain where the course begins.",
+        "button": {
+          "label": "Ask the instructor",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-independent-course-fit-question-side-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-independent-course-learning-path-drawer",
+      "name": "Independent course learning path drawer",
+      "industry": "Community educators",
+      "description": "A full-width illustrated reading card sweeps across the top. Below, two comparable course choices have equal height and separate actions.",
+      "task": "Choose a way to learn with the studio",
+      "hierarchy": "A full-width illustrated reading card sweeps across the top. Below, two comparable course choices have equal height and separate actions.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose a way to learn with the studio",
+        "items": [
+          {
+            "heading": "Read the course outline",
+            "body": "Start with what is covered and what is not.",
+            "image_url": "/assets/builder-demos/advisory-detail.webp",
+            "image_alt": "Example course planning pages beside an outline",
+            "button": {
+              "label": "Ask for the outline",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Take a short workshop",
+            "body": "Choose one topic and see how the instructor teaches it.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about a workshop",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Join a series",
+            "body": "Look at the pace and decide which dates you can make.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the series",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-independent-course-learning-path-drawer",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-course-recordings-and-session-policy",
+      "name": "Course recordings and session policy",
+      "industry": "Independent educators",
+      "description": "The first two question cards use complementary widths under a single prompt. A short final question is set off below on a narrow centered strip.",
+      "task": "What if you miss a lesson?",
+      "hierarchy": "The first two question cards use complementary widths under a single prompt. A short final question is set off below on a narrow centered strip.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          2,
+          8,
+          2
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What if you miss a lesson?",
+        "entries": [
+          {
+            "question": "Can I watch a recording later?",
+            "answer": "Ask whether this course has a recording and how long you can access it."
+          },
+          {
+            "question": "Can I attend a different date?",
+            "answer": "Check whether the instructor offers another session before you change plans."
+          },
+          {
+            "question": "Where are the notes?",
+            "answer": "Use the materials link named in the course welcome message."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-course-recordings-and-session-policy",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-short-course-enrollment-option-deck",
+      "name": "Short course enrollment option deck",
+      "industry": "Small course providers",
+      "description": "A broad lead option sits on the left. Two narrower panels align on the right under an understated opening rule.",
+      "task": "Compare ways to take the course",
+      "hierarchy": "A broad lead option sits on the left. Two narrower panels align on the right under an understated opening rule.",
+      "preview_rows": [
+        [
+          6,
+          3,
+          3
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare ways to take the course",
+        "body": "Illustrative options only. Ask for actual prices, dates and what each option includes.",
+        "plans": [
+          {
+            "heading": "Full series",
+            "price": "Confirm fee",
+            "unit": "for the listed sessions",
+            "body": "Attend in order with a consistent set of practice tasks.",
+            "badge": "Every session",
+            "features": [
+              "Check the full date list and included materials."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about full series",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "One class",
+            "price": "Listed price",
+            "unit": "for one date",
+            "body": "Focus on a single topic that works on its own.",
+            "badge": "Single topic",
+            "features": [
+              "Ask whether there is prep."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about one class",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Group class",
+            "price": "By request",
+            "unit": "for a named group",
+            "body": "Discuss a shared time and what the group needs.",
+            "badge": "Private group",
+            "features": [
+              "Confirm room size."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about group class",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-short-course-enrollment-option-deck",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-course-first-day-readiness-line",
+      "name": "Course first day readiness line",
+      "industry": "Learning studios",
+      "description": "Three equal stations meet a shared baseline. The inner numbering stays beside the instructions at small sizes.",
+      "task": "Prepare for the first meeting",
+      "hierarchy": "Three equal stations meet a shared baseline. The inner numbering stays beside the instructions at small sizes.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Prepare for the first meeting",
+        "steps": [
+          {
+            "heading": "Read the note",
+            "body": "Check the date, start time and what to bring."
+          },
+          {
+            "heading": "Find your room",
+            "body": "Open the course link or confirm the address and entrance."
+          },
+          {
+            "heading": "Bring a question",
+            "body": "Write down one thing you want to try or understand."
+          }
+        ],
+        "style": {
+          "layout": "section-process-course-first-day-readiness-line",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-independent-course-practice-planner",
+      "name": "Independent course practice planner",
+      "industry": "Independent tutors",
+      "description": "The opening cue is boxed separately on the broad left. Three short prompts share one thin, ruled lane on the right.",
+      "task": "Plan a short practice block",
+      "hierarchy": "The opening cue is boxed separately on the broad left. Three short prompts share one thin, ruled lane on the right.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Plan a short practice block",
+        "items": [
+          "Pick one thing to practice before the next meeting.",
+          "Choose a time you can keep.",
+          "Mark where you got stuck.",
+          "Bring a short example to ask about."
+        ],
+        "style": {
+          "layout": "section-features-independent-course-practice-planner",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-independent-course-availability-enquiry",
+      "name": "Independent course availability enquiry",
+      "industry": "Independent course studios",
+      "description": "A separate note blocks out the left pane and the form opens on the right. The small identity fields share a row when there is space.",
+      "task": "Ask about a place in the next class",
+      "hierarchy": "A separate note blocks out the left pane and the form opens on the right. The small identity fields share a row when there is space.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about a place in the next class",
+        "intro": "Tell the instructor which class or date interests you and what you want to get from it. This is not a booking until confirmed.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a class enquiry",
+        "success_message": "Your class enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-independent-course-availability-enquiry",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-course-studio-context-and-practice-board",
+      "name": "Course studio context and practice board",
+      "industry": "Practical course studios",
+      "description": "Two slim portraits lead into a large context window on a second row. Two neutral image cues sit beneath it at separate widths.",
+      "task": "Lay out the photos for your course guide",
+      "hierarchy": "Two slim portraits lead into a large context window on a second row. Two neutral image cues sit beneath it at separate widths.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Lay out the photos for your course guide",
+        "items": [
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/table-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-course-studio-context-and-practice-board",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-course-session-reflection-tabs",
+      "name": "Course session reflection tabs",
+      "industry": "Small-group learning programs",
+      "description": "Two short prompts form companion tabs. A wide finishing question anchors the end of the spread on its own low tray.",
+      "task": "Collect one practical reflection",
+      "hierarchy": "Two short prompts form companion tabs. A wide finishing question anchors the end of the spread on its own low tray.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Collect one practical reflection",
+        "quotes": [
+          {
+            "quote": "Which part of the example was easiest to reuse?",
+            "name": "Example reflection",
+            "role": "Find the useful step",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What were you still unsure about afterward?",
+            "name": "Example check-in",
+            "role": "Plan the next explanation",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What will you try before we meet again?",
+            "name": "Example next-step prompt",
+            "role": "Keep one practical goal",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-course-session-reflection-tabs",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-course-follow-up-reading-bridge",
+      "name": "Course follow-up reading bridge",
+      "industry": "Workshop teachers",
+      "description": "A central document image sits in the upper read. The heading sits alongside it, and both closing paragraphs share one paired strip beneath.",
+      "task": "Give learners one way to follow up",
+      "hierarchy": "A central document image sits in the upper read. The heading sits alongside it, and both closing paragraphs share one paired strip beneath.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Give learners one way to follow up",
+        "body": "Use one place for notes, dates and the next activity. Point to the specific page or exercise so learners do not have to guess.\n\nTell them where to ask a question and when to expect a reply.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Example notebook and printed guidance for a class follow-up layout",
+        "style": {
+          "layout": "section-content-course-follow-up-reading-bridge",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-course-access-requirements-ledger",
+      "name": "Course access requirements ledger",
+      "industry": "Accessible short course organizers",
+      "description": "Four small fact tiles form a balanced two-by-two grid. One distinct corner treatment marks the contact note.",
+      "task": "What might you need to take part?",
+      "hierarchy": "Four small fact tiles form a balanced two-by-two grid. One distinct corner treatment marks the contact note.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "What might you need to take part?",
+        "facts": [
+          {
+            "value": "Room access",
+            "label": "Ask about the entrance and seating."
+          },
+          {
+            "value": "Online setup",
+            "label": "Check if the course runs in a browser."
+          },
+          {
+            "value": "Materials",
+            "label": "Ask whether handouts can be shared early."
+          },
+          {
+            "value": "Contact",
+            "label": "Tell the host which information would help you decide."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-course-access-requirements-ledger",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-class-instructor-lesson-prep-strips",
+      "name": "Class instructor lesson prep strips",
+      "industry": "Independent teaching teams",
+      "description": "A thin rule joins two compact top notes. The third and fourth cues occupy separate long trays with labels at opposite edges.",
+      "task": "Make the welcome note usable",
+      "hierarchy": "A thin rule joins two compact top notes. The third and fourth cues occupy separate long trays with labels at opposite edges.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make the welcome note usable",
+        "items": [
+          "Name the exact course and meeting date.",
+          "Use the same room name as the booking page.",
+          "Tell learners what they need to prepare and what you will provide.",
+          "Put the first action where readers can find it without scrolling."
+        ],
+        "style": {
+          "layout": "section-features-class-instructor-lesson-prep-strips",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-small-course-materials-swap-questions",
+      "name": "Small course materials swap questions",
+      "industry": "Practical course educators",
+      "description": "A left title strip leaves room for a small top question and two long disclosures in the right column. Sharing a single frame keeps related answers together.",
+      "task": "Check before bringing different materials",
+      "hierarchy": "A left title strip leaves room for a small top question and two long disclosures in the right column. Sharing a single frame keeps related answers together.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Check before bringing different materials",
+        "entries": [
+          {
+            "question": "Can I bring a different tool?",
+            "answer": "Ask the instructor before buying or bringing a substitute."
+          },
+          {
+            "question": "Does the class supply materials?",
+            "answer": "Check the welcome note for what is included and whether there is a materials fee."
+          },
+          {
+            "question": "Can I borrow what I need?",
+            "answer": "Ask if loan items are available and whether you need to reserve them."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-small-course-materials-swap-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-course-after-class-resource-switches",
+      "name": "Course after class resource switches",
+      "industry": "Workshop instructors",
+      "description": "A row of three resource switches introduces small actions, then a fourth full-width finish provides the next opportunity.",
+      "task": "Share the next piece of learning",
+      "hierarchy": "A row of three resource switches introduces small actions, then a fourth full-width finish provides the next opportunity.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Share the next piece of learning",
+        "items": [
+          {
+            "heading": "Read the notes",
+            "body": "Use the same version as the instructor.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for the notes",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Try the exercise",
+            "body": "Start with one example.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the exercise",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Get help",
+            "body": "Say which step stopped you.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask a follow-up",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Keep learning",
+            "body": "Choose the next session based on what you want to practice.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the next session",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-course-after-class-resource-switches",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

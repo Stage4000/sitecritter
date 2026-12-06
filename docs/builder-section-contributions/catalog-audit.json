@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 662,
-  "remainingTo1000": 338,
-  "registryDefinitions": 659,
-  "verifiedOriginalSectionDesigns": 567,
+  "acceptedFloor": 678,
+  "remainingTo1000": 322,
+  "registryDefinitions": 675,
+  "verifiedOriginalSectionDesigns": 583,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 85,
-    "content": 60,
-    "cta": 43,
-    "facts": 71,
-    "faq": 64,
-    "features": 65,
-    "form": 42,
-    "gallery": 45,
+    "cards": 87,
+    "content": 62,
+    "cta": 44,
+    "facts": 73,
+    "faq": 66,
+    "features": 67,
+    "form": 43,
+    "gallery": 46,
     "hero": 38,
-    "pricing": 49,
-    "process": 56,
-    "testimonials": 41
+    "pricing": 50,
+    "process": 57,
+    "testimonials": 42
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -1089,10 +1089,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/independent-course-studios.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "662 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "678 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1158,22 +1175,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-local-shuttle-plan-a-trip-fold",
-    "section-facts-neighborhood-shuttle-arrival-board",
-    "section-cta-local-ride-access-request-step",
-    "section-cards-community-ride-trip-types-station",
-    "section-faq-shuttle-missed-pickup-questions",
-    "section-pricing-community-ride-fare-comparison-window",
-    "section-process-community-ride-schedule-change-receipt",
-    "section-features-ride-stop-directions-shortlist",
-    "section-form-volunteer-ride-request-brief",
-    "section-gallery-local-ride-pickup-landmark-strip",
-    "section-testimonials-ride-feedback-trip-clarity-slips",
-    "section-content-ride-transfer-connection-reading-note",
-    "section-facts-ride-change-message-lines",
-    "section-features-neighborhood-shuttle-pretrip-pins",
-    "section-faq-shared-ride-items-and-guest-policy",
-    "section-cards-regional-shuttle-help-desk-outcomes"
+    "section-content-independent-course-overview-syllabus-lens",
+    "section-facts-course-session-at-a-glance-registration-slip",
+    "section-cta-independent-course-fit-question-side-note",
+    "section-cards-independent-course-learning-path-drawer",
+    "section-faq-course-recordings-and-session-policy",
+    "section-pricing-short-course-enrollment-option-deck",
+    "section-process-course-first-day-readiness-line",
+    "section-features-independent-course-practice-planner",
+    "section-form-independent-course-availability-enquiry",
+    "section-gallery-course-studio-context-and-practice-board",
+    "section-testimonials-course-session-reflection-tabs",
+    "section-content-course-follow-up-reading-bridge",
+    "section-facts-course-access-requirements-ledger",
+    "section-features-class-instructor-lesson-prep-strips",
+    "section-faq-small-course-materials-swap-questions",
+    "section-cards-course-after-class-resource-switches"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1700,6 +1717,28 @@
       "section-features-neighborhood-shuttle-pretrip-pins",
       "section-faq-shared-ride-items-and-guest-policy",
       "section-cards-regional-shuttle-help-desk-outcomes"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "independentCoursesDraftBatch": {
+    "source": "config/builder-section-contributions/independent-course-studios.json",
+    "ids": [
+      "section-content-independent-course-overview-syllabus-lens",
+      "section-facts-course-session-at-a-glance-registration-slip",
+      "section-cta-independent-course-fit-question-side-note",
+      "section-cards-independent-course-learning-path-drawer",
+      "section-faq-course-recordings-and-session-policy",
+      "section-pricing-short-course-enrollment-option-deck",
+      "section-process-course-first-day-readiness-line",
+      "section-features-independent-course-practice-planner",
+      "section-form-independent-course-availability-enquiry",
+      "section-gallery-course-studio-context-and-practice-board",
+      "section-testimonials-course-session-reflection-tabs",
+      "section-content-course-follow-up-reading-bridge",
+      "section-facts-course-access-requirements-ledger",
+      "section-features-class-instructor-lesson-prep-strips",
+      "section-faq-small-course-materials-swap-questions",
+      "section-cards-course-after-class-resource-switches"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }

@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 662,
+  "verifiedDesigns": 678,
   "target": 1000,
-  "remaining": 338,
+  "remaining": 322,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "662 verified layouts. The latest local mobility layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "678 verified layouts. The latest independent course studio layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -568,6 +568,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-course-after-class-resource-switches",
+      "source": "config/builder-section-contributions/independent-course-studios.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-coworking-seat-mode-index-cards",
       "source": "config/builder-section-contributions/focus-work-editions.json",
       "type": "cards",
@@ -672,6 +678,12 @@
     {
       "id": "section-cards-image-essay-columns",
       "source": "config/builder-section-contributions/picture-route-folios.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-independent-course-learning-path-drawer",
+      "source": "config/builder-section-contributions/independent-course-studios.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -1000,6 +1012,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-course-follow-up-reading-bridge",
+      "source": "config/builder-section-contributions/independent-course-studios.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-cut-corner-letter",
       "source": "config/builder-section-contributions/visitor-editorial-editions.json",
       "type": "content",
@@ -1068,6 +1086,12 @@
     {
       "id": "section-content-handover-marginal-record",
       "source": "config/builder-section-contributions/handover-margins.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-independent-course-overview-syllabus-lens",
+      "source": "config/builder-section-contributions/independent-course-studios.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1396,6 +1420,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-independent-course-fit-question-side-note",
+      "source": "config/builder-section-contributions/independent-course-studios.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-invitation-anchor",
       "source": "config/builder-section-contributions/offer-action-readings.json",
       "type": "cta",
@@ -1626,6 +1656,18 @@
     {
       "id": "section-facts-concert-tech-setup-arrival-cues",
       "source": "config/builder-section-contributions/community-music-ensembles.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-course-access-requirements-ledger",
+      "source": "config/builder-section-contributions/independent-course-studios.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-course-session-at-a-glance-registration-slip",
+      "source": "config/builder-section-contributions/independent-course-studios.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1978,6 +2020,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-course-recordings-and-session-policy",
+      "source": "config/builder-section-contributions/independent-course-studios.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-energy-program-assistance-referral-check",
       "source": "config/builder-section-contributions/community-energy-advice.json",
       "type": "faq",
@@ -2194,6 +2242,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-small-course-materials-swap-questions",
+      "source": "config/builder-section-contributions/independent-course-studios.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-sports-club-guest-visit-ticket-bands",
       "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "faq",
@@ -2298,6 +2352,12 @@
     {
       "id": "section-features-choir-warmup-preflight-table",
       "source": "config/builder-section-contributions/community-music-ensembles.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-class-instructor-lesson-prep-strips",
+      "source": "config/builder-section-contributions/independent-course-studios.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -2412,6 +2472,12 @@
     {
       "id": "section-features-handover-cause-spine",
       "source": "config/builder-section-contributions/reading-relationships.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-independent-course-practice-planner",
+      "source": "config/builder-section-contributions/independent-course-studios.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -2668,6 +2734,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-independent-course-availability-enquiry",
+      "source": "config/builder-section-contributions/independent-course-studios.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-language-support-request-paired-form",
       "source": "config/builder-section-contributions/language-access-services.json",
       "type": "form",
@@ -2880,6 +2952,12 @@
     {
       "id": "section-gallery-context-reading-rail",
       "source": "config/builder-media-contributions/gallery-reading.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-course-studio-context-and-practice-board",
+      "source": "config/builder-section-contributions/independent-course-studios.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -3346,6 +3424,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-short-course-enrollment-option-deck",
+      "source": "config/builder-section-contributions/independent-course-studios.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-software-commission-folio",
       "source": "config/builder-section-contributions/offer-decisions.json",
       "type": "pricing",
@@ -3462,6 +3546,12 @@
     {
       "id": "section-process-consignment-running-margin",
       "source": "config/builder-section-contributions/transaction-journeys.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-course-first-day-readiness-line",
+      "source": "config/builder-section-contributions/independent-course-studios.json",
       "type": "process",
       "kind": "typed-section"
     },
@@ -3720,6 +3810,12 @@
     {
       "id": "section-testimonials-cooperative-grower-note-annotated-quote",
       "source": "config/builder-section-contributions/producer-market-editions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-course-session-reflection-tabs",
+      "source": "config/builder-section-contributions/independent-course-studios.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -4025,21 +4121,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-local-shuttle-plan-a-trip-fold",
-    "section-facts-neighborhood-shuttle-arrival-board",
-    "section-cta-local-ride-access-request-step",
-    "section-cards-community-ride-trip-types-station",
-    "section-faq-shuttle-missed-pickup-questions",
-    "section-pricing-community-ride-fare-comparison-window",
-    "section-process-community-ride-schedule-change-receipt",
-    "section-features-ride-stop-directions-shortlist",
-    "section-form-volunteer-ride-request-brief",
-    "section-gallery-local-ride-pickup-landmark-strip",
-    "section-testimonials-ride-feedback-trip-clarity-slips",
-    "section-content-ride-transfer-connection-reading-note",
-    "section-facts-ride-change-message-lines",
-    "section-features-neighborhood-shuttle-pretrip-pins",
-    "section-faq-shared-ride-items-and-guest-policy",
-    "section-cards-regional-shuttle-help-desk-outcomes"
+    "section-content-independent-course-overview-syllabus-lens",
+    "section-facts-course-session-at-a-glance-registration-slip",
+    "section-cta-independent-course-fit-question-side-note",
+    "section-cards-independent-course-learning-path-drawer",
+    "section-faq-course-recordings-and-session-policy",
+    "section-pricing-short-course-enrollment-option-deck",
+    "section-process-course-first-day-readiness-line",
+    "section-features-independent-course-practice-planner",
+    "section-form-independent-course-availability-enquiry",
+    "section-gallery-course-studio-context-and-practice-board",
+    "section-testimonials-course-session-reflection-tabs",
+    "section-content-course-follow-up-reading-bridge",
+    "section-facts-course-access-requirements-ledger",
+    "section-features-class-instructor-lesson-prep-strips",
+    "section-faq-small-course-materials-swap-questions",
+    "section-cards-course-after-class-resource-switches"
   ]
 }
