@@ -74,6 +74,7 @@ use App\Services\BuilderSectionStyles\HospitalityEditions;
 use App\Services\BuilderSectionStyles\FieldNotesEditions;
 use App\Services\BuilderSectionStyles\LearningEditions;
 use App\Services\BuilderSectionStyles\OutdoorsEditions;
+use App\Services\BuilderSectionStyles\StudioDispatchEditions;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -89,6 +90,7 @@ final class BuilderAuthoredCatalog
         'field-notes-editions' => FieldNotesEditions::class,
         'learning-editions' => LearningEditions::class,
         'outdoors-editions' => OutdoorsEditions::class,
+        'studio-dispatch-editions' => StudioDispatchEditions::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,

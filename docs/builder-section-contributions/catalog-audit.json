@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 355,
-  "remainingTo1000": 645,
-  "registryDefinitions": 352,
-  "verifiedOriginalSectionDesigns": 260,
+  "acceptedFloor": 369,
+  "remainingTo1000": 631,
+  "registryDefinitions": 366,
+  "verifiedOriginalSectionDesigns": 274,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 45,
-    "content": 29,
-    "cta": 21,
-    "facts": 32,
-    "faq": 32,
-    "features": 28,
-    "form": 21,
-    "gallery": 23,
+    "cards": 47,
+    "content": 31,
+    "cta": 22,
+    "facts": 33,
+    "faq": 33,
+    "features": 29,
+    "form": 22,
+    "gallery": 25,
     "hero": 38,
-    "pricing": 28,
-    "process": 35,
-    "testimonials": 20
+    "pricing": 29,
+    "process": 36,
+    "testimonials": 21
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -732,10 +732,27 @@
         "features": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/studio-dispatch-editions.json": {
+      "entries": 14,
+      "types": {
+        "pricing": 1,
+        "form": 1,
+        "gallery": 2,
+        "content": 2,
+        "faq": 1,
+        "facts": 1,
+        "process": 1,
+        "cards": 2,
+        "cta": 1,
+        "testimonials": 1,
+        "features": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "355 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "369 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -801,19 +818,20 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-facts-trail-status-recreation-ledger",
-    "section-process-allotment-orientation-signposts",
-    "section-cards-outdoor-stay-alternate-route-cards",
-    "section-faq-equipment-hire-fit-reference",
-    "section-gallery-garden-stay-illustrated-plates",
-    "section-content-garden-almanac-walk-note",
-    "section-form-outdoor-group-visit-request",
-    "section-pricing-garden-club-session-stubs",
-    "section-testimonials-garden-workday-practice-quotes",
-    "section-cta-garden-workday-yard-gate",
-    "section-features-shared-trail-stewardship-planks",
-    "section-facts-camp-arrival-four-corners",
-    "section-faq-foster-walk-handoff-questions"
+    "section-pricing-creative-commission-scope-fan",
+    "section-form-exhibition-questionnaire-desk",
+    "section-gallery-studio-assemblage-bookends",
+    "section-gallery-reference-file-image-index",
+    "section-content-direction-brief-corner-plate",
+    "section-content-catalogue-half-title-image-sheet",
+    "section-faq-commission-decision-narrow-notes",
+    "section-facts-design-handoff-inventory-strips",
+    "section-process-print-preparation-embossed-strip",
+    "section-cards-material-sample-pockets",
+    "section-cards-revision-handoff-feedback-ledges",
+    "section-cta-commission-handoff-reply-band",
+    "section-testimonials-studio-principles-caption-footnotes",
+    "section-features-first-meeting-margin-notes"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -909,5 +927,25 @@
       "section-faq-foster-walk-handoff-questions"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all thirteen designs."
+  },
+  "studioDraftBatch": {
+    "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+    "ids": [
+      "section-pricing-creative-commission-scope-fan",
+      "section-form-exhibition-questionnaire-desk",
+      "section-gallery-studio-assemblage-bookends",
+      "section-gallery-reference-file-image-index",
+      "section-content-direction-brief-corner-plate",
+      "section-content-catalogue-half-title-image-sheet",
+      "section-faq-commission-decision-narrow-notes",
+      "section-facts-design-handoff-inventory-strips",
+      "section-process-print-preparation-embossed-strip",
+      "section-cards-material-sample-pockets",
+      "section-cards-revision-handoff-feedback-ledges",
+      "section-cta-commission-handoff-reply-band",
+      "section-testimonials-studio-principles-caption-footnotes",
+      "section-features-first-meeting-margin-notes"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fourteen designs."
   }
 }

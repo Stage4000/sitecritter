@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 355,
+  "verifiedDesigns": 369,
   "target": 1000,
-  "remaining": 645,
+  "remaining": 631,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "355 verified layouts. The latest outdoors layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "369 verified layouts. The latest studio layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -592,6 +592,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-material-sample-pockets",
+      "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-outdoor-stay-alternate-route-cards",
       "source": "config/builder-section-contributions/outdoors-editions.json",
       "type": "cards",
@@ -642,6 +648,12 @@
     {
       "id": "section-cards-repair-reference-panels",
       "source": "config/builder-section-contributions/transaction-journeys.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-revision-handoff-feedback-ledges",
+      "source": "config/builder-section-contributions/studio-dispatch-editions.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -700,6 +712,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-catalogue-half-title-image-sheet",
+      "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-chapter-working-spread",
       "source": "config/builder-section-contributions/reference-and-action.json",
       "type": "content",
@@ -726,6 +744,12 @@
     {
       "id": "section-content-decision-reading-spread",
       "source": "config/builder-section-contributions/illustrated-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-direction-brief-corner-plate",
+      "source": "config/builder-section-contributions/studio-dispatch-editions.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -858,6 +882,12 @@
     {
       "id": "section-cta-action-masthead",
       "source": "config/builder-section-contributions/invitation-reference-structures.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-commission-handoff-reply-band",
+      "source": "config/builder-section-contributions/studio-dispatch-editions.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -1006,6 +1036,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-design-handoff-inventory-strips",
+      "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-enquiry-reference-band",
       "source": "config/builder-section-contributions/facts-features-coverage.json",
       "type": "facts",
@@ -1140,6 +1176,12 @@
     {
       "id": "section-faq-climbing-centre-induction-dossier",
       "source": "config/builder-section-contributions/arrival-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-commission-decision-narrow-notes",
+      "source": "config/builder-section-contributions/studio-dispatch-editions.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -1300,6 +1342,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-first-meeting-margin-notes",
+      "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-garden-shared-bed-plan",
       "source": "config/builder-section-contributions/community-editions.json",
       "type": "features",
@@ -1404,6 +1452,12 @@
     {
       "id": "section-form-enquiry-pavilion",
       "source": "config/builder-section-contributions/professional-invitations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-exhibition-questionnaire-desk",
+      "source": "config/builder-section-contributions/studio-dispatch-editions.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -1600,6 +1654,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-reference-file-image-index",
+      "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-stay-room-contact-rail",
       "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "gallery",
@@ -1608,6 +1668,12 @@
     {
       "id": "section-gallery-sticky-image-leaves",
       "source": "config/builder-media-contributions/gallery-reading.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-studio-assemblage-bookends",
+      "source": "config/builder-section-contributions/studio-dispatch-editions.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -1668,6 +1734,12 @@
     {
       "id": "section-pricing-consultation-menu",
       "source": "config/builder-section-contributions/service-pricing-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-creative-commission-scope-fan",
+      "source": "config/builder-section-contributions/studio-dispatch-editions.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -1918,6 +1990,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-print-preparation-embossed-strip",
+      "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-release-descent",
       "source": "config/builder-section-contributions/commerce-service-expansion.json",
       "type": "process",
@@ -2068,6 +2146,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-studio-principles-caption-footnotes",
+      "source": "config/builder-section-contributions/studio-dispatch-editions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-working-principle-trail",
       "source": "config/builder-section-contributions/professional-invitations.json",
       "type": "testimonials",
@@ -2183,18 +2267,19 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-facts-trail-status-recreation-ledger",
-    "section-process-allotment-orientation-signposts",
-    "section-cards-outdoor-stay-alternate-route-cards",
-    "section-faq-equipment-hire-fit-reference",
-    "section-gallery-garden-stay-illustrated-plates",
-    "section-content-garden-almanac-walk-note",
-    "section-form-outdoor-group-visit-request",
-    "section-pricing-garden-club-session-stubs",
-    "section-testimonials-garden-workday-practice-quotes",
-    "section-cta-garden-workday-yard-gate",
-    "section-features-shared-trail-stewardship-planks",
-    "section-facts-camp-arrival-four-corners",
-    "section-faq-foster-walk-handoff-questions"
+    "section-pricing-creative-commission-scope-fan",
+    "section-form-exhibition-questionnaire-desk",
+    "section-gallery-studio-assemblage-bookends",
+    "section-gallery-reference-file-image-index",
+    "section-content-direction-brief-corner-plate",
+    "section-content-catalogue-half-title-image-sheet",
+    "section-faq-commission-decision-narrow-notes",
+    "section-facts-design-handoff-inventory-strips",
+    "section-process-print-preparation-embossed-strip",
+    "section-cards-material-sample-pockets",
+    "section-cards-revision-handoff-feedback-ledges",
+    "section-cta-commission-handoff-reply-band",
+    "section-testimonials-studio-principles-caption-footnotes",
+    "section-features-first-meeting-margin-notes"
   ]
 }
