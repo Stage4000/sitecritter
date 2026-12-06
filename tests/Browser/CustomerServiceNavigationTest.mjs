@@ -809,3 +809,20 @@ test('keyboard copy uses the real Clipboard API and falls back to manual selecti
     assert.equal(await note.evaluate(el=>document.activeElement===el&&el.selectionStart===0&&el.selectionEnd===el.value.length),true);
     await fits(page);
 });
+
+test('mailbox domain filter selects the exact saved domain at 320px without JavaScript',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/25#business-email');
+    const mailbox=page.getByRole('search',{name:'Find a mailbox'});
+    await mailbox.getByRole('combobox',{name:'Mailbox domain'}).selectOption('second.example.invalid');
+    await mailbox.getByRole('button',{name:'Find'}).press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('mailbox_domain')==='second.example.invalid'&&url.hash==='#business-email');
+    await page.getByText('Showing 1 of 2 saved mailboxes.',{exact:true}).waitFor();
+    const selected=page.getByRole('region',{name:'billing@second.example.invalid',exact:true});
+    assert.ok(await selected.locator('input[name="mailbox_domain"][value="second.example.invalid"]').count()>0);
+    assert.equal(await page.getByRole('region',{name:'info@first.example.invalid',exact:true}).count(),0);
+    await mailbox.getByRole('link',{name:'Show all mailboxes'}).press('Enter');
+    await page.waitForURL(origin+'/services/25#business-email');
+    assert.equal(await page.getByRole('region',{name:'info@first.example.invalid',exact:true}).count(),1);
+    await fits(page);
+});

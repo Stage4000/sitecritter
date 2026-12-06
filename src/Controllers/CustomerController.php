@@ -397,7 +397,7 @@ class CustomerController
             'domainSearch' => $domainSearch,
             'connectedDomains' => $connectedDomains,
             'backupReferenceInput' => $request->input('backup_reference'),
-            'emailDirectoryFilters' => \App\Services\EmailDirectorySearch::apply($service, $request->input('mailbox_search'), $request->input('forwarder_search'), $request->input('mailbox_state')),
+            'emailDirectoryFilters' => \App\Services\EmailDirectorySearch::apply($service, $request->input('mailbox_search'), $request->input('forwarder_search'), $request->input('mailbox_state'), $request->input('mailbox_domain')),
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
         ]);
@@ -926,6 +926,8 @@ class CustomerController
             if ($state !== '' && ($changedState === null || $changedState === $state)) {
                 $params['mailbox_state'] = $state;
             }
+            $domain = \App\Services\EmailDirectorySearch::mailboxDomain($request->bodyInput('mailbox_domain'));
+            if ($domain !== '') $params['mailbox_domain'] = $domain;
             // A successful operation has already established ownership of this mailbox.
             if ($type === 'success') {
                 $_SESSION['customer_mail_feedback']['mailbox_id'] = $mailboxId;

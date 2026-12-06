@@ -5,6 +5,19 @@ declare(strict_types=1);
 use App\Services\EmailDirectorySearch;
 
 return [
+    'Mailbox domain is an exact saved address suffix and combines with status and search' => static function (): void {
+        $service = ['service_type'=>'email_service', 'mailboxes'=>[
+            ['id'=>1, 'email_address'=>'billing@North.example.invalid', 'status'=>'active'],
+            ['id'=>2, 'email_address'=>'billing@other.north.example.invalid', 'status'=>'active'],
+            ['id'=>3, 'email_address'=>'info@north.example.invalid', 'status'=>'suspended'],
+        ], 'mail_forwarders'=>[['id'=>71, 'source_address'=>'orders@other.north.example.invalid']]];
+        $result = EmailDirectorySearch::apply($service, 'billing', 'orders', 'active', 'NORTH.example.invalid');
+        test_assert_same(['north.example.invalid','other.north.example.invalid'],$result['mailboxDomains']);
+        test_assert_same([1],array_column($result['mailboxes'],'id'));
+        test_assert_same([71],array_column($result['forwarders'],'id'));
+        test_assert_same([], EmailDirectorySearch::apply($service, null, null, null, 'foreign.example.invalid')['mailboxes']);
+        test_assert_same('', EmailDirectorySearch::mailboxDomain(['north.example.invalid']));
+    },
     'Email directory filters the two saved lists independently without changing the service' => static function (): void {
         $service = [
             'service_type' => 'email_service',
@@ -45,6 +58,6 @@ return [
         test_assert_same([31], array_column($result['mailboxes'], 'id'));
         test_assert_same([71], array_column($result['forwarders'], 'id'));
         $result = EmailDirectorySearch::apply(array_replace($service, ['service_type' => 'website_hosting']), 'info', 'sales', 'active');
-        test_assert_same(['mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxState' => '', 'mailboxes' => [], 'forwarders' => []], $result);
+        test_assert_same(['mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxState' => '', 'mailboxDomain' => '', 'mailboxDomains' => [], 'mailboxes' => [], 'forwarders' => []], $result);
     },
 ];

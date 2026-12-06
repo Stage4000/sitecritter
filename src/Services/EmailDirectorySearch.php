@@ -17,20 +17,47 @@ final class EmailDirectorySearch
         return is_string($input) && isset(self::MAILBOX_STATES[$input]) ? $input : '';
     }
 
+    public static function mailboxDomain(mixed $input): string
+    {
+        if (!is_string($input) || strlen($input) > 253) return '';
+        $domain = strtolower(trim($input));
+        return filter_var($domain, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) === false ? '' : $domain;
+    }
+
+    private static function domainFromAddress(mixed $address): string
+    {
+        if (!is_string($address)) return '';
+        $separator = strrpos($address, '@');
+        return $separator === false ? '' : self::mailboxDomain(substr($address, $separator + 1));
+    }
+
     /**
      * @param array<string, mixed> $service
-     * @return array{mailboxQuery: string, forwarderQuery: string, mailboxState: string, mailboxes: list<array<string, mixed>>, forwarders: list<array<string, mixed>>}
+     * @return array{mailboxQuery: string, forwarderQuery: string, mailboxState: string, mailboxDomain: string, mailboxDomains: list<string>, mailboxes: list<array<string, mixed>>, forwarders: list<array<string, mixed>>}
      */
-    public static function apply(array $service, mixed $mailboxInput, mixed $forwarderInput, mixed $stateInput = null): array
+    public static function apply(array $service, mixed $mailboxInput, mixed $forwarderInput, mixed $stateInput = null, mixed $domainInput = null): array
     {
         if (($service['service_type'] ?? null) !== 'email_service') {
-            return ['mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxState' => '', 'mailboxes' => [], 'forwarders' => []];
+            return ['mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxState' => '', 'mailboxDomain' => '', 'mailboxDomains' => [], 'mailboxes' => [], 'forwarders' => []];
         }
 
         $mailboxQuery = DashboardServiceSearch::query($mailboxInput);
         $forwarderQuery = DashboardServiceSearch::query($forwarderInput);
         $mailboxState = self::mailboxState($stateInput);
-        $mailboxes = self::filter($service['mailboxes'] ?? [], $mailboxQuery, ['email_address', 'display_name']);
+        $savedMailboxes = $service['mailboxes'] ?? [];
+        $domains = [];
+        foreach ($savedMailboxes as $record) {
+            $domain = self::domainFromAddress($record['email_address'] ?? null);
+            if ($domain !== '') $domains[] = $domain;
+        }
+        $domains = array_values(array_unique($domains));
+        sort($domains, SORT_STRING);
+        $mailboxDomain = self::mailboxDomain($domainInput);
+        $mailboxes = self::filter($savedMailboxes, $mailboxQuery, ['email_address', 'display_name']);
+        if ($mailboxDomain !== '') {
+            $mailboxes = array_values(array_filter($mailboxes,
+                static fn (array $mailbox): bool => self::domainFromAddress($mailbox['email_address'] ?? null) === $mailboxDomain));
+        }
         if ($mailboxState !== '') {
             $mailboxes = array_values(array_filter($mailboxes,
                 static fn (array $mailbox): bool => ($mailbox['status'] ?? null) === $mailboxState));
@@ -40,6 +67,8 @@ final class EmailDirectorySearch
             'mailboxQuery' => $mailboxQuery,
             'forwarderQuery' => $forwarderQuery,
             'mailboxState' => $mailboxState,
+            'mailboxDomain' => $mailboxDomain,
+            'mailboxDomains' => $domains,
             'mailboxes' => $mailboxes,
             'forwarders' => self::filter($service['mail_forwarders'] ?? [], $forwarderQuery, ['source_address']),
         ];

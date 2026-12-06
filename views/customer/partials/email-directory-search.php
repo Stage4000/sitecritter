@@ -9,7 +9,9 @@ $directoryPath = '/services/' . (int) $service['id'];
 $directoryAnchor = $isMailboxDirectory ? '#business-email' : '#forwarders';
 $directoryParam = $isMailboxDirectory ? 'mailbox_search' : 'forwarder_search';
 $mailboxState = $emailDirectory['mailboxState'] ?? '';
-$directoryFiltered = $directoryQuery !== '' || ($isMailboxDirectory && $mailboxState !== '');
+$mailboxDomain = $emailDirectory['mailboxDomain'] ?? '';
+$mailboxDomains = $emailDirectory['mailboxDomains'] ?? [];
+$directoryFiltered = $directoryQuery !== '' || ($isMailboxDirectory && ($mailboxState !== '' || $mailboxDomain !== ''));
 $otherDirectoryParam = $isMailboxDirectory ? 'forwarder_search' : 'mailbox_search';
 ?>
 <?php if ($directoryTotal > 1 || $directoryFiltered): ?>
@@ -19,6 +21,9 @@ $otherDirectoryParam = $isMailboxDirectory ? 'forwarder_search' : 'mailbox_searc
         <?php endif; ?>
         <?php if (!$isMailboxDirectory && $mailboxState !== ''): ?>
             <input type="hidden" name="mailbox_state" value="<?= e($mailboxState) ?>">
+        <?php endif; ?>
+        <?php if (!$isMailboxDirectory && $mailboxDomain !== ''): ?>
+            <input type="hidden" name="mailbox_domain" value="<?= e($mailboxDomain) ?>">
         <?php endif; ?>
         <label class="form-label" for="<?= e($directoryParam) ?>"><?= e($directoryLabel) ?></label>
         <div class="d-flex flex-wrap gap-2">
@@ -33,11 +38,23 @@ $otherDirectoryParam = $isMailboxDirectory ? 'forwarder_search' : 'mailbox_searc
                     <?php endforeach; ?>
                 </select>
             <?php endif; ?>
+            <?php if ($isMailboxDirectory && (count($mailboxDomains) > 1 || $mailboxDomain !== '')): ?>
+                <select class="form-select" style="flex:1 1 11rem; min-width:0; min-height:44px" name="mailbox_domain" aria-label="Mailbox domain">
+                    <option value="">All mailbox domains</option>
+                    <?php if ($mailboxDomain !== '' && !in_array($mailboxDomain, $mailboxDomains, true)): ?>
+                        <option value="<?= e($mailboxDomain) ?>" selected>No saved mailbox uses this domain</option>
+                    <?php endif; ?>
+                    <?php foreach ($mailboxDomains as $domain): ?>
+                        <option value="<?= e($domain) ?>" <?= $mailboxDomain === $domain ? 'selected' : '' ?>><?= e($domain) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            <?php endif; ?>
             <button class="btn btn-outline-primary" style="min-height:44px" type="submit">Find</button>
             <?php if ($directoryFiltered): ?>
                 <?php
                 $retained = $otherDirectoryQuery === '' ? [] : [$otherDirectoryParam => $otherDirectoryQuery];
                 if (!$isMailboxDirectory && $mailboxState !== '') $retained['mailbox_state'] = $mailboxState;
+                if (!$isMailboxDirectory && $mailboxDomain !== '') $retained['mailbox_domain'] = $mailboxDomain;
                 $otherDirectoryFilter = $retained === [] ? '' : '?' . http_build_query($retained, '', '&', PHP_QUERY_RFC3986);
                 ?>
                 <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
