@@ -1,10 +1,10 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 280,
-  "remainingTo1000": 720,
-  "registryDefinitions": 285,
-  "verifiedOriginalSectionDesigns": 185,
+  "acceptedFloor": 288,
+  "remainingTo1000": 712,
+  "registryDefinitions": 289,
+  "verifiedOriginalSectionDesigns": 193,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
@@ -14,14 +14,14 @@
     "cards": 39,
     "content": 25,
     "cta": 16,
-    "facts": 22,
-    "faq": 21,
-    "features": 20,
+    "facts": 23,
+    "faq": 22,
+    "features": 21,
     "form": 18,
     "gallery": 19,
     "hero": 38,
     "pricing": 24,
-    "process": 27,
+    "process": 28,
     "testimonials": 16
   },
   "families": {
@@ -618,12 +618,36 @@
         "gallery": 2
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/visitor-service-essentials.json": {
+      "entries": 4,
+      "types": {
+        "facts": 1,
+        "faq": 1,
+        "features": 1,
+        "process": 1
+      },
+      "replacesExisting": false
+    },
+    "config/builder-section-contributions/professional-invitations.json": {
+      "entries": 8,
+      "types": {
+        "cta": 3,
+        "form": 2,
+        "testimonials": 3
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "280 technically validated entries, including this 24-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
-  "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 24-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
-  "unapprovedPrototypeIds": [],
+  "policy": "288 technically verified layouts. The new invitation batch passed responsive and editor checks and independently reviewed phone and desktop renders. The full 1,000-design audit is not complete.",
+  "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
+  "unapprovedPrototypeIds": [
+    "section-facts-workshop-checkin-tally",
+    "section-faq-museum-visit-reference-desk",
+    "section-features-library-resource-threads",
+    "section-process-field-service-commissioning-ribbon"
+  ],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
     "hero-captioned-afterbrief"
@@ -654,22 +678,26 @@
     "section-content-studio-three-zone-article",
     "section-content-photo-led-occasion-article",
     "section-gallery-asymmetric-stay-lookbook",
-    "section-gallery-editorial-cover-spread"
+    "section-gallery-editorial-cover-spread",
+    "section-testimonials-statement-image-diptychs",
+    "section-testimonials-illustrated-quote-covers",
+    "section-testimonials-working-principle-trail",
+    "section-cta-consultation-statement",
+    "section-cta-title-led-invitation",
+    "section-cta-enquiry-tab-header",
+    "section-form-enquiry-pavilion",
+    "section-form-brief-first-contact-spread"
   ],
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
-  "unverifiedDraftBatch": {
-    "source": "config/builder-section-contributions/professional-invitations.json",
+  "nextDraftBatch": {
+    "source": "config/builder-section-contributions/visitor-service-essentials.json",
     "ids": [
-      "section-testimonials-statement-image-diptychs",
-      "section-testimonials-illustrated-quote-covers",
-      "section-testimonials-working-principle-trail",
-      "section-cta-consultation-statement",
-      "section-cta-title-led-invitation",
-      "section-cta-enquiry-tab-header",
-      "section-form-enquiry-pavilion",
-      "section-form-brief-first-contact-spread"
+      "section-facts-workshop-checkin-tally",
+      "section-faq-museum-visit-reference-desk",
+      "section-features-library-resource-threads",
+      "section-process-field-service-commissioning-ribbon"
     ],
-    "status": "Frozen on user request to push everything and pause. Typed registration parses; required render/editor/visual checks incomplete. Excluded from accepted count."
+    "status": "Four authored layouts passed 72 saved and checked renders and 72 enlarged-text reflows; picker insertion and Undo passed at normal styling. Independent design review is pending; excluded from the accepted count."
   }
 }

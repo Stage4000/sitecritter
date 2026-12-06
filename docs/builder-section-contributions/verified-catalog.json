@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 280,
+  "verifiedDesigns": 288,
   "target": 1000,
-  "remaining": 720,
+  "remaining": 712,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "280 technically validated entries, including this 24-design batch. Technical counts do not establish visual acceptance; qualityApprovedIds records only explicit user-confirmed designs. The wider visual audit remains open. No merge/deployment.",
+  "policy": "288 technically verified layouts. Eight invitation layouts passed independent phone and desktop review. Only the two explicitly user-confirmed designs are recorded as user-approved. The wider audit remains open.",
   "designs": [
     {
       "id": "action-ticket",
@@ -802,6 +802,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-consultation-statement",
+      "source": "config/builder-section-contributions/professional-invitations.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-conversation-seal",
       "source": "config/builder-section-contributions/writing-invitations.json",
       "type": "cta",
@@ -810,6 +816,12 @@
     {
       "id": "section-cta-enquiry-doorway",
       "source": "config/builder-section-contributions/professional-conversations.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-enquiry-tab-header",
+      "source": "config/builder-section-contributions/professional-invitations.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -852,6 +864,12 @@
     {
       "id": "section-cta-reference-conversation",
       "source": "config/builder-section-contributions/reading-and-action.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-title-led-invitation",
+      "source": "config/builder-section-contributions/professional-invitations.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -1096,6 +1114,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-brief-first-contact-spread",
+      "source": "config/builder-section-contributions/professional-invitations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-correspondence-sheet",
       "source": "config/builder-section-contributions/professional-conversations.json",
       "type": "form",
@@ -1110,6 +1134,12 @@
     {
       "id": "section-form-enquiry-ledger",
       "source": "config/builder-section-contributions/contact-conversations.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-enquiry-pavilion",
+      "source": "config/builder-section-contributions/professional-invitations.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -1582,6 +1612,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-illustrated-quote-covers",
+      "source": "config/builder-section-contributions/professional-invitations.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-open-principle-posters",
       "source": "config/builder-section-contributions/principle-art-direction.json",
       "type": "testimonials",
@@ -1620,6 +1656,18 @@
     {
       "id": "section-testimonials-source-ledger",
       "source": "config/builder-section-contributions/quotation-voices.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-statement-image-diptychs",
+      "source": "config/builder-section-contributions/professional-invitations.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-working-principle-trail",
+      "source": "config/builder-section-contributions/professional-invitations.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -1690,14 +1738,10 @@
   ],
   "qualityReview": "Two explicit hero IDs have user-confirmed visual acceptance. This new 24-design batch was independently reviewed against that benchmark; no additional user approval is claimed. The earlier catalog still requires a wider visual audit.",
   "unapprovedPrototypeIds": [
-    "section-cta-consultation-statement",
-    "section-cta-enquiry-tab-header",
-    "section-cta-title-led-invitation",
-    "section-form-brief-first-contact-spread",
-    "section-form-enquiry-pavilion",
-    "section-testimonials-illustrated-quote-covers",
-    "section-testimonials-statement-image-diptychs",
-    "section-testimonials-working-principle-trail"
+    "section-facts-workshop-checkin-tally",
+    "section-faq-museum-visit-reference-desk",
+    "section-features-library-resource-threads",
+    "section-process-field-service-commissioning-ribbon"
   ],
   "qualityApprovedIds": [
     "hero-invitation-running-start",
@@ -1729,7 +1773,15 @@
     "section-content-studio-three-zone-article",
     "section-content-photo-led-occasion-article",
     "section-gallery-asymmetric-stay-lookbook",
-    "section-gallery-editorial-cover-spread"
+    "section-gallery-editorial-cover-spread",
+    "section-testimonials-statement-image-diptychs",
+    "section-testimonials-illustrated-quote-covers",
+    "section-testimonials-working-principle-trail",
+    "section-cta-consultation-statement",
+    "section-cta-title-led-invitation",
+    "section-cta-enquiry-tab-header",
+    "section-form-enquiry-pavilion",
+    "section-form-brief-first-contact-spread"
   ],
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78"

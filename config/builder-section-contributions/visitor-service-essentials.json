@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-facts-workshop-checkin-tally",
+      "name": "Workshop check-in tally",
+      "industry": "Vehicle care",
+      "description": "A prominent arrival detail uses a tall anchor panel beside a ruled register of supporting check-in details. Narrow screens read the complete details in order.",
+      "task": "Before you drop off the vehicle",
+      "hierarchy": "A prominent arrival detail uses a tall anchor panel beside a ruled register of supporting check-in details. Narrow screens read the complete details in order.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Before you drop off the vehicle",
+        "facts": [
+          {
+            "label": "First stop",
+            "value": "Service reception"
+          },
+          {
+            "label": "Bring",
+            "value": "Vehicle keys and wheel-lock key"
+          },
+          {
+            "label": "Tell us",
+            "value": "When the problem occurs"
+          },
+          {
+            "label": "Confirm",
+            "value": "The best phone number to reach you"
+          }
+        ],
+        "style": {
+          "layout": "section-facts-workshop-checkin-tally",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-museum-visit-reference-desk",
+      "name": "Museum visit reference desk",
+      "industry": "Museums and visitor attractions",
+      "description": "An open answer reads beside its own question like an information-desk exchange. Closed questions remain compact and the native disclosure is never replaced.",
+      "task": "Make a museum visit work for you",
+      "hierarchy": "An open answer reads beside its own question like an information-desk exchange. Closed questions remain compact and the native disclosure is never replaced.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Make a museum visit work for you",
+        "entries": [
+          {
+            "question": "Can I plan a step-free route?",
+            "answer": "Check the access information before coming. Ask which entrance and lifts are available and whether any galleries are temporarily inaccessible."
+          },
+          {
+            "question": "Where can I take a break?",
+            "answer": "Ask about seating and quieter areas. If your group needs a specific kind of space, contact the venue before your visit."
+          },
+          {
+            "question": "How should we arrange a group visit?",
+            "answer": "Share your proposed date, group size and any access requirements with the visitor team. Wait for confirmation before making arrangements."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-museum-visit-reference-desk",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-library-resource-threads",
+      "name": "Library resource threads",
+      "industry": "Libraries and community learning",
+      "description": "A row of independent resource threads shares a top alignment rail. Each keeps a bold purpose beside a vertical color key, with text wrapping in its own measure rather than in boxed cards.",
+      "task": "Find the kind of help you need",
+      "hierarchy": "A row of independent resource threads shares a top alignment rail. Each keeps a bold purpose beside a vertical color key, with text wrapping in its own measure rather than in boxed cards.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Find the kind of help you need",
+        "items": [
+          "Find a starting reference. Bring the question you are trying to answer. Staff can point you toward a catalogue, a local collection or a useful term to search.",
+          "Use a computer. Ask how to book a workstation and which tools are available. Bring access to any account you plan to use.",
+          "Keep learning. Ask for the workshop calendar or a guide you can take home. Confirm whether a session needs registration."
+        ],
+        "style": {
+          "layout": "section-features-library-resource-threads",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-field-service-commissioning-ribbon",
+      "name": "Field-service commissioning ribbon",
+      "industry": "Building systems and field services",
+      "description": "Sequential handoff cards alternate left and right alongside a continuous spine on wide displays; the ordered steps become a simple uninterrupted list on smaller displays.",
+      "task": "From site notes to an agreed handoff",
+      "hierarchy": "Sequential handoff cards alternate left and right alongside a continuous spine on wide displays; the ordered steps become a simple uninterrupted list on smaller displays.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "From site notes to an agreed handoff",
+        "steps": [
+          {
+            "heading": "Record the operating conditions",
+            "body": "Capture what the equipment serves, where it is installed and when it does not perform as expected."
+          },
+          {
+            "heading": "Confirm the work boundary",
+            "body": "Identify what is included in the visit, who can give access and which decisions need approval."
+          },
+          {
+            "heading": "Review the observed result",
+            "body": "Compare the recorded result against the agreed scope. Make any remaining checks and limitations explicit."
+          },
+          {
+            "heading": "Hand over the working record",
+            "body": "Keep the agreed next steps with the service notes and the contact for outstanding questions."
+          }
+        ],
+        "style": {
+          "layout": "section-process-field-service-commissioning-ribbon",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}
