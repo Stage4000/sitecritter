@@ -104,6 +104,7 @@ use App\Services\BuilderSectionStyles\MentoringProgramMatches;
 use App\Services\BuilderSectionStyles\TrailStewardshipDays;
 use App\Services\BuilderSectionStyles\ArtistResidencyCalls;
 use App\Services\BuilderSectionStyles\CustomSignDisplayOrders;
+use App\Services\BuilderSectionStyles\IndependentRecordingSessions;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -149,6 +150,7 @@ final class BuilderAuthoredCatalog
         'trail-stewardship-days' => TrailStewardshipDays::class,
         'artist-residency-calls' => ArtistResidencyCalls::class,
         'custom-sign-display-orders' => CustomSignDisplayOrders::class,
+        'independent-recording-sessions' => IndependentRecordingSessions::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,

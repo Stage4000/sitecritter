@@ -1,0 +1,710 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-recording-studio-session-start-window",
+      "name": "Recording studio session start window",
+      "industry": "Independent recording studios",
+      "description": "A balanced lead places the room image on the left. The short creative brief and the final contact note keep their own reading measure on the right.",
+      "task": "Start with what you want to record",
+      "hierarchy": "A balanced lead places the room image on the left. The short creative brief and the final contact note keep their own reading measure on the right.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with what you want to record",
+        "body": "Say whether you are recording a song, a rehearsal or a spoken piece. Include how many people will take part and what you want to have at the end.\n\nAsk what files or examples the studio wants before the first session.",
+        "image_url": "/assets/builder-demos/studio-hero.webp",
+        "image_alt": "Example creative workspace in a recording session introduction",
+        "style": {
+          "layout": "section-content-recording-studio-session-start-window",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-recording-studio-session-start-keys",
+      "name": "Recording studio session start keys",
+      "industry": "Recording studios",
+      "description": "A wide time note is docked to the top. An equipment cue and arrival rule sit in two equal bays beneath it.",
+      "task": "Three details for the first session",
+      "hierarchy": "A wide time note is docked to the top. An equipment cue and arrival rule sit in two equal bays beneath it.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Three details for the first session",
+        "facts": [
+          {
+            "value": "Session time",
+            "label": "Use the time from your booking."
+          },
+          {
+            "value": "What to bring",
+            "label": "Check instruments, files and any parts to prepare."
+          },
+          {
+            "value": "Meet here",
+            "label": "Ask which door the engineer will use."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-recording-studio-session-start-keys",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-recording-studio-availability-question",
+      "name": "Recording studio availability question",
+      "industry": "Audio studios",
+      "description": "A full-width title rail opens the enquiry. A left-side question and right-side action share the next row as equal reading and response areas.",
+      "task": "Ask for time in the studio",
+      "hierarchy": "A full-width title rail opens the enquiry. A left-side question and right-side action share the next row as equal reading and response areas.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask for time in the studio",
+        "body": "Tell the studio what you want to record, who will take part and two dates that could work. A request is not a held date until confirmed.",
+        "button": {
+          "label": "Ask about studio time",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-recording-studio-availability-question",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-recording-studio-session-type-paths",
+      "name": "Recording studio session type paths",
+      "industry": "Independent audio studios",
+      "description": "An illustrated lead occupies the wide right-hand lane. Two smaller choices on the left take the short notes about recordings and pickups.",
+      "task": "Choose the kind of session you need",
+      "hierarchy": "An illustrated lead occupies the wide right-hand lane. Two smaller choices on the left take the short notes about recordings and pickups.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose the kind of session you need",
+        "items": [
+          {
+            "heading": "One voice",
+            "body": "Say what kind of spoken track you need and how long it may be.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about voice recording",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Return to a take",
+            "body": "Explain what already exists and what still needs recording.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about pickups",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "A group session",
+            "body": "List the instruments or voices you need to record and how many people will be present.",
+            "image_url": "/assets/builder-demos/advisory-hero.webp",
+            "image_alt": "Example group gathering space used in a group recording enquiry",
+            "button": {
+              "label": "Ask about a group session",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-recording-studio-session-type-paths",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-recording-studio-files-and-session-prep",
+      "name": "Recording studio files and session prep",
+      "industry": "Recording session desks",
+      "description": "A wider first disclosure holds the long format question. Two narrower right questions let people check options without leaving the page.",
+      "task": "What should be ready before a session?",
+      "hierarchy": "A wider first disclosure holds the long format question. Two narrower right questions let people check options without leaving the page.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What should be ready before a session?",
+        "entries": [
+          {
+            "question": "What kind of file should I send?",
+            "answer": "Ask the studio for its preferred format and how it wants files labeled. Do not assume a link will open."
+          },
+          {
+            "question": "Can I bring an example track?",
+            "answer": "Ask how the engineer would like you to share it and what you want to communicate about it."
+          },
+          {
+            "question": "Can I add people to the session?",
+            "answer": "Confirm the room, schedule and any additional cost before bringing extra participants."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-recording-studio-files-and-session-prep",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-recording-studio-booking-scope-panel",
+      "name": "Recording studio booking scope panel",
+      "industry": "Audio production teams",
+      "description": "A wide rate card occupies the upper row. Two narrower service notes sit under it with consistent action placement.",
+      "task": "Compare what is included in a quote",
+      "hierarchy": "A wide rate card occupies the upper row. Two narrower service notes sit under it with consistent action placement.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare what is included in a quote",
+        "body": "Example service scopes, not published prices. Ask for the rate, staff time, changes and file handoff before you book.",
+        "plans": [
+          {
+            "heading": "Studio time",
+            "price": "Check rate",
+            "unit": "for booked hours",
+            "body": "Book the room and ask what staff or equipment the rate covers.",
+            "badge": "Recording block",
+            "features": [
+              "Confirm what is included."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about studio time",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Editing",
+            "price": "By scope",
+            "unit": "for agreed material",
+            "body": "Tell the studio which parts need editing.",
+            "badge": "Post-session work",
+            "features": [
+              "Ask how changes are counted."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about editing",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "File handoff",
+            "price": "Ask the desk",
+            "unit": "for agreed files",
+            "body": "Confirm the format and exact files you expect to receive.",
+            "badge": "Deliverables",
+            "features": [
+              "Ask when they will be ready."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about file handoff",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-recording-studio-booking-scope-panel",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-session-recording-start-to-handoff",
+      "name": "Session recording start to handoff",
+      "industry": "Recording engineers",
+      "description": "Three full-width steps share one ruled frame. The middle gets an inset lane so the review step is distinct from the first and last.",
+      "task": "Get from brief to file handoff",
+      "hierarchy": "Three full-width steps share one ruled frame. The middle gets an inset lane so the review step is distinct from the first and last.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          2,
+          8,
+          2
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Get from brief to file handoff",
+        "steps": [
+          {
+            "heading": "Confirm the goal",
+            "body": "Say what you want at the end and who gives feedback."
+          },
+          {
+            "heading": "Check the takes",
+            "body": "Agree how to refer to parts you want kept or tried again."
+          },
+          {
+            "heading": "Get the files",
+            "body": "Confirm which files are included and where to find them."
+          }
+        ],
+        "style": {
+          "layout": "section-process-session-recording-start-to-handoff",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-recording-studio-take-notes-shortlist",
+      "name": "Recording studio take notes shortlist",
+      "industry": "Studio production teams",
+      "description": "A broad first note spans the entire upper tray. Two unequal cue lanes below feed into a last strip that sits flush to the right.",
+      "task": "Leave notes you can use next time",
+      "hierarchy": "A broad first note spans the entire upper tray. Two unequal cue lanes below feed into a last strip that sits flush to the right.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Leave notes you can use next time",
+        "items": [
+          "Write the take name when you hear one you may want to use.",
+          "Note the exact spot with a time or short description.",
+          "Say what you want changed rather than just marking it wrong.",
+          "Keep notes for one song or piece together."
+        ],
+        "style": {
+          "layout": "section-features-recording-studio-take-notes-shortlist",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-recording-studio-session-request-brief",
+      "name": "Recording studio session request brief",
+      "industry": "Recording studio coordinators",
+      "description": "The short description sits in a left label box, with two contact fields sharing the top of the larger form panel on the right.",
+      "task": "Ask to book a recording session",
+      "hierarchy": "The short description sits in a left label box, with two contact fields sharing the top of the larger form panel on the right.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask to book a recording session",
+        "intro": "Name the project, the people who will take part and how to reply. Ask which materials the studio needs before you try to send files.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a session enquiry",
+        "success_message": "Your session enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-recording-studio-session-request-brief",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-recording-studio-session-room-and-notes",
+      "name": "Recording studio session room and notes",
+      "industry": "Audio studio portfolios",
+      "description": "Two differently sized context images share the upper row. Three smaller captures below keep their natural crop and separate framing.",
+      "task": "Plan photos for the session guide",
+      "hierarchy": "Two differently sized context images share the upper row. Three smaller captures below keep their natural crop and separate framing.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Plan photos for the session guide",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/table-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-recording-studio-session-room-and-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-recording-studio-session-close-prompts",
+      "name": "Recording studio session close prompts",
+      "industry": "Audio production teams",
+      "description": "A narrow starter slip and wider follow-up share the opening line before a full-width last check with its own caption.",
+      "task": "Ask what the client needs after the session",
+      "hierarchy": "A narrow starter slip and wider follow-up share the opening line before a full-width last check with its own caption.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask what the client needs after the session",
+        "quotes": [
+          {
+            "quote": "Was it clear which files you would receive?",
+            "name": "Example handoff check",
+            "role": "Review deliverables",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Could you tell who would review the next version?",
+            "name": "Example next-step question",
+            "role": "Set review roles",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What would make the notes easier to use?",
+            "name": "Example close prompt",
+            "role": "Improve the handoff",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-recording-studio-session-close-prompts",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-recording-studio-voice-session-guidance",
+      "name": "Recording studio voice session guidance",
+      "industry": "Spoken audio studios",
+      "description": "A narrow title reads alongside a medium workspace image. Both paragraphs below stretch across a shared reading surface.",
+      "task": "Plan a voice session in one place",
+      "hierarchy": "A narrow title reads alongside a medium workspace image. Both paragraphs below stretch across a shared reading surface.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Plan a voice session in one place",
+        "body": "Tell the engineer who will speak, roughly how long the text is and whether pronunciation notes matter. Have a clear version of the script before the session.\n\nConfirm how you want the files named and what to do if a line changes.",
+        "image_url": "/assets/builder-demos/advisory-detail.webp",
+        "image_alt": "Example notes and script materials for a voice session page",
+        "style": {
+          "layout": "section-content-recording-studio-voice-session-guidance",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-recording-studio-delivery-file-checklist",
+      "name": "Recording studio delivery file checklist",
+      "industry": "Recording studio project desks",
+      "description": "Four staggered tiles alternate their width, giving the final version note the longest closing line.",
+      "task": "Four details to check when files arrive",
+      "hierarchy": "Four staggered tiles alternate their width, giving the final version note the longest closing line.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Four details to check when files arrive",
+        "facts": [
+          {
+            "value": "File list",
+            "label": "Check the expected items are there."
+          },
+          {
+            "value": "Format",
+            "label": "Confirm which file types you agreed to."
+          },
+          {
+            "value": "Name",
+            "label": "Check the project and take labels."
+          },
+          {
+            "value": "Version",
+            "label": "Mark the version you plan to send on."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-recording-studio-delivery-file-checklist",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-recording-studio-shared-listen-notes",
+      "name": "Recording studio shared listen notes",
+      "industry": "Independent music producers",
+      "description": "Two equal comments share the top row. The remaining steps each run full width with a distinctive edge on opposite sides.",
+      "task": "Make one useful set of feedback notes",
+      "hierarchy": "Two equal comments share the top row. The remaining steps each run full width with a distinctive edge on opposite sides.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Make one useful set of feedback notes",
+        "items": [
+          "Agree which version everyone will listen to.",
+          "Put each note next to a time or section.",
+          "Say whether the note is a change or a question.",
+          "Choose who will send the final list back to the studio."
+        ],
+        "style": {
+          "layout": "section-features-recording-studio-shared-listen-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-recording-studio-cancel-and-reschedule",
+      "name": "Recording studio cancel and reschedule",
+      "industry": "Studio booking coordinators",
+      "description": "A title strip sits at left of a compact three-question rail. The middle answer is inset, but all disclosure buttons remain in normal order.",
+      "task": "Ask before changing a session date",
+      "hierarchy": "A title strip sits at left of a compact three-question rail. The middle answer is inset, but all disclosure buttons remain in normal order.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Ask before changing a session date",
+        "entries": [
+          {
+            "question": "Can we change the session date?",
+            "answer": "Read the terms for the booking and ask which other dates the studio can offer."
+          },
+          {
+            "question": "Can the same engineer work on the new date?",
+            "answer": "Check who is available before choosing a date."
+          },
+          {
+            "question": "What should I keep from the old booking?",
+            "answer": "Ask for the new date, room and deliverables together so you can keep one current note."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-recording-studio-cancel-and-reschedule",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-studio-session-prep-and-followup-resources",
+      "name": "Studio session prep and followup resources",
+      "industry": "Audio studio client teams",
+      "description": "Three short resource choices open the top row. A separate bottom message spans all cards and uses its own action.",
+      "task": "Find the next note for your session",
+      "hierarchy": "Three short resource choices open the top row. A separate bottom message spans all cards and uses its own action.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the next note for your session",
+        "items": [
+          {
+            "heading": "Prep list",
+            "body": "Check what the studio wants in advance.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for the prep list",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Arrival",
+            "body": "Find the room and time.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about arrival",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Files",
+            "body": "Check what is included after recording.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for file details",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "One last question",
+            "body": "Tell the studio which part of the booking you need to check.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the studio",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-studio-session-prep-and-followup-resources",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

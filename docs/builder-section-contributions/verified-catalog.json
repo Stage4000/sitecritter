@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 806,
+  "verifiedDesigns": 822,
   "target": 1000,
-  "remaining": 194,
+  "remaining": 178,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "806 verified layouts. The latest custom sign and display layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "822 verified layouts. The latest independent recording layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -880,6 +880,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-recording-studio-session-type-paths",
+      "source": "config/builder-section-contributions/independent-recording-sessions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-recreation-session-mode-looseleaf",
       "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "cards",
@@ -984,6 +990,12 @@
     {
       "id": "section-cards-stage-department-scenic-callboard",
       "source": "config/builder-section-contributions/production-exhibit-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-studio-session-prep-and-followup-resources",
+      "source": "config/builder-section-contributions/independent-recording-sessions.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -1338,6 +1350,18 @@
     {
       "id": "section-content-project-note",
       "source": "config/builder-section-contributions/reading-and-action-expansion.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-recording-studio-session-start-window",
+      "source": "config/builder-section-contributions/independent-recording-sessions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-recording-studio-voice-session-guidance",
+      "source": "config/builder-section-contributions/independent-recording-sessions.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1704,6 +1728,12 @@
     {
       "id": "section-cta-programme-signature",
       "source": "config/builder-section-contributions/reading-and-action-expansion.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-recording-studio-availability-question",
+      "source": "config/builder-section-contributions/independent-recording-sessions.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -2152,6 +2182,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-recording-studio-delivery-file-checklist",
+      "source": "config/builder-section-contributions/independent-recording-sessions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-recording-studio-session-start-keys",
+      "source": "config/builder-section-contributions/independent-recording-sessions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-recreation-drop-in-board-postmarks",
       "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "facts",
@@ -2586,6 +2628,18 @@
     {
       "id": "section-faq-reading-columns",
       "source": "config/builder-section-contributions/facts-and-answers.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-recording-studio-cancel-and-reschedule",
+      "source": "config/builder-section-contributions/independent-recording-sessions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-recording-studio-files-and-session-prep",
+      "source": "config/builder-section-contributions/independent-recording-sessions.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -3070,6 +3124,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-recording-studio-shared-listen-notes",
+      "source": "config/builder-section-contributions/independent-recording-sessions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-recording-studio-take-notes-shortlist",
+      "source": "config/builder-section-contributions/independent-recording-sessions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-reed-instrument-repair-preflight",
       "source": "config/builder-section-contributions/precision-care-workshops.json",
       "type": "features",
@@ -3388,6 +3454,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-recording-studio-session-request-brief",
+      "source": "config/builder-section-contributions/independent-recording-sessions.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-recreation-trial-visit-phone-fold",
       "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "form",
@@ -3696,6 +3768,12 @@
     {
       "id": "section-gallery-production-design-vertical-twin-contact-rail",
       "source": "config/builder-section-contributions/production-exhibit-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-recording-studio-session-room-and-notes",
+      "source": "config/builder-section-contributions/independent-recording-sessions.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -4050,6 +4128,12 @@
     {
       "id": "section-pricing-quotation-sheet",
       "source": "config/builder-section-contributions/service-pricing-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-recording-studio-booking-scope-panel",
+      "source": "config/builder-section-contributions/independent-recording-sessions.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -4456,6 +4540,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-session-recording-start-to-handoff",
+      "source": "config/builder-section-contributions/independent-recording-sessions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-show-call-cue-to-clear-columns",
       "source": "config/builder-section-contributions/production-exhibit-editions.json",
       "type": "process",
@@ -4684,6 +4774,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-recording-studio-session-close-prompts",
+      "source": "config/builder-section-contributions/independent-recording-sessions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-relocation-check-in-exchange-margin",
       "source": "config/builder-section-contributions/home-transition-editions.json",
       "type": "testimonials",
@@ -4889,21 +4985,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-sign-shop-custom-order-intro-leaf",
-    "section-facts-sign-shop-quote-request-keys",
-    "section-cta-sign-production-sample-finish-request",
-    "section-cards-sign-display-job-type-choice-boards",
-    "section-faq-sign-shop-proof-and-revision-details",
-    "section-pricing-custom-sign-order-scope-options",
-    "section-process-custom-sign-proof-to-pickup-track",
-    "section-features-sign-proof-three-things-to-review",
-    "section-form-sign-shop-quote-request-intake",
-    "section-gallery-sign-shop-context-detail-and-surface",
-    "section-testimonials-sign-project-feedback-at-handoff",
-    "section-content-custom-graphic-install-day-brief",
-    "section-facts-sign-quote-approval-file-labels",
-    "section-features-portable-display-take-down-notes",
-    "section-faq-sign-shop-pickup-or-delivery-choices",
-    "section-cards-sign-project-post-approval-resources"
+    "section-content-recording-studio-session-start-window",
+    "section-facts-recording-studio-session-start-keys",
+    "section-cta-recording-studio-availability-question",
+    "section-cards-recording-studio-session-type-paths",
+    "section-faq-recording-studio-files-and-session-prep",
+    "section-pricing-recording-studio-booking-scope-panel",
+    "section-process-session-recording-start-to-handoff",
+    "section-features-recording-studio-take-notes-shortlist",
+    "section-form-recording-studio-session-request-brief",
+    "section-gallery-recording-studio-session-room-and-notes",
+    "section-testimonials-recording-studio-session-close-prompts",
+    "section-content-recording-studio-voice-session-guidance",
+    "section-facts-recording-studio-delivery-file-checklist",
+    "section-features-recording-studio-shared-listen-notes",
+    "section-faq-recording-studio-cancel-and-reschedule",
+    "section-cards-studio-session-prep-and-followup-resources"
   ]
 }
