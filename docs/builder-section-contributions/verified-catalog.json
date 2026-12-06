@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 519,
+  "verifiedDesigns": 534,
   "target": 1000,
-  "remaining": 481,
+  "remaining": 466,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "519 verified layouts. The latest member chapter layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "534 verified layouts. The latest photo-print layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -520,6 +520,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-artist-edition-delivery-three-compartments",
+      "source": "config/builder-section-contributions/photo-print-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-club-roles-roster-pullout",
       "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "cards",
@@ -684,6 +690,12 @@
     {
       "id": "section-cards-participation-choice-rail",
       "source": "config/builder-section-contributions/decision-and-journey-expansion.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-photo-session-brief-service-docket",
+      "source": "config/builder-section-contributions/photo-print-editions.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -964,6 +976,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-photography-selects-essay-cutout-plate",
+      "source": "config/builder-section-contributions/photo-print-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-picture-title-masthead",
       "source": "config/builder-section-contributions/reading-scope-studies.json",
       "type": "content",
@@ -1128,6 +1146,12 @@
     {
       "id": "section-cta-farm-stand-after-hours-break-label",
       "source": "config/builder-section-contributions/producer-market-editions.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-framing-desk-bring-the-work-caption",
+      "source": "config/builder-section-contributions/photo-print-editions.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -1330,6 +1354,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-digital-prints-file-check-three-keys",
+      "source": "config/builder-section-contributions/photo-print-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-enquiry-reference-band",
       "source": "config/builder-section-contributions/facts-features-coverage.json",
       "type": "facts",
@@ -1428,6 +1458,12 @@
     {
       "id": "section-facts-planning-diptych",
       "source": "config/builder-section-contributions/complete-service-collections.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-print-order-paper-and-size-check",
+      "source": "config/builder-section-contributions/photo-print-editions.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1654,8 +1690,20 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-photo-studio-image-delivery-full-rail",
+      "source": "config/builder-section-contributions/photo-print-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-pickup-options-bank-book",
       "source": "config/builder-section-contributions/neighborhood-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-print-proof-reading-side-flap",
+      "source": "config/builder-section-contributions/photo-print-editions.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -1768,6 +1816,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-artist-print-edition-proof-milestone-shelf",
+      "source": "config/builder-section-contributions/photo-print-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-association-officer-transition-check-ledge",
       "source": "config/builder-section-contributions/member-chapter-editions.json",
       "type": "features",
@@ -1860,6 +1914,12 @@
     {
       "id": "section-features-foster-room-reading-rail",
       "source": "config/builder-section-contributions/companion-care-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-framing-sample-choices-four-window",
+      "source": "config/builder-section-contributions/photo-print-editions.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -2098,6 +2158,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-print-project-first-quote-reading-lane",
+      "source": "config/builder-section-contributions/photo-print-editions.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-program-submission-narrow-spine",
       "source": "config/builder-section-contributions/production-exhibit-editions.json",
       "type": "form",
@@ -2332,6 +2398,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-photo-print-contact-proof-aframe",
+      "source": "config/builder-section-contributions/photo-print-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-production-design-vertical-twin-contact-rail",
       "source": "config/builder-section-contributions/production-exhibit-editions.json",
       "type": "gallery",
@@ -2542,6 +2614,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-photo-print-edition-three-labels",
+      "source": "config/builder-section-contributions/photo-print-editions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-property-instruction-strip",
       "source": "config/builder-section-contributions/business-conversion-expansion.json",
       "type": "pricing",
@@ -2730,6 +2808,12 @@
     {
       "id": "section-process-field-service-commissioning-ribbon",
       "source": "config/builder-section-contributions/visitor-service-essentials.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-framer-piece-measure-protect-handoff",
+      "source": "config/builder-section-contributions/photo-print-editions.json",
       "type": "process",
       "kind": "typed-section"
     },
@@ -2962,6 +3046,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-photo-proof-annotated-reply-corner",
+      "source": "config/builder-section-contributions/photo-print-editions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-principle-cut-in-spreads",
       "source": "config/builder-section-contributions/quotation-discovery.json",
       "type": "testimonials",
@@ -3167,20 +3257,20 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-facts-chapter-meeting-time-place-panel-rail",
-    "section-cards-member-chapter-role-slotted-desk",
-    "section-process-committee-agenda-before-during-after-rail",
-    "section-cta-join-chapter-note-and-outer-counter",
-    "section-faq-association-membership-renewal-page-tabs",
-    "section-pricing-membership-options-short-form-matrix",
-    "section-features-committee-brief-write-a-decision-leaf",
-    "section-gallery-chapter-gathering-visual-program-board",
-    "section-form-membership-question-routed-contact-card",
-    "section-testimonials-member-assembly-quote-spread-window",
-    "section-content-chapter-welcome-short-reading-referral",
-    "section-facts-member-workgroup-commitment-scale-notes",
-    "section-cards-volunteer-starter-pack-resource-catalog",
-    "section-features-association-officer-transition-check-ledge",
-    "section-faq-working-group-new-member-ask-first-block"
+    "section-gallery-photo-print-contact-proof-aframe",
+    "section-facts-print-order-paper-and-size-check",
+    "section-cta-framing-desk-bring-the-work-caption",
+    "section-cards-photo-session-brief-service-docket",
+    "section-faq-print-proof-reading-side-flap",
+    "section-pricing-photo-print-edition-three-labels",
+    "section-process-framer-piece-measure-protect-handoff",
+    "section-features-framing-sample-choices-four-window",
+    "section-form-print-project-first-quote-reading-lane",
+    "section-testimonials-photo-proof-annotated-reply-corner",
+    "section-content-photography-selects-essay-cutout-plate",
+    "section-facts-digital-prints-file-check-three-keys",
+    "section-cards-artist-edition-delivery-three-compartments",
+    "section-features-artist-print-edition-proof-milestone-shelf",
+    "section-faq-photo-studio-image-delivery-full-rail"
   ]
 }

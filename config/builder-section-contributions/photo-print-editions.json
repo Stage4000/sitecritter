@@ -1,0 +1,645 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-gallery-photo-print-contact-proof-aframe",
+      "name": "Photo print contact proof A-frame",
+      "industry": "Print labs",
+      "description": "Two lead images meet around a wide center gutter. A third sits below as a centered print; a fourth lies along the full bottom edge where the run ends.",
+      "task": "Review a set of sample prints",
+      "hierarchy": "Two lead images meet around a wide center gutter. A third sits below as a centered print; a fourth lies along the full bottom edge where the run ends.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Review a set of sample prints",
+        "items": [
+          "/assets/builder-demos/stay-hero.webp",
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/auto-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-photo-print-contact-proof-aframe",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-print-order-paper-and-size-check",
+      "name": "Print order paper and size check",
+      "industry": "Photo labs",
+      "description": "A left-hand heading leads the proof procedure. Two shallow reference notes share the right side, then a full-width approval line closes that side without crowding the heading.",
+      "task": "Confirm what the lab will print",
+      "hierarchy": "A left-hand heading leads the proof procedure. Two shallow reference notes share the right side, then a full-width approval line closes that side without crowding the heading.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Confirm what the lab will print",
+        "facts": [
+          {
+            "value": "Paper finish",
+            "label": "Ask the lab how the available surfaces handle glare and detail."
+          },
+          {
+            "value": "Print size",
+            "label": "Confirm the finished size and whether the image will crop."
+          },
+          {
+            "value": "Approval",
+            "label": "Check when the lab needs your final answer before printing."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-print-order-paper-and-size-check",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-framing-desk-bring-the-work-caption",
+      "name": "Framing desk bring-the-work caption",
+      "industry": "Framing studios",
+      "description": "The supporting note is led by a large opening title. An action caption hangs beneath the text within a short off-center ticket.",
+      "task": "Bring the work before choosing a frame",
+      "hierarchy": "The supporting note is led by a large opening title. An action caption hangs beneath the text within a short off-center ticket.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Bring the work before choosing a frame",
+        "body": "Tell the framer the size, medium and where you plan to display the work. Ask whether the shop wants you to bring the original in person.",
+        "button": {
+          "label": "Ask about framing a piece",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-framing-desk-bring-the-work-caption",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-photo-session-brief-service-docket",
+      "name": "Photo session brief service docket",
+      "industry": "Photography studios",
+      "description": "One illustrated choice has a compact gutter visual, while the other two follow as thinner native consultation rows with their own actions.",
+      "task": "Choose what to plan before a shoot",
+      "hierarchy": "One illustrated choice has a compact gutter visual, while the other two follow as thinner native consultation rows with their own actions.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose what to plan before a shoot",
+        "items": [
+          {
+            "heading": "Set the visual direction",
+            "body": "Share two or three examples and say which lighting or feeling you like in each.",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Sample creative materials laid out on a work surface",
+            "button": {
+              "label": "Discuss the look",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Agree the location",
+            "body": "Tell the photographer where the images will be taken and ask what the setup needs.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss the location",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Plan how to use the images",
+            "body": "Say whether the pictures are for print, a website or a campaign.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Discuss the final files",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-photo-session-brief-service-docket",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-print-proof-reading-side-flap",
+      "name": "Print proof reading side flap",
+      "industry": "Photo printing",
+      "description": "The opening and final disclosures align in a wider column; the middle disclosure forms a shorter side flap with its own intact native control.",
+      "task": "Ask before approving a proof",
+      "hierarchy": "The opening and final disclosures align in a wider column; the middle disclosure forms a shorter side flap with its own intact native control.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Ask before approving a proof",
+        "entries": [
+          {
+            "question": "What should I check first?",
+            "answer": "Read any printed text and check the framing before looking at smaller details."
+          },
+          {
+            "question": "What if the proof looks dark?",
+            "answer": "Ask the lab whether the proof is a physical print or an on-screen preview and what it can demonstrate."
+          },
+          {
+            "question": "How do I send a correction?",
+            "answer": "Name the file and show the exact image area or wording you want to discuss before approving."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-print-proof-reading-side-flap",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-photo-print-edition-three-labels",
+      "name": "Photo print edition three labels",
+      "industry": "Fine art printing",
+      "description": "Three print choices align along a solid footer baseline. A taller central plan keeps a clear price stamp and space for more detail without forcing its neighbors to match.",
+      "task": "Compare three print routes",
+      "hierarchy": "Three print choices align along a solid footer baseline. A taller central plan keeps a clear price stamp and space for more detail without forcing its neighbors to match.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare three print routes",
+        "body": "Example print routes. Ask the lab for its current materials, turnaround and quote.",
+        "plans": [
+          {
+            "heading": "One print",
+            "price": "Single copy",
+            "unit": "for a chosen size",
+            "body": "Order one sample and check the paper and crop in person.",
+            "badge": "One print",
+            "features": [
+              "Ask what options are available."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about a single print",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Short edition",
+            "price": "By edition",
+            "unit": "after agreeing the paper and size",
+            "body": "Use one approved print as the reference for a small repeated run.",
+            "badge": "Short edition",
+            "features": [
+              "Agree how proofs and replacements are handled.",
+              "Check the final number of prints."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Request an edition quote",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Larger order",
+            "price": "By quote",
+            "unit": "for a planned run",
+            "body": "Share the images, sizes and approximate date needed.",
+            "badge": "Project",
+            "features": [
+              "Discuss how the lab packs and labels the order."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Discuss a planned run",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-photo-print-edition-three-labels",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-framer-piece-measure-protect-handoff",
+      "name": "Framer piece measure protect handoff",
+      "industry": "Framing services",
+      "description": "A long numbered sheet has a broad second stage for sizing. The original opening and final handover form a matched top and bottom strip.",
+      "task": "Keep a clear record at drop-off",
+      "hierarchy": "A long numbered sheet has a broad second stage for sizing. The original opening and final handover form a matched top and bottom strip.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Keep a clear record at drop-off",
+        "steps": [
+          {
+            "heading": "Identify the piece",
+            "body": "Record what came in and the name or reference on the order."
+          },
+          {
+            "heading": "Agree what to measure",
+            "body": "Check whether the quoted size refers to the visible artwork or the overall presentation."
+          },
+          {
+            "heading": "Keep a handover note",
+            "body": "Use the written record to confirm which choices and dates are agreed."
+          }
+        ],
+        "style": {
+          "layout": "section-process-framer-piece-measure-protect-handoff",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-framing-sample-choices-four-window",
+      "name": "Framing sample choices four window",
+      "industry": "Framing showrooms",
+      "description": "Two longer notes set left and right boundaries. Two crisp checks fill the inner window, with a physical-looking rule keeping all text in one frame.",
+      "task": "Choose what to look at side by side",
+      "hierarchy": "Two longer notes set left and right boundaries. Two crisp checks fill the inner window, with a physical-looking rule keeping all text in one frame.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Choose what to look at side by side",
+        "items": [
+          "Look at the edge. Ask how much of the original will stay visible.",
+          "Look at the display place. Notice how strong the light is near the artwork.",
+          "Look at the sample. Compare the color against the piece, not next to another frame alone.",
+          "Look again before agreeing. Confirm the selected sample and any detail you might forget."
+        ],
+        "style": {
+          "layout": "section-features-framing-sample-choices-four-window",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-print-project-first-quote-reading-lane",
+      "name": "Print project first-quote reading lane",
+      "industry": "Commercial printing",
+      "description": "The left rail introduces the brief. The form aligns two small fields over a wide message; the send button appears in an attached band rather than below a separate card.",
+      "task": "Ask for a print quote",
+      "hierarchy": "The left rail introduces the brief. The form aligns two small fields over a wide message; the send button appears in an attached band rather than below a separate card.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask for a print quote",
+        "intro": "Give the lab the size, number of prints and the date they are needed. Ask how it prefers to receive files rather than sending private links in the note.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a print quote request",
+        "success_message": "Your print quote request was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-print-project-first-quote-reading-lane",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-photo-proof-annotated-reply-corner",
+      "name": "Photo proof annotated reply corner",
+      "industry": "Photography studios",
+      "description": "A first sample direction occupies a full-width note. Two narrower annotations then sit at different ends of the reply rail.",
+      "task": "Write feedback the editor can find",
+      "hierarchy": "A first sample direction occupies a full-width note. Two narrower annotations then sit at different ends of the reply rail.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Write feedback the editor can find",
+        "quotes": [
+          {
+            "quote": "Tell us which image you mean before describing the change.",
+            "name": "Example proof direction",
+            "role": "Make the image easy to identify",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "In the second file, please leave a little more room above the chair.",
+            "name": "Example client reply",
+            "role": "Point to a specific place",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "If a crop changes the intended print size, ask before replacing the master.",
+            "name": "Example editor note",
+            "role": "Keep the delivery aligned",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-photo-proof-annotated-reply-corner",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-photography-selects-essay-cutout-plate",
+      "name": "Photography selects essay cutout plate",
+      "industry": "Photography",
+      "description": "The cover uses a type panel and a sample image. A later paragraph holds its own broad reading strip instead of keeping a rigid two-column text split.",
+      "task": "Explain how you made a selection",
+      "hierarchy": "The cover uses a type panel and a sample image. A later paragraph holds its own broad reading strip instead of keeping a rigid two-column text split.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Explain how you made a selection",
+        "body": "Start with what the finished picture needs to communicate. Revisit that goal when choosing between images with similar composition or expression.\n\nLeave a short note about what shaped the selection. Mention any gap in the set rather than trying to make one image carry every purpose.",
+        "image_url": "/assets/builder-demos/stay-hero.webp",
+        "image_alt": "Example landscape composition used as an editable photo-selection sample",
+        "style": {
+          "layout": "section-content-photography-selects-essay-cutout-plate",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-digital-prints-file-check-three-keys",
+      "name": "Digital prints file check three keys",
+      "industry": "Print studios",
+      "description": "Three low reference strips stay in a single column. Their value and note columns align in one sheet, with a narrow value stripe that changes width on the middle check.",
+      "task": "Save three details about each file",
+      "hierarchy": "Three low reference strips stay in a single column. Their value and note columns align in one sheet, with a narrow value stripe that changes width on the middle check.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Save three details about each file",
+        "facts": [
+          {
+            "value": "File name",
+            "label": "Use the name that matches the selected image."
+          },
+          {
+            "value": "Final crop",
+            "label": "Check which edges will be in the finished picture."
+          },
+          {
+            "value": "Version",
+            "label": "Tell the lab which version you want it to use."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-digital-prints-file-check-three-keys",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-artist-edition-delivery-three-compartments",
+      "name": "Artist edition delivery three compartments",
+      "industry": "Artist editions",
+      "description": "Three independent choices span a single clear sheet. The middle compartment is inset and the outer two keep visible continuation edges.",
+      "task": "Choose how a print should be delivered",
+      "hierarchy": "Three independent choices span a single clear sheet. The middle compartment is inset and the outer two keep visible continuation edges.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose how a print should be delivered",
+        "items": [
+          {
+            "heading": "Collect in person",
+            "body": "Ask when the print is ready and how it will be protected for travel.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about collection",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Pack for delivery",
+            "body": "Tell the lab the delivery destination and anything it needs for the shipment.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about packing",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Send to a framer",
+            "body": "Confirm who will receive the print and share the agreed handover details.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about framer delivery",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-artist-edition-delivery-three-compartments",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-artist-print-edition-proof-milestone-shelf",
+      "name": "Artist print edition proof milestone shelf",
+      "industry": "Limited edition printing",
+      "description": "A short lead spans one printable area. Two shorter notes sit on separate lower ledges with a full-width rule and an intact reading order.",
+      "task": "Keep the proof with the edition record",
+      "hierarchy": "A short lead spans one printable area. Two shorter notes sit on separate lower ledges with a full-width rule and an intact reading order.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Keep the proof with the edition record",
+        "items": [
+          "Store the approved proof. Keep the file or print that was used to agree the finish.",
+          "Record the number. Note how many prints are included in the edition.",
+          "Mark later changes. Record what changed if the lab approves a replacement run."
+        ],
+        "style": {
+          "layout": "section-features-artist-print-edition-proof-milestone-shelf",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-photo-studio-image-delivery-full-rail",
+      "name": "Photo studio image delivery full rail",
+      "industry": "Photography studios",
+      "description": "A broad rail uses one inset headed FAQ at the left. Two standard disclosures share a right-side ledge with differentiated heights and a stable reading order.",
+      "task": "Know what will be in the handover",
+      "hierarchy": "A broad rail uses one inset headed FAQ at the left. Two standard disclosures share a right-side ledge with differentiated heights and a stable reading order.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Know what will be in the handover",
+        "entries": [
+          {
+            "question": "When will the files be ready?",
+            "answer": "Ask the photographer for the expected schedule and how you will be told when the files are available."
+          },
+          {
+            "question": "Which versions should I ask for?",
+            "answer": "Tell the photographer how the images will be used and ask what file formats suit those uses."
+          },
+          {
+            "question": "How will access be shared?",
+            "answer": "Ask who will receive the delivery link and how long it will stay available."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-photo-studio-image-delivery-full-rail",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

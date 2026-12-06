@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 519,
-  "remainingTo1000": 481,
-  "registryDefinitions": 516,
-  "verifiedOriginalSectionDesigns": 424,
+  "acceptedFloor": 534,
+  "remainingTo1000": 466,
+  "registryDefinitions": 531,
+  "verifiedOriginalSectionDesigns": 439,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 67,
-    "content": 43,
-    "cta": 34,
-    "facts": 53,
-    "faq": 46,
-    "features": 47,
-    "form": 33,
-    "gallery": 36,
+    "cards": 69,
+    "content": 44,
+    "cta": 35,
+    "facts": 55,
+    "faq": 48,
+    "features": 49,
+    "form": 34,
+    "gallery": 37,
     "hero": 38,
-    "pricing": 40,
-    "process": 47,
-    "testimonials": 32
+    "pricing": 41,
+    "process": 48,
+    "testimonials": 33
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -936,10 +936,27 @@
         "content": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/photo-print-editions.json": {
+      "entries": 15,
+      "types": {
+        "gallery": 1,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "testimonials": 1,
+        "content": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "519 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "534 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1005,21 +1022,21 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-facts-chapter-meeting-time-place-panel-rail",
-    "section-cards-member-chapter-role-slotted-desk",
-    "section-process-committee-agenda-before-during-after-rail",
-    "section-cta-join-chapter-note-and-outer-counter",
-    "section-faq-association-membership-renewal-page-tabs",
-    "section-pricing-membership-options-short-form-matrix",
-    "section-features-committee-brief-write-a-decision-leaf",
-    "section-gallery-chapter-gathering-visual-program-board",
-    "section-form-membership-question-routed-contact-card",
-    "section-testimonials-member-assembly-quote-spread-window",
-    "section-content-chapter-welcome-short-reading-referral",
-    "section-facts-member-workgroup-commitment-scale-notes",
-    "section-cards-volunteer-starter-pack-resource-catalog",
-    "section-features-association-officer-transition-check-ledge",
-    "section-faq-working-group-new-member-ask-first-block"
+    "section-gallery-photo-print-contact-proof-aframe",
+    "section-facts-print-order-paper-and-size-check",
+    "section-cta-framing-desk-bring-the-work-caption",
+    "section-cards-photo-session-brief-service-docket",
+    "section-faq-print-proof-reading-side-flap",
+    "section-pricing-photo-print-edition-three-labels",
+    "section-process-framer-piece-measure-protect-handoff",
+    "section-features-framing-sample-choices-four-window",
+    "section-form-print-project-first-quote-reading-lane",
+    "section-testimonials-photo-proof-annotated-reply-corner",
+    "section-content-photography-selects-essay-cutout-plate",
+    "section-facts-digital-prints-file-check-three-keys",
+    "section-cards-artist-edition-delivery-three-compartments",
+    "section-features-artist-print-edition-proof-milestone-shelf",
+    "section-faq-photo-studio-image-delivery-full-rail"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1349,6 +1366,27 @@
       "section-cards-volunteer-starter-pack-resource-catalog",
       "section-features-association-officer-transition-check-ledge",
       "section-faq-working-group-new-member-ask-first-block"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fifteen designs."
+  },
+  "photoPrintDraftBatch": {
+    "source": "config/builder-section-contributions/photo-print-editions.json",
+    "ids": [
+      "section-gallery-photo-print-contact-proof-aframe",
+      "section-facts-print-order-paper-and-size-check",
+      "section-cta-framing-desk-bring-the-work-caption",
+      "section-cards-photo-session-brief-service-docket",
+      "section-faq-print-proof-reading-side-flap",
+      "section-pricing-photo-print-edition-three-labels",
+      "section-process-framer-piece-measure-protect-handoff",
+      "section-features-framing-sample-choices-four-window",
+      "section-form-print-project-first-quote-reading-lane",
+      "section-testimonials-photo-proof-annotated-reply-corner",
+      "section-content-photography-selects-essay-cutout-plate",
+      "section-facts-digital-prints-file-check-three-keys",
+      "section-cards-artist-edition-delivery-three-compartments",
+      "section-features-artist-print-edition-proof-milestone-shelf",
+      "section-faq-photo-studio-image-delivery-full-rail"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fifteen designs."
   }
