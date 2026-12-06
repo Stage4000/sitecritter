@@ -236,30 +236,31 @@ def rehearse(identities, unused):
         print('[PASS] Live private route pair refused repeated challenge, certificate drift, authority drift and listener drift.', flush=True)
         path = '/prospective-probe.php?nonce=' + nonce
         expected = serving.PrivateProbeHandler.expected_body(evidence, nonce)
-        # Advance only the fixture's authorizer expectation. The real vhosts
-        # continue submitting their server-owned generation 7 over FastCGI.
-        admission.expect_frontend_generation(primary,host,8)
-        admission.observed()
+        # Keep the actual vhosts at generation 7. The protected synthetic
+        # authorizer first runs an older gate, then a newer gate as a separate
+        # skew control. Both decisions must cross the real FastCGI authz path.
         try:
-            with native.http_client(port) as clear:
-                clear.request('GET',path,headers={'Host':host})
-                with clear.getresponse() as response:
-                    stale_http=(response.status,response.read(8193))
-            denied_http=admission.observed()
-            stale_tls=fixture.get(fixture.port,host,host,path)
-            denied_tls=admission.observed()
-            expected_refusal=(host,primary.service_id,primary.customer_id,7,False)
-            for protocol,response,trace in (('http',stale_http,denied_http),('https',stale_tls,denied_tls)):
-                marker = expected in response[1]
-                # Apache may return 401 from its authn branch or 403 from
-                # authz. Either is a refusal only with the exact denied trace.
-                print(f'STALE_AUTHOR_EXTENT {protocol} status={response[0]} marker={marker} '
-                      f'calls={[(row[3],row[4]) for row in trace]}', flush=True)
-                sql.require(response[0] in (401,403) and not marker and set(trace) == {expected_refusal},
-                            'Stale actual FastCGI generation did not refuse the marker')
+            for gate_generation in (6, 8):
+                admission.expect_frontend_generation(primary,host,gate_generation)
+                admission.observed()
+                with native.http_client(port) as clear:
+                    clear.request('GET',path,headers={'Host':host})
+                    with clear.getresponse() as response:
+                        stale_http=(response.status,response.read(8193))
+                denied_http=admission.observed()
+                stale_tls=fixture.get(fixture.port,host,host,path)
+                denied_tls=admission.observed()
+                expected_refusal=(host,primary.service_id,primary.customer_id,7,False)
+                for protocol,response,trace in (('http',stale_http,denied_http),('https',stale_tls,denied_tls)):
+                    marker = expected in response[1]
+                    print(f'AUTHORIZER_GATE_SKEW {protocol} fixture_gate={gate_generation} '
+                          f'frontend=7 status={response[0]} marker={marker} '
+                          f'exact_deny={set(trace) == {expected_refusal}}', flush=True)
+                    sql.require(response[0] == 403 and not marker and set(trace) == {expected_refusal},
+                                'Generation-skewed FastCGI authorization did not produce an exact 403')
         finally:
             admission.expect_frontend_generation(primary,host,7)
-        print('[PASS] Real HTTP and TLS traverse the protected FastCGI generation; advancing expectation refuses old-vhost markers.', flush=True)
+        print('[PASS] The protected FastCGI fixture denied old and ahead gate skew with exact HTTP and verified HTTPS 403s.', flush=True)
         status, body = fixture.get(fixture.port, host, host, path)
         sql.require((status, body) == (200, expected),
                     f'Correct SNI did not return the real FPM marker: status={status}, bytes={len(body)}')

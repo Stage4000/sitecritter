@@ -904,6 +904,7 @@ class ServingTests(unittest.TestCase):
         for case, mutation in [(HOST + ':https', {'protocol': 'http'}),
                                (HOST + ':wrong-sni', {'sni': HOST}),
                                (HOST + ':old-authorizer', {'authorizer_generation': 9}),
+                               (HOST + ':old-authorizer', {'status': 401}),
                                ('panel:https', {'service_id': 1}),
                                ('default:https', {'host': HOST, 'sni': HOST})]:
             with self.subTest(case=case):
