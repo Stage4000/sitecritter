@@ -111,3 +111,22 @@ Migration 043 pause, 044/045 production gates and all existing backup, restore,
 release and owner/live acceptance safeguards are unaffected. Development preview
 and test results do not authorize main merge, production schema changes or
 collection activation.
+
+## Isolated dual-site delivery rehearsal
+
+`StatisticsDeliveryPilotTest.php` publishes the existing checked Builder test
+fixture, serves the resulting public bytes from one loopback origin, and serves
+the existing custom-site fixture from another. The test client receives normal
+HTTP responses before recording fixed-size, site-bound synthetic observations.
+Collection is off by default even in that client. Neither serving process loads
+analytics code or waits on an observer. The unit-suite rehearsal compares the
+existing aggregate against exact view, visitor-day and public-page ranking
+totals, and checks that a rejected cross-site batch and a full observation
+buffer do not affect HTTP delivery. URLs, query data, cookies and referrers are
+not retained by the observer; test-only server access logs are discarded.
+
+This proves the isolated path only: the allowlists, time, day tokens and
+bot/internal classifications are furnished by the test job. It neither captures
+live traffic nor establishes a production source, a real-host latency budget,
+retention and deletion procedures, or privacy notice and consent acceptance.
+The customer Statistics controller remains disconnected.
