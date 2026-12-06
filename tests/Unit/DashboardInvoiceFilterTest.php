@@ -2,6 +2,19 @@
 declare(strict_types=1);
 use App\Services\DashboardInvoiceFilter;
 return [
+    'Invoice service filters use exact owner-projected IDs and never guess from similar names' => static function (): void {
+        $one=['id'=>8,'status'=>'paid','billed_service_id'=>11,'billed_service_name'=>'Workshop','due_at'=>'2026-04-25'];
+        $two=['id'=>7,'status'=>'overdue','billed_service_id'=>'12','billed_service_name'=>'Workshop','due_at'=>'2026-04-25'];
+        $mixed=['id'=>6,'status'=>'paid','billed_service_id'=>null,'billed_service_name'=>null,'due_at'=>'2026-04-25'];
+        $rows=[$one,$two,$mixed];
+        $scope=DashboardInvoiceFilter::apply($rows,'paid','workshop','2026-04-25',null,'11');
+        test_assert_same([$one],$scope['rows']);
+        test_assert_same('11',$scope['service']);
+        test_assert_same([],DashboardInvoiceFilter::apply($rows,null,null,null,null,'99')['rows']);
+        $bad=DashboardInvoiceFilter::apply($rows,'paid',null,null,null,['11']);
+        test_assert_same([$one,$mixed],$bad['rows']);
+        test_assert_true(str_contains($bad['notice'],'No service filter was applied.'));
+    },
     'Invoice filters preserve saved amounts and order while separating payment and history states' => static function (): void {
         $rows=[['id'=>8,'status'=>'paid','total_amount'=>'0.00'],['id'=>7,'status'=>'overdue','total_amount'=>'19.95'],
             ['id'=>6,'status'=>'waived','total_amount'=>'5.00'],['id'=>5,'status'=>'unpaid','total_amount'=>'10.00']];

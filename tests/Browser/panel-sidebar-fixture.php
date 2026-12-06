@@ -62,6 +62,7 @@ while (($line = fgets(STDIN)) !== false) {
             'invoiceFilterInput' => $invoiceQuery['invoice_status'] ?? null,
             'invoiceSearchInput' => $invoiceQuery['invoice_search'] ?? null,
             'invoiceDueFromInput' => $invoiceQuery['invoice_due_from'] ?? null,
+            'invoiceServiceInput' => $invoiceQuery['invoice_service'] ?? null,
             'invoiceDueThroughInput' => $invoiceQuery['invoice_due_through'] ?? null,
             'serviceSearch' => \App\Services\DashboardServiceSearch::query($invoiceQuery['service_search'] ?? null),
             'services' => [], 'invoices' => $invoices, 'subscriptions' => [], 'notifications' => [],

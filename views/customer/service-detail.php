@@ -12,7 +12,13 @@
             <h1 class="h3 mb-1"><?= e($service['name']) ?></h1>
             <p class="text-muted mb-0"><?= $service['service_type'] === 'email_service' ? 'Manage mailboxes and forwarding for this email service.' : 'Manage your website, domains, backups and connected email.' ?></p>
         </div>
-        <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($backPath) ?>"><?= e($backLabel) ?></a>
+        <div class="d-flex flex-wrap gap-2">
+            <?php if (!empty($showServiceInvoices)): ?>
+                <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
+                   href="/dashboard?invoice_service=<?= (int) $service['id'] ?>#invoices">View service invoices</a>
+            <?php endif; ?>
+            <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($backPath) ?>"><?= e($backLabel) ?></a>
+        </div>
     </header>
     <?php if (($service['status'] ?? '') === 'runtime_ready'): ?>
         <div class="alert alert-warning" role="status"><strong>Your website is not public yet.</strong> Hosting is prepared; public access still needs to be verified.</div>

@@ -98,6 +98,7 @@ class CustomerController
             'inCustomerSupport' => false,
             'invoiceFilterInput' => $request->input('invoice_status'),
             'invoiceSearchInput' => $request->input('invoice_search'),
+            'invoiceServiceInput' => $request->input('invoice_service'),
             'invoiceDueFromInput' => $request->input('invoice_due_from'),
             'invoiceDueThroughInput' => $request->input('invoice_due_through'),
             'checkoutReturn' => $checkoutReturn,
@@ -391,6 +392,7 @@ class CustomerController
 
         return $this->app->render('customer/service-detail', [
             'mail_action_feedback' => $mailFeedback,
+            'showServiceInvoices' => !$this->app->auth()->inCustomerSupport(),
             'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply($service['dns_records'] ?? [], $request->input('dns_type'), $request->input('dns_host')),
             'domain_check_feedback' => $this->takeDomainCheckFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']),
             'service' => $service,
