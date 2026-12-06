@@ -324,8 +324,15 @@ activation_scenario($server,$serverDsn,static function(string $database,$app,PDO
 });
 
 activation_scenario($server,$serverDsn,static function(string $database,$app,PDO $pdo,$observer,array $job,$activation) use($serverDsn): void {
-    $reader=new SiteCritter\Native\CurrentAdmissionAuthority(activation_database($serverDsn,$database),'panel.control.invalid');
-    $observer->hook=static function(string $stage) use($database,$pdo,$job,$reader): void {
+    require_once dirname(__DIR__,2).'/native/current-frontend-inventory.php';
+    require_once dirname(__DIR__,2).'/native/frontend-bridge.php';
+    $readPdo=activation_database($serverDsn,$database);
+    $reader=new SiteCritter\Native\CurrentAdmissionAuthority($readPdo,'panel.control.invalid');
+    $inventory=new SiteCritter\Native\CurrentFrontendInventory($readPdo);
+    $canonical=SiteCritter\Native\FrontendSourceBridge::canonical(
+        $inventory->read((int)$job['id'],(int)$job['attempt_id'],'start')['inventory']);
+    $observer->inputOverrides=['inventory_sha256'=>hash('sha256',$canonical)];
+    $observer->hook=static function(string $stage) use($database,$pdo,$job,$reader,$inventory,$canonical): void {
         if ($stage!=='publish') { return; }
         $row=$pdo->query('SELECT * FROM hosting_frontend_activations')->fetch(PDO::FETCH_ASSOC);
         $receipt=FrontendActivationLedger::decode($row['receipt_json']);
@@ -335,17 +342,25 @@ activation_scenario($server,$serverDsn,static function(string $database,$app,PDO
         $projection=$reader->currentArmedProbe($request,...$identity);
         test_assert_same('running',$projection['activation_claim_status']);
         test_assert_same($identity[5],$projection['activation_receipt_sha256']);
+        $held=static fn()=>$inventory->readArmedHold($request['host'],'panel.control.invalid',...$identity);
+        test_assert_same(['context_json'=>$row['context_json'],'receipt_json'=>$row['receipt_json'],'inventory_json'=>$canonical],$held());
+        $wrong=$identity;$wrong[5]=str_repeat('0',64);
+        test_assert_throws(static fn()=>$inventory->readArmedHold($request['host'],'panel.control.invalid',...$wrong),
+            RuntimeException::class,'frontend_inventory_armed_hold_refused');
+        test_assert_throws(static fn()=>$inventory->readArmedHold('other.customer.invalid','panel.control.invalid',...$identity),
+            RuntimeException::class,'admission_denied');
         test_assert_throws(static fn()=>$reader->currentActivated($request),RuntimeException::class,'admission_denied');
         $competing=activation_competitor($database,'suspend');
         test_assert_same('COMMITTED',$competing['status']);
         test_assert_throws(static fn()=>$reader->currentArmedProbe($request,...$identity),RuntimeException::class);
+        test_assert_throws($held,RuntimeException::class,'admission_denied');
         throw new RuntimeException('private_probe_finished_without_publication');
     };
     test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'private_probe_finished_without_publication');
     test_assert_same('armed',$pdo->query('SELECT phase FROM hosting_frontend_activations')->fetchColumn());
     test_assert_same('held',$activation->deliveryStatus(1));
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
-    echo "[PASS] Private armed SQL evidence uses the exact running claim and is revoked by a separate committed suspension without public admission\n";
+    echo "[PASS] Private armed SQL evidence and inventory refuse wrong identity and committed suspension without public admission\n";
 });
 activation_scenario($server,$serverDsn,static function(string $database,$app,PDO $pdo,$observer,array $job,$activation) use($serverDsn): void {
     require_once dirname(__DIR__,2).'/native/current-frontend-inventory.php';
