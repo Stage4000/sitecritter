@@ -303,3 +303,20 @@ test('invoice due dates retain search and status without JavaScript or payment a
     assert.equal(query.get('invoice_status'),'paid');
     assert.equal(await page.locator('#invoice-6').count(),1);
 });
+
+test('service-scoped invoice history keeps the exact service through native filters',async t=>{
+    const {page}=await environment(t,{surface:'dashboard',width:390,colorScheme:'dark',javascript:false,invoiceFixture:true,invoiceFilterJourney:true});
+    await page.goto(origin+'/dashboard?invoice_service=11&invoice_search=workshop#invoices');
+    const form=page.getByRole('form',{name:'Filter invoices',exact:true});
+    await page.locator('#invoice-6').waitFor();
+    assert.equal(await page.locator('#invoice-5').count(),0);
+    await form.getByLabel('Invoice status',{exact:true}).selectOption('paid');
+    await form.getByRole('button',{name:'Filter invoices',exact:true}).press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('invoice_status')==='paid');
+    assert.equal(new URL(page.url()).searchParams.get('invoice_service'),'11');
+    await form.getByRole('link',{name:'Clear service filter',exact:true}).press('Enter');
+    await page.waitForURL(url=>!url.searchParams.has('invoice_service')&&url.hash==='#invoices');
+    assert.equal(new URL(page.url()).searchParams.get('invoice_search'),'workshop');
+    assert.equal(new URL(page.url()).searchParams.get('invoice_status'),'paid');
+    await widthCheck(page);
+});

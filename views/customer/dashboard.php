@@ -16,15 +16,21 @@ $invoiceFilter = \App\Services\DashboardInvoiceFilter::apply(
     $invoiceFilterInput ?? null,
     $inCustomerSupport ? null : ($invoiceSearchInput ?? null),
     $inCustomerSupport ? null : ($invoiceDueFromInput ?? null),
-    $inCustomerSupport ? null : ($invoiceDueThroughInput ?? null)
+    $inCustomerSupport ? null : ($invoiceDueThroughInput ?? null),
+    $inCustomerSupport ? null : ($invoiceServiceInput ?? null)
 );
 $invoiceParams = array_filter(['invoice_status' => $invoiceFilter['type'], 'invoice_search' => $invoiceFilter['search'],
-    'invoice_due_from' => $invoiceFilter['dueFrom'], 'invoice_due_through' => $invoiceFilter['dueThrough']],
+    'invoice_due_from' => $invoiceFilter['dueFrom'], 'invoice_due_through' => $invoiceFilter['dueThrough'],
+    'invoice_service' => $invoiceFilter['service']],
     static fn (string $value): bool => $value !== '');
 $invoiceDueActive = $invoiceFilter['dueFrom'] !== '' || $invoiceFilter['dueThrough'] !== '';
-$invoiceWithoutDates = array_filter(['service_search'=>$serviceSearch, 'invoice_status'=>$invoiceFilter['type'], 'invoice_search'=>$invoiceFilter['search']],
+$invoiceWithoutDates = array_filter(['service_search'=>$serviceSearch, 'invoice_status'=>$invoiceFilter['type'], 'invoice_search'=>$invoiceFilter['search'],
+    'invoice_service'=>$invoiceFilter['service']],
     static fn (string $value): bool => $value !== '');
 $clearInvoiceDatesUrl = '/dashboard' . ($invoiceWithoutDates === [] ? '' : '?' . http_build_query($invoiceWithoutDates, '', '&', PHP_QUERY_RFC3986)) . '#invoices';
+$invoiceWithoutService = array_diff_key($invoiceParams, ['invoice_service' => true]);
+if ($serviceSearch !== '') { $invoiceWithoutService['service_search'] = $serviceSearch; }
+$clearInvoiceServiceUrl = '/dashboard' . ($invoiceWithoutService === [] ? '' : '?' . http_build_query($invoiceWithoutService, '', '&', PHP_QUERY_RFC3986)) . '#invoices';
 $clearServiceUrl = '/dashboard' . ($invoiceParams === [] ? '' : '?' . http_build_query($invoiceParams, '', '&', PHP_QUERY_RFC3986)) . '#services';
 $searchMatches = static fn (array $service): bool => \App\Services\DashboardServiceSearch::matches($service, $serviceSearch);
 $visibleWebsites = $serviceSearch === '' ? $websiteServices : array_filter($websiteServices, $searchMatches);
@@ -282,6 +288,12 @@ $nextAction += [
                         <form method="get" action="/dashboard#invoices" class="mb-3" aria-label="Filter invoices">
                             <?php if (($serviceSearch ?? '') !== ''): ?><input type="hidden" name="service_search" value="<?= e($serviceSearch) ?>"><?php endif; ?>
                             <?php if (!$inCustomerSupport): ?>
+                                <?php if ($invoiceFilter['service'] !== ''): ?>
+                                    <input type="hidden" name="invoice_service" value="<?= e($invoiceFilter['service']) ?>">
+                                    <p class="small mb-2">Showing invoices billed only to this service. Invoices covering multiple services appear in the full list.
+                                        <a class="site-link" href="<?= e($clearInvoiceServiceUrl) ?>">Clear service filter</a>
+                                    </p>
+                                <?php endif; ?>
                                 <label class="form-label" for="invoice-search">Find by invoice number or billed service</label>
                                 <input type="search" class="form-control mb-2" id="invoice-search" name="invoice_search" maxlength="120"
                                        value="<?= e($invoiceFilter['search']) ?>" placeholder="For example, #123 or Website hosting">
