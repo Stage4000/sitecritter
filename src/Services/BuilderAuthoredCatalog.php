@@ -107,6 +107,7 @@ use App\Services\BuilderSectionStyles\CustomSignDisplayOrders;
 use App\Services\BuilderSectionStyles\IndependentRecordingSessions;
 use App\Services\BuilderSectionStyles\IndependentNurseryVisits;
 use App\Services\BuilderSectionStyles\IndependentWebStudioProjects;
+use App\Services\BuilderSectionStyles\CommercialCleaningBriefs;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -155,6 +156,7 @@ final class BuilderAuthoredCatalog
         'independent-recording-sessions' => IndependentRecordingSessions::class,
         'independent-nursery-visits' => IndependentNurseryVisits::class,
         'independent-web-studio-projects' => IndependentWebStudioProjects::class,
+        'commercial-cleaning-briefs' => CommercialCleaningBriefs::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,

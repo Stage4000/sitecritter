@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 854,
-  "remainingTo1000": 146,
-  "registryDefinitions": 851,
-  "verifiedOriginalSectionDesigns": 759,
+  "acceptedFloor": 870,
+  "remainingTo1000": 130,
+  "registryDefinitions": 867,
+  "verifiedOriginalSectionDesigns": 775,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 109,
-    "content": 84,
-    "cta": 55,
-    "facts": 95,
-    "faq": 88,
-    "features": 89,
-    "form": 54,
-    "gallery": 57,
+    "cards": 111,
+    "content": 86,
+    "cta": 56,
+    "facts": 97,
+    "faq": 90,
+    "features": 91,
+    "form": 55,
+    "gallery": 58,
     "hero": 38,
-    "pricing": 61,
-    "process": 68,
-    "testimonials": 53
+    "pricing": 62,
+    "process": 69,
+    "testimonials": 54
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -1293,10 +1293,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/commercial-cleaning-briefs.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "854 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "870 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1362,22 +1379,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-web-studio-project-brief-first-read",
-    "section-facts-web-studio-project-start-clarity-facts",
-    "section-cta-web-studio-scope-call-slot",
-    "section-cards-web-studio-project-type-route-cards",
-    "section-faq-web-studio-content-and-review-questions",
-    "section-pricing-web-studio-quote-scope-compare",
-    "section-process-small-web-studio-draft-to-launch-line",
-    "section-features-website-owner-content-handoff-keys",
-    "section-form-web-studio-project-enquiry-brief",
-    "section-gallery-website-project-context-and-draft-board",
-    "section-testimonials-website-owner-launch-feedback-cards",
-    "section-content-web-studio-preview-notes-rail",
-    "section-facts-website-handoff-contacts-and-roles",
-    "section-features-site-refresh-before-and-after-walkthrough",
-    "section-faq-web-studio-after-launch-help-questions",
-    "section-cards-web-project-next-review-links"
+    "section-content-commercial-cleaning-space-scope-lead",
+    "section-facts-commercial-cleaning-site-walkthrough-keys",
+    "section-cta-commercial-cleaning-walkthrough-request",
+    "section-cards-commercial-cleaning-job-scope-options",
+    "section-faq-cleaning-site-prep-before-visit",
+    "section-pricing-cleaning-quote-frequency-scope-table",
+    "section-process-commercial-cleaning-first-week-plan",
+    "section-features-cleaning-crew-shift-site-note",
+    "section-form-cleaning-site-walkthrough-booking-enquiry",
+    "section-gallery-cleaning-quote-room-and-surface-board",
+    "section-testimonials-cleaning-visit-review-questions",
+    "section-content-cleaning-service-change-notice-caption",
+    "section-facts-commercial-cleaning-scope-readback-facts",
+    "section-features-cleaning-office-finish-check-notes",
+    "section-faq-commercial-cleaning-day-of-service-questions",
+    "section-cards-cleaning-service-next-visit-resources"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -2168,6 +2185,28 @@
       "section-features-site-refresh-before-and-after-walkthrough",
       "section-faq-web-studio-after-launch-help-questions",
       "section-cards-web-project-next-review-links"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "commercialCleaningDraftBatch": {
+    "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
+    "ids": [
+      "section-content-commercial-cleaning-space-scope-lead",
+      "section-facts-commercial-cleaning-site-walkthrough-keys",
+      "section-cta-commercial-cleaning-walkthrough-request",
+      "section-cards-commercial-cleaning-job-scope-options",
+      "section-faq-cleaning-site-prep-before-visit",
+      "section-pricing-cleaning-quote-frequency-scope-table",
+      "section-process-commercial-cleaning-first-week-plan",
+      "section-features-cleaning-crew-shift-site-note",
+      "section-form-cleaning-site-walkthrough-booking-enquiry",
+      "section-gallery-cleaning-quote-room-and-surface-board",
+      "section-testimonials-cleaning-visit-review-questions",
+      "section-content-cleaning-service-change-notice-caption",
+      "section-facts-commercial-cleaning-scope-readback-facts",
+      "section-features-cleaning-office-finish-check-notes",
+      "section-faq-commercial-cleaning-day-of-service-questions",
+      "section-cards-cleaning-service-next-visit-resources"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }

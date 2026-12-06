@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 854,
+  "verifiedDesigns": 870,
   "target": 1000,
-  "remaining": 146,
+  "remaining": 130,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "854 verified layouts. The latest independent web studio layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "870 verified layouts. The latest commercial cleaning layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -538,8 +538,20 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-cleaning-service-next-visit-resources",
+      "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-club-roles-roster-pullout",
       "source": "config/builder-section-contributions/recreation-club-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-commercial-cleaning-job-scope-options",
+      "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -1132,6 +1144,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-cleaning-service-change-notice-caption",
+      "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-closing-record-study",
       "source": "config/builder-section-contributions/editorial-decisions.json",
       "type": "content",
@@ -1140,6 +1158,12 @@
     {
       "id": "section-content-club-practice-visitor-brief-cover-and-strip",
       "source": "config/builder-section-contributions/recreation-club-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-commercial-cleaning-space-scope-lead",
+      "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1588,6 +1612,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-commercial-cleaning-walkthrough-request",
+      "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-commission-handoff-reply-band",
       "source": "config/builder-section-contributions/studio-dispatch-editions.json",
       "type": "cta",
@@ -1980,6 +2010,18 @@
     {
       "id": "section-facts-collection-route-brief",
       "source": "config/builder-section-contributions/reference-decisions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-commercial-cleaning-scope-readback-facts",
+      "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-commercial-cleaning-site-walkthrough-keys",
+      "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -2458,6 +2500,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-cleaning-site-prep-before-visit",
+      "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-climbing-centre-induction-dossier",
       "source": "config/builder-section-contributions/arrival-editions.json",
       "type": "faq",
@@ -2466,6 +2514,12 @@
     {
       "id": "section-faq-clock-workshop-return-guidance",
       "source": "config/builder-section-contributions/precision-care-workshops.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-commercial-cleaning-day-of-service-questions",
+      "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -2974,6 +3028,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-cleaning-crew-shift-site-note",
+      "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-cleaning-office-finish-check-notes",
+      "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-club-outing-four-corner-check-leaf",
       "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "features",
@@ -3394,6 +3460,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-cleaning-site-walkthrough-booking-enquiry",
+      "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-collectible-condition-intake-sidecar",
       "source": "config/builder-section-contributions/precision-care-workshops.json",
       "type": "form",
@@ -3720,6 +3792,12 @@
     {
       "id": "section-gallery-civic-exhibit-contact-sheet-wings",
       "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-cleaning-quote-room-and-surface-board",
+      "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -4062,6 +4140,12 @@
     {
       "id": "section-pricing-catalog-acceptance-board",
       "source": "config/builder-section-contributions/offer-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-cleaning-quote-frequency-scope-table",
+      "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -4456,6 +4540,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-commercial-cleaning-first-week-plan",
+      "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-committee-agenda-before-during-after-rail",
       "source": "config/builder-section-contributions/member-chapter-editions.json",
       "type": "process",
@@ -4782,6 +4872,12 @@
     {
       "id": "section-testimonials-classroom-principles-evidence-board",
       "source": "config/builder-section-contributions/learning-editions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-cleaning-visit-review-questions",
+      "source": "config/builder-section-contributions/commercial-cleaning-briefs.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -5177,21 +5273,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-web-studio-project-brief-first-read",
-    "section-facts-web-studio-project-start-clarity-facts",
-    "section-cta-web-studio-scope-call-slot",
-    "section-cards-web-studio-project-type-route-cards",
-    "section-faq-web-studio-content-and-review-questions",
-    "section-pricing-web-studio-quote-scope-compare",
-    "section-process-small-web-studio-draft-to-launch-line",
-    "section-features-website-owner-content-handoff-keys",
-    "section-form-web-studio-project-enquiry-brief",
-    "section-gallery-website-project-context-and-draft-board",
-    "section-testimonials-website-owner-launch-feedback-cards",
-    "section-content-web-studio-preview-notes-rail",
-    "section-facts-website-handoff-contacts-and-roles",
-    "section-features-site-refresh-before-and-after-walkthrough",
-    "section-faq-web-studio-after-launch-help-questions",
-    "section-cards-web-project-next-review-links"
+    "section-content-commercial-cleaning-space-scope-lead",
+    "section-facts-commercial-cleaning-site-walkthrough-keys",
+    "section-cta-commercial-cleaning-walkthrough-request",
+    "section-cards-commercial-cleaning-job-scope-options",
+    "section-faq-cleaning-site-prep-before-visit",
+    "section-pricing-cleaning-quote-frequency-scope-table",
+    "section-process-commercial-cleaning-first-week-plan",
+    "section-features-cleaning-crew-shift-site-note",
+    "section-form-cleaning-site-walkthrough-booking-enquiry",
+    "section-gallery-cleaning-quote-room-and-surface-board",
+    "section-testimonials-cleaning-visit-review-questions",
+    "section-content-cleaning-service-change-notice-caption",
+    "section-facts-commercial-cleaning-scope-readback-facts",
+    "section-features-cleaning-office-finish-check-notes",
+    "section-faq-commercial-cleaning-day-of-service-questions",
+    "section-cards-cleaning-service-next-visit-resources"
   ]
 }

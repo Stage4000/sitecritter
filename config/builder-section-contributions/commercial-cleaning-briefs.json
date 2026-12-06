@@ -1,0 +1,704 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-commercial-cleaning-space-scope-lead",
+      "name": "Commercial cleaning space scope lead",
+      "industry": "Commercial cleaning teams",
+      "description": "A full-width heading leaves a narrow image well beside the main scope note. A separate lower strip says what to follow up on.",
+      "task": "Start with the rooms and how they are used",
+      "hierarchy": "A full-width heading leaves a narrow image well beside the main scope note. A separate lower strip says what to follow up on.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Start with the rooms and how they are used",
+        "body": "List the rooms, how often they are used and which areas need extra attention. Tell the cleaning team when the space can be empty and who can confirm a visit.\n\nAsk what the quote includes and which items should be discussed separately.",
+        "image_url": "/assets/builder-demos/advisory-hero.webp",
+        "image_alt": "Example shared room used in a commercial cleaning scope layout",
+        "style": {
+          "layout": "section-content-commercial-cleaning-space-scope-lead",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-commercial-cleaning-site-walkthrough-keys",
+      "name": "Commercial cleaning site walkthrough keys",
+      "industry": "Cleaning service coordinators",
+      "description": "The main space cue occupies a wide opening pole. Two shorter details follow alongside each other below.",
+      "task": "Three things to show on a walkthrough",
+      "hierarchy": "The main space cue occupies a wide opening pole. Two shorter details follow alongside each other below.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Three things to show on a walkthrough",
+        "facts": [
+          {
+            "value": "Room list",
+            "label": "Show the areas that need regular work and those that do not."
+          },
+          {
+            "value": "Hours",
+            "label": "Note when the rooms are usually empty."
+          },
+          {
+            "value": "Contact",
+            "label": "Tell the crew who can confirm changes."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-commercial-cleaning-site-walkthrough-keys",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-commercial-cleaning-walkthrough-request",
+      "name": "Commercial cleaning walkthrough request",
+      "industry": "Local cleaning providers",
+      "description": "A wide note leads toward a separate right action compartment. The narrow title sits on a full-width band above them.",
+      "task": "Ask for a site visit",
+      "hierarchy": "A wide note leads toward a separate right action compartment. The narrow title sits on a full-width band above them.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask for a site visit",
+        "body": "Share the building type, the rooms you want to cover and two times that work. Ask the team what it wants to see before quoting.",
+        "button": {
+          "label": "Ask about a site visit",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-commercial-cleaning-walkthrough-request",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-commercial-cleaning-job-scope-options",
+      "name": "Commercial cleaning job scope options",
+      "industry": "Cleaning providers",
+      "description": "A large room frame anchors the right side. Two short service topics stack on the left and use actions of their own.",
+      "task": "Choose the kind of work to discuss",
+      "hierarchy": "A large room frame anchors the right side. Two short service topics stack on the left and use actions of their own.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose the kind of work to discuss",
+        "items": [
+          {
+            "heading": "Regular work",
+            "body": "List the rooms and how often you expect them to be used.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about regular service",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "One visit",
+            "body": "Explain the reason and the date it needs to be done.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about one visit",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Shared areas",
+            "body": "Show who uses the space and when it will be free.",
+            "image_url": "/assets/builder-demos/table-hero.webp",
+            "image_alt": "Example shared dining area in a facilities support layout",
+            "button": {
+              "label": "Ask about shared spaces",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-commercial-cleaning-job-scope-options",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-cleaning-site-prep-before-visit",
+      "name": "Cleaning site prep before visit",
+      "industry": "Commercial cleaning teams",
+      "description": "A large first answer has a broad left lane. Two shorter disclosure panels stack on the right with their own boundaries.",
+      "task": "What should be ready on visit day?",
+      "hierarchy": "A large first answer has a broad left lane. Two shorter disclosure panels stack on the right with their own boundaries.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What should be ready on visit day?",
+        "entries": [
+          {
+            "question": "Do we need to clear work surfaces?",
+            "answer": "Ask what the crew wants cleared before arriving. Agree who can move anything that needs special care."
+          },
+          {
+            "question": "Can the work happen after closing?",
+            "answer": "Confirm staff availability and how to arrange building access."
+          },
+          {
+            "question": "What if our hours change?",
+            "answer": "Tell the cleaning team which day changed and ask it to confirm the new time."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-cleaning-site-prep-before-visit",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-cleaning-quote-frequency-scope-table",
+      "name": "Cleaning quote frequency scope table",
+      "industry": "Independent cleaning companies",
+      "description": "One clear main proposal sits on a full lower strip. Two narrower quick scopes use independent columns above.",
+      "task": "Compare what each visit includes",
+      "hierarchy": "One clear main proposal sits on a full lower strip. Two narrower quick scopes use independent columns above.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare what each visit includes",
+        "body": "Example scopes only, not quoted prices. Confirm rooms, frequency and any exclusions before accepting a quote.",
+        "plans": [
+          {
+            "heading": "Single visit",
+            "price": "Quoted first",
+            "unit": "for one date",
+            "body": "Review the rooms and work to be done during one visit.",
+            "badge": "One visit",
+            "features": [
+              "Confirm the time."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about single visit",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Regular visits",
+            "price": "By scope",
+            "unit": "for agreed dates",
+            "body": "Choose a checklist and schedule that fit the site.",
+            "badge": "Routine service",
+            "features": [
+              "Confirm the spaces and work."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about regular visits",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Added work",
+            "price": "By request",
+            "unit": "for a separate task",
+            "body": "Name the requested extra task and whether it affects other work.",
+            "badge": "Separate line item",
+            "features": [
+              "Ask what approval is needed."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about added work",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-cleaning-quote-frequency-scope-table",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-commercial-cleaning-first-week-plan",
+      "name": "Commercial cleaning first week plan",
+      "industry": "Facilities service teams",
+      "description": "Two opening steps sit on narrow angled rows. A full-width closing note keeps the first review easy to find.",
+      "task": "Get through the first week with one plan",
+      "hierarchy": "Two opening steps sit on narrow angled rows. A full-width closing note keeps the first review easy to find.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Get through the first week with one plan",
+        "steps": [
+          {
+            "heading": "Agree the rooms",
+            "body": "Write down what the crew will cover and what to leave alone."
+          },
+          {
+            "heading": "Set up access",
+            "body": "Name the person who meets the team and keep access details in the agreed private channel."
+          },
+          {
+            "heading": "Review the first visit",
+            "body": "Ask what needs clarification before the next shift."
+          }
+        ],
+        "style": {
+          "layout": "section-process-commercial-cleaning-first-week-plan",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-cleaning-crew-shift-site-note",
+      "name": "Cleaning crew shift site note",
+      "industry": "Building service coordinators",
+      "description": "Two compact cues share the first row. Separate lower bands hold longer access and handoff reminders.",
+      "task": "Give the crew one useful shift note",
+      "hierarchy": "Two compact cues share the first row. Separate lower bands hold longer access and handoff reminders.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Give the crew one useful shift note",
+        "items": [
+          "Use the same room names as the agreed work list.",
+          "Say when the space can be accessed.",
+          "Keep codes and private details out of public notes.",
+          "Tell the crew who receives the end-of-shift update."
+        ],
+        "style": {
+          "layout": "section-features-cleaning-crew-shift-site-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-cleaning-site-walkthrough-booking-enquiry",
+      "name": "Cleaning site walkthrough booking enquiry",
+      "industry": "Commercial cleaning businesses",
+      "description": "A wide title leads into two contact fields and a roomy site note. The main action stays in its own row, away from the contact details.",
+      "task": "Ask about a cleaning quote",
+      "hierarchy": "A wide title leads into two contact fields and a roomy site note. The main action stays in its own row, away from the contact details.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about a cleaning quote",
+        "intro": "Describe the building, rooms and times you can show the space. Do not put keys, access codes or private records in the form.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a quote enquiry",
+        "success_message": "Your cleaning quote enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-cleaning-site-walkthrough-booking-enquiry",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-cleaning-quote-room-and-surface-board",
+      "name": "Cleaning quote room and surface board",
+      "industry": "Cleaning service portfolios",
+      "description": "One wide room frame opens the grid. Two unequal pairs below make room for smaller surface views without cutting off their edges.",
+      "task": "Plan the photos for a site quote",
+      "hierarchy": "One wide room frame opens the grid. Two unequal pairs below make room for smaller surface views without cutting off their edges.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Plan the photos for a site quote",
+        "items": [
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/table-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/advisory-detail.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-cleaning-quote-room-and-surface-board",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-cleaning-visit-review-questions",
+      "name": "Cleaning visit review questions",
+      "industry": "Facilities managers",
+      "description": "A long full-width top question sits above two smaller replies. Each reads with a separate caption and one purpose.",
+      "task": "Ask which part of the visit needs attention",
+      "hierarchy": "A long full-width top question sits above two smaller replies. Each reads with a separate caption and one purpose.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask which part of the visit needs attention",
+        "quotes": [
+          {
+            "quote": "Was it clear which rooms the team had covered?",
+            "name": "Example review prompt",
+            "role": "Check the room list",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Did the work fit the agreed time?",
+            "name": "Example timing check",
+            "role": "Check the schedule",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Which detail should be in the next visit note?",
+            "name": "Example follow-up",
+            "role": "Improve the handoff",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-cleaning-visit-review-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-cleaning-service-change-notice-caption",
+      "name": "Cleaning service change notice caption",
+      "industry": "Facilities service desks",
+      "description": "A strong heading shares a leading strip with a small meeting scene. The current change and reply details extend in separate rows underneath.",
+      "task": "Send one current note about a change",
+      "hierarchy": "A strong heading shares a leading strip with a small meeting scene. The current change and reply details extend in separate rows underneath.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Send one current note about a change",
+        "body": "Start with the room or day that changed and who needs to know. Say whether the rest of the plan is the same.\n\nTell the team which message replaces the old one and who can confirm it.",
+        "image_url": "/assets/builder-demos/table-hero.webp",
+        "image_alt": "Example shared indoor space for a facilities schedule update",
+        "style": {
+          "layout": "section-content-cleaning-service-change-notice-caption",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-commercial-cleaning-scope-readback-facts",
+      "name": "Commercial cleaning scope readback facts",
+      "industry": "Cleaning service supervisors",
+      "description": "Unequal first-row panels give the room list more space. The closing pair reverse width so the longer approval note is easy to see.",
+      "task": "Four items to read back before work",
+      "hierarchy": "Unequal first-row panels give the room list more space. The closing pair reverse width so the longer approval note is easy to see.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Four items to read back before work",
+        "facts": [
+          {
+            "value": "Areas",
+            "label": "Use the current room list."
+          },
+          {
+            "value": "Time",
+            "label": "Check which shift is agreed."
+          },
+          {
+            "value": "Extras",
+            "label": "Check any added tasks."
+          },
+          {
+            "value": "Approver",
+            "label": "Know who can agree to anything outside the quote."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-commercial-cleaning-scope-readback-facts",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-cleaning-office-finish-check-notes",
+      "name": "Cleaning office finish check notes",
+      "industry": "Office services teams",
+      "description": "The upper notes share an equal row. Two independent reminders below keep notable issues apart from the general checklist.",
+      "task": "Hand off the next visit without surprises",
+      "hierarchy": "The upper notes share an equal row. Two independent reminders below keep notable issues apart from the general checklist.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Hand off the next visit without surprises",
+        "items": [
+          "Note which spaces were in use during the visit.",
+          "Record what was deferred and why.",
+          "Tell the site contact about anything that needs a separate decision.",
+          "Keep a single place for the next crew to read the update."
+        ],
+        "style": {
+          "layout": "section-features-cleaning-office-finish-check-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-commercial-cleaning-day-of-service-questions",
+      "name": "Commercial cleaning day of service questions",
+      "industry": "Commercial cleaning contact desks",
+      "description": "A thin title panel on the left faces a stack of three self-contained disclosures. The final contact answer uses a stronger side rule.",
+      "task": "Who do you tell if the room is not ready?",
+      "hierarchy": "A thin title panel on the left faces a stack of three self-contained disclosures. The final contact answer uses a stronger side rule.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Who do you tell if the room is not ready?",
+        "entries": [
+          {
+            "question": "What if a room is still in use?",
+            "answer": "Ask the site contact whether the crew should wait or move to another agreed room."
+          },
+          {
+            "question": "Can we change the task during the visit?",
+            "answer": "Check who can approve it and whether the crew has time."
+          },
+          {
+            "question": "Where do we report a problem?",
+            "answer": "Use the service contact in the agreed notes and say which room or visit it affects."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-commercial-cleaning-day-of-service-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-cleaning-service-next-visit-resources",
+      "name": "Cleaning service next visit resources",
+      "industry": "Facilities coordinators",
+      "description": "Three equal resources open the top row. A longer last link is placed in its own full-width frame with room for context.",
+      "task": "Find the next note for your team",
+      "hierarchy": "Three equal resources open the top row. A longer last link is placed in its own full-width frame with room for context.",
+      "preview_rows": [
+        [
+          4,
+          4,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Find the next note for your team",
+        "items": [
+          {
+            "heading": "Room list",
+            "body": "Check today's named spaces.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for the room list",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Shift time",
+            "body": "Use the latest agreed time.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the schedule",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Review",
+            "body": "Find out who reads the visit note.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about reviews",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Need to change the plan?",
+            "body": "Say which room, task or date is affected, and wait for the new details.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the service team",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-cleaning-service-next-visit-resources",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}
