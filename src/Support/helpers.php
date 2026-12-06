@@ -65,10 +65,7 @@ function verify_csrf(?string $token): bool
 
 function flash(string $type, string $message): void
 {
-    $_SESSION['_flashes'][] = [
-        'type' => $type,
-        'message' => $message,
-    ];
+    \App\Support\FlashMessages::add($type, $message);
 }
 
 /**
