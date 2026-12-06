@@ -20,6 +20,42 @@ final class SiteWorkspaceController
     public function messages(Request $request): Response { return $this->show($request, false); }
     public function message(Request $request): Response { return $this->show($request, true); }
 
+    public function downloadMessage(Request $request): Response
+    {
+        $private = ['Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
+            'X-Content-Type-Options'=>'nosniff'];
+        try {
+            $user = $this->app->auth()->refreshUser();
+            if (!$user) { return $this->app->redirect('/login')->withHeaders($private); }
+            $roles = (array)($user['roles'] ?? []);
+            if (in_array('admin', $roles, true)) { return $this->app->redirect('/admin')->withHeaders($private); }
+            if (!in_array('customer', $roles, true)) { throw new RuntimeException('Message unavailable.'); }
+            $service = $this->positiveId($request->route('id'));
+            $submission = $this->positiveId($request->route('submissionId'));
+            $customer = $this->positiveId($user['customer_id'] ?? null);
+            $context = $this->app->forms()->workspace($customer, $service, submissionId: $submission);
+            $message = $context['message'];
+        } catch (RuntimeException) {
+            return $this->app->render('customer/messages-unavailable', [], 404)->withHeaders($private);
+        } catch (\Throwable) {
+            return $this->app->render('customer/messages-unavailable', [], 503)->withHeaders($private);
+        }
+
+        $text = static function (mixed $value): string {
+            $text = str_replace(["\r\n", "\r"], "\n", (string)$value);
+            return preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $text) ?? '';
+        };
+        $line = static fn(mixed $value): string => str_replace(["\n", "\t"], ' ', $text($value));
+        $body = "Website form message\n"
+            . 'Page: ' . $line($message['page_title']) . "\n"
+            . 'Received (as saved): ' . $line($message['created_at']) . "\n"
+            . 'From: ' . $line($message['submitted_name']) . "\n\n"
+            . $text($message['submitted_message']) . "\n";
+
+        return new Response($body, 200, $private + ['Content-Type'=>'text/plain; charset=UTF-8',
+            'Content-Disposition'=>'attachment; filename="website-message-' . $submission . '.txt"']);
+    }
+
     public function emailSettings(Request $request): Response { return $this->settings($request, false); }
     public function saveEmailSettings(Request $request): Response { return $this->settings($request, true); }
 

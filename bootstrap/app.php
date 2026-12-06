@@ -306,6 +306,7 @@ $app->router()->post('/services/{id}/forms/email-settings', [App\Controllers\Sit
 $app->router()->post('/services/{id}/forms/{submissionId}/retry-email', [App\Controllers\SiteWorkspaceController::class, 'retryEmail']);
 $app->router()->post('/services/{id}/forms/{submissionId}/inbox-status', [App\Controllers\SiteWorkspaceController::class, 'changeInboxStatus']);
 $app->router()->get('/services/{id}/forms/{submissionId}', [App\Controllers\SiteWorkspaceController::class, 'message']);
+$app->router()->get('/services/{id}/forms/{submissionId}/download', [App\Controllers\SiteWorkspaceController::class, 'downloadMessage']);
 
 $app->router()->get('/services/{id}/statistics', [App\Controllers\StatisticsController::class, 'index']);
 
