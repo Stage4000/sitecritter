@@ -1,0 +1,706 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-music-ensemble-start-note-and-stage",
+      "name": "Music ensemble start note and stage",
+      "industry": "Community music ensembles",
+      "description": "A wide headline rests above two paths: a short first note and a framed room image. The longer next step tucks under the image.",
+      "task": "Give a new player a place to start",
+      "hierarchy": "A wide headline rests above two paths: a short first note and a framed room image. The longer next step tucks under the image.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Give a new player a place to start",
+        "body": "Say what the group plays and what a rehearsal is like. New players need to know whether they should bring music, an instrument or just a question.\n\nGive them one way to ask where they would fit before attending.",
+        "image_url": "/assets/builder-demos/advisory-hero.webp",
+        "image_alt": "Example gathering room used for an ensemble welcome layout",
+        "style": {
+          "layout": "section-content-music-ensemble-start-note-and-stage",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-ensemble-rehearsal-message-dock",
+      "name": "Ensemble rehearsal message dock",
+      "industry": "Community choirs",
+      "description": "A full-width time strip leads to two equally sized logistics panels. A narrow final reminder sits against the right edge.",
+      "task": "What to know before the first rehearsal",
+      "hierarchy": "A full-width time strip leads to two equally sized logistics panels. A narrow final reminder sits against the right edge.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "What to know before the first rehearsal",
+        "facts": [
+          {
+            "value": "When",
+            "label": "Check the rehearsal date and opening time."
+          },
+          {
+            "value": "Where",
+            "label": "Use the address and entrance in the latest notice."
+          },
+          {
+            "value": "What to bring",
+            "label": "Ask whether to bring a score, pencil or folder."
+          },
+          {
+            "value": "If you are late",
+            "label": "Tell the host before you set out if you can."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-ensemble-rehearsal-message-dock",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-ensemble-open-rehearsal-observer-slot",
+      "name": "Ensemble open rehearsal observer slot",
+      "industry": "Open rehearsal hosts",
+      "description": "Three bordered compartments form one low band: the call, the supporting sentence and a button that holds its own space.",
+      "task": "Ask to sit in before you join",
+      "hierarchy": "Three bordered compartments form one low band: the call, the supporting sentence and a button that holds its own space.",
+      "preview_rows": [
+        [
+          4,
+          5,
+          3
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask to sit in before you join",
+        "body": "Tell the host which date works for you and whether you want to listen or take part. Ask where to meet when you arrive.",
+        "button": {
+          "label": "Ask about sitting in",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-ensemble-open-rehearsal-observer-slot",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-community-music-rehearsal-path-set",
+      "name": "Community music rehearsal path set",
+      "industry": "Community music schools",
+      "description": "A narrow gate card sits first, followed by a wide illustrated card. The last question sits on its own full-width ledge.",
+      "task": "Choose how to meet the group",
+      "hierarchy": "A narrow gate card sits first, followed by a wide illustrated card. The last question sits on its own full-width ledge.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose how to meet the group",
+        "items": [
+          {
+            "heading": "Listen first",
+            "body": "Check whether guests can sit in for part of a regular session.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about listening",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Play or sing along",
+            "body": "Ask what part is suitable and which music to bring.",
+            "image_url": "/assets/builder-demos/studio-hero.webp",
+            "image_alt": "Example open room used to illustrate attending an ensemble session",
+            "button": {
+              "label": "Ask about taking part",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Meet the organizer",
+            "body": "Talk through your experience and what time you have available.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Talk to the host",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-community-music-rehearsal-path-set",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-ensemble-joining-voice-and-part-guide",
+      "name": "Ensemble joining voice and part guide",
+      "industry": "Amateur music ensembles",
+      "description": "A small first question uses one side of the grid while two later panels have a wider stacked read with plain disclosure edges.",
+      "task": "Where might I fit in the group?",
+      "hierarchy": "A small first question uses one side of the grid while two later panels have a wider stacked read with plain disclosure edges.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Where might I fit in the group?",
+        "entries": [
+          {
+            "question": "Do I need an audition?",
+            "answer": "Check with the group. Some welcome people at an open session first, and others ask for a short meeting."
+          },
+          {
+            "question": "What if I do not know my voice part?",
+            "answer": "Ask where the host would like you to start. You can describe what you have sung before, if anything."
+          },
+          {
+            "question": "Can I come with a friend?",
+            "answer": "Ask the organizer if both people can attend the same session."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-ensemble-joining-voice-and-part-guide",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-ensemble-membership-cost-breakout",
+      "name": "Ensemble membership cost breakout",
+      "industry": "Member music groups",
+      "description": "The entry option spans the top row. Two smaller options share a lower pair with different card widths and a shared baseline.",
+      "task": "Compare ways to join in",
+      "hierarchy": "The entry option spans the top row. Two smaller options share a lower pair with different card widths and a shared baseline.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare ways to join in",
+        "body": "Sample options, not quoted fees. Ask the group about its actual charges and anything you need to bring.",
+        "plans": [
+          {
+            "heading": "Open rehearsal",
+            "price": "Confirm first",
+            "unit": "for a listed date",
+            "body": "Try a session before deciding whether to join.",
+            "badge": "One session",
+            "features": [
+              "Ask whether you need to reserve."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about open rehearsal",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Term group",
+            "price": "Current rate",
+            "unit": "for an agreed term",
+            "body": "Attend a regular rehearsal with the same group.",
+            "badge": "Regular playing",
+            "features": [
+              "Check dates and any additional costs."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about term group",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Project group",
+            "price": "By project",
+            "unit": "for named dates",
+            "body": "Take part in a short run around one program.",
+            "badge": "Short run",
+            "features": [
+              "Ask which rehearsals are required."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about project group",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-ensemble-membership-cost-breakout",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-ensemble-program-rehearsal-week-plan",
+      "name": "Ensemble program rehearsal week plan",
+      "industry": "Volunteer concert groups",
+      "description": "Two compact start cards open the run. A full-width last leg gives the host a single, plain final note to check.",
+      "task": "Prepare the week before a concert",
+      "hierarchy": "Two compact start cards open the run. A full-width last leg gives the host a single, plain final note to check.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Prepare the week before a concert",
+        "steps": [
+          {
+            "heading": "Confirm the order",
+            "body": "Make sure everyone has the same set order and ending notes."
+          },
+          {
+            "heading": "Check arrivals",
+            "body": "Tell players when and where to unload or meet."
+          },
+          {
+            "heading": "Share the final sheet",
+            "body": "Put arrival, warm-up, access and the concert time together so no one has to combine old messages."
+          }
+        ],
+        "style": {
+          "layout": "section-process-ensemble-program-rehearsal-week-plan",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-choir-score-marking-visual-key",
+      "name": "Choir score marking visual key",
+      "industry": "Community choirs",
+      "description": "Four cues read in an open diagonal register: the first gets a wide lane, the second and third share a pair, and the last docks to the right.",
+      "task": "Agree on the marks that matter",
+      "hierarchy": "Four cues read in an open diagonal register: the first gets a wide lane, the second and third share a pair, and the last docks to the right.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Agree on the marks that matter",
+        "items": [
+          "Circle the place where the group will start.",
+          "Use the same page or bar numbers when asking a question.",
+          "Note any cut or repeat in pencil.",
+          "Ask the leader before changing a part someone else uses."
+        ],
+        "style": {
+          "layout": "section-features-choir-score-marking-visual-key",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-music-group-placement-enquiry-pad",
+      "name": "Music group placement enquiry pad",
+      "industry": "Music schools and clubs",
+      "description": "The top copy leads into a single framed form with contact fields in one row and the message area running underneath.",
+      "task": "Ask about joining a group",
+      "hierarchy": "The top copy leads into a single framed form with contact fields in one row and the message area running underneath.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask about joining a group",
+        "intro": "Say whether you sing or play, how recently you did it and which days are possible. No recording is needed for this first note.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a group enquiry",
+        "success_message": "Your group enquiry was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-music-group-placement-enquiry-pad",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-ensemble-concert-space-and-program-board",
+      "name": "Ensemble concert space and program board",
+      "industry": "Community music venues",
+      "description": "The biggest context frame sits below a little column of two printed-detail images. Two venue cues complete the right side.",
+      "task": "Show the room and what to bring",
+      "hierarchy": "The biggest context frame sits below a little column of two printed-detail images. Two venue cues complete the right side.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Show the room and what to bring",
+        "items": [
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/table-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-ensemble-concert-space-and-program-board",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-ensemble-rehearsal-check-out-notes",
+      "name": "Ensemble rehearsal check-out notes",
+      "industry": "Group music facilitators",
+      "description": "A long response guide is centered across the top. Two smaller prompt slips below sit at different heights with distinct caption rules.",
+      "task": "End rehearsal with a useful check-in",
+      "hierarchy": "A long response guide is centered across the top. Two smaller prompt slips below sit at different heights with distinct caption rules.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "End rehearsal with a useful check-in",
+        "quotes": [
+          {
+            "quote": "Which part should we run once more when we meet again?",
+            "name": "Example check-in",
+            "role": "Pick one spot",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "Was the room layout easy to follow when you arrived?",
+            "name": "Example venue prompt",
+            "role": "Improve arrivals",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What is the one thing we should put on the next sheet?",
+            "name": "Example closing prompt",
+            "role": "Improve the plan",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-ensemble-rehearsal-check-out-notes",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-ensemble-concert-night-guest-note",
+      "name": "Ensemble concert night guest note",
+      "industry": "Community concert venues",
+      "description": "A narrow introduction and full-width date note are visually grouped next to one tall landscape frame, preserving the complete image.",
+      "task": "Help guests make their plan",
+      "hierarchy": "A narrow introduction and full-width date note are visually grouped next to one tall landscape frame, preserving the complete image.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Help guests make their plan",
+        "body": "Name the room, time doors open and what guests do if the concert has started. Tell them where any change will appear.\n\nSay who can answer questions about access, seating or a group visit.",
+        "image_url": "/assets/builder-demos/table-hero.webp",
+        "image_alt": "Example indoor gathering space for a concert guest information layout",
+        "style": {
+          "layout": "section-content-ensemble-concert-night-guest-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-concert-tech-setup-arrival-cues",
+      "name": "Concert tech setup arrival cues",
+      "industry": "Small concert halls",
+      "description": "A small first cue heads a longer room key. A final row opens as a wider check-off strip so the contact detail is hard to miss.",
+      "task": "Get the first three room details straight",
+      "hierarchy": "A small first cue heads a longer room key. A final row opens as a wider check-off strip so the contact detail is hard to miss.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Get the first three room details straight",
+        "facts": [
+          {
+            "value": "Room access",
+            "label": "Ask who opens the door and when."
+          },
+          {
+            "value": "Set-up area",
+            "label": "Confirm where cases and stands can go."
+          },
+          {
+            "value": "Who to call",
+            "label": "Use the event contact in your current joining note."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-concert-tech-setup-arrival-cues",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-choir-warmup-preflight-table",
+      "name": "Choir warmup preflight table",
+      "industry": "Choir hosts",
+      "description": "The name panel on the left anchors a short two-item rail on the right. Two wide rows beneath the rail can carry longer reminders.",
+      "task": "Get the room ready for the group",
+      "hierarchy": "The name panel on the left anchors a short two-item rail on the right. Two wide rows beneath the rail can carry longer reminders.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Get the room ready for the group",
+        "items": [
+          "Put the correct rehearsal room on the sign.",
+          "Check that the newest music is easy to find.",
+          "Separate any items someone needs to collect later.",
+          "Say where guests can leave a question after the session."
+        ],
+        "style": {
+          "layout": "section-features-choir-warmup-preflight-table",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-music-group-season-break-questions",
+      "name": "Music group season break questions",
+      "industry": "Seasonal music groups",
+      "description": "A wide opening question sits over a centered pair of independent short questions. The closing action lives inside the last question.",
+      "task": "What if you need time away?",
+      "hierarchy": "A wide opening question sits over a centered pair of independent short questions. The closing action lives inside the last question.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What if you need time away?",
+        "entries": [
+          {
+            "question": "Who should I tell if I cannot attend?",
+            "answer": "Tell the person named in the rehearsal notice, especially if the group is preparing a concert."
+          },
+          {
+            "question": "Can I return next term?",
+            "answer": "Ask whether the group keeps a place or asks people to register again."
+          },
+          {
+            "question": "Should I return loaned music first?",
+            "answer": "Check the date and return method with whoever lent it to you."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-music-group-season-break-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-music-ensemble-rehearsal-takeaway-pack",
+      "name": "Music ensemble rehearsal takeaway pack",
+      "industry": "Music workshop organizers",
+      "description": "A full-width score card rests above three equal narrow modules, each able to keep its own action and longer guidance.",
+      "task": "Send people home with a clear next step",
+      "hierarchy": "A full-width score card rests above three equal narrow modules, each able to keep its own action and longer guidance.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Send people home with a clear next step",
+        "items": [
+          {
+            "heading": "Current music",
+            "body": "Point people to the version you will use at the next rehearsal.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for the current score",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Next time",
+            "body": "Confirm the date and room.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the next date",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "One part to check",
+            "body": "Name the exact place you will work on.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about the section",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Contact",
+            "body": "Give one place to reach the leader.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask a rehearsal question",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-music-ensemble-rehearsal-takeaway-pack",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

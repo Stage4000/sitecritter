@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 630,
-  "remainingTo1000": 370,
-  "registryDefinitions": 627,
-  "verifiedOriginalSectionDesigns": 535,
+  "acceptedFloor": 646,
+  "remainingTo1000": 354,
+  "registryDefinitions": 643,
+  "verifiedOriginalSectionDesigns": 551,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 81,
-    "content": 56,
-    "cta": 41,
-    "facts": 67,
-    "faq": 60,
-    "features": 61,
-    "form": 40,
-    "gallery": 43,
+    "cards": 83,
+    "content": 58,
+    "cta": 42,
+    "facts": 69,
+    "faq": 62,
+    "features": 63,
+    "form": 41,
+    "gallery": 44,
     "hero": 38,
-    "pricing": 47,
-    "process": 54,
-    "testimonials": 39
+    "pricing": 48,
+    "process": 55,
+    "testimonials": 40
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -1055,10 +1055,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/community-music-ensembles.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "630 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "646 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1124,22 +1141,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-materials-exchange-usable-offcuts-leaf",
-    "section-facts-materials-library-sample-hold-register",
-    "section-cta-creative-reuse-bulk-dropoff-preflight-cta",
-    "section-cards-materials-exchange-choice-swatchboard",
-    "section-faq-materials-donation-acceptance-split-ticket",
-    "section-pricing-maker-materials-access-option-counter",
-    "section-process-materials-exchange-donation-sort-line",
-    "section-features-material-sample-before-commit-cues",
-    "section-form-materials-exchange-stock-check-docket",
-    "section-gallery-material-library-mood-to-sample",
-    "section-testimonials-materials-exchange-maker-questions",
-    "section-content-reuse-room-starter-materials-map",
-    "section-facts-repair-cafe-materials-table-index",
-    "section-features-creative-reuse-storage-shelf-cues",
-    "section-faq-sample-room-group-visit-questions",
-    "section-cards-makerspace-material-study-reference-drawers"
+    "section-content-music-ensemble-start-note-and-stage",
+    "section-facts-ensemble-rehearsal-message-dock",
+    "section-cta-ensemble-open-rehearsal-observer-slot",
+    "section-cards-community-music-rehearsal-path-set",
+    "section-faq-ensemble-joining-voice-and-part-guide",
+    "section-pricing-ensemble-membership-cost-breakout",
+    "section-process-ensemble-program-rehearsal-week-plan",
+    "section-features-choir-score-marking-visual-key",
+    "section-form-music-group-placement-enquiry-pad",
+    "section-gallery-ensemble-concert-space-and-program-board",
+    "section-testimonials-ensemble-rehearsal-check-out-notes",
+    "section-content-ensemble-concert-night-guest-note",
+    "section-facts-concert-tech-setup-arrival-cues",
+    "section-features-choir-warmup-preflight-table",
+    "section-faq-music-group-season-break-questions",
+    "section-cards-music-ensemble-rehearsal-takeaway-pack"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1622,6 +1639,28 @@
       "section-features-creative-reuse-storage-shelf-cues",
       "section-faq-sample-room-group-visit-questions",
       "section-cards-makerspace-material-study-reference-drawers"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "communityMusicDraftBatch": {
+    "source": "config/builder-section-contributions/community-music-ensembles.json",
+    "ids": [
+      "section-content-music-ensemble-start-note-and-stage",
+      "section-facts-ensemble-rehearsal-message-dock",
+      "section-cta-ensemble-open-rehearsal-observer-slot",
+      "section-cards-community-music-rehearsal-path-set",
+      "section-faq-ensemble-joining-voice-and-part-guide",
+      "section-pricing-ensemble-membership-cost-breakout",
+      "section-process-ensemble-program-rehearsal-week-plan",
+      "section-features-choir-score-marking-visual-key",
+      "section-form-music-group-placement-enquiry-pad",
+      "section-gallery-ensemble-concert-space-and-program-board",
+      "section-testimonials-ensemble-rehearsal-check-out-notes",
+      "section-content-ensemble-concert-night-guest-note",
+      "section-facts-concert-tech-setup-arrival-cues",
+      "section-features-choir-warmup-preflight-table",
+      "section-faq-music-group-season-break-questions",
+      "section-cards-music-ensemble-rehearsal-takeaway-pack"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }

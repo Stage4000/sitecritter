@@ -93,6 +93,7 @@ use App\Services\BuilderSectionStyles\IndependentScreeningPrograms;
 use App\Services\BuilderSectionStyles\LanguageAccessServices;
 use App\Services\BuilderSectionStyles\CommunityEnergyAdvice;
 use App\Services\BuilderSectionStyles\CreativeMaterialsExchange;
+use App\Services\BuilderSectionStyles\CommunityMusicEnsembles;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -127,6 +128,7 @@ final class BuilderAuthoredCatalog
         'language-access-services' => LanguageAccessServices::class,
         'community-energy-advice' => CommunityEnergyAdvice::class,
         'creative-materials-exchange' => CreativeMaterialsExchange::class,
+        'community-music-ensembles' => CommunityMusicEnsembles::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,
