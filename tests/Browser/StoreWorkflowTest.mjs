@@ -184,8 +184,9 @@ for (const width of [390, 1440]) {
         await page.waitForURL(origin + '/services/10');
         if (width < 768) await page.locator('.site-navigation-compact summary').press('Enter');
         await page.getByRole('navigation', { name: 'Website navigation', exact: true }).getByRole('link', { name: 'Products', exact: true }).filter({ visible: true }).press('Enter');
-        await page.getByRole('heading', { name: 'No product drafts yet' }).waitFor();
-        assert.match(await page.locator('.card-body').innerText(), /preview it privately/);
+        const emptyProducts = page.getByRole('region', { name: 'No product drafts yet', exact: true });
+        await emptyProducts.getByRole('heading', { name: 'No product drafts yet', exact: true }).waitFor();
+        assert.match(await emptyProducts.innerText(), /preview it privately/);
         assert.equal(await page.getByRole('link', { name: 'Add product', exact: true }).count(), 1);
         await keyboard(page, page.locator('.site-module-header').getByRole('link', { name: 'Add product', exact: true }));
         await page.waitForURL(origin + base + '/products/new');

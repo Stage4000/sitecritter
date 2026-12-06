@@ -34,6 +34,12 @@ test('Verification-file exclusion requires the exact private GET and HEAD downlo
   assert.throws(()=>routeInventory(declaration.replace("'download'","'workspace'")),/Text download route handler changed/);
  }
 });
+test('Store catalog CSV exclusion requires its exact GET attachment handler', () => {
+ const route='/services/{id}/store/products/catalog.csv';
+ const registration="$app->router()->get('"+route+"', [App\\Controllers\\StoreProductsController::class, 'catalogWorksheet']);";
+ assert.deepEqual(routeInventory(registration), [{method:'GET', route}]);
+ assert.throws(()=>routeInventory(registration.replace("'catalogWorksheet'","'index'")),/Text download route handler changed/);
+});
 test('explicit HEAD routes are parsed without swallowing GET requirements',()=>{
  assert.deepEqual(routeInventory(`$app->router()->get('/x',$h); $app->router()->add('HEAD','/x',$h);`),[{method:'GET',route:'/x'},{method:'HEAD',route:'/x'}]);
 });
