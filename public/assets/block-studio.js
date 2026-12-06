@@ -858,12 +858,14 @@
         }
     }
     // All authored sections use the same existing typed blocks and picker.
+    const authoredTasks = new Map();
     let authoredDesigns;
     try { authoredDesigns = JSON.parse(studio.querySelector('[data-builder-authored-catalog]')?.textContent || '[]'); }
     catch { authoredDesigns = []; }
     if (Array.isArray(authoredDesigns)) for (const design of authoredDesigns) {
         const type = design?.content?.type;
         if (!allowed.includes(type) || design.content.style?.layout !== design.id) continue;
+        if (typeof design.task === 'string' && design.task.trim()) authoredTasks.set(design.id, design.task);
         const description = design.industry + ' · ' + design.description;
         const existing = compositions.find(entry => entry.type === type && entry.content?.style?.layout === design.id);
         if (existing) {
@@ -885,7 +887,7 @@
         rows,
         type, title, description, preview, content,
         category: pickerCategory(type)?.value || '',
-        search: [type, names[type], title, description, pickerCategory(type)?.textContent, pickerCategory(type)?.dataset.searchAliases].join(' ').toLowerCase(),
+        search: [type, names[type], title, description, authoredTasks.get(content?.style?.layout), pickerCategory(type)?.textContent, pickerCategory(type)?.dataset.searchAliases].join(' ').toLowerCase(),
     }));
     function makePreset({type, title, description, preview, content, rows}) {
         const item = button('', () => {

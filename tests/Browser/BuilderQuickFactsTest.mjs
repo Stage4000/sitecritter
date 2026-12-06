@@ -10,7 +10,8 @@ const php = [
     'echo \'<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><form id="builder-editor-form" action="/services/10/builder/pages" onsubmit="this.dataset.submitAttempted=1;return false;">\';',
     'require "views/customer/partials/block-studio.php"; echo "<button type=submit>Save draft</button></form>";',
 ].join(' ');
-const html = execFileSync('php', ['-r', php], {encoding:'utf8'});
+// The full block catalog is inlined in the studio markup and exceeds Node’s default 1 MiB buffer.
+const html = execFileSync(process.env.PHP_BINARY || 'php', ['-r', php], {encoding:'utf8', maxBuffer:8*1024*1024});
 for (const width of [390, 1280]) {
     test('quick facts can be entered, duplicated and reordered at ' + width + 'px', async () => {
         const browser = await chromium.launch({executablePath:process.env.CHROMIUM_BIN || undefined, args:['--no-sandbox']});
@@ -72,8 +73,9 @@ for (const width of [390, 1280]) {
             await page.getByRole('button',{name:'Add block',exact:true}).press('Enter');
             assert.equal(await search.inputValue(),'');
             await search.fill('quick facts give key');
-            assert.equal(await page.locator('[data-palette-options] button:visible').count(),1);
-            await page.getByRole('button',{name:/Quick facts Give/}).press('Enter');
+            const quickFactsPreset = palette.getByRole('button',{name:/^Quick facts Give key/});
+            assert.equal(await quickFactsPreset.count(),1);
+            await quickFactsPreset.press('Enter');
             assert.equal(await topPicker.getAttribute('aria-expanded'),'false');
             assert.equal(await bottomPicker.getAttribute('aria-expanded'),'false');
             assert.equal(await page.locator('[data-card-focus]').evaluate(el=>el===document.activeElement),true);

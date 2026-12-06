@@ -33,6 +33,47 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
    return route.fallback();
   });
  }
+
+ test('authored task words discover exact sections without changing inserted content',{timeout:90000},async t=>{
+  const e=await environment(t,390,'light',true);
+  await e.page.goto(origin+builder+'/pages/'+e.ready.contact);
+  const studio=e.page.locator('#block-studio');
+  await studio.waitFor({state:'visible'});
+  const search=studio.locator('[data-palette-search]');
+  const picker=studio.locator('[data-palette]');
+  const stack=studio.locator('[data-stack-input]');
+  const original=JSON.parse(await stack.inputValue());
+  const queries=[
+   ['drop-off details','section-facts-boarding-handoff-four-corners'],
+   ['first ride','section-content-local-shuttle-plan-a-trip-fold'],
+   ['collection details','section-facts-hire-desk-collection-two-column-tags']
+  ];
+  for(const [query,id] of queries){
+   const design=designs.find(entry=>entry.id===id);
+   assert.ok(design,'canonical task seed '+id);
+   if(await picker.isHidden())await keyboard(e.page,e.page.getByRole('button',{name:'Add block',exact:true}));
+   await tabTo(e.page,search);
+   await search.fill(query);
+   const choice=picker.locator('.studio-preset').filter({has:e.page.getByText(design.name,{exact:true})});
+   await choice.waitFor({state:'visible'});
+   assert.equal(await choice.count(),1,'exactly one result for '+id);
+   const category=studio.locator('[data-palette-category]');
+   const categoryValue=await category.locator('option').evaluateAll(options=>options.find(o=>o.dataset.blockTypes?.split(',').includes('form'))?.value);
+   assert.ok(categoryValue,'a Forms category is available');
+   await category.selectOption(categoryValue);
+   assert.equal(await choice.count(),0,'task search stays scoped to another category');
+   await category.selectOption({index:0});
+   await choice.waitFor({state:'visible'});
+   await keyboard(e.page,choice);
+   const inserted=JSON.parse(await stack.inputValue());
+   assert.deepEqual(inserted.slice(0,-1),original);
+   assert.deepEqual(inserted.at(-1),design.content,'task stays discovery-only');
+   await e.page.getByRole('button',{name:'Undo block change',exact:true}).press('Enter');
+   assert.deepEqual(JSON.parse(await stack.inputValue()),original);
+  }
+  assert.equal(e.posts.length,0);
+  await shot(e,'authored-task-discovery');
+ });
  const requested=[...new Set((process.env.BUILDER_EDITOR_DESIGN_IDS||'').split(',').filter(Boolean))];
  const entries=designs.filter(d=>d.content.type!=='hero'&&(!requested.length||requested.includes(d.id)));
  assert.ok(entries.length>0,'at least one real canonical entry is checked');
