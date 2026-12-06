@@ -921,6 +921,69 @@ class OwnedStorageTests(unittest.TestCase):
         self.assertEqual('complete', v.decode(floor.read_bytes())['state'])
         self.assertIsNone(store.reservation)
 
+    def test_bootstrap_armed_source_uses_full_live_initial_inventory_and_scope_locks(self):
+        from frontend_prepared_hold import BootstrapArmedSource
+        for change in (None, 'inventory', 'revoked-pending'):
+            with self.subTest(change=change):
+                if change is not None:
+                    self.setUp()
+                prepared, store, policy, clock, journal, entered, _ = self.real_prepared_source()
+                reservation = store.hold(prepared, policy, clock)
+                entered.clear()
+                data = copy.deepcopy(fixture(True))
+                armed = data['results']['armed']['row']
+                artifact, manifest, candidate = (data[k] for k in ('artifact', 'manifest', 'candidate'))
+                context = data['context']
+                raw_context = armed['context_json'].encode()
+                receipt = armed['receipt_json'].encode()
+                self.assertEqual(v.digest(raw_context), v.decode(manifest)['publication']['context_sha256'])
+                inventory = v.canonical(v.decode(manifest)['inventory'])
+                calls, active = [], []
+                old = journal.lease
+
+                @contextlib.contextmanager
+                def track(service):
+                    with old(service):
+                        active.append(service)
+                        try:
+                            yield
+                        finally:
+                            active.pop()
+                journal.lease = track
+
+                def primary(*args):
+                    self.assertEqual(args, (HOST, PANEL, context['activation_id'], context['job_id'], context['attempt_id'],
+                                            context['pins']['generation'], v.digest(raw_context), v.digest(receipt)))
+                    phase = v.decode(self.io.read(v.ROOT + '/floor.json', v.LIMIT))['state']
+                    calls.append((phase, tuple(active)))
+                    if change == 'revoked-pending' and phase == 'pending':
+                        v.refuse('test_committed_revocation')
+                    return dict(context_json=raw_context, receipt_json=receipt,
+                                inventory_json=b'[]' if change == 'inventory' else inventory)
+
+                source = BootstrapArmedSource(primary=primary, rendered=lambda:(artifact, manifest, candidate),
+                    store=store, reservation=reservation, journal=journal, clock=clock, policy=policy,
+                    receipt_sha256=v.digest(receipt))
+                with self.assertRaisesRegex(v.a.Denied, 'armed_source_lease'):
+                    source.revalidate()
+                producer = v.Producer(source, Observer(clock), store, policy, clock, reservation)
+                if change == 'inventory':
+                    with self.assertRaisesRegex(v.a.Denied, 'armed_source_projection'):
+                        producer.publish()
+                    self.assertEqual(calls, [('held', ())])
+                elif change == 'revoked-pending':
+                    with self.assertRaisesRegex(v.a.Denied, 'test_committed_revocation'):
+                        producer.publish()
+                    self.assertEqual(calls[-1], ('pending', (0, 1, 2)))
+                    self.assertFalse((self.root / (v.ROOT + '/current.json').lstrip('/')).exists())
+                else:
+                    snapshot = producer.publish()
+                    self.assertEqual(snapshot, store.read())
+                    self.assertEqual(calls[-1], ('complete', (0, 1, 2)))
+                    self.assertIn(('pending', (0, 1, 2)), calls)
+                    self.assertEqual(entered, [0, 1, 2])
+                self.assertIsNone(store.reservation)
+
     def test_complete_predecessor_observes_real_floor_and_proof_inode_replacement(self):
         clock = Clock(); source = Source(copy.deepcopy(fixture())); store = s.PublicationStore(self.io)
         policy = types.SimpleNamespace(role='root', assert_enabled=lambda: None)
