@@ -356,8 +356,19 @@ final class BlogController
             if ($mode === 'list') { $context['articlePlans'] = $this->app->blog()->publicationPlansForDrafts($customer, $service, array_column($context['articles'], 'id')); }
         }catch(\DomainException){return $this->app->render('customer/articles-unavailable',[],404);}
         catch(\Throwable){return $this->app->render('customer/articles-unavailable',[],503);}
+        $draftListContext = '';
+        if ($id !== null && in_array($mode, ['edit', 'preview', 'save'], true)) {
+            $returnQuery = $this->articleListReturnQuery($r, $id);
+            $listPath = '/services/' . $service . '/articles';
+            if ($returnQuery !== null) {
+                $encoded = http_build_query($returnQuery, '', '&', PHP_QUERY_RFC3986);
+                $listPath .= ($encoded === '' ? '' : '?' . $encoded) . '#article-draft-' . $id;
+                $draftListContext = '?from_drafts=1' . ($encoded === '' ? '' : '&' . $encoded);
+            }
+            $context['articleListReturnPath'] = $listPath;
+            $context['articleDraftListContext'] = $draftListContext;
+        }
         if ($mode === 'preview' && $id !== null) {
-            $context['articleListReturnPath'] = $this->articleListReturnPath($r, $service, $id);
             $context['releaseReviewAvailable'] = (new BlogCheckedPublication($this->app))->available($customer, $service);
         }
         $values=(array)($context['draftCopyValues']??$context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice=$titleSearchInvalid?'Use up to 80 characters on one line to search saved article titles. Showing drafts without a title search.':'';$status=$titleSearchInvalid?422:200;$unsaved=isset($context['draftCopySource']);$recoveryRequired=false;
@@ -382,7 +393,7 @@ final class BlogController
                     if(is_array($context['article']['content']['body']??null)&&$raw['body_mode']!=='structured')throw new BlogConflict('Open the structured article editor to keep every section.');
                     $raw['body']=\App\Services\BlogArticleBody::fromInput($raw);
                     $saved=$this->app->blog()->saveDraft($customer,$service,$id,$raw,$revision,(int)$user['id']);
-                flash('success','Article draft saved. It is not published.');return $this->app->redirect('/services/'.$service.'/articles/'.$saved);
+                flash('success','Article draft saved. It is not published.');return $this->app->redirect('/services/'.$service.'/articles/'.$saved.$draftListContext);
                 }
             }catch(BlogConflict){
                 $notice=$id===null
@@ -461,11 +472,11 @@ final class BlogController
         }
     }
 
-    private function articleListReturnPath(Request $request, int $service, int $article): string
+    /** @return array<string, int|string>|null */
+    private function articleListReturnQuery(Request $request, int $article): ?array
     {
-        $path = '/services/' . $service . '/articles';
         if ($request->input('from_drafts') !== '1') {
-            return $path;
+            return null;
         }
 
         $query = [];
@@ -476,26 +487,25 @@ final class BlogController
                 if ($topic === '' || $topic !== trim($topic) || strlen($topic) > 80 || preg_match('//u', $topic) !== 1
                     || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $topic)
                 ) {
-                    return $path;
+                    return null;
                 }
                 $query['topic'] = $topic;
             }
             $titleSearch = BlogService::titleSearch($request->input('q', ''));
-            if ($titleSearch === null) { return $path; }
+            if ($titleSearch === null) { return null; }
             if ($titleSearch !== '') { $query['q'] = $titleSearch; }
             $before = $request->input('before');
             if ($before !== null) {
                 $query['before'] = $this->number($before, 1);
                 if ($article >= $query['before']) {
-                    return $path;
+                    return null;
                 }
             }
         } catch (\DomainException) {
-            return $path;
+            return null;
         }
 
-        $search = $query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
-        return $path . $search . '#article-draft-' . $article;
+        return $query;
     }
 
     private function requestedTopic(Request $request): ?string
