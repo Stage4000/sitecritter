@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 419,
+  "verifiedDesigns": 432,
   "target": 1000,
-  "remaining": 581,
+  "remaining": 568,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "419 verified layouts. The latest civic-wayfinding layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "432 verified layouts. The latest production and exhibit layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -556,6 +556,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-exhibit-credit-with-companion-panel",
+      "source": "config/builder-section-contributions/production-exhibit-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-fitting-and-repair-entry-plates",
       "source": "config/builder-section-contributions/retail-counter-editions.json",
       "type": "cards",
@@ -708,6 +714,12 @@
     {
       "id": "section-cards-special-order-decision-shelves",
       "source": "config/builder-section-contributions/retail-counter-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-stage-department-scenic-callboard",
+      "source": "config/builder-section-contributions/production-exhibit-editions.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -922,6 +934,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-show-program-cover-plate",
+      "source": "config/builder-section-contributions/production-exhibit-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-studio-three-zone-article",
       "source": "config/builder-section-contributions/visitor-editorial-editions.json",
       "type": "content",
@@ -1026,6 +1044,12 @@
     {
       "id": "section-cta-occasion-centre-stage",
       "source": "config/builder-section-contributions/professional-conversations.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-preview-screening-side-admit-ticket",
+      "source": "config/builder-section-contributions/production-exhibit-editions.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -1174,6 +1198,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-gallery-installation-wide-label-stub",
+      "source": "config/builder-section-contributions/production-exhibit-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-harbor-departure-board",
       "source": "config/builder-section-contributions/arrival-editions.json",
       "type": "facts",
@@ -1242,6 +1272,12 @@
     {
       "id": "section-facts-scope-bookends",
       "source": "config/builder-section-contributions/planning-architecture.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-screening-copy-tech-check-spine",
+      "source": "config/builder-section-contributions/production-exhibit-editions.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1326,6 +1362,12 @@
     {
       "id": "section-faq-equipment-loan-fit-screen",
       "source": "config/builder-section-contributions/service-preflight-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-exhibition-borrower-open-twin-manual",
+      "source": "config/builder-section-contributions/production-exhibit-editions.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -1594,6 +1636,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-theater-front-house-mini-program",
+      "source": "config/builder-section-contributions/production-exhibit-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-venue-access-handoff-map",
       "source": "config/builder-section-contributions/arrival-editions.json",
       "type": "features",
@@ -1692,6 +1740,12 @@
     {
       "id": "section-form-pet-grooming-quiet-visit-intake",
       "source": "config/builder-section-contributions/companion-care-editions.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-program-submission-narrow-spine",
+      "source": "config/builder-section-contributions/production-exhibit-editions.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -1872,6 +1926,12 @@
     {
       "id": "section-gallery-pet-boarding-space-photo-index",
       "source": "config/builder-section-contributions/companion-care-editions.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-production-design-vertical-twin-contact-rail",
+      "source": "config/builder-section-contributions/production-exhibit-editions.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -2070,6 +2130,12 @@
     {
       "id": "section-pricing-quotation-sheet",
       "source": "config/builder-section-contributions/service-pricing-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-rehearsal-hours-long-short-strip",
+      "source": "config/builder-section-contributions/production-exhibit-editions.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -2302,6 +2368,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-show-call-cue-to-clear-columns",
+      "source": "config/builder-section-contributions/production-exhibit-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-stage-placards",
       "source": "config/builder-section-contributions/planning-architecture.json",
       "type": "process",
@@ -2412,6 +2484,12 @@
     {
       "id": "section-testimonials-repair-principle-commonplace",
       "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-scene-rehearsal-side-note-margin",
+      "source": "config/builder-section-contributions/production-exhibit-editions.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -2567,17 +2645,18 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-facts-station-information-twin-timetable",
-    "section-cta-service-change-corner-notice",
-    "section-faq-community-shuttle-accordion-desk",
-    "section-process-public-service-request-spine",
-    "section-cards-district-services-heading-ledger",
-    "section-pricing-community-room-access-rate-matrix",
-    "section-features-route-reading-zigzag-milestones",
-    "section-content-archive-reading-room-overview-folio",
-    "section-gallery-civic-exhibit-contact-sheet-wings",
-    "section-testimonials-public-consultation-contrast-leaves",
-    "section-form-public-visit-access-question-counter",
-    "section-facts-civic-venue-reach-us-mini-switchboard"
+    "section-cards-stage-department-scenic-callboard",
+    "section-facts-gallery-installation-wide-label-stub",
+    "section-process-show-call-cue-to-clear-columns",
+    "section-cta-preview-screening-side-admit-ticket",
+    "section-faq-exhibition-borrower-open-twin-manual",
+    "section-pricing-rehearsal-hours-long-short-strip",
+    "section-features-theater-front-house-mini-program",
+    "section-gallery-production-design-vertical-twin-contact-rail",
+    "section-testimonials-scene-rehearsal-side-note-margin",
+    "section-form-program-submission-narrow-spine",
+    "section-content-show-program-cover-plate",
+    "section-facts-screening-copy-tech-check-spine",
+    "section-cards-exhibit-credit-with-companion-panel"
   ]
 }

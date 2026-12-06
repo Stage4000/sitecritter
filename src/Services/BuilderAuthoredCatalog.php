@@ -79,6 +79,7 @@ use App\Services\BuilderSectionStyles\NeighborhoodEditions;
 use App\Services\BuilderSectionStyles\RetailCounterEditions;
 use App\Services\BuilderSectionStyles\CompanionCareEditions;
 use App\Services\BuilderSectionStyles\CivicWayfindingEditions;
+use App\Services\BuilderSectionStyles\ProductionExhibitEditions;
 use LogicException;
 
 /** One typed source for authored designs; metadata never grants access or changes schemas. */
@@ -99,6 +100,7 @@ final class BuilderAuthoredCatalog
         'retail-counter-editions' => RetailCounterEditions::class,
         'companion-care-editions' => CompanionCareEditions::class,
         'civic-wayfinding-editions' => CivicWayfindingEditions::class,
+        'production-exhibit-editions' => ProductionExhibitEditions::class,
         'professional-conversations' => ProfessionalConversations::class,
         'visitor-editorial-editions' => VisitorEditorialEditions::class,
         'complete-service-collections' => CompleteServiceCollections::class,

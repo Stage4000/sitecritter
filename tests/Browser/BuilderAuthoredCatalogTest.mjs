@@ -46,6 +46,8 @@ for(const id of ["section-cta-groomer-first-visit-salon-ledge","section-facts-bo
 
 for(const id of ["section-facts-station-information-twin-timetable","section-cta-service-change-corner-notice","section-faq-community-shuttle-accordion-desk","section-process-public-service-request-spine","section-cards-district-services-heading-ledger","section-pricing-community-room-access-rate-matrix","section-features-route-reading-zigzag-milestones","section-content-archive-reading-room-overview-folio","section-gallery-civic-exhibit-contact-sheet-wings","section-testimonials-public-consultation-contrast-leaves","section-form-public-visit-access-question-counter","section-facts-civic-venue-reach-us-mini-switchboard"])artDirectionReflowIds.add(id);
 
+for(const id of ["section-cards-stage-department-scenic-callboard","section-facts-gallery-installation-wide-label-stub","section-process-show-call-cue-to-clear-columns","section-cta-preview-screening-side-admit-ticket","section-faq-exhibition-borrower-open-twin-manual","section-pricing-rehearsal-hours-long-short-strip","section-features-theater-front-house-mini-program","section-gallery-production-design-vertical-twin-contact-rail","section-testimonials-scene-rehearsal-side-note-margin","section-form-program-submission-narrow-spine","section-content-show-program-cover-plate","section-facts-screening-copy-tech-check-spine","section-cards-exhibit-credit-with-companion-panel"])artDirectionReflowIds.add(id);
+
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
 function visibleCopy(value,key=''){

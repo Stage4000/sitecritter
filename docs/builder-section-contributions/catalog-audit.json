@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 419,
-  "remainingTo1000": 581,
-  "registryDefinitions": 416,
-  "verifiedOriginalSectionDesigns": 324,
+  "acceptedFloor": 432,
+  "remainingTo1000": 568,
+  "registryDefinitions": 429,
+  "verifiedOriginalSectionDesigns": 337,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 53,
-    "content": 36,
-    "cta": 26,
-    "facts": 39,
-    "faq": 37,
-    "features": 34,
-    "form": 26,
-    "gallery": 29,
+    "cards": 55,
+    "content": 37,
+    "cta": 27,
+    "facts": 41,
+    "faq": 38,
+    "features": 35,
+    "form": 27,
+    "gallery": 30,
     "hero": 38,
-    "pricing": 33,
-    "process": 40,
-    "testimonials": 25
+    "pricing": 34,
+    "process": 41,
+    "testimonials": 26
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -817,10 +817,27 @@
         "form": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/production-exhibit-editions.json": {
+      "entries": 13,
+      "types": {
+        "cards": 2,
+        "facts": 2,
+        "process": 1,
+        "cta": 1,
+        "faq": 1,
+        "pricing": 1,
+        "features": 1,
+        "gallery": 1,
+        "testimonials": 1,
+        "form": 1,
+        "content": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "419 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "432 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -886,18 +903,19 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-facts-station-information-twin-timetable",
-    "section-cta-service-change-corner-notice",
-    "section-faq-community-shuttle-accordion-desk",
-    "section-process-public-service-request-spine",
-    "section-cards-district-services-heading-ledger",
-    "section-pricing-community-room-access-rate-matrix",
-    "section-features-route-reading-zigzag-milestones",
-    "section-content-archive-reading-room-overview-folio",
-    "section-gallery-civic-exhibit-contact-sheet-wings",
-    "section-testimonials-public-consultation-contrast-leaves",
-    "section-form-public-visit-access-question-counter",
-    "section-facts-civic-venue-reach-us-mini-switchboard"
+    "section-cards-stage-department-scenic-callboard",
+    "section-facts-gallery-installation-wide-label-stub",
+    "section-process-show-call-cue-to-clear-columns",
+    "section-cta-preview-screening-side-admit-ticket",
+    "section-faq-exhibition-borrower-open-twin-manual",
+    "section-pricing-rehearsal-hours-long-short-strip",
+    "section-features-theater-front-house-mini-program",
+    "section-gallery-production-design-vertical-twin-contact-rail",
+    "section-testimonials-scene-rehearsal-side-note-margin",
+    "section-form-program-submission-narrow-spine",
+    "section-content-show-program-cover-plate",
+    "section-facts-screening-copy-tech-check-spine",
+    "section-cards-exhibit-credit-with-companion-panel"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1087,5 +1105,24 @@
       "section-facts-civic-venue-reach-us-mini-switchboard"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all twelve designs."
+  },
+  "exhibitDraftBatch": {
+    "source": "config/builder-section-contributions/production-exhibit-editions.json",
+    "ids": [
+      "section-cards-stage-department-scenic-callboard",
+      "section-facts-gallery-installation-wide-label-stub",
+      "section-process-show-call-cue-to-clear-columns",
+      "section-cta-preview-screening-side-admit-ticket",
+      "section-faq-exhibition-borrower-open-twin-manual",
+      "section-pricing-rehearsal-hours-long-short-strip",
+      "section-features-theater-front-house-mini-program",
+      "section-gallery-production-design-vertical-twin-contact-rail",
+      "section-testimonials-scene-rehearsal-side-note-margin",
+      "section-form-program-submission-narrow-spine",
+      "section-content-show-program-cover-plate",
+      "section-facts-screening-copy-tech-check-spine",
+      "section-cards-exhibit-credit-with-companion-panel"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all thirteen designs."
   }
 }
