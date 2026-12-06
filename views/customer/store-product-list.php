@@ -44,6 +44,13 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
         <?php if (!empty($productAvailabilityInvalid)): ?><p class="w-100 mt-2 mb-0" role="alert">Choose Any setting, Available or Unavailable.</p><?php endif; ?>
         <?php if (!empty($productSearchInvalid)): ?><p class="w-100 mt-2 mb-0" role="alert">Enter up to 80 characters on one line.</p><?php endif; ?>
     </form>
+    <?php if (empty($productSearchInvalid) && empty($productAvailabilityInvalid)): ?>
+        <section class="card card-body mb-4" aria-label="Product catalog worksheet">
+            <h2 class="h5">Review your saved catalog</h2>
+            <p class="mb-2">Download up to 5,000 matching product drafts across all pages. This private CSV records saved names, SKUs, prices and availability settings; it does not publish or change anything.</p>
+            <a class="site-link" href="<?= e($productsPath . '/catalog.csv' . (($productSearch !== '' || $productAvailability !== '') ? '?' . http_build_query(array_filter(['q'=>$productSearch, 'availability'=>$productAvailability], static fn (string $value): bool => $value !== ''), '', '&', PHP_QUERY_RFC3986) : '')) ?>">Download matching product drafts (CSV)</a>
+        </section>
+    <?php endif; ?>
     <?php if ($products !== [] && ($before !== null || $nextBefore !== null)): ?>
         <nav aria-label="Product page shortcuts">
             <?php if ($before !== null): ?><a class="site-link" href="<?= e($productListUrl()) ?>">Return to newest drafts</a><?php endif; ?>

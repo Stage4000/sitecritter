@@ -25,6 +25,32 @@ final class StoreProductsController
     }
 
     public function index(Request $request): Response { return $this->handle($request, 'list'); }
+    public function catalogWorksheet(Request $request): Response
+    {
+        $headers = ['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer', 'X-Content-Type-Options'=>'nosniff'];
+        try {
+            $identity = $this->identity();
+            if ($identity instanceof Response) return $identity->withHeaders($headers);
+            [$customerId] = $identity;
+            $serviceId = $this->number($request->route('id'), 1);
+            $search = $request->input('q', '');
+            $availability = $request->input('availability', '');
+            if (!is_string($search) || !is_string($availability)) {
+                throw new \App\Services\StoreProductValidation('Choose valid catalog filters.');
+            }
+            $data = $this->app->storeProducts()->catalogWorksheet($customerId, $serviceId, $search, $availability);
+            return new Response(\App\Services\StoreCatalogWorksheet::render($data), 200, [
+                'Content-Type'=>'text/csv; charset=utf-8',
+                'Content-Disposition'=>'attachment; filename="sitecritter-product-drafts-' . $serviceId . '.csv"',
+            ] + $headers);
+        } catch (\App\Services\StoreProductValidation $error) {
+            return $this->app->render('customer/store-products-unavailable', ['notice'=>$error->getMessage()], 422)->withHeaders($headers);
+        } catch (DomainException) {
+            return $this->app->render('customer/store-products-unavailable', [], 404)->withHeaders($headers);
+        } catch (Throwable) {
+            return $this->app->render('customer/store-products-unavailable', [], 503)->withHeaders($headers);
+        }
+    }
     public function create(Request $request): Response { return $this->handle($request, 'create'); }
     public function store(Request $request): Response { return $this->handle($request, 'store'); }
     public function edit(Request $request): Response { return $this->handle($request, 'edit'); }
