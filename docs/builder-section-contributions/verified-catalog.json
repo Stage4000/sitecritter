@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 678,
+  "verifiedDesigns": 694,
   "target": 1000,
-  "remaining": 322,
+  "remaining": 306,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "678 verified layouts. The latest independent course studio layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "694 verified layouts. The latest specialty showroom layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -712,6 +712,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-lighting-showroom-compare-sample-stations",
+      "source": "config/builder-section-contributions/specialty-showroom-demos.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-localization-review-roles-desk",
       "source": "config/builder-section-contributions/language-access-services.json",
       "type": "cards",
@@ -888,6 +894,12 @@
     {
       "id": "section-cards-setting-enquiry-plaques",
       "source": "config/builder-media-contributions/place-choice-plaques.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-showroom-specialty-purchase-questions-desk",
+      "source": "config/builder-section-contributions/specialty-showroom-demos.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -1098,6 +1110,18 @@
     {
       "id": "section-content-language-access-request-first-read",
       "source": "config/builder-section-contributions/language-access-services.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-lighting-finish-decision-takeaway",
+      "source": "config/builder-section-contributions/specialty-showroom-demos.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-lighting-showroom-room-first-brief",
+      "source": "config/builder-section-contributions/specialty-showroom-demos.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1528,6 +1552,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-showroom-lighting-demo-appointment-window",
+      "source": "config/builder-section-contributions/specialty-showroom-demos.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-title-led-invitation",
       "source": "config/builder-section-contributions/professional-invitations.json",
       "type": "cta",
@@ -1762,6 +1792,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-lighting-sample-visit-things-to-bring",
+      "source": "config/builder-section-contributions/specialty-showroom-demos.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-maker-fair-end-of-day-note-rule",
       "source": "config/builder-section-contributions/producer-market-editions.json",
       "type": "facts",
@@ -1924,6 +1960,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-showroom-delivery-and-collection-logistics",
+      "source": "config/builder-section-contributions/specialty-showroom-demos.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-station-information-twin-timetable",
       "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
       "type": "facts",
@@ -2068,6 +2110,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-furniture-finish-and-fabric-sample-terms",
+      "source": "config/builder-section-contributions/specialty-showroom-demos.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-group-order-reading-room",
       "source": "config/builder-section-contributions/visitor-conversations.json",
       "type": "faq",
@@ -2082,6 +2130,12 @@
     {
       "id": "section-faq-interpreter-booking-use-cases",
       "source": "config/builder-section-contributions/language-access-services.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-lighting-demo-stock-and-sample-answers",
+      "source": "config/builder-section-contributions/specialty-showroom-demos.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -2398,6 +2452,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-decor-sample-at-home-checklist",
+      "source": "config/builder-section-contributions/specialty-showroom-demos.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-dining-request-table-flags",
       "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "features",
@@ -2460,6 +2520,12 @@
     {
       "id": "section-features-framing-sample-choices-four-window",
       "source": "config/builder-section-contributions/photo-print-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-furniture-showroom-demo-checks",
+      "source": "config/builder-section-contributions/specialty-showroom-demos.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -2752,6 +2818,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-lighting-showroom-sample-request-register",
+      "source": "config/builder-section-contributions/specialty-showroom-demos.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-materials-exchange-stock-check-docket",
       "source": "config/builder-section-contributions/creative-materials-exchange.json",
       "type": "form",
@@ -2958,6 +3030,12 @@
     {
       "id": "section-gallery-course-studio-context-and-practice-board",
       "source": "config/builder-section-contributions/independent-course-studios.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-decor-showroom-light-and-surface-frames",
+      "source": "config/builder-section-contributions/specialty-showroom-demos.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -3328,6 +3406,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-lighting-consult-scope-comparison",
+      "source": "config/builder-section-contributions/specialty-showroom-demos.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-maker-materials-access-option-counter",
       "source": "config/builder-section-contributions/creative-materials-exchange.json",
       "type": "pricing",
@@ -3642,6 +3726,12 @@
     {
       "id": "section-process-jewelry-service-stop-points",
       "source": "config/builder-section-contributions/precision-care-workshops.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-process-lighting-showroom-compare-at-equal-steps",
+      "source": "config/builder-section-contributions/specialty-showroom-demos.json",
       "type": "process",
       "kind": "typed-section"
     },
@@ -3970,6 +4060,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-testimonials-showroom-demo-visitor-note-tabs",
+      "source": "config/builder-section-contributions/specialty-showroom-demos.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-testimonials-source-headed-quotations",
       "source": "config/builder-section-contributions/professional-conversations.json",
       "type": "testimonials",
@@ -4121,21 +4217,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-independent-course-overview-syllabus-lens",
-    "section-facts-course-session-at-a-glance-registration-slip",
-    "section-cta-independent-course-fit-question-side-note",
-    "section-cards-independent-course-learning-path-drawer",
-    "section-faq-course-recordings-and-session-policy",
-    "section-pricing-short-course-enrollment-option-deck",
-    "section-process-course-first-day-readiness-line",
-    "section-features-independent-course-practice-planner",
-    "section-form-independent-course-availability-enquiry",
-    "section-gallery-course-studio-context-and-practice-board",
-    "section-testimonials-course-session-reflection-tabs",
-    "section-content-course-follow-up-reading-bridge",
-    "section-facts-course-access-requirements-ledger",
-    "section-features-class-instructor-lesson-prep-strips",
-    "section-faq-small-course-materials-swap-questions",
-    "section-cards-course-after-class-resource-switches"
+    "section-content-lighting-showroom-room-first-brief",
+    "section-facts-lighting-sample-visit-things-to-bring",
+    "section-cta-showroom-lighting-demo-appointment-window",
+    "section-cards-lighting-showroom-compare-sample-stations",
+    "section-faq-lighting-demo-stock-and-sample-answers",
+    "section-pricing-lighting-consult-scope-comparison",
+    "section-process-lighting-showroom-compare-at-equal-steps",
+    "section-features-decor-sample-at-home-checklist",
+    "section-form-lighting-showroom-sample-request-register",
+    "section-gallery-decor-showroom-light-and-surface-frames",
+    "section-testimonials-showroom-demo-visitor-note-tabs",
+    "section-content-lighting-finish-decision-takeaway",
+    "section-facts-showroom-delivery-and-collection-logistics",
+    "section-features-furniture-showroom-demo-checks",
+    "section-faq-furniture-finish-and-fabric-sample-terms",
+    "section-cards-showroom-specialty-purchase-questions-desk"
   ]
 }
