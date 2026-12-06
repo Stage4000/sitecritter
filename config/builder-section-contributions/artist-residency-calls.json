@@ -1,0 +1,693 @@
+{
+  "version": 1,
+  "designs": [
+    {
+      "id": "section-content-artist-residency-call-studio-frontpiece",
+      "name": "Artist residency call studio frontpiece",
+      "industry": "Independent artist residencies",
+      "description": "A studio image and large title share the top ledge. The application context extends across two full-width strips below.",
+      "task": "Show what the residency makes room for",
+      "hierarchy": "A studio image and large title share the top ledge. The application context extends across two full-width strips below.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Show what the residency makes room for",
+        "body": "Name the kind of work the space and schedule support. Describe what a resident can expect to have, and what they should plan to supply themselves.\n\nPut the application dates and the current information pack in one place.",
+        "image_url": "/assets/builder-demos/studio-hero.webp",
+        "image_alt": "Example creative studio used for a residency introduction",
+        "style": {
+          "layout": "section-content-artist-residency-call-studio-frontpiece",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-artist-residency-application-gate-facts",
+      "name": "Artist residency application gate facts",
+      "industry": "Arts residency programs",
+      "description": "The opening note spans the widest top lane. Two lower facts share a narrow-to-wide split with clear labels.",
+      "task": "Three dates to check before applying",
+      "hierarchy": "The opening note spans the widest top lane. Two lower facts share a narrow-to-wide split with clear labels.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Three dates to check before applying",
+        "facts": [
+          {
+            "value": "Open date",
+            "label": "Check when applications start."
+          },
+          {
+            "value": "Deadline",
+            "label": "Use the stated time zone."
+          },
+          {
+            "value": "Reply date",
+            "label": "Check when the program expects to contact applicants."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-artist-residency-application-gate-facts",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cta-artist-residency-fit-ask-before-applying",
+      "name": "Artist residency fit ask before applying",
+      "industry": "Studio residency hosts",
+      "description": "The title occupies a narrow right panel while the contextual note and a short action stack on the left as a folded enquiry corner.",
+      "task": "Ask if the studio fits what you make",
+      "hierarchy": "The title occupies a narrow right panel while the contextual note and a short action stack on the left as a folded enquiry corner.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "cta",
+        "heading": "Ask if the studio fits what you make",
+        "body": "Share a short description of your work, the space you need and the dates you are considering. Ask the host which parts of the program it can confirm.",
+        "button": {
+          "label": "Ask the studio host",
+          "url": "/contact/"
+        },
+        "style": {
+          "layout": "section-cta-artist-residency-fit-ask-before-applying",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-residency-studio-use-paths-ribbon",
+      "name": "Residency studio use paths ribbon",
+      "industry": "Artist retreat studios",
+      "description": "A small first card introduces a wide studio sample to its right. The third option spans the frame below and keeps its own note and action.",
+      "task": "Choose what to check about the space",
+      "hierarchy": "A small first card introduces a wide studio sample to its right. The third option spans the frame below and keeps its own note and action.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose what to check about the space",
+        "items": [
+          {
+            "heading": "Look at the schedule",
+            "body": "Check whether the space is shared and when it is open.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about studio time",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Check the room",
+            "body": "Ask about the work surface, storage and household rules.",
+            "image_url": "/assets/builder-demos/studio-detail.webp",
+            "image_alt": "Example work-surface detail in a studio checklist",
+            "button": {
+              "label": "Ask about the room",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Ask what to bring",
+            "body": "Confirm what the host can supply before you pack or buy materials.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for a packing note",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-residency-studio-use-paths-ribbon",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-residency-submission-materials-details",
+      "name": "Residency submission materials details",
+      "industry": "Arts applications teams",
+      "description": "A wide first question reads across the frame. Two smaller responses share a clean bottom row rather than using one combined answer.",
+      "task": "What can you send with the application?",
+      "hierarchy": "A wide first question reads across the frame. Two smaller responses share a clean bottom row rather than using one combined answer.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "What can you send with the application?",
+        "entries": [
+          {
+            "question": "What kind of work sample should I send?",
+            "answer": "Use the format and limits in the current call. Pick examples that show the part of your work you want to discuss."
+          },
+          {
+            "question": "Can I send a link instead of a file?",
+            "answer": "Check which formats the program accepts and whether the review team can open the link."
+          },
+          {
+            "question": "Can I change a sample after sending it?",
+            "answer": "Ask what the program permits and how to point reviewers to the correct version."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-residency-submission-materials-details",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-pricing-artist-residency-studio-arrangement-grid",
+      "name": "Artist residency studio arrangement grid",
+      "industry": "Shared creative spaces",
+      "description": "The main choice sits in a broad left column. Two levels on the right use different lengths but keep matching action edges.",
+      "task": "Compare ways to use the studio",
+      "hierarchy": "The main choice sits in a broad left column. Two levels on the right use different lengths but keep matching action edges.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "pricing",
+        "heading": "Compare ways to use the studio",
+        "body": "Illustrative arrangements only. Confirm current charges, room details and what the program includes.",
+        "plans": [
+          {
+            "heading": "Studio period",
+            "price": "Ask for total",
+            "unit": "for listed dates",
+            "body": "Use a shared or private studio as described in the call.",
+            "badge": "Studio access",
+            "features": [
+              "Check access and storage."
+            ],
+            "featured": true,
+            "button": {
+              "label": "Ask about studio period",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Short visit",
+            "price": "Check conditions",
+            "unit": "for agreed dates",
+            "body": "Ask if a test or planning visit is offered.",
+            "badge": "Short stay",
+            "features": [
+              "Confirm what is included."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about short visit",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Group project",
+            "price": "By request",
+            "unit": "for the group",
+            "body": "Describe the team and how the space would be shared.",
+            "badge": "Group use",
+            "features": [
+              "Ask about capacity."
+            ],
+            "featured": false,
+            "button": {
+              "label": "Ask about group project",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-pricing-artist-residency-studio-arrangement-grid",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-process-artist-residency-preparation-pack",
+      "name": "Artist residency preparation pack",
+      "industry": "Artist residency coordinators",
+      "description": "Two equal starter cards lead into the wide final checklist row. The check mark stays separate from the supporting text.",
+      "task": "Prepare the application in three steps",
+      "hierarchy": "Two equal starter cards lead into the wide final checklist row. The check mark stays separate from the supporting text.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "process",
+        "heading": "Prepare the application in three steps",
+        "steps": [
+          {
+            "heading": "Read the call",
+            "body": "Check what the host supports and who can apply."
+          },
+          {
+            "heading": "Choose samples",
+            "body": "Use work that matches the scope and keep file labels clear."
+          },
+          {
+            "heading": "Check before sending",
+            "body": "Confirm the version, file limits and deadline in the current call."
+          }
+        ],
+        "style": {
+          "layout": "section-process-artist-residency-preparation-pack",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-artist-residency-stay-planning-cues",
+      "name": "Artist residency stay planning cues",
+      "industry": "Short-term artist retreats",
+      "description": "A narrow first cue and wide second cue share a row. Two long lower notes use separate framing so people can scan transport and contact details independently.",
+      "task": "Plan the stay as well as the work",
+      "hierarchy": "A narrow first cue and wide second cue share a row. Two long lower notes use separate framing so people can scan transport and contact details independently.",
+      "preview_rows": [
+        [
+          4,
+          8
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Plan the stay as well as the work",
+        "items": [
+          "Ask which spaces are included in the stay.",
+          "Confirm what you can leave in the studio overnight.",
+          "Ask how to get from arrival to the work space.",
+          "Find a contact for questions that come up before the stay."
+        ],
+        "style": {
+          "layout": "section-features-artist-residency-stay-planning-cues",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-form-artist-residency-studio-question-intake",
+      "name": "Artist residency studio question intake",
+      "industry": "Artist residency desks",
+      "description": "The title holds a tall left note. Two contact fields share the top of the right-side form above the open question area.",
+      "task": "Ask a question about the current call",
+      "hierarchy": "The title holds a tall left note. Two contact fields share the top of the right-side form above the open question area.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "form",
+        "heading": "Ask a question about the current call",
+        "intro": "Say which call you are looking at and what you need clarified. Do not attach original work or private documents to a first enquiry.",
+        "enabled": true,
+        "collect_phone": false,
+        "submit_label": "Send a residency question",
+        "success_message": "Your residency question was received.",
+        "layout": "split",
+        "style": {
+          "layout": "section-form-artist-residency-studio-question-intake",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-gallery-residency-studio-room-and-work-detail-strip",
+      "name": "Residency studio room and work detail strip",
+      "industry": "Artist residency programs",
+      "description": "One wide first image is paired with a short supporting context image. Three equally sized detail views line up below.",
+      "task": "Lay out room and work sample photos",
+      "hierarchy": "One wide first image is paired with a short supporting context image. Three equally sized detail views line up below.",
+      "preview_rows": [
+        [
+          8,
+          4
+        ],
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "content": {
+        "type": "gallery",
+        "heading": "Lay out room and work sample photos",
+        "items": [
+          "/assets/builder-demos/studio-hero.webp",
+          "/assets/builder-demos/stay-detail.webp",
+          "/assets/builder-demos/studio-detail.webp",
+          "/assets/builder-demos/advisory-detail.webp",
+          "/assets/builder-demos/advisory-hero.webp"
+        ],
+        "style": {
+          "layout": "section-gallery-residency-studio-room-and-work-detail-strip",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-testimonials-artist-residency-studio-handback-prompts",
+      "name": "Artist residency studio handback prompts",
+      "industry": "Residency evaluation teams",
+      "description": "A long opening question sets a broad first line. Two smaller notes share an uneven second row and use different caption treatment.",
+      "task": "Ask residents what helped them work",
+      "hierarchy": "A long opening question sets a broad first line. Two smaller notes share an uneven second row and use different caption treatment.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "content": {
+        "type": "testimonials",
+        "heading": "Ask residents what helped them work",
+        "quotes": [
+          {
+            "quote": "Which part of the studio setup supported your work?",
+            "name": "Example exit conversation",
+            "role": "Ask about the space",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What did you want to know before arriving?",
+            "name": "Example arrival question",
+            "role": "Improve the guide",
+            "image_url": "",
+            "image_alt": ""
+          },
+          {
+            "quote": "What would help the next resident get started?",
+            "name": "Example final question",
+            "role": "Improve the handoff",
+            "image_url": "",
+            "image_alt": ""
+          }
+        ],
+        "style": {
+          "layout": "section-testimonials-artist-residency-studio-handback-prompts",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-content-artist-residency-public-open-studio-note",
+      "name": "Artist residency public open studio note",
+      "industry": "Open studio organizers",
+      "description": "A narrow image lives below a wide heading alongside one practical visitor note. A lower full-width caption tells guests what to check.",
+      "task": "Explain what visitors can see",
+      "hierarchy": "A narrow image lives below a wide heading alongside one practical visitor note. A lower full-width caption tells guests what to check.",
+      "preview_rows": [
+        [
+          12
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          12
+        ]
+      ],
+      "media_before_body": true,
+      "body_reading_spread": true,
+      "content": {
+        "type": "content",
+        "heading": "Explain what visitors can see",
+        "body": "Say which part of the studio will be public and when visitors can arrive. Explain whether work can be photographed or handled, and ask people to follow the host's cues.\n\nTell visitors where a change in hours or entry will be posted.",
+        "image_url": "/assets/builder-demos/studio-detail.webp",
+        "image_alt": "Example studio details for an open-studio visit guide",
+        "style": {
+          "layout": "section-content-artist-residency-public-open-studio-note",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-facts-artist-studio-residency-arrival-keys",
+      "name": "Artist studio residency arrival keys",
+      "industry": "Shared artist workspaces",
+      "description": "An uneven first pair displays entry and contact. The next pair switch width to leave room for a longer load-in note.",
+      "task": "Four details to confirm before arrival",
+      "hierarchy": "An uneven first pair displays entry and contact. The next pair switch width to leave room for a longer load-in note.",
+      "preview_rows": [
+        [
+          7,
+          5
+        ],
+        [
+          4,
+          8
+        ]
+      ],
+      "content": {
+        "type": "facts",
+        "heading": "Four details to confirm before arrival",
+        "facts": [
+          {
+            "value": "Entry",
+            "label": "Use the door confirmed by the host."
+          },
+          {
+            "value": "Host",
+            "label": "Know who will meet you."
+          },
+          {
+            "value": "Time",
+            "label": "Check how long arrival takes."
+          },
+          {
+            "value": "Bringing work",
+            "label": "Ask where to unload and which spaces to leave clear."
+          }
+        ],
+        "style": {
+          "layout": "section-facts-artist-studio-residency-arrival-keys",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-features-artist-residency-end-of-stay-handoff",
+      "name": "Artist residency end of stay handoff",
+      "industry": "Studio hosts",
+      "description": "A narrow organizer starts the sequence, followed by a wider space note. Two closing notes run across separate full-width bands.",
+      "task": "Leave a useful handoff for the next person",
+      "hierarchy": "A narrow organizer starts the sequence, followed by a wider space note. Two closing notes run across separate full-width bands.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          12
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "features",
+        "heading": "Leave a useful handoff for the next person",
+        "items": [
+          "Confirm when the studio session ends.",
+          "Label anything the host agreed can stay.",
+          "Check which samples or materials to take away.",
+          "Tell the host about a space detail that needs attention."
+        ],
+        "style": {
+          "layout": "section-features-artist-residency-end-of-stay-handoff",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-faq-artist-residency-public-output-questions",
+      "name": "Artist residency public output questions",
+      "industry": "Arts residency programs",
+      "description": "The left title is isolated next to three compact right disclosures. The middle question opens inside a noticeably narrower pocket.",
+      "task": "Ask what you are expected to share",
+      "hierarchy": "The left title is isolated next to three compact right disclosures. The middle question opens inside a noticeably narrower pocket.",
+      "preview_rows": [
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ],
+      "content": {
+        "type": "faq",
+        "heading": "Ask what you are expected to share",
+        "entries": [
+          {
+            "question": "Is there a public event at the end?",
+            "answer": "Check whether an open studio, talk or display is part of the current call."
+          },
+          {
+            "question": "Can I keep work private while it is in progress?",
+            "answer": "Ask which work is meant to remain private and what the host plans to document."
+          },
+          {
+            "question": "Who owns the photos?",
+            "answer": "Check the program’s written terms before sharing or using any images."
+          }
+        ],
+        "style": {
+          "layout": "section-faq-artist-residency-public-output-questions",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    },
+    {
+      "id": "section-cards-residency-application-follow-up-resources",
+      "name": "Residency application follow up resources",
+      "industry": "Artist resource programs",
+      "description": "A two-card open leads to a wide contact note with separate action and descriptive line. It keeps three different routes easy to find.",
+      "task": "Choose the next part of the application to check",
+      "hierarchy": "A two-card open leads to a wide contact note with separate action and descriptive line. It keeps three different routes easy to find.",
+      "preview_rows": [
+        [
+          6,
+          6
+        ],
+        [
+          12
+        ]
+      ],
+      "content": {
+        "type": "cards",
+        "heading": "Choose the next part of the application to check",
+        "items": [
+          {
+            "heading": "File limits",
+            "body": "Check what sizes and formats the program accepts.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask about file limits",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Schedule",
+            "body": "Find the dates for applications and occupancy.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask for the current dates",
+              "url": "/contact/"
+            }
+          },
+          {
+            "heading": "Still have a question?",
+            "body": "Say which part of the call you are looking at and what is unclear.",
+            "image_url": "",
+            "image_alt": "",
+            "button": {
+              "label": "Ask the program host",
+              "url": "/contact/"
+            }
+          }
+        ],
+        "style": {
+          "layout": "section-cards-residency-application-follow-up-resources",
+          "tone": "light",
+          "spacing": "normal"
+        }
+      }
+    }
+  ]
+}

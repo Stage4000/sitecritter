@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 774,
-  "remainingTo1000": 226,
-  "registryDefinitions": 771,
-  "verifiedOriginalSectionDesigns": 679,
+  "acceptedFloor": 790,
+  "remainingTo1000": 210,
+  "registryDefinitions": 787,
+  "verifiedOriginalSectionDesigns": 695,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 99,
-    "content": 74,
-    "cta": 50,
-    "facts": 85,
-    "faq": 78,
-    "features": 79,
-    "form": 49,
-    "gallery": 52,
+    "cards": 101,
+    "content": 76,
+    "cta": 51,
+    "facts": 87,
+    "faq": 80,
+    "features": 81,
+    "form": 50,
+    "gallery": 53,
     "hero": 38,
-    "pricing": 56,
-    "process": 63,
-    "testimonials": 48
+    "pricing": 57,
+    "process": 64,
+    "testimonials": 49
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -1208,10 +1208,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/artist-residency-calls.json": {
+      "entries": 16,
+      "types": {
+        "content": 2,
+        "facts": 2,
+        "cta": 1,
+        "cards": 2,
+        "faq": 2,
+        "pricing": 1,
+        "process": 1,
+        "features": 2,
+        "form": 1,
+        "gallery": 1,
+        "testimonials": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "774 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "790 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -1277,22 +1294,22 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-trail-stewardship-project-first-map",
-    "section-facts-trail-volunteer-meeting-area-cues",
-    "section-cta-trail-crew-join-a-workday-tile",
-    "section-cards-trail-stewardship-volunteer-task-routes",
-    "section-faq-trail-workday-weather-and-arrival",
-    "section-pricing-trail-program-ways-to-participate",
-    "section-process-trail-workday-signin-to-wrap",
-    "section-features-trail-crew-day-notice-checklist",
-    "section-form-trail-volunteer-crewhost-enquiry",
-    "section-gallery-trail-approach-crew-briefing-moodboard",
-    "section-testimonials-trail-crew-shift-checkout-feedback",
-    "section-content-trail-update-visitor-route-note",
-    "section-facts-trail-crew-volunteer-start-readback",
-    "section-features-trail-crew-hand-off-cues",
-    "section-faq-trail-workday-accommodation-questions",
-    "section-cards-trail-stewardship-follow-up-resource-panes"
+    "section-content-artist-residency-call-studio-frontpiece",
+    "section-facts-artist-residency-application-gate-facts",
+    "section-cta-artist-residency-fit-ask-before-applying",
+    "section-cards-residency-studio-use-paths-ribbon",
+    "section-faq-residency-submission-materials-details",
+    "section-pricing-artist-residency-studio-arrangement-grid",
+    "section-process-artist-residency-preparation-pack",
+    "section-features-artist-residency-stay-planning-cues",
+    "section-form-artist-residency-studio-question-intake",
+    "section-gallery-residency-studio-room-and-work-detail-strip",
+    "section-testimonials-artist-residency-studio-handback-prompts",
+    "section-content-artist-residency-public-open-studio-note",
+    "section-facts-artist-studio-residency-arrival-keys",
+    "section-features-artist-residency-end-of-stay-handoff",
+    "section-faq-artist-residency-public-output-questions",
+    "section-cards-residency-application-follow-up-resources"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1973,6 +1990,28 @@
       "section-features-trail-crew-hand-off-cues",
       "section-faq-trail-workday-accommodation-questions",
       "section-cards-trail-stewardship-follow-up-resource-panes"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
+  },
+  "artistResidencyDraftBatch": {
+    "source": "config/builder-section-contributions/artist-residency-calls.json",
+    "ids": [
+      "section-content-artist-residency-call-studio-frontpiece",
+      "section-facts-artist-residency-application-gate-facts",
+      "section-cta-artist-residency-fit-ask-before-applying",
+      "section-cards-residency-studio-use-paths-ribbon",
+      "section-faq-residency-submission-materials-details",
+      "section-pricing-artist-residency-studio-arrangement-grid",
+      "section-process-artist-residency-preparation-pack",
+      "section-features-artist-residency-stay-planning-cues",
+      "section-form-artist-residency-studio-question-intake",
+      "section-gallery-residency-studio-room-and-work-detail-strip",
+      "section-testimonials-artist-residency-studio-handback-prompts",
+      "section-content-artist-residency-public-open-studio-note",
+      "section-facts-artist-studio-residency-arrival-keys",
+      "section-features-artist-residency-end-of-stay-handoff",
+      "section-faq-artist-residency-public-output-questions",
+      "section-cards-residency-application-follow-up-resources"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all sixteen designs."
   }

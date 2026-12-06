@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 774,
+  "verifiedDesigns": 790,
   "target": 1000,
-  "remaining": 226,
+  "remaining": 210,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "774 verified layouts. The latest trail stewardship layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "790 verified layouts. The latest artist residency layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -916,6 +916,18 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-residency-application-follow-up-resources",
+      "source": "config/builder-section-contributions/artist-residency-calls.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-residency-studio-use-paths-ribbon",
+      "source": "config/builder-section-contributions/artist-residency-calls.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-revision-handoff-feedback-ledges",
       "source": "config/builder-section-contributions/studio-dispatch-editions.json",
       "type": "cards",
@@ -1026,6 +1038,18 @@
     {
       "id": "section-content-archive-reading-room-overview-folio",
       "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-artist-residency-call-studio-frontpiece",
+      "source": "config/builder-section-contributions/artist-residency-calls.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-artist-residency-public-open-studio-note",
+      "source": "config/builder-section-contributions/artist-residency-calls.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1456,6 +1480,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-artist-residency-fit-ask-before-applying",
+      "source": "config/builder-section-contributions/artist-residency-calls.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-beginner-sports-tryout-outer-corner",
       "source": "config/builder-section-contributions/recreation-club-editions.json",
       "type": "cta",
@@ -1746,6 +1776,18 @@
     {
       "id": "section-facts-arrival-brief",
       "source": "config/builder-section-contributions/facts-and-answers.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-artist-residency-application-gate-facts",
+      "source": "config/builder-section-contributions/artist-residency-calls.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-artist-studio-residency-arrival-keys",
+      "source": "config/builder-section-contributions/artist-residency-calls.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -2224,6 +2266,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-artist-residency-public-output-questions",
+      "source": "config/builder-section-contributions/artist-residency-calls.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-association-membership-renewal-page-tabs",
       "source": "config/builder-section-contributions/member-chapter-editions.json",
       "type": "faq",
@@ -2512,6 +2560,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-residency-submission-materials-details",
+      "source": "config/builder-section-contributions/artist-residency-calls.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-restricted-access-appointment-tabs",
       "source": "config/builder-section-contributions/field-notes-editions.json",
       "type": "faq",
@@ -2628,6 +2682,18 @@
     {
       "id": "section-features-artist-print-edition-proof-milestone-shelf",
       "source": "config/builder-section-contributions/photo-print-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-artist-residency-end-of-stay-handoff",
+      "source": "config/builder-section-contributions/artist-residency-calls.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-artist-residency-stay-planning-cues",
+      "source": "config/builder-section-contributions/artist-residency-calls.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -3043,6 +3109,12 @@
       "id": "section-features-writing-room-before-leaving-edge-sheet",
       "source": "config/builder-section-contributions/focus-work-editions.json",
       "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-artist-residency-studio-question-intake",
+      "source": "config/builder-section-contributions/artist-residency-calls.json",
+      "type": "form",
       "kind": "typed-section"
     },
     {
@@ -3586,6 +3658,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-residency-studio-room-and-work-detail-strip",
+      "source": "config/builder-section-contributions/artist-residency-calls.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-screening-room-context-and-detail",
       "source": "config/builder-section-contributions/independent-screening-programs.json",
       "type": "gallery",
@@ -3642,6 +3720,12 @@
     {
       "id": "section-pricing-agency-foundation-routes",
       "source": "config/builder-section-contributions/offer-decisions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-artist-residency-studio-arrangement-grid",
+      "source": "config/builder-section-contributions/artist-residency-calls.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -3988,6 +4072,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-artist-residency-preparation-pack",
+      "source": "config/builder-section-contributions/artist-residency-calls.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-bookseller-hold-request-press-proof-rail",
       "source": "config/builder-section-contributions/independent-press-editions.json",
       "type": "process",
@@ -4308,6 +4398,12 @@
     {
       "id": "section-testimonials-annotated-columns",
       "source": "config/builder-section-contributions/quotation-reading.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-artist-residency-studio-handback-prompts",
+      "source": "config/builder-section-contributions/artist-residency-calls.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -4697,21 +4793,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-trail-stewardship-project-first-map",
-    "section-facts-trail-volunteer-meeting-area-cues",
-    "section-cta-trail-crew-join-a-workday-tile",
-    "section-cards-trail-stewardship-volunteer-task-routes",
-    "section-faq-trail-workday-weather-and-arrival",
-    "section-pricing-trail-program-ways-to-participate",
-    "section-process-trail-workday-signin-to-wrap",
-    "section-features-trail-crew-day-notice-checklist",
-    "section-form-trail-volunteer-crewhost-enquiry",
-    "section-gallery-trail-approach-crew-briefing-moodboard",
-    "section-testimonials-trail-crew-shift-checkout-feedback",
-    "section-content-trail-update-visitor-route-note",
-    "section-facts-trail-crew-volunteer-start-readback",
-    "section-features-trail-crew-hand-off-cues",
-    "section-faq-trail-workday-accommodation-questions",
-    "section-cards-trail-stewardship-follow-up-resource-panes"
+    "section-content-artist-residency-call-studio-frontpiece",
+    "section-facts-artist-residency-application-gate-facts",
+    "section-cta-artist-residency-fit-ask-before-applying",
+    "section-cards-residency-studio-use-paths-ribbon",
+    "section-faq-residency-submission-materials-details",
+    "section-pricing-artist-residency-studio-arrangement-grid",
+    "section-process-artist-residency-preparation-pack",
+    "section-features-artist-residency-stay-planning-cues",
+    "section-form-artist-residency-studio-question-intake",
+    "section-gallery-residency-studio-room-and-work-detail-strip",
+    "section-testimonials-artist-residency-studio-handback-prompts",
+    "section-content-artist-residency-public-open-studio-note",
+    "section-facts-artist-studio-residency-arrival-keys",
+    "section-features-artist-residency-end-of-stay-handoff",
+    "section-faq-artist-residency-public-output-questions",
+    "section-cards-residency-application-follow-up-resources"
   ]
 }
