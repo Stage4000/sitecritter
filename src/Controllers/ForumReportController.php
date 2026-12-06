@@ -61,8 +61,7 @@ final class ForumReportController
                     return $this->unavailable(404);
                 }
                 $search = ForumReportSearch::fromInput($request->input('q'));
-                $categoryInput = $request->input('category');
-                $category = $categoryInput === null ? null : $this->id($categoryInput);
+                $category = $this->optionalCategory($request->input('category'));
                 return $this->app->render('customer/forum-reports',
                     $reports->queue($customerId, $serviceId, $state === 'resolved', $before, $search, $category) + $navigation,
                     $search->error === '' ? 200 : 422)->withHeaders(['Cache-Control' => 'private, no-store']);
@@ -191,12 +190,20 @@ final class ForumReportController
         $query = $before === false ? ['queue_state' => $state] : ['queue_state' => $state, 'queue_before' => $before];
         $search = ForumReportSearch::fromInput($request->input('queue_q'));
         if ($search->error === '' && $search->term !== '') $query['queue_q'] = $search->term;
-        $categoryInput = $request->input('queue_category');
-        if (is_string($categoryInput) || is_int($categoryInput)) {
-            $category = filter_var($categoryInput, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
-            if ($category !== false) $query['queue_category'] = $category;
-        }
+        $category = $this->optionalCategory($request->input('queue_category'), false);
+        if ($category !== null) $query['queue_category'] = $category;
         return $query;
+    }
+
+    private function optionalCategory(mixed $value, bool $rejectInvalid = true): ?int
+    {
+        if ($value === null) return null;
+        try {
+            return $this->id($value);
+        } catch (DomainException $error) {
+            if ($rejectInvalid) throw $error;
+            return null;
+        }
     }
 
     private function id(mixed $value, int $minimum = 1): int

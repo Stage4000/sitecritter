@@ -31,7 +31,7 @@ final class ForumReportService
     {
     }
 
-    /** @return array<mixed> */
+    /** @return array<string, mixed> */
     public function queue(int $customerId, int $serviceId, bool $resolved, ?int $before, ?ForumReportSearch $search = null, ?int $categoryId = null): array
     {
         $context = $this->app->forumCategories()->workspace($customerId, $serviceId, $categoryId);

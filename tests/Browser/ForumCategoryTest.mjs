@@ -66,11 +66,14 @@ for (const width of [320, 768, 1280]) {
 
 test('keyboard users can focus every card action and repeatedly return to the scoped index', async t => {
     const { page, requests } = await fixture(t, 320);
-    const expected = ['/services/10/forum/threads?category=7', '/services/10/forum/categories/7', '/services/10/forum/threads?category=8', '/services/10/forum/categories/8'];
+    const expected = [
+        '/services/10/forum/threads?category=7', '/services/10/forum/reports?category=7', '/services/10/forum/categories/7',
+        '/services/10/forum/threads?category=8', '/services/10/forum/reports?category=8', '/services/10/forum/categories/8',
+    ];
     for (let cycle = 0; cycle < 2; cycle++) {
         const seen = [];
         const focusable=await page.locator('a[href],button,input,select,textarea,summary,[tabindex]').evaluateAll(nodes=>nodes.filter(el=>el.tabIndex>=0&&!el.disabled&&el.checkVisibility()).length+1);
-        for (let i = 0; i < focusable && seen.length < 4; i++) {
+        for (let i = 0; i < focusable && seen.length < expected.length; i++) {
             await page.keyboard.press('Tab');
             const action = await page.evaluate(() => {
                 const el = document.activeElement;
