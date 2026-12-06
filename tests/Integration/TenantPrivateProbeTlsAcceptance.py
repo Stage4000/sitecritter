@@ -23,13 +23,14 @@ import types
 
 sql = native.sql
 DEFAULT = 'default.hosting.invalid'
+HELD = 'held.second.invalid'
 
 
 class GuestTls:
     def __init__(self, directory):
         self.certs = Certificates(directory)
         self.key, self.leaf, self.chain = self.certs.issue(
-            'tenant-routes', self.certs.intermediate, names=(DEFAULT, *native.HOSTS))
+            'tenant-routes', self.certs.intermediate, names=(DEFAULT, *native.HOSTS, HELD))
         self.trust = self.certs.trust()
         self.runtime_abi = (tls.RESOLUTE_TLS_ABI
                             if os.getenv('SITECRITTER_FIXTURE_RUNTIME') == native.fpm.RESOLUTE_RUNTIME else None)
@@ -46,6 +47,9 @@ class GuestTls:
         sql.require(self.port != port, 'HTTPS requires a distinct listener')
         rendered = rendered.replace(listen, listen + f'Listen 127.0.0.1:{self.port} https\n'
                                     'SSLSessionCache none\nSSLSessionTickets Off\n')
+        rendered += (f'\n<VirtualHost 127.0.0.1:{port}>\n    ServerName {HELD}\n'
+                     '    ErrorDocument 403 "Synthetic held route stays closed"\n'
+                     '    <Location "/">\n        Require all denied\n    </Location>\n</VirtualHost>\n')
         pattern = re.compile(r'(\n<VirtualHost [^\n]+>\n    ServerName ([a-z.-]+)\n)(.*?)\n</VirtualHost>', re.S)
         names = []
         def decorate(match):
@@ -54,13 +58,13 @@ class GuestTls:
             names.append(host)
             ssl_config = (f'    SSLEngine On\n    SSLCertificateFile "{self.chain}"\n'
                           f'    SSLCertificateKeyFile "{self.key}"\n    SSLProtocol -all +TLSv1.2 +TLSv1.3\n')
-            if host != DEFAULT:
+            if host not in (DEFAULT, HELD):
                 body, count = re.subn(r'(?m)^([ ]*Require expr )"([^\n]*)"$',
                                       lambda m: m[1] + f'"%{{SSL:SSL_TLS_SNI}} == \'{host}\' && ({m[2]})"', body)
                 sql.require(count == 2, 'Both tenant allow branches must bind SNI')
             return header + ssl_config + body + '\n</VirtualHost>'
         secure = ''.join(decorate(match) for match in pattern.finditer(rendered))
-        sql.require(names == [DEFAULT, *native.HOSTS], 'Missing HTTPS fixture vhost')
+        sql.require(names == [DEFAULT, *native.HOSTS, HELD], 'Missing HTTPS fixture vhost')
         return rendered + secure + '\n'
 
     def apache_started(self, pid, port):
@@ -187,6 +191,21 @@ def rehearse(identities, unused):
                     and all(r.status == 403 and len(r.body_sha256) == 64 for r in denials['responses']),
                     'Default denial pair did not measure strict real HTTP and HTTPS refusals')
         print('[PASS] Owned default vhost returned measured, bounded HTTP and verified HTTPS 403 responses.', flush=True)
+        held_cert = tls.TLSObservation(fixture.listeners, runtime_abi=fixture.runtime_abi).observe(
+            [tls.Target(HELD, '127.0.0.1', fixture.port, tls.namespace(), fixture.trust)])['facts'][HELD]
+        held_target = dataclasses.replace(approved, host=HELD,
+                          certificate_sha256=held_cert['certificate_sha256'], chain_sha256=held_cert['chain_sha256'])
+        admission.observed()
+        held_denials = routes.HeldRoutePair(fixture.listeners, runtime_abi=fixture.runtime_abi)._measure(
+            held_target, routes.ProspectivePair.expected(held_target))
+        sql.require([row.protocol for row in held_denials['responses']] == ['http', 'https']
+                    and all(row.status == 403 and row.body_sha256 != baseline.body_sha256
+                            for row, baseline in zip(held_denials['responses'], denials['responses'], strict=True))
+                    and not admission.observed(),
+                    'Explicit held route fell back to the default or invoked the protected authorizer')
+        native.assert_site(neighbor, fixture.get(fixture.port, other, other),
+                           ['own write', f'tenant {neighbor.service_id}'])
+        print('[PASS] A distinct owned held vhost denied HTTP and verified HTTPS without authorizer calls while the neighbor served.', flush=True)
         print('[PASS] Live private route pair refused repeated challenge, certificate drift, authority drift and listener drift.', flush=True)
         path = '/prospective-probe.php?nonce=' + nonce
         expected = serving.PrivateProbeHandler.expected_body(evidence, nonce)

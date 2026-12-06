@@ -185,25 +185,14 @@ class ProspectivePair:
         v.refuse('route_response_limit')
 
 
-class DefaultRoutePair:
-    """Collect two literal default-route denials, not a full serving scope.
-
-    The approved default hostname must be absent from the current frame; the
-    first TLS chain and the live listener identities are independently pinned.
-    A network or TLS error never counts as a denial. A trusted root composer
-    still needs the remaining route cases and independent authorizer evidence.
-    """
+class _DeniedRoutePair:
+    """Shared bounded wire evidence, with no authorization or routing scope."""
     def __init__(self, listeners, *, runtime_abi=None, clock=None):
         self.listeners = listeners
         self.runtime_abi = runtime_abi
         self.clock = clock if clock is not None else tls.Clock()
 
-    def collect(self, frame, panel_host, target):
-        _, manifest, _ = v.checked_frame(frame)
-        expected = ProspectivePair.expected(target)
-        if target.host in {*v.origin_coverage(manifest, panel_host), v.a.hostname(panel_host)}:
-            v.refuse('default_route_covered')
-        return self._measure(target, expected)
+    refusal = 'default_route'
 
     def _measure(self, target, expected):
         boot, start = self.clock.sample()
@@ -215,7 +204,7 @@ class DefaultRoutePair:
             left = deadline - time.monotonic()
             if (current_boot != boot or type(now) is not int or not start <= now < start + v.a.LEASE_NS
                     or left <= 0 or tls.namespace() != target.namespace_inode):
-                v.refuse('default_route_deadline')
+                v.refuse(self.refusal + '_deadline')
             return left
 
         def observed():
@@ -223,10 +212,10 @@ class DefaultRoutePair:
             record = self.listeners()
             current_boot, now = self.clock.sample()
             if current_boot != boot:
-                v.refuse('default_route_listeners')
+                v.refuse(self.refusal + '_listeners')
             rows = tls.listener_rows(record, now)
             if record['started_ns'] < start or any(row not in rows for row in expected.values()):
-                v.refuse('default_route_listeners')
+                v.refuse(self.refusal + '_listeners')
             remaining()
 
         secure = tls.context(target.trust, runtime_abi=self.runtime_abi)
@@ -246,14 +235,52 @@ class DefaultRoutePair:
                             if (facts['certificate_sha256'] != target.certificate_sha256
                                     or facts['chain_sha256'] != target.chain_sha256
                                     or not facts['not_before_utc_s'] <= wall < facts['not_after_utc_s']):
-                                v.refuse('default_route_certificate')
+                                v.refuse(self.refusal + '_certificate')
                             reply = ProspectivePair.exchange(connection, request, remaining)
                     else:
                         reply = ProspectivePair.exchange(raw, request, remaining)
             except OSError as error:
-                raise v.a.Denied('frontend_v2_default_route_io') from error
+                raise v.a.Denied('frontend_v2_' + self.refusal + '_io') from error
             observed()
             responses.append(DefaultDeniedResponse(proto, 403, v.digest(parse_response(reply, 403))))
-        _, end = self.clock.sample()
+        end_boot, end = self.clock.sample()
+        if end_boot != boot or type(end) is not int or not start <= end < start + v.a.LEASE_NS:
+            v.refuse(self.refusal + '_deadline')
         remaining()
         return dict(started_ns=start, completed_ns=end, responses=tuple(responses))
+
+
+class DefaultRoutePair(_DeniedRoutePair):
+    """Collect two literal default-route denials, not a full serving scope.
+
+    The approved default hostname must be absent from the current frame; the
+    first TLS chain and the live listener identities are independently pinned.
+    A network or TLS error never counts as a denial. A trusted root composer
+    still needs the remaining route cases and independent authorizer evidence.
+    """
+    def collect(self, frame, panel_host, target):
+        _, manifest, _ = v.checked_frame(frame)
+        expected = ProspectivePair.expected(target)
+        if target.host in {*v.origin_coverage(manifest, panel_host), v.a.hostname(panel_host)}:
+            v.refuse('default_route_covered')
+        return self._measure(target, expected)
+
+
+class HeldRoutePair(_DeniedRoutePair):
+    """Read explicit 403s for a held name, without inferring an authorizer result.
+
+    A retired route, the panel, or any admission host cannot be substituted.
+    The immutable frame may hold the whole service or only an extra name.
+    """
+    refusal = 'held_route'
+
+    def collect(self, frame, panel_host, target):
+        _, manifest, _ = v.checked_frame(frame)
+        expected = ProspectivePair.expected(target)
+        v.origin_coverage(manifest, panel_host)
+        if target.host == panel_host or not any(
+            target.host in (row['hosts'] if row['mode'] == 'held' else row.get('held_hosts', ()))
+            for row in manifest['routes']
+        ):
+            v.refuse('held_route_not_held')
+        return self._measure(target, expected)

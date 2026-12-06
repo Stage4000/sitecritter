@@ -37,6 +37,23 @@ class DefaultRoutePairTest(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(routes.v.a.Denied, 'default_route_covered'):
                 instance.collect(frame, panel, target)
 
+    def test_held_selection_binds_manifest_and_refuses_unknown_panel_and_admitted_names(self):
+        data = fixture(second_held=True)
+        frame = Source(data).collect()
+        panel = routes.v.decode(data['plan'])['panel_host']
+        _, manifest, _ = routes.v.checked_frame(frame)
+        instance = routes.HeldRoutePair(mock.Mock(side_effect=AssertionError('Touched a socket')))
+        back = object()
+        with mock.patch.object(instance, '_measure', return_value=back) as observe:
+            held = routes.Target('held.second.invalid', 8080, 8443, 1, 1, 1, None, 'f' * 64, 'e' * 64)
+            self.assertIs(instance.collect(frame, panel, held), back)
+            observe.assert_called_once_with(held, routes.ProspectivePair.expected(held))
+            for name in (panel, 'unknown.test.invalid', manifest['routes'][0]['hosts'][0]):
+                altered = routes.dataclasses.replace(held, host=name)
+                with self.subTest(name=name), self.assertRaisesRegex(routes.v.a.Denied, 'held_route_not_held'):
+                    instance.collect(frame, panel, altered)
+            observe.assert_called_once()
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
