@@ -6,6 +6,7 @@ $previewQuery = '?' . http_build_query(array_filter([
     'from_drafts' => '1', 'topic' => $topic, 'q' => $titleSearch === '' ? null : $titleSearch, 'before' => $before,
 ], static fn ($value): bool => $value !== null), '', '&', PHP_QUERY_RFC3986);
 $filterQuery = http_build_query(['topic'=>$topic, 'q'=>$titleSearch === '' ? null : $titleSearch], '', '&', PHP_QUERY_RFC3986);
+$editQuery = ($filterQuery !== '' || $before !== null) ? $previewQuery : '';
 $filteredPath = $articlesPath . ($filterQuery !== '' ? '?' . $filterQuery : '');
 $newestForTopic = $articlesPath . ($topic === null ? '' : '?topic=' . rawurlencode($topic));
 $olderArticlesPath = $nextBefore === null ? null : $filteredPath . ($filterQuery === '' ? '?' : '&') . 'before=' . (int)$nextBefore;
@@ -117,7 +118,7 @@ $currentListPath = $filteredPath . ($before === null ? '' : ($filterQuery === ''
                     <p class="mt-2 mb-1 text-break"><?= e($savedSummary) ?></p>
                 <?php endif; ?>
                 <div class="d-flex flex-wrap gap-2 mt-2">
-                    <a class="site-link" href="<?= e($draftPath) ?>"
+                    <a class="site-link" href="<?= e($draftPath . $editQuery) ?>"
                         aria-label="Edit draft: <?= e($draftTitle) ?>">Edit draft</a>
                     <a class="site-link" href="<?= e($draftPath . '/preview' . $previewQuery) ?>"
                         aria-label="Preview saved draft: <?= e($draftTitle) ?>">Preview saved draft</a>

@@ -59,7 +59,7 @@ try {
     $requestUrl = $argv[1] ?? '';
     $path = (string) parse_url($requestUrl, PHP_URL_PATH);
     parse_str((string) parse_url($requestUrl, PHP_URL_QUERY), $query);
-    if (!preg_match('~^/services/([1-9][0-9]*)/articles(?:/([1-9][0-9]*)/preview)?$~D', $path, $parts)) {
+    if (!preg_match('~^/services/([1-9][0-9]*)/articles(?:/([1-9][0-9]*)(/preview)?)?$~D', $path, $parts)) {
         exit(2);
     }
     $controller = new App\Controllers\BlogController($app);
@@ -68,7 +68,7 @@ try {
         $params['articleId'] = $parts[2];
     }
     $request = new App\Http\Request('GET', $path, $query, [], '', [], [], $params);
-    $response = isset($parts[2]) ? $controller->preview($request) : $controller->index($request);
+    $response = isset($parts[2]) ? (isset($parts[3]) ? $controller->preview($request) : $controller->edit($request)) : $controller->index($request);
     ob_start();
     $response->send();
     $html = (string) ob_get_clean();

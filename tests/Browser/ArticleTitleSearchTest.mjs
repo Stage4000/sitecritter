@@ -25,6 +25,17 @@ for(const width of [390,1280])test('search saved article titles while keeping to
     const back=page.getByRole('link',{name:'Back to saved drafts',exact:true});
     assert.match(await back.getAttribute('href'),new RegExp('topic=Tips%20%26%20Tools.*q=Tip.*before='+before+'#article-draft-2'));
     await back.press('Enter');await search.waitFor();assert.equal(await search.inputValue(),'Tip');
+    await page.getByRole('link',{name:'Edit draft: Tip 2',exact:true}).press('Enter');
+    await page.getByRole('heading',{name:'Edit article draft',exact:true}).waitFor();
+    const returnHref=await back.getAttribute('href');
+    assert.match(returnHref,new RegExp('topic=Tips%20%26%20Tools.*q=Tip.*before='+before+'#article-draft-2'));
+    const action=new URL(await page.locator('form[data-article-draft]').getAttribute('action'),origin);
+    assert.equal(action.pathname,'/services/10/articles/2');
+    assert.equal(action.searchParams.get('before'),before);
+    assert.equal(action.searchParams.get('q'),'Tip');
+    await back.press('Enter');
+    await page.waitForURL(origin+returnHref);
+    assert.equal(await search.inputValue(),'Tip');
     await page.getByRole('link',{name:'Clear topic',exact:true}).press('Enter');
     assert.equal(new URL(page.url()).searchParams.get('q'),'Tip');assert.equal(new URL(page.url()).searchParams.has('topic'),false);
     await search.fill('%_!');await page.getByRole('button',{name:'Filter drafts',exact:true}).press('Enter');

@@ -2,12 +2,14 @@
 $articleId=isset($article['id'])?(int)$article['id']:null;
 $base='/services/'.(int)$service['id'].'/articles';
 $recoveryRequired=$recoveryRequired??false;
+$draftListContext = $articleDraftListContext ?? '';
 $structuredBody=($values['body_mode']??null)==='structured'||is_array($values['body']??null);
 $savedTopic = $article['content']['category'] ?? '';
 ?>
 <div class="site-workspace"><p><?= e($website['name']) ?></p><h1><?= $articleId===null?'Write an article':'Edit article draft' ?></h1>
 <?php require __DIR__.'/partials/site-navigation.php';require __DIR__.'/partials/article-style.php'; ?>
 <script src="/assets/article-text-limits.js?v=article-text-limits-1" defer></script>
+<p><a class="site-link" href="<?= e($articleListReturnPath ?? $base) ?>">Back to saved drafts</a></p>
 <p><strong>Private draft — not published.</strong><?php if(!$recoveryRequired): ?> Saving here does not change your live website.<?php endif; ?></p>
 <?php if (isset($draftCopySource)): ?>
 <div class="article-notice"><strong>Unsaved copy of saved version <?= (int)$draftCopySource['revision'] ?>: <?= e($draftCopySource['title']) ?>.</strong>
@@ -22,7 +24,7 @@ Review the copied text, title, web address and search details, then choose Save 
 <a class="site-link" target="_blank" rel="noopener" href="<?= e($articleId===null?$base:$base.'/'.$articleId) ?>"><?= $articleId===null?'Check your article list (new tab)':'Open latest saved draft (new tab)' ?></a>
 <div class="article-form" data-article-draft data-unsaved="true" data-save-paused="true">
 <?php else: ?>
-<form class="article-form" data-article-draft data-inline-article="<?= $articleId!==null && !empty($draftIdentity) && !$structuredBody?'true':'false' ?>" data-service-id="<?= e((string)$service['id']) ?>" data-article-id="<?= e((string)($articleId??'')) ?>" data-unsaved="<?= $unsaved?'true':'false' ?>" method="post" action="<?= e($base.'/'.($articleId??'new')) ?>">
+<form class="article-form" data-article-draft data-inline-article="<?= $articleId!==null && !empty($draftIdentity) && !$structuredBody?'true':'false' ?>" data-service-id="<?= e((string)$service['id']) ?>" data-article-id="<?= e((string)($articleId??'')) ?>" data-unsaved="<?= $unsaved?'true':'false' ?>" method="post" action="<?= e($base.'/'.($articleId??'new').$draftListContext) ?>">
 <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="revision" value="<?= e((string)$revision) ?>">
 <?php if ($articleId!==null): ?><input type="hidden" name="draft_identity" value="<?= e($draftIdentity??'') ?>"><?php endif; ?>
 <?php endif; ?>
@@ -53,7 +55,7 @@ Review the copied text, title, web address and search details, then choose Save 
 <div class="alert site-notice" data-article-feedback tabindex="-1" hidden><p data-article-message></p><a class="site-link" data-article-recovery href="<?= e($base.'/'.$articleId) ?>" target="_blank" rel="noopener noreferrer" hidden>Open latest saved draft (new tab) to compare</a></div>
 <p data-article-loaded-guidance hidden>Preview opens saved content; save newer edits first. The version list below was loaded when this editor opened. <a href="<?= e($base.'/'.$articleId) ?>" target="_blank" rel="noopener noreferrer">Open a fresh saved draft (new tab)</a> to refresh it.</p>
 <?php endif; ?>
-<div class="article-actions"><button type="submit">Save draft</button><?php if ($articleId!==null): ?><button type="button" data-article-discard aria-describedby="article-discard-help" hidden>Discard unsaved edits</button><?php endif; ?><?php if($articleId!==null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/preview') ?>">Preview saved draft (new tab)</a><?php endif; ?>
+<div class="article-actions"><button type="submit">Save draft</button><?php if ($articleId!==null): ?><button type="button" data-article-discard aria-describedby="article-discard-help" hidden>Discard unsaved edits</button><?php endif; ?><?php if($articleId!==null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/preview'.$draftListContext) ?>">Preview saved draft (new tab)</a><?php endif; ?>
 <?php if ($articleId!==null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/download') ?>" aria-describedby="article-text-copy-help">Download latest saved text</a><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/download?format=json') ?>">Download saved article source (JSON)</a><?php endif; ?>
 <?php if ($articleId!==null): ?><a class="site-link" data-article-copy-link href="<?= e($base . '/new?from_article=' . $articleId . '&from_version=' . (int)($article['revision']??$revision)) ?>" target="_blank" rel="noopener">Start another article from saved text (new tab)</a><?php endif; ?>
 <?php if ($articleId!==null): ?><a class="site-link" data-article-topic-preview target="_blank" rel="noopener" href="<?= e('/services/' . (int) $service['id'] . '/builder/blog-layout/preview?topic=' . rawurlencode($savedTopic)) ?>"<?= $savedTopic===''?' hidden':'' ?>>Preview saved topic archive (new tab)</a><?php endif; ?></div>

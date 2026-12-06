@@ -128,6 +128,7 @@ return [
             $archivePath = $indexPath . '?topic=' . rawurlencode($topic);
             $articlesPath = '/services/10/articles';
             $topicPath = $articlesPath . '?topic=' . rawurlencode($topic);
+            $editTopicQuery = '?from_drafts=1&amp;topic=' . rawurlencode($topic);
             $pdo->exec("UPDATE websites SET theme_json = '{\"accent\":\"#763ab7\"}' WHERE id = 20");
             $oldest = $real->blog()->saveDraft(1, 10, null, ['title' => 'First match', 'category' => ' ' . $topic . ' '], 0, 1);
             $matching = [$oldest];
@@ -155,7 +156,7 @@ return [
             test_assert_true(str_contains($filteredDrafts, 'Saved drafts for Café &amp; coast / &quot;A&quot;'));
             test_assert_true(str_contains($filteredDrafts, 'href="' . $topicPath . '&amp;before=' . $cursor . '">Older articles'));
             test_assert_true(str_contains($filteredDrafts, 'href="' . $articlesPath . '">Clear topic'));
-            test_assert_same(1, preg_match('~href="' . preg_quote($articlesPath . '/' . $matching[26], '~')
+            test_assert_same(1, preg_match('~href="' . preg_quote($articlesPath . '/' . $matching[26] . $editTopicQuery, '~')
                 . '"\s+aria-label="Edit draft: Matching draft 27">Edit draft</a>~', $filteredDrafts));
             foreach (['Foreign match', 'Other topic draft', 'Case variant', 'Accent variant', 'First match'] as $excluded) {
                 test_assert_true(!str_contains($filteredDrafts, $excluded));
@@ -163,7 +164,7 @@ return [
             [$status, $filteredOlder] = $send('GET', $articlesPath, [], ['topic' => $topic, 'before' => (string) $cursor]);
             test_assert_same(200, $status);
             test_assert_same(2, substr_count($filteredOlder, '<article class="message-card">'));
-            test_assert_same(1, preg_match('~href="' . preg_quote($articlesPath . '/' . $oldest, '~')
+            test_assert_same(1, preg_match('~href="' . preg_quote($articlesPath . '/' . $oldest . $editTopicQuery . '&amp;before=' . $cursor, '~')
                 . '"\s+aria-label="Edit draft: First match">Edit draft</a>~', $filteredOlder));
             test_assert_true(str_contains($filteredOlder, 'href="' . $topicPath . '">Newest articles'));
             test_assert_true(str_contains($send('GET', $articlesPath, [], ['topic' => 'Unknown topic'])[1], 'No saved drafts use Unknown topic'));
@@ -199,7 +200,7 @@ return [
 
             $real->blog()->saveDraft(1, 10, $oldest, ['title' => 'First match', 'category' => 'New topic'], 1, 1);
             test_assert_true(!str_contains($send('GET', $articlesPath, [], ['topic' => $topic, 'before' => (string) $cursor])[1], 'First match'));
-            test_assert_same(1, preg_match('~href="' . preg_quote($articlesPath . '/' . $oldest, '~')
+            test_assert_same(1, preg_match('~href="' . preg_quote($articlesPath . '/' . $oldest . '?from_drafts=1&amp;topic=New%20topic', '~')
                 . '"\s+aria-label="Edit draft: First match">Edit draft</a>~',
                 $send('GET', $articlesPath, [], ['topic' => 'New topic'])[1]));
             test_assert_true(!str_contains($send('GET', $indexPath, [], ['topic' => $topic, 'before' => (string) $cursor])[1], 'First match'));
