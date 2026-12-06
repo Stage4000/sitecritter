@@ -25,6 +25,7 @@ PROFILE = '/etc/sitecritter/frontend-serving-v2.profile.json'
 LIMIT = 4 * 1024 * 1024
 SCOPES = {'process', 'modules', 'listeners', 'cohort', 'drain', 'cutover', 'tls', 'routing'}
 PROFILE_VERSION = 4
+PROSPECTIVE_PROFILE_VERSION = 5
 CONTEXT_KEYS = {'activation_id', 'service_id', 'customer_id', 'job_id', 'attempt_id', 'runtime_job_id',
                 'runtime_attempt_id', 'epoch_before', 'epoch_after', 'payload', 'origin', 'pins',
                 'fpm_binding', 'notice_activation_id'}
@@ -301,7 +302,8 @@ def profile(snapshot):
     accepted, value = decode(snapshot.acceptance, 8192), decode(snapshot.profile)
     keys(accepted, {'version', 'purpose', 'profile_sha256', 'bundle_sha256', 'source_sha256', 'producer_sha256', 'boot_id', 'minimum_generation', 'evidence_sha256'})
     keys(value, {'version', 'purpose', 'panel_host', 'bootstrap_mpm_generation', 'executable_images', 'apache_configuration', 'expected'})
-    if (type(accepted['version']) is not int or accepted['version'] != PROFILE_VERSION or value['version'] != PROFILE_VERSION or type(value['version']) is not int
+    if (type(accepted['version']) is not int or accepted['version'] not in (PROFILE_VERSION, PROSPECTIVE_PROFILE_VERSION)
+            or type(value['version']) is not int or value['version'] != accepted['version']
             or accepted['purpose'] != 'native-frontend-serving-acceptance' or value['purpose'] != 'frontend-serving-profile'
             or accepted['profile_sha256'] != digest(snapshot.profile)
             or type(accepted['boot_id']) is not str or re.fullmatch('[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', accepted['boot_id']) is None):
@@ -445,6 +447,52 @@ class ProfileModuleObservation:
         return dict(started_ns=start, completed_ns=end, facts=measured['facts'])
 
 
+def prospective_marker_digest(host, protocol, service_id, customer_id, attempt_id, generation):
+    if a.hostname(host) != host or protocol not in ('http', 'https'):
+        refuse('prospective_marker')
+    return digest(canonical(dict(purpose='private-frontend-probe-body', host=host, protocol=protocol,
+                                 service_id=identity(service_id), customer_id=identity(customer_id),
+                                 runtime_attempt_id=identity(attempt_id), fpm_generation=identity(generation))))
+
+
+def prospective_rows(manifest, contexts):
+    output = {}
+    for route in manifest['routes']:
+        if route['mode'] != 'admission':
+            continue
+        sid, cid = route['service_id'], route['customer_id']
+        binding = contexts[sid]['fpm_binding']
+        for host in route['hosts']:
+            for proto in ('http', 'https'):
+                output[f'{host}:{proto}'] = prospective_marker_digest(host, proto, sid, cid, binding['attempt_id'],
+                                                                        binding['generation'])
+    return output
+
+
+def review_challenges(routing, markers):
+    """Compare only the stable projection, after checking each distinct wire digest."""
+    if type(routing) is not dict:
+        refuse('prospective_routing')
+    checked, seen = dict(routing), set()
+    forbidden = set(markers.values()) | {'0' * 64, digest(b'')}
+    for name, marker in markers.items():
+        row = routing.get(name)
+        if type(row) is not dict or row.get('marker_sha256') != marker or 'body_sha256' in row:
+            refuse('prospective_marker')
+        challenge = sha(row.get('challenge_body_sha256'))
+        if challenge in seen or challenge in forbidden:
+            refuse('prospective_challenge')
+        seen.add(challenge)
+        checked[name] = {k:v for k,v in row.items() if k != 'challenge_body_sha256'}
+    return checked
+
+
+def challenges(proof):
+    # Called only with a complete proof already validated against its profile.
+    return {row['challenge_body_sha256'] for row in proof['observations']['routing']['facts'].values()
+            if 'challenge_body_sha256' in row}
+
+
 def validate(snapshot, clock, *, _historical=False):
     if type(snapshot) is not Snapshot:
         refuse('snapshot')
@@ -516,6 +564,9 @@ def validate(snapshot, clock, *, _historical=False):
         bindings.update({f'route:{sid}:{key}': value for key, value in context['fpm_binding'].items()})
         bindings[f'route:{sid}:activation_id'] = context['activation_id']
         bindings[f'route:{sid}:context_sha256'] = digest(php_json(context))
+    markers = prospective_rows(manifest, contexts) if plan['version'] == PROSPECTIVE_PROFILE_VERSION else {}
+    for name, marker in markers.items():
+        bindings[f'prospective:{name}'] = marker
     measured = {}
     for scope, observation in observations.items():
         keys(observation, {'started_ns', 'completed_ns', 'facts'})
@@ -524,7 +575,9 @@ def validate(snapshot, clock, *, _historical=False):
                 or not _historical and now >= start + a.LEASE_NS):
             refuse('observation_time')
         starts.append(start); measured[scope] = observation['facts']
-        if scope not in ('cohort', 'drain') and canonical(measured[scope]) != canonical(resolve(plan['expected'][scope], bindings)):
+        projected = (review_challenges(measured[scope], markers)
+                     if scope == 'routing' and plan['version'] == PROSPECTIVE_PROFILE_VERSION else measured[scope])
+        if scope not in ('cohort', 'drain') and canonical(projected) != canonical(resolve(plan['expected'][scope], bindings)):
             refuse('observation_scope')
     if proof['observed_ns'] != min(starts):
         refuse('observation_start')
@@ -608,12 +661,15 @@ def validate(snapshot, clock, *, _historical=False):
         refuse('probe_coverage')
     admitted_hosts = {host: row for row in manifest['routes'] if row['mode'] == 'admission' for host in row['hosts']}
     for case, probe in routing.items():
-        keys(probe, {'host', 'sni', 'protocol', 'status', 'body_sha256', 'frontend_generation', 'authorizer_generation', 'service_id', 'customer_id', 'handler'})
+        common = {'host', 'sni', 'protocol', 'status', 'frontend_generation', 'authorizer_generation', 'service_id', 'customer_id', 'handler'}
+        keys(probe, common | ({'marker_sha256', 'challenge_body_sha256'} if case in markers else {'body_sha256'}))
         if (probe['protocol'] not in ('http', 'https') or type(probe['status']) is not int or probe['status'] != 0 and not 100 <= probe['status'] < 600
                 or type(probe['frontend_generation']) is not int or probe['frontend_generation'] != manifest['generation']
                 or probe['handler'] not in ('denied', 'fpm', 'panel', 'tls-refused') or type(probe['host']) is not str or type(probe['sni']) is not str):
             refuse('probe')
-        sha(probe['body_sha256']); counter(probe['authorizer_generation']); counter(probe['service_id']); counter(probe['customer_id'])
+        if case not in markers:
+            sha(probe['body_sha256'])
+        counter(probe['authorizer_generation']); counter(probe['service_id']); counter(probe['customer_id'])
         host, kind = case.rsplit(':', 1)
         expected_protocol = 'http' if kind == 'http' else 'https'
         if (probe['protocol'] != expected_protocol or expected_protocol == 'http' and probe['sni'] != ''
@@ -627,7 +683,7 @@ def validate(snapshot, clock, *, _historical=False):
             if kind == 'old-authorizer' and probe['authorizer_generation'] >= manifest['generation']:
                 refuse('probe_authorizer')
         rejected = (probe['status'], probe['handler']) in ((403, 'denied'), (0, 'tls-refused'))
-        if probe['status'] == 0 and (probe['protocol'] != 'https' or probe['handler'] != 'tls-refused' or probe['body_sha256'] != digest(b'')):
+        if probe['status'] == 0 and (probe['protocol'] != 'https' or probe['handler'] != 'tls-refused' or probe.get('body_sha256') != digest(b'')):
             refuse('tls_refusal')
         if case.startswith('default:') and (not rejected or probe['service_id'] != 0 or probe['customer_id'] != 0
                                             or a.hostname(probe['host']) in names + [plan['panel_host']]):
@@ -733,13 +789,31 @@ def primary(frame, manifest, contexts, *, renewal=False, held=None):
     return leases, arms
 
 
+def checked_frame(frame):
+    """Validate the exact immutable manifests and matching candidate bytes."""
+    if type(frame) is not Frame:
+        refuse('source_frame')
+    artifact, manifest, contexts = pair(frame.artifact, frame.manifest)
+    candidate = decode(frame.candidate, 16 * 1024 * 1024, ordered=True)
+    if (type(candidate) is not dict or list(candidate) != [row['name'] for row in artifact['fragments']]
+            or digest(frame.candidate) != manifest['candidate_sha256']
+            or any(type(candidate[row['name']]) is not str or not 0 < len(candidate[row['name']].encode()) <= 65536
+                   or digest(candidate[row['name']].encode()) != row['sha256'] for row in artifact['fragments'])):
+        refuse('candidate')
+    return artifact, manifest, contexts
+
+
 class Producer:
     """Only a trusted root source selects work; publish accepts no JSON argument.
 
     source.lease(frame) must acquire the existing global lease, affected service
     leases in ID order, and verify the root journal/hold and primary identities.
     collect() must use current primary authority, including an owned armed edge
-    or separately authorized running stop. There is no implementation by default.
+    or separately authorized running stop, and validate the original storage
+    anchor. Under the same lease revalidate() obtains a fresh authoritative frame
+    without requiring the old floor or an unspent reservation after the writer
+    enters pending. The store still checks each exact owned replacement. There
+    is no implementation or fallback by default.
     The observer must genuinely measure all eight finite scopes, including private
     prospective admission probes. A disabled cohort cannot supply the 200/FPM
     measurements required here. Production source/observer composition is open.
@@ -765,15 +839,10 @@ class Producer:
 
     def _publish(self, renewal):
         initial = self.source.collect()
-        if type(initial) is not Frame:
-            refuse('source_frame')
-        artifact, manifest, contexts = pair(initial.artifact, initial.manifest)
-        candidate = decode(initial.candidate, 16 * 1024 * 1024, ordered=True)
-        if (type(candidate) is not dict or list(candidate) != [row['name'] for row in artifact['fragments']]
-                or digest(initial.candidate) != manifest['candidate_sha256']
-                or any(type(candidate[row['name']]) is not str or not 0 < len(candidate[row['name']].encode()) <= 65536
-                       or digest(candidate[row['name']].encode()) != row['sha256'] for row in artifact['fragments'])):
-            refuse('candidate')
+        artifact, manifest, contexts = checked_frame(initial)
+        revalidate = getattr(self.source, 'revalidate', None)
+        if not callable(revalidate):
+            refuse('revalidation_unavailable')
         with self.source.lease(initial), self.store.writer_lease():
             head = self.store.head(self.clock, None if renewal else self.reservation)
             accepted_raw, profile_raw, floor_raw, previous = head
@@ -803,10 +872,16 @@ class Producer:
                         refuse('carry_context')
             held_frame = self.store.reserved_frame(self.reservation) if not renewal else None
             leases, arms = primary(initial, manifest, contexts, renewal=renewal, held=held_frame)
-            def current():
+            def checked(read):
                 self.policy.assert_enabled()
-                if self.source.collect() != initial or self.store.inputs() != (accepted_raw, profile_raw):
+                if read() != initial or self.store.inputs() != (accepted_raw, profile_raw):
                     refuse('producer_changed')
+
+            def current():
+                checked(self.source.collect)
+
+            def during_write():
+                checked(revalidate)
             current(); observed_utc = self.clock.utc()
             measurements = self.observer.observe(initial, accepted_raw, profile_raw, previous)
             completed_utc = self.clock.utc(); boot, now = self.clock.sample()
@@ -827,9 +902,13 @@ class Producer:
                          previous_generation=previous_floor['generation'], previous_workers=previous_workers,
                          previous_mpm_generation=previous_mpm, previous_ownership=previous_ownership)
             snapshot = Snapshot(accepted_raw, profile_raw, canonical(floor), canonical(proof), initial.artifact, initial.manifest)
-            validate(snapshot, self.clock); current()
-            self.store.commit(head, snapshot, current)
+            validate(snapshot, self.clock)
+            if (previous is not None and plan['version'] == PROSPECTIVE_PROFILE_VERSION
+                    and challenges(proof) & challenges(old_proof)):
+                refuse('prospective_challenge_replay')
             current()
+            self.store.commit(head, snapshot, current, during_write)
+            during_write()
             if self.store.read() != snapshot:
                 refuse('publication_unconfirmed')
             validate(snapshot, self.clock)

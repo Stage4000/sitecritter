@@ -27,5 +27,15 @@ if (!$row||$row['phase']!==($argv[1]==='accepted'?'accepted':$argv[1])) { throw 
 $context=FrontendActivationLedger::decode($row['context_json']);
 $q=$pdo->prepare('SELECT status FROM jobs WHERE id=:id');$q->execute(['id'=>$context['job_id']]);
 $row['claim_status']=$q->fetchColumn();$row['lease_sequence']=(int)$row['lease_sequence'];
-$sql=$argv[1]==='accepted'?(new CurrentAdmissionAuthority($pdo,'panel.sitecritter.invalid'))->currentActivated(frontend_activation_request()):null;
-echo FrontendActivationLedger::json(['row'=>$row,'sql'=>$sql]);
+$authority=new CurrentAdmissionAuthority($pdo,'panel.sitecritter.invalid');
+$sql=$argv[1]==='accepted'?$authority->currentActivated(frontend_activation_request()):null;
+$privateProbe=null;
+if ($argv[1]==='armed') {
+    $privateProbe=$authority->currentArmedProbe(frontend_activation_request(),$context['activation_id'],$context['job_id'],
+        $context['attempt_id'],$context['pins']['generation'],hash('sha256',$row['context_json']),hash('sha256',$row['receipt_json']));
+}
+$privateHold=$argv[1]==='prepared'
+    ?(new FrontendActivationLedger($pdo))->currentPreparedHold($context['activation_id'],$context['job_id'],
+        $context['attempt_id'],hash('sha256',$row['context_json']))
+    :null;
+echo FrontendActivationLedger::json(['row'=>$row,'sql'=>$sql,'private_probe'=>$privateProbe,'private_hold'=>$privateHold]);

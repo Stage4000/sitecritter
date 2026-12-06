@@ -322,6 +322,142 @@ activation_scenario($server,$serverDsn,static function(string $database,$app,PDO
     test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
     echo "[PASS] Competing/replacement reproof attempts cannot adopt old or prepared successor work\n";
 });
+
+activation_scenario($server,$serverDsn,static function(string $database,$app,PDO $pdo,$observer,array $job,$activation) use($serverDsn): void {
+    require_once dirname(__DIR__,2).'/native/current-frontend-inventory.php';
+    require_once dirname(__DIR__,2).'/native/frontend-bridge.php';
+    $readPdo=activation_database($serverDsn,$database);
+    $reader=new SiteCritter\Native\CurrentAdmissionAuthority($readPdo,'panel.control.invalid');
+    $inventory=new SiteCritter\Native\CurrentFrontendInventory($readPdo);
+    $canonical=SiteCritter\Native\FrontendSourceBridge::canonical(
+        $inventory->read((int)$job['id'],(int)$job['attempt_id'],'start')['inventory']);
+    $observer->inputOverrides=['inventory_sha256'=>hash('sha256',$canonical)];
+    $observer->hook=static function(string $stage) use($database,$pdo,$job,$reader,$inventory,$canonical): void {
+        if ($stage!=='publish') { return; }
+        $row=$pdo->query('SELECT * FROM hosting_frontend_activations')->fetch(PDO::FETCH_ASSOC);
+        $receipt=FrontendActivationLedger::decode($row['receipt_json']);
+        $identity=[(int)$row['id'],(int)$job['id'],(int)$job['attempt_id'],$receipt['generation'],
+            hash('sha256',$row['context_json']),hash('sha256',$row['receipt_json'])];
+        $request=frontend_activation_request();
+        $projection=$reader->currentArmedProbe($request,...$identity);
+        test_assert_same('running',$projection['activation_claim_status']);
+        test_assert_same($identity[5],$projection['activation_receipt_sha256']);
+        $held=static fn()=>$inventory->readArmedHold($request['host'],'panel.control.invalid',...$identity);
+        test_assert_same(['context_json'=>$row['context_json'],'receipt_json'=>$row['receipt_json'],'inventory_json'=>$canonical],$held());
+        $wrong=$identity;$wrong[5]=str_repeat('0',64);
+        test_assert_throws(static fn()=>$inventory->readArmedHold($request['host'],'panel.control.invalid',...$wrong),
+            RuntimeException::class,'frontend_inventory_armed_hold_refused');
+        test_assert_throws(static fn()=>$inventory->readArmedHold('other.customer.invalid','panel.control.invalid',...$identity),
+            RuntimeException::class,'admission_denied');
+        test_assert_throws(static fn()=>$reader->currentActivated($request),RuntimeException::class,'admission_denied');
+        $competing=activation_competitor($database,'suspend');
+        test_assert_same('COMMITTED',$competing['status']);
+        test_assert_throws(static fn()=>$reader->currentArmedProbe($request,...$identity),RuntimeException::class);
+        test_assert_throws($held,RuntimeException::class,'admission_denied');
+        throw new RuntimeException('private_probe_finished_without_publication');
+    };
+    test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'private_probe_finished_without_publication');
+    test_assert_same('armed',$pdo->query('SELECT phase FROM hosting_frontend_activations')->fetchColumn());
+    test_assert_same('held',$activation->deliveryStatus(1));
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+    echo "[PASS] Private armed SQL evidence and inventory refuse wrong identity and committed suspension without public admission\n";
+});
+activation_scenario($server,$serverDsn,static function(string $database,$app,PDO $pdo,$observer,array $job,$activation) use($serverDsn): void {
+    require_once dirname(__DIR__,2).'/native/current-frontend-inventory.php';
+    require_once dirname(__DIR__,2).'/native/frontend-bridge.php';
+    $readPdo=activation_database($serverDsn,$database);
+    $primary=new FrontendActivationLedger($readPdo);
+    $inventory=new SiteCritter\Native\CurrentFrontendInventory($readPdo);
+    $canonical=SiteCritter\Native\FrontendSourceBridge::canonical(
+        $inventory->read((int)$job['id'],(int)$job['attempt_id'],'start')['inventory']);
+    $observer->inputOverrides=['inventory_sha256'=>hash('sha256',$canonical)];
+    $observer->hook=static function(string $stage) use($database,$job,$primary,$inventory,$canonical): void {
+        if ($stage!=='hold') { return; }
+        $row=$primary->record(1);
+        $identity=[(int)$row['id'],(int)$job['id'],(int)$job['attempt_id'],hash('sha256',$row['context_json'])];
+        test_assert_same($row['context_json'],$primary->currentPreparedHold(...$identity));
+        test_assert_same(['context_json'=>$row['context_json'],'inventory_json'=>$canonical],$inventory->readPreparedHold(...$identity));
+        test_assert_same('COMMITTED',activation_competitor($database,'suspend')['status']);
+        test_assert_throws(static fn()=>$primary->currentPreparedHold(...$identity),RuntimeException::class);
+        test_assert_throws(static fn()=>$inventory->readPreparedHold(...$identity),RuntimeException::class);
+        throw new RuntimeException('prepared_hold_finished_without_effects');
+    };
+    test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'prepared_hold_finished_without_effects');
+    test_assert_same('prepared',$pdo->query('SELECT phase FROM hosting_frontend_activations')->fetchColumn());
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+    echo "[PASS] Prepared primary projection refuses after a separate committed suspension before root effects\n";
+});
+
+/** Exercise actual SQL reads through the constructor-only Python source. The
+ * pipes, profile and owned filesystem are fixtures, never deployed wiring.
+ * The Python peer and all its subprocesses have one bounded Linux deadline.
+ */
+foreach ([false,true] as $suspend) {
+    activation_scenario($server,$serverDsn,static function(string $database,$app,PDO $pdo,$observer,array $job,$activation) use($serverDsn,$suspend): void {
+        $readerPdo=activation_database($serverDsn,$database);
+        $ledger=new FrontendActivationLedger($readerPdo);
+        $inventory=new SiteCritter\Native\CurrentFrontendInventory($readerPdo);
+        $canonical=SiteCritter\Native\FrontendSourceBridge::canonical(
+            $inventory->read((int)$job['id'],(int)$job['attempt_id'],'start')['inventory']);
+        $pipes=[];$diagnostics=tmpfile();
+        test_assert_true(is_resource($diagnostics));
+        $peer=proc_open(['timeout','--signal=TERM','--kill-after=2s','18s','python3',
+            dirname(__DIR__).'/Fixtures/FrontendPreparedHoldPrimary.py'],[0=>['pipe','r'],1=>['pipe','w'],2=>$diagnostics],$pipes);
+        test_assert_true(is_resource($peer));
+        try {
+            $receive=static function() use($pipes): array {
+                $line=fgets($pipes[1],65538);
+                if (!is_string($line)||!str_ends_with($line,"\n")||strlen($line)>65536) {
+                    throw new RuntimeException('prepared_hold_peer_packet');
+                }
+                return json_decode($line,true,16,JSON_THROW_ON_ERROR);
+            };
+            $send=static function(array $value) use($pipes): void {
+                $data=json_encode($value,JSON_THROW_ON_ERROR)."\n";
+                if (strlen($data)>65536||fwrite($pipes[0],$data)!==strlen($data)||!fflush($pipes[0])) {
+                    throw new RuntimeException('prepared_hold_peer_send');
+                }
+            };
+            $hello=$receive();test_assert_same(['profile_sha256'],array_keys($hello));
+            $observer->inputOverrides=['inventory_sha256'=>hash('sha256',$canonical),
+                'profile_sha256'=>FrontendActivationLedger::sha($hello['profile_sha256'])];
+            $observer->hook=static function(string $stage) use($database,$job,$ledger,$inventory,$suspend,$send,$receive): void {
+                if ($stage!=='hold') { return; }
+                $row=$ledger->record(1);
+                $identity=[(int)$row['id'],(int)$job['id'],(int)$job['attempt_id'],hash('sha256',$row['context_json'])];
+                $send($identity);
+                for ($read=1;$read<=4;$read++) {
+                    test_assert_same(['read'=>$identity],$receive());
+                    if ($suspend&&$read===4) {
+                        test_assert_same('COMMITTED',activation_competitor($database,'suspend')['status']);
+                        test_assert_throws(static fn()=>$inventory->readPreparedHold(...$identity),RuntimeException::class);
+                        $send(['refused'=>true]);
+                    } else {
+                        $send($inventory->readPreparedHold(...$identity));
+                    }
+                }
+                test_assert_same(['outcome'=>$suspend?'refused':'held','reads'=>4,'untouched'=>$suspend,'reservation'=>!$suspend],$receive());
+                // The peer proved only a temporary held floor. Never let this
+                // exercise advance the application ledger or publish anything.
+                throw new RuntimeException('prepared_hold_peer_finished');
+            };
+            test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'prepared_hold_peer_finished');
+        } finally {
+            foreach ($pipes as $pipe) { if (is_resource($pipe)) { fclose($pipe); } }
+            $code=proc_close($peer);
+            rewind($diagnostics);
+            $error=(string)stream_get_contents($diagnostics,8192);
+            fclose($diagnostics);
+            if ($code!==0&&$error!=='') { fwrite(STDERR,$error); }
+        }
+        test_assert_same(0,$code,'Disposable E0 hold peer exit.');
+        test_assert_same('prepared',$pdo->query('SELECT phase FROM hosting_frontend_activations')->fetchColumn());
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+        echo $suspend
+            ? "[PASS] Committed MariaDB suspension inside writer lease preserves the real disposable floor\n"
+            : "[PASS] Real MariaDB prepared projection and actual local journal produce only a disposable held floor\n";
+    });
+}
 $nativeAdmission=getenv('MIGRATION_TEST_NATIVE_ADMISSION')==='1';
 if ($nativeAdmission) {
     test_assert_true(str_contains($serverDsn,'unix_socket='),'Native admission acceptance requires the disposable local MariaDB socket.');
@@ -367,4 +503,94 @@ if ($nativeAdmission) {
     });
 }
 
-echo 'Passed: '.(12+(int)$nativeAdmission)."; Failed: 0 (MariaDB activation/renewal/reproof SQL contention with synthetic OS observations only)\n";
+// Only constructor and lease evidence: the fixture cannot advance from armed
+// or claim the temporary storage measured real serving.
+foreach ([false,true] as $revokeArmed) {
+    activation_scenario($server,$serverDsn,static function(string $database,$app,PDO $pdo,$observer,array $job,$activation) use($serverDsn,$revokeArmed): void {
+        $reader=activation_database($serverDsn,$database);
+        $ledger=new FrontendActivationLedger($reader);
+        $inventory=new SiteCritter\Native\CurrentFrontendInventory($reader);
+        $inventoryJson=SiteCritter\Native\FrontendSourceBridge::canonical(
+            $inventory->read((int)$job['id'],(int)$job['attempt_id'],'start')['inventory']);
+        $pipes=[];$diagnostics=tmpfile();
+        test_assert_true(is_resource($diagnostics));
+        $peer=proc_open(['timeout','--signal=TERM','--kill-after=2s','20s','python3',
+            dirname(__DIR__).'/Fixtures/FrontendArmedHoldPrimary.py'],[0=>['pipe','r'],1=>['pipe','w'],2=>$diagnostics],$pipes);
+        test_assert_true(is_resource($peer));
+        $recv=static function() use($pipes): array {
+            $line=fgets($pipes[1],65538);
+            if (!is_string($line)||strlen($line)>65536||!str_ends_with($line,"\n")) {
+                throw new RuntimeException('armed_peer_packet');
+            }
+            return json_decode($line,true,16,JSON_THROW_ON_ERROR);
+        };
+        $send=static function(array $value) use($pipes): void {
+            $data=json_encode($value,JSON_THROW_ON_ERROR)."\n";
+            if (strlen($data)>65536||fwrite($pipes[0],$data)!==strlen($data)||!fflush($pipes[0])) {
+                throw new RuntimeException('armed_peer_send');
+            }
+        };
+        try {
+            $hello=$recv();test_assert_same(['profile_sha256'],array_keys($hello));
+            $observer->inputOverrides=['inventory_sha256'=>hash('sha256',$inventoryJson),
+                'profile_sha256'=>FrontendActivationLedger::sha($hello['profile_sha256'])];
+            $observer->observationTransform=static function(array $observation) use($recv): array {
+                $hashes=$recv();
+                test_assert_same(['artifact_sha256','manifest_sha256'],array_keys($hashes));
+                foreach ($hashes as $name=>$hash) { $observation[$name]=FrontendActivationLedger::sha($hash); }
+                return $observation;
+            };
+            $observer->hook=static function(string $stage) use($database,$job,$ledger,$inventory,$inventoryJson,$revokeArmed,$send,$recv): void {
+                if (!in_array($stage,['hold','observe','publish'],true)) { return; }
+                $row=$ledger->record(1);
+                if ($stage==='hold') {
+                    $identity=[(int)$row['id'],(int)$job['id'],(int)$job['attempt_id'],hash('sha256',$row['context_json'])];
+                    $send($identity);
+                    for ($index=0;$index<4;$index++) {
+                        test_assert_same(['e0'=>$identity],$recv());
+                        $send($inventory->readPreparedHold(...$identity));
+                    }
+                    test_assert_same(['held'=>4],$recv());return;
+                }
+                if ($stage==='observe') {
+                    test_assert_same('active-held',$row['phase']);
+                    $send(['context_json'=>$row['context_json'],'inventory_json'=>$inventoryJson]);return;
+                }
+                test_assert_same('armed',$row['phase']);
+                $context=FrontendActivationLedger::decode($row['context_json']);
+                $host=frontend_activation_request()['host'];$panel='panel.sitecritter.invalid';
+                $hash=hash('sha256',$row['receipt_json']);$send(['receipt_sha256'=>$hash]);
+                $identity=[$host,$panel,(int)$row['id'],(int)$job['id'],(int)$job['attempt_id'],
+                    $context['pins']['generation'],hash('sha256',$row['context_json']),$hash];
+                $services=array_values(array_unique(array_column(json_decode($inventoryJson,true,16,JSON_THROW_ON_ERROR),'service_id')));
+                sort($services,SORT_NUMERIC);
+                $read=static fn()=>$inventory->readArmedHold(...$identity);
+                foreach ([[],[0],[0,...$services],[0,...$services]] as $index=>$locks) {
+                    test_assert_same(['e1'=>$identity,'leases'=>$locks],$recv());
+                    if ($index===3&&$revokeArmed) {
+                        test_assert_same('COMMITTED',activation_competitor($database,'suspend')['status']);
+                        test_assert_throws($read,RuntimeException::class,'admission_denied');
+                        $send(['refused'=>true]);
+                    } else { $send($read()); }
+                }
+                test_assert_same(['outcome'=>$revokeArmed?'revoked':'current','reads'=>4,'floor'=>'held'],$recv());
+                throw new RuntimeException('armed_peer_finished_without_serving');
+            };
+            test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'armed_peer_finished_without_serving');
+        } finally {
+            foreach ($pipes as $pipe) { if (is_resource($pipe)) { fclose($pipe); } }
+            $code=proc_close($peer);rewind($diagnostics);
+            $error=(string)stream_get_contents($diagnostics,8192);fclose($diagnostics);
+            if ($code!==0&&$error!=='') { fwrite(STDERR,$error); }
+        }
+        test_assert_same(0,$code,'Disposable E1 hold peer exit.');
+        test_assert_same('armed',$pdo->query('SELECT phase FROM hosting_frontend_activations')->fetchColumn());
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+        echo $revokeArmed
+            ? "[PASS] Committed MariaDB revocation under E1 source leases leaves exact root hold and zero notices\n"
+            : "[PASS] Exact MariaDB E0 and E1 source reads share the original root hold without serving\n";
+    });
+}
+
+
+echo 'Passed: '.(18+(int)$nativeAdmission)."; Failed: 0 (Disposable MariaDB, synthetic serving observations, and actual E0/E1 floor locks)\n";

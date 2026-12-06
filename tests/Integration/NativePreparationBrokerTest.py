@@ -147,6 +147,34 @@ class ProtocolTest(unittest.TestCase):
                 return b.canonical(dict(job_id=12, attempt_id=3, service_id=7, customer_id=9, website_path=None)).encode()
         self.assertEqual(b.Target(7, 9, b.SITES), b.PhpAuthority(Runner()).current(b.Request(12, 3)))
 
+    def test_resolute_shadow_query_only_accepts_exact_bounded_binary_lock_evidence(self):
+        import ctypes
+        def fake(secret=b'!', *, reported=b'scsite_7', status=0, bogus=False):
+            def call(name, record, buffer, size, result):
+                self.assertEqual(name, b'scsite_7')
+                self.assertEqual(size, 65536)
+                record, result = record._obj, result._obj
+                result.value = ctypes.addressof(record)
+                raw = reported + b'\0' + secret + b'\0'
+                ctypes.memmove(buffer, raw, len(raw))
+                record.name = ctypes.addressof(buffer)
+                record.password = record.name + len(reported) + 1
+                if bogus:
+                    record.password = record.name + size + 1
+                return status
+            return call
+        with mock.patch.object(b.os, 'geteuid', return_value=0):
+            self.assertTrue(b._resolute_shadow_locked('scsite_7', fake(b'!*')))
+            self.assertTrue(b._resolute_shadow_locked('scsite_7', fake(b'*')))
+            self.assertFalse(b._resolute_shadow_locked('scsite_7', fake(b'$synthetic')))
+            self.assertFalse(b._resolute_shadow_locked('scsite_7', fake(b'')))
+            for lookup in (fake(reported=b'foreign'), fake(status=34), fake(bogus=True)):
+                with self.assertRaisesRegex(b.Refused, 'account_lock_unconfirmed'):
+                    b._resolute_shadow_locked('scsite_7', lookup)
+        with mock.patch.object(b.os, 'geteuid', return_value=99):
+            with self.assertRaisesRegex(b.Refused, 'account_lock_unconfirmed'):
+                b._resolute_shadow_locked('scsite_7', mock.Mock(side_effect=AssertionError))
+
     def test_native_identity_observation_rejects_aliases_groups_and_unlocked_logins(self):
         specs=b.Target(7,9,b.SITES).specs(20000,20000,33)
         group=SimpleNamespace(gr_name="scsite_7",gr_gid=20000,gr_mem=[])
