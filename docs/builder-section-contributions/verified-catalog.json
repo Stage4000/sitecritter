@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 460,
+  "verifiedDesigns": 475,
   "target": 1000,
-  "remaining": 540,
+  "remaining": 525,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "460 verified layouts. The latest focused-work layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "475 verified layouts. The latest repair and hire layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -694,6 +694,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-repair-pickup-two-window-route",
+      "source": "config/builder-section-contributions/repair-hire-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-repair-reference-panels",
       "source": "config/builder-section-contributions/transaction-journeys.json",
       "type": "cards",
@@ -720,6 +726,12 @@
     {
       "id": "section-cards-scene-title-tiles",
       "source": "config/builder-section-contributions/complete-service-collections.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-service-item-four-state-bench-grid",
+      "source": "config/builder-section-contributions/repair-hire-editions.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -928,6 +940,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-repair-studio-before-after-reading-strip",
+      "source": "config/builder-section-contributions/repair-hire-editions.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-restoration-condition-field-file",
       "source": "config/builder-section-contributions/field-notes-editions.json",
       "type": "content",
@@ -1042,6 +1060,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-equipment-return-number-ticket-action",
+      "source": "config/builder-section-contributions/repair-hire-editions.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-farm-stand-after-hours-break-label",
       "source": "config/builder-section-contributions/producer-market-editions.json",
       "type": "cta",
@@ -1116,6 +1140,12 @@
     {
       "id": "section-cta-reference-conversation",
       "source": "config/builder-section-contributions/reading-and-action.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cta-repair-booking-corner-punch-card",
+      "source": "config/builder-section-contributions/repair-hire-editions.json",
       "type": "cta",
       "kind": "typed-section"
     },
@@ -1270,6 +1300,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-hire-desk-collection-two-column-tags",
+      "source": "config/builder-section-contributions/repair-hire-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-maker-fair-end-of-day-note-rule",
       "source": "config/builder-section-contributions/producer-market-editions.json",
       "type": "facts",
@@ -1350,6 +1386,12 @@
     {
       "id": "section-facts-screening-copy-tech-check-spine",
       "source": "config/builder-section-contributions/production-exhibit-editions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-service-centre-parts-list-wrap-bands",
+      "source": "config/builder-section-contributions/repair-hire-editions.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1576,6 +1618,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-tool-library-late-return-split-manual",
+      "source": "config/builder-section-contributions/repair-hire-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-venue-quiet-visit-sidebar",
       "source": "config/builder-section-contributions/arrival-editions.json",
       "type": "faq",
@@ -1614,6 +1662,12 @@
     {
       "id": "section-features-editorial-preparation-notes",
       "source": "config/builder-section-contributions/professional-conversations.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-equipment-issue-handover-offset-squares",
+      "source": "config/builder-section-contributions/repair-hire-editions.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -1740,6 +1794,12 @@
     {
       "id": "section-features-theater-front-house-mini-program",
       "source": "config/builder-section-contributions/production-exhibit-editions.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-tool-loan-safety-reference-leaf",
+      "source": "config/builder-section-contributions/repair-hire-editions.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -1924,6 +1984,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-form-workbench-service-request-clamp-sheet",
+      "source": "config/builder-section-contributions/repair-hire-editions.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-form-workshop-access-request-mat",
       "source": "config/builder-section-contributions/learning-editions.json",
       "type": "form",
@@ -1986,6 +2052,12 @@
     {
       "id": "section-gallery-equal-proof-sheet",
       "source": "config/builder-media-contributions/gallery-visitor-studies.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-gallery-equipment-bench-inspection-sequence",
+      "source": "config/builder-section-contributions/repair-hire-editions.json",
       "type": "gallery",
       "kind": "typed-section"
     },
@@ -2326,6 +2398,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-pricing-tool-hire-time-window-margin-notes",
+      "source": "config/builder-section-contributions/repair-hire-editions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-pricing-workspace-trial-stepwise-rate-card",
       "source": "config/builder-section-contributions/focus-work-editions.json",
       "type": "pricing",
@@ -2536,6 +2614,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-workshop-intake-three-tier-checklog",
+      "source": "config/builder-section-contributions/repair-hire-editions.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-workshop-reading-steps",
       "source": "config/builder-section-contributions/decision-and-journey-expansion.json",
       "type": "process",
@@ -2598,6 +2682,12 @@
     {
       "id": "section-testimonials-installation-principle-margin-citations",
       "source": "config/builder-section-contributions/field-notes-editions.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-maintenance-note-diagnosis-credits-column",
+      "source": "config/builder-section-contributions/repair-hire-editions.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -2813,19 +2903,20 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-study-retreat-reading-vignette-inset",
-    "section-cards-coworking-seat-mode-index-cards",
-    "section-facts-focus-room-house-rules-compact-dials",
-    "section-cta-writing-retreat-one-page-first-step",
-    "section-process-research-room-citation-three-line-sheet",
-    "section-faq-silent-study-room-topics-bridge",
-    "section-pricing-workspace-trial-stepwise-rate-card",
-    "section-features-study-desk-circulating-note-layout",
-    "section-gallery-research-notebook-sample-margins-gallery",
-    "section-form-coworking-quiet-seat-enquiry-ribbon",
-    "section-testimonials-peer-review-annotated-comment-ladder",
-    "section-facts-retreat-break-time-mini-balance",
-    "section-cards-study-group-quiet-options-slot-switch",
-    "section-features-writing-room-before-leaving-edge-sheet"
+    "section-facts-hire-desk-collection-two-column-tags",
+    "section-cta-repair-booking-corner-punch-card",
+    "section-process-workshop-intake-three-tier-checklog",
+    "section-faq-tool-library-late-return-split-manual",
+    "section-pricing-tool-hire-time-window-margin-notes",
+    "section-cards-repair-pickup-two-window-route",
+    "section-features-equipment-issue-handover-offset-squares",
+    "section-gallery-equipment-bench-inspection-sequence",
+    "section-testimonials-maintenance-note-diagnosis-credits-column",
+    "section-form-workbench-service-request-clamp-sheet",
+    "section-content-repair-studio-before-after-reading-strip",
+    "section-facts-service-centre-parts-list-wrap-bands",
+    "section-cards-service-item-four-state-bench-grid",
+    "section-features-tool-loan-safety-reference-leaf",
+    "section-cta-equipment-return-number-ticket-action"
   ]
 }

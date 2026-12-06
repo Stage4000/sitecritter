@@ -1,28 +1,28 @@
 {
   "version": 2,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "acceptedFloor": 460,
-  "remainingTo1000": 540,
-  "registryDefinitions": 457,
-  "verifiedOriginalSectionDesigns": 365,
+  "acceptedFloor": 475,
+  "remainingTo1000": 525,
+  "registryDefinitions": 472,
+  "verifiedOriginalSectionDesigns": 380,
   "verifiedHeroes": 38,
   "verifiedExistingIds": 18,
   "verifiedPriorCompositions": 39,
   "existingIdCurations": 54,
   "integration": "Shared picker, pinned media admission and immutable release capture integrated; JavaScript cache refreshed.",
   "definitionsByType": {
-    "cards": 59,
-    "content": 39,
-    "cta": 29,
-    "facts": 45,
-    "faq": 40,
-    "features": 39,
-    "form": 29,
-    "gallery": 32,
+    "cards": 61,
+    "content": 40,
+    "cta": 31,
+    "facts": 47,
+    "faq": 41,
+    "features": 41,
+    "form": 30,
+    "gallery": 33,
     "hero": 38,
-    "pricing": 36,
-    "process": 43,
-    "testimonials": 28
+    "pricing": 37,
+    "process": 44,
+    "testimonials": 29
   },
   "families": {
     "config/builder-hero-contributions/campaign-heroes.json": {
@@ -868,10 +868,27 @@
         "testimonials": 1
       },
       "replacesExisting": false
+    },
+    "config/builder-section-contributions/repair-hire-editions.json": {
+      "entries": 15,
+      "types": {
+        "facts": 2,
+        "cta": 2,
+        "process": 1,
+        "faq": 1,
+        "pricing": 1,
+        "cards": 2,
+        "features": 2,
+        "gallery": 1,
+        "testimonials": 1,
+        "form": 1,
+        "content": 1
+      },
+      "replacesExisting": false
     }
   },
   "acceptedInventory": "docs/builder-section-contributions/verified-catalog.json",
-  "policy": "460 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
+  "policy": "475 technically verified layouts. Only explicitly user-confirmed designs are recorded as user-approved.",
   "qualityReview": "Only the two explicitly user-confirmed designs are recorded as user-approved. The eight invitation designs received independent phone and desktop review.",
   "unapprovedPrototypeIds": [],
   "qualityApprovedIds": [
@@ -937,20 +954,21 @@
     "status": "Passed phone/desktop visual review after correcting the backstage call-card alignment, plus 72 saved and checked renders, 72 enlarged-text checks and native picker insertion/Undo."
   },
   "lastVisualBatchIds": [
-    "section-content-study-retreat-reading-vignette-inset",
-    "section-cards-coworking-seat-mode-index-cards",
-    "section-facts-focus-room-house-rules-compact-dials",
-    "section-cta-writing-retreat-one-page-first-step",
-    "section-process-research-room-citation-three-line-sheet",
-    "section-faq-silent-study-room-topics-bridge",
-    "section-pricing-workspace-trial-stepwise-rate-card",
-    "section-features-study-desk-circulating-note-layout",
-    "section-gallery-research-notebook-sample-margins-gallery",
-    "section-form-coworking-quiet-seat-enquiry-ribbon",
-    "section-testimonials-peer-review-annotated-comment-ladder",
-    "section-facts-retreat-break-time-mini-balance",
-    "section-cards-study-group-quiet-options-slot-switch",
-    "section-features-writing-room-before-leaving-edge-sheet"
+    "section-facts-hire-desk-collection-two-column-tags",
+    "section-cta-repair-booking-corner-punch-card",
+    "section-process-workshop-intake-three-tier-checklog",
+    "section-faq-tool-library-late-return-split-manual",
+    "section-pricing-tool-hire-time-window-margin-notes",
+    "section-cards-repair-pickup-two-window-route",
+    "section-features-equipment-issue-handover-offset-squares",
+    "section-gallery-equipment-bench-inspection-sequence",
+    "section-testimonials-maintenance-note-diagnosis-credits-column",
+    "section-form-workbench-service-request-clamp-sheet",
+    "section-content-repair-studio-before-after-reading-strip",
+    "section-facts-service-centre-parts-list-wrap-bands",
+    "section-cards-service-item-four-state-bench-grid",
+    "section-features-tool-loan-safety-reference-leaf",
+    "section-cta-equipment-return-number-ticket-action"
   ],
   "servicePreflightDraft": {
     "source": "config/builder-section-contributions/service-preflight-editions.json",
@@ -1199,5 +1217,26 @@
       "section-features-writing-room-before-leaving-edge-sheet"
     ],
     "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fourteen designs."
+  },
+  "repairHireDraftBatch": {
+    "source": "config/builder-section-contributions/repair-hire-editions.json",
+    "ids": [
+      "section-facts-hire-desk-collection-two-column-tags",
+      "section-cta-repair-booking-corner-punch-card",
+      "section-process-workshop-intake-three-tier-checklog",
+      "section-faq-tool-library-late-return-split-manual",
+      "section-pricing-tool-hire-time-window-margin-notes",
+      "section-cards-repair-pickup-two-window-route",
+      "section-features-equipment-issue-handover-offset-squares",
+      "section-gallery-equipment-bench-inspection-sequence",
+      "section-testimonials-maintenance-note-diagnosis-credits-column",
+      "section-form-workbench-service-request-clamp-sheet",
+      "section-content-repair-studio-before-after-reading-strip",
+      "section-facts-service-centre-parts-list-wrap-bands",
+      "section-cards-service-item-four-state-bench-grid",
+      "section-features-tool-loan-safety-reference-leaf",
+      "section-cta-equipment-return-number-ticket-action"
+    ],
+    "status": "Native editor, checked and saved preview, enlarged text and desktop/mobile visual review passed for all fifteen designs."
   }
 }
