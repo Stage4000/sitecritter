@@ -482,6 +482,43 @@ class ServingTests(unittest.TestCase):
         self.assertEqual(manifest['routes'][0]['route_core_sha256'], v.route_context(v.php_json(context).decode(), [HOST])[1])
         with self.assertRaises(v.a.Denied): v.pair(self.data['artifact'], v.canonical(manifest))
 
+    def test_complete_predecessor_observes_inactive_routes_without_writer_anchors(self):
+        self.data = copy.deepcopy(fixture(True)); self.source = Source(self.data)
+        self.io = MemoryIO(bootstrap(self.data)); self.store = s.PublicationStore(self.io)
+        before = self.store.complete_predecessor(self.clock)
+        self.assertEqual((), before.service_ids)
+        self.assertIsNone(before.head[3])
+        self.assertIsNone(before.proof_identity)
+        self.assertIsNone(self.store.anchors)
+        self.assertFalse(self.io.events)
+        published = self.publish()
+        anchors = self.store.anchors
+        self.io.events.clear()
+        self.clock.now += v.a.LEASE_NS + 1
+        self.assertRaises(v.a.Denied, v.validate, published, self.clock)
+        prior = self.store.complete_predecessor(self.clock)
+        self.assertEqual((1, 2), prior.service_ids)
+        self.assertEqual(published, prior.head[3])
+        self.assertIs(anchors, self.store.anchors)
+        self.assertIsNone(self.store.reservation)
+        self.assertFalse(self.io.events)
+        floor = v.ROOT + '/floor.json'
+        original = self.io.values[floor]
+        self.io.values[floor] = (original[0], self.io.serial + 1)
+        self.assertNotEqual(prior, self.store.complete_predecessor(self.clock))
+        self.assertIs(anchors, self.store.anchors)
+
+    def test_complete_predecessor_rejects_unverified_bootstrap_and_held_without_adoption(self):
+        accept = self.io.values[v.ACCEPTED]
+        self.io.values[v.ACCEPTED] = (v.canonical({'purpose': 'bad'}), accept[1])
+        self.assertRaises(v.a.Denied, self.store.complete_predecessor, self.clock)
+        self.io.values[v.ACCEPTED] = accept
+        reservation = self.store.hold(self.source, self.policy, self.clock)
+        anchors = self.store.anchors
+        self.assertRaises(v.a.Denied, self.store.complete_predecessor, self.clock)
+        self.assertIs(anchors, self.store.anchors)
+        self.assertIs(reservation, self.store.reservation)
+
     def test_held_floor_survives_restart_without_adoption(self):
         reservation = self.store.hold(self.source, self.policy, self.clock)
         self.assertEqual('held', v.decode(self.io.read(v.ROOT + '/floor.json', v.LIMIT))['state'])
@@ -762,6 +799,133 @@ class OwnedStorageTests(unittest.TestCase):
         lock = self.root / (v.ROOT + '/private/producer.lock').lstrip('/'); lock.touch(); lock.chmod(0o600)
         self.files = fpm_artifacts.Files(str(self.root), os.getuid(), os.getgid()); self.addCleanup(self.files.close)
         self.io = s.OwnedIO(self.files)
+
+    def real_prepared_source(self, *, mutate=None):
+        import frontend_prepared_hold
+        import fpm_lifecycle
+        clock = Clock(); data = copy.deepcopy(fixture(True)); store = s.PublicationStore(self.io)
+        # Own the matching synthetic profile in this isolated temporary tree.
+        for key, raw in bootstrap(data).items():
+            (self.root / key.lstrip('/')).write_bytes(raw)
+        path = self.root / 'artifact-journal'; path.mkdir(mode=0o700)
+        journal = fpm_lifecycle.ArtifactJournal(path, os.getuid()); self.addCleanup(journal.close)
+        active = []; entered = []; reads = []
+        original_lease = journal.lease
+
+        @contextlib.contextmanager
+        def track(service):
+            with original_lease(service):
+                entered.append(service); active.append(service)
+                try:
+                    yield
+                finally:
+                    active.pop()
+        journal.lease = track
+        policy = types.SimpleNamespace(role='root', assert_enabled=lambda: None)
+        raw = data['results']['prepared']['private_hold'].encode()
+        context = v.decode(raw, 16384, ordered=True)
+        claim = tuple(context[key] for key in ('activation_id', 'job_id', 'attempt_id')) + (v.digest(raw),)
+        inventory = v.canonical(v.decode(data['manifest'])['inventory'])
+
+        def read(*requested):
+            self.assertEqual(claim, requested)
+            reads.append(tuple(active))
+            result = dict(context_json=raw, inventory_json=inventory)
+            return mutate(reads, result, store) if mutate else result
+
+        source = frontend_prepared_hold.PreparedHoldSource(primary=read, store=store, journal=journal, clock=clock,
+                    policy=policy, activation_id=claim[0], job_id=claim[1], attempt_id=claim[2], context_sha256=claim[3])
+        return source, store, policy, clock, journal, entered, reads
+
+    def test_prepared_source_brackets_floor_write_with_real_global_and_service_locks(self):
+        source, store, policy, clock, journal, entered, reads = self.real_prepared_source()
+        root = v.ROOT + '/floor.json'
+        previous = store.complete_predecessor(clock)
+        reservation = store.hold(source, policy, clock)
+        self.assertEqual([0, 1, 2], entered)
+        self.assertEqual([(), (0,), (0, 1, 2), (0, 1, 2)], reads)
+        self.assertEqual('held', v.decode(self.io.read(root, v.LIMIT))['state'])
+        self.assertEqual(previous.head[2], reservation.head[2])
+        self.assertIsNone(source._leased)
+        journal.assert_clear()
+
+    def test_prepared_source_fails_on_revocation_inside_writer_and_preserves_floor(self):
+        def mutate(reads, result, store):
+            if len(reads) == 4:
+                v.refuse('fixture_committed_suspension')
+            return result
+        source, store, policy, clock, journal, entered, _ = self.real_prepared_source(mutate=mutate)
+        previous = store.complete_predecessor(clock)
+        self.assertRaises(v.a.Denied, store.hold, source, policy, clock)
+        self.assertEqual(previous, store.complete_predecessor(clock))
+        self.assertIsNone(source._leased)
+        self.assertIsNone(store.reservation)
+        with journal.lease(0), journal.lease(1), journal.lease(2):
+            journal.assert_clear()
+
+    def test_prepared_source_refuses_busy_affected_service_until_owned_lease_releases(self):
+        import preparation_broker
+        source, store, policy, clock, journal, entered, _ = self.real_prepared_source()
+        previous = store.complete_predecessor(clock)
+        with journal.lease(2):
+            with self.assertRaisesRegex(preparation_broker.Refused, 'service_busy'):
+                store.hold(source, policy, clock)
+        self.assertEqual([2, 0, 1], entered)
+        self.assertEqual(previous, store.complete_predecessor(clock))
+        self.assertIsNone(store.reservation)
+        self.assertIsNotNone(store.hold(source, policy, clock))
+
+    def test_prepared_source_refuses_uncertain_journal_and_changed_inventory(self):
+        import preparation_broker
+        source, store, policy, clock, journal, _, reads = self.real_prepared_source()
+        previous = store.complete_predecessor(clock)
+        with journal.lease(0):
+            journal.frontend_begin(9)
+        try:
+            with self.assertRaises(preparation_broker.ReconciliationRequired):
+                store.hold(source, policy, clock)
+            self.assertEqual([()], reads)
+        finally:
+            with journal.lease(0):
+                journal.frontend_clear(9)
+        self.assertEqual(previous, store.complete_predecessor(clock))
+        original = source.primary
+        source.primary = lambda *claim: dict(original(*claim), inventory_json=b'[]')
+        with self.assertRaisesRegex(v.a.Denied, 'hold_source_inventory'):
+            store.hold(source, policy, clock)
+        self.assertEqual(previous, store.complete_predecessor(clock))
+        self.assertIsNone(store.reservation)
+
+    def test_prepared_source_refuses_byte_identical_floor_replacement_under_global_lock(self):
+        floor = self.root / (v.ROOT + '/floor.json').lstrip('/')
+        def mutate(reads, result, store):
+            if len(reads) == 2:
+                replacement = floor.with_name('fixture-replacement')
+                replacement.write_bytes(floor.read_bytes()); replacement.chmod(0o644); replacement.replace(floor)
+            return result
+        source, store, policy, clock, _, entered, _ = self.real_prepared_source(mutate=mutate)
+        self.assertRaises(v.a.Denied, store.hold, source, policy, clock)
+        self.assertEqual([0], entered)
+        self.assertEqual('complete', v.decode(floor.read_bytes())['state'])
+        self.assertIsNone(store.reservation)
+
+    def test_complete_predecessor_observes_real_floor_and_proof_inode_replacement(self):
+        clock = Clock(); source = Source(copy.deepcopy(fixture())); store = s.PublicationStore(self.io)
+        policy = types.SimpleNamespace(role='root', assert_enabled=lambda: None)
+        reservation = store.hold(source, policy, clock)
+        snapshot = v.Producer(source, Observer(clock), store, policy, clock, reservation).publish()
+        prior = store.complete_predecessor(clock)
+        anchors = store.anchors
+        for name in ('floor.json', 'current.json'):
+            path = self.root / (v.ROOT + '/' + name).lstrip('/')
+            substitute = path.with_name('fixture-replacement')
+            substitute.write_bytes(path.read_bytes()); substitute.chmod(0o644); substitute.replace(path)
+            replacement = store.complete_predecessor(clock)
+            self.assertNotEqual(prior, replacement)
+            self.assertEqual(prior.head, replacement.head)
+            self.assertEqual(snapshot, replacement.head[3])
+            self.assertIs(anchors, store.anchors)
+            prior = replacement
 
     def test_real_owned_publication_and_exclusive_writer(self):
         clock = Clock(); source = Source(copy.deepcopy(fixture())); store = s.PublicationStore(self.io)

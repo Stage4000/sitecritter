@@ -176,7 +176,15 @@ complete floor with `held`, binding the claim and previous floor. Old proof
 immediately denies. Only the original in-process reservation can continue;
 restarts, new attempts and copied reservations cannot adopt a held floor. The
 trusted source must recheck current SQL authority on every collection, including
-the armed E1 edge. Source and lease adapters have no default implementation.
+the armed E1 edge. The constructor-only prepared source implements the E0 part:
+validate the exact context and inventory against the commissioned profile, plan
+locks from current and historical inactive/retired owners, take the existing
+artifact-journal global lease and sorted service leases, and re-read SQL and the
+owned complete predecessor on both sides of lease acquisition. The final read
+inside the producer writer lease refuses drift or journal uncertainty before
+the floor changes. History is used only to scope locks; it cannot grant serving
+authority or renew old proof. At rest this source remains uninstalled, with no
+dispatcher, default adapter, armed E1 implementation, or observer.
 
 Under source/producer locks, publication writes a durable `pending` floor,
 immutable content-addressed artifact/manifest files, replaced proof, then the

@@ -172,6 +172,15 @@ class Reservation:
 
 
 @dataclasses.dataclass(frozen=True)
+class CompletePredecessor:
+    """Immutable readback for lock planning, never a reservation or a grant."""
+    head: tuple
+    floor_identity: tuple
+    proof_identity: tuple | None
+    service_ids: tuple[int, ...]
+
+
+@dataclasses.dataclass(frozen=True)
 class PrivateProbeBinding:
     """Exact expected evidence only, not a grant, probe response, or wire token."""
     host: str
@@ -204,12 +213,18 @@ class PublicationStore(v.Store):
         return v.validate(snapshot, clock, _historical=True)
 
     def head(self, clock, reservation=None):
-        accepted, profile = self.inputs(); floor = self.io.owned(v.ROOT + '/floor.json')
-        value = v.decode(floor[0])
         if reservation is not None:
+            accepted, profile = self.inputs(); floor = self.io.owned(v.ROOT + '/floor.json')
             self._assert_reservation(reservation, (accepted, profile), floor)
             self.anchors = (floor, reservation.proof)
             return accepted, profile, floor[0], reservation.head[3]
+        head, anchors = self._complete_head(clock)
+        self.anchors = anchors
+        return head
+
+    def _complete_head(self, clock):
+        accepted, profile = self.inputs(); floor = self.io.owned(v.ROOT + '/floor.json')
+        value = v.decode(floor[0])
         if value.get('state') != 'complete':
             v.refuse('uncertain')
         if value.get('generation') == 0:
@@ -224,8 +239,31 @@ class PublicationStore(v.Store):
             self.historical(prior, clock)
             if prior.acceptance != accepted or prior.profile != profile or prior.floor != floor[0] or prior.proof != proof[0]:
                 v.refuse('storage_changed')
-        self.anchors = (floor, proof)
-        return accepted, profile, floor[0], prior
+        return (accepted, profile, floor[0], prior), (floor, proof)
+
+    def complete_predecessor(self, clock):
+        """Read an exact complete head without borrowing the writer's anchors.
+
+        The result includes retained and inactive routes for planning service
+        locks. The caller must re-read it after acquiring those locks; equal
+        bytes are not enough when the owned floor or proof was replaced.
+        """
+        head, (floor, proof) = self._complete_head(clock)
+        accepted, _ = v.profile(v.Snapshot(head[0], head[1], b'', b'', b'', b''))
+        boot, now = clock.sample()
+        if boot != accepted['boot_id'] or type(now) is not int or not 0 < now <= v.a.MAX_ID:
+            v.refuse('predecessor_clock')
+        prior = head[3]
+        services = set()
+        if prior is not None:
+            _, manifest, _ = v.pair(prior.artifact, prior.manifest)
+            services.update(row['service_id'] for row in manifest['routes'])
+            services.update(owner[0] for owner in v.decode(head[2])['previous_ownership'].values())
+        self.io.same(v.ROOT + '/floor.json', floor)
+        self.io.same(v.ROOT + '/current.json', proof)
+        if self.inputs() != head[:2]:
+            v.refuse('storage_changed')
+        return CompletePredecessor(head, floor[1], proof[1] if proof is not None else None, tuple(sorted(services)))
 
     def _assert_reservation(self, reservation, inputs, floor):
         self.reserved_frame(reservation)
