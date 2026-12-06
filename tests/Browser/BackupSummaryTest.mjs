@@ -129,7 +129,7 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
         if(url.origin!==origin||request.method()!=='GET'){unexpected.push(request.method()+' '+url.href);return route.abort();}
         if(url.pathname==='/services/10'){
             const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),
-                'failure',url.searchParams.get('backup_reference')??''],{encoding:'utf8'});
+                'failure',url.searchParams.get('backup_reference')??'',url.searchParams.get('restore_reference')??''],{encoding:'utf8'});
             assert.equal(php.status,0,php.stderr);assert.equal(php.stderr,'');
             return route.fulfill({contentType:'text/html',body:php.stdout});
         }
@@ -141,6 +141,25 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     const page=await context.newPage();
     await page.goto(origin+'/services/10#backup-history');
     const finder=page.getByRole('search',{name:'Find a saved backup'}),status=page.locator('#backup-history').getByRole('status');
+    const recovery=page.getByRole('search',{name:'Find a restore request'});
+    const recoveryInput=recovery.getByRole('searchbox',{name:'Find by restore request number'});
+    const recoverySubmit=recovery.getByRole('button',{name:'Find request',exact:true});
+    await recoveryInput.fill('#006');
+    await recoverySubmit.press('Enter');
+    await page.waitForURL(origin+'/services/10?restore_reference=%23006#backup-history');
+    assert.equal(await status.textContent(),'Showing restore request #6 on backup #38.');
+    assert.equal(await page.locator('#backup-record-38').count(),1);
+    assert.equal(await page.locator('#backup-record-41').count(),0);
+    await page.getByRole('link',{name:'Jump to matching request',exact:true}).press('Enter');
+    await page.waitForURL(url=>url.hash==='#restore-request-6');
+    assert.equal(await page.locator('#restore-request-6').evaluate(el=>el===document.activeElement),true);
+    await recoveryInput.fill('8');
+    await recoverySubmit.press('Enter');
+    await page.waitForURL(origin+'/services/10?restore_reference=8#backup-history');
+    assert.match(await status.textContent(),/No saved restore request/);
+    assert.equal(await page.locator('[id^="backup-record-"]').count(),0);
+    await recovery.getByRole('link',{name:'Show all backups'}).press('Enter');
+    await page.waitForURL(origin+'/services/10#backup-history');
     const field=finder.getByRole('searchbox',{name:'Find by backup reference'});
     const submit=finder.getByRole('button',{name:'Find backup',exact:true});
     await field.fill('#0042');

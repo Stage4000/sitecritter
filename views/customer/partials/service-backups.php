@@ -28,6 +28,7 @@
                 default => 'Status unavailable',
             };
             $restoresByBackup = [];
+            $backupByRestore = [];
             $latestRestore = null;
             $latestRestoreReference = false;
             foreach (($service['backup_restores'] ?? []) as $restore) {
@@ -37,23 +38,32 @@
                 }
                 $restoresByBackup[$backupId][] = $restore;
                 $restoreId = $backupReference($restore['id'] ?? null);
+                if ($restoreId !== false) $backupByRestore[$restoreId] = $backupId;
                 if ($restoreId !== false && ($latestRestoreReference === false || $restoreId > $latestRestoreReference)) {
                     $latestRestore = $restore;
                     $latestRestoreReference = $restoreId;
                 }
             }
             // Scope the search to the already authorized service history, never a global reference.
+            $hasLookup = static fn (mixed $value): bool => $value !== null && (!is_string($value) || trim($value) !== '');
+            $parseReference = static fn (mixed $value): int|false => is_string($value) && strlen($value) <= 32
+                && preg_match('/^#?([0-9]{1,19})$/D', trim($value), $match) === 1
+                ? $backupReference(ltrim($match[1], '0')) : false;
+            $restoreLookup = $restoreReferenceInput ?? null;
+            $restoreSearchActive = $hasLookup($restoreLookup);
+            $restoreTarget = $parseReference($restoreLookup);
             $backupLookup = $backupReferenceInput ?? null;
-            $backupSearchActive = $backupLookup !== null && (!is_string($backupLookup) || trim($backupLookup) !== '');
-            $lookupReference = $backupSearchActive && is_string($backupLookup) && strlen($backupLookup) <= 32
-                && preg_match('/^#?([0-9]{1,19})$/D', trim($backupLookup), $lookupMatch) === 1
-                ? $backupReference(ltrim($lookupMatch[1], '0')) : false;
-            $backupHistory = $backupSearchActive
+            $backupSearchActive = !$restoreSearchActive && $hasLookup($backupLookup);
+            $lookupReference = $backupSearchActive ? $parseReference($backupLookup) : false;
+            $selectedBackup = $restoreSearchActive && $restoreTarget !== false
+                ? ($backupByRestore[$restoreTarget] ?? false) : $lookupReference;
+            $historyFiltered = $backupSearchActive || $restoreSearchActive;
+            $backupHistory = $historyFiltered
                 ? array_values(array_filter($service['backups'], static fn (array $entry): bool =>
-                    $lookupReference !== false && $backupReference($entry['id'] ?? null) === $lookupReference))
+                    $selectedBackup !== false && $backupReference($entry['id'] ?? null) === $selectedBackup))
                 : $service['backups'];
             $backupHistoryPath = '/services/' . (int) $service['id'];
-            $backupJumpBase = $backupSearchActive ? $backupHistoryPath : '';
+            $backupJumpBase = $historyFiltered ? $backupHistoryPath : '';
             $recentReference = $backupReference($latestBackupEntry['id'] ?? null);
             $completedReference = $backupReference($latestCompletedEntry['id'] ?? null);
             ?>
@@ -148,7 +158,27 @@
                                 </div>
                             </form>
                         <?php endif; ?>
-                        <?php if ($backupSearchActive): ?>
+                        <?php if ($backupByRestore !== [] || $restoreSearchActive): ?>
+                            <form method="get" role="search" aria-label="Find a restore request" action="<?= e($backupHistoryPath) ?>#backup-history">
+                                <label for="lookup-restore-reference" class="form-label">Find by restore request number</label>
+                                <div class="d-flex flex-wrap gap-2 align-items-center">
+                                    <input type="search" name="restore_reference" id="lookup-restore-reference" class="form-control flex-grow-1" style="width:auto;min-width:9rem;min-height:44px"
+                                           maxlength="21" placeholder="For example, #7" value="<?= e($restoreTarget === false ? '' : (string) $restoreTarget) ?>">
+                                    <button type="submit" class="btn btn-outline-primary" style="min-height:44px">Find request</button>
+                                    <?php if ($restoreSearchActive): ?><a class="site-link site-backup-jump" href="<?= e($backupHistoryPath) ?>#backup-history">Show all backups</a><?php endif; ?>
+                                </div>
+                            </form>
+                        <?php endif; ?>
+                        <?php if ($restoreSearchActive): ?>
+                            <p class="small site-backup-muted mb-0" role="status"><?= e(match (true) {
+                                $restoreTarget === false => 'Enter a restore request number, with or without #.',
+                                $selectedBackup === false => 'No saved restore request with that number on this service.',
+                                default => 'Showing restore request #' . $restoreTarget . ' on backup #' . $selectedBackup . '.',
+                            }) ?></p>
+                            <?php if ($selectedBackup !== false): ?>
+                                <p class="mb-0"><a class="site-link site-backup-jump" href="#restore-request-<?= $restoreTarget ?>">Jump to matching request</a></p>
+                            <?php endif; ?>
+                        <?php elseif ($backupSearchActive): ?>
                             <p class="small site-backup-muted mb-0" role="status"><?= e(match (true) {
                                 $lookupReference === false => 'Enter a backup reference as a number, with or without #.',
                                 $backupHistory === [] => 'No saved backup with that reference on this service.',
