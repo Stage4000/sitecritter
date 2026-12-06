@@ -23,7 +23,7 @@ final class StatisticsDeliveryPilot
     /** @var array<int,list<array<string,mixed>>> */
     private array $observations = [];
 
-    public function add(string $docroot, array $identity, array $pages): int
+    public function add(string $docroot, string $router, array $identity, array $pages): int
     {
         $socket = stream_socket_server('tcp://127.0.0.1:0');
         if ($socket === false) {
@@ -35,7 +35,7 @@ final class StatisticsDeliveryPilot
             throw new RuntimeException('Loopback address unavailable.');
         }
         // Discard development-server access logs. The test never stores request metadata.
-        $server = proc_open([PHP_BINARY, '-S', $address, '-t', $docroot], [
+        $server = proc_open([PHP_BINARY, '-S', $address, '-t', $docroot, $router], [
             0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'a'], 2 => ['file', '/dev/null', 'a'],
         ], $pipes);
         if (!is_resource($server)) {
@@ -117,8 +117,22 @@ return [
             $customHome = file_get_contents($customRoot . '/index.html');
             $custom = ['customer'=>2,'service'=>12,'website'=>22]; // Pilot-only synthetic binding.
             $builder = ['customer'=>1,'service'=>10,'website'=>20];
-            $a = $pilot->add($customRoot, $custom, ['/'=>101]);
-            $b = $pilot->add($root, $builder, ['/'=>201,'/contact/'=>202]);
+            // The CLI server's parent-index fallback differs across PHP
+            // profiles. Declare the pilot's missing-file behavior explicitly.
+            $router = $root . '-router.php';
+            file_put_contents($router, <<<'ROUTER'
+<?php
+$path = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+if (!is_string($path) || preg_match('~^/(?:[a-zA-Z0-9_-]+/)*(?:[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+)?$~D', $path) !== 1
+    || !is_file($_SERVER['DOCUMENT_ROOT'] . (str_ends_with($path, '/') ? $path . 'index.html' : $path))) {
+    http_response_code(404);
+    return true;
+}
+return false;
+ROUTER
+            );
+            $a = $pilot->add($customRoot, $router, $custom, ['/'=>101]);
+            $b = $pilot->add($root, $router, $builder, ['/'=>201,'/contact/'=>202]);
             $now = new DateTimeImmutable('2026-11-06T00:30:00Z');
             $period = new StatisticsPeriod(['period'=>'custom','start'=>'2026-11-04','end'=>'2026-11-05'], $now);
             $at = '2026-11-04T12:00:00Z';
@@ -176,6 +190,7 @@ return [
         } finally {
             $pilot->stop();
             $fixture->cleanup();
+            if (isset($router) && is_file($router)) { unlink($router); }
             foreach (['contact/index.html','index.html','hidden-pilot.html'] as $file) {
                 if (is_file($root . '/' . $file)) { unlink($root . '/' . $file); }
             }
