@@ -51,9 +51,11 @@
                     <button id="remember" type="button" disabled title="Remembered support sessions are not available here.">Remember this device</button>
                     <button id="manage-devices" type="button" disabled>Manage remembered devices</button>
                     <button id="forget" type="button">Forget device</button>
-                    <button id="notify" type="button">Enable notifications</button>
+                    <button id="notify" type="button" aria-describedby="notification-help">Enable notifications</button>
                     <button id="quiet" type="button" aria-pressed="false">Quiet mode</button>
                 </div>
+                <p id="notification-help" class="support-hint">Show a generic alert for new activity while this inbox stays open. Alerts never show names, subjects, or messages. Use the inbox for saved updates.</p>
+                <p id="notification-status" class="support-hint" role="status">Notifications are off for this window.</p>
             </div>
         </div>
         <div class="support-grid">
@@ -170,6 +172,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=batch-triage-1"></script>
+    <script type="module" src="inbox.js?v=notification-control-1"></script>
 </body>
 </html>
