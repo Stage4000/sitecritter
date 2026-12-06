@@ -81,6 +81,7 @@ class CustomerController
         $mailboxMetrics = $mailboxStatement->fetch(PDO::FETCH_ASSOC) ?: ['total_mailboxes' => 0, 'active_mailboxes' => 0];
         $services = $serviceStatement->fetchAll(PDO::FETCH_ASSOC);
 
+        $canCheckConnection = SiteConnectionController::canOfferWorkspace($user);
         foreach ($services as &$service) {
             $detail = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $service['id']);
 
@@ -89,7 +90,7 @@ class CustomerController
                 if (($service['service_type'] ?? '') === 'website_hosting') {
                     $service['dashboard_domains'] = array_column($detail['domains'] ?? [], 'domain_name');
                 }
-                $service['onboarding'] = $this->app->onboarding()->serviceChecklist($detail);
+                $service['onboarding'] = $this->app->onboarding()->serviceChecklist($detail, $canCheckConnection);
             }
         }
         unset($service);
@@ -400,7 +401,7 @@ class CustomerController
             'connectedDomains' => $connectedDomains,
             'backupReferenceInput' => $request->input('backup_reference'),
             'emailDirectoryFilters' => \App\Services\EmailDirectorySearch::apply($service, $request->input('mailbox_search'), $request->input('forwarder_search'), $request->input('mailbox_state'), $request->input('mailbox_domain')),
-            'onboarding' => $this->app->onboarding()->serviceChecklist($service),
+            'onboarding' => $this->app->onboarding()->serviceChecklist($service, SiteConnectionController::canOfferWorkspace($user)),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
         ]);
     }

@@ -14,30 +14,35 @@ class OnboardingService
      * @param array<mixed> $service
      * @return array<mixed>
      */
-    public function serviceChecklist(array $service): array
+    public function serviceChecklist(array $service, bool $canCheckConnection = false): array
     {
         $steps = match ((string) ($service['service_type'] ?? '')) {
             'email_service' => $this->emailChecklist($service),
-            'website_hosting' => $this->hostingChecklist($service),
+            'website_hosting' => $this->hostingChecklist($service, $canCheckConnection),
             default => $this->genericChecklist($service),
         };
 
         $completed = 0;
-        $nextStep = null;
-        $allDoneLabel = ($service['service_type'] ?? null) === 'email_service' ? 'Setup recorded' : 'Launch ready';
+        $total = 0;
+        $requiredNext = null;
+        $optionalNext = null;
+        $allDoneLabel = ($service['service_type'] ?? null) === 'website_hosting' ? 'Saved launch steps complete' : 'Setup recorded';
 
         foreach ($steps as $step) {
-            if (($step['status'] ?? '') === 'complete') {
-                $completed++;
+            if (!empty($step['optional'])) {
+                if ($step['status'] !== 'complete') {
+                    $optionalNext ??= $step;
+                }
                 continue;
             }
-
-            if ($nextStep === null) {
-                $nextStep = $step;
+            $total++;
+            if ($step['status'] === 'complete') {
+                $completed++;
+            } else {
+                $requiredNext ??= $step;
             }
         }
 
-        $total = count($steps);
         $progress = $total > 0 ? (int) floor(($completed / $total) * 100) : 100;
 
         return [
@@ -45,8 +50,8 @@ class OnboardingService
             'completed' => $completed,
             'total' => $total,
             'progress' => $progress,
-            'status_label' => $nextStep ? $this->statusLabel((string) $nextStep['status']) : $allDoneLabel,
-            'next_step' => $nextStep,
+            'status_label' => $requiredNext ? $this->statusLabel((string) $requiredNext['status']) : $allDoneLabel,
+            'next_step' => $requiredNext ?? $optionalNext,
         ];
     }
 
@@ -74,6 +79,7 @@ class OnboardingService
                 'action_label' => (string) ($nextStep['action_label'] ?? 'Open service'),
                 'action_url' => (string) ($nextStep['action_url'] ?? '/services/' . $service['id']),
                 'service_name' => (string) ($service['name'] ?? ''),
+                'optional' => !empty($nextStep['optional']),
             ];
 
             if (empty($nextStep['optional'])) {
@@ -110,7 +116,7 @@ class OnboardingService
      * @param array<mixed> $service
      * @return array<int, array<string, mixed>>
      */
-    private function hostingChecklist(array $service): array
+    private function hostingChecklist(array $service, bool $canCheckConnection): array
     {
         $serviceId = (int) ($service['id'] ?? 0);
         $website = $service['website'] ?? null;
@@ -118,7 +124,9 @@ class OnboardingService
         $certificates = is_array($service['certificates'] ?? null) ? $service['certificates'] : [];
         $childServices = is_array($service['child_services'] ?? null) ? $service['child_services'] : [];
 
-        $primaryDomain = $this->primaryDomain($domains);
+        $primaries = array_values(array_filter($domains, static fn (mixed $domain): bool =>
+            is_array($domain) && in_array($domain['is_primary'] ?? null, [1, '1', true], true)));
+        $primaryDomain = count($primaries) === 1 ? $primaries[0] : null;
         $dnsReady = $this->dnsReady($primaryDomain);
         $primaryDomainId = (int) ($primaryDomain['id'] ?? 0);
         $certificate = $this->latestCertificateForDomain($certificates, $primaryDomainId);
@@ -130,7 +138,11 @@ class OnboardingService
             $this->provisioningStep($service),
         ];
 
-        if ($primaryDomain === null) {
+        if (count($primaries) > 1) {
+            $steps[] = $this->step('Choose one primary domain', 'action',
+                'More than one domain is marked primary. Resolve that before using any saved DNS or HTTPS status.',
+                'Review primary domain', '/services/' . $serviceId . '#primary-domain');
+        } elseif ($primaryDomain === null) {
             $steps[] = $this->step('Connect your domain', 'action', 'Attach your primary domain so visitors can reach the site.', 'Attach domain', '/services/' . $serviceId . '#primary-domain');
         } elseif ($dnsReady) {
             $steps[] = $this->step('Connect your domain', 'complete', 'Your domain is attached and DNS is ready.');
@@ -164,9 +176,15 @@ class OnboardingService
             $steps[] = $this->step('Secure your site with SSL', 'action', 'Request an SSL certificate for the connected domain.', 'Request SSL', $sslUrl);
         }
 
-        if (empty($service['builder_enabled'])) {
+        $usesBuilder = !empty($service['builder_enabled']) && BuilderEnrollmentPolicy::allows($service);
+        if (!$usesBuilder && $canCheckConnection && $serviceId > 0 && is_array($website) && $website !== []
+            && ($service['status'] ?? null) === 'active' && $dnsReady) {
+            $steps[] = $this->step('Check your existing website', 'action',
+                'Verify public DNS, HTTPS and a file on your existing site. You don’t need to open Builder or convert the site.',
+                'Check website connection', '/services/' . $serviceId . '/connection');
+        } elseif (empty($service['builder_enabled'])) {
             $steps[] = $this->step('Review your website', 'action', 'This plan hosts your custom website without the builder.', 'View website details', '/services/' . $serviceId . '#website');
-        } elseif (!BuilderEnrollmentPolicy::allows($service)) {
+        } elseif (!$usesBuilder) {
             $steps[] = $this->step('Review builder enrollment', 'action', 'The builder is optional and is off for this website. Existing custom or legacy files are not converted automatically.', 'View website details', '/services/' . $serviceId . '#website');
         } elseif (($website['publish_status'] ?? 'draft') === 'published') {
             $steps[] = $this->step('Build and publish your website', 'complete', 'Your site is published.');
@@ -177,7 +195,9 @@ class OnboardingService
             $steps[] = $this->step('Build and publish your website', 'action', $description, 'Open builder', '/services/' . $serviceId . '/builder');
         }
 
-        $steps[] = $this->linkedBusinessEmailStep($serviceId, (int) ($service['customer_id'] ?? 0), $childServices);
+        $email = $this->linkedBusinessEmailStep($serviceId, (int) ($service['customer_id'] ?? 0), $childServices);
+        $email['optional'] = true; // A separate email service never gates website launch.
+        $steps[] = $email;
 
         return $steps;
     }
@@ -259,7 +279,7 @@ class OnboardingService
 
         $forwarders = is_array($service['mail_forwarders'] ?? null) ? $service['mail_forwarders'] : [];
         if (count($forwarders) > 0) {
-            $steps[] = $this->step('Optional: add forwarders', 'complete', 'Forwarding rules are already configured.');
+            $steps[] = $this->step('Optional: add forwarders', 'complete', 'Forwarding rules are already configured.', optional: true);
         } else {
             $steps[] = $this->step('Optional: add forwarders', 'action', 'Add forwarding addresses or aliases if you need them.', 'Manage forwarders', '/services/' . $serviceId . '#forwarders', optional: true);
         }
@@ -344,9 +364,10 @@ class OnboardingService
 
         return match ($status) {
             'active' => $this->step('Finish service setup', 'complete', 'The service is provisioned and ready for launch tasks.'),
-            'awaiting_payment' => $this->step('Finish service setup', 'action', 'Pay the invoice first so the platform can provision the service.', 'Open billing', '/dashboard'),
+            'awaiting_payment' => $this->step('Finish service setup', 'action', 'Review unpaid invoices for this service before setup can continue.', 'Review unpaid invoices',
+                '/dashboard?invoice_status=needs_payment' . ($serviceId > 0 ? '&invoice_service=' . $serviceId : '') . '#invoices'),
             'queued', 'provisioning', 'reactivating' => $this->step('Finish service setup', 'waiting', 'The platform is still preparing this service. Check back in a moment.'),
-            'suspended', 'suspending' => $this->step('Finish service setup', 'blocked', (string) ($service['suspension_reason'] ?: 'This service is currently on hold. Resolve the hold before continuing.'), 'Review service', '/services/' . $serviceId),
+            'suspended', 'suspending' => $this->step('Finish service setup', 'blocked', (string) (($service['suspension_reason'] ?? null) ?: 'This service is currently on hold. Resolve the hold before continuing.'), 'Review service', '/services/' . $serviceId),
             default => $this->step('Finish service setup', 'waiting', 'The service is still moving through setup.'),
         };
     }

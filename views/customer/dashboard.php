@@ -52,6 +52,7 @@ $nextAction += [
     'description' => $fallbackStep['description'] ?? ($services ? 'Open a service to manage its website, domains and settings.' : 'Choose your hosting plan, then follow a few clear steps to connect your website.'),
     'action_url' => $fallbackStep['action_url'] ?? ($fallbackService !== null ? '/services/' . (int) $fallbackService['id'] : '/catalog'),
     'action_label' => $fallbackStep['action_label'] ?? ($services ? 'Open service' : 'Add a service'),
+    'optional' => !empty($fallbackStep['optional']),
 ];
 ?>
 <div class="container site-dashboard py-3<?= $isNewWorkspace ? ' site-dashboard-is-new' : '' ?>">
@@ -80,7 +81,7 @@ $nextAction += [
                 </span>
             <?php endif; ?>
             <div>
-                <p class="site-dashboard-kicker"><?= $services ? 'Your next step' : 'Let’s get you started' ?></p>
+                <p class="site-dashboard-kicker"><?= !$services ? 'Let’s get you started' : (!empty($nextAction['optional']) ? 'Optional setup' : 'Your next step') ?></p>
                 <h2 id="dashboard-next-heading"><?= e((string) ($nextAction['title'])) ?></h2>
                 <?php if (!empty($dashboard_onboarding['service_name'])): ?><p class="fw-semibold mb-1"><?= e((string) $dashboard_onboarding['service_name']) ?></p><?php endif; ?>
                 <p><?= e((string) ($nextAction['description'])) ?></p>

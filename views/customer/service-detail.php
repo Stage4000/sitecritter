@@ -135,7 +135,7 @@
         <?php $serviceNextStep = $onboarding['next_step']; ?>
         <aside class="site-service-next mb-4" aria-labelledby="service-next-step-heading">
             <div class="site-service-next-copy">
-                <p class="site-dashboard-kicker">Next step</p>
+                <p class="site-dashboard-kicker"><?= !empty($serviceNextStep['optional']) ? 'Optional setup' : 'Next step' ?></p>
                 <h2 class="h5" id="service-next-step-heading"><?= e((string) $serviceNextStep['title']) ?></h2>
                 <p><?= e((string) $serviceNextStep['description']) ?></p>
             </div>
@@ -152,17 +152,17 @@
         </details>
     <?php else: ?>
     <details class="site-service-guidance mb-4">
-        <summary>Review email setup <span class="d-block small text-muted fw-normal"><?= e((string) $onboarding['completed']) ?> of <?= e((string) $onboarding['total']) ?> steps complete</span></summary>
+        <summary>Review email setup <span class="d-block small text-muted fw-normal"><?= e((string) $onboarding['completed']) ?> of <?= e((string) $onboarding['total']) ?> required steps complete</span></summary>
     <div class="card table-card mb-4" id="email-setup" tabindex="-1">
         <div class="card-body">
             <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
                 <div>
                     <h2 class="h5 mb-1" id="email-setup-heading">Launch checklist</h2>
-                    <div class="small text-muted"><?= e((string) $onboarding['completed']) ?> of <?= e((string) $onboarding['total']) ?> steps complete</div>
+                    <div class="small text-muted"><?= e((string) $onboarding['completed']) ?> of <?= e((string) $onboarding['total']) ?> required steps complete</div>
                 </div>
                 <span class="small text-muted"><?= e((string) $onboarding['status_label']) ?></span>
             </div>
-            <div class="progress mb-3" role="progressbar" aria-labelledby="email-setup-heading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= e((string) $onboarding['progress']) ?>" aria-valuetext="<?= e((string) $onboarding['completed']) ?> of <?= e((string) $onboarding['total']) ?> setup steps complete">
+            <div class="progress mb-3" role="progressbar" aria-labelledby="email-setup-heading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= e((string) $onboarding['progress']) ?>" aria-valuetext="<?= e((string) $onboarding['completed']) ?> of <?= e((string) $onboarding['total']) ?> required setup steps complete">
                 <div class="progress-bar" style="width: <?= e((string) $onboarding['progress']) ?>%;"><?= e((string) $onboarding['progress']) ?>%</div>
             </div>
             <div class="vstack gap-3">

@@ -53,7 +53,7 @@ return [
 
         $checklist = (new OnboardingService())->serviceChecklist($service);
 
-        test_assert_same(5, $checklist['total']);
+        test_assert_same(4, $checklist['total']);
         test_assert_same('Connect your domain', $checklist['next_step']['title']);
         test_assert_same('action', $checklist['next_step']['status']);
         test_assert_true(str_contains((string) $checklist['next_step']['action_url'], '#primary-domain'));
@@ -94,6 +94,49 @@ return [
         test_assert_same('complete', $checklist['steps'][1]['status']);
         test_assert_same('complete', $checklist['steps'][2]['status']);
         test_assert_same('/services/44#website', $onboarding->dashboardSummary([$service])['action_url']);
+    },
+    'existing websites finish setup with a connection check without an optional builder or email purchase' => static function (): void {
+        $policy = new OnboardingService();
+        $service = ['id'=>44, 'name'=>'Existing site', 'service_type'=>'website_hosting', 'status'=>'active', 'builder_enabled'=>1,
+            'website'=>['id'=>6,'builder_enrolled'=>0,'publish_status'=>'published'],
+            'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'ssl_active']],
+            'certificates'=>[['domain_id'=>12,'status'=>'active','expires_at'=>'2099-12-31 00:00:00']]];
+        $service['onboarding'] = $policy->serviceChecklist($service, true);
+        test_assert_same('Check your existing website', $service['onboarding']['next_step']['title']);
+        test_assert_same(75, $service['onboarding']['progress']);
+        test_assert_same('/services/44/connection', $policy->dashboardSummary([$service])['action_url']);
+        test_assert_same(true, $service['onboarding']['steps'][4]['optional']);
+        test_assert_same('/services/44#website', $policy->serviceChecklist($service, false)['next_step']['action_url']);
+        $service['builder_enabled'] = 0;
+        test_assert_same('/services/44/connection', $policy->serviceChecklist($service, true)['next_step']['action_url']);
+        $service['website'] = null;
+        test_assert_same('/services/44#website', $policy->serviceChecklist($service, true)['next_step']['action_url']);
+    },
+    'ambiguous domains, payment and held service take precedence over connection checks' => static function (): void {
+        $policy = new OnboardingService();
+        $service = ['id'=>44,'service_type'=>'website_hosting','status'=>'active','website'=>['id'=>8],
+            'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'ssl_active'],['id'=>13,'is_primary'=>true,'status'=>'dns_ready']],
+            'certificates'=>[['domain_id'=>12,'status'=>'active','expires_at'=>'2099-12-31 00:00:00']]];
+        $list = $policy->serviceChecklist($service, true);
+        test_assert_same('Choose one primary domain', $list['next_step']['title']);
+        test_assert_same('blocked', $list['steps'][2]['status']);
+        $service['status'] = 'awaiting_payment';
+        test_assert_same('/dashboard?invoice_status=needs_payment&invoice_service=44#invoices',
+            $policy->serviceChecklist($service, true)['next_step']['action_url']);
+        $service['status'] = 'runtime_ready';
+        test_assert_same('/services/44#site-health', $policy->serviceChecklist($service, true)['next_step']['action_url']);
+        $service['status'] = 'suspended';
+        test_assert_same('blocked', $policy->serviceChecklist($service, true)['next_step']['status']);
+    },
+    'optional forwarders never reduce completed email setup progress' => static function (): void {
+        $policy = new OnboardingService();
+        $service = ['id'=>77,'service_type'=>'email_service','status'=>'active','parent_service'=>['id'=>44],
+            'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'ssl_active']], 'mailboxes'=>[['status'=>'active']]];
+        $service['onboarding'] = $policy->serviceChecklist($service);
+        test_assert_same(100, $service['onboarding']['progress']);
+        test_assert_same(3, $service['onboarding']['total']);
+        test_assert_same('Setup recorded', $service['onboarding']['status_label']);
+        test_assert_same(true, $policy->dashboardSummary([$service])['optional']);
     },
     'hosting does not count pending or active certificates on other domains' => static function (): void {
         $onboarding = new OnboardingService();
