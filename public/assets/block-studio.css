@@ -65,6 +65,15 @@
 .studio-primary { background: var(--studio-accent); color: var(--studio-active); border-color: var(--studio-accent); }
 .studio-preset { display: flex; flex-direction: column; text-align: start; gap: .2rem; }
 .studio-preset small { color: var(--studio-muted); font-weight: 500; }
+.studio-preset-card { display: grid; grid-template-rows: 1fr auto; gap: .35rem; min-width: 0; }
+.studio-preset-card .studio-preset { min-width: 0; overflow-wrap: anywhere; }
+.studio-favorite-button { justify-self: start; font-size: .875rem; }
+.studio-favorites-toolbar { margin-bottom: .5rem; }
+.studio-favorite-button[aria-pressed="true"], [data-palette-favorites][aria-pressed="true"] {
+    border-color: var(--studio-accent);
+    background: var(--studio-wash);
+}
+[data-palette-favorite-status]:empty { margin: 0; }
 .studio-preset-graphic {
     display: grid;
     gap: .32rem;

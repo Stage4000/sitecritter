@@ -142,7 +142,7 @@ try {
             for ($id = 1; $id <= 28; $id++) {
                 $submission->execute(['id' => $id, 'page' => $fixture->contactPageId,
                     'name' => $id === 28 ? 'Archived sample visitor' : 'Sample visitor ' . $id,
-                    'email' => 'sample-visitor@example.test', 'phone' => '555-0100',
+                    'email' => 'sample-visitor@example.test', 'phone' => (string)($input['seedInboxPhones'][$id] ?? '555-0100'),
                     'message' => "First message line\n" . str_repeat('LongMessageWord', 32)]);
             }
             if ($input['seedInboxDates'] ?? false) {

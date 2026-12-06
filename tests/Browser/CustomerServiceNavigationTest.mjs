@@ -69,6 +69,20 @@ for(const [width,theme,javascript] of [[390,'dark',false],[1440,'light',true]])t
     await page.goto(origin+'/services/11');
     assert.equal(await page.getByRole('searchbox',{name:'Find connected domain'}).count(),0,'Email uses parent hosting domain controls');
 });
+test('saved domain expiry notices stay visible through domain search without taking a registrar action',async t=>{
+    const {page}=await environment(t,{width:390,javascript:false});
+    await page.goto(origin+'/services/17?domain_search=FIRST&renewal_fixture=1#domains');
+    const notices=page.getByRole('region',{name:'Domain dates to review'});
+    assert.match(await notices.textContent(),/don’t confirm live registration, renewal, or DNS status/);
+    assert.equal(await notices.getByRole('link').count(),1,'Only domains with an eligible saved registrar date are included');
+    assert.equal(await notices.getByText('Saved expiry',{exact:false}).count(),1);
+    assert.match(await notices.locator('time').getAttribute('datetime'),/^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(await page.locator('#connected-domain-22').count(),0);
+    await fits(page);
+    await follow(page,notices.getByRole('link',{name:'second.example.invalid',exact:true}),origin+'/services/17#connected-domain-22');
+    assert.equal(await page.locator(':focus').getAttribute('id'),'connected-domain-22');
+    assert.equal(await page.getByRole('region',{name:'Domain dates to review'}).count(),0);
+});
 for(const [width,javascript] of [[390,false],[1440,true]])test(`custom hosting has an owned-site operations menu at ${width}px`,async t=>{
     const {page}=await environment(t,{width,theme:'dark',javascript});
     await page.goto(origin+'/services/10');

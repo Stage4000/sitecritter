@@ -334,3 +334,57 @@ registerBuilderContributionTests({environment,origin,builder,keyboard,tabTo,shot
 registerBuilderHeroEditorTests({environment,origin,builder,keyboard,tabTo,shot});
 
 registerBuilderAuthoredEditorTests({environment,origin,builder,keyboard,tabTo,shot});
+
+test('favorite a Builder block without editing the draft and find it again after reload',async t=>{
+ const e=await environment(t,390,'dark',true);
+ const editor=origin+builder+'/pages/'+e.ready.home;
+ await e.page.goto(editor);
+ const studio=e.page.locator('#block-studio');
+ const payload=studio.locator('[data-stack-input]');
+ const original=await payload.inputValue();
+ const open=()=>keyboard(e.page,studio.getByRole('button',{name:'Add block',exact:true}));
+ const chooseFavorites=()=>keyboard(e.page,studio.getByRole('button',{name:'Favorites',exact:true}));
+ const items=studio.locator('[data-palette-options] [data-insert]');
+ await open();
+ assert.equal(await items.count(),24);
+ const title=await studio.evaluate(el=>JSON.parse(el.querySelector('[data-builder-authored-catalog]').textContent)[0]?.name);
+ assert.ok(title,'The actual authored library is present');
+ const search=studio.getByRole('searchbox',{name:'Search blocks',exact:true});
+ await search.fill(title);
+ const first=items.filter({has:e.page.getByText(title,{exact:true})});
+ const saved=first.locator('..').getByRole('button',{name:'Favorite block',exact:true});
+ assert.equal(await saved.getAttribute('aria-pressed'),'false');
+ await keyboard(e.page,saved);
+ assert.equal(await saved.getAttribute('aria-pressed'),'true');
+ assert.equal(await payload.inputValue(),original);
+ await search.fill('');
+ await chooseFavorites();
+ assert.equal(await items.count(),1);
+ assert.equal(await items.locator('strong').innerText(),title);
+ await shot(e,'picker-favorites');
+ await e.page.reload();
+ await open();
+ await chooseFavorites();
+ assert.equal(await items.count(),1);
+ assert.equal(await items.locator('strong').innerText(),title);
+ assert.equal(await payload.inputValue(),original);
+ const readonlyChoice=items.locator('..').getByRole('button',{name:'Favorite block',exact:true});
+ assert.equal(await readonlyChoice.getAttribute('aria-pressed'),'true');
+ await keyboard(e.page,readonlyChoice);
+ await studio.getByText('No favorites yet.',{exact:false}).waitFor();
+ assert.equal(await studio.getByRole('button',{name:'Favorites',exact:true}).evaluate(el=>document.activeElement===el),true);
+ await chooseFavorites();
+ await e.page.evaluate(()=>{
+    const originalSet=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){
+        if(key.startsWith('sitecritter:block-favorites:v1:')) throw new DOMException('blocked','QuotaExceededError');
+        return originalSet.call(this,key,value);
+    };
+ });
+ await keyboard(e.page,items.first().locator('..').getByRole('button',{name:'Favorite block',exact:true}));
+ await studio.getByText('Favorites are only available until you reload this tab.',{exact:false}).waitFor();
+ await chooseFavorites();
+ assert.equal(await items.count(),1);
+ assert.equal(await payload.inputValue(),original);
+ assert.deepEqual(e.posts,[]);
+});
