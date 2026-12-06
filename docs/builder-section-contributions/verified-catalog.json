@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "verifiedDesigns": 598,
+  "verifiedDesigns": 614,
   "target": 1000,
-  "remaining": 402,
+  "remaining": 386,
   "verificationBase": "6bb836a4c104b5ecbdea0a459dfb5535c6d045f5",
-  "policy": "598 verified layouts. The latest language access layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
+  "policy": "614 verified layouts. The latest community energy layouts passed native editor, responsive and desktop/mobile visual review. Only two designs have explicit owner visual approval.",
   "designs": [
     {
       "id": "action-ticket",
@@ -544,6 +544,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cards-community-energy-resident-paths-divider",
+      "source": "config/builder-section-contributions/community-energy-advice.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cards-comparison-bench",
       "source": "config/builder-section-contributions/visitor-decision-cards.json",
       "type": "cards",
@@ -576,6 +582,12 @@
     {
       "id": "section-cards-donation-dropoff-counter-rhythm",
       "source": "config/builder-section-contributions/neighborhood-editions.json",
+      "type": "cards",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-cards-energy-workshop-take-home-index",
+      "source": "config/builder-section-contributions/community-energy-advice.json",
       "type": "cards",
       "kind": "typed-section"
     },
@@ -970,6 +982,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-content-energy-advice-community-brief-window",
+      "source": "config/builder-section-contributions/community-energy-advice.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-content-farm-store-season-preview-reading-folio",
       "source": "config/builder-section-contributions/producer-market-editions.json",
       "type": "content",
@@ -1080,6 +1098,12 @@
     {
       "id": "section-content-reference-spine-reading",
       "source": "config/builder-section-contributions/reference-spine-reading.json",
+      "type": "content",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-content-renter-energy-information-interior-note",
+      "source": "config/builder-section-contributions/community-energy-advice.json",
       "type": "content",
       "kind": "typed-section"
     },
@@ -1312,6 +1336,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-cta-neighborhood-energy-question-hour-door",
+      "source": "config/builder-section-contributions/community-energy-advice.json",
+      "type": "cta",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-cta-occasion-centre-stage",
       "source": "config/builder-section-contributions/professional-conversations.json",
       "type": "cta",
@@ -1426,6 +1456,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-facts-bill-review-question-pins",
+      "source": "config/builder-section-contributions/community-energy-advice.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-facts-boarding-handoff-four-corners",
       "source": "config/builder-section-contributions/companion-care-editions.json",
       "type": "facts",
@@ -1482,6 +1518,12 @@
     {
       "id": "section-facts-collection-route-brief",
       "source": "config/builder-section-contributions/reference-decisions.json",
+      "type": "facts",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-facts-community-energy-session-visit-placard",
+      "source": "config/builder-section-contributions/community-energy-advice.json",
       "type": "facts",
       "kind": "typed-section"
     },
@@ -1798,8 +1840,20 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-faq-community-energy-decision-timing-desk",
+      "source": "config/builder-section-contributions/community-energy-advice.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-faq-community-shuttle-accordion-desk",
       "source": "config/builder-section-contributions/civic-wayfinding-editions.json",
+      "type": "faq",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-faq-energy-program-assistance-referral-check",
+      "source": "config/builder-section-contributions/community-energy-advice.json",
       "type": "faq",
       "kind": "typed-section"
     },
@@ -2098,6 +2152,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-features-community-workshop-room-preparation",
+      "source": "config/builder-section-contributions/community-energy-advice.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-features-dining-request-table-flags",
       "source": "config/builder-section-contributions/hospitality-editions.json",
       "type": "features",
@@ -2112,6 +2172,12 @@
     {
       "id": "section-features-editorial-preparation-notes",
       "source": "config/builder-section-contributions/professional-conversations.json",
+      "type": "features",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-features-energy-advice-shared-household-note",
+      "source": "config/builder-section-contributions/community-energy-advice.json",
       "type": "features",
       "kind": "typed-section"
     },
@@ -2334,6 +2400,12 @@
     {
       "id": "section-form-collectible-condition-intake-sidecar",
       "source": "config/builder-section-contributions/precision-care-workshops.json",
+      "type": "form",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-form-community-energy-advice-desk-enquiry",
+      "source": "config/builder-section-contributions/community-energy-advice.json",
       "type": "form",
       "kind": "typed-section"
     },
@@ -2668,6 +2740,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-gallery-neighborhood-energy-program-scene-board",
+      "source": "config/builder-section-contributions/community-energy-advice.json",
+      "type": "gallery",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-gallery-object-study-atlas",
       "source": "config/builder-section-contributions/retail-counter-editions.json",
       "type": "gallery",
@@ -2856,6 +2934,12 @@
     {
       "id": "section-pricing-dog-walker-visit-comparison-book",
       "source": "config/builder-section-contributions/companion-care-editions.json",
+      "type": "pricing",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-pricing-energy-advice-scope-comparison-fold",
+      "source": "config/builder-section-contributions/community-energy-advice.json",
       "type": "pricing",
       "kind": "typed-section"
     },
@@ -3130,6 +3214,12 @@
       "kind": "typed-section"
     },
     {
+      "id": "section-process-energy-advice-next-step-foldout",
+      "source": "config/builder-section-contributions/community-energy-advice.json",
+      "type": "process",
+      "kind": "typed-section"
+    },
+    {
       "id": "section-process-enquiry-register",
       "source": "config/builder-section-contributions/ordered-journeys.json",
       "type": "process",
@@ -3348,6 +3438,12 @@
     {
       "id": "section-testimonials-commonplace-flow",
       "source": "config/builder-section-contributions/offers-and-voices-expansion.json",
+      "type": "testimonials",
+      "kind": "typed-section"
+    },
+    {
+      "id": "section-testimonials-community-energy-session-feedback-slips",
+      "source": "config/builder-section-contributions/community-energy-advice.json",
       "type": "testimonials",
       "kind": "typed-section"
     },
@@ -3641,21 +3737,21 @@
   "integratedMain": "e0ed8627d5d36007a341c684c052410b834f77bf",
   "verifiedIntegrationTree": "a8d066379d4f252237fe32a4e0273aec29144b78",
   "lastVisualBatchIds": [
-    "section-content-language-access-request-first-read",
-    "section-facts-interpreter-visit-callout-stack",
-    "section-cta-translation-draft-sample-window",
-    "section-cards-localization-review-roles-desk",
-    "section-faq-interpreter-booking-use-cases",
-    "section-pricing-translation-project-quote-ladder",
-    "section-process-interpreter-project-check-in-rail",
-    "section-features-plain-language-review-memo",
-    "section-form-language-support-request-paired-form",
-    "section-gallery-translated-sample-workflow-gallery",
-    "section-testimonials-language-support-review-questions",
-    "section-content-translated-notice-context-proof",
-    "section-facts-bilingual-event-room-source-ledger",
-    "section-features-subtitles-playback-device-strip",
-    "section-faq-translated-page-maintenance-ledger",
-    "section-cards-language-request-contact-routing-switchboard"
+    "section-content-energy-advice-community-brief-window",
+    "section-facts-community-energy-session-visit-placard",
+    "section-cta-neighborhood-energy-question-hour-door",
+    "section-cards-community-energy-resident-paths-divider",
+    "section-faq-community-energy-decision-timing-desk",
+    "section-pricing-energy-advice-scope-comparison-fold",
+    "section-process-energy-advice-next-step-foldout",
+    "section-features-energy-advice-shared-household-note",
+    "section-form-community-energy-advice-desk-enquiry",
+    "section-gallery-neighborhood-energy-program-scene-board",
+    "section-testimonials-community-energy-session-feedback-slips",
+    "section-content-renter-energy-information-interior-note",
+    "section-facts-bill-review-question-pins",
+    "section-features-community-workshop-room-preparation",
+    "section-faq-energy-program-assistance-referral-check",
+    "section-cards-energy-workshop-take-home-index"
   ]
 }
