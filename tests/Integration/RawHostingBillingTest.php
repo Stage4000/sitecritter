@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/FrontendActivationFixture.php';
+require_once dirname(__DIR__) . '/Support/RawHostingPaidOrderFixture.php';
 
 use App\Application;
 use App\Hosting\ClaimedJobAttempt;
@@ -13,6 +14,7 @@ use App\Hosting\RuntimeReceipt;
 use App\Hosting\RuntimeTarget;
 use App\Services\AuthService;
 use App\Services\RawHostingPurchasePolicy;
+use Tests\Support\RawHostingPaidOrderFixture;
 
 $dsn = getenv('MIGRATION_TEST_DSN');
 if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn) || $dsn === '' || preg_match('/(?:^|;)dbname\s*=/i', $dsn)) {
@@ -52,10 +54,10 @@ try {
             throw new RuntimeException('Billing fixtures never execute an actual hosting operation.');
         }
     };
-    $config = ['url' => 'https://raw-fixture.invalid', 'db' => [
+    $config = ['url' => RawHostingPaidOrderFixture::BASE_URL, 'db' => [
         'dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password,
         'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
-        'stripe' => ['webhook_secret' => 'whsec_raw_fixture'], 'notifications' => ['email_transport' => 'log'],
+        'stripe' => ['webhook_secret' => RawHostingPaidOrderFixture::WEBHOOK_SECRET], 'notifications' => ['email_transport' => 'log'],
         'billing' => ['raw_hosting_pilot_plan_id' => 2, 'raw_hosting_pilot_sales_enabled' => true, 'initial_invoice_waivers_enabled' => true]];
     $app = new Application($config, $adapter);
     $pdo = $app->db()->pdo();
@@ -155,15 +157,9 @@ try {
     test_assert_same(null, $pdo->query('SELECT stripe_checkout_exposure FROM invoices WHERE id=' . $invoice)->fetchColumn());
     test_assert_same('awaiting_payment', $pdo->query('SELECT status FROM services WHERE plan_id=2')->fetchColumn());
     test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
+    test_assert_throws(fn () => RawHostingPaidOrderFixture::queued($app, 1, $invoice), RuntimeException::class, 'exact queued paid');
     $pay = static function (string $paymentStatus, int $amount, ?int $invoiceToPay = null) use ($app, $invoice): void {
-        $invoice = $invoiceToPay ?? $invoice;
-        $payload = json_encode(['type' => 'checkout.session.completed', 'data' => ['object' => [
-            'id' => 'cs_disposable_raw_' . $invoice, 'object' => 'checkout.session', 'mode' => 'payment',
-            'status' => 'complete', 'payment_status' => $paymentStatus, 'amount_total' => $amount, 'currency' => 'usd',
-            'client_reference_id' => (string) $invoice, 'metadata' => ['invoice_id' => (string) $invoice, 'customer_id' => '1'],
-        ]]], JSON_THROW_ON_ERROR);
-        $now = time();
-        $app->billing()->handleStripeWebhook($payload, 't=' . $now . ',v1=' . hash_hmac('sha256', $now . '.' . $payload, 'whsec_raw_fixture'));
+        RawHostingPaidOrderFixture::settle($app, $invoiceToPay ?? $invoice, 1, $paymentStatus, $amount);
     };
     $pay('unpaid', 1250);
     try {
@@ -187,6 +183,11 @@ try {
     test_assert_true(is_array($subscription));
     test_assert_same('pending_activation', $subscription['status']);
     test_assert_same($invoice, (int) $subscription['last_invoice_id']);
+    $queuedProof = RawHostingPaidOrderFixture::queued($app, 1, $invoice);
+    test_assert_same((int) $rawService['id'], $queuedProof['service_id']);
+    test_assert_same((int) $subscription['id'], $queuedProof['subscription_id']);
+    test_assert_same((int) $pdo->query("SELECT id FROM jobs WHERE type='service.provision'")->fetchColumn(), $queuedProof['provision_job_id']);
+    test_assert_throws(fn () => RawHostingPaidOrderFixture::queued($app, 2, $invoice), RuntimeException::class, 'exact queued paid');
     // The pilot-only coverage ledger is an insert-once snapshot, not a renewal writer.
     // Roll this isolated probe back so the rest of the paid-admission fixture is unchanged.
     $pdo->beginTransaction();
@@ -195,6 +196,7 @@ try {
             (subscription_id,invoice_id,starts_at_utc,ends_at_utc,period_kind,amount_cents,currency,created_at_utc)
             VALUES (' . (int) $subscription['id'] . ',' . $invoice .
             ",'2027-01-20 12:34:56.123456','2027-02-20 12:34:56.123456','first',1250,'USD',UTC_TIMESTAMP(6))");
+        test_assert_throws(fn () => RawHostingPaidOrderFixture::queued($app, 1, $invoice), RuntimeException::class, 'without coverage');
         $pdo->exec('INSERT INTO invoices (customer_id,order_id,status,total_amount,currency,due_at,created_at,updated_at)
             SELECT customer_id,order_id,status,total_amount,currency,due_at,created_at,updated_at
             FROM invoices WHERE id=' . $invoice);
@@ -344,6 +346,14 @@ try {
     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
     $pdo->exec('SET timestamp = 1793534400'); // A later notice retry must not move the clock.
     $activationId = (int) $pdo->query('SELECT id FROM hosting_frontend_activations')->fetchColumn();
+    $frontendAttempt = ClaimedJobAttempt::fromJob($frontendJob);
+    test_assert_true($frontendAttempt !== null);
+    $billingProof = RawHostingPaidOrderFixture::acceptedBilling($app, $queuedProof, $originAttempt, $frontendAttempt, $activationId);
+    test_assert_same('2026-10-31 12:00:00.000000', $billingProof['starts_at_utc']);
+    test_assert_same('2026-11-30 12:00:00.000000', $billingProof['ends_at_utc']);
+    test_assert_throws(fn () => RawHostingPaidOrderFixture::acceptedBilling($app, $queuedProof, $originAttempt,
+        new ClaimedJobAttempt($frontendAttempt->jobId, $frontendAttempt->attemptId + 1), $activationId),
+        RuntimeException::class, 'exact accepted raw billing');
     test_assert_same('2026-10-31 12:00:00', $pdo->query('SELECT activated_at FROM subscriptions WHERE id=' . $subscription['id'])->fetchColumn());
     $pdo->exec("UPDATE services SET status='suspended' WHERE id=" . $serviceId);
     test_assert_throws(fn () => $activation->releaseNotice($activationId), RuntimeException::class);
