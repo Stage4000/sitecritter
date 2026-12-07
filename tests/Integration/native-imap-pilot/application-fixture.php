@@ -29,7 +29,10 @@ $app = new App\Application(['db' => [
     'user' => 'sc_mail_app_fixture',
     'pass' => $dbPassword,
     'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
-]]);
+], 'paths' => ['mail' => '/var/lib/sc-mail-pilot/mail'],
+    'dns' => ['runtime_mode' => 'simulated'],
+    'mail' => ['host' => 'mail.gamma.example', 'ip' => '192.0.2.11', 'dkim_public_key' => 'synthetic-public-key'],
+]);
 $email = $app->email();
 $denied = static function (callable $attempt, string $reason): void {
     try {
@@ -42,6 +45,47 @@ $denied = static function (callable $attempt, string $reason): void {
 };
 
 switch ($action) {
+    case 'create-within-seat-limit':
+        $secret = getenv('SC_PROVISION');
+        verifyFixture(is_string($secret) && strlen($secret) === 48, 'Missing disposable mailbox password');
+        $input = ['local_part'=>'owned.inbox', 'domain_id'=>3001, 'password'=>$secret];
+        $denied(static fn () => $email->createMailbox(2, 32, $input, 202), 'Service not found.');
+        $id = $email->createMailbox(3, 32, $input, 302);
+        verifyFixture($id > 0, 'No mailbox receipt');
+        $denied(
+            static fn () => $email->createMailbox(3, 32, array_replace($input, ['local_part'=>'over-limit']), 302),
+            'This service has reached its purchased mailbox limit.'
+        );
+        $row = $app->db()->pdo()->query("SELECT id,status,mailbox_path FROM mailboxes WHERE service_id=32")->fetchAll(PDO::FETCH_NUM);
+        verifyFixture($row == [[$id, 'queued', null]], 'Expected one unprovisioned mailbox at the purchased limit');
+        break;
+    case 'run-only-mailbox-job':
+        $job = $app->queue()->claimNext('disposable-mailbox-worker');
+        verifyFixture(($job['type'] ?? null) === 'email.mailbox_provision', 'Unexpected queued job; no handler was executed');
+        $email->handleMailboxProvision($job);
+        verifyFixture($app->queue()->complete((int)$job['id'], (int)$job['attempt_id']), 'Provisioning attempt did not complete');
+        break;
+    case 'provisioned-evidence':
+        $pdo = $app->db()->pdo();
+        $row = $pdo->query("SELECT status,mailbox_path FROM mailboxes WHERE service_id=32")->fetchAll(PDO::FETCH_NUM);
+        verifyFixture($row === [['active', '/var/lib/sc-mail-pilot/mail/service-32/domains/gamma.example/mailboxes/owned.inbox']],
+            'Worker used an unexpected mailbox path or status');
+        $dns = $pdo->query("SELECT r.type,r.host,r.value,r.priority FROM dns_records r JOIN dns_zones z ON z.id=r.zone_id
+            WHERE z.domain_id=3001 AND z.customer_id=3 AND z.service_id=31 ORDER BY r.type,r.host")->fetchAll(PDO::FETCH_NUM);
+        $expected = [
+            ['A','mail','192.0.2.11',null],
+            ['CNAME','autoconfig','mail.gamma.example',null],
+            ['MX','@','mail.gamma.example',10],
+            ['TXT','@','v=spf1 mx a:mail.gamma.example -all',null],
+            ['TXT','_dmarc','v=DMARC1; p=none; rua=mailto:postmaster@gamma.example',null],
+            ['TXT','default._domainkey','v=DKIM1; k=rsa; p=synthetic-public-key',null],
+        ];
+        sort($dns);
+        sort($expected);
+        verifyFixture($dns == $expected, 'The staged DNS set differs from the scoped mail guidance');
+        $notifications = $pdo->query("SELECT DISTINCT status FROM jobs WHERE type='notification.deliver'")->fetchAll(PDO::FETCH_COLUMN);
+        verifyFixture($notifications === ['queued'], 'Notification delivery must not be started by this fixture');
+        break;
     case 'foreign':
         $denied(static fn () => $email->updateMailboxPassword(2, 12, 101, $newPassword, 202), 'Service not found.');
         $denied(static fn () => $email->updateMailboxStatus(2, 12, 101, 'suspended', 202), 'Service not found.');

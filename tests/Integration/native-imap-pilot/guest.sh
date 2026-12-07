@@ -19,6 +19,8 @@ cd /mnt/sc-imap-media
 (cd packages; sha256sum -c --status SHA256SUMS)
 systemctl stop apache2.service mariadb.service php8.5-fpm.service systemd-resolved.service ssh.socket ssh.service || true
 test -z "$(ss -H -ltn)"
+# This isolated guest installs only from its read-only local package medium.
+systemctl stop apt-daily.timer apt-daily-upgrade.timer || true
 if test "$(df -Pm /var/lib | awk 'NR==2{print $4}')" -lt 768; then
   test "$(findmnt -no SOURCE /)" = /dev/vda1
   growpart /dev/vda 1
@@ -27,7 +29,7 @@ fi
 printf '%s\n' 'deb [trusted=yes] file:/mnt/sc-imap-media/packages ./' > /var/tmp/sc-mail-apt.list
 printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
 chmod 0755 /usr/sbin/policy-rc.d
-opts=(-o Dir::Etc::sourcelist=/var/tmp/sc-mail-apt.list -o Dir::Etc::sourceparts=- -o Dir::State::lists=/var/tmp/sc-mail-apt -o Acquire::Languages=none)
+opts=(-o Dir::Etc::sourcelist=/var/tmp/sc-mail-apt.list -o Dir::Etc::sourceparts=- -o Dir::State::lists=/var/tmp/sc-mail-apt -o Acquire::Languages=none -o DPkg::Lock::Timeout=90)
 export DEBIAN_FRONTEND=noninteractive
 apt-get "${opts[@]}" update
 printf 'postfix postfix/main_mailer_type select No configuration\npostfix postfix/mailname string smtp.fixture.example\n' | debconf-set-selections
@@ -38,7 +40,7 @@ test -z "$(ss -H -ltn)"
 printf '[mysqld]\nskip-networking\n' >/etc/mysql/mariadb.conf.d/99-sc-imap-fixture.cnf
 systemctl start mariadb.service
 test -z "$(ss -H -ltn)"
-for name in SC_FIRST SC_SECOND SC_ROTATED SC_DB SC_LMTP_DB SC_SMTP_RECIPIENT_DB SC_APPLICATION_DB SC_RESTORE; do printf -v "$name" '%s' "$(openssl rand -hex 24)"; export "$name"; done
+for name in SC_FIRST SC_SECOND SC_ROTATED SC_DB SC_LMTP_DB SC_SMTP_RECIPIENT_DB SC_APPLICATION_DB SC_RESTORE SC_PROVISION; do printf -v "$name" '%s' "$(openssl rand -hex 24)"; export "$name"; done
 hash1="$(php -r 'echo password_hash(getenv("SC_FIRST"), PASSWORD_DEFAULT);')"
 hash2="$(php -r 'echo password_hash(getenv("SC_SECOND"), PASSWORD_DEFAULT);')"
 mysql=(mariadb --protocol=socket)
@@ -47,11 +49,16 @@ for f in mail/migrations/*.sql; do "${mysql[@]}" sc_imap_fixture < "$f"; done
 "${mysql[@]}" sc_imap_fixture <<SQL
 INSERT INTO customers(id,name,billing_email,created_at,updated_at) VALUES (1,'Alpha','billing@alpha.example',NOW(),NOW()),(2,'Beta','billing@beta.example',NOW(),NOW());
 INSERT INTO users(id,customer_id,name,email,password_hash,created_at,updated_at) VALUES (102,1,'Alpha owner','owner@alpha.example','not-used',NOW(),NOW()),(202,2,'Beta owner','owner@beta.example','not-used',NOW(),NOW());
+INSERT INTO customers(id,name,billing_email,created_at,updated_at) VALUES(3,'Gamma','billing@gamma.example',NOW(),NOW());
+INSERT INTO users(id,customer_id,name,email,password_hash,created_at,updated_at) VALUES(302,3,'Gamma owner','owner@gamma.example','not-used',NOW(),NOW());
 INSERT INTO products(id,name,service_type,created_at,updated_at) VALUES (1,'Fixture','website_hosting',NOW(),NOW());
 INSERT INTO plans(id,product_id,name,price_monthly,created_at,updated_at) VALUES (1,1,'Fixture',0,NOW(),NOW());
 INSERT INTO services(id,customer_id,plan_id,name,service_type,status,billing_status,parent_service_id,created_at,updated_at) VALUES (11,1,1,'A site','website_hosting','active','active',NULL,NOW(),NOW()),(21,2,1,'B site','website_hosting','active','active',NULL,NOW(),NOW());
 INSERT INTO services(id,customer_id,plan_id,name,service_type,status,billing_status,parent_service_id,created_at,updated_at) VALUES (12,1,1,'A mail','email_service','active','active',11,NOW(),NOW()),(22,2,1,'B mail','email_service','active','active',21,NOW(),NOW());
 INSERT INTO domains(id,customer_id,service_id,domain_name,status,created_at,updated_at) VALUES (1001,1,11,'alpha.example','active',NOW(),NOW()),(2001,2,21,'beta.example','active',NOW(),NOW());
+INSERT INTO services(id,customer_id,plan_id,name,service_type,status,billing_status,parent_service_id,purchased_mailbox_slots,created_at,updated_at)
+VALUES (31,3,1,'Gamma website','website_hosting','active','active',NULL,NULL,NOW(),NOW()),(32,3,1,'Gamma mail','email_service','active','active',31,1,NOW(),NOW());
+INSERT INTO domains(id,customer_id,service_id,domain_name,is_primary,status,created_at,updated_at) VALUES(3001,3,31,'gamma.example',1,'active',NOW(),NOW());
 INSERT INTO mailboxes(id,service_id,domain_id,local_part,email_address,password_hash,status,mailbox_path,provisioned_at,created_at,updated_at) VALUES (101,12,1001,'test','test@alpha.example','$hash1','active','/run/sc-mail-app/alpha',NOW(),NOW(),NOW()),(201,22,2001,'test','test@beta.example','$hash2','active','/run/sc-mail-app/beta',NOW(),NOW(),NOW());
 INSERT INTO mailboxes(id,service_id,domain_id,local_part,email_address,password_hash,status,service_hold,mailbox_path,provisioned_at,created_at,updated_at) VALUES (102,12,1001,'paused','paused@alpha.example','$hash1','suspended',0,'/run/sc-mail-app/paused',NOW(),NOW(),NOW()),(103,12,1001,'legacy','legacy@alpha.example','$hash1','suspended',1,'/run/sc-mail-app/legacy',NOW(),NOW(),NOW());
 INSERT INTO mail_forwarders(service_id,domain_id,source_address,destination_address,status,created_at,updated_at) VALUES (12,1001,'alias@alpha.example','test@alpha.example','paused',NOW(),NOW());
@@ -60,7 +67,12 @@ SQL
 "${mysql[@]}" sc_imap_fixture <<SQL
 CREATE USER 'sc_mail_app_fixture'@'localhost' IDENTIFIED BY '$SC_APPLICATION_DB';
 GRANT SELECT ON sc_imap_fixture.* TO 'sc_mail_app_fixture'@'localhost';
-GRANT UPDATE ON sc_imap_fixture.mailboxes TO 'sc_mail_app_fixture'@'localhost';
+GRANT INSERT, UPDATE ON sc_imap_fixture.mailboxes TO 'sc_mail_app_fixture'@'localhost';
+GRANT INSERT, UPDATE ON sc_imap_fixture.jobs TO 'sc_mail_app_fixture'@'localhost';
+GRANT INSERT, UPDATE ON sc_imap_fixture.job_attempts TO 'sc_mail_app_fixture'@'localhost';
+GRANT INSERT ON sc_imap_fixture.notifications TO 'sc_mail_app_fixture'@'localhost';
+GRANT INSERT ON sc_imap_fixture.dns_zones TO 'sc_mail_app_fixture'@'localhost';
+GRANT INSERT, UPDATE ON sc_imap_fixture.dns_records TO 'sc_mail_app_fixture'@'localhost';
 GRANT INSERT ON sc_imap_fixture.service_events TO 'sc_mail_app_fixture'@'localhost';
 GRANT INSERT ON sc_imap_fixture.audit_logs TO 'sc_mail_app_fixture'@'localhost';
 CREATE USER 'sc_imap_fixture'@'localhost' IDENTIFIED BY '$SC_DB';
@@ -91,6 +103,7 @@ for denied in 'SELECT mailbox_home FROM sc_native_mailbox_delivery' 'SELECT cano
  if "${smtp_reader[@]}" -e "$denied" >/dev/null 2>&1; then exit 1; fi
 done
 install -d -m 0755 /run/sc-mail-pilot /run/sc-lmtp-pilot
+install -d -m 0710 -o 41999 -g 41999 /var/lib/sc-mail-pilot/mail/service-32
 for entry in '12 alpha Alpha' '22 beta Beta'; do
   read -r service zone subject <<<"$entry"
   outer="/var/lib/sc-mail-pilot/mail/service-$service/domains/$zone.example/mailboxes/test/Maildir"
@@ -129,5 +142,18 @@ timeout 90s python3 mail/deliver.py
 bash mail/smtp-fixture.sh
 timeout 100s python3 mail/quota.py
 timeout 100s python3 mail/alias.py
+# The read-only fixture ISO root is private. Stage only committed application
+# source for the non-root synthetic worker, never the root-only guest credentials.
+worker_code=/run/sc-mail-app-code
+test ! -e "$worker_code"
+test -z "$(find mail/app/src -type l -print -quit)"
+install -d -m 0750 -o root -g 41999 "$worker_code/app"
+install -m 0640 -o root -g 41999 mail/application-fixture.php "$worker_code/application-fixture.php"
+cp -a mail/app/src "$worker_code/app/src"
+chown -R 0:41999 "$worker_code"
+find "$worker_code" -type d -exec chmod 0750 {} +
+find "$worker_code" -type f -exec chmod 0640 {} +
+test -r "$worker_code/app/src/Application.php"
+timeout 120s python3 mail/provision.py
 timeout 120s python3 mail/recovery.py
 timeout 110s python3 mail/check.py --outage-only
