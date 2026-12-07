@@ -71,7 +71,7 @@ final class PublicStoreCatalogController
             }
         }
         try {
-            $query = StoreCatalogQuery::normalize($request->input('q'), $request->input('page'));
+            $query = StoreCatalogQuery::normalize($request->input('q'), $request->input('page'), $request->input('sort'));
         } catch (InvalidArgumentException) { return $this->unavailable($request, 422, $key); }
         try {
             $catalog = (new StoreCatalogPublicationService($this->app))->publicCatalog($key);
@@ -81,9 +81,10 @@ final class PublicStoreCatalogController
             }
             $link = static function (string $page, ?int $product = null, array $input = []) use ($key): string {
                 $path = StoreCatalogUrls::path($key, $page, $product);
-                $normalized = StoreCatalogQuery::normalize($input['q'] ?? null, $input['page'] ?? null);
+                $normalized = StoreCatalogQuery::normalize($input['q'] ?? null, $input['page'] ?? null, $input['sort'] ?? null);
                 $parameters = ($normalized['q'] === '' ? [] : ['q' => $normalized['q']])
-                    + ($normalized['page'] === 1 ? [] : ['page' => $normalized['page']]);
+                    + ($normalized['page'] === 1 ? [] : ['page' => $normalized['page']])
+                    + ($normalized['sort'] === 'catalog' ? [] : ['sort' => $normalized['sort']]);
                 return $path . ($parameters === [] ? '' : '?' . http_build_query($parameters, '', '&', PHP_QUERY_RFC3986));
             };
             $photoLink = static fn (array $photo): string => StoreCatalogUrls::mediaPath($key, $photo['sha256'], $photo['extension']);

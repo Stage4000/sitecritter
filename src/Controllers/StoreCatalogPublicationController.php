@@ -115,10 +115,11 @@ final class StoreCatalogPublicationController
             $kind=$request->input('screen')??'index';
             if(!is_string($kind)||!in_array($kind,['index','product'],true)) {throw new DomainException();}
             $id=$kind==='index'?null:$this->id($request->input('item'));
-            $query=StoreCatalogQuery::normalize($request->input('q'),$request->input('page'));
+            $query=StoreCatalogQuery::normalize($request->input('q'),$request->input('page'),$request->input('sort'));
             $base=$this->path($scope[1]);
             $link=static function(string $page,?int $item=null,array $search=[])use($base,$reviewQuery):string {
-                $search=StoreCatalogQuery::normalize($search['q']??null,$search['page']??null);
+                $search=StoreCatalogQuery::normalize($search['q']??null,$search['page']??null,$search['sort']??null);
+                if($search['sort']==='catalog') {unset($search['sort']);}
                 return $base.'/preview?'.http_build_query($reviewQuery+['screen'=>$page]+($item===null?[]:['item'=>$item])+$search,'','&',PHP_QUERY_RFC3986);
             };
             $photoLink=static fn(array $photo):string=>$base.'/preview/media/'.$photo['sha256'].'.'.$photo['extension'].'?'.http_build_query($reviewQuery,'','&',PHP_QUERY_RFC3986);
