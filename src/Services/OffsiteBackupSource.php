@@ -29,6 +29,7 @@ final class OffsiteBackupSource
         }
         /** @var mixed $summary */
         $summary = is_string($summaryJson) ? json_decode($summaryJson, true, 64) : null;
+        /** @var mixed $integrity */
         $integrity = is_array($summary) ? ($summary['integrity'] ?? null) : null;
         if (!BackupSnapshotIntegrity::isVerifiable($integrity)) {
             throw new RuntimeException('The saved backup has no usable checksum. Create a new backup before copying it offsite.');

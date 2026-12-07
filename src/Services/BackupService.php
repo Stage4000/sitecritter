@@ -675,7 +675,12 @@ class BackupService
             return 0;
         }
 
-        if ($this->hasAdmittedOffsiteCopy($backupId)) {
+        $existing = $this->app->db()->pdo()->prepare(
+            "SELECT id FROM backup_offsite_replications WHERE backup_id = :backup_id
+               AND status IN ('queued', 'running', 'needs_review', 'completed') LIMIT 1"
+        );
+        $existing->execute(['backup_id' => $backupId]);
+        if ($existing->fetchColumn() !== false) {
             return 0;
         }
 
@@ -711,6 +716,7 @@ class BackupService
             return;
         }
 
+        /** @var mixed $payload */
         $payload = $job['payload'] ?? null;
         $backupId = is_array($payload) ? CustomerSupportGrants::id($payload['backup_id'] ?? null) : null;
         $replicationId = is_array($payload) ? CustomerSupportGrants::id($payload['replication_id'] ?? null) : null;
@@ -1209,20 +1215,6 @@ class BackupService
              LIMIT 1"
         );
         $statement->execute(['service_id' => $serviceId]);
-
-        return (bool) $statement->fetchColumn();
-    }
-
-    private function hasAdmittedOffsiteCopy(int $backupId): bool
-    {
-        $statement = $this->app->db()->pdo()->prepare(
-            "SELECT id
-             FROM backup_offsite_replications
-             WHERE backup_id = :backup_id
-               AND status IN ('queued', 'running', 'needs_review', 'completed')
-             LIMIT 1"
-        );
-        $statement->execute(['backup_id' => $backupId]);
 
         return (bool) $statement->fetchColumn();
     }
