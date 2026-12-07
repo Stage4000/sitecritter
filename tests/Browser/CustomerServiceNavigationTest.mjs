@@ -900,3 +900,34 @@ test('saved DNS export link reflects the displayed filters on a phone without Ja
     assert.equal(await exportLink.count(),0);
     await fits(page);
 });
+
+for (const [width, javascript] of [[320, false], [1280, true]]) test(`active mailbox has its own safe setup note at ${width}px`, async t => {
+    const {page, context} = await environment(t,{width, theme:'dark', javascript});
+    if (javascript) await context.grantPermissions(['clipboard-read','clipboard-write'],{origin});
+    await page.goto(origin+'/services/11#mailbox-address-31');
+    const active = page.getByRole('region',{name:'info@first.example.invalid',exact:true});
+    const suspended = page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
+    const summary = active.getByText('Set up this mailbox in a mail app',{exact:true});
+    await summary.press('Enter');
+    const note = active.getByRole('textbox',{name:'Mail app setup note',exact:true});
+    const value = await note.inputValue();
+    assert.match(value,/^Username: info@first\.example\.invalid$/m);
+    assert.match(value,/Incoming \(IMAP\): mail\.example\.invalid:993/);
+    assert.match(value,/Outgoing \(SMTP\): mail\.example\.invalid:465/);
+    assert.doesNotMatch(value,/billing@|\/private\/|fixture-31/);
+    assert.equal(await note.evaluate(el=>el.readOnly),true);
+    assert.equal(await suspended.getByText('Set up this mailbox in a mail app',{exact:true}).count(),0);
+    const button = active.getByRole('button',{name:'Copy settings',exact:true});
+    if (javascript) {
+        await button.press('Enter');
+        await active.getByText('Mail app settings copied.',{exact:true}).waitFor();
+        assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),value);
+    } else {
+        assert.equal(await button.count(),0);
+    }
+    await fits(page);
+    await page.goto(origin+'/services/11?mailbox_fixture=held#mailbox-address-31');
+    assert.equal(await page.getByText('Set up this mailbox in a mail app',{exact:true}).count(),0);
+    await page.goto(origin+'/services/11?mailbox_fixture=missing#mailbox-address-31');
+    assert.equal(await page.getByText('Set up this mailbox in a mail app',{exact:true}).count(),0);
+});
