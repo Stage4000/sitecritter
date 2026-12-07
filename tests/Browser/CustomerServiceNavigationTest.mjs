@@ -866,12 +866,12 @@ test('saved DNS export link reflects the displayed filters on a phone without Ja
     await page.goto(origin+'/services/10?dns_type=TXT&dns_host=selector#dns-records');
     const dns=page.locator('#dns-records');
     const exportLink=dns.getByRole('link',{name:'Download shown DNS records (.csv)',exact:true});
-    assert.equal(await exportLink.getAttribute('href'),'/services/10/dns/records.csv?dns_type=TXT&dns_host=selector');
+    assert.equal(await exportLink.getAttribute('href'),'/services/10?download_dns=1&dns_type=TXT&dns_host=selector');
     assert.ok((await exportLink.boundingBox()).height>=44);
     assert.equal(await dns.getByRole('list',{name:'Saved DNS records'}).getByRole('listitem').count(),1);
     await dns.getByRole('link',{name:'Show all saved records',exact:true}).press('Enter');
     await page.waitForURL(origin+'/services/10#dns-records');
-    assert.equal(await exportLink.getAttribute('href'),'/services/10/dns/records.csv');
+    assert.equal(await exportLink.getAttribute('href'),'/services/10?download_dns=1');
     await page.goto(origin+'/services/10?dns_type=TXT&dns_host=no-matches#dns-records');
     assert.equal(await exportLink.count(),0);
     await fits(page);

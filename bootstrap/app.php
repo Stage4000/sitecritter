@@ -61,7 +61,6 @@ $app->router()->post('/orders/free-website', [App\Controllers\CustomerController
 $app->router()->post('/billing/checkout', [App\Controllers\CustomerController::class, 'startStripeCheckout']);
 $app->router()->get('/billing/invoices/{id}/summary', [App\Controllers\CustomerController::class, 'downloadInvoiceSummary']);
 $app->router()->get('/services/{id}', [App\Controllers\CustomerController::class, 'serviceDetail']);
-$app->router()->get('/services/{id}/dns/records.csv', [App\Controllers\SavedDnsExportController::class, 'download']);
 $app->router()->get('/services/{id}/connection', [App\Controllers\SiteConnectionController::class, 'workspace']);
 $app->router()->post('/services/{id}/connection', [App\Controllers\SiteConnectionController::class, 'save']);
 $app->router()->get('/services/{id}/connection/challenge/{challengeId}', [App\Controllers\SiteConnectionController::class, 'download']);

@@ -467,7 +467,6 @@ class Application
             HomeController::class => new HomeController($this),
             AuthController::class => new AuthController($this),
             CustomerController::class => new CustomerController($this),
-            \App\Controllers\SavedDnsExportController::class => new \App\Controllers\SavedDnsExportController($this),
             \App\Controllers\StatisticsController::class => new \App\Controllers\StatisticsController($this),
             ProfileController::class => new ProfileController($this),
             \App\Controllers\SignupTrialController::class => new \App\Controllers\SignupTrialController($this),

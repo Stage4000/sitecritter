@@ -395,6 +395,10 @@ class CustomerController
 
     public function serviceDetail(Request $request): Response
     {
+        if ($request->input('download_dns') === '1') {
+            return (new SavedDnsExportController($this->app))->download($request);
+        }
+
         $this->app->auth()->refreshUser();
         $user = $this->requireCustomer();
         if ($user instanceof Response) {

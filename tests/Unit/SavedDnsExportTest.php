@@ -23,8 +23,8 @@ function saved_dns_export_fixture(callable $verify): void
                 (5,31,\'TXT\',\'foreign\',\'PRIVATE-FOREIGN-TXT\',120,NULL),
                 (6,32,\'TXT\',\'stale\',\'PRIVATE-STALE-TXT\',120,NULL),
                 (7,33,\'TXT\',\'other\',\'PRIVATE-OTHER-WEBSITE\',120,NULL);');
-        $send=static function(array $query=[], string $path='/services/10/dns/records.csv')use($fixture):array {
-            return $fixture->dispatch('GET',$path,query:$query);
+        $send=static function(array $query=[], string $path='/services/10')use($fixture):array {
+            return $fixture->dispatch('GET',$path,query:['download_dns'=>'1']+$query);
         };
         $verify($fixture,$send);
     } finally {$fixture->close();}
@@ -70,8 +70,8 @@ return [
             test_assert_true(in_array($status,[302,404],true));
             test_assert_true(!isset($headers['Content-Disposition']) && !str_contains($body,'192.0.2.20'));
             $f->actor=1;
-            test_assert_same(404,$send([], '/services/12/dns/records.csv')[0]);
-            [$sameStatus,,$other]=$send([], '/services/11/dns/records.csv');
+            test_assert_same(404,$send([], '/services/12')[0]);
+            [$sameStatus,,$other]=$send([], '/services/11');
             test_assert_same(200,$sameStatus);
             test_assert_true(str_contains($other,'PRIVATE-OTHER-WEBSITE')&&!str_contains($other,'192.0.2.20'));
             $f->pdo->exec("UPDATE services SET service_type='email_service' WHERE id=10");
