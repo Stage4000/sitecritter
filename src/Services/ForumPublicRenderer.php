@@ -16,9 +16,16 @@ final class ForumPublicRenderer
     public function render(array $snapshot, callable $link, string $kind = 'index', ?int $id = null, ?array $preview = null, string $query = '', ?string $searchError = null): string
     {
         if (!in_array($kind, ['index', 'category', 'thread'], true)) { throw new DomainException('Reading unavailable.'); }
+        if (!is_array($snapshot['site'] ?? null) || !is_string($snapshot['site']['name'] ?? null)
+            || !is_array($snapshot['categories'] ?? null) || !is_array($snapshot['threads'] ?? null)) {
+            throw new DomainException('Reading unavailable.');
+        }
         $site = $snapshot['site'];
-        $categories = $snapshot['categories'];
-        $threads = $snapshot['threads'];
+        $categories = array_values(array_filter($snapshot['categories'], 'is_array'));
+        $threads = array_values(array_filter($snapshot['threads'], 'is_array'));
+        if (count($categories) !== count($snapshot['categories']) || count($threads) !== count($snapshot['threads'])) {
+            throw new DomainException('Reading unavailable.');
+        }
         $category = $thread = null;
         if ($kind === 'category') {
             foreach ($categories as $entry) { if ($entry['id'] === $id) { $category = $entry; break; } }
