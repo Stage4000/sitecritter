@@ -71,7 +71,9 @@ final class SavedDnsExportController
             }
             if ($format === 'json') {
                 try {
-                    $body = SavedDnsRecordExport::json($service, $shown);
+                    $body = SavedDnsRecordExport::json($service, [
+                        'records'=>$shown['records'], 'type'=>$shown['type'], 'host'=>$shown['host'], 'notice'=>$shown['notice'],
+                    ]);
                 } catch (DomainException $error) {
                     return $this->message($error->getMessage(),422);
                 }

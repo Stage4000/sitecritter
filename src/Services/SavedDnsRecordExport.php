@@ -36,17 +36,7 @@ final class SavedDnsRecordExport
                 $fields[$key] = $value;
             }
             foreach (['ttl', 'priority'] as $key) {
-                $value = $record[$key] ?? null;
-                if ($value === null) {
-                    $fields[$key] = null;
-                    continue;
-                }
-                $number = is_int($value) || is_string($value)
-                    ? filter_var($value, FILTER_VALIDATE_INT, ['options'=>['min_range'=>0]]) : false;
-                if ($number === false) {
-                    throw new DomainException('A saved record is not available for download.');
-                }
-                $fields[$key] = $number;
+                $fields[$key] = self::unsignedField($record[$key] ?? null);
             }
             $records[] = $fields;
         }
@@ -62,4 +52,17 @@ final class SavedDnsRecordExport
         }
         return $body;
     }
+    private static function unsignedField(mixed $value): ?int
+    {
+        if ($value === null) {
+            return null;
+        }
+        $number = is_int($value) || is_string($value)
+            ? filter_var($value, FILTER_VALIDATE_INT, ['options'=>['min_range'=>0]]) : false;
+        if (!is_int($number)) {
+            throw new DomainException('A saved record is not available for download.');
+        }
+        return $number;
+    }
+
 }
