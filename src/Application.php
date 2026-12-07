@@ -116,6 +116,11 @@ class Application
         $this->hostingRuntime = new HostingRuntimeService($this, $hostingRuntimeAdapter);
     }
 
+    /**
+     * Production HTTP entry point called from public/index.php.
+     *
+     * @psalm-api
+     */
     public function run(): void
     {
         try {
@@ -124,8 +129,7 @@ class Application
             if ($this->config('platform_failure_capture', false) !== true) {
                 throw $failure;
             }
-            $root = $this->config('paths.root', '');
-            $ref = (new \App\Services\PlatformFailureJournal(is_string($root) ? $root : ''))->record($failure);
+            $ref = (new \App\Services\PlatformFailureJournal($this->config('paths.root', '')))->record($failure);
             if (!headers_sent()) {
                 http_response_code(500);
                 header_remove('Location');
