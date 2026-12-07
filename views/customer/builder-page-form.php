@@ -188,6 +188,14 @@
         ?>
         <input type="hidden" name="section_order" id="section_order" value="<?= e(implode(',', $orderedTypes)) ?>">
 
+<?php if (!isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?>
+<div class="mb-3">
+    <a class="btn btn-outline-secondary d-inline-flex align-items-center"
+       href="/services/<?= e((string) $service['id']) ?>/store/publication?for=builder-link"
+       target="_blank" rel="noopener noreferrer">Get published Store link (new tab)</a>
+    <p class="small text-muted mb-0 mt-1">Use the address in a button or text link. Your open draft stays here.</p>
+</div>
+<?php endif; ?>
 <section class="card card-body builder-identity mb-3" id="builder-page-identity" aria-labelledby="builder-page-identity-heading">
 <h2 class="h5" id="builder-page-identity-heading">Page setup</h2>
 <p class="small text-body-secondary">Give the page a name and address before adding content. Saving creates a draft; publishing is a separate step.</p>

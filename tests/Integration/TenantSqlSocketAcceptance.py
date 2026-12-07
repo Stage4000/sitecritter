@@ -22,6 +22,7 @@ OPT_IN = "SITECRITTER_TENANT_SQL_DISPOSABLE"
 BACKEND_UNIT = "sitecritter-tenant-sql-proof-backend.service"
 BACKEND_ID = 25039
 FIXTURES = ((90000031, 90000041, 25031), (90000032, 90000042, 25032))
+RESTORE_FIXTURE = (90000033, 90000041, 25033)
 ENV = {"PATH": "/usr/sbin:/usr/bin", "LANG": "C", "LC_ALL": "C"}
 
 
@@ -161,11 +162,11 @@ def verify_fixture_absent(targets, unit_names):
         require(not any(row.gr_name == name or row.gr_gid == uid for row in grp.getgrall()), "Reserved group already exists")
 
 
-def main(*, rehearse_php=None):
+def main(*, rehearse_php=None, include_restore=False):
     apache = pwd.getpwnam("www-data")
     # FPM is outside this fixture. Only its validated target identity is reused.
     targets = tuple(fpm.Target(sid, cid, uid, uid, apache.pw_uid, apache.pw_gid, "0" * 64)
-                    for sid, cid, uid in FIXTURES)
+                    for sid, cid, uid in FIXTURES + ((RESTORE_FIXTURE,) if include_restore else ()))
     rendered = {name: text for target in targets for name, text in relay.units(target).items()}
     abi = preflight(targets, rendered)
 
@@ -215,8 +216,11 @@ def main(*, rehearse_php=None):
                 resources.callback(endpoint_directory.rmdir)
                 create_identity(resources, account, target.uid, jail)
                 relay.verify_prepared_transport(target)
+                seed = "" if include_restore and target == targets[2] else (
+                    f"INSERT INTO `{schema}`.marker VALUES ('tenant {target.service_id}'); "
+                )
                 backend(f"CREATE DATABASE `{schema}`; CREATE TABLE `{schema}`.marker(value VARCHAR(30)); "
-                        f"INSERT INTO `{schema}`.marker VALUES ('tenant {target.service_id}'); "
+                        + seed +
                         f"CREATE USER '{account}'@'localhost' IDENTIFIED VIA unix_socket; "
                         f"GRANT SELECT, INSERT, UPDATE, DELETE ON `{schema}`.* TO '{account}'@'localhost';")
 
@@ -235,7 +239,8 @@ def main(*, rehearse_php=None):
                 resources.callback(run, "/usr/bin/systemctl", "stop", name, name.removesuffix(".socket") + ".service")
                 run("/usr/bin/systemctl", "start", name)
 
-            for target, other in (targets, targets[::-1]):
+            pair = targets[:2]
+            for target, other in (pair, pair[::-1]):
                 account, schema = account_and_schema(target)
                 listener = relay.endpoint(target)
                 node = listener.lstat()
@@ -257,7 +262,8 @@ def main(*, rehearse_php=None):
             for target, expected_inode in zip(targets, sockets):
                 relay.verify_prepared_transport(target)
                 require(relay.endpoint(target).lstat().st_ino == expected_inode, "Tenant socket changed during backend restart")
-                own_rows(target, ["own write", f"tenant {target.service_id}"])
+                expected_rows = [] if include_restore and target == targets[2] else ["own write", f"tenant {target.service_id}"]
+                own_rows(target, expected_rows)
             require(backend("SELECT value FROM sccontrolproof.marker").stdout.strip() == "control sentinel",
                     "Excluded schema changed")
             print("[PASS] Existing tenant listeners reconnect after dedicated MariaDB restarts.")

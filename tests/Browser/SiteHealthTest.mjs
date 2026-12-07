@@ -164,6 +164,10 @@ for (const width of [390, 1280]) {
         assert.equal(await panel.getByRole('heading', { name: /Review first|Publish state/ }).count(), 0);
         const delivery = panel.locator('li').filter({ has: page.getByRole('heading', { name: /^Website delivery/ }) });
         assert.equal(await delivery.locator('.badge').innerText(), 'Unknown');
+        const customBackup = panel.locator('li').filter({ has: page.getByRole('heading', { name: /^Backup record and coverage/ }) });
+        assert.equal(await customBackup.locator('.badge').innerText(), 'Not covered');
+        assert.match(await customBackup.innerText(), /do not protect this custom website.*separate copy and a way to restore it/);
+        assert.equal(await customBackup.getByRole('link', { name: 'Review backups' }).getAttribute('href'), '/services/23#backups');
         assert.match(await delivery.innerText(), /managed outside Builder.*has not verified public delivery.*do not need to publish in Builder/);
         const hostingSetup = delivery.getByRole('link', { name: 'Review hosting setup', exact: true });
         for (let tabs = 0; tabs < 80 && !await hostingSetup.evaluate(el => el === document.activeElement); tabs++) await page.keyboard.press('Tab');
