@@ -444,9 +444,17 @@ test('dashboard status takes owners straight to matching websites and keeps invo
         search.getByRole('button',{name:'Search',exact:true}).press('Enter'),
     ]);
     assert.equal(await websites.getByText('No websites match this status and search.',{exact:true}).count(),1);
-    await search.getByRole('link',{name:'Clear search',exact:true}).press('Enter');
-    await page.waitForURL(url=>!url.searchParams.has('service_search')&&url.searchParams.get('website_status')==='attention');
-    await follow(page,status.getByRole('link',{name:'In setup',exact:true}),origin+'/dashboard?invoice_search=44&website_status=setup#websites');
+    await Promise.all([
+        page.waitForURL(url=>url.origin===origin&&url.pathname==='/dashboard'
+            && !url.searchParams.has('service_search')&&url.searchParams.get('website_status')==='attention'
+            &&url.searchParams.get('invoice_search')==='44',{waitUntil:'domcontentloaded'}),
+        search.getByRole('link',{name:'Clear search',exact:true}).press('Enter'),
+    ]);
+    await websites.getByRole('article',{name:'Paused website',exact:true}).waitFor();
+    const setup=status.getByRole('link',{name:'In setup',exact:true});
+    const setupTarget=origin+'/dashboard?invoice_search=44&website_status=setup#websites';
+    assert.equal(new URL(await setup.getAttribute('href'), origin).href,setupTarget);
+    await Promise.all([page.waitForURL(setupTarget,{waitUntil:'domcontentloaded'}),setup.press('Enter')]);
     assert.equal(await websites.getByRole('article',{name:'New website',exact:true}).count(),1);
     await follow(page,status.getByRole('link',{name:'All websites',exact:true}),origin+'/dashboard?invoice_search=44#websites');
     assert.equal(await websites.getByRole('article').count(),3);
