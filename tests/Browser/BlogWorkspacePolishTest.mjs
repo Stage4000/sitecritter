@@ -47,7 +47,7 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']]){
         await capture(page,'article-list-'+width);
         const form=page.getByRole('search',{name:'Filter article drafts',exact:true});
         assert.equal(await page.locator('form[method="get"]').count(),1);
-        assert.equal(await form.getByRole('searchbox',{name:'Search saved titles',exact:true}).inputValue(),'Tip');
+        assert.equal(await form.getByRole('searchbox',{name:'Search saved titles or summaries',exact:true}).inputValue(),'Tip');
         const topic=form.getByLabel('Topic',{exact:true});
         assert.equal(await topic.inputValue(),'Tips & Tools');
         const currentTab=new URL(await page.getByRole('navigation',{name:'Article workspace',exact:true}).getByRole('link',{name:'Saved drafts',exact:true}).getAttribute('href'),origin);
@@ -145,7 +145,7 @@ test('Blog draft navigation preserves scope and offers a direct return to websit
     await shortcuts.getByRole('link',{name:'Back to newest drafts',exact:true}).press('Enter');
     await page.waitForURL(url=>!url.searchParams.has('before'));
     await page.goto(origin+list+'?q=not-a-saved-title&topic=Tips%20%26%20Tools');
-    await page.getByRole('region',{name:'Article results'}).getByRole('link',{name:'Browse this topic without a title search',exact:true}).press('Enter');
+    await page.getByRole('region',{name:'Article results'}).getByRole('link',{name:'Browse this topic without the search',exact:true}).press('Enter');
     await page.waitForURL(url=>!url.searchParams.has('q'));
     assert.equal(new URL(page.url()).searchParams.get('topic'),'Tips & Tools');
     assert.equal(await page.locator('article.message-card').count(),25);

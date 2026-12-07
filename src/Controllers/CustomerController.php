@@ -934,6 +934,10 @@ class CustomerController
         return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'success', 'Forwarder created.');
     }
 
+    /**
+     * Mailbox forwarder pause and resume route, called by the customer controller dispatcher.
+     * @psalm-api
+     */
     public function updateForwarderStatus(Request $request): Response
     {
         $user = $this->requireCustomer();
@@ -941,7 +945,7 @@ class CustomerController
             return $user;
         }
         $token = $request->bodyInput('_csrf');
-        if (!is_string($token) || !verify_csrf($token)) {
+        if (!is_string($token) || !\App\Support\CsrfToken::verify($token)) {
             return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', 'Your session expired. Please try again.');
         }
         $action = $request->bodyInput('forwarder_action');
@@ -960,6 +964,10 @@ class CustomerController
             $action === 'pause' ? 'Forwarder paused.' : 'Forwarder resumed.');
     }
 
+    /**
+     * Mailbox forwarder destination replacement route, called by the customer controller dispatcher.
+     * @psalm-api
+     */
     public function updateForwarderDestination(Request $request): Response
     {
         $user = $this->requireCustomer();
@@ -967,7 +975,7 @@ class CustomerController
             return $user;
         }
         $token = $request->bodyInput('_csrf');
-        if (!is_string($token) || !verify_csrf($token)) {
+        if (!is_string($token) || !\App\Support\CsrfToken::verify($token)) {
             return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', 'Your session expired. Please try again.');
         }
         $previous = $request->bodyInput('saved_destination');

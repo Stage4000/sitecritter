@@ -300,7 +300,8 @@ final class Desk
     }
 
     /** @return list<array<mixed>> */
-    public function inbox(int $workspace, Actor $actor, int $before = PHP_INT_MAX, string $status = '', string $search = '', string $assignment = '', string $reading = ''): array
+    public function inbox(int $workspace, Actor $actor, int $before = PHP_INT_MAX, string $status = '', string $search = '', string $assignment = '', string $reading = '',
+        string $order = '', ?int $beforeActivity = null): array
     {
         if ($actor->kind !== 'agent') { throw new SupportError('Agent required.',403); }
         $this->member($workspace,$actor->userId);
@@ -308,7 +309,24 @@ final class Desk
         if (!in_array($assignment, ['', 'mine', 'unassigned'], true)) { throw new SupportError('Choose a valid ticket assignment filter.'); }
         if (!in_array($reading, ['', 'unread', 'read'], true)) { throw new SupportError('Choose a valid ticket reading filter.'); }
         $search = trim($search);
-        $parameters = [$actor->userId,$workspace,$before];
+        if (!in_array($order, ['', 'activity'], true)) { throw new SupportError('Choose a valid ticket order.'); }
+        $activityOrder = $order === 'activity';
+        $parameters = [$actor->userId,$workspace];
+        if ($activityOrder) {
+            if (($beforeActivity === null && $before !== PHP_INT_MAX)
+                || ($beforeActivity !== null && ($beforeActivity < 1 || $before < 1 || $before === PHP_INT_MAX))) {
+                throw new SupportError('Choose a valid activity page.');
+            }
+            $cursorFilter = '';
+            if ($beforeActivity !== null) {
+                $cursorFilter = ' AND (c.updated_at<? OR (c.updated_at=? AND c.id<?))';
+                array_push($parameters, $beforeActivity, $beforeActivity, $before);
+            }
+        } else {
+            if ($beforeActivity !== null) { throw new SupportError('Choose a valid ticket page.'); }
+            $cursorFilter = ' AND c.id<?';
+            $parameters[] = $before;
+        }
         if ($status !== '') { $parameters[]=$status; }
         $searchFilter = '';
         if ($search !== '') {
@@ -332,10 +350,10 @@ final class Desk
              AND m.workspace_id=c.workspace_id AND m.author_kind=\'visitor\'
              AND m.id>COALESCE((SELECT r.message_id FROM support_reads r
               WHERE r.workspace_id=c.workspace_id AND r.conversation_id=c.id AND r.user_id=?),0)) AS unread
-            FROM support_conversations c WHERE c.workspace_id=? AND c.id<?' . ($status !== '' ? ' AND c.status=?' : '') . $searchFilter . $assignmentFilter;
+            FROM support_conversations c WHERE c.workspace_id=?' . $cursorFilter . ($status !== '' ? ' AND c.status=?' : '') . $searchFilter . $assignmentFilter;
         // Filter the same actor-scoped count before pagination, on both SQLite and MySQL.
         if ($reading !== '') { $sql = 'SELECT * FROM (' . $sql . ') support_inbox WHERE unread' . ($reading === 'unread' ? '>0' : '=0'); }
-        $s = $this->db->prepare($sql . ' ORDER BY id DESC LIMIT 100');
+        $s = $this->db->prepare($sql . ($activityOrder ? ' ORDER BY updated_at DESC, id DESC' : ' ORDER BY id DESC') . ' LIMIT 100');
         $s->execute($parameters); return array_values($s->fetchAll(PDO::FETCH_ASSOC));
     }
 

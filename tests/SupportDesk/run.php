@@ -145,6 +145,27 @@ support_check(count($desk->inbox(1,Actor::agent(4),PHP_INT_MAX,'','Findable subj
 support_denied(fn()=>$desk->inbox(1,$agent,PHP_INT_MAX,'','','','unread OR 1=1'),400);
 support_denied(fn()=>$desk->inbox(1,$visitor,PHP_INT_MAX,'','','','unread'),403);
 support_denied(fn()=>$desk->inbox(2,$agent,PHP_INT_MAX,'','','','read'),403);
+
+// Same timestamp straddles a page. An old ticket moves to the top after real visitor activity.
+$activityToken=bin2hex(random_bytes(32));
+$olderId=(int)$desk->start('site-a','activity-overview-old',$activityToken,'Activity sorting old','Earlier conversation')['id'];
+for($i=0;$i<120;$i++){$desk->start('site-a','activity-order-'.sprintf('%05d',$i),$activityToken,'Activity sorting '.$i,'Synthetic activity');}
+$desk->start('site-b','activity-overview-foreign',$activityToken,'Activity sorting foreign','Must remain private');
+$now+=60;
+$desk->send(1,$olderId,Actor::visitor($activityToken),'activity-reply-001','Recent follow-up');
+$first=$desk->inbox(1,$agent,PHP_INT_MAX,'open','Activity sorting','unassigned','unread','activity');
+support_check(count($first)===100&&(int)$first[0]['id']===$olderId,'latest activity promotes old conversation without bypassing any queue filter');
+$bound=$first[99];$second=$desk->inbox(1,$agent,(int)$bound['id'],'open','Activity sorting','unassigned','unread','activity',(int)$bound['updated_at']);
+support_check(count($second)===21,'activity cursor traverses a same-second boundary');
+support_check(count(array_unique(array_merge(array_column($first,'id'),array_column($second,'id'))))===121,'activity pages neither duplicate nor skip ties');
+support_check((int)$desk->inbox(1,$agent,PHP_INT_MAX,'open','Activity sorting')[0]['id']!==$olderId,'default continues to sort by new ticket, not activity');
+support_check((int)$desk->inbox(1,$agent,PHP_INT_MAX,'open','#'.$olderId,'unassigned','unread','activity')[0]['id']===$olderId,'activity order composes with exact-reference lookup');
+support_denied(fn()=>$desk->inbox(1,$agent,20,'','','','','activity'),400);
+support_denied(fn()=>$desk->inbox(1,$agent,PHP_INT_MAX,'','','','','activity',123),400);
+support_denied(fn()=>$desk->inbox(1,$agent,20,'','','','','',123),400);
+support_denied(fn()=>$desk->inbox(1,$agent,PHP_INT_MAX,'','','','','unsupported'),400);
+support_denied(fn()=>$desk->inbox(2,$agent,PHP_INT_MAX,'','','','','activity'),403);
+support_denied(fn()=>$desk->inbox(1,$visitor,PHP_INT_MAX,'','','','','activity'),403);
 $db->exec('UPDATE support_members SET active=0 WHERE user_id=1');
 support_denied(fn()=>$desk->inbox(1,$agent,PHP_INT_MAX,'','','','unread'),403);
 $db->exec('UPDATE support_members SET active=1 WHERE user_id=1');
