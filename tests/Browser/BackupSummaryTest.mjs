@@ -164,8 +164,17 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     await page.waitForURL(origin+'/services/10?backup_reference=%3Cscript%3E#backup-history');
     assert.match(await status.textContent(),/Enter a backup reference as a number/);
     assert.equal(await field.inputValue(),'');
-    await finder.getByRole('link',{name:'Show all backups'}).press('Enter');
-    await page.waitForURL(origin+'/services/10#backup-history');
+    const showAll=finder.getByRole('link',{name:'Show all backups'});
+    assert.equal(await showAll.getAttribute('href'),'/services/10#backup-history');
+    await showAll.focus();
+    assert.equal(await showAll.evaluate(link=>link===document.activeElement),true);
+    await Promise.all([
+        page.waitForURL(url=>url.pathname==='/services/10'&&url.search===''&&url.hash==='#backup-history',
+            {waitUntil:'domcontentloaded'}),
+        page.keyboard.press('Enter'),
+    ]);
+    // Assert the native navigation actually loaded the unfiltered record list.
+    await page.locator('#backup-record-41').waitFor({state:'attached'});
     assert.equal(await page.locator('[id^="backup-record-"]').count(),5);
     assert.deepEqual(unexpected,[]);
 });
