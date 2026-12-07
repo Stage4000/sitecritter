@@ -198,6 +198,9 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     assert.equal(await status.textContent(),'Showing backup #42 for this service.');
     assert.equal(await page.locator('#backup-record-42').count(),1);
     assert.equal(await page.locator('#backup-record-41').count(),0);
+    const restoreNote=exactRestore.getByRole('link',{name:'Download restore request #7 summary',exact:true});
+    assert.equal(await restoreNote.getAttribute('href'),'/services/10?download_restore_note=7');
+    assert.notEqual(await restoreNote.getAttribute('download'),null);
     await submitReference('999','999');
     assert.match(await status.textContent(),/No saved backup with that reference/);
     assert.equal(await page.locator('[id^="backup-record-"]').count(),0);

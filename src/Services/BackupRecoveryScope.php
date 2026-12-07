@@ -84,6 +84,41 @@ final class BackupRecoveryScope
         return null;
     }
 
+    /** @param array<mixed> $service The already authorized service record. */
+    public static function savedRestoreNote(array $service, int $reference): ?string
+    {
+        $restores = is_array($service['backup_restores'] ?? null) ? $service['backup_restores'] : [];
+        foreach ($restores as $entry) {
+            if (!is_array($entry) || CustomerSupportGrants::id($entry['id'] ?? null) !== $reference) {
+                continue;
+            }
+            $backup = CustomerSupportGrants::id($entry['backup_id'] ?? null);
+            if ($backup === null) {
+                return null;
+            }
+            $status = match ($entry['status'] ?? null) {
+                'completed' => 'Completed on record',
+                'failed' => 'Failed',
+                'queued' => 'Queued',
+                'running' => 'Running',
+                default => 'Unavailable',
+            };
+            $lines = ['SiteCritter saved restore request summary', 'Restore request #' . $reference,
+                'Backup reference #' . $backup, 'Status: ' . $status];
+            $requested = \App\Support\SavedTimestamp::parse($entry['created_at'] ?? null);
+            if ($requested !== null) {
+                $lines[] = 'Requested: ' . $requested->format('Y-m-d H:i:s') . ' UTC';
+            }
+            $completed = \App\Support\SavedTimestamp::parse($entry['completed_at'] ?? null);
+            if (in_array($status, ['Completed on record', 'Failed'], true) && $completed !== null) {
+                $lines[] = 'Outcome recorded: ' . $completed->format('Y-m-d H:i:s') . ' UTC';
+            }
+            $lines[] = 'This summary does not perform a restore or verify live recovery.';
+            return implode("\n", $lines) . "\n";
+        }
+        return null;
+    }
+
     /** @return array<string, bool|string> */
     public static function coverage(bool $hasWebsite): array
     {
