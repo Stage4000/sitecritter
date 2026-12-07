@@ -41,7 +41,7 @@ class StripeService
     }
 
     /**
-     * @return array<mixed>
+     * @return array{id:string,url:string}
      */
     public function createCheckoutSession(
         int $invoiceId,
@@ -49,7 +49,8 @@ class StripeService
         string $currency,
         int $amountMinorUnits,
         string $successUrl,
-        string $cancelUrl
+        string $cancelUrl,
+        ?string $idempotencyKey = null
     ): array {
         if (!$this->isCheckoutConfigured()) {
             throw new RuntimeException('Stripe checkout is not configured.');
@@ -77,16 +78,44 @@ class StripeService
             'metadata[customer_id]' => (string) $customerId,
         ];
 
-        $response = $this->sendFormRequest('/checkout/sessions', $payload);
+        $response = $this->sendFormRequest('/checkout/sessions', $payload, 'POST', $idempotencyKey);
 
         if (!isset($response['id'], $response['url']) || !is_string($response['id']) || !is_string($response['url'])) {
             throw new RuntimeException('Stripe checkout session response is missing required fields.');
         }
 
+        if (!self::isCheckoutUrl($response['url'])) {
+            throw new RuntimeException('Stripe checkout did not return a usable HTTPS link.');
+        }
         return [
             'id' => $response['id'],
             'url' => $response['url'],
         ];
+    }
+
+    /** @return array{status:string,payment:string,url:?string} */
+    public function retrieveCheckoutSession(string $session, int $invoice, int $customer, string $currency, int $cents): array
+    {
+        if (preg_match('/\Acs_[A-Za-z0-9_]{1,252}\z/D', $session) !== 1) {
+            throw new RuntimeException('The saved checkout session is invalid.');
+        }
+        $row = $this->sendFormRequest('/checkout/sessions/' . $session, [], 'GET');
+        $metadata = is_array($row['metadata'] ?? null) ? $row['metadata'] : [];
+        if (($row['id'] ?? null) !== $session || ($metadata['invoice_id'] ?? null) !== (string)$invoice
+            || ($metadata['customer_id'] ?? null) !== (string)$customer
+            || ($row['amount_total'] ?? null) !== $cents || ($row['currency'] ?? null) !== $this->normalizeCurrency($currency)
+            || !is_string($row['status'] ?? null) || !is_string($row['payment_status'] ?? null)) {
+            throw new RuntimeException('The provider checkout does not match the saved invoice.');
+        }
+        $url = is_string($row['url'] ?? null) && self::isCheckoutUrl($row['url']) ? $row['url'] : null;
+        return ['status'=>$row['status'],'payment'=>$row['payment_status'],'url'=>$url];
+    }
+
+    private static function isCheckoutUrl(string $url): bool
+    {
+        $parts = parse_url($url);
+        return is_array($parts) && ($parts['scheme'] ?? null) === 'https' && ($parts['host'] ?? '') !== ''
+            && !isset($parts['user']) && !isset($parts['pass']) && filter_var($url, FILTER_VALIDATE_URL) !== false;
     }
 
     public function verifySignature(string $payload, string $signatureHeader, int $toleranceSeconds = 300): bool
@@ -221,7 +250,7 @@ class StripeService
      * @param array<mixed> $formData
      * @return array<mixed>
      */
-    private function sendFormRequest(string $path, array $formData): array
+    private function sendFormRequest(string $path, array $formData, string $method = 'POST', ?string $idempotencyKey = null): array
     {
         $body = http_build_query($formData);
         $url = self::API_BASE . $path;
@@ -231,9 +260,15 @@ class StripeService
             'Content-Type: application/x-www-form-urlencoded',
         ];
 
+        if ($idempotencyKey !== null) {
+            if (preg_match('/\A[a-zA-Z0-9_-]{1,255}\z/D', $idempotencyKey) !== 1) {
+                throw new RuntimeException('Stripe checkout attempt key is invalid.');
+            }
+            $headers[] = 'Idempotency-Key: ' . $idempotencyKey;
+        }
         if ($this->httpClient !== null) {
             try {
-                $response = ($this->httpClient)('POST', $url, $headers, $body);
+                $response = ($this->httpClient)($method, $url, $headers, $body);
             } catch (\Throwable) {
                 throw new RuntimeException('Stripe request could not be completed.');
             }
@@ -251,13 +286,16 @@ class StripeService
                 throw new RuntimeException('Unable to initialize Stripe request.');
             }
 
-            curl_setopt_array($curl, [
-                CURLOPT_POST => true,
+            $options = [
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_HTTPHEADER => $headers,
-                CURLOPT_POSTFIELDS => $body,
                 CURLOPT_TIMEOUT => 30,
-            ]);
+            ];
+            if ($method === 'POST') {
+                $options[CURLOPT_POST] = true;
+                $options[CURLOPT_POSTFIELDS] = $body;
+            }
+            curl_setopt_array($curl, $options);
 
             $rawBody = curl_exec($curl);
             $status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);

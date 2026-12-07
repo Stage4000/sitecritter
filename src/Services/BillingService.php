@@ -279,55 +279,39 @@ class BillingService
             throw new RuntimeException('Application URL is required to create Stripe checkout sessions.');
         }
 
-        // Commit the durable exposure claim before starting any provider request.
-        $this->claimStripeCheckoutExposure($customerId, $invoiceId);
-        $returnPath = '/dashboard?checkout_invoice=' . (int) $invoice['id'] . '&payment=';
-        $invoiceAnchor = '#invoice-' . (int) $invoice['id'];
-        $session = $stripe->createCheckoutSession(
-            (int) $invoice['id'],
-            $customerId,
-            (string) $invoice['currency'],
-            $amount,
-            $baseUrl . $returnPath . 'success' . $invoiceAnchor,
-            $baseUrl . $returnPath . 'cancelled' . $invoiceAnchor
-        );
-
-        $this->app->audit()->log($actorUserId, 'billing.stripe_checkout_started', 'invoice', $invoiceId, [
-            'stripe_session_id' => $session['id'],
-            'customer_id' => $customerId,
-        ]);
-
-        return (string) $session['url'];
-    }
-
-    private function claimStripeCheckoutExposure(int $customerId, int $invoiceId): void
-    {
+        $returnPath = '/dashboard?checkout_invoice=' . $invoiceId . '&payment=';
+        $invoiceAnchor = '#invoice-' . $invoiceId;
+        $success = $baseUrl . $returnPath . 'success' . $invoiceAnchor;
+        $cancel = $baseUrl . $returnPath . 'cancelled' . $invoiceAnchor;
+        $currency = (string) $invoice['currency'];
+        $fingerprint = hash('sha256', json_encode([$invoiceId,$customerId,$currency,$amount,$success,$cancel],JSON_THROW_ON_ERROR));
         $pdo = $this->app->db()->pdo();
-        $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
-        if ($pdo->inTransaction() || !in_array($driver, ['mysql', 'sqlite'], true)) {
-            throw new RuntimeException('Checkout requires a committed invoice reservation.');
+        $attempt = StripeCheckoutAttempt::reserve($pdo,$invoiceId,$customerId,$fingerprint,time());
+        for ($step=0; $step<2; $step++) {
+            if ($attempt['session'] === null) {
+                $age = time() - $attempt['started'];
+                if ($age < 0 || $age >= StripeCheckoutAttempt::SAFE_RETRY_SECONDS) {
+                    throw new RuntimeException('An earlier checkout must be reconciled before retrying.');
+                }
+                $session = $stripe->createCheckoutSession($invoiceId,$customerId,$currency,$amount,$success,$cancel,
+                    'sitecritter-invoice-' . $attempt['key']);
+                if (StripeCheckoutAttempt::attach($pdo,$invoiceId,$customerId,$fingerprint,$attempt['key'],$session['id'])) {
+                    $this->app->audit()->log($actorUserId,'billing.stripe_checkout_started','invoice',$invoiceId,[
+                        'stripe_session_id'=>$session['id'],'customer_id'=>$customerId,
+                    ]);
+                }
+                return (string) $session['url'];
+            }
+            $observed = $stripe->retrieveCheckoutSession($attempt['session'],$invoiceId,$customerId,$currency,$amount);
+            if ($observed['status'] === 'open' && $observed['payment'] === 'unpaid' && $observed['url'] !== null) {
+                return $observed['url'];
+            }
+            if ($observed['status'] !== 'expired' || $observed['payment'] !== 'unpaid') {
+                throw new RuntimeException('The previous checkout may already be completed. Refresh the invoice before retrying.');
+            }
+            $attempt = StripeCheckoutAttempt::reserve($pdo,$invoiceId,$customerId,$fingerprint,time(),$attempt['session']);
         }
-        $pdo->beginTransaction();
-        try {
-            if ($driver === 'sqlite') {
-                $reserve = $pdo->prepare('UPDATE invoices SET id = id WHERE id = ? AND customer_id = ?');
-                $reserve->execute([$invoiceId, $customerId]);
-            }
-            $locked = $pdo->prepare('SELECT status FROM invoices WHERE id = ? AND customer_id = ?' . ($driver === 'mysql' ? ' FOR UPDATE' : ''));
-            $locked->execute([$invoiceId, $customerId]);
-            if (!in_array($locked->fetchColumn(), ['unpaid', 'overdue'], true)) {
-                throw new RuntimeException('Invoice is not awaiting payment.');
-            }
-            // Repeat checkout attempts may start, but none can undo exposure.
-            $write = $pdo->prepare('UPDATE invoices SET stripe_checkout_exposure = 1 WHERE id = ? AND customer_id = ?');
-            $write->execute([$invoiceId, $customerId]);
-            if (!$pdo->commit()) {
-                throw new RuntimeException('Checkout reservation could not be confirmed.');
-            }
-        } catch (\Throwable $error) {
-            self::rollBackIfOpen($pdo);
-            throw $error;
-        }
+        throw new RuntimeException('Checkout state changed. Refresh the invoice before retrying.');
     }
 
     /** A driver may abort the transaction when a statement or commit fails. */
@@ -432,7 +416,7 @@ class BillingService
                 throw new RuntimeException('Invoice waiver could not be confirmed.');
             }
         } catch (\Throwable $error) {
-            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            self::rollBackIfOpen($pdo);
             throw $error;
         }
     }

@@ -347,11 +347,12 @@ try {
         $renewal = settlement_renewal($pdo, $service, 1);
         $pdo->exec("UPDATE invoices SET total_amount=$decimal WHERE id=$renewal;
             UPDATE orders SET total_amount=$decimal WHERE id=(SELECT order_id FROM invoices WHERE id=$renewal)");
-        $requests = []; $fail = true;
-        $stripe = new App\Services\StripeService('synthetic-key', '', static function(string $method, string $url, array $headers, string $body) use (&$requests, &$fail): array {
+        $requests = []; $keys = []; $fail = true;
+        $stripe = new App\Services\StripeService('synthetic-key', '', static function(string $method, string $url, array $headers, string $body) use (&$requests, &$keys, &$fail, $renewal): array {
             parse_str($body, $request); $requests[] = $request;
+            $keys[] = array_values(array_filter($headers, static fn (string $header): bool=>str_starts_with($header,'Idempotency-Key: ')));
             return $fail ? ['status' => 503, 'body' => '{"error":{"message":"Synthetic checkout failure"}}']
-                : ['status' => 200, 'body' => '{"id":"cs_synthetic_currency","url":"https://fixture.invalid/checkout"}'];
+                : ['status' => 200, 'body' => json_encode(['id'=>'cs_synthetic_currency_'.$renewal,'url'=>'https://fixture.invalid/checkout'])];
         });
         $billing = new App\Services\BillingService($app, $stripe);
         test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, $renewal, null), RuntimeException::class, 'Stripe rejected the request.');
@@ -359,6 +360,7 @@ try {
         $fail = false;
         test_assert_same('https://fixture.invalid/checkout', $billing->startStripeCheckoutForCustomer(1, $renewal, null));
         test_assert_count(2, $requests); test_assert_same($requests[0], $requests[1]);
+        test_assert_count(1,$keys[0]); test_assert_same($keys[0],$keys[1]);
         test_assert_same("https://fixture.invalid/dashboard?checkout_invoice=$renewal&payment=success#invoice-$renewal", $requests[1]['success_url']);
         test_assert_same("https://fixture.invalid/dashboard?checkout_invoice=$renewal&payment=cancelled#invoice-$renewal", $requests[1]['cancel_url']);
         test_assert_same((string) $cents, $requests[1]['line_items'][0]['price_data']['unit_amount']);
@@ -371,6 +373,100 @@ try {
         test_assert_count(1, settlement_reactivation_jobs($pdo, $service));
     }
     echo "[PASS] MariaDB DECIMAL cents survive mocked checkout retry mismatch rejection and duplicate signed payment exactly\n";
+
+    $service = settlement_suspended_service($pdo);
+    $checkoutInvoice = settlement_renewal($pdo,$service,1);
+    $seen = [];
+    $post = [];
+    $loseFirstResponse = true;
+    $states = [];
+    $wrongCustomer = false;
+    $provider = new App\Services\StripeService('synthetic-key','',static function (string $method,string $url,array $headers,string $body)
+        use ($checkoutInvoice,&$seen,&$post,&$states,&$loseFirstResponse,&$wrongCustomer): array {
+        if ($method === 'GET') {
+            $id = basename($url);
+            test_assert_true(isset($states[$id]));
+            return ['status'=>200,'body'=>json_encode([
+                'id'=>$id, 'status'=>$states[$id], 'payment_status'=>$states[$id] === 'complete'?'paid':'unpaid',
+                'amount_total'=>9000,'currency'=>'usd','metadata'=>['invoice_id'=>(string)$checkoutInvoice,'customer_id'=>$wrongCustomer?'2':'1'],
+                'url'=>$states[$id] === 'open'?'https://fixture.invalid/'.$id:null,
+            ])];
+        }
+        test_assert_same('POST',$method);
+        $key = array_values(array_filter($headers,static fn(string $header):bool=>str_starts_with($header,'Idempotency-Key: ')))[0] ?? '';
+        test_assert_true(str_starts_with($key,'Idempotency-Key: sitecritter-invoice-'));
+        $post[] = $key;
+        if (!isset($seen[$key])) {
+            $seen[$key] = 'cs_synthetic_rotation_' . (count($seen)+1);
+            $states[$seen[$key]] = 'open';
+        }
+        $id = $seen[$key];
+        if ($loseFirstResponse) {
+            $loseFirstResponse = false;
+            throw new RuntimeException('Synthetic response lost after provider acceptance.');
+        }
+        return ['status'=>200,'body'=>json_encode(['id'=>$id,'url'=>'https://fixture.invalid/'.$id])];
+    });
+    $checkout = new App\Services\BillingService($app,$provider);
+    test_assert_throws(static fn()=>$checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null),RuntimeException::class,'could not be completed');
+    $first = $checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null);
+    test_assert_same('https://fixture.invalid/cs_synthetic_rotation_1',$first);
+    test_assert_same($post[0],$post[1]);
+    test_assert_same($first,$checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null));
+    test_assert_count(2,$post);
+    $states['cs_synthetic_rotation_1'] = 'complete';
+    test_assert_throws(static fn()=>$checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null),RuntimeException::class,'may already be completed');
+    test_assert_count(2,$post);
+    $states['cs_synthetic_rotation_1'] = 'expired';
+    $wrongCustomer = true;
+    test_assert_throws(static fn()=>$checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null),RuntimeException::class,'does not match');
+    test_assert_count(2,$post);
+    $wrongCustomer = false;
+    test_assert_same('https://fixture.invalid/cs_synthetic_rotation_2',$checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null));
+    test_assert_count(3,$post);
+    test_assert_true($post[2] !== $post[1]);
+    test_assert_same('overdue',$pdo->query("SELECT status FROM invoices WHERE id=$checkoutInvoice")->fetchColumn());
+    test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$checkoutInvoice")->fetchColumn());
+
+    $legacyService = settlement_suspended_service($pdo);
+    $legacyInvoice = settlement_renewal($pdo,$legacyService,1);
+    $pdo->exec("UPDATE invoices SET stripe_checkout_exposure=1 WHERE id=$legacyInvoice");
+    test_assert_throws(static fn()=>$checkout->startStripeCheckoutForCustomer(1,$legacyInvoice,null),RuntimeException::class,'earlier checkout');
+    test_assert_count(3,$post);
+    echo "[PASS] Lost provider response recovers one checkout session, open session reuses it, and only proven expired matching checkout rotates\n";
+
+    $agedService = settlement_suspended_service($pdo);
+    $agedInvoice = settlement_renewal($pdo,$agedService,1);
+    $agedBase = "https://fixture.invalid/dashboard?checkout_invoice=$agedInvoice&payment=";
+    $agedHash = hash('sha256',json_encode([$agedInvoice,1,'USD',9000,
+        $agedBase.'success#invoice-'.$agedInvoice,$agedBase.'cancelled#invoice-'.$agedInvoice],JSON_THROW_ON_ERROR));
+    App\Services\StripeCheckoutAttempt::reserve($pdo,$agedInvoice,1,$agedHash,time()-App\Services\StripeCheckoutAttempt::SAFE_RETRY_SECONDS-30);
+    test_assert_throws(static fn()=>$checkout->startStripeCheckoutForCustomer(1,$agedInvoice,null),RuntimeException::class,'earlier checkout');
+    test_assert_count(3,$post);
+
+    $parallelService = settlement_suspended_service($pdo);
+    $parallelInvoice = settlement_renewal($pdo,$parallelService,1);
+    $parallel = null;
+    $interleave = true;
+    $parallelKeys = [];
+    $parallelStripe = new App\Services\StripeService('synthetic-key','',static function(string $method,string $url,array $headers)
+        use (&$parallel,&$interleave,&$parallelKeys,$parallelInvoice): array {
+        test_assert_same('POST',$method);
+        $parallelKeys[] = array_values(array_filter($headers,static fn(string $header):bool=>str_starts_with($header,'Idempotency-Key: ')))[0] ?? '';
+        if ($interleave) {
+            $interleave = false;
+            test_assert_same('https://fixture.invalid/parallel',$parallel->startStripeCheckoutForCustomer(1,$parallelInvoice,null));
+        }
+        return ['status'=>200,'body'=>'{"id":"cs_synthetic_parallel","url":"https://fixture.invalid/parallel"}'];
+    });
+    $parallel = new App\Services\BillingService($app,$parallelStripe);
+    test_assert_same('https://fixture.invalid/parallel',$parallel->startStripeCheckoutForCustomer(1,$parallelInvoice,null));
+    test_assert_count(2,$parallelKeys);
+    test_assert_same($parallelKeys[0],$parallelKeys[1]);
+    test_assert_same(1,(int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='billing.stripe_checkout_started' AND entity_id=$parallelInvoice")->fetchColumn());
+    echo "[PASS] Interleaved checkout calls use one provider key and audit row, and out-of-window ambiguity never issues another provider request\n";
+
+
 
     foreach (['jpy', 'eur', 'order_currency', 'order_amount', 'zero', 'negative', 'overflow'] as $invalid) {
         $service = settlement_suspended_service($pdo);
@@ -435,4 +531,4 @@ try {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE `' . $database . '`');
 }
-echo "Passed: 13; Failed: 0\n";
+echo "Passed: 15; Failed: 0\n";
