@@ -60,7 +60,7 @@ return [
             $x = forum_owner_xpath($html);
             test_assert_same(0, $x->query('//input[@name="selected[]" and @value="100"]')->length);
             test_assert_same(1, $x->query('//input[@name="selected[]" and @value="101"]')->length);
-            $insert=$f->pdo->prepare('INSERT INTO forum_threads VALUES (?,30,?,?,?,0,1)');
+            $insert=$f->pdo->prepare('INSERT INTO forum_threads(id,category_id,create_key,title,body_text,is_locked,revision) VALUES (?,30,?,?,?,0,1)');
             for($id=200;$id<227;$id++) { $insert->execute([$id,str_pad(dechex($id),32,'0',STR_PAD_LEFT),'Paged '.$id,'Opening '.$id]); }
             [$status,, $html]=$f->dispatch('GET','/services/10/forum/publication',[],['selected'=>['100']]);
             $cursor=forum_owner_xpath($html)->query('//input[@name="next_before"]')->item(0)->getAttribute('value');
@@ -180,6 +180,26 @@ return [
             test_assert_same(303,$status); test_assert_same('withdrawn',$f->rows('forum_publications')[0]['state']);
             [$status,,$html]=$f->dispatch('GET','/services/10/forum/publication');
             test_assert_same(200,$status); test_assert_true(str_contains($html,'Withdrawn.'));
+        } finally {$f->close();}
+    },
+    'Marking private follow-up does not change approved Forum bytes or a pending review fingerprint' => static function (): void {
+        $f=new ForumPublicationFixture();
+        try {
+            $publisher=$f->service();
+            $selected=[100];
+            $first=$publisher->review(1,10,1,$selected,0);
+            $publisher->publish(1,10,1,$selected,0,$first['fingerprint'],true);
+            $key=$first['publication']['key'];
+            $before=$publisher->publicReading($key);
+            $approvedRows=$f->rows('forum_publications');
+            $review=$publisher->reviewRead(1,10,1,$selected,1);
+            $f->app->forumThreads()->setFollowup(1,10,1,100,1,1,0,true);
+            test_assert_same($before,$publisher->publicReading($key));
+            test_assert_same($approvedRows,$f->rows('forum_publications'));
+            test_assert_same($review['fingerprint'],$publisher->reviewRead(1,10,1,$selected,1)['fingerprint']);
+            $thread=$f->app->forumThreads()->workspace(1,10,threadId:100)['thread'];
+            test_assert_same(true,$thread['followupComplete']);
+            test_assert_same(1,$thread['revision']);
         } finally {$f->close();}
     },
 ];
