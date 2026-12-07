@@ -27,6 +27,7 @@ return [
                         'last_error'=>null,'responder_enabled'=>0,'service_hold'=>0];
                 }
             }
+            if ($index === 3) { $service['purchased_mailbox_slots'] = 2; }
             $onboarding=['completed'=>0,'total'=>1,'progress'=>0,'status_label'=>'Fixture','steps'=>[]];
             $mail_action_feedback = match ($index) {
                 0 => ['section' => 'business-email', 'type' => 'danger', 'message' => 'Try again <fixture>.'],
@@ -45,6 +46,10 @@ return [
                 test_assert_true(str_contains($forwarderSection, 'role="status"'));
                 test_assert_true(str_contains($forwarderSection, 'Saved &lt;fixture&gt;.'));
                 test_assert_same(1, substr_count($s, 'Saved &lt;fixture&gt;.'));
+            }
+            if ($expectsMailbox) {
+                test_assert_same($index === 3, str_contains($s, '1024 MB (fixed)'));
+                test_assert_same($index !== 3, str_contains($s, 'name="quota_mb"'));
             }
             test_assert_same($expectsMailbox,str_contains($s,'action="/services/12/mailboxes"'));
             test_assert_same($expectsForwarder,str_contains($s,'action="/services/12/forwarders"'));

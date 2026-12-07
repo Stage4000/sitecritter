@@ -35,6 +35,7 @@ if (($argv[1] ?? '') === '--mailbox-seat-child') {
     try {
         $id = $child->email()->createMailbox((int)$input['customer'], (int)$input['service'], [
             'local_part'=>$input['local'], 'domain_id'=>$input['domain'], 'password'=>bin2hex(random_bytes(24)),
+            'quota_mb'=>$input['customer'] === 1 ? 256 : 999_999,
         ], (int)$input['actor']);
         echo "CREATED {$id}\n";
     } catch (RuntimeException $e) {
@@ -144,16 +145,27 @@ try {
     test_assert_same(2,count($outcomes));
     test_assert_true(str_starts_with($outcomes[0],'CREATED '));
     test_assert_same('LIMIT',$outcomes[1]);
-    $rows=$pdo->query('SELECT id,service_id,status FROM mailboxes ORDER BY service_id')->fetchAll(PDO::FETCH_NUM);
+    $rows=$pdo->query('SELECT id,service_id,status,quota_mb FROM mailboxes ORDER BY service_id')->fetchAll(PDO::FETCH_NUM);
     test_assert_same([12,22],array_map('intval',array_column($rows,1)));
     test_assert_same(['queued','queued'],array_column($rows,2));
+    test_assert_same([1024,1024],array_map('intval',array_column($rows,3)));
     $jobs=$pdo->query("SELECT payload_json FROM jobs WHERE type='email.mailbox_provision' ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
     $ids=array_map(static fn(string $payload): int=>(int)json_decode($payload,true,flags:JSON_THROW_ON_ERROR)['mailbox_id'],$jobs);
     sort($ids);
     $saved=array_map('intval',array_column($rows,0));sort($saved);
     test_assert_same($saved,$ids);
     test_assert_same(2,(int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='email.mailbox_created'")->fetchColumn());
-    echo "[PASS] Competing requests share one purchased mailbox seat; an independent tenant succeeds\n";
+    echo "[PASS] Competing requests share one purchased mailbox seat; submitted quota cannot change either purchased inbox limit\n";
+    $pdo->exec("INSERT INTO services(id,customer_id,plan_id,name,service_type,status,billing_status,parent_service_id,purchased_mailbox_slots,created_at,updated_at)
+        VALUES(23,2,1,'Legacy mail','email_service','active','active',21,NULL,NOW(),NOW())");
+    $legacyId = $fixture->email()->createMailbox(2,23,[
+        'local_part'=>'legacy', 'domain_id'=>2001, 'password'=>bin2hex(random_bytes(24)), 'quota_mb'=>512,
+    ],201);
+    $legacy = $pdo->prepare('SELECT quota_mb FROM mailboxes WHERE id=? AND service_id=23');
+    $legacy->execute([$legacyId]);
+    test_assert_same(512,(int)$legacy->fetchColumn());
+    test_assert_same(1024,(int)$pdo->query('SELECT quota_mb FROM mailboxes WHERE service_id=22')->fetchColumn());
+    echo "[PASS] Legacy inbox creation retains its custom quota; existing purchased inbox remains unchanged\n";
 } finally {
     if ($gate instanceof PDO && $gate->inTransaction()) { $gate->rollBack(); }
     foreach ($children as [$process,$out,$err]) {

@@ -41,7 +41,7 @@ class EmailService
         $pdo->beginTransaction();
 
         try {
-            MailboxSeatReservation::requireAvailable($pdo, $customerId, $serviceId);
+            $usesPurchasedTerms = MailboxSeatReservation::requireAvailable($pdo, $customerId, $serviceId);
             $exists = $pdo->prepare('SELECT id FROM mailboxes WHERE email_address = :email_address LIMIT 1');
             $exists->execute(['email_address'=>$emailAddress]);
             if ($exists->fetchColumn() !== false) {
@@ -63,7 +63,7 @@ class EmailService
                 'email_address' => $emailAddress,
                 'display_name' => trim((string) ($input['display_name'] ?? '')) ?: null,
                 'password_hash' => password_hash($password, PASSWORD_DEFAULT),
-                'quota_mb' => max(256, (int) ($input['quota_mb'] ?? 1024)),
+                'quota_mb' => $usesPurchasedTerms ? MailboxSeatReservation::PURCHASED_QUOTA_MB : max(256, (int) ($input['quota_mb'] ?? 1024)),
                 'status' => 'queued',
                 'responder_enabled' => !empty($input['responder_enabled']) ? 1 : 0,
                 'responder_subject' => trim((string) ($input['responder_subject'] ?? '')) ?: null,

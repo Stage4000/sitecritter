@@ -14,7 +14,10 @@ use RuntimeException;
  */
 final class MailboxSeatReservation
 {
-    public static function requireAvailable(PDO $pdo, int $customerId, int $serviceId): void
+    public const PURCHASED_QUOTA_MB = 1024;
+
+    /** Returns whether the locked service uses purchased per-inbox terms. */
+    public static function requireAvailable(PDO $pdo, int $customerId, int $serviceId): bool
     {
         $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
         if (!$pdo->inTransaction() || (!$mysql && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite')) {
@@ -58,5 +61,7 @@ final class MailboxSeatReservation
             throw new RuntimeException($hasPurchasedSeats ? 'This service has reached its purchased mailbox limit.'
                 : 'This plan has reached its mailbox limit.');
         }
+
+        return $hasPurchasedSeats;
     }
 }
