@@ -355,3 +355,13 @@ FPM/PHP compatibility, fresh-host/reboot and OS isolation acceptance remain sepa
 The [full native inventory](native-hosting-source-assessment.md#full-native-hosting-readiness-inventory-after-composition)
 records these boundaries; the new opt-in staging entry is not a complete appliance
 installer.
+
+### Native mail recipient lookup
+The source-only lookup resolves a provisioned local inbox from a fresh primary
+query. It requires matching customer, parent hosting service and domain and
+refuses held, inactive, ambiguous, stale and malformed records. It returns no
+credential or supplied absolute path and does not treat database failure as a
+permanent recipient rejection. It is not connected to Postfix, Dovecot, DNS or
+any listener. Maildir isolation and permissions, delivery-time authority, IMAP
+and SMTP authentication, aliases and forwards still require protected native
+integration and synthetic pilot verification.

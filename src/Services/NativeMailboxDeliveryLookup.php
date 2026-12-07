@@ -1,0 +1,99 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use PDO;
+use RuntimeException;
+
+/**
+ * Source-only recipient authority for the private native-mail pilot.
+ * There is no daemon entry point, credential lookup, forwarding or transport.
+ */
+final class NativeMailboxDeliveryLookup
+{
+    public function __construct(private readonly PDO $primary)
+    {
+    }
+
+    /**
+     * Resolve the currently eligible local mailbox using one primary statement.
+     * A missing/ineligible recipient is null. Storage failure throws and must
+     * be treated as temporary by any future caller, not as an invalid address.
+     *
+     * @return array{mailboxId:int,customerId:int,serviceId:int,domainId:int,recipient:string,relativeMaildir:string,quotaMb:int}|null
+     */
+    public function recipient(string $address): ?array
+    {
+        if (strlen($address) > 254 || preg_match('/\A([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)@([a-z0-9.-]+)\z/iD', $address, $parts) !== 1
+            || !str_contains($parts[2], '.') || !filter_var($address, FILTER_VALIDATE_EMAIL)
+            || !filter_var($parts[2], FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
+            return null;
+        }
+
+        if ($this->primary->inTransaction()) {
+            throw new RuntimeException('Mailbox recipient authority requires a fresh primary statement.');
+        }
+
+        $local = strtolower($parts[1]);
+        $host = strtolower($parts[2]);
+        $recipient = $local . '@' . $host;
+        $lookup = $this->primary->prepare(
+            "SELECT m.id AS mailbox_id, m.email_address, m.local_part, m.quota_mb,
+                    e.id AS email_service_id, e.customer_id, d.id AS domain_id, d.domain_name
+             FROM mailboxes m
+             JOIN services e ON e.id = m.service_id
+             JOIN services h ON h.id = e.parent_service_id AND h.customer_id = e.customer_id
+             JOIN domains d ON d.id = m.domain_id AND d.service_id = h.id AND d.customer_id = h.customer_id
+             WHERE m.email_address = :recipient AND m.status = 'active' AND m.service_hold = 0
+               AND m.provisioned_at IS NOT NULL AND m.mailbox_path IS NOT NULL AND m.mailbox_path <> ''
+               AND e.service_type = 'email_service' AND e.status = 'active' AND e.parent_hold_service_id IS NULL
+               AND h.service_type = 'website_hosting' AND h.status = 'active' AND h.parent_hold_service_id IS NULL
+               AND d.status IN ('dns_ready', 'ssl_active', 'active')
+             LIMIT 2"
+        );
+        if ($lookup === false || !$lookup->execute(['recipient' => $recipient])) {
+            throw new RuntimeException('Mailbox recipient authority is unavailable.');
+        }
+
+        $row = $lookup->fetch(PDO::FETCH_ASSOC);
+        $extra = $row !== false ? $lookup->fetch(PDO::FETCH_ASSOC) : false;
+        $state = $lookup->errorCode();
+        if ($state !== null && $state !== '00000') {
+            throw new RuntimeException('Mailbox recipient authority is unavailable.');
+        }
+        if (!is_array($row) || $extra !== false
+            || $row['email_address'] !== $recipient || $row['local_part'] !== $local || $row['domain_name'] !== $host) {
+            return null;
+        }
+
+        $mailbox = self::positive($row['mailbox_id']);
+        $customer = self::positive($row['customer_id']);
+        $service = self::positive($row['email_service_id']);
+        $domain = self::positive($row['domain_id']);
+        $quota = self::positive($row['quota_mb']);
+        if ($mailbox === null || $customer === null || $service === null || $domain === null || $quota === null) {
+            return null;
+        }
+
+        return [
+            'mailboxId' => $mailbox,
+            'customerId' => $customer,
+            'serviceId' => $service,
+            'domainId' => $domain,
+            'recipient' => $recipient,
+            'relativeMaildir' => 'service-' . $service . '/domains/' . $host . '/mailboxes/' . $local . '/Maildir',
+            'quotaMb' => $quota,
+        ];
+    }
+
+    private static function positive(mixed $value): ?int
+    {
+        if ((!is_int($value) && !is_string($value)) || preg_match('/\A[1-9][0-9]*\z/D', (string) $value) !== 1) {
+            return null;
+        }
+        $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        return $id === false ? null : $id;
+    }
+}
