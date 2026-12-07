@@ -11,7 +11,7 @@ test "$(hostname)" = sc-resolute-imap-fixture
 test ! -e /etc/mysql/mariadb.conf.d/99-sc-imap-fixture.cnf
 test ! -e /var/lib/sc-mail-pilot
 test -b /dev/disk/by-label/SC_IMAP_FIXTURE
-cleanup(){ rc=$?; if [ "$rc" != 0 ]; then tail -n 35 /run/sc-mail-pilot/dovecot.log /run/sc-lmtp-pilot/dovecot.log 2>/dev/null || true; journalctl --no-pager -u mariadb --lines=12 || true; fi; echo "SC_IMAP_GUEST_EXIT=$rc"; systemctl poweroff --no-block || true; }
+cleanup(){ rc=$?; if [ "$rc" != 0 ]; then tail -n 35 /run/sc-mail-pilot/dovecot.log /run/sc-lmtp-pilot/dovecot.log 2>/dev/null || true; journalctl --no-pager -u mariadb --lines=12 || true; journalctl --no-pager -b -g postfix --lines=20 || true; fi; echo "SC_IMAP_GUEST_EXIT=$rc"; systemctl poweroff --no-block || true; }
 trap cleanup EXIT
 install -d -m 0755 /mnt/sc-imap-media /var/tmp/sc-mail-apt
 mount -o ro,nodev,nosuid,noexec /dev/disk/by-label/SC_IMAP_FIXTURE /mnt/sc-imap-media
@@ -30,7 +30,9 @@ chmod 0755 /usr/sbin/policy-rc.d
 opts=(-o Dir::Etc::sourcelist=/var/tmp/sc-mail-apt.list -o Dir::Etc::sourceparts=- -o Dir::State::lists=/var/tmp/sc-mail-apt -o Acquire::Languages=none)
 export DEBIAN_FRONTEND=noninteractive
 apt-get "${opts[@]}" update
-apt-get "${opts[@]}" -y --no-install-recommends install dovecot-core dovecot-imapd dovecot-mysql dovecot-lmtpd
+printf 'postfix postfix/main_mailer_type select No configuration\npostfix postfix/mailname string smtp.fixture.example\n' | debconf-set-selections
+apt-get "${opts[@]}" -y --no-install-recommends install dovecot-core dovecot-imapd dovecot-mysql dovecot-lmtpd postfix
+if test ! -d /var/spool/postfix/private; then install -d -m 0700 -o postfix -g root /var/spool/postfix/private; fi
 dovecot --version
 test -z "$(ss -H -ltn)"
 printf '[mysqld]\nskip-networking\n' >/etc/mysql/mariadb.conf.d/99-sc-imap-fixture.cnf
@@ -108,4 +110,5 @@ timeout 45s python3 mail/check.py --before-outage
 test -S /run/sc-lmtp-pilot/auth-userdb
 doveadm -c /run/sc-mail-guest/lmtp.conf user -a /run/sc-lmtp-pilot/auth-userdb -f home test@alpha.example
 timeout 90s python3 mail/deliver.py
+bash mail/smtp-fixture.sh
 timeout 110s python3 mail/check.py --outage-only
