@@ -247,10 +247,11 @@ class DomainService
 
     public function queueDelegationCheck(int $serviceId, int $domainId, ?int $actorUserId): int
     {
-        return $this->app->queue()->dispatch('domain.verify_delegation', [
-            'service_id' => $serviceId,
-            'domain_id' => $domainId,
-        ], $actorUserId);
+        $id = DomainDelegationReservation::reserve($this->app, $serviceId, $domainId, $actorUserId);
+        if ($id === null) {
+            throw new RuntimeException('Domain not found for delegation verification.');
+        }
+        return $id;
     }
 
     /**
@@ -267,11 +268,8 @@ class DomainService
         $domains = $statement->fetchAll(\PDO::FETCH_ASSOC);
 
         foreach ($domains as $domain) {
-            if ($this->hasQueuedDelegationCheck((int) $domain['id'])) {
-                continue;
-            }
-
-            $this->queueDelegationCheck((int) $domain['service_id'], (int) $domain['id'], null);
+            // A domain removed or moved since the sweep query is simply skipped.
+            DomainDelegationReservation::reserve($this->app, (int) $domain['service_id'], (int) $domain['id'], null);
         }
     }
 
@@ -913,21 +911,6 @@ class DomainService
             'payload_json' => $payload !== null ? json_encode($payload, JSON_THROW_ON_ERROR) : null,
             'error_message' => $error,
         ]);
-    }
-
-    private function hasQueuedDelegationCheck(int $domainId): bool
-    {
-        $statement = $this->app->db()->pdo()->prepare(
-            "SELECT id
-             FROM jobs
-             WHERE type = 'domain.verify_delegation'
-               AND status IN ('queued', 'running')
-               AND JSON_EXTRACT(payload_json, '$.domain_id') = :domain_id
-             LIMIT 1"
-        );
-        $statement->execute(['domain_id' => $domainId]);
-
-        return (bool) $statement->fetchColumn();
     }
 
     private function hasQueuedDomainOperation(int $domainId, string $type): bool
