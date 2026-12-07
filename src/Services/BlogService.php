@@ -16,7 +16,7 @@ final class BlogService
     {
         $site=$this->owned($customerId,$serviceId);
         $titleSearch=self::titleSearch($titleSearch);
-        if($titleSearch===null){throw new DomainException('Invalid article title search.');}
+        if($titleSearch===null){throw new DomainException('Invalid article search.');}
         if(($articleId!==null && $articleId<1)||($before!==null && $before<1)){throw new DomainException('Invalid article.');}
         $params=['website'=>(int)$site['id']];$where='';if($before!==null){$where=' AND a.id<:before';$params['before']=$before;}
         if ($topic !== null) {
@@ -34,10 +34,17 @@ final class BlogService
             $params['topic'] = strtoupper(bin2hex($topic));
         }
         if ($titleSearch !== '') {
+            $mysql = $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
             $title = "JSON_EXTRACT(r.content_json, '$.title')";
-            if ($this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') { $title = "JSON_UNQUOTE($title)"; }
-            $where .= " AND $title LIKE :title_search ESCAPE '!'";
-            $params['title_search'] = '%' . strtr($titleSearch, ['!'=>'!!', '%'=>'!%', '_'=>'!_']) . '%';
+            $summaryJson = "JSON_EXTRACT(r.content_json, '$.summary')";
+            $summary = $mysql ? "JSON_UNQUOTE($summaryJson)" : $summaryJson;
+            $hasSummary = $mysql ? "JSON_TYPE($summaryJson) = 'STRING'" : "JSON_TYPE(r.content_json, '$.summary') = 'text'";
+            if ($mysql) { $title = "JSON_UNQUOTE($title)"; }
+            // Only the current saved revision in this website participates.
+            $where .= " AND ($title LIKE :title_search ESCAPE '!' OR ($hasSummary AND $summary LIKE :summary_search ESCAPE '!'))";
+            $pattern = '%' . strtr($titleSearch, ['!'=>'!!', '%'=>'!%', '_'=>'!_']) . '%';
+            $params['title_search'] = $pattern;
+            $params['summary_search'] = $pattern;
         }
         $rows=$this->rows('SELECT a.id,a.revision,a.updated_at,r.content_json FROM website_articles a INNER JOIN website_article_revisions r ON r.article_id=a.id AND r.revision=a.revision WHERE a.website_id=:website'.$where.' ORDER BY a.id DESC LIMIT 26',$params);
         $more=count($rows)>25;$rows=array_slice($rows,0,25);$articles=[];$articlePhotos=[];
