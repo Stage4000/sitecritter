@@ -142,6 +142,12 @@ later paid confirmation. Settlement requires matching invoice/customer metadata,
 amount and currency; receiving a completion event alone does not establish payment.
 Configure and accept webhook delivery separately in an authorized Stripe test environment.
 
+A different signed, paid Checkout session matching an invoice already settled by
+Stripe creates one private operator alert per additional session. A super admin
+can match the alert ID to the audit event `billing.stripe_additional_payment` and
+reconcile the saved session references in Stripe. SiteCritter does not create a
+second invoice payment, repeat fulfillment, email anyone, or automatically refund.
+
 ## Choose an installer
 
 | Fresh target | Entrypoint | Operator input |

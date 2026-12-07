@@ -456,6 +456,7 @@ class BillingService
         }
     }
 
+    /** @psalm-api Called by the signed Stripe webhook route. */
     public function handleStripeWebhook(string $payload, string $signatureHeader): void
     {
         $stripe = $this->stripe();
@@ -725,24 +726,79 @@ class BillingService
             if (!$pdo->commit()) { throw new RuntimeException('Trial conversion could not be confirmed. Retry the same customer.'); }
             return $invoiceId;
         } catch (\Throwable $error) {
-            self::rollbackTrialConversionIfOpen($pdo);
+            self::rollbackBillingWriteIfOpen($pdo);
             throw $error;
         }
     }
 
     /** Re-read mutable transaction state after an error, including a failed commit. */
-    private static function rollbackTrialConversionIfOpen(PDO $pdo): void
+    private static function rollbackBillingWriteIfOpen(PDO $pdo): void
     {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }
     }
 
-    /**
-     * @param array<mixed> $job
-     */
-    public function handleCollectionsSweep(array $job): void
+    /** @psalm-api Collections sweep dispatcher entry in bin/worker.php. */
+    public function handleCollectionsSweep(): void
     {
         $this->markInvoicesOverdue();
         $this->queueBillingSuspensions();
+    }
+
+    /** Runs under the locked invoice transaction; never fulfills or refunds a second payment. */
+    private function flagAdditionalStripePayment(
+        PDO $pdo,
+        string $driver,
+        int $invoiceId,
+        string $reference,
+        int $amountMinor,
+        string $currency
+    ): void {
+        $payments = $pdo->prepare("SELECT reference FROM payments WHERE invoice_id = ? AND gateway = 'stripe' ORDER BY id");
+        $payments->execute([$invoiceId]);
+        $original = null;
+        foreach ($payments->fetchAll(PDO::FETCH_COLUMN) as $savedReference) {
+            if ($savedReference === $reference) {
+                return;
+            }
+            if ($original === null && is_string($savedReference) && preg_match('/\Acs_[A-Za-z0-9_]{1,240}\z/D', $savedReference) === 1) {
+                $original = $savedReference;
+            }
+        }
+        if ($original === null) {
+            return;
+        }
+
+        $action = 'billing.stripe_additional_payment';
+        $evidence = $pdo->prepare("SELECT context_json FROM audit_logs WHERE entity_type = 'invoice' AND entity_id = ? AND action = ?");
+        $evidence->execute([$invoiceId, $action]);
+        foreach ($evidence->fetchAll(PDO::FETCH_COLUMN) as $context) {
+            /** @var mixed $saved */
+            $saved = is_string($context) ? json_decode($context, true) : null;
+            if (is_array($saved) && ($saved['additional_session'] ?? null) === $reference) {
+                return;
+            }
+        }
+        if ($driver === 'mysql') {
+            $engine = $pdo->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+                AND TABLE_NAME='operator_alerts'");
+            if ($engine === false || strtoupper((string) $engine->fetchColumn()) !== 'INNODB') {
+                throw new RuntimeException('Stripe payment reconciliation requires transactional operator alerts.');
+            }
+        }
+        $alertId = $this->app->alerts()->create(
+            'billing_stripe_reconciliation',
+            'Additional Stripe payment needs reconciliation',
+            'A second paid Checkout session matched a settled invoice. A super admin can review the saved audit evidence.',
+            'warning',
+            sendEmail: false
+        );
+        $this->app->audit()->log(null, $action, 'invoice', $invoiceId, [
+            'operator_alert_id' => $alertId,
+            'settled_session' => $original,
+            'additional_session' => $reference,
+            'amount_minor' => $amountMinor,
+            'currency' => $currency,
+        ]);
     }
 
     /** @param array<mixed> $session Verified signed payment snapshot, never customer input. */
@@ -759,7 +815,7 @@ class BillingService
         }
 
         $pdo = $this->app->db()->pdo();
-        $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         if (!in_array($driver, ['mysql', 'sqlite'], true)) {
             throw new RuntimeException('Invoice settlement requires a transactional supported database.');
         }
@@ -805,6 +861,9 @@ class BillingService
                 throw new RuntimeException('Stripe payment does not match the invoice.');
             }
             if ($invoice['status'] === 'paid') {
+                $this->flagAdditionalStripePayment(
+                    $pdo, $driver, $invoiceId, $reference, $session['amount_total'], $session['currency']
+                );
                 $pdo->commit();
                 return;
             }
@@ -920,7 +979,7 @@ class BillingService
 
             $pdo->commit();
         } catch (\Throwable $throwable) {
-            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            self::rollbackBillingWriteIfOpen($pdo);
             throw $throwable;
         }
     }
