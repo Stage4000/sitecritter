@@ -29,6 +29,9 @@ final class StoreCatalogRenderer
         $pages=max(1,(int)ceil(count($filtered)/StoreCatalogQuery::PAGE_SIZE));
         $filtered=StoreCatalogQuery::sorted($filtered,$query['sort']);
         $visible=$query['page']>$pages?[]:array_slice($filtered,($query['page']-1)*StoreCatalogQuery::PAGE_SIZE,StoreCatalogQuery::PAGE_SIZE);
+        $position=$product===null?false:array_search($id,array_column($filtered,'id'),true);
+        $positionQuery=static fn(int $offset):array=>array_replace($query,['page'=>intdiv($offset,StoreCatalogQuery::PAGE_SIZE)+1]);
+        $returnQuery=$position===false?$query:$positionQuery($position);
         $accent=is_string($site['accent']??null)&&preg_match('/\A#(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{6})\z/D',$site['accent'])===1?$site['accent']:'#0d6efd';
         $escape=static fn(mixed $value):string=>htmlspecialchars((string)$value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
         $url=static fn(string $view,?int $item=null,array $search=[]):string=>$escape($link($view,$item,$search));
@@ -60,7 +63,15 @@ final class StoreCatalogRenderer
 <header class="masthead"><div class="shell"><a class="brand" href="<?= $url('index') ?>"><?= $escape($site['name']) ?></a><p>Product catalog · Online ordering is unavailable</p></div></header>
 <div class="shell"><main id="catalog-reading" tabindex="-1">
     <?php if($product!==null): ?>
-        <nav class="breadcrumbs" aria-label="Catalog navigation"><a href="<?= $url('index',null,$query) ?>">Back to products</a></nav>
+        <nav class="breadcrumbs" aria-label="Catalog navigation">
+            <a href="<?= $url('index',null,$returnQuery) ?>">Back to products</a>
+            <?php if($position!==false&&isset($filtered[$position-1])): $previous=$filtered[$position-1]; ?>
+                <a href="<?= $url('product',$previous['id'],$positionQuery($position-1)) ?>">Previous product: <?= $escape($previous['name']) ?></a>
+            <?php endif; ?>
+            <?php if($position!==false&&isset($filtered[$position+1])): $next=$filtered[$position+1]; ?>
+                <a href="<?= $url('product',$next['id'],$positionQuery($position+1)) ?>">Next product: <?= $escape($next['name']) ?></a>
+            <?php endif; ?>
+        </nav>
         <header class="reading-intro"><p class="reading-kicker">Product details</p><h1><?= $escape($product['name']) ?></h1></header>
         <div class="product-layout"<?= $product['photo']===null?' style="grid-template-columns:minmax(0,1fr)"':'' ?>>
             <?php if($product['photo']!==null): ?><img class="photo" src="<?= $photo($product['photo']) ?>" alt="<?= $escape($product['photo']['alt']) ?>" width="640" height="480" loading="lazy" decoding="async"><?php endif; ?>
