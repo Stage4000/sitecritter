@@ -21,7 +21,26 @@ foreach ($healthChecks as $check) {
         <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Withdrawn means a publication withdrawal is on record. These statuses don’t confirm that your site is ready to launch.</p>
         <?php if (($service['service_type'] ?? null) === 'website_hosting'): ?>
             <p class="mb-1"><a class="health-next" href="/services/<?= (int) $service['id'] ?>/connection">Check website connection</a></p>
-            <p class="small">Run a separate DNS, HTTPS and verification-file check. Its results are recorded in the connection workspace.</p>
+            <?php if (is_array($savedConnectionObservation ?? null)): ?>
+                <section class="border rounded p-3 mb-3" aria-labelledby="saved-connection-observation-heading">
+                    <h3 class="h6" id="saved-connection-observation-heading">Last saved connection check</h3>
+                    <p class="small mb-2">Recorded <time datetime="<?= e($savedConnectionObservation['completedAt']) ?>"><?= e(str_replace(['T','Z'], [' ',' UTC'], $savedConnectionObservation['completedAt'])) ?></time>.
+                        This is a saved observation, not a new test of your website.</p>
+                    <?php if ($savedConnectionObservation['stale']): ?>
+                        <p class="small mb-2">This check is over 15 minutes old. Run a new check before relying on it.</p>
+                    <?php endif; ?>
+                    <dl class="row mb-0">
+                        <?php foreach (['dns'=>'Public DNS','tls'=>'HTTPS connection','content'=>'Verification file'] as $kind => $label): ?>
+                            <dt class="col-sm-6"><?= e($label) ?></dt>
+                            <dd class="col-sm-6"><?= e(match ($savedConnectionObservation[$kind]) {
+                                'passed'=>'Passed', 'failed'=>'Needs attention', 'not_checked'=>'Not checked', default=>'Unavailable',
+                            }) ?></dd>
+                        <?php endforeach; ?>
+                    </dl>
+                </section>
+            <?php else: ?>
+                <p class="small">Run a separate DNS, HTTPS and verification-file check. Its results are recorded in the connection workspace.</p>
+            <?php endif; ?>
         <?php endif; ?>
         <?php if ($reviewFirst !== null): ?>
             <section class="border rounded p-3 mb-4" aria-labelledby="site-health-review-first">
@@ -47,7 +66,7 @@ foreach ($healthChecks as $check) {
                     <?php if ($savedPublicAddress !== null): ?>
                         <p class="mb-0 mt-2">Saved address: <code><?= e($savedPublicAddress) ?></code>. Copy it into a private window, or
                             <a class="health-manual-next" href="<?= e($savedPublicAddress) ?>" target="_blank" rel="noopener noreferrer">open in a new tab</a>.
-                            SiteCritter has not tested this address.</p>
+                            Opening this address does not run a SiteCritter check.</p>
                     <?php else: ?>
                         <p class="mb-0 mt-2">No saved HTTPS address is available to open here. Review the domain and HTTPS details below.</p>
                     <?php endif; ?>

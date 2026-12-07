@@ -11,6 +11,8 @@ $id = match ($argv[1] ?? '') {
     '25' => 25,
     '26' => 26,
     '27' => 27,
+    '28' => 28,
+    '29' => 29,
     default => 10,
 };
 $service = ['id'=>$id,'product_name'=>'Hosting','name'=>'Synthetic website '.$id,'service_type'=>'website_hosting',
@@ -41,7 +43,7 @@ if ($id === 23) {
     $service['builder_enabled'] = 0;
     $service['website'] = ['id'=>3,'builder_enrolled'=>0,'publish_status'=>'failed','site_path'=>'/synthetic/existing-site','pages'=>[]];
 }
-if (in_array($id, [24, 25, 26, 27], true)) {
+if (in_array($id, [24, 25, 26, 27, 28, 29], true)) {
     $service['status'] = 'active';
     $service['domains'] = [['id'=>2,'is_primary'=>1,'domain_name'=>'custom.example.test','status'=>'ssl_active',
         'dns_target'=>'203.0.113.1','delegation_checked_at'=>gmdate('Y-m-d H:i:s'),
@@ -50,6 +52,10 @@ if (in_array($id, [24, 25, 26, 27], true)) {
         'domain_name'=>'custom.example.test','common_name'=>'custom.example.test','status'=>'active',
         'provider'=>match ($id) { 26 => 'internal-simulated', 27 => 'legacy-issuer', default => 'acme-dns01-certbot' },'issued_at'=>gmdate('Y-m-d H:i:s',time()-3600),
         'expires_at'=>gmdate('Y-m-d H:i:s',time()+86400),'last_error'=>null]];
+}
+if ($id === 28 || $id === 29) {
+    $savedConnectionObservation = ['completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 29,
+        'dns'=>'passed','tls'=>'unavailable','content'=>'not_checked'];
 }
 $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
 echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Health fixture</title><body class="site-product-panel">';
