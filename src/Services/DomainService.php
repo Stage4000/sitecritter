@@ -9,12 +9,8 @@ use RuntimeException;
 
 class DomainService
 {
-    /** @param (\Closure(string): (array<array-key, array<string,mixed>>|false))|null $nameserverResolver */
-    public function __construct(
-        private readonly Application $app,
-        private readonly ?RegistrarService $registrarService = null,
-        private readonly ?\Closure $nameserverResolver = null,
-    ) {
+    public function __construct(private readonly Application $app, private readonly ?RegistrarService $registrarService = null)
+    {
     }
 
     public function attachPrimaryDomain(int $customerId, int $serviceId, string $domainName, ?int $actorUserId): int
@@ -712,8 +708,7 @@ class DomainService
      */
     private function lookupNameservers(string $domainName): array
     {
-        $records = $this->nameserverResolver === null ? @dns_get_record($domainName, DNS_NS)
-            : ($this->nameserverResolver)($domainName);
+        $records = @dns_get_record($domainName, DNS_NS);
 
         if ($records === false) {
             // Resolver failure is not a recorded negative result. Leave the last
