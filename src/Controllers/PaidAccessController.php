@@ -41,8 +41,16 @@ final class PaidAccessController
             $serviceId = $this->number($request->route('id'));
             $offerId = $action === 'edit' || $action === 'review' ? $this->number($request->route('offerId')) : null;
             $before = $isList && $request->input('before') !== null ? $this->number($request->input('before')) : null;
+            $copyFrom = $action === 'create' && $request->method() === 'GET' && $request->input('copy') !== null
+                ? $this->number($request->input('copy')) : null;
             $offers = $this->app->paidAccessOffers();
-            $page = $offers->workspace($customerId, $serviceId, $offerId, $before, $isList);
+            $page = $offers->workspace($customerId, $serviceId, $offerId ?? $copyFrom, $before, $isList);
+            $copiedOffer = $copyFrom !== null ? $page['offer'] : null;
+            if ($copiedOffer !== null) {
+                // Use the existing same-site lookup only to start a new editor.
+                // The copy always saves through the normal revision-zero create.
+                $page['offer'] = null;
+            }
         } catch (DomainException) {
             return $this->app->render('customer/paid-access-unavailable', [], 404);
         } catch (Throwable) {
@@ -61,6 +69,14 @@ final class PaidAccessController
             'price' => $offer !== null ? PaidAccessOffers::formatPrice((int) $offer['amount_minor']) : '',
             'pages' => $offer['pages'] ?? [],
         ];
+        if ($copiedOffer !== null) {
+            $values = [
+                'name' => mb_substr('Copy of ' . (string) $copiedOffer['name'], 0, 150, 'UTF-8'),
+                'term' => $copiedOffer['term'],
+                'price' => PaidAccessOffers::formatPrice((int) $copiedOffer['amount_minor']),
+                'pages' => array_values(array_intersect($copiedOffer['pages'], array_column($page['pages'], 'id'))),
+            ];
+        }
         $key = $offer === null && $request->method() === 'GET' ? bin2hex(random_bytes(16)) : '';
         $revision = (int) ($offer['revision'] ?? 0);
         $notice = '';
@@ -90,10 +106,12 @@ final class PaidAccessController
             }
         }
 
-        return $this->app->render('customer/paid-access-editor', $page + [
+        $response = $this->app->render('customer/paid-access-editor', $page + [
             'values' => $values, 'createKey' => $key, 'revision' => $revision, 'notice' => $notice,
+            'copiedOffer' => $copiedOffer,
             'recovery' => $status === 409 || $status === 503,
         ], $status);
+        return $copiedOffer === null ? $response : $response->withHeaders(['Cache-Control' => 'private, no-store']);
     }
 
     private function number(mixed $raw, int $min = 1): int
