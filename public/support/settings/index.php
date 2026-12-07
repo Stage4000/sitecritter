@@ -23,6 +23,8 @@ header('Content-Security-Policy: default-src \'self\'; script-src \'self\'; styl
 <form id="site-edit"><h3>Widget sites and branding</h3><label for="site">Widget site</label><select id="site"><option value="0">Create site</option></select><label for="site-name">Site display name</label><input id="site-name" maxlength="160" required>
 <label for="origin">Allowed website origin</label><input id="origin" type="url" placeholder="https://www.example.com" required maxlength="255"><p>One exact HTTPS origin. No wildcard or page path. Changing it signs existing visitors out and revokes their recovery codes.</p>
 <label for="color">Brand color</label><input id="color" type="color" value="#17654b"><label><input id="site-enabled" type="checkbox"> Enable this widget site</label><button>Save widget site</button></form>
+<label for="launcher-mode">Support launcher on your website</label><select id="launcher-mode" aria-describedby="launcher-mode-help" disabled><option value="floating">Floating button</option><option value="links-only">Only the support links you place</option></select>
+<p id="launcher-mode-help">This changes the code below, not your saved widget settings. Replace the code on your site to apply it.</p>
 <label for="embed">Custom-site embed code</label><textarea id="embed" readonly></textarea><p id="preview-note"></p><a id="preview" target="_blank" rel="noopener noreferrer" hidden>Preview widget in a new tab</a>
 <button id="revoke-visitors" type="button">Revoke visitor access for this site</button>
 </section></main><script type="module" src="settings.js"></script></body></html>
