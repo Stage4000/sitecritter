@@ -242,6 +242,10 @@ class CustomerController
         return $this->app->redirect('/services/' . $service . '#website', 303);
     }
 
+    /**
+     * Private invoice summary download, dispatched through the router.
+     * @psalm-api
+     */
     public function downloadInvoiceSummary(Request $request): Response
     {
         $this->app->auth()->refreshUser();
