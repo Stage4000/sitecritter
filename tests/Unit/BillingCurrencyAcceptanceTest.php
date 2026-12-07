@@ -49,6 +49,11 @@ return [
         foreach ([['0.01', 1], ['19.99', 1999], ['999999.99', 99_999_999]] as [$decimal, $cents]) {
             $app = new BillingRenewalApplication(); $requests = []; $fail = true;
             $billing = currency_billing($app, $requests, $fail); $pdo = $app->db()->pdo();
+            // SQLite analogue of migration 096 used by the real checkout path.
+            $pdo->exec('CREATE TABLE invoice_stripe_checkout_attempts (
+                invoice_id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL, attempt_key TEXT NOT NULL UNIQUE,
+                fingerprint TEXT NOT NULL, started_epoch INTEGER NOT NULL, session_id TEXT UNIQUE
+            )');
             $pdo->exec("UPDATE invoices SET total_amount=$decimal,currency='usd'; UPDATE orders SET total_amount=$decimal,currency='USD'");
             test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, 1, null), RuntimeException::class, 'Stripe rejected the request.');
             test_assert_same('overdue', $pdo->query('SELECT status FROM invoices')->fetchColumn());
