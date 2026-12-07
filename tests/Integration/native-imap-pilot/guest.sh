@@ -38,7 +38,7 @@ test -z "$(ss -H -ltn)"
 printf '[mysqld]\nskip-networking\n' >/etc/mysql/mariadb.conf.d/99-sc-imap-fixture.cnf
 systemctl start mariadb.service
 test -z "$(ss -H -ltn)"
-for name in SC_FIRST SC_SECOND SC_ROTATED SC_DB SC_LMTP_DB SC_SMTP_RECIPIENT_DB SC_APPLICATION_DB; do printf -v "$name" '%s' "$(openssl rand -hex 24)"; export "$name"; done
+for name in SC_FIRST SC_SECOND SC_ROTATED SC_DB SC_LMTP_DB SC_SMTP_RECIPIENT_DB SC_APPLICATION_DB SC_RESTORE; do printf -v "$name" '%s' "$(openssl rand -hex 24)"; export "$name"; done
 hash1="$(php -r 'echo password_hash(getenv("SC_FIRST"), PASSWORD_DEFAULT);')"
 hash2="$(php -r 'echo password_hash(getenv("SC_SECOND"), PASSWORD_DEFAULT);')"
 mysql=(mariadb --protocol=socket)
@@ -129,4 +129,5 @@ timeout 90s python3 mail/deliver.py
 bash mail/smtp-fixture.sh
 timeout 100s python3 mail/quota.py
 timeout 100s python3 mail/alias.py
+timeout 120s python3 mail/recovery.py
 timeout 110s python3 mail/check.py --outage-only
