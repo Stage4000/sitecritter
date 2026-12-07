@@ -830,7 +830,7 @@ class BillingService
         }
 
         $pdo = $this->app->db()->pdo();
-        $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         if (!in_array($driver, ['mysql', 'sqlite'], true)) {
             throw new RuntimeException('Invoice settlement requires a transactional supported database.');
         }
