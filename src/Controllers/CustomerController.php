@@ -10,6 +10,7 @@ use App\Http\Response;
 use App\Services\BuilderEnrollmentService;
 use App\Services\CustomerSupportGrants;
 use App\Services\DashboardServiceSearch;
+use App\Services\RawHostingCoverageSummary;
 use PDO;
 use RuntimeException;
 
@@ -258,9 +259,19 @@ class CustomerController
             return new Response('Invoice summary not found.', 404, $headers);
         }
         $statement = $this->app->db()->pdo()->prepare(
-            "SELECT i.status, i.total_amount, i.currency, i.due_at, i.paid_at
+            "SELECT i.status, i.total_amount, i.currency, i.due_at, i.paid_at, c.period_kind,
+                    c.starts_at_utc, c.ends_at_utc, c.amount_cents AS coverage_cents, c.currency AS coverage_currency
              FROM invoices i
              INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id
+             LEFT JOIN raw_hosting_invoice_coverage c ON c.invoice_id = i.id AND i.status = 'paid'
+                 AND ((o.order_type = 'initial' AND c.period_kind = 'first')
+                    OR (o.order_type = 'renewal' AND c.period_kind IN ('bridge', 'monthly')))
+                 AND EXISTS (
+                     SELECT 1 FROM subscriptions sub
+                     INNER JOIN services s ON s.id = sub.service_id AND s.customer_id = sub.customer_id
+                     WHERE sub.id = c.subscription_id AND sub.customer_id = i.customer_id AND s.service_type = 'website_hosting'
+                     AND s.id = (SELECT MIN(oi.service_id) FROM order_items oi WHERE oi.order_id = o.id HAVING COUNT(*) = 1)
+                 )
              WHERE i.id = :invoice_id AND i.customer_id = :customer_id AND i.status IN ('paid', 'waived')"
         );
         $statement->execute(['invoice_id' => $id, 'customer_id' => (int) $user['customer_id']]);
@@ -279,6 +290,7 @@ class CustomerController
         ];
         if ($paid && !empty($invoice['paid_at'])) {
             $lines[] = 'Paid: ' . $invoice['paid_at'];
+            $lines = [...$lines, ...RawHostingCoverageSummary::lines($invoice)];
         } elseif (!$paid) {
             $lines[] = 'No payment was collected for this invoice.';
         }
