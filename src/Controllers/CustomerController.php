@@ -20,6 +20,10 @@ class CustomerController
     {
     }
 
+    /**
+     * Customer dashboard route, dispatched through the router.
+     * @psalm-api
+     */
     public function dashboard(Request $request): Response
     {
         if ($request->input('download_invoices') === '1') {
