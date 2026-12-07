@@ -23,7 +23,7 @@ return[
             [$status,$headers,$body]=$f->dispatch('GET',$media);test_assert_same(200,$status);test_assert_same(file_get_contents($f->photoPath()),$body);test_assert_same('image/png',$headers['Content-Type']);test_assert_same('inline; filename="product-photo.png"',$headers['Content-Disposition']);test_assert_true(!str_contains($headers['Content-Disposition'],'PRIVATE'));
         }finally{$f->close();}
     },
-    'Anonymous Store catalog search and twelve-item pagination use only approved names with native persistent navigation' => static function():void{
+    'Anonymous Store catalog search and twelve-item pagination use only approved product and option names with native persistent navigation' => static function():void{
         $f=new StoreCatalogPublicationFixture();try{$ids=[100,101,102];for($id=300;$id<313;++$id){$f->insertProduct($id);$ids[]=$id;}$p=$f->publish($ids);$base='/store/'.$p['key'];$f->actor=null;$pages=[];
             foreach([1,2]as$page){[$status,,$body]=$f->dispatch('GET',$base,[],['page'=>(string)$page]);test_assert_same(200,$status);preg_match_all('#href="/store/'.$p['key'].'/products/([1-9][0-9]*)(?:\?[^\"]*)?"#',$body,$links);$pages[$page]=array_values(array_unique(array_map('intval',$links[1])));test_assert_count($page===1?12:4,$pages[$page]);test_assert_true(str_contains($body,'method="get"'));public_store_catalog_assert_private($body);}
             $found=array_merge($pages[1],$pages[2]);sort($found);test_assert_same($ids,$found);test_assert_same([],array_values(array_intersect($pages[1],$pages[2])));
@@ -31,6 +31,37 @@ return[
             [$status,,$body]=$f->dispatch('GET',$base,[],['q'=>'%']);test_assert_same(200,$status);test_assert_true(!str_contains($body,'/products/'));
             foreach([['q'=>['x']],['q'=>"x\ny"],['q'=>str_repeat('x',121)],['page'=>'01'],['page'=>'6'],['page'=>['1']]]as$query){[$status,$headers,$body]=$f->dispatch('GET',$base,[],$query);test_assert_same(422,$status);test_assert_true(str_contains($headers['Cache-Control'],'no-store'));public_store_catalog_assert_private($body);}
         }finally{$f->close();}
+    },
+    'Public Store search finds only frozen approved option names and does not multiply products with several matches' => static function (): void {
+        $f=new StoreCatalogPublicationFixture();
+        try {
+            $p=$f->publish([100,101]);
+            $base='/store/'.$p['key'];
+            $f->actor=null;
+            $reads=[$f->rows('store_catalog_publications'),$f->rows('audit_logs')];
+            $search=static fn(string $q): array => $f->dispatch('GET',$base,[],['q'=>$q]);
+            [$status,,$body]=$search('oPtIoN <20');
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($body,'1 product matching your search'));
+            test_assert_same(1,substr_count($body,'/products/100?'));
+            test_assert_true(str_contains($body,'Matching option: Option &lt;200&gt;'));
+            test_assert_true(!str_contains($body,'/products/101'));
+            public_store_catalog_assert_private($body);
+            [$status,,$body]=$search('<225>');
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($body,'Matching option: Option &lt;225&gt;'));
+            // Unavailable options and private changes should not expand the anonymous result set.
+            $f->pdo->exec("UPDATE website_store_variants SET name='Unpublished replacement' WHERE id=225");
+            foreach (['Unpublished replacement','UNAVAILABLE_OPTION','%','<20> <21>'] as $unknown) {
+                [$status,,$body]=$search($unknown);
+                test_assert_same(200,$status);
+                test_assert_true(str_contains($body,'No matching products'));
+                test_assert_true(!str_contains($body,'/products/100'));
+            }
+            test_assert_true(str_contains($search('<225>')[2],'Matching option: Option &lt;225&gt;'));
+            test_assert_same($reads,[$f->rows('store_catalog_publications'),$f->rows('audit_logs')]);
+            test_assert_same(0,$f->identityRefreshes);
+        } finally {$f->close();}
     },
     'Anonymous Store catalog denies unselected foreign malformed and unknown product or media paths and ignores caller scope aliases' => static function():void{
         $f=new StoreCatalogPublicationFixture();try{$p=$f->publish();$base='/store/'.$p['key'];$photo=$f->service()->publicCatalog($p['key'])['snapshot']['products'][0]['photo'];$f->actor=null;
