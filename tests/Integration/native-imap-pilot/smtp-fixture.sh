@@ -33,6 +33,7 @@ hosts = unix:/run/mysqld/mysqld.sock
 user = sc_smtp_recipient_fixture
 password = $SC_SMTP_RECIPIENT_DB
 dbname = sc_imap_fixture
+retry_interval = 3
 query = SELECT 1 FROM sc_native_mailbox_delivery WHERE recipient = '%s' AND BINARY recipient = BINARY '%s'
 SQL
 printf 'test@alpha.example test@alpha.example\ntest@beta.example test@beta.example\n' > /etc/postfix/sc-fixture-sender-owner
@@ -54,5 +55,6 @@ done
 test "$(ss -H -ltn | awk '{print $4}' | sort)" = "$(printf '127.0.0.1:11430\n127.0.0.1:11587')"
 timeout 120s python3 mail/submission.py
 timeout 120s python3 mail/smtp-recipient.py
+timeout 150s python3 mail/smtp-outage.py
 postfix stop
 test "$(ss -H -ltn | awk '{print $4}')" = 127.0.0.1:11430
