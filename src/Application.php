@@ -118,7 +118,33 @@ class Application
 
     public function run(): void
     {
-        $response = $this->router->dispatch(Request::capture(), $this);
+        try {
+            $response = $this->router->dispatch(Request::capture(), $this);
+        } catch (\Throwable $failure) {
+            if ($this->config('platform_failure_capture', false) !== true) {
+                throw $failure;
+            }
+            $root = $this->config('paths.root', '');
+            $ref = (new \App\Services\PlatformFailureJournal(is_string($root) ? $root : ''))->record($failure);
+            if (!headers_sent()) {
+                http_response_code(500);
+                header_remove('Location');
+                header('Content-Type: text/plain; charset=UTF-8');
+                header('Cache-Control: no-store');
+                if ($ref !== null) {
+                    header('X-SiteCritter-Error-Ref: ' . $ref);
+                }
+                if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'HEAD') {
+                    echo "SiteCritter could not complete this request.
+";
+                    if ($ref !== null) {
+                        echo 'Reference: ' . $ref . "
+";
+                    }
+                }
+            }
+            return;
+        }
         $response->send();
     }
 

@@ -1,0 +1,23 @@
+# Private platform request failure capture
+
+Opt-in and off by default. This captures errors escaping platform route dispatch,
+not handled 4xx/5xx responses, PHP startup or fatal shutdown, worker jobs, or
+customer site/JavaScript telemetry. It does not send alert emails.
+
+On an isolated pilot, provision `storage/platform-diagnostics/` with mode
+`0700` and its empty `requests.jsonl` with mode `0600`, both owned by the
+platform PHP service account and on private local storage outside all webroots.
+Enable `PLATFORM_FAILURE_CAPTURE=1` only after verifying that directory and
+the approved log handling procedures. Do not share the file with clients.
+
+The response remains HTTP 500. When a record is saved, the response contains a
+random reference that an operator can find in the journal. Only a version,
+reference, UTC timestamp, platform-request source, and coarse failure category
+are saved. No error message, trace, file path, URL, request body, tenant ID,
+cookie or other client data is captured.
+
+The writer checks the pre-created file, uses a non-blocking lock, and stops
+recording before 64 KiB. If storage is full, unavailable or busy, the same
+generic 500 is returned without a reference. Operators should plan private
+rotation and retention before enabling capture; the journal will not create,
+rotate, send, or automatically delete files.
