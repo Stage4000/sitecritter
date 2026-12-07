@@ -19,16 +19,18 @@ function settlement_app(string $dsn, string $user, string $password): Applicatio
         'stripe' => ['webhook_secret' => 'whsec_disposable_settlement'], 'notifications' => ['email_transport' => 'log']]);
 }
 
-function settlement_deliver(Application $app, int $invoiceId, int $customerId, int $amount = 9000, string $currency = 'usd'): void
+function settlement_deliver(Application $app, int $invoiceId, int $customerId, int $amount = 9000, string $currency = 'usd',
+    ?string $reference = null, string $type = 'checkout.session.completed', bool $validSignature = true
+): void
 {
-    $payload = json_encode(['type' => 'checkout.session.completed', 'data' => ['object' => [
-        'id' => 'cs_disposable_invoice_' . $invoiceId, 'object' => 'checkout.session', 'mode' => 'payment',
+    $payload = json_encode(['type' => $type, 'data' => ['object' => [
+        'id' => $reference ?? ('cs_disposable_invoice_' . $invoiceId), 'object' => 'checkout.session', 'mode' => 'payment',
         'status' => 'complete', 'payment_status' => 'paid', 'amount_total' => $amount, 'currency' => $currency,
         'client_reference_id' => (string) $invoiceId,
         'metadata' => ['invoice_id' => (string) $invoiceId, 'customer_id' => (string) $customerId],
     ]]], JSON_THROW_ON_ERROR);
     $time = time();
-    $signature = 't=' . $time . ',v1=' . hash_hmac('sha256', $time . '.' . $payload, 'whsec_disposable_settlement');
+    $signature = 't=' . $time . ',v1=' . hash_hmac('sha256', $time . '.' . $payload, $validSignature ? 'whsec_disposable_settlement' : 'whsec_invalid');
     $app->billing()->handleStripeWebhook($payload, $signature);
 }
 
@@ -196,6 +198,59 @@ try {
     test_assert_same('2099-02-01 00:00:00', $pdo->query('SELECT current_period_ends_at FROM subscriptions WHERE service_id=1')->fetchColumn());
     test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM notifications WHERE customer_id=1 AND event_type='billing.invoice_paid'")->fetchColumn());
     echo "[PASS] Retry after lock release settles once; duplicate cannot extend the period or duplicate notices\n";
+
+    $alertCount = static fn (): int => (int) $pdo->query("SELECT COUNT(*) FROM operator_alerts WHERE source='billing_stripe_reconciliation'")->fetchColumn();
+    $evidence = static fn (): array => $pdo->query("SELECT entity_id,context_json FROM audit_logs
+        WHERE action='billing.stripe_additional_payment' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+    test_assert_same(0, $alertCount(), 'Repeated delivery of the settled session is not a second payment.');
+    test_assert_same([], $evidence());
+
+    $additional = 'cs_disposable_extra_payment_A';
+    foreach ([
+        static fn () => settlement_deliver($app, 1, 2, reference: $additional),
+        static fn () => settlement_deliver($app, 1, 1, amount: 8999, reference: $additional),
+        static fn () => settlement_deliver($app, 1, 1, currency: 'eur', reference: $additional),
+        static fn () => settlement_deliver($app, 1, 1, reference: $additional, validSignature: false),
+    ] as $mismatchedDelivery) {
+        test_assert_throws($mismatchedDelivery, RuntimeException::class);
+    }
+    test_assert_same(0, $alertCount());
+    test_assert_same([], $evidence());
+    echo "[PASS] Bad signature, tenant, amount or currency cannot record duplicate-payment evidence\n";
+
+    $pdo->exec("CREATE TRIGGER reject_reconciliation_audit BEFORE INSERT ON audit_logs
+        FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic audit storage failure'");
+    test_assert_throws(static fn () => settlement_deliver($app, 1, 1, reference: $additional), PDOException::class);
+    test_assert_same(0, $alertCount(), 'An alert without durable audit evidence must roll back.');
+    $pdo->exec('DROP TRIGGER reject_reconciliation_audit');
+
+    settlement_deliver($app, 1, 1, reference: $additional);
+    settlement_deliver($app, 1, 1, reference: $additional, type: 'checkout.session.async_payment_succeeded');
+    test_assert_same(1, $alertCount());
+    $entries = $evidence();
+    test_assert_count(1, $entries);
+    test_assert_same(1, (int) $entries[0]['entity_id']);
+    $context = json_decode($entries[0]['context_json'], true, 512, JSON_THROW_ON_ERROR);
+    $alert = $pdo->query("SELECT id,status,context_json FROM operator_alerts WHERE source='billing_stripe_reconciliation'")->fetch(PDO::FETCH_ASSOC);
+    test_assert_same('open', $alert['status']);
+    test_assert_same([], json_decode($alert['context_json'], true, 512, JSON_THROW_ON_ERROR));
+    test_assert_same([
+        'operator_alert_id' => (int) $alert['id'],
+        'settled_session' => 'cs_disposable_invoice_1',
+        'additional_session' => $additional,
+        'amount_minor' => 9000,
+        'currency' => 'usd',
+    ], $context);
+
+    // A case-distinct provider ID is not collapsed by MariaDB's default collation.
+    settlement_deliver($app, 1, 1, reference: 'cs_disposable_extra_payment_a');
+    test_assert_same(2, $alertCount());
+    test_assert_count(2, $evidence());
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments WHERE invoice_id=1')->fetchColumn());
+    test_assert_same('2099-02-01 00:00:00', $pdo->query('SELECT current_period_ends_at FROM subscriptions WHERE service_id=1')->fetchColumn());
+    test_assert_count(1, settlement_reactivation_jobs($pdo, 1));
+    test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM notifications WHERE customer_id=1 AND event_type='billing.invoice_paid'")->fetchColumn());
+    echo "[PASS] Additional distinct payments get private evidence and one alert each without fulfilling again\n";
 
     // Exercise the actual purchase -> signed settlement -> durable provisioning
     // queue path. Never run the provisioning or notification worker/provider.

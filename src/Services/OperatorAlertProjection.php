@@ -69,7 +69,11 @@ final class OperatorAlertProjection
             'fingerprint' => hash('sha256', json_encode($binding, JSON_THROW_ON_ERROR)),
             'source' => $source, 'sourceLabel' => $source === 'job_queue' ? 'Job processing' : 'Other recorded source',
             'severity' => in_array($row['severity'], ['info', 'warning', 'error', 'critical'], true) ? $row['severity'] : 'unknown',
-            'summary' => $source === 'job_queue' ? self::JOB_SUMMARY : self::OTHER_SUMMARY,
+            'summary' => match ($row['source']) {
+                'job_queue' => self::JOB_SUMMARY,
+                'billing_stripe_reconciliation' => 'An additional Stripe payment needs reconciliation. A super admin can match this alert ID in the audit log.',
+                default => self::OTHER_SUMMARY,
+            },
             'createdAt' => self::utc($row['created_at']), 'acknowledgedAt' => $ack,
             'jobId' => self::positive($row['job_id']), 'jobAvailable' => self::positive($row['job_id']) !== null && (bool) $row['job_available'],
             'resolutionCode' => $resolution];

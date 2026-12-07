@@ -23,7 +23,8 @@ class OperatorAlertService
         string $message,
         string $severity = 'error',
         ?int $jobId = null,
-        array $context = []
+        array $context = [],
+        bool $sendEmail = true
     ): int {
         $severity = $this->normalizeSeverity($severity);
         $source = trim($source);
@@ -51,7 +52,9 @@ class OperatorAlertService
         ]);
 
         $alertId = (int) $this->app->db()->pdo()->lastInsertId();
-        $this->dispatchEmailIfConfigured($alertId, $severity, $source, $title, $message, $context);
+        if ($sendEmail) {
+            $this->dispatchEmailIfConfigured($alertId, $severity, $source, $title, $message, $context);
+        }
 
         return $alertId;
     }

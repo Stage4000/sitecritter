@@ -726,6 +726,62 @@ class BillingService
         $this->queueBillingSuspensions();
     }
 
+    /** Runs under the locked invoice transaction; never fulfills or refunds a second payment. */
+    private function flagAdditionalStripePayment(
+        PDO $pdo,
+        string $driver,
+        int $invoiceId,
+        string $reference,
+        int $amountMinor,
+        string $currency
+    ): void {
+        $payments = $pdo->prepare("SELECT reference FROM payments WHERE invoice_id = ? AND gateway = 'stripe' ORDER BY id");
+        $payments->execute([$invoiceId]);
+        $original = null;
+        foreach ($payments->fetchAll(PDO::FETCH_COLUMN) as $savedReference) {
+            if ($savedReference === $reference) {
+                return;
+            }
+            if ($original === null && is_string($savedReference) && preg_match('/\Acs_[A-Za-z0-9_]{1,240}\z/D', $savedReference) === 1) {
+                $original = $savedReference;
+            }
+        }
+        if ($original === null) {
+            return;
+        }
+
+        $action = 'billing.stripe_additional_payment';
+        $evidence = $pdo->prepare("SELECT context_json FROM audit_logs WHERE entity_type = 'invoice' AND entity_id = ? AND action = ?");
+        $evidence->execute([$invoiceId, $action]);
+        foreach ($evidence->fetchAll(PDO::FETCH_COLUMN) as $context) {
+            $saved = is_string($context) ? json_decode($context, true) : null;
+            if (is_array($saved) && ($saved['additional_session'] ?? null) === $reference) {
+                return;
+            }
+        }
+        if ($driver === 'mysql') {
+            $engine = $pdo->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+                AND TABLE_NAME='operator_alerts'");
+            if ($engine === false || strtoupper((string) $engine->fetchColumn()) !== 'INNODB') {
+                throw new RuntimeException('Stripe payment reconciliation requires transactional operator alerts.');
+            }
+        }
+        $alertId = $this->app->alerts()->create(
+            'billing_stripe_reconciliation',
+            'Additional Stripe payment needs reconciliation',
+            'A second paid Checkout session matched a settled invoice. A super admin can review the saved audit evidence.',
+            'warning',
+            sendEmail: false
+        );
+        $this->app->audit()->log(null, $action, 'invoice', $invoiceId, [
+            'operator_alert_id' => $alertId,
+            'settled_session' => $original,
+            'additional_session' => $reference,
+            'amount_minor' => $amountMinor,
+            'currency' => $currency,
+        ]);
+    }
+
     /** @param array<mixed> $session Verified signed payment snapshot, never customer input. */
     private function payInvoiceInternal(
         int $invoiceId,
@@ -786,6 +842,9 @@ class BillingService
                 throw new RuntimeException('Stripe payment does not match the invoice.');
             }
             if ($invoice['status'] === 'paid') {
+                $this->flagAdditionalStripePayment(
+                    $pdo, $driver, $invoiceId, $reference, (int) $session['amount_total'], (string) $session['currency']
+                );
                 $pdo->commit();
                 return;
             }
