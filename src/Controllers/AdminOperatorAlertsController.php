@@ -79,6 +79,10 @@ final class AdminOperatorAlertsController
         ], $status)->withHeaders(self::HEADERS);
     }
 
+    /**
+     * Routed by the controller dispatcher for GET /admin/alerts/{id}.
+     * @psalm-api
+     */
     public function show(Request $request): Response
     {
         try {
@@ -151,7 +155,7 @@ final class AdminOperatorAlertsController
     private function detailResponse(array $detail,array $filters,?int $before,int $status=200,array $recovery=[]): Response
     {
         $id=(int)$detail['alert']['id']; $suffix=$this->suffix($filters,$before);
-        if (($detail['alert']['isStripeReconciliation'] ?? false) === true) {
+        if (is_array($detail['alert'] ?? null) && ($detail['alert']['isStripeReconciliation'] ?? false) === true) {
             try {
                 $detail['stripeEvidence'] = StripeReconciliationEvidence::forAlert($this->app->db()->pdo(), $id);
             } catch (Throwable) {

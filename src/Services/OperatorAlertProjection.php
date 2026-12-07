@@ -72,7 +72,7 @@ final class OperatorAlertProjection
             'severity' => in_array($row['severity'], ['info', 'warning', 'error', 'critical'], true) ? $row['severity'] : 'unknown',
             'summary' => match ($row['source']) {
                 'job_queue' => self::JOB_SUMMARY,
-                'billing_stripe_reconciliation' => 'An additional Stripe payment needs reconciliation. Review the exact saved payment evidence before recording a decision.',
+                'billing_stripe_reconciliation' => 'An additional Stripe payment needs reconciliation. A super admin can match this alert ID in the audit log.',
                 default => self::OTHER_SUMMARY,
             },
             'createdAt' => self::utc($row['created_at']), 'acknowledgedAt' => $ack,

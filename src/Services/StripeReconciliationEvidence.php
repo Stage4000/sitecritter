@@ -47,7 +47,8 @@ final class StripeReconciliationEvidence
         if (($row['action'] ?? null) !== 'billing.stripe_additional_payment' || ($row['entity_type'] ?? null) !== 'invoice'
             || $auditId === null || $invoiceId === null || $recordedAt === null || !is_array($context)
             || ($context['operator_alert_id'] ?? null) !== $alertId
-            || !self::session($context['settled_session'] ?? null) || !self::session($context['additional_session'] ?? null)
+            || !is_string($context['settled_session'] ?? null) || !is_string($context['additional_session'] ?? null)
+            || !self::session($context['settled_session']) || !self::session($context['additional_session'])
             || $context['settled_session'] === $context['additional_session']
             || !is_int($context['amount_minor'] ?? null) || $context['amount_minor'] < 1
             || !is_string($context['currency'] ?? null) || preg_match('/^[a-zA-Z]{3}$/D', $context['currency']) !== 1) {
@@ -58,12 +59,8 @@ final class StripeReconciliationEvidence
             'currency'=>strtoupper($context['currency']), 'recordedAt'=>$recordedAt];
     }
 
-    /**
-     * @phpstan-assert-if-true string $value
-     * @psalm-assert-if-true non-empty-string $value
-     */
-    private static function session(mixed $value): bool
+    private static function session(string $value): bool
     {
-        return is_string($value) && !str_contains(strtolower($value), '_secret_') && preg_match('/^cs_[A-Za-z0-9_]{1,240}$/D', $value) === 1;
+        return !str_contains(strtolower($value), '_secret_') && preg_match('/^cs_[A-Za-z0-9_]{1,240}$/D', $value) === 1;
     }
 }
