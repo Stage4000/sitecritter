@@ -10,7 +10,7 @@ $render = static function (array $record): string {
             'id' => 41,
             'domain_id' => 21,
             'common_name' => 'owned.example.invalid',
-            'provider' => 'synthetic',
+            'provider' => 'acme-dns01-certbot',
             'status' => 'active',
         ], $record)],
     ];
@@ -56,6 +56,16 @@ return [
             test_assert_true(str_contains($html, 'This record does not verify live HTTPS.'));
             test_assert_true(!str_contains($html, 'Expired on record'));
             test_assert_true(!str_contains($html, 'untrusted'));
+        }
+    },
+    'simulated and unknown active records have no real issuance or expiration claims' => static function () use ($render): void {
+        foreach (['internal-simulated' => 'Simulation only', 'legacy-issuer' => 'Issuer unverified'] as $provider => $label) {
+            $html = $render(['provider' => $provider, 'issued_at' => '2000-01-01 00:00:00', 'expires_at' => '2099-01-01 00:00:00']);
+            test_assert_true(str_contains($html, '>' . $label . '</span>'));
+            test_assert_true(str_contains($html, 'does not establish real issuance or verify live HTTPS'));
+            test_assert_true(!str_contains($html, 'Recorded active'));
+            test_assert_true(!str_contains($html, 'Issued:'));
+            test_assert_true(!str_contains($html, 'Expires:'));
         }
     },
     'failed or pending requests preserve their own state even with an old date' => static function () use ($render): void {

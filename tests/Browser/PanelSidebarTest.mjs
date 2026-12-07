@@ -325,6 +325,7 @@ test('service-scoped invoice history keeps the exact service through native filt
     await page.goto(origin+'/dashboard?invoice_service=11&invoice_search=workshop#invoices');
     const form=page.getByRole('form',{name:'Filter invoices',exact:true});
     await page.locator('#invoice-6').waitFor();
+    await page.waitForFunction(()=>document.activeElement?.id==='invoices');
     assert.equal(await page.locator('#invoice-5').count(),0);
     await form.getByLabel('Invoice status',{exact:true}).selectOption('paid');
     await Promise.all([

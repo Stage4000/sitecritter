@@ -17,7 +17,7 @@ return [
             $at = $now->modify('-' . $seconds . ' seconds')->format('Y-m-d H:i:s');
             $service = ['id' => 37,
                 'domains' => [['id' => 2, 'is_primary' => 1, 'delegation_checked_at' => $at]],
-                'certificates' => [['domain_id' => 2, 'issued_at' => $at]],
+                'certificates' => [['domain_id' => 2, 'provider' => 'acme-dns01-certbot', 'issued_at' => $at]],
                 'website' => ['publish_status' => 'published', 'published_at' => $at],
                 'backups' => [['status' => 'completed', 'completed_at' => $at]],
             ];
@@ -50,7 +50,7 @@ return [
         foreach ([null, '', 'tomorrow', '2026-02-30 12:00:00', '2026-11-16 12:00:01'] as $at) {
             $checks = (new SiteHealthChecklist())->checks(['id' => 37,
                 'domains' => [['id' => 2, 'is_primary' => 1, 'delegation_checked_at' => $at]],
-                'certificates' => [['domain_id' => 2, 'issued_at' => $at]],
+                'certificates' => [['domain_id' => 2, 'provider' => 'acme-dns01-certbot', 'issued_at' => $at]],
                 'website' => ['publish_status' => 'published', 'published_at' => $at],
                 'backups' => [['status' => 'completed', 'completed_at' => $at]],
             ], $now);
