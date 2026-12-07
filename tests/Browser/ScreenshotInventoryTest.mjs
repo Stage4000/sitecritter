@@ -26,7 +26,8 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     const addedHtmlGets = (existsSync(resolve(root, 'src/Controllers/MediaDescriptionsController.php')) ? 2 : 0)
         + (existsSync(resolve(root, 'src/Controllers/StoreVariantBatchesController.php')) ? 2 : 0)
         + (existsSync(resolve(root, 'src/Controllers/StoreStockCountsController.php')) ? 2 : 0)
-        + (existsSync(resolve(root, 'src/Controllers/BuilderSectionsController.php')) ? 5 : 0);
+        + (existsSync(resolve(root, 'src/Controllers/BuilderSectionsController.php')) ? 5 : 0)
+        + (existsSync(resolve(root, 'views/admin/failed-mailboxes.php')) ? 1 : 0);
     assert.equal(actual.routes.filter(r => r.method === 'GET').length, 124 + addedHtmlGets);
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/store/products/catalog.csv' && !isHtmlRoute(r)));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/billing/invoices/{id}/summary' && !isHtmlRoute(r)));
@@ -54,6 +55,9 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     }
     for (const route of ['/admin/alerts', '/admin/alerts/{id}']) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));
+    }
+    if (actual.views.includes('admin/failed-mailboxes')) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/admin/mail/failed-mailboxes' && isHtmlRoute(r)));
     }
     for (const view of ['admin/operator-alerts', 'admin/operator-alert', 'admin/operator-alert-unavailable']) {
         assert.ok(actual.views.includes(view));

@@ -444,9 +444,14 @@ class AdminController
     /** @psalm-api Read-only administration route for saved mailbox failures. */
     public function failedMailboxes(Request $request): Response
     {
-        $guard = $this->requireAdmin();
-        if ($guard instanceof Response) {
-            return $guard;
+        $user = $this->app->auth()->user();
+        if ($user === null) {
+            \App\Support\FlashMessages::add('warning', 'Sign in as an admin to continue.');
+            return $this->app->redirect('/login');
+        }
+        if (!$this->app->auth()->hasRole('admin')) {
+            \App\Support\FlashMessages::add('danger', 'You do not have access to that area.');
+            return $this->app->redirect('/dashboard');
         }
 
         $headers = ['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer'];
@@ -474,9 +479,6 @@ class AdminController
         }
         $statement->execute();
         while (($row = $statement->fetch(\PDO::FETCH_ASSOC)) !== false) {
-            if (!is_array($row)) {
-                continue;
-            }
             $id = \App\Services\CustomerSupportGrants::id($row['id'] ?? null);
             $serviceId = \App\Services\CustomerSupportGrants::id($row['service_id'] ?? null);
             if ($id === null || $serviceId === null
