@@ -68,6 +68,7 @@ SQL
 CREATE USER 'sc_mail_app_fixture'@'localhost' IDENTIFIED BY '$SC_APPLICATION_DB';
 GRANT SELECT ON sc_imap_fixture.* TO 'sc_mail_app_fixture'@'localhost';
 GRANT INSERT, UPDATE ON sc_imap_fixture.mailboxes TO 'sc_mail_app_fixture'@'localhost';
+GRANT INSERT ON sc_imap_fixture.mail_forwarders TO 'sc_mail_app_fixture'@'localhost';
 GRANT INSERT, UPDATE ON sc_imap_fixture.jobs TO 'sc_mail_app_fixture'@'localhost';
 GRANT INSERT, UPDATE ON sc_imap_fixture.job_attempts TO 'sc_mail_app_fixture'@'localhost';
 GRANT INSERT ON sc_imap_fixture.notifications TO 'sc_mail_app_fixture'@'localhost';
@@ -154,6 +155,10 @@ chown -R 0:41999 "$worker_code"
 find "$worker_code" -type d -exec chmod 0750 {} +
 find "$worker_code" -type f -exec chmod 0640 {} +
 test -r "$worker_code/app/src/Application.php"
+# The earlier SMTP suite cleans up its own daemon. Reopen only the
+# same isolated loopback listener for the application-created forwarder.
+postfix start
 timeout 120s python3 mail/provision.py
+postfix stop
 timeout 120s python3 mail/recovery.py
 timeout 110s python3 mail/check.py --outage-only

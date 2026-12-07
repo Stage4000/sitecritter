@@ -32,3 +32,13 @@ The initial TLS IMAP rehearsal invokes real application mailbox methods over the
 The local recovery rehearsal captures a synthetic native Maildir with Dovecot dsync into a separate disposable snapshot before exposing a new private restore target. It compares checksums before copy, refuses a modified capture before touching the new target, and verifies the nested folder, flags, exact message and attachment bytes through TLS IMAP. User flags and the test keyword must be preserved exactly. The only permitted addition is the packaged Dovecot-derived attachment indicator when the matching attachment is intact. It checks the source and a neighboring test tenant afterward and records independent capture/restore/verification timings. No live or offsite backup workflow, external delivery, or recovery SLA is implied.
 
 The application provisioning rehearsal uses a third synthetic customer and one purchased inbox. The actual application queues one mailbox, rejects a foreign request and a second seat, and keeps queued storage/login unavailable. Only the actual mailbox job is claimed and executed under the native mailbox UID. The verified active inbox accepts local LMTP and exposes that test message over TLS IMAP. DNS remains simulated and email notification jobs are not executed.
+
+
+The app-created forwarding-address check starts from the same purchased-seat
+inbox: foreign service and selected-domain attempts are refused, creating one
+same-site alias uses no additional inbox seat or provision job, and a duplicate
+create adds no second alias. Authenticated TLS SMTP submits to that saved
+address, and the canonical inbox returns the exact message over TLS IMAP.
+The alias cannot sign in, and a second tenant's inbox never sees the message.
+Only the disposable fixture's Postfix configuration adds the synthetic domain.
+No external delivery or production forwarding configuration changes.

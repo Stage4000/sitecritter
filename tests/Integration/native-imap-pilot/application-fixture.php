@@ -86,6 +86,27 @@ switch ($action) {
         $notifications = $pdo->query("SELECT DISTINCT status FROM jobs WHERE type='notification.deliver'")->fetchAll(PDO::FETCH_COLUMN);
         verifyFixture($notifications === ['queued'], 'Notification delivery must not be started by this fixture');
         break;
+    case 'create-owned-forwarder':
+        $pdo = $app->db()->pdo();
+        $input = ['domain_id'=>3001, 'source_local_part'=>'owned.alias', 'destination_address'=>'owned.inbox@gamma.example'];
+        $jobs = (int)$pdo->query("SELECT COUNT(*) FROM jobs WHERE type='email.mailbox_provision'")->fetchColumn();
+        $denied(static fn () => $email->createForwarder(2, 32, $input, 202), 'Service not found.');
+        $denied(static fn () => $email->createForwarder(3, 32, array_replace($input, ['domain_id'=>2001]), 302),
+            'Attach a primary domain before setting up business email.');
+        $id = $email->createForwarder(3, 32, $input, 302);
+        $denied(static fn () => $email->createForwarder(3, 32, $input, 302), 'That forwarder already exists.');
+        $route = $pdo->query("SELECT service_id,domain_id,source_address,destination_address,status
+            FROM mail_forwarders WHERE id=" . (int)$id)->fetch(PDO::FETCH_NUM);
+        verifyFixture($route == [32,3001,'owned.alias@gamma.example','owned.inbox@gamma.example','active'],
+            'The saved forwarder did not retain its exact owned service and destination');
+        verifyFixture((int)$pdo->query("SELECT COUNT(*) FROM mail_forwarders WHERE service_id=32")->fetchColumn() === 1,
+            'A denied create left an extra forwarder');
+        verifyFixture((int)$pdo->query("SELECT COUNT(*) FROM mailboxes WHERE service_id=32")->fetchColumn() === 1
+            && (int)$pdo->query("SELECT COUNT(*) FROM jobs WHERE type='email.mailbox_provision'")->fetchColumn() === $jobs,
+            'The forwarder consumed a purchased seat or queued an unexpected mailbox');
+        verifyFixture($pdo->query("SELECT DISTINCT status FROM jobs WHERE type='notification.deliver'")->fetchAll(PDO::FETCH_COLUMN) === ['queued'],
+            'Notification delivery must not be started by the forwarder fixture');
+        break;
     case 'foreign':
         $denied(static fn () => $email->updateMailboxPassword(2, 12, 101, $newPassword, 202), 'Service not found.');
         $denied(static fn () => $email->updateMailboxStatus(2, 12, 101, 'suspended', 202), 'Service not found.');
