@@ -69,6 +69,39 @@ return [
             test_assert_true(!str_contains($formerTarget, 'example.com'));
         } finally { $fixture->close(); }
     },
+    'history summary selects one completed check and never falls back to current or foreign results' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            $path = '/services/10/connection';
+            $fixture->prepare();
+            $fixture->check();
+            $prior = (string) $fixture->pdo->query("SELECT MAX(id) FROM site_connection_operations WHERE operation='check'")->fetchColumn();
+            $prepare = (string) $fixture->pdo->query("SELECT MAX(id) FROM site_connection_operations WHERE operation='prepare'")->fetchColumn();
+            $fixture->advance(901);
+            $fixture->pdo->exec("UPDATE domains SET domain_name='example.edu' WHERE service_id=10 AND is_primary=1");
+            $count = (int) $fixture->pdo->query('SELECT COUNT(*) FROM site_connection_operations')->fetchColumn();
+            [$status, $headers, $body] = $fixture->dispatch('GET', $path, [], ['summary_check' => $prior]);
+            test_assert_same(200, $status);
+            test_assert_same('attachment; filename="sitecritter-connection-summary.txt"', $headers['Content-Disposition']);
+            test_assert_true(str_contains($headers['Cache-Control'], 'no-store'));
+            test_assert_true(str_contains($body, 'Website: example.com') && str_contains($body, 'earlier target or verification file'));
+            test_assert_true(str_contains($body, 'over 15 minutes old') && !str_contains($body, 'example.edu'));
+            test_assert_true(!preg_match('/[a-f0-9]{32}|PRIVATE_/', $body));
+            [$status] = $fixture->dispatch('GET', $path, [], ['summary_check' => $prepare]);
+            test_assert_same(404, $status);
+            [$status] = $fixture->dispatch('GET', '/services/11/connection', [], ['summary_check' => $prior]);
+            test_assert_same(404, $status);
+            foreach ([[$prior], '0', '01', str_repeat('9', 30)] as $invalid) {
+                [$status] = $fixture->dispatch('GET', $path, [], ['summary_check' => $invalid, 'summary' => '1']);
+                test_assert_same(422, $status);
+            }
+            $fixture->actor = 2;
+            [$status, , $body] = $fixture->dispatch('GET', $path, [], ['summary_check' => $prior]);
+            test_assert_same(404, $status);
+            test_assert_true(!str_contains($body, 'example.com'));
+            test_assert_same($count, (int) $fixture->pdo->query('SELECT COUNT(*) FROM site_connection_operations')->fetchColumn());
+        } finally { $fixture->close(); }
+    },
     'connection workspace GET action query does not create a challenge and custom sites need no Builder row' => static function (): void {
         $fixture = new SiteConnectionFixture();
         try {

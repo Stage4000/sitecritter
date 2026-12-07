@@ -117,7 +117,7 @@ $connectionShowObservation = static function (array $observation, bool $detail =
             <?php $connectionShowObservation($connectionLatest); ?>
             <?php if ($connectionLatest['completedAt'] !== null): ?>
                 <p class="connection-muted">Need help? Share a summary of the saved results with someone you trust. It does not include your verification file.</p>
-                <a class="btn btn-outline-primary" href="<?= e($connectionPath . '?summary=1') ?>" download>Download connection summary</a>
+                <a class="btn btn-outline-primary" href="<?= e($connectionPath . '?summary_check=' . (int) $connectionLatest['id']) ?>">Download connection summary</a>
             <?php endif; ?>
         </section>
     <?php else: ?><p class="connection-muted">No completed observation is recorded for the current target and verification file.</p><?php endif; ?>
@@ -142,7 +142,15 @@ $connectionShowObservation = static function (array $observation, bool $detail =
     <?php endif; ?>
     <details class="connection-panel connection-disclosure" id="connection-history"<?= !empty($connectionHistoryOpen) ? ' open' : '' ?>><summary>Previous checks<?= $connectionWorkspace['history'] !== [] ? ' (' . count($connectionWorkspace['history']) . ' shown)' : '' ?></summary>
         <?php if ($connectionWorkspace['history'] === []): ?><p>No check history is recorded.</p><?php endif; ?>
-        <?php foreach ($connectionWorkspace['history'] as $historyEntry): ?><details class="connection-history-entry"><summary>Check #<?= (int) $historyEntry['id'] ?> · <?= e($connectionAttemptStates[$historyEntry['state']] ?? 'Outcome unavailable') ?> · <?= e($historyEntry['hostname']) ?> · <?= e($connectionTime($historyEntry['requestedAt'])) ?></summary><?php $connectionShowObservation($historyEntry); ?></details><?php endforeach; ?>
+        <?php foreach ($connectionWorkspace['history'] as $historyEntry): ?>
+            <details class="connection-history-entry">
+                <summary>Check #<?= (int) $historyEntry['id'] ?> · <?= e($connectionAttemptStates[$historyEntry['state']] ?? 'Outcome unavailable') ?> · <?= e($historyEntry['hostname']) ?> · <?= e($connectionTime($historyEntry['requestedAt'])) ?></summary>
+                <?php $connectionShowObservation($historyEntry); ?>
+                <?php if ($historyEntry['completedAt'] !== null && in_array($historyEntry['state'], ['passed', 'failed', 'unavailable'], true)): ?>
+                    <p><a class="btn btn-outline-primary" href="<?= e($connectionPath . '?summary_check=' . (int) $historyEntry['id']) ?>">Download summary for check #<?= (int) $historyEntry['id'] ?></a></p>
+                <?php endif; ?>
+            </details>
+        <?php endforeach; ?>
         <nav aria-label="Connection check history pages"><a href="<?= e($connectionPath . '?history=1#connection-history') ?>">Newest checks</a><?php if ($connectionWorkspace['nextBefore'] !== null): ?><a href="<?= e($connectionPath . '?before=' . (int) $connectionWorkspace['nextBefore'] . '&history=1#connection-history') ?>">Older checks</a><?php endif; ?></nav>
     </details>
     <details class="connection-panel connection-disclosure"><summary>What this check can tell you</summary><p>A successful check observed this hostname on one public address at that time. It does not verify every address, page, application feature, native hosting isolation or recovery.</p><p>Saved DNS and certificate records are separate information. This page does not update them.</p><div class="connection-secondary-links"><a href="<?= e($connectionBase . '#domains') ?>">Saved domain and DNS information</a><a href="<?= e($connectionBase . '#ssl') ?>">Saved HTTPS information</a><a href="<?= e($connectionBase . '#backups') ?>">Backup coverage and recovery activity</a></div></details>
