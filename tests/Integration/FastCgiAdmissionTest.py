@@ -1,4 +1,5 @@
 """Owned socketpair wire tests; no listener or protected endpoint is created."""
+import hashlib
 import socket
 import struct
 import threading
@@ -27,10 +28,10 @@ class FastCgiTest(unittest.TestCase):
         self.params=dict(FCGI_ROLE="AUTHORIZER",FCGI_APACHE_ROLE="AUTHORIZER",HTTP_HOST="site.customer.invalid",SERVER_PORT="80",
                          SITECRITTER_SERVICE_ID="1",SITECRITTER_CUSTOMER_ID="2",SITECRITTER_FRONTEND_GENERATION="7")
 
-    def exchange(self,raw):
+    def exchange(self,raw,**options):
         server,client=socket.socketpair();client.settimeout(5)
         client.sendall(raw);client.shutdown(socket.SHUT_WR)
-        worker=threading.Thread(target=a.serve_fastcgi,args=(server,self.fixture.engine));worker.start()
+        worker=threading.Thread(target=a.serve_fastcgi,args=(server,self.fixture.engine),kwargs=options);worker.start()
         result=b""
         try:
             while True:
@@ -47,6 +48,32 @@ class FastCgiTest(unittest.TestCase):
         self.assertEqual(record(6,b"Status: 200\r\n\r\n")+record(6)+record(3,bytes(8)),result)
         self.fixture.evidence['held']=True
         self.assertIn(b"Status: 403",self.exchange(frame(self.params)))
+
+    def test_private_observer_records_only_completed_authorizations_with_digest(self):
+        observed = []
+        options = dict(private_protocols={"80": "http", "443": "https"}, observe_private=observed.append)
+        for port, protocol, challenge, allowed in (("80", "http", "a"*64, True),
+                                                    ("443", "https", "b"*64, False)):
+            query = "nonce=" + challenge
+            params = dict(self.params, SERVER_PORT=port, REQUEST_METHOD="GET", QUERY_STRING=query,
+                          REQUEST_URI="/prospective-probe.php?" + query)
+            self.fixture.evidence["held"] = not allowed
+            self.assertIn(b"Status: 200" if allowed else b"Status: 403", self.exchange(frame(params), **options))
+            self.assertEqual(len(observed), 1)
+            row = observed.pop()
+            self.assertEqual((row["protocol"], row["allowed"], row["generation"]), (protocol, allowed, 7))
+            self.assertEqual(row["challenge_sha256"], hashlib.sha256(challenge.encode()).hexdigest())
+            self.assertEqual((row["host"], row["service_id"], row["customer_id"]),
+                             ("site.customer.invalid", 1, 2))
+            self.assertNotIn(challenge, str(row))
+            for unsafe in (dict(params, FCGI_APACHE_ROLE="AUTHENTICATOR"),
+                           dict(params, REQUEST_URI="/index.php?" + query),
+                           dict(params, QUERY_STRING=query + "&extra=1"),
+                           dict(params, REQUEST_METHOD="POST"),
+                           dict(params, SITECRITTER_CUSTOMER_ID="0")):
+                self.exchange(frame(unsafe), **options)
+            self.assertEqual(observed, [])
+        self.assertIn(b"Status: 403", self.exchange(frame(params)))
 
     def test_identity_handshake_never_grants_or_caches_admission(self):
         identity=dict(self.params,FCGI_APACHE_ROLE="AUTHENTICATOR")

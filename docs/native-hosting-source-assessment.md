@@ -1008,3 +1008,13 @@ and root leases, current routing observations, complete profile/observer,
 protected publication/activation and the original appliance/recovery gates remain
 open. Native defaults are unavailable; no host state is changed. The changed
 bundle inventory requires fresh independent acceptance before installation.
+
+The private TLS guest rehearsal can now pair each FPM marker with a one-use
+FastCGI authorization receipt. The opt-in in-process sink records only a digest,
+validated tenant identity, listener protocol, generation, decision and boot
+clock. Ordinary requests, the separate authentication handshake, malformed or
+late decisions and unconfigured listeners produce no receipt. The paired reader
+fails closed when a receipt is absent, ambiguous, stale or mismatched. The
+rootless Apache fixture tests the HTTP wire and is not a trust boundary; the
+loopback-only guest harness is still required for protected HTTP/TLS and native
+FPM validation. Neither fixture commissions admission, billing or cutover.

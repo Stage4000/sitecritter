@@ -221,7 +221,28 @@ def fcgi_parameters(raw):
     return values
 
 
-def serve_fastcgi(connection, admission, server_ports=("80", "443")):
+def private_probe_decision(params, identity, protocols, allowed, observe):
+    """Report only a sanitized result from the real private authz phase.
+
+    A trusted isolated caller supplies the listener map and a bounded in-process
+    sink. CGI path/query select the probe, never its service or authorization.
+    No installer, listener, response header, raw query or durable log is added.
+    """
+    protocol = protocols.get(params.get("SERVER_PORT"))
+    query = params.get("QUERY_STRING", "")
+    if (protocol not in ("http", "https") or params.get("REQUEST_METHOD") != "GET"
+            or re.fullmatch(r"nonce=[0-9a-f]{64}", query) is None
+            or params.get("REQUEST_URI") != "/prospective-probe.php?" + query):
+        return
+    boot, observed = BootClock().sample()
+    observe(dict(host=identity["host"], protocol=protocol, service_id=identity["service_id"],
+                 customer_id=identity["customer_id"], generation=identity["frontend_generation"],
+                 allowed=allowed, challenge_sha256=hashlib.sha256(query[6:].encode("ascii")).hexdigest(),
+                 boot_id=boot, observed_ns=observed))
+
+
+def serve_fastcgi(connection, admission, server_ports=("80", "443"), *,
+                  private_protocols=None, observe_private=None):
     """One authorizer request on an ALREADY accepted trusted transport.
 
     No bind/listen/credential policy. Deployment must protect the TCP endpoint
@@ -269,8 +290,18 @@ def serve_fastcgi(connection, admission, server_ports=("80", "443")):
                 # guest identity; it NEVER performs/caches an admission decision.
                 authorizer_parameters(dict(params,FCGI_APACHE_ROLE="AUTHORIZER"),server_ports)
                 response=b"Status: 200\r\n\r\n" if admission.enabled is True else b"Status: 403\r\n\r\n"
-            else:
+            elif observe_private is None:
                 response=handle_authorizer(params,admission,server_ports)
+            else:
+                validated = authorizer_parameters(params, server_ports)
+                allowed = admission.allow(validated) is True
+                remaining()  # A timed-out authority decision is not evidence.
+                try:
+                    private_probe_decision(params, request(validated), private_protocols or {},
+                                           allowed, observe_private)
+                except Exception:
+                    pass  # Missing evidence refuses the probe pair, not ordinary authorization.
+                response = b"Status: 200\r\n\r\n" if allowed else b"Status: 403\r\n\r\n"
             remaining()  # Never send a late allow after blocking authority I/O.
         except Exception:
             response=b"Status: 403\r\n\r\n"

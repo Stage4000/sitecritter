@@ -68,3 +68,16 @@ This verifies the proof shape and archived binding. It does not supply the
 missing root observer or independently approve its measurements. In particular,
 the private positive response proves its protocol and FPM marker, not the
 measured authorizer generation in the complete routing scope.
+
+
+### Generation-bound positive route intake
+
+The optional private prospective pair can require a separate authorizer receipt
+for each HTTP and HTTPS marker. A trusted observer supplies only the matching
+challenge digest, destination, protocol, service/customer IDs, admitted
+generation and boot-clock observation. Mismatched, denied, or out-of-window
+receipts invalidate the pair. A tenant response still cannot attest to the
+authorizer. The unbound diagnostic path is unchanged. This interface is not
+selected by any runtime config and is not a complete routing observation: an
+independently pinned FastCGI receipt reader and the negative route cases still
+need to be brought together on the protected guest.

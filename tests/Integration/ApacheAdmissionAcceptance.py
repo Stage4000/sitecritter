@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import socket
+from collections import deque
 import sys
 import threading
 from unittest import mock
@@ -21,6 +22,7 @@ a=fixture_module.a
 class Authorizer:
     def __init__(self,fixture):
         self.fixture=fixture;self.ports=();self.calls=0;self.stop=threading.Event();self.absent=False
+        self.private_receipts=deque(maxlen=8)
         self.listener=socket.socket();self.listener.bind(("127.0.0.1",0));self.port=self.listener.getsockname()[1]
         assert self.port>1023
         self.listener.listen(8);self.listener.settimeout(.1)
@@ -31,7 +33,9 @@ class Authorizer:
             except socket.timeout:continue
             self.calls+=1
             if self.absent:client.close();continue
-            a.serve_fastcgi(client,self.fixture.engine,self.ports)
+            a.serve_fastcgi(client,self.fixture.engine,self.ports,
+                            private_protocols=dict.fromkeys(self.ports, "http"),
+                            observe_private=self.private_receipts.append)
     def close(self):
         self.stop.set();self.thread.join(5);self.listener.close();assert not self.thread.is_alive()
 
@@ -102,6 +106,16 @@ def main():
                     else:assert len(php.calls)==count,(phase,path,"denied PHP executed")
                     checks+=1
                 if phase=="allow":
+                    challenge = "a" * 64
+                    path = "/prospective-probe.php?nonce=" + challenge
+                    (root / "sites/service-1/public/prospective-probe.php").write_text("<?php // synthetic fixture")
+                    assert request(port,host,path)[0] == 200
+                    expected = hashlib.sha256(challenge.encode("ascii")).hexdigest()
+                    assert len(auth.private_receipts) == 1
+                    row = auth.private_receipts.popleft()
+                    assert (row["host"],row["protocol"],row["generation"],row["allowed"],row["challenge_sha256"]) == (host,"http",7,True,expected)
+                    assert challenge not in str(row)
+                    checks += 1
                     # Keep this Apache process alive while authority changes.
                     # Restarting Apache for every phase cannot prove no reuse.
                     for change in ("held","generation","expiry","sql"):
