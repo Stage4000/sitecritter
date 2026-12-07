@@ -287,6 +287,12 @@ for(const width of [320,1440])test(`native mailbox context, large text and form 
         const field=page.locator(selector);await field.focus();assert.ok((await field.boundingBox()).height>=44);
         assert.equal(await field.evaluate(el=>el.form.action),origin+'/services/12/mailboxes');
     }
+    for (const [selector, helpId] of [['#new-mailbox-name','email-mailbox-name-format'], ['#new-forwarder-name','email-forwarder-name-format']]) {
+        const target = page.locator(selector);
+        assert.equal(await target.getAttribute('maxlength'), '64');
+        assert.equal(await target.getAttribute('aria-describedby'), helpId);
+        assert.match(await page.locator('#'+helpId).innerText(), /single periods, underscores or hyphens/);
+    }
     await page.emulateMedia({forcedColors:'active'});const create=page.getByRole('button',{name:'Create mailbox',exact:true});await create.focus();assert.equal(await create.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');await fits(page);
 });
 
