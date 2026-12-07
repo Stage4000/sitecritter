@@ -81,6 +81,7 @@ class CustomerController
         $mailboxMetrics = $mailboxStatement->fetch(PDO::FETCH_ASSOC) ?: ['total_mailboxes' => 0, 'active_mailboxes' => 0];
         $services = $serviceStatement->fetchAll(PDO::FETCH_ASSOC);
 
+        $canCheckConnection = SiteConnectionController::canOfferWorkspace($user);
         foreach ($services as &$service) {
             $detail = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $service['id']);
 
@@ -89,6 +90,8 @@ class CustomerController
                 if (($service['service_type'] ?? '') === 'website_hosting') {
                     $service['dashboard_domains'] = array_column($detail['domains'] ?? [], 'domain_name');
                 }
+                // This fact comes from the direct customer session, not saved service metadata.
+                $detail['connection_workspace_available'] = $canCheckConnection;
                 $service['onboarding'] = $this->app->onboarding()->serviceChecklist($detail);
             }
         }
@@ -389,6 +392,8 @@ class CustomerController
             $connectedDomains = array_values(array_filter($connectedDomains, static fn (array $domain): bool =>
                 stripos((string) ($domain['domain_name'] ?? ''), $domainSearch) !== false));
         }
+
+        $service['connection_workspace_available'] = SiteConnectionController::canOfferWorkspace($user);
 
         return $this->app->render('customer/service-detail', [
             'mail_action_feedback' => $mailFeedback,
@@ -965,7 +970,7 @@ class CustomerController
     }
 
     /**
-     * @return array<mixed>
+     * @return array<mixed>|Response
      */
     private function requireCustomer(): array|Response
     {

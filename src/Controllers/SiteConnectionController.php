@@ -101,13 +101,19 @@ final class SiteConnectionController
     private function scope(Request $request): array
     {
         $user = $this->app->auth()->refreshUser();
-        $roles = (array) ($user['roles'] ?? []);
-        if ($user === null || !PlatformSuperAdmin::isDirectSession() || !in_array('customer', $roles, true)
-            || array_intersect(['admin', 'support', 'support_agent'], $roles) !== []
-            || empty($user['customer_id']) || empty($user['id']) || (isset($user['is_active']) && !$user['is_active'])) {
+        if ($user === null || !self::canOfferWorkspace($user)) {
             throw new DomainException('', 403);
         }
         return [(int) $user['customer_id'], $this->number($request->route('id'), 1), (int) $user['id']];
+    }
+
+    /** @param array<mixed> $user */
+    public static function canOfferWorkspace(array $user): bool
+    {
+        $roles = (array) ($user['roles'] ?? []);
+        return PlatformSuperAdmin::isDirectSession() && in_array('customer', $roles, true)
+            && array_intersect(['admin', 'support', 'support_agent'], $roles) === []
+            && !empty($user['customer_id']) && !empty($user['id']) && (!isset($user['is_active']) || $user['is_active']);
     }
 
     private function number(mixed $value, int $minimum): int
