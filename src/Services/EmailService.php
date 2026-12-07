@@ -41,43 +41,15 @@ class EmailService
         }
 
         $pdo = $this->app->db()->pdo();
-        $count = $pdo->prepare(
-            'SELECT COUNT(*) FROM mailboxes WHERE service_id = :service_id'
-        );
-        $count->execute(['service_id' => $serviceId]);
-
-        if ((int) $count->fetchColumn() >= (int) $service['email_accounts']) {
-            throw new RuntimeException('This plan has reached its mailbox limit.');
-        }
-
         $emailAddress = $localPart . '@' . $domain['domain_name'];
-        $exists = $pdo->prepare(
-            'SELECT id FROM mailboxes WHERE email_address = :email_address LIMIT 1'
-        );
-        $exists->execute(['email_address' => $emailAddress]);
-
-        if ($exists->fetchColumn()) {
-            throw new RuntimeException('That mailbox already exists.');
-        }
-
         $pdo->beginTransaction();
 
         try {
-            if (($service['purchased_mailbox_slots'] ?? null) !== null) {
-                // Serialize seat consumption before any write/dispatch under MariaDB.
-                if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
-                    throw new RuntimeException('Purchased mailbox limits require transactional row locks.');
-                }
-                $locked = $pdo->prepare(
-                    "SELECT purchased_mailbox_slots FROM services
-                     WHERE id = :service AND customer_id = :customer AND service_type = 'email_service' AND status = 'active' FOR UPDATE"
-                );
-                $locked->execute(['service' => $serviceId, 'customer' => $customerId]);
-                $slotLimit = $locked->fetchColumn();
-                $count->execute(['service_id' => $serviceId]);
-                if ((int) $slotLimit < 1 || (int) $count->fetchColumn() >= (int) $slotLimit) {
-                    throw new RuntimeException('This service has reached its purchased mailbox limit.');
-                }
+            MailboxSeatReservation::requireAvailable($pdo, $customerId, $serviceId);
+            $exists = $pdo->prepare('SELECT id FROM mailboxes WHERE email_address = :email_address LIMIT 1');
+            $exists->execute(['email_address'=>$emailAddress]);
+            if ($exists->fetchColumn() !== false) {
+                throw new RuntimeException('That mailbox already exists.');
             }
 
             $insert = $pdo->prepare(
