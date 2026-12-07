@@ -5,7 +5,7 @@ const panelSurface=document.querySelector('[data-support-surface=admin-panel]')!
 let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch=0,notify=false,quiet=false,known=new Map(),booted=false,pending=null,activeUser=0,rendered=new Set();
 let transcriptMayDownload=false;
 let ticketDirty=false,ticketConflict=false,editVersion=0;
-let notificationProblem=false,deviceCursor='',deviceBusy=false;
+let notificationProblem=false,deviceCursor='',deviceBusy=false,deviceReadVersion=0;
 let notificationGeneration=0,visibleNotification=null;
 let moreHistoryRequest=null;
 let inboxBefore=0,nextInboxBefore=0,inboxStatus='',inboxSearch='',inboxAssignment='',inboxReading='',inboxOrder='';
@@ -356,12 +356,17 @@ function clearPrivate(heading,forgetLink=true){
  clearDeviceView();$('remember').disabled=true;$('manage-devices').disabled=true;$('support-signin').hidden=false;
 }
 function clearDeviceView(){
+ deviceReadVersion++;
  $('device-password').value='';$('device-list').replaceChildren();$('devices').hidden=true;
  $('device-status').textContent='';deviceCursor='';$('more-devices').hidden=true;
 }
-async function loadDevices(before=''){
- const generation=epoch,result=await api('devices',{before},true);
- if(generation!==epoch)return;
+async function loadDevices(before='',afterWrite=false){
+ if(deviceBusy&&!afterWrite)return;
+ const generation=epoch,read=++deviceReadVersion;
+ let result;
+ try{result=await api('devices',{before},true)}
+ catch(error){if(generation!==epoch||read!==deviceReadVersion)return;throw error}
+ if(generation!==epoch||read!==deviceReadVersion)return;
  if(Number(result.user_id)!==activeUser){clearPrivate('Account changed. Reload support to continue.');state('Account changed. Reload support to continue.',true);return}
  $('device-list').replaceChildren();deviceCursor=result.cursor;$('more-devices').hidden=!result.has_more;
  for(const device of result.devices){
@@ -381,14 +386,15 @@ async function deviceChange(action,data={}){
  if(deviceBusy)return;
  if(!$('device-form').reportValidity())return;
  const password=$('device-password').value;$('device-password').value='';
- const generation=epoch;deviceBusy=true;
+ const generation=epoch,write=++deviceReadVersion;deviceBusy=true;
  try{
   await api(action,{...data,password});
-  if(generation!==epoch)return;
-  await loadDevices();
+  if(generation!==epoch||write!==deviceReadVersion)return;
+  await loadDevices('',true);
+  if(generation!==epoch||$('devices').hidden)return;
   $('device-status').textContent=action==='remember'?'This private device is remembered.':
    action==='revoke-other-devices'?'Other remembered support devices are signed out. Your SiteCritter login continues.':'Remembered support device signed out. Your SiteCritter login continues.';
- }catch(error){if(generation===epoch)$('device-status').textContent=error.status?error.message:'Device change could not be confirmed. Refresh your device list before trying again.'}
+ }catch(error){if(generation===epoch&&!$('devices').hidden)$('device-status').textContent=error.status?error.message:'Device change could not be confirmed. Refresh your device list before trying again.'}
  finally{deviceBusy=false}
 }
 $('manage-devices').onclick=showDevices;
