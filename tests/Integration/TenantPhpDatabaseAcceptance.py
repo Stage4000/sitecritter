@@ -66,7 +66,7 @@ class GuestPolicy:
         sql.require(os.geteuid() == 0 and os.getenv(sql.OPT_IN) == "1", "Disposable root guest required")
 
 
-def stage_fpm(resources, targets, private_scope=None):
+def stage_fpm(resources, targets, private_scope=None, *, public_files=None):
     config = Path("/etc/sitecritter")
     log = Path("/var/log/sitecritter")
     for path in (config, log):
@@ -88,8 +88,12 @@ def stage_fpm(resources, targets, private_scope=None):
         data = Path(target.runtime.base) / "data"
         payload = {"account": account, "schema": schema, "foreign_schema": sql.account_and_schema(other)[1]}
         write(resources, data / "fixture.json", json.dumps(payload).encode(), 0o640, target.gid)
-        write(resources, Path(target.runtime.base) / "public/index.php", source.read_bytes(),
-              0o640, target.frontend_gid, target.uid)
+        files = (public_files or {}).get(target.service_id, {"index.php": source.read_bytes()})
+        sql.require(set(files) in ({"index.php"}, {"index.php", "fixture-asset.css"}),
+                    "Unexpected public files for the disposable fixture")
+        for name, content in files.items():
+            write(resources, Path(target.runtime.base) / "public" / name, content,
+                  0o640, target.frontend_gid, target.uid)
         if private_scope is not None and target == targets[0]:
             write(resources, data / "private-probe.json", json.dumps(
                 {**private_scope, 'account': account, 'schema': schema}).encode(), 0o640, target.gid)
@@ -134,10 +138,10 @@ foreach ($input['sites'] as $site) {
 """
 
 
-def render_sites(targets, port):
+def render_sites(targets, port, hosts=HOSTS):
     inputs = {"root": sql.prep.SITES, "sites": [
         {"id": target.service_id, "customer_id": target.customer_id, "host": host}
-        for target, host in zip(targets, HOSTS)
+        for target, host in zip(targets, hosts)
     ]}
     output = sql.run("/usr/bin/php", "-r", RENDER, str(ROOT / "tests/bootstrap.php"), json.dumps(inputs)).stdout
     sql.require(output.count("<VirtualHost *:80>") == len(targets), "Unexpected Apache fixture mapping")
@@ -151,12 +155,12 @@ def render_sites(targets, port):
 class FixtureAdmission:
     enabled = True
 
-    def __init__(self, targets):
+    def __init__(self, targets, hosts=HOSTS):
         self.by_service = {}
         self.lock = threading.Lock()
         self.decisions = deque(maxlen=32)
         self.private_receipts = deque(maxlen=32)
-        for target, host in zip(targets, HOSTS):
+        for target, host in zip(targets, hosts):
             fixture = AdmissionTest()
             fixture.setUp()
             fixture.target.update(service_id=target.service_id, customer_id=target.customer_id,
@@ -207,10 +211,10 @@ class FixtureAdmission:
 
 
 @contextmanager
-def protected_authorizer(targets, server_ports, *, private_protocols=None):
+def protected_authorizer(targets, server_ports, *, private_protocols=None, hosts=HOSTS):
     floor = int(Path("/proc/sys/net/ipv4/ip_unprivileged_port_start").read_text())
     sql.require(floor > AUTHORIZER_PORT, "Fixture authorizer port must be privilege-protected")
-    engine = FixtureAdmission(targets)
+    engine = FixtureAdmission(targets, hosts)
     stop = threading.Event()
     with socket.socket() as listener:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -238,7 +242,7 @@ def protected_authorizer(targets, server_ports, *, private_protocols=None):
 
 
 @contextmanager
-def apache_fixture(targets, *, tls_fixture=None):
+def apache_fixture(targets, *, tls_fixture=None, hosts=HOSTS):
     with tempfile.TemporaryDirectory(prefix="sitecritter-php-db-apache-") as temp:
         root = Path(temp)
         root.chmod(0o755)
@@ -267,7 +271,7 @@ Group www-data
         Require all denied
     </Location>
 </VirtualHost>
-""" + render_sites(targets, port)
+""" + render_sites(targets, port, hosts)
         if tls_fixture:
             rendered = tls_fixture.configuration(rendered, port)
         config.write_text(rendered, encoding="ascii")
@@ -278,7 +282,7 @@ Group www-data
             ports += ("443", str(tls_fixture.port))
         private_protocols = ({str(port): "http", "80": "http", str(tls_fixture.port): "https", "443": "https"}
                              if tls_fixture else None)
-        with protected_authorizer(targets, ports, private_protocols=private_protocols) as admission, (root / "startup.log").open("wb") as log:
+        with protected_authorizer(targets, ports, private_protocols=private_protocols, hosts=hosts) as admission, (root / "startup.log").open("wb") as log:
             process = subprocess.Popen(argv + ["-DFOREGROUND"], env=sql.ENV, stdout=log, stderr=log)
             try:
                 for _ in range(50):
@@ -310,9 +314,9 @@ Group www-data
                         process.wait(timeout=5)
 
 
-def request(port, host, method="GET"):
+def request(port, host, method="GET", path="/index.php"):
     with http_client(port) as connection:
-        connection.request(method, "/index.php", headers={"Host": host})
+        connection.request(method, path, headers={"Host": host})
         with connection.getresponse() as response:
             return response.status, response.read(8192)
 
@@ -365,13 +369,13 @@ def assert_private_probe(port, targets, scope):
     print('[PASS] Real loopback Apache and chrooted PHP-FPM returned the exact nonce-bound marker from scoped SQL; wrong nonce, duplicate or extra input, POST, and neighbor refused.')
     print('COMPONENT_ONLY: the marker ran behind disposable fixture admission, not a commissioned protected observer.')
 
-def rehearse(identities, datadir, *, private_probe=False):
+def rehearse(identities, datadir, *, private_probe=False, public_files=None, after_serving=None):
     targets = database_targets(identities)
     scope = (dict(host=HOSTS[0], nonce=secrets.token_hex(32), service_id=targets[0].service_id,
                   customer_id=targets[0].customer_id, runtime_attempt_id=41, fpm_generation=9)
              if private_probe else None)
     with ExitStack() as resources:
-        backend = stage_fpm(resources, targets, scope)
+        backend = stage_fpm(resources, targets, scope, public_files=public_files)
         originals = [backend.healthy(target)["invocation"] for target in targets]
         with apache_fixture(targets) as (port, admission):
             if scope is not None:
@@ -398,6 +402,8 @@ def rehearse(identities, datadir, *, private_probe=False):
                 assert_site(target, request(port, host), ["own write", f"tenant {target.service_id}", "written by PHP"])
                 sql.require(backend.healthy(target)["invocation"] == invocation, "MariaDB restart replaced an FPM pool")
             print("[PASS] Both live PHP pools reopened database sessions after the MariaDB restart.")
+            if after_serving is not None:
+                after_serving(targets, port)
 
             sql.stop_backend()
             try:

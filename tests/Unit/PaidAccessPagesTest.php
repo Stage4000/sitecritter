@@ -134,6 +134,9 @@ return [
             test_assert_same('', $head['body']);
             test_assert_same($html['headers'], $head['headers']);
             test_assert_same('private, no-store', $html['headers']['Cache-Control']);
+            test_assert_same('no-referrer', $html['headers']['Referrer-Policy']);
+            test_assert_true(str_contains($html['body'], '<link rel="stylesheet" href="/assets/member-access.css">'));
+            test_assert_true(!str_contains($html['body'], 'cdn.jsdelivr.net') && !str_contains($html['body'], '<script'));
             test_assert_true(str_contains($html['body'], 'Studio &lt;notes&gt;') && str_contains($html['body'], '&lt;Saved as plain text&gt;'));
             test_assert_true(!str_contains($html['body'], '<Saved as plain text>'));
             test_assert_true(str_contains($send('GET', $member)['body'], $page));

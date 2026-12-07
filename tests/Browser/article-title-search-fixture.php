@@ -17,11 +17,12 @@ try {
             'title' => $n === 1 ? '100%_! <saved title>' : 'Tip ' . $n,
             'slug' => 'tip-' . $n,
             'body' => 'Synthetic draft body',
+            'summary' => $n === 3 ? 'Pollinator planting checklist' : '',
             'category' => 'Tips & Tools',
         ], 0, 1);
     }
     $blog->saveDraft(1, 10, null, [
-        'title' => 'Another topic', 'slug' => 'another-topic', 'category' => 'News',
+        'title' => 'Another topic', 'slug' => 'another-topic', 'category' => 'News', 'summary' => 'Pollinator planting checklist',
     ], 0, 1);
 
     $app = new class($blog) extends App\Application {

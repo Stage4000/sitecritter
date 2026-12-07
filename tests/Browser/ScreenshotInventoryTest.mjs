@@ -49,7 +49,7 @@ test('Current actual route/view/template registry is readable and nonempty', () 
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && !isHtmlRoute(r)));
         assert.ok(actual.routes.some(r => r.method === 'HEAD' && r.route === route));
     }
-    for (const view of ['customer/store-catalog-publication', 'customer/store-catalog-publication-review', 'customer/store-catalog-publication-unavailable']) {
+    for (const view of ['customer/store-catalog-publication', 'customer/store-catalog-publication-review', 'customer/store-catalog-publication-unavailable', 'customer/builder-public-store-link']) {
         assert.ok(actual.views.includes(view));
     }
     for (const route of ['/admin/alerts', '/admin/alerts/{id}']) {
