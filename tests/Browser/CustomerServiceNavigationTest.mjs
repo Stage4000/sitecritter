@@ -516,6 +516,10 @@ for(const [width,theme,javascript] of [[390,'dark',false],[1280,'light',true]])t
     assert.equal(await rows.count(),1);
     assert.equal(await rows.locator('dd code').nth(1).textContent(),'v=DKIM1;  p='+'a'.repeat(210)+'<fixture>');
     await dns.getByText('Showing 1 of 2 saved records.',{exact:true}).waitFor();
+    const download=dns.getByRole('link',{name:'Download shown DNS records (JSON)',exact:true});
+    assert.equal(await download.getAttribute('href'),'/services/10?download_dns_records=1&dns_type=TXT');
+    assert.notEqual(await download.getAttribute('download'),null);
+    await download.focus();assert.equal(await download.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
     await fits(page);
     await dns.getByRole('link',{name:'Show all saved records',exact:true}).press('Enter');
     await page.waitForURL(origin+'/services/10#dns-records');
@@ -527,6 +531,7 @@ for(const [width,theme,javascript] of [[390,'dark',false],[1280,'light',true]])t
     await page.goto(origin+'/services/10?dns_type[]=MX#dns-records');
     await dns.getByRole('alert').filter({hasText:'Showing all saved records'}).waitFor();
     assert.equal(await rows.count(),2);
+    assert.equal(await download.count(),0,'Invalid filters cannot lead to an unfiltered download.');
     await fits(page);
 });
 test('saved DNS copy copies the exact filtered value and offers a keyboard fallback',async t=>{

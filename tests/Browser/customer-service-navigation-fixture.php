@@ -149,6 +149,7 @@ while (($line = fgets(STDIN)) !== false) {
                 stripos((string) $domain['domain_name'], $domainSearch) !== false));
         }
         $data['dnsRecordFilter'] = App\Services\SavedDnsRecordFilter::apply($service['dns_records'], $query['dns_type'] ?? null, $query['dns_host'] ?? null);
+        $data['showSavedDnsDownload'] = true;
         if ($path === '/services/12' && in_array($query['domain_fixture'] ?? null, ['primary', 'no-primary', 'two-primaries'], true)) {
             $service['domains'] = [
                 array_replace($domain, ['id' => 22, 'domain_name' => 'second.example.invalid',

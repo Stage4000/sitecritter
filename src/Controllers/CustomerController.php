@@ -409,6 +409,9 @@ class CustomerController
         if ($noteInput !== null) {
             return $this->savedBackupNote($user, $request, $noteInput);
         }
+        if ($request->input('download_dns_records') !== null) {
+            return $this->savedDnsDownload($user, $request);
+        }
 
         $service = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $request->route('id'));
 
@@ -439,6 +442,7 @@ class CustomerController
         return $this->app->render('customer/service-detail', [
             'mail_action_feedback' => $mailFeedback,
             'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),
+            'showSavedDnsDownload' => SiteConnectionController::canOfferWorkspace($user),
             'showServiceInvoices' => !$this->app->auth()->inCustomerSupport(),
             'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply((array) ($service['dns_records'] ?? []), $request->input('dns_type'), $request->input('dns_host')),
             'domain_check_feedback' => $this->takeDomainCheckFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']),
@@ -451,6 +455,39 @@ class CustomerController
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
         ]);
+    }
+
+    /** @param array<mixed> $user */
+    private function savedDnsDownload(array $user, Request $request): Response
+    {
+        $headers = ['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer',
+            'X-Content-Type-Options'=>'nosniff', 'X-Robots-Tag'=>'noindex, nofollow'];
+        if (!SiteConnectionController::canOfferWorkspace($user)) {
+            return new Response('Saved DNS downloads require a direct customer session.', 403, $headers);
+        }
+        $serviceId = CustomerSupportGrants::id($request->route('id'));
+        if ($request->input('download_dns_records') !== '1' || $serviceId === null) {
+            return new Response('Saved DNS records not found.', 404, $headers);
+        }
+        try {
+            $service = $this->app->services()->forCustomer((int)$user['customer_id'], $serviceId);
+            if ($service === null || (int)($service['id'] ?? 0) !== $serviceId
+                || !in_array($service['service_type'] ?? '', ['website_hosting','email_service'], true)) {
+                return new Response('Saved DNS records not found.', 404, $headers);
+            }
+            $filter = \App\Services\SavedDnsRecordFilter::apply((array)($service['dns_records'] ?? []),
+                $request->input('dns_type'), $request->input('dns_host'));
+            if ($filter['records'] === [] && $filter['notice'] === '') {
+                return new Response('No saved DNS records match these filters.', 404, $headers);
+            }
+            $body = \App\Services\SavedDnsRecordExport::json($serviceId, $filter);
+        } catch (\DomainException $error) {
+            return new Response($error->getMessage(), 422, $headers);
+        } catch (\Throwable) {
+            return new Response('Saved DNS records are temporarily unavailable.', 503, $headers);
+        }
+        return new Response($body, 200, $headers + ['Content-Type'=>'application/json; charset=utf-8',
+            'Content-Disposition'=>'attachment; filename="sitecritter-dns-' . $serviceId . '.json"']);
     }
 
     /** @param array<mixed> $user */

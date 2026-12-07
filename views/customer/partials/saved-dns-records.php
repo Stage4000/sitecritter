@@ -18,6 +18,16 @@
         </div>
     </form>
     <p class="small text-muted">Showing <?= count($savedDnsFilter['records']) ?> of <?= count($service['dns_records']) ?> saved records.</p>
+    <?php if (!empty($showSavedDnsDownload) && $savedDnsFilter['records'] !== [] && $savedDnsFilter['notice'] === ''): ?>
+        <?php if (count($savedDnsFilter['records']) <= \App\Services\SavedDnsRecordExport::MAX_RECORDS): ?>
+            <?php $dnsExportQuery = http_build_query(array_filter(['download_dns_records'=>'1', 'dns_type'=>$savedDnsFilter['type'],
+                'dns_host'=>$savedDnsFilter['host']], static fn (string $value): bool => $value !== ''), '', '&', PHP_QUERY_RFC3986); ?>
+            <p class="mb-2"><a class="site-link" href="<?= e('/services/' . (int)$service['id'] . '?' . $dnsExportQuery) ?>" download>Download shown DNS records (JSON)</a></p>
+            <p class="small text-muted">A reference copy of the saved records, not a live DNS check or automatic import.</p>
+        <?php else: ?>
+            <p class="small text-muted">Narrow the type or host filter before downloading these records.</p>
+        <?php endif; ?>
+    <?php endif; ?>
     <?php if (!$savedDnsFilter['records']): ?><p class="small text-muted" role="status">No saved DNS records match these filters. Clear filters to review all saved records.</p><?php endif; ?>
     <p class="small text-muted" role="status" data-dns-copy-status hidden></p>
     <ul class="vstack gap-3 list-unstyled mb-0" aria-label="Saved DNS records" role="list" data-dns-copy-list>
