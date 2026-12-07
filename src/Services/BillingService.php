@@ -264,7 +264,7 @@ class BillingService
         ]);
         $invoice = $invoiceStatement->fetch(PDO::FETCH_ASSOC);
 
-        if (!$invoice || (int) $invoice['invoice_customer_id'] !== $customerId) {
+        if ($invoice === false || (int) $invoice['invoice_customer_id'] !== $customerId) {
             throw new RuntimeException('Invoice not found.');
         }
 
