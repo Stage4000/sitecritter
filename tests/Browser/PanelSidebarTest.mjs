@@ -270,8 +270,14 @@ test('invoice search by exact number or billed service combines with status on a
     await page.waitForURL(url=>url.searchParams.get('invoice_search')==='#3');
     assert.equal(await page.locator('#invoice-3').count(),1);
     assert.equal(await page.getByRole('button',{name:'Pay with Stripe',exact:true}).count(),1);
-    await form.getByRole('link',{name:'Show all invoices',exact:true}).press('Enter');
-    await page.waitForURL(origin+'/dashboard#invoices');
+    const showAll=form.getByRole('link',{name:'Show all invoices',exact:true});
+    assert.equal(await showAll.getAttribute('href'),'/dashboard#invoices');
+    await showAll.focus();
+    await Promise.all([
+        page.waitForURL(origin+'/dashboard#invoices',{waitUntil:'domcontentloaded'}),
+        page.keyboard.press('Enter'),
+    ]);
+    await page.locator('#invoice-5').waitFor({state:'attached'});
     assert.equal(await page.locator('.site-dashboard-record[id^="invoice-"]').count(),4);
     await widthCheck(page);
 });
@@ -295,8 +301,21 @@ test('invoice due dates retain search and status without JavaScript or payment a
     assert.equal(await page.locator('#invoice-6').count(),1);
     await page.goto(origin+'/dashboard?service_search=tools&invoice_search=workshop&invoice_status=paid&invoice_due_from=2026-04-25#invoices');
     await page.getByText('No invoices match this filter.',{exact:true}).waitFor();
-    await form.getByRole('link',{name:'Clear due dates',exact:true}).press('Enter');
-    await page.waitForURL(url=>!url.searchParams.has('invoice_due_from')&&url.hash==='#invoices');
+    const clearDates=form.getByRole('link',{name:'Clear due dates',exact:true});
+    const resetHref=await clearDates.getAttribute('href');
+    assert.ok(resetHref);
+    const expectedReset=new URL(resetHref,origin);
+    assert.equal(expectedReset.pathname,'/dashboard');
+    assert.equal(expectedReset.hash,'#invoices');
+    assert.equal(expectedReset.searchParams.has('invoice_due_from'),false);
+    assert.equal(expectedReset.searchParams.has('invoice_due_through'),false);
+    await clearDates.focus();
+    assert.equal(await clearDates.evaluate(link=>link===document.activeElement),true);
+    await Promise.all([
+        page.waitForURL(url=>url.href===expectedReset.href,{waitUntil:'domcontentloaded'}),
+        page.keyboard.press('Enter'),
+    ]);
+    await page.locator('#invoice-6').waitFor({state:'attached'});
     const query=new URL(page.url()).searchParams;
     assert.equal(query.get('service_search'),'tools');
     assert.equal(query.get('invoice_search'),'workshop');
@@ -314,8 +333,21 @@ test('service-scoped invoice history keeps the exact service through native filt
     await form.getByRole('button',{name:'Filter invoices',exact:true}).press('Enter');
     await page.waitForURL(url=>url.searchParams.get('invoice_status')==='paid');
     assert.equal(new URL(page.url()).searchParams.get('invoice_service'),'11');
-    await form.getByRole('link',{name:'Clear service filter',exact:true}).press('Enter');
-    await page.waitForURL(url=>!url.searchParams.has('invoice_service')&&url.hash==='#invoices');
+    const clearService=form.getByRole('link',{name:'Clear service filter',exact:true});
+    const scopedReset=await clearService.getAttribute('href');
+    assert.ok(scopedReset);
+    const expectedReset=new URL(scopedReset,origin);
+    assert.equal(expectedReset.pathname,'/dashboard');
+    assert.equal(expectedReset.hash,'#invoices');
+    assert.equal(expectedReset.searchParams.has('invoice_service'),false);
+    await clearService.focus();
+    assert.equal(await clearService.evaluate(link=>link===document.activeElement),true);
+    await Promise.all([
+        page.waitForURL(url=>url.href===expectedReset.href,{waitUntil:'domcontentloaded'}),
+        page.keyboard.press('Enter'),
+    ]);
+    await clearService.waitFor({state:'hidden'});
+    await page.locator('#invoice-6').waitFor({state:'attached'});
     assert.equal(new URL(page.url()).searchParams.get('invoice_search'),'workshop');
     assert.equal(new URL(page.url()).searchParams.get('invoice_status'),'paid');
     await widthCheck(page);
