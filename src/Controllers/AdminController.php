@@ -824,9 +824,14 @@ class AdminController
      */
     public function expiringCertificates(Request $request): Response
     {
-        $guard = $this->requireAdmin();
-        if ($guard instanceof Response) {
-            return $guard;
+        $user = $this->app->auth()->user();
+        if ($user === null) {
+            \App\Support\FlashMessages::add('warning', 'Sign in as an admin to continue.');
+            return $this->app->redirect('/login');
+        }
+        if (!$this->app->auth()->hasRole('admin')) {
+            \App\Support\FlashMessages::add('danger', 'You do not have access to that area.');
+            return $this->app->redirect('/dashboard');
         }
         $page = filter_var($request->input('page', '1'), FILTER_VALIDATE_INT, [
             'options'=>['min_range'=>1, 'max_range'=>CertificateExpiryQueue::MAX_PAGE],
