@@ -52,14 +52,14 @@ INSERT INTO services(id,customer_id,plan_id,name,service_type,status,billing_sta
 INSERT INTO services(id,customer_id,plan_id,name,service_type,status,billing_status,parent_service_id,created_at,updated_at) VALUES (12,1,1,'A mail','email_service','active','active',11,NOW(),NOW()),(22,2,1,'B mail','email_service','active','active',21,NOW(),NOW());
 INSERT INTO domains(id,customer_id,service_id,domain_name,status,created_at,updated_at) VALUES (1001,1,11,'alpha.example','active',NOW(),NOW()),(2001,2,21,'beta.example','active',NOW(),NOW());
 INSERT INTO mailboxes(id,service_id,domain_id,local_part,email_address,password_hash,status,mailbox_path,provisioned_at,created_at,updated_at) VALUES (101,12,1001,'test','test@alpha.example','$hash1','active','/ignored/untrusted/stored/path',NOW(),NOW(),NOW()),(201,22,2001,'test','test@beta.example','$hash2','active','/ignored/untrusted/stored/path',NOW(),NOW(),NOW());
-INSERT INTO mail_forwarders(service_id,domain_id,source_address,destination_address,status,created_at,updated_at) VALUES (12,1001,'alias@alpha.example','test@alpha.example','active',NOW(),NOW());
+INSERT INTO mail_forwarders(service_id,domain_id,source_address,destination_address,status,created_at,updated_at) VALUES (12,1001,'alias@alpha.example','test@alpha.example','paused',NOW(),NOW());
 SQL
 "${mysql[@]}" sc_imap_fixture < mail/authority.sql
 "${mysql[@]}" sc_imap_fixture <<SQL
 CREATE USER 'sc_imap_fixture'@'localhost' IDENTIFIED BY '$SC_DB';
 GRANT SELECT (email_address, password_hash, mailbox_home, quota_mb) ON sc_imap_fixture.sc_native_imap_eligible TO 'sc_imap_fixture'@'localhost';
 CREATE USER 'sc_lmtp_fixture'@'localhost' IDENTIFIED BY '$SC_LMTP_DB';
-GRANT SELECT (email_address, mailbox_home, quota_mb) ON sc_imap_fixture.sc_native_mailbox_route TO 'sc_lmtp_fixture'@'localhost';
+GRANT SELECT (recipient, canonical_inbox, mailbox_home, quota_mb) ON sc_imap_fixture.sc_native_mailbox_delivery TO 'sc_lmtp_fixture'@'localhost';
 SQL
 install -d -m 0700 /run/sc-mail-guest /run/sc-mail-apt-private
 printf '[client]\nuser=sc_imap_fixture\npassword=%s\n' "$SC_DB" >/run/sc-mail-apt-private/db.cnf
@@ -70,10 +70,10 @@ if "${reader[@]}" -e 'UPDATE sc_native_imap_eligible SET email_address=email_add
 install -d -m 0750 -o 41999 -g 41999 /var/lib/sc-mail-pilot/mail
 printf '[client]\nuser=sc_lmtp_fixture\npassword=%s\n' "$SC_LMTP_DB" >/run/sc-mail-apt-private/lmtp.cnf
 delivery_reader=(mariadb --defaults-extra-file=/run/sc-mail-apt-private/lmtp.cnf --protocol=socket -N sc_imap_fixture)
-test "$("${delivery_reader[@]}" -e 'SELECT COUNT(email_address) FROM sc_native_mailbox_route')" = 2
+test "$("${delivery_reader[@]}" -e 'SELECT COUNT(recipient) FROM sc_native_mailbox_delivery')" = 2
 if "${delivery_reader[@]}" -e 'SELECT password_hash FROM sc_native_imap_eligible' >/dev/null 2>&1; then exit 1; fi
 if "${delivery_reader[@]}" -e 'SELECT password_hash FROM mailboxes' >/dev/null 2>&1; then exit 1; fi
-if "${delivery_reader[@]}" -e 'UPDATE sc_native_mailbox_route SET email_address=email_address' >/dev/null 2>&1; then exit 1; fi
+if "${delivery_reader[@]}" -e 'UPDATE sc_native_mailbox_delivery SET recipient=recipient' >/dev/null 2>&1; then exit 1; fi
 install -d -m 0755 /run/sc-mail-pilot /run/sc-lmtp-pilot
 for entry in '12 alpha Alpha' '22 beta Beta'; do
   read -r service zone subject <<<"$entry"
@@ -112,4 +112,5 @@ doveadm -c /run/sc-mail-guest/lmtp.conf user -a /run/sc-lmtp-pilot/auth-userdb -
 timeout 90s python3 mail/deliver.py
 bash mail/smtp-fixture.sh
 timeout 100s python3 mail/quota.py
+timeout 100s python3 mail/alias.py
 timeout 110s python3 mail/check.py --outage-only
