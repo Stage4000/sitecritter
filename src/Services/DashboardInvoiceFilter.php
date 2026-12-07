@@ -69,6 +69,7 @@ final class DashboardInvoiceFilter
             throw new \RuntimeException('Invoice export is unavailable.');
         }
         try {
+            /** @param list<string> $cells */
             $write = static function (array $cells) use ($stream): void {
                 if (fputcsv($stream, $cells, ',', '"', '', "\r\n") === false) {
                     throw new \RuntimeException('Invoice export is unavailable.');

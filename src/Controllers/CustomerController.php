@@ -994,7 +994,7 @@ class CustomerController
     }
 
     /**
-     * @return array<mixed>
+     * @return array<mixed>|Response
      */
     private function requireCustomer(): array|Response
     {
