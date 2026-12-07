@@ -35,7 +35,7 @@ return [
                 foreach (['dashboard', 'catalog', 'createOrder', 'startStripeCheckout', 'enrollBuilder',
                     'attachDomain', 'searchDomain', 'registerDomain', 'renewDomain', 'syncDomain',
                     'verifyDomain', 'requestSsl', 'createMailbox', 'updateMailboxPassword',
-                    'updateMailboxStatus', 'updateMailboxResponder', 'createForwarder', 'updateForwarderStatus'] as $method) {
+                    'updateMailboxStatus', 'updateMailboxResponder', 'createForwarder', 'updateForwarderStatus', 'updateForwarderDestination'] as $method) {
                     $app->destination = '';
                     $controller->{$method}($request);
                     test_assert_same(in_array('admin', $identity['roles'] ?? [], true) ? '/admin' : '/login', $app->destination, $method);
@@ -47,7 +47,7 @@ return [
             test_assert_same('/catalog', $app->destination);
             foreach (['createMailbox' => 'business-email', 'updateMailboxPassword' => 'business-email',
                 'updateMailboxStatus' => 'business-email', 'updateMailboxResponder' => 'business-email',
-                'createForwarder' => 'forwarders', 'updateForwarderStatus' => 'forwarders'] as $method => $section) {
+                'createForwarder' => 'forwarders', 'updateForwarderStatus' => 'forwarders', 'updateForwarderDestination' => 'forwarders'] as $method => $section) {
                 $controller->{$method}($request);
                 test_assert_same('/services/10#' . $section, $app->destination, $method);
                 test_assert_same($section, $_SESSION['customer_mail_feedback']['section']);

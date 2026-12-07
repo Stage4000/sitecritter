@@ -960,6 +960,32 @@ class CustomerController
             $action === 'pause' ? 'Forwarder paused.' : 'Forwarder resumed.');
     }
 
+    public function updateForwarderDestination(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !verify_csrf($token)) {
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', 'Your session expired. Please try again.');
+        }
+        $previous = $request->bodyInput('saved_destination');
+        $destination = $request->bodyInput('destination_address');
+        if (!is_string($previous) || !is_string($destination)) {
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', 'Choose a valid destination inbox on this email service.');
+        }
+        try {
+            $this->app->email()->changeForwarderDestination((int)$user['customer_id'], (int)$request->route('id'),
+                (int)$request->route('forwarderId'), $previous, $destination, (int)$user['id']);
+        } catch (\DomainException $error) {
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', $error->getMessage());
+        } catch (\Throwable) {
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', 'We could not confirm the change. Check the saved destination before trying again.');
+        }
+        return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'success', 'Forwarder destination saved.');
+    }
+
     /** @param array<mixed> $user */
     private function domainCheckFeedbackRedirect(array $user, int $serviceId, int $domainId, string $type, string $message): Response
     {
