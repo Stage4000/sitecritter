@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-/** Independent, script-free presentation of approved catalog items and selected quantities. */
+/**
+ * Independent, script-free presentation of approved catalog items and selected quantities.
+ *
+ * @psalm-import-type ShoppingProduct from StoreCatalogShoppingList
+ * @phpstan-import-type ShoppingProduct from StoreCatalogShoppingList
+ */
 final class StoreCatalogShoppingListRenderer
 {
     /**
-     * @param list<array<string,mixed>> $products
+     * @param list<ShoppingProduct> $products
      * @param array{quantities:array<int,int>,options:array<int,int>,problemIds:list<int>,lines:list<array{name:string,quantity:int,option:?string,amount:string}>,subtotal:?string} $list
      */
     public function render(string $key, int $revision, string $site, array $products, array $list, ?string $notice): string
@@ -47,7 +52,7 @@ final class StoreCatalogShoppingListRenderer
         <div class="notice" role="alert"><p><?= $e($notice) ?></p>
             <?php if ($list['problemIds'] !== []): ?><ul>
                 <?php foreach ($products as $product): if (!in_array($product['id'], $list['problemIds'], true)) { continue; } ?>
-                    <li><a href="#choice-<?= (int)$product['id'] ?>">Choose an option for <?= $e($product['name']) ?></a></li>
+                    <li><a href="#choice-<?= $e((string)$product['id']) ?>">Choose an option for <?= $e($product['name']) ?></a></li>
                 <?php endforeach; ?>
             </ul><?php endif; ?>
         </div>
@@ -71,23 +76,23 @@ final class StoreCatalogShoppingListRenderer
         <div class="actions"><button type="submit">Calculate list</button><a href="<?= $e($action) ?>">Start over</a></div>
         <div class="products">
         <?php foreach ($products as $product):
-            $id = $product['id']; $problem = in_array($id, $list['problemIds'], true);
+            $id = $product['id']; $idText = $e((string)$id); $problem = in_array($id, $list['problemIds'], true);
             ?>
             <fieldset class="card">
                 <legend><?= $e($product['name']) ?></legend>
                 <p><?= $e($product['price']) ?> USD each<?= $product['options'] === [] ? '' : ' for any listed option' ?></p>
                 <?php if ($product['options'] !== []): ?>
-                    <label for="choice-<?= $id ?>">Option</label>
-                    <select id="choice-<?= $id ?>" name="choice[<?= $id ?>]"<?= $problem ? ' aria-invalid="true" aria-describedby="choice-note-' . $id . '"' : '' ?>>
+                    <label for="choice-<?= $idText ?>">Option</label>
+                    <select id="choice-<?= $idText ?>" name="choice[<?= $idText ?>]"<?= $problem ? ' aria-invalid="true" aria-describedby="choice-note-' . $idText . '"' : '' ?>>
                         <option value="">Choose an option</option>
                         <?php foreach ($product['options'] as $option): ?>
-                            <option value="<?= (int)$option['id'] ?>"<?= ($list['options'][$id] ?? null) === $option['id'] ? ' selected' : '' ?>><?= $e($option['name']) ?></option>
+                            <option value="<?= $e((string)$option['id']) ?>"<?= ($list['options'][$id] ?? null) === $option['id'] ? ' selected' : '' ?>><?= $e($option['name']) ?></option>
                         <?php endforeach; ?>
                     </select>
-                    <?php if ($problem): ?><p class="problem" id="choice-note-<?= $id ?>">Choose one of this product’s listed options.</p><?php endif; ?>
+                    <?php if ($problem): ?><p class="problem" id="choice-note-<?= $idText ?>">Choose one of this product’s listed options.</p><?php endif; ?>
                 <?php endif; ?>
-                <label for="qty-<?= $id ?>">Quantity</label>
-                <input id="qty-<?= $id ?>" name="qty[<?= $id ?>]" type="number" min="0" max="99" step="1" inputmode="numeric" value="<?= (int)($list['quantities'][$id] ?? 0) ?>">
+                <label for="qty-<?= $idText ?>">Quantity</label>
+                <input id="qty-<?= $idText ?>" name="qty[<?= $idText ?>]" type="number" min="0" max="99" step="1" inputmode="numeric" value="<?= $e((string)($list['quantities'][$id] ?? 0)) ?>">
             </fieldset>
         <?php endforeach; ?>
         </div>

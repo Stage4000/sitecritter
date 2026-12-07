@@ -20,6 +20,9 @@ final class StoreCatalogRenderer
     {
         if(!in_array($kind,['index','product'],true)) {throw new DomainException('Catalog unavailable.');}
         $query=StoreCatalogQuery::normalize($query['q']??null,$query['page']??null);
+        if (!is_array($snapshot['site'] ?? null) || !is_array($snapshot['products'] ?? null)) {
+            throw new DomainException('Catalog unavailable.');
+        }
         $site=$snapshot['site'];$products=$snapshot['products'];$product=null;
         if($kind==='product') {
             foreach($products as $entry) {if($entry['id']===$id) {$product=$entry;break;}}

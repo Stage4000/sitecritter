@@ -6,16 +6,59 @@ namespace App\Services;
 
 use InvalidArgumentException;
 
-/** Calculates a visitor's reading list from one immutable approved catalog; never saves or orders it. */
+/**
+ * Calculates a visitor's reading list from one immutable approved catalog; never saves or orders it.
+ *
+ * @psalm-type ShoppingOption = array{id:int,name:string}
+ * @psalm-type ShoppingProduct = array{id:int,name:string,price:string,options:list<ShoppingOption>}
+ * @phpstan-type ShoppingOption array{id:int,name:string}
+ * @phpstan-type ShoppingProduct array{id:int,name:string,price:string,options:list<ShoppingOption>}
+ */
 final class StoreCatalogShoppingList
 {
     /**
-     * @param list<array<string,mixed>> $products validated public snapshot only
+     * @param array<mixed> $entries
+     * @return list<ShoppingProduct>
+     */
+    public static function products(array $entries): array
+    {
+        if (!array_is_list($entries)) {
+            throw new InvalidArgumentException('Catalog unavailable.');
+        }
+        return array_map(self::product(...), $entries);
+    }
+
+    /** @return ShoppingProduct */
+    private static function product(mixed $entry): array
+    {
+        if (!is_array($entry) || !is_int($entry['id'] ?? null) || $entry['id'] < 1
+            || !is_string($entry['name'] ?? null) || !is_string($entry['price'] ?? null)
+            || !is_array($entry['options'] ?? null) || !array_is_list($entry['options'])) {
+            throw new InvalidArgumentException('Catalog unavailable.');
+        }
+        return ['id'=>$entry['id'], 'name'=>$entry['name'], 'price'=>UsdAmount::decimal($entry['price']),
+            'options'=>array_map(self::option(...), $entry['options'])];
+    }
+
+    /** @return ShoppingOption */
+    private static function option(mixed $entry): array
+    {
+        if (!is_array($entry) || !is_int($entry['id'] ?? null) || $entry['id'] < 1 || !is_string($entry['name'] ?? null)) {
+            throw new InvalidArgumentException('Catalog unavailable.');
+        }
+        return ['id'=>$entry['id'], 'name'=>$entry['name']];
+    }
+
+    /**
+     * @param list<ShoppingProduct> $products validated public snapshot only
      * @return array{quantities:array<int,int>,options:array<int,int>,problemIds:list<int>,lines:list<array{name:string,quantity:int,option:?string,amount:string}>,subtotal:?string}
      */
     public static function calculate(array $products, mixed $rawQuantities, mixed $rawOptions): array
     {
-        $byId = array_column($products, null, 'id');
+        $byId = [];
+        foreach ($products as $entry) {
+            $byId[$entry['id']] = true;
+        }
         $quantities = self::numbers($rawQuantities, $byId, 2);
         $options = self::numbers($rawOptions, $byId, 19);
         $problemIds = [];
@@ -59,7 +102,7 @@ final class StoreCatalogShoppingList
     }
 
     /**
-     * @param array<int,array<string,mixed>> $byId
+     * @param array<int,true> $byId
      * @return array<int,int>
      */
     private static function numbers(mixed $raw, array $byId, int $digits): array
@@ -71,10 +114,11 @@ final class StoreCatalogShoppingList
             throw new InvalidArgumentException('Use only products listed in this catalog.');
         }
         $values = [];
-        foreach ($raw as $id => $value) {
-            if (!is_int($id) || !isset($byId[$id]) || !is_string($value)) {
+        foreach (array_keys($raw) as $id) {
+            if (!is_int($id) || !isset($byId[$id]) || !is_string($raw[$id])) {
                 throw new InvalidArgumentException('Use only products listed in this catalog.');
             }
+            $value = $raw[$id];
             if ($value === '' || $value === '0') {
                 continue;
             }
