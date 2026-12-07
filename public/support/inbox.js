@@ -1,5 +1,6 @@
 import {SupportBatchTriage} from './batch-triage.js?v=1';
 import {quietHours,inQuietHours} from './quiet-hours.js?v=1';
+import {queueFilterTuple} from './queue-filters.js?v=1';
 const $=id=>document.getElementById(id);
 const isTicketNumberSearch=value=>/^#[1-9][0-9]*$/.test(value);
 const panelSurface=document.querySelector('[data-support-surface=admin-panel]')!==null;
@@ -8,6 +9,7 @@ let ticketDirty=false,ticketConflict=false,editVersion=0;
 let notificationProblem=false,deviceCursor='',deviceBusy=false;
 let notificationGeneration=0,visibleNotification=null;
 let hoursScope=null,scheduledHours=null;
+let filterScope=null,savedQueueFilters=null;
 let moreHistoryRequest=null;
 let inboxBefore=0,nextInboxBefore=0,inboxStatus='',inboxSearch='',inboxAssignment='',inboxReading='';
 const batchTriage=$('support-batch')?new SupportBatchTriage({api,reload:loadInbox,canMutate:()=>!busy&&!pending}):{sync(){},clearPrivate(){}};
@@ -55,6 +57,7 @@ async function loadInbox(){
  const changedUser=activeUser&&activeUser!==Number(result.user_id);
  if(changedUser)clearPrivate('Select a ticket');
  activeUser=Number(result.user_id);loadQuietHours();
+ if(loadSavedQueueFilters())return loadInbox();
  if(notify&&Notification.permission!=='granted')stopNotifications('Browser permission was removed. The inbox still receives updates.');
  choices('workspace',result.workspaces,'Choose a support workspace',changedUser);if(changedUser)$('workspace').value=String(workspace);
  choices('assigned',result.agents,'Unassigned',changedUser);
@@ -215,7 +218,7 @@ async function poll(){
 }
 async function ticketPage(before,status=inboxStatus,assignment=inboxAssignment,reading=inboxReading){
  if(busy)return;busy=true;const previous=inboxBefore,previousStatus=inboxStatus,previousAssignment=inboxAssignment,previousReading=inboxReading,wasBooted=booted;inboxBefore=before;inboxStatus=status;inboxAssignment=assignment;inboxReading=reading;booted=false;const generation=++epoch;
- try{await loadInbox()}catch(error){if(generation===epoch){inboxBefore=previous;inboxStatus=previousStatus;inboxAssignment=previousAssignment;inboxReading=previousReading;$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;$('ticket-filter-reading').value=inboxReading;booted=wasBooted;state(error.message,true)}}finally{busy=false}
+ try{await loadInbox();return generation===epoch}catch(error){if(generation===epoch){inboxBefore=previous;inboxStatus=previousStatus;inboxAssignment=previousAssignment;inboxReading=previousReading;$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;$('ticket-filter-reading').value=inboxReading;booted=wasBooted;state(error.message,true)}}finally{busy=false}
 }
 $('ticket-filter-form').onsubmit=e=>{e.preventDefault();if(busy){$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;$('ticket-filter-reading').value=inboxReading;state('Inbox updates are loading. Try the filter again in a moment.');return}ticketPage(0,$('ticket-filter-status').value,$('ticket-filter-assignment').value,$('ticket-filter-reading').value)};
 $('older-tickets').onclick=()=>{if(nextInboxBefore)ticketPage(nextInboxBefore)};
@@ -256,7 +259,7 @@ $('workspace-form').onsubmit=async e=>{
  e.preventDefault();
  if(!canLeave()){$('workspace').value=workspace?String(workspace):'';return}
  batchTriage.clearPrivate();
- stopNotifications();clearUnreadState();
+ stopNotifications();clearUnreadState();clearSavedQueueFilterView();
  clearQuietHoursView();
  clearSearch();clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
@@ -341,7 +344,7 @@ function deviceControls(result){
  $('support-signin').hidden=result.persistent===false;
 }
 function clearPrivate(heading,forgetLink=true){
- stopNotifications();clearUnreadState();
+ stopNotifications();clearUnreadState();clearSavedQueueFilterView();
  clearQuietHoursView();
  batchTriage.clearPrivate();
  if(forgetLink)clearTicketLink();
@@ -399,6 +402,62 @@ $('close-devices').onclick=()=>{clearDeviceView();$('manage-devices').focus()};
 $('forget').onclick=async()=>{
  try{await api('logout-device');stopNotifications();clearDeviceView();state('Persistent device revoked. Sign out of SiteCritter separately to end its platform session.')}
  catch(error){state(error.message,true)}
+};
+function clearSavedQueueFilterView(){
+ filterScope=null;savedQueueFilters=null;
+ $('saved-queue-filters').hidden=true;$('saved-queue-filter-status').textContent='';
+}
+function queueControls(values){
+ [$('ticket-filter-status').value,$('ticket-filter-assignment').value,$('ticket-filter-reading').value]=values;
+}
+function renderSavedQueueFilters(message){
+ $('apply-saved-queue-filters').hidden=!savedQueueFilters;
+ $('forget-queue-filters').hidden=!savedQueueFilters;
+ $('saved-queue-filter-status').textContent=message;
+}
+function loadSavedQueueFilters(){
+ if(!Number.isSafeInteger(activeUser)||activeUser<1||!Number.isSafeInteger(workspace)||workspace<1){
+  clearSavedQueueFilterView();return false;
+ }
+ const scope='sc-support:queue-filters:v1:'+activeUser+':'+workspace;
+ if(scope===filterScope)return false;
+ clearSavedQueueFilterView();filterScope=scope;
+ try{
+  const raw=sessionStorage.getItem(scope);
+  if(typeof raw==='string'&&raw.length<=128)savedQueueFilters=queueFilterTuple(JSON.parse(raw));
+ }catch{/* Storage is optional. Use the ordinary inbox defaults. */}
+ $('saved-queue-filters').hidden=false;
+ renderSavedQueueFilters(savedQueueFilters?'Saved filters are applied for this inbox.':'No default filters saved.');
+ if(!savedQueueFilters||savedQueueFilters.every((value,index)=>value===[inboxStatus,inboxAssignment,inboxReading][index]))return false;
+ [inboxStatus,inboxAssignment,inboxReading]=savedQueueFilters;
+ inboxBefore=0;booted=false;
+ queueControls(savedQueueFilters);
+ return true;
+}
+$('save-queue-filters').onclick=()=>{
+ if(!filterScope)return;
+ if(busy){renderSavedQueueFilters('Wait for the inbox to finish loading before saving its filters.');return}
+ const applied=queueFilterTuple([inboxStatus,inboxAssignment,inboxReading]);
+ if(!applied)return;
+ try{sessionStorage.setItem(filterScope,JSON.stringify(applied))}
+ catch{renderSavedQueueFilters('This browser couldn’t save these filters for reopening. Your current view is unchanged.');return}
+ savedQueueFilters=applied;
+ renderSavedQueueFilters('Saved the applied filters for this inbox in this tab.');
+};
+$('apply-saved-queue-filters').onclick=async()=>{
+ if(!filterScope||!savedQueueFilters)return;
+ if(busy){renderSavedQueueFilters('Wait for the inbox to finish loading before applying saved filters.');return}
+ const scope=filterScope;
+ queueControls(savedQueueFilters);
+ if(await ticketPage(0,...savedQueueFilters)&&scope===filterScope)
+  renderSavedQueueFilters('Saved filters are applied for this inbox.');
+};
+$('forget-queue-filters').onclick=()=>{
+ if(!filterScope)return;
+ try{sessionStorage.removeItem(filterScope)}
+ catch{renderSavedQueueFilters('This browser couldn’t remove the saved filters.');return}
+ savedQueueFilters=null;
+ renderSavedQueueFilters('Forgot the default filters. Your current view is unchanged.');
 };
 function scheduledQuiet(){
  const local=new Date();

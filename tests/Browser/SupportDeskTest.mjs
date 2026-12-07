@@ -799,6 +799,90 @@ test('default assigned inbox isolates in-house staff and both clients without wo
  }
 });
 
+test('saved Support queue filters reload only for the current agent and inbox', {timeout:60000}, async t=>{
+    const {agent,origin,fixture}=await environment(t,390,false,false);
+    fixture('status-tickets');
+    const count=JSON.parse(fixture('counts'));
+    await agent.goto(origin+'/support/?workspace=1');
+    agent.setDefaultTimeout(9000);
+    const status=agent.getByLabel('Ticket status',{exact:true}).first();
+    const assignment=agent.getByLabel('Ticket assignment',{exact:true}).first();
+    const reading=agent.getByLabel('Ticket reading state',{exact:true});
+    const search=agent.getByRole('searchbox',{name:'Search by subject or ticket number',exact:true});
+    const prefs=agent.locator('#saved-queue-filters');
+    const feedback=agent.locator('#saved-queue-filter-status');
+    const show=async()=>{
+        const summary=prefs.locator('summary');
+        await summary.waitFor();
+        if(!await summary.evaluate(el=>el.parentElement.open))await summary.press('Enter');
+    };
+    const loadQueue=(criteria={})=>agent.waitForResponse(r=>{
+        const u=new URL(r.url());
+        return u.pathname==='/support-api.php'&&u.searchParams.get('action')==='inbox'&&r.ok()
+            &&Object.entries(criteria).every(([key,value])=>u.searchParams.get(key)===value);
+    });
+    await show();
+    await status.selectOption('pending');await assignment.selectOption('unassigned');await reading.selectOption('read');
+    const applied=loadQueue({status:'pending',assignment:'unassigned',reading:'read'});
+    await agent.getByRole('button',{name:'Filter tickets',exact:true}).press('Enter');
+    await applied;
+    await agent.getByRole('button',{name:/Status ticket 240/}).waitFor();
+    await search.fill('Status ticket 20');
+    const searched=loadQueue({search:'Status ticket 20'});
+    await agent.getByRole('button',{name:'Search',exact:true}).press('Enter');
+    await searched;
+    await agent.locator('#ticket-search-summary').filter({hasText:'Status ticket 20'}).waitFor();
+    await status.selectOption('resolved'); // This choice was not applied.
+    await agent.getByRole('button',{name:'Save applied filters',exact:true}).press('Enter');
+    await feedback.filter({hasText:'Saved the applied filters'}).waitFor();
+    const values=await agent.evaluate(()=>Object.entries(sessionStorage).filter(([key])=>key.startsWith('sc-support:queue-filters:')));
+    assert.deepEqual(values,[['sc-support:queue-filters:v1:1:1',JSON.stringify(['pending','unassigned','read'])]]);
+
+    const restored=loadQueue({status:'pending',assignment:'unassigned',reading:'read'});
+    await agent.goto(origin+'/support/?workspace=1&ticket=2');
+    await restored;
+    await agent.getByRole('heading',{name:'Status ticket 1',exact:true}).waitFor();
+    assert.equal(await status.inputValue(),'pending');
+    assert.equal(await assignment.inputValue(),'unassigned');
+    assert.equal(await reading.inputValue(),'read');
+    assert.equal(await search.inputValue(),'');
+    await show();
+    assert.equal(await agent.locator('#inbox-new-activity').textContent(),'');
+    await status.selectOption('open');
+    const temporary=loadQueue({status:'open'});
+    await agent.getByRole('button',{name:'Filter tickets',exact:true}).press('Enter');
+    await temporary;
+    await agent.getByRole('button',{name:/Status ticket 239/}).waitFor();
+    const reapplied=loadQueue({status:'pending'});
+    await agent.getByRole('button',{name:'Use saved filters',exact:true}).press('Enter');
+    await reapplied;
+    await feedback.filter({hasText:'Saved filters are applied'}).waitFor();
+
+    fixture('switch');
+    await agent.reload();
+    await agent.waitForURL(origin+'/support/?workspace=2');
+    await show();
+    await feedback.filter({hasText:'No default filters saved.'}).waitFor();
+    assert.equal(await status.inputValue(),'');
+    assert.equal(await assignment.inputValue(),'');
+    assert.equal(await reading.inputValue(),'');
+    fixture('signin');
+    const original=loadQueue({status:'pending',assignment:'unassigned',reading:'read'});
+    await agent.reload();
+    await agent.waitForURL(origin+'/support/?workspace=1');
+    await original;
+    await show();
+    await agent.getByRole('button',{name:'Forget saved filters',exact:true}).press('Enter');
+    await feedback.filter({hasText:'Your current view is unchanged.'}).waitFor();
+    assert.equal(await status.inputValue(),'pending');
+    await agent.reload();
+    await show();
+    await feedback.filter({hasText:'No default filters saved.'}).waitFor();
+    assert.equal(await status.inputValue(),'');
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.deepEqual(JSON.parse(fixture('counts')),count);
+});
+
 for(const ambiguous of [false,true]){
  test('default inbox refuses '+(ambiguous?'ambiguous':'missing')+' assignment even with an explicit URL', {timeout:30000},async t=>{
   const {context,agent,origin,fixture,directory}=await environment(t,390,false,false);
@@ -1553,7 +1637,7 @@ if (shard) {
     // compatibility shard also runs the existing non-SupportDesk browser files.
     const weights = [
         [/^support visitor\/agent keyboard|: (validation|recovery|pending)$/, 21],
-        [/^a browser notification failure|^saved visitor recovery|^scheduled quiet hours/, 16],
+        [/^a browser notification failure|^saved visitor recovery|^scheduled quiet hours|^saved Support queue filters/, 16],
         [/^late reply |^uncertain support reply|: polling$/, 11],
         [/^fixture retries|^visitor message saved times|^recovering a conversation/, 9],
         [/^older support tickets|^rejected message drafts|^offline visitor reply|^polling preserves|^an unsent reply|^manager setup|^default assigned inbox|^ticket links|^stable ticket references|^choosing yourself|^saved visitor conversation topic|^replaced visitor conversation/, 6],

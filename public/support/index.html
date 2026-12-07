@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#11232e" media="(prefers-color-scheme: dark)">
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="stylesheet" href="support.css">
-    <link rel="stylesheet" href="inbox.css?v=unread-activity-1">
+    <link rel="stylesheet" href="inbox.css?v=queue-filters-1">
     <link rel="stylesheet" href="/support/batch-triage.css?v=1">
 </head>
 <body class="support-inbox">
@@ -84,6 +84,18 @@
                     <select id="ticket-filter-reading"><option value="">All reading states</option><option value="unread">Unread for me</option><option value="read">Read for me</option></select>
                     <button type="submit">Filter tickets</button>
                 </form>
+                <div id="saved-queue-filters" hidden>
+                    <details>
+                        <summary>Saved queue filters</summary>
+                        <p class="support-hint">Save the filters already applied to this inbox for the next time you open it in this tab. Search text and replies are never stored here.</p>
+                        <div class="support-preference-actions">
+                            <button id="save-queue-filters" type="button">Save applied filters</button>
+                            <button id="apply-saved-queue-filters" type="button" hidden>Use saved filters</button>
+                            <button id="forget-queue-filters" type="button" hidden>Forget saved filters</button>
+                        </div>
+                        <p id="saved-queue-filter-status" class="support-hint" role="status"></p>
+                    </details>
+                </div>
                 <p id="inbox-empty" role="status" hidden>No tickets match this filter.</p>
                 <form id="ticket-search-form" role="search" aria-label="Support ticket search">
                     <div class="support-field">
@@ -195,6 +207,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=unread-activity-1"></script>
+    <script type="module" src="inbox.js?v=queue-filters-1"></script>
 </body>
 </html>

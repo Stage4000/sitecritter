@@ -242,6 +242,8 @@ body:is(.support-inbox, .support-inbox-page) {
 .support-inbox #quiet-hours-error:empty, .support-inbox #quiet-hours-status:empty { display: none; }
 
 .support-inbox #inbox-unread-count:empty { display: none; }
+.support-inbox #saved-queue-filters summary { cursor: pointer; font-weight: 650; padding-block: .4rem; min-block-size: 44px; }
+
 .support-inbox .support-live-announcement {
     position: absolute;
     width: 1px; height: 1px;
