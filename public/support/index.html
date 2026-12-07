@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#11232e" media="(prefers-color-scheme: dark)">
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="stylesheet" href="support.css">
-    <link rel="stylesheet" href="inbox.css?v=quiet-hours-1">
+    <link rel="stylesheet" href="inbox.css?v=unread-activity-1">
     <link rel="stylesheet" href="/support/batch-triage.css?v=1">
 </head>
 <body class="support-inbox">
@@ -73,6 +73,8 @@
         <div class="support-grid">
             <nav class="support-panel support-tickets" aria-label="Support tickets">
                 <h2>Tickets</h2>
+                <p id="inbox-unread-count" class="support-hint"></p>
+                <p id="inbox-new-activity" class="support-live-announcement" role="status" aria-atomic="true"></p>
                 <form id="ticket-filter-form">
                     <label for="ticket-filter-status">Ticket status</label>
                     <select id="ticket-filter-status"><option value="">All statuses</option><option value="open">Open</option><option value="pending">Pending</option><option value="resolved">Resolved</option></select>
@@ -193,6 +195,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=quiet-hours-1"></script>
+    <script type="module" src="inbox.js?v=unread-activity-1"></script>
 </body>
 </html>

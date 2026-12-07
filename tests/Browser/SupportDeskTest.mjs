@@ -165,8 +165,19 @@ test('older support tickets remain reachable and newest navigation returns to th
     await agent.getByRole('button',{name:/Paged ticket 0 ·/}).waitFor();
     assert.equal(await agent.locator('#inbox button').count(),1);
     assert.deepEqual(await agent.evaluate(()=>window.supportNotices),[]);
+    assert.equal(await agent.locator('#inbox-new-activity').textContent(),'');
     fixture('page-reply');
     await agent.waitForFunction(()=>window.supportNotices.length===1);
+    assert.equal(await agent.locator('#inbox-new-activity').getAttribute('role'),'status');
+    assert.equal(await agent.locator('#inbox-new-activity').textContent(),'New unread activity in 1 ticket.');
+    assert.equal(await agent.locator('#inbox-unread-count').innerText(),'1 ticket with unread activity on this page.');
+    await agent.evaluate(()=>{
+        window.unreadMutations=0;
+        const watch=new MutationObserver(changes=>window.unreadMutations+=changes.length);
+        watch.observe(document.querySelector('#inbox-new-activity'),{childList:true,subtree:true});
+    });
+    await agent.waitForResponse(response=>response.url().includes('action=inbox')&&response.ok());
+    assert.equal(await agent.evaluate(()=>window.unreadMutations),0);
     await keyboard(agent,agent.getByRole('button',{name:'Disable notifications',exact:true}));
     await agent.locator('#notification-status').filter({hasText:'Notifications are off for this window.'}).waitFor();
     assert.equal(await agent.evaluate(()=>window.supportNoticeCloses),1);
@@ -380,7 +391,7 @@ test('an unsent reply cannot follow a switch to another conversation', { timeout
 });
 
 test('scheduled quiet hours silence only browser notices and never replay them', {timeout:60000}, async t=>{
-    const {visitor,agent,origin}=await environment(t,390,false,true,null,'UTC');
+    const {context,visitor,agent,origin}=await environment(t,390,false,true,null,'UTC');
     await create(visitor);
     await agent.clock.setFixedTime(new Date('2026-12-07T02:30:00Z'));
     await agent.addInitScript(()=>{
@@ -419,6 +430,13 @@ test('scheduled quiet hours silence only browser notices and never replay them',
         await agent.getByText(message,{exact:true}).waitFor();
     }
     await receive('Saved while notification hours were quiet');
+    const waiting=await context.request.post(origin+'/support-api.php',{headers:{Origin:origin},data:{
+        action:'start',site:'browser-site-000001',capability:'b'.repeat(64),client_id:'quiet-inbox-snapshot-01',
+        subject:'Another queued support conversation',body:'Synthetic second ticket that remains unread',
+    }});
+    assert.equal(waiting.status(),201);
+    await agent.getByRole('button',{name:/Another queued support conversation.*1 unread/}).waitFor();
+    await agent.locator('#inbox-new-activity span').filter({hasText:'New unread activity in 1 ticket.'}).waitFor({state:'attached'});
     assert.deepEqual(await agent.evaluate(()=>window.quietNotices),[]);
     await agent.clock.setFixedTime(new Date('2026-12-07T07:00:00Z'));
     await agent.locator('#quiet-hours-status').filter({hasText:/Quiet hours are set for 22:00 to 07:00/}).waitFor();

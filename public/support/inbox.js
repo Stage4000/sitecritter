@@ -12,7 +12,11 @@ let moreHistoryRequest=null;
 let inboxBefore=0,nextInboxBefore=0,inboxStatus='',inboxSearch='',inboxAssignment='',inboxReading='';
 const batchTriage=$('support-batch')?new SupportBatchTriage({api,reload:loadInbox,canMutate:()=>!busy&&!pending}):{sync(){},clearPrivate(){}};
 const pendingGuidance='Reply confirmation is pending. Use Send with the original text and Internal note setting to retry safely. Polling does not resend replies.';
-const state=(text,error=false)=>{$('status').textContent=text;$('status').dataset.error=String(error)};
+const state=(text,error=false)=>{
+ const status=$('status');
+ if(status.textContent!==text)status.textContent=text;
+ if(status.dataset.error!==String(error))status.dataset.error=String(error);
+};
 async function api(action,data={},get=false,operation=null){
  const requestEpoch=epoch;
  if(navigator.onLine===false)throw Error('You are offline. Reconnect before sending or loading support updates.');
@@ -60,13 +64,18 @@ async function loadInbox(){
  $('inbox-empty').textContent=inboxBefore?'No older tickets match this filter.':'No tickets match this filter.';
  nextInboxBefore=result.tickets.length===100?Math.min(...result.tickets.map(ticket=>Number(ticket.id))):0;
  $('older-tickets').disabled=!nextInboxBefore;$('newest-tickets').disabled=!inboxBefore;
- csrf=result.csrf;batchTriage.sync(workspace+':'+activeUser,result.tickets,result.agents);const previousButtons=new Map([...$('inbox').children].map(button=>[button.dataset.ticketId,button])),buttons=[];
+ csrf=result.csrf;batchTriage.sync(workspace+':'+activeUser,result.tickets,result.agents);let unreadTickets=0,newUnreadTickets=0;const previousButtons=new Map([...$('inbox').children].map(button=>[button.dataset.ticketId,button])),buttons=[];
  for(const ticket of result.tickets){
   const key=String(ticket.id),button=previousButtons.get(key)||node('button','');
-  button.textContent='Ticket #'+ticket.id+' · '+ticket.subject+' · '+ticket.status+' · '+ticket.unread+' unread';
+  const label='Ticket #'+ticket.id+' · '+ticket.subject+' · '+ticket.status+' · '+ticket.unread+' unread';
+  if(button.textContent!==label)button.textContent=label;
   button.dataset.ticketId=key;button.type='button';button.onclick=()=>openTicket(ticket.id);buttons.push(button);
-  const previous=known.get(ticket.id);
-  if(booted&&!notificationsQuiet()&&notify&&Number(ticket.unread)>Number(previous??0)&&Notification.permission==='granted'){
+  const previous=known.get(ticket.id),unread=Number(ticket.unread);
+  const isUnread=Number.isSafeInteger(unread)&&unread>0;
+  const arrived=booted&&isUnread&&unread>Number(previous??0);
+  if(isUnread)unreadTickets++;
+  if(arrived)newUnreadTickets++;
+  if(arrived&&!notificationsQuiet()&&notify&&Notification.permission==='granted'){
    // No message body, requester name or subject on the lock screen.
    try{
     closeNotification();
@@ -82,6 +91,7 @@ async function loadInbox(){
   }
   known.set(ticket.id,ticket.unread);
  }
+ showUnreadState(unreadTickets,newUnreadTickets);
  const byNumber=isTicketNumberSearch(inboxSearch);
  $('ticket-search-summary').textContent=inboxSearch?(byNumber?'Ticket number: ':'Subject contains: ')+inboxSearch+'.':'Showing all tickets matching the current filters.';
  $('clear-search').disabled=!inboxSearch;
@@ -102,6 +112,20 @@ async function loadInbox(){
  else if(notificationProblem)state('Browser notifications are unavailable. The inbox is still connected.');
  else state('Connected. Messages are saved on the server.');
  return result.tickets.length;
+}
+function clearUnreadState(){
+ $('inbox-unread-count').textContent='';
+ $('inbox-new-activity').textContent='';
+}
+function showUnreadState(unreadTickets,newUnreadTickets){
+ const summary=$('inbox-unread-count');
+ const text=unreadTickets>0?unreadTickets+' '+(unreadTickets===1?'ticket':'tickets')+' with unread activity on this page.':'No unread tickets on this page.';
+ if(summary.textContent!==text)summary.textContent=text;
+ const announcement=$('inbox-new-activity');
+ if(!booted&&announcement.textContent)announcement.textContent='';
+ if(newUnreadTickets>0){
+  announcement.replaceChildren(node('span','New unread activity in '+newUnreadTickets+' '+(newUnreadTickets===1?'ticket.':'tickets.')));
+ }
 }
 function resetTicketHandoff(){
  $('ticket-handoff').hidden=true;$('ticket-link-fallback').hidden=true;
@@ -232,7 +256,7 @@ $('workspace-form').onsubmit=async e=>{
  e.preventDefault();
  if(!canLeave()){$('workspace').value=workspace?String(workspace):'';return}
  batchTriage.clearPrivate();
- stopNotifications();
+ stopNotifications();clearUnreadState();
  clearQuietHoursView();
  clearSearch();clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
@@ -317,7 +341,7 @@ function deviceControls(result){
  $('support-signin').hidden=result.persistent===false;
 }
 function clearPrivate(heading,forgetLink=true){
- stopNotifications();
+ stopNotifications();clearUnreadState();
  clearQuietHoursView();
  batchTriage.clearPrivate();
  if(forgetLink)clearTicketLink();
