@@ -201,19 +201,7 @@
                                     <span class="<?= e(status_class($backup['status'])) ?>"><?= e($backup['status']) ?></span>
                                 </div>
                                 <?php if (($backup['status'] ?? '') === 'completed'): ?>
-                                    <?php
-                                    $summary = $backup['content_summary'] ?? [];
-                                    $coverage = is_array($summary) ? ($summary['coverage'] ?? null) : null;
-                                    $scope = is_array($coverage) ? ($coverage['scope'] ?? null) : null;
-                                    $coverageLabel = match ($scope) {
-                                        \App\Services\BackupRecoveryScope::BUILDER_METADATA => ($coverage['builder_metadata'] ?? null) === false
-                                            ? \App\Services\BackupRecoveryScope::SERVICE_ONLY_DESCRIPTION
-                                            : \App\Services\BackupRecoveryScope::DESCRIPTION,
-                                        \App\Services\CheckedBuilderReleaseBackup::SCOPE => \App\Services\BackupRecoveryScope::CHECKED_DESCRIPTION,
-                                        default => 'Coverage for this backup is not recorded. Ask support before relying on it for recovery.',
-                                    };
-                                    ?>
-                                    <div class="small site-backup-muted">Recorded coverage: <?= e($coverageLabel) ?></div>
+                                    <div class="small site-backup-muted">Recorded coverage: <?= e(\App\Services\BackupRecoveryScope::savedCoverageLabel($backup['content_summary'] ?? null)) ?></div>
                                 <?php endif; ?>
                                 <?php if ($reference !== false && !empty($restoresByBackup[$reference])): ?>
                                     <div class="mt-2">
@@ -236,6 +224,9 @@
                                 <?php endif; ?>
                                 <?php if ($backup['last_error']): ?>
                                     <div class="small site-backup-error">This backup failed. Contact support with its backup reference.</div>
+                                <?php endif; ?>
+                                <?php if ($reference !== false && !empty($showSavedBackupDownloads)): ?>
+                                    <a class="site-link site-backup-jump" download href="<?= e($backupHistoryPath . '?download_backup_note=' . $reference) ?>">Download backup #<?= $reference ?> summary</a>
                                 <?php endif; ?>
                             </div>
                         <?php endforeach; ?>

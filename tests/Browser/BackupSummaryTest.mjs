@@ -175,6 +175,9 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     assert.equal(await status.textContent(),'Showing backup #42 for this service.');
     assert.equal(await page.locator('[id^="backup-record-"]').count(),1);
     assert.equal(await page.locator('#backup-record-42').count(),1);
+    const backupNote=page.locator('#backup-record-42').getByRole('link',{name:'Download backup #42 summary',exact:true});
+    assert.equal(await backupNote.getAttribute('href'),'/services/10?download_backup_note=42');
+    assert.notEqual(await backupNote.getAttribute('download'),null);
     assert.equal(await page.locator('#backup-record-41').count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await page.getByRole('link',{name:'View restore request #7',exact:true}).press('Enter');
