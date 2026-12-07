@@ -24,6 +24,7 @@ final class SiteConnectionService
      * exact current target and file. An in-flight attempt must not be hidden
      * by showing an older success.
      *
+     * @psalm-api Called by the routed customer website detail screen.
      * @return array{completedAt:string,stale:bool,dns:string,tls:string,content:string}|null
      */
     public function launchObservation(int $customer, int $service, int $actor): ?array
@@ -51,7 +52,11 @@ final class SiteConnectionService
                 return null;
             }
             $result = $this->observation($row, $scope['binding'], ['challenge_id'=>$row['challenge_id']]);
-            if ($result['matchesCurrentTarget'] !== true) {
+            if ($result['matchesCurrentTarget'] !== true || !is_string($result['completedAt'] ?? null)
+                || !is_bool($result['isStale'] ?? null)
+                || !is_array($result['dns'] ?? null) || !is_string($result['dns']['state'] ?? null)
+                || !is_array($result['tls'] ?? null) || !is_string($result['tls']['state'] ?? null)
+                || !is_array($result['content'] ?? null) || !is_string($result['content']['state'] ?? null)) {
                 return null;
             }
 
@@ -202,7 +207,9 @@ final class SiteConnectionService
         },$customer);
     }
 
-    /** @return array<mixed> */
+    /**
+     * @return array{service:array<mixed>,website:array{id:int,name:mixed}|null,target:array{domainId:int,hostname:string,httpsUrl:string}|null,binding:string,blocked:string|null}
+     */
     private function scope(int $customer,int $service,int $actor,string $lock):array
     {
         if($customer<1 || $service<1 || $actor<1) {throw new SiteConnectionValidation();}
