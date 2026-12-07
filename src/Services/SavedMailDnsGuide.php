@@ -3,7 +3,11 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-/** Labels only the selected service's saved rows. No resolver, provider or mail connection is used. */
+/**
+ * Labels only the selected service's saved rows. No resolver, provider or mail connection is used.
+ *
+ * @psalm-api Called from the customer service-detail template.
+ */
 final class SavedMailDnsGuide
 {
     /**
@@ -14,12 +18,14 @@ final class SavedMailDnsGuide
     public static function summarize(array $domains, array $records): array
     {
         $owned = [];
-        foreach ($domains as $row) {
-            $domain = self::domain(is_array($row) ? ($row['domain_name'] ?? null) : null);
+        foreach (array_keys($domains) as $index) {
+            if (!is_array($domains[$index])) { continue; }
+            $domain = self::domain($domains[$index]['domain_name'] ?? null);
             if ($domain !== null) { $owned[$domain] = ['mx'=>0,'nullMx'=>false,'spf'=>0,'dkim'=>0,'dkimDelegated'=>false,'dkimReview'=>false,'dmarc'=>0]; }
         }
-        foreach ($records as $row) {
-            if (!is_array($row)) { continue; }
+        foreach (array_keys($records) as $index) {
+            if (!is_array($records[$index])) { continue; }
+            $row = $records[$index];
             $zone = self::domain($row['zone_name'] ?? null);
             if ($zone === null || !isset($owned[$zone]) || !is_string($row['type']??null) || !is_string($row['value']??null)) { continue; }
             $name = self::relative($row['host']??null,$zone);
