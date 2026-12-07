@@ -287,6 +287,12 @@ for(const width of [320,1440])test(`native mailbox context, large text and form 
         const field=page.locator(selector);await field.focus();assert.ok((await field.boundingBox()).height>=44);
         assert.equal(await field.evaluate(el=>el.form.action),origin+'/services/12/mailboxes');
     }
+    for (const [selector, helpId] of [['#new-mailbox-name','email-mailbox-name-format'], ['#new-forwarder-name','email-forwarder-name-format']]) {
+        const target = page.locator(selector);
+        assert.equal(await target.getAttribute('maxlength'), '64');
+        assert.equal(await target.getAttribute('aria-describedby'), helpId);
+        assert.match(await page.locator('#'+helpId).innerText(), /single periods, underscores or hyphens/);
+    }
     await page.emulateMedia({forcedColors:'active'});const create=page.getByRole('button',{name:'Create mailbox',exact:true});await create.focus();assert.equal(await create.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');await fits(page);
 });
 
@@ -398,7 +404,9 @@ test('customer dashboard searches saved names and domains and can clear the sear
                 && url.searchParams.get('service_search')===term && url.hash==='#services',{waitUntil:'commit'}),
             submitWith.press('Enter'),
         ]);
-        await input.waitFor();
+        // A committed URL can precede Chromium's native fragment focus.
+        // Wait for the browser to finish moving focus before the next control takes it.
+        await page.locator('#services:focus').waitFor();
         assert.equal(await input.inputValue(),term);
     };
     await searchBy('FIRST.EXAMPLE.INVALID',input);
@@ -418,7 +426,7 @@ test('customer dashboard searches saved names and domains and can clear the sear
         page.waitForURL(url=>url.origin===origin && url.pathname==='/dashboard' && url.search==='' && url.hash==='#services',{waitUntil:'commit'}),
         clear.press('Enter'),
     ]);
-    await input.waitFor();
+    await page.locator('#services:focus').waitFor();
     assert.equal(await input.inputValue(),'');
     assert.equal(await page.getByRole('article',{name:'First email service'}).count(),1);
 });
@@ -805,6 +813,22 @@ test('custom website operations guide new domains without Builder or false uploa
     assert.equal(await guide.count(),0);
     assert.equal(await page.locator('#website').getByRole('heading',{name:'Payment is needed',exact:true}).count(),1);
 });
+test('saved email DNS checklist distinguishes a missing or sample record on a phone',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11?mail_dns_fixture=1#mail-connection');
+    const guide=page.locator('#saved-mail-dns-checklist');
+    const summary=guide.getByText('Saved email DNS checklist',{exact:true});
+    await summary.press('Enter');
+    assert.notEqual(await guide.getAttribute('open'),null);
+    await guide.getByRole('heading',{name:'first.example.invalid',exact:true}).waitFor();
+    assert.equal(await guide.getByText('Review an empty or sample key',{exact:true}).count(),1);
+    assert.equal(await guide.getByText('Saved',{exact:true}).count(),1);
+    assert.equal(await guide.getByText('Not listed here',{exact:true}).count(),2);
+    assert.match(await guide.innerText(),/does not check live DNS, sign-in, or mail delivery/);
+    assert.ok(!((await guide.innerText()).includes('replace-with-public-key')));
+    assert.equal(await guide.getByRole('link',{name:'Review all saved DNS records',exact:true}).getAttribute('href'),'/services/10#dns-records');
+    await fits(page);
+});
 test('mail setup notes are readable and selectable on a 320px phone without JavaScript', async t => {
     const {page} = await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/11#mail-connection');
@@ -858,5 +882,21 @@ test('mailbox domain filter selects the exact saved domain at 320px without Java
     await mailbox.getByRole('link',{name:'Show all mailboxes'}).press('Enter');
     await page.waitForURL(origin+'/services/25#business-email');
     assert.equal(await page.getByRole('region',{name:'info@first.example.invalid',exact:true}).count(),1);
+    await fits(page);
+});
+
+test('saved DNS export link reflects the displayed filters on a phone without JavaScript',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/10?dns_type=TXT&dns_host=selector#dns-records');
+    const dns=page.locator('#dns-records');
+    const exportLink=dns.getByRole('link',{name:'Download shown DNS records (.csv)',exact:true});
+    assert.equal(await exportLink.getAttribute('href'),'/services/10?download_dns=1&dns_type=TXT&dns_host=selector');
+    assert.ok((await exportLink.boundingBox()).height>=44);
+    assert.equal(await dns.getByRole('list',{name:'Saved DNS records'}).getByRole('listitem').count(),1);
+    await dns.getByRole('link',{name:'Show all saved records',exact:true}).press('Enter');
+    await page.waitForURL(origin+'/services/10#dns-records');
+    assert.equal(await exportLink.getAttribute('href'),'/services/10?download_dns=1');
+    await page.goto(origin+'/services/10?dns_type=TXT&dns_host=no-matches#dns-records');
+    assert.equal(await exportLink.count(),0);
     await fits(page);
 });

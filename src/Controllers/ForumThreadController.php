@@ -13,6 +13,10 @@ use DomainException;
 use InvalidArgumentException;
 use Throwable;
 
+/**
+ * Routed forum inbox, editor, and follow-up actions.
+ * @psalm-api
+ */
 final class ForumThreadController
 {
     public function __construct(private readonly Application $app)
@@ -66,8 +70,9 @@ final class ForumThreadController
                 default => null,
             };
             $threadId = in_array($screen, ['edit', 'move'], true) ? $this->id($request->route('threadId')) : null;
-            $returnScope = $screen === 'edit' && $request->method() === 'GET' ? $request->input('from') : null;
-            $returnFromList = in_array($returnScope, ['all', 'category'], true);
+            $returnScope = $screen === 'edit' && ($request->method() === 'GET' || in_array($request->bodyInput('action'), ['finish-followup','reopen-followup'], true))
+                ? self::returnScope($request->input('from')) : null;
+            $returnFromList = $returnScope !== null;
             $rawSearch = $screen === 'list' || $returnFromList ? $request->input('q') : null;
             $search = is_string($rawSearch) && strlen($rawSearch) <= 480 && mb_check_encoding($rawSearch, 'UTF-8') ? trim($rawSearch) : '';
             $searchInvalid = $rawSearch !== null && (!is_string($rawSearch) || strlen($rawSearch) > 480
@@ -76,11 +81,13 @@ final class ForumThreadController
             $rawLock = $screen === 'list' || $returnFromList ? $request->input('lock') : null;
             $lockInvalid = $rawLock !== null && !in_array($rawLock, ['', 'locked', 'unlocked'], true);
             $lockFilter = !$lockInvalid && is_string($rawLock) ? $rawLock : '';
-            $filterInvalid = $searchInvalid || $lockInvalid;
+            [$followup, $followupInvalid] = self::followupFilter($screen === 'list' || $returnFromList ? $request->input('follow_up') : null);
+            $filterInvalid = $searchInvalid || $lockInvalid || $followupInvalid;
             $threads = $this->app->forumThreads();
             $context = $threads->workspace($customerId, $serviceId, $categoryId, $threadId,
                 $screen === 'list' && !$filterInvalid ? $this->optionalId($request->input('before')) : null,
-                $screen === 'list' ? $search : '', $screen === 'list' && !$filterInvalid ? $lockFilter : '');
+                $screen === 'list' ? $search : '', $screen === 'list' && !$filterInvalid ? $lockFilter : '',
+                $screen === 'list' && !$filterInvalid ? $followup : '');
             $context += ['workspaceSection' => 'forum', 'workspaceForumEditor' => true];
 
             if ($screen === 'list') {
@@ -88,20 +95,24 @@ final class ForumThreadController
                 $context['threadCategoryLinks'] = $directory['categories'];
                 $context['threadCategoryLinksMore'] = $directory['nextBefore'] !== null;
                 return $this->app->render('customer/forum-threads', $context + ['threadSearch' => $search, 'threadSearchInvalid' => $searchInvalid,
-                    'threadLockFilter'=>$lockFilter, 'threadLockFilterInvalid'=>$lockInvalid],
+                    'threadLockFilter'=>$lockFilter, 'threadLockFilterInvalid'=>$lockInvalid,
+                    'threadFollowupFilter'=>$followup,'threadFollowupInvalid'=>$followupInvalid],
                     $filterInvalid ? 422 : 200);
             }
             if ($returnFromList && !$filterInvalid) {
                 // Use only authorized scope, bounded search and a positive internal list cursor.
                 $cursor = filter_var($request->input('before'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-                if ($search !== '' || $cursor !== false || $lockFilter !== '') {
+                if ($search !== '' || $cursor !== false || $lockFilter !== '' || $followup !== '') {
                     $query = array_filter([
                         'category' => $returnScope === 'category' ? (int) $context['category']['id'] : null,
                         'q' => $search !== '' ? $search : null,
                         'lock' => $lockFilter !== '' ? $lockFilter : null,
                         'before' => $cursor !== false ? $cursor : null,
+                        'follow_up' => $followup !== '' ? $followup : null,
                     ], static fn (mixed $value): bool => $value !== null);
                     $context['threadResultsPath'] = '/services/' . $serviceId . '/forum/threads?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+                    unset($query['category']);
+                    $context['followupReturnQuery'] = http_build_query(['from'=>$returnScope] + $query,'','&',PHP_QUERY_RFC3986);
                 }
             }
             if ($screen === 'move') {
@@ -140,14 +151,18 @@ final class ForumThreadController
         $status = 200;
         $notice = '';
         if ($request->method() === 'POST') {
-            $csrf = $request->input('_csrf');
-            if (!is_string($csrf) || !verify_csrf($csrf)) {
+            $followupAction = in_array($action, ['finish-followup','reopen-followup'], true);
+            $csrf = self::requestString($followupAction ? $request->bodyInput('_csrf') : $request->input('_csrf'));
+            if ($followupAction && $request->bodyInput('action') !== $action) { $csrf = null; }
+            if ($csrf === null || !\App\Support\CsrfToken::verify($csrf)) {
                 $status = 403;
                 $notice = 'Your session could not be verified. Open a fresh copy and review your changes before trying again.';
             } else {
                 try {
                     $threadId = $this->change($request, $screen, $customerId, $serviceId, $actorId, $threadId, (int) $context['category']['id']);
-                    return $this->app->redirect('/services/' . $serviceId . '/forum/threads/' . $threadId, 303);
+                    $return = in_array($action, ['finish-followup','reopen-followup'], true)
+                        && is_string($context['followupReturnQuery'] ?? null) ? $context['followupReturnQuery'] : '';
+                    return $this->app->redirect('/services/' . $serviceId . '/forum/threads/' . $threadId . ($return !== '' ? '?' . $return : ''), 303);
                 } catch (ForumWritePermissionChanged) {
                     return $this->unavailable(403);
                 } catch (ForumThreadConflict $error) {
@@ -196,11 +211,40 @@ final class ForumThreadController
             $locked = $action === 'lock';
             $threads->setLocked($customerId, $serviceId, $actorId, $threadId, $revision, $categoryRevision, $locked);
             flash('success', $locked ? 'Thread locked.' : 'Thread unlocked.');
+        } elseif ($screen === 'edit' && in_array($action, ['finish-followup','reopen-followup'], true)) {
+            $version = self::followupVersion($request->bodyInput('followup_revision'));
+            if ($version === false) { throw new ForumThreadConflict('Open a fresh copy of this thread before changing follow-up.'); }
+            $done = $action === 'finish-followup';
+            $threads->setFollowup($customerId,$serviceId,$actorId,$threadId,$revision,$categoryRevision,$version,$done);
+            \App\Support\FlashMessages::add('success', $done ? 'Thread follow-up marked done.' : 'Thread returned to Needs follow-up.');
         } else {
             throw new InvalidArgumentException('Choose an action on this page.');
         }
 
         return $threadId;
+    }
+
+    private static function returnScope(mixed $value): ?string
+    {
+        return $value === 'all' || $value === 'category' ? $value : null;
+    }
+
+    /** @return array{string,bool} */
+    private static function followupFilter(mixed $value): array
+    {
+        if ($value === null || $value === '') { return ['', false]; }
+        return $value === 'needs' || $value === 'done' ? [$value, false] : ['', true];
+    }
+
+    private static function requestString(mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
+    }
+
+    private static function followupVersion(mixed $value): int|false
+    {
+        return is_string($value) || is_int($value)
+            ? filter_var($value, FILTER_VALIDATE_INT, ['options'=>['min_range'=>0]]) : false;
     }
 
     private function optionalId(mixed $value): ?int

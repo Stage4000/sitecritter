@@ -83,6 +83,37 @@ return [
         [$status,,$body] = $send('GET','/services/10/forum/reports/2',[],['queue_state'=>'open','queue_q'=>['https://evil.invalid']]);
         test_assert_same(200,$status); test_assert_true(!str_contains($body,'evil.invalid'));
     },
+    'Oldest-first Forum reports preserve category, state, and the forward cursor' => static function (): void {
+        $app = forum_report_search_seed();
+        $send = forum_fixture_dispatch($app);
+        $reportPath = '/services/10/forum/reports';
+        $search = ForumReportSearch::fromInput('100%_!');
+        $first = $app->forumReports()->queue(1, 10, false, null, $search, 1, true);
+        test_assert_same(range(1, 25), array_column($first['reports'], 'id'));
+        test_assert_same(25, $first['nextBefore']);
+        $second = $app->forumReports()->queue(1, 10, false, 25, $search, 1, true);
+        test_assert_same([26, 27], array_column($second['reports'], 'id'));
+        test_assert_same(null, $second['nextBefore']);
+        test_assert_same([30], array_column($app->forumReports()->queue(1, 11, false, null, $search, null, true)['reports'], 'id'));
+        test_assert_throws(fn()=>$app->forumReports()->queue(1, 12, false, null, $search, null, true), DomainException::class);
+
+        [$status, $headers, $html] = $send('GET', $reportPath, [], [
+            'state'=>'open', 'q'=>'100%_!', 'sort'=>'oldest', 'category'=>'1',
+        ]);
+        test_assert_same(200, $status);
+        test_assert_same('private, no-store', $headers['Cache-Control']);
+        test_assert_true(str_contains($html, 'state=open&amp;category=1&amp;q=100%25_%21&amp;sort=oldest&amp;after=25">Newer reports'));
+        test_assert_true(str_contains($html, 'state=resolved&amp;category=1&amp;q=100%25_%21&amp;sort=oldest"'));
+        [, , $detail] = $send('GET', $reportPath . '/26', [], [
+            'queue_state'=>'open', 'queue_after'=>'25', 'queue_q'=>'100%_!', 'queue_category'=>'1', 'queue_sort'=>'oldest',
+        ]);
+        test_assert_true(str_contains($detail, '/reports?state=open&amp;q=100%25_%21&amp;category=1&amp;sort=oldest&amp;after=25">Back to owner reports'));
+        [, , $empty] = $send('GET', $reportPath, [], ['sort'=>'oldest', 'after'=>'29']);
+        test_assert_true(str_contains($empty, 'No newer reports'));
+        test_assert_true(str_contains($empty, 'sort=oldest">Oldest reports'));
+        test_assert_same(404, $send('GET', $reportPath, [], ['sort'=>['oldest']])[0]);
+        test_assert_same(404, $send('GET', $reportPath, [], ['sort'=>'oldest', 'after'=>'-1'])[0]);
+    },
     'Invalid report searches refuse broad or false empty results and offer correction' => static function (): void {
         $app = forum_report_search_seed(); $send = forum_fixture_dispatch($app);
         foreach ([['Queue'],str_repeat('a',121),"Queue\nneedle","Queue\0", "\xC3\x28", 7] as $bad) {

@@ -14,8 +14,9 @@ if (getenv('SITECRITTER_PRIVATE_MAIL_PILOT') !== '1') {
     exit(78);
 }
 $arguments = $argv ?? [];
-if (count($arguments) !== 3) {
-    fwrite(STDERR, "Pass the expected customer and email service IDs; provide a JSON address/password object on stdin.\n");
+$sessionRequested = count($arguments) === 4 && $arguments[3] === '--session';
+if (count($arguments) !== 3 && !$sessionRequested) {
+    fwrite(STDERR, "Pass the expected customer and email service IDs (optional --session); provide a JSON address/password object on stdin.\n");
     exit(64);
 }
 $customer = filter_var($arguments[1], FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
@@ -42,8 +43,13 @@ try {
     $pdo = new PDO($dsn, $user, is_string($secret) ? $secret : '', [
         PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES=>false,
     ]);
-    $allowed = (new NativeMailboxDeliveryLookup($pdo))->authenticate($parts['address'], $parts['password'], $customer, $service);
-    fwrite(STDOUT, json_encode(['authenticated'=>$allowed], JSON_THROW_ON_ERROR) . "\n");
+    $lookup = new NativeMailboxDeliveryLookup($pdo);
+    $session = $lookup->authenticatedSession($parts['address'], $parts['password'], $customer, $service);
+    $result = ['authenticated'=>$session !== null];
+    if ($sessionRequested && $session !== null) {
+        $result['session'] = $session;
+    }
+    fwrite(STDOUT, json_encode($result, JSON_THROW_ON_ERROR) . "\n");
 } catch (Throwable) {
     fwrite(STDERR, "Private mailbox authority is temporarily unavailable.\n");
     exit(75);

@@ -83,8 +83,9 @@ final class SiteHealthChecklist
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         // Saved content ownership does not depend on the current plan's Builder access.
         $builderOwnsWebsite = $this->builderOwnsWebsite($website);
-        if (($service['service_type'] ?? null) === 'website_hosting' && !$builderOwnsWebsite
-            && ($website !== [] || ($service['status'] ?? null) === 'active')) {
+        $customHosting = ($service['service_type'] ?? null) === 'website_hosting' && !$builderOwnsWebsite
+            && ($website !== [] || ($service['status'] ?? null) === 'active');
+        if ($customHosting) {
             $deliveryText = $website === []
                 ? 'No Builder publication is on record. A custom site does not need Builder. SiteCritter has not verified public delivery here.'
                 : 'This website is managed outside Builder. SiteCritter has not verified public delivery here. Review your hosting setup; you do not need to publish in Builder.';
@@ -159,6 +160,13 @@ final class SiteHealthChecklist
         }
         $coverage = $checkedRelease ? BackupRecoveryScope::CHECKED_DESCRIPTION
             : BackupRecoveryScope::DESCRIPTION . ' Coverage also excludes checked releases and their redirect rules.';
+        if ($customHosting) {
+            $coverage = 'SiteCritter backups do not protect this custom website’s files, uploads, or application database. '
+                . 'Before relying on a backup, confirm you have a separate copy and a way to restore it. ' . $coverage;
+            if (!in_array($backupState, ['failed', 'pending'], true)) {
+                $backupState = 'not covered';
+            }
+        }
         $checks[] = $this->check($now, 'Backup record and coverage', $backupState, $backupText . ' ' . $coverage, null, 'Review backups', $base . '#backups', $completed, 'Latest completion');
         return $checks;
     }

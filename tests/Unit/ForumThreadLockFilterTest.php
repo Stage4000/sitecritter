@@ -95,4 +95,38 @@ return [
         $auth->identity=['id'=>1,'customer_id'=>1,'roles'=>['member'],'name'=>'Fixture owner'];test_assert_same(404,$send('GET','/services/10/forum/threads',[],['lock'=>'locked'])[0]);
         $auth->identity=null;test_assert_same(302,$send('GET','/services/10/forum/threads',[],['lock'=>'locked'])[0]);
     },
+    'Private Forum follow-up composes with lock and search, with its own revision and an atomic audit' => static function (): void {
+        $app=forum_fixture(forum_fixture_auth());
+        forum_lock_seed($app);$db=$app->db()->pdo();$service=$app->forumThreads();
+        $prior=$service->workspace(1,10,threadId:59)['thread'];
+        test_assert_same(false,$prior['followupComplete']);
+        test_assert_throws(fn()=>$service->setFollowup(2,10,2,59,1,1,0,true),App\Services\ForumThreadConflict::class);
+        test_assert_throws(fn()=>$service->setFollowup(1,10,3,59,1,1,0,true),App\Services\ForumWritePermissionChanged::class);
+        test_assert_throws(fn()=>$service->setFollowup(1,10,1,101,1,1,0,true),App\Services\ForumThreadConflict::class);
+        $service->setFollowup(1,10,1,59,1,1,0,true);
+        $done=$service->workspace(1,10,threadId:59)['thread'];
+        test_assert_true($done['followupComplete']);
+        test_assert_same(1,$done['followupRevision']);
+        test_assert_same($prior['revision'],$done['revision']);
+        test_assert_same($prior['locked'],$done['locked']);
+        test_assert_same($prior['body'],$done['body']);
+        test_assert_throws(fn()=>$service->setFollowup(1,10,1,59,1,1,0,false),App\Services\ForumThreadConflict::class);
+        $db->exec('UPDATE forum_threads SET followup_completed_at=CURRENT_TIMESTAMP WHERE category_id=1 AND id%2=1');
+        $view=$service->workspace(1,10,1,null,null,'Count','locked','done');
+        test_assert_same(range(59,11,-2),array_column($view['threads'],'id'));
+        test_assert_same([9,7,5,3,1],array_column($service->workspace(1,10,1,null,11,'Count','locked','done')['threads'],'id'));
+        test_assert_same([], $service->workspace(1,10,1,null,null,'Count','unlocked','done')['threads']);
+        $db->exec("CREATE TRIGGER reject_followup BEFORE INSERT ON audit_logs WHEN NEW.action='forum.thread_followup_reopened'
+            BEGIN SELECT RAISE(ABORT,'fixture audit error'); END");
+        test_assert_throws(fn()=>$service->setFollowup(1,10,1,59,1,1,1,false),PDOException::class);
+        test_assert_true($service->workspace(1,10,threadId:59)['thread']['followupComplete']);
+        $db->exec('DROP TRIGGER reject_followup');
+        $service->setFollowup(1,10,1,59,1,1,1,false);
+        test_assert_same([59],array_column($service->workspace(1,10,1,null,null,'Count','locked','needs')['threads'],'id'));
+        test_assert_same(2,(int)$db->query("SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'forum.thread_followup_%'")->fetchColumn());
+        $send=forum_fixture_dispatch($app);
+        [$status,,$body]=$send('GET','/services/10/forum/threads',[],['follow_up'=>['done']]);
+        test_assert_same(422,$status);
+        test_assert_true(!str_contains($body,'Private body') && !str_contains($body,'data-forum-component="thread-v1"'));
+    },
 ];

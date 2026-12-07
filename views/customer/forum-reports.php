@@ -3,19 +3,26 @@ $forumPath = '/services/' . (int) $service['id'] . '/forum';
 $queuePath = $forumPath . '/reports';
 $reportSearch = $reportSearch ?? \App\Services\ForumReportSearch::fromInput();
 $reportCategory ??= null;
+$oldestFirst ??= false;
+$cursorKey = $oldestFirst ? 'after' : 'before';
+$firstPage = $oldestFirst ? 'Oldest reports' : 'Newest reports';
+$nextPage = $oldestFirst ? 'Newer reports' : 'Older reports';
+$direction = $oldestFirst ? 'newer' : 'older';
+$sortQuery = $oldestFirst ? ['sort' => 'oldest'] : [];
 $categoryQuery = $reportCategory === null ? [] : ['category' => (int) $reportCategory['id']];
 $searchQuery = $reportSearch->term === '' ? [] : ['q' => $reportSearch->term];
 $stateQuery = ['state' => $resolved ? 'resolved' : 'open'];
-$filterPath = $queuePath . '?' . http_build_query($stateQuery + $categoryQuery + $searchQuery);
-$openQuery = $categoryQuery + $searchQuery;
+$filterPath = $queuePath . '?' . http_build_query($stateQuery + $categoryQuery + $searchQuery + $sortQuery);
+$openQuery = $categoryQuery + $searchQuery + $sortQuery;
 $openPath = $queuePath . ($openQuery === [] ? '' : '?' . http_build_query($openQuery));
 $resolvedPath = $queuePath . '?' . http_build_query(['state' => 'resolved'] + $openQuery);
 $detailQuery = ['queue_state' => $resolved ? 'resolved' : 'open'];
 if ($before !== null) {
-    $detailQuery['queue_before'] = (int) $before;
+    $detailQuery['queue_' . $cursorKey] = (int) $before;
 }
 if ($reportSearch->term !== '') $detailQuery['queue_q'] = $reportSearch->term;
 if ($reportCategory !== null) $detailQuery['queue_category'] = (int) $reportCategory['id'];
+if ($oldestFirst) $detailQuery['queue_sort'] = 'oldest';
 $detailSuffix = '?' . http_build_query($detailQuery);
 ?>
 <div class="site-workspace forum-workspace">
@@ -24,12 +31,12 @@ $detailSuffix = '?' . http_build_query($detailQuery);
     $forumWorkspaceDescription = 'Review issues awaiting a decision, or revisit resolved reports.';
     $forumWorkspaceSection = 'reports';
     $forumBackToWebsiteTools = true;
-    $forumReportsUrl = $filterPath . ($before === null ? '' : '&before=' . (int) $before);
+    $forumReportsUrl = $filterPath . ($before === null ? '' : '&' . $cursorKey . '=' . (int) $before);
     require __DIR__ . '/partials/forum-workspace.php';
     ?>
     <?php if ($reportCategory !== null): ?>
         <p>Reports in <strong class="text-break"><?= e($reportCategory['name']) ?></strong>
-            <a class="site-link" href="<?= e($queuePath . '?' . http_build_query($stateQuery + $searchQuery)) ?>">Show reports in all categories</a>
+            <a class="site-link" href="<?= e($queuePath . '?' . http_build_query($stateQuery + $searchQuery + $sortQuery)) ?>">Show reports in all categories</a>
         </p>
     <?php endif; ?>
     <details class="site-module-help">
@@ -49,9 +56,14 @@ $detailSuffix = '?' . http_build_query($detailQuery);
         <label for="report-search" class="form-label mb-0">Search thread titles or report reasons</label>
         <input type="search" id="report-search" name="q" class="form-control" maxlength="120" value="<?= e($reportSearch->value) ?>" aria-describedby="report-search-hint<?= $reportSearch->error !== '' ? ' report-search-error' : '' ?>"<?= $reportSearch->error !== '' ? ' aria-invalid="true"' : '' ?>>
         <p id="report-search-hint" class="mb-0">Search this website's <?= $resolved ? 'resolved' : 'open' ?> reports.</p>
+        <label for="report-sort" class="form-label mb-0">Report order</label>
+        <select id="report-sort" name="sort" class="form-select">
+            <option value="newest"<?= !$oldestFirst ? ' selected' : '' ?>>Newest first</option>
+            <option value="oldest"<?= $oldestFirst ? ' selected' : '' ?>>Oldest first</option>
+        </select>
         <div class="d-flex flex-wrap gap-2 align-items-center">
             <button type="submit" class="btn btn-primary">Search reports</button>
-            <?php if ($reportSearch->term !== '' || $reportSearch->error !== ''): ?><a class="site-link" href="<?= e($queuePath . '?' . http_build_query($stateQuery + $categoryQuery)) ?>">Clear search</a><?php endif; ?>
+            <?php if ($reportSearch->term !== '' || $reportSearch->error !== ''): ?><a class="site-link" href="<?= e($queuePath . '?' . http_build_query($stateQuery + $categoryQuery + $sortQuery)) ?>">Clear search</a><?php endif; ?>
         </div>
     </form>
 
@@ -59,10 +71,10 @@ $detailSuffix = '?' . http_build_query($detailQuery);
         <div class="alert alert-warning" role="alert" id="report-search-error"><?= e($reportSearch->error) ?> No report results are shown until the search is corrected.</div>
     <?php elseif ($reports === []): ?>
         <section class="site-empty-state" aria-labelledby="report-queue-empty">
-            <h2 class="h5" id="report-queue-empty"><?= $before !== null ? ($reportSearch->term !== '' ? 'No older matching reports' : 'No older reports') : ($reportSearch->term !== '' ? 'No matching reports' : ($resolved ? 'No resolved reports' : 'No open reports')) ?></h2>
+            <h2 class="h5" id="report-queue-empty"><?= $before !== null ? ('No ' . $direction . ($reportSearch->term !== '' ? ' matching reports' : ' reports')) : ($reportSearch->term !== '' ? 'No matching reports' : ($resolved ? 'No resolved reports' : 'No open reports')) ?></h2>
             <?php if ($before !== null): ?>
-                <p>There are no more reports in this group. You can return to the newest ones without changing the filter.</p>
-                <div><a class="site-link" href="<?= e($filterPath) ?>">Newest reports</a></div>
+                <p>There are no more reports in this group. You can return to the first page without changing the filter.</p>
+                <div><a class="site-link" href="<?= e($filterPath) ?>"><?= e($firstPage) ?></a></div>
             <?php elseif ($reportSearch->term !== ''): ?>
                 <p>No <?= $resolved ? 'resolved' : 'open' ?> reports match this search. Try a shorter title or reason, clear the search, or check the other status above.</p>
             <?php elseif ($resolved): ?>
@@ -89,7 +101,7 @@ $detailSuffix = '?' . http_build_query($detailQuery);
     <?php endif; ?>
 
     <nav aria-label="Report pages and forum links">
-        <?php if ($before !== null && $reports !== []): ?><a class="site-link" href="<?= e($filterPath) ?>">Newest reports</a><?php endif; ?>
-        <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($filterPath . '&before=' . (int) $nextBefore) ?>">Older reports</a><?php endif; ?>
+        <?php if ($before !== null && $reports !== []): ?><a class="site-link" href="<?= e($filterPath) ?>"><?= e($firstPage) ?></a><?php endif; ?>
+        <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($filterPath . '&' . $cursorKey . '=' . (int) $nextBefore) ?>"><?= e($nextPage) ?></a><?php endif; ?>
     </nav>
 </div>

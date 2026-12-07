@@ -21,6 +21,7 @@ $pageTitles = array_column($pages, 'title', 'id');
     </article>
     <div class="d-flex flex-wrap gap-2 my-3">
         <a class="site-link" href="<?= e($offersPath . '/' . $offer['id']) ?>">Edit draft</a>
+        <a class="site-link" href="<?= e($offersPath . '/new?copy=' . (int) $offer['id']) ?>">Make a copy</a>
         <a class="site-link" href="<?= e($offersPath) ?>">All offer drafts</a>
     </div>
 </div>

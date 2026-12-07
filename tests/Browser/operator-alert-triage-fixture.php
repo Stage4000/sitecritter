@@ -5,7 +5,8 @@ declare(strict_types=1);
 if(PHP_SAPI!=='cli') {exit(1);}
 require dirname(__DIR__).'/bootstrap.php';
 require dirname(__DIR__).'/Support/OperatorAlertQueueFixture.php';
-$fixture=new \Tests\Support\OperatorAlertQueueFixture();
+$journal=getenv('SC_OPERATOR_JOURNAL_FIXTURE')==='1' ? \Tests\Support\OperatorAlertQueueFixture::referenceFixture() : null;
+$fixture=new \Tests\Support\OperatorAlertQueueFixture(requestJournalRoot:$journal['root']??null);
 echo "{\"ready\":true}\n";
 try {
     while(($line=fgets(STDIN))!==false) {
@@ -27,4 +28,7 @@ try {
             'heads'=>$fixture->rows('operator_alert_triage_heads'),'events'=>$fixture->rows('operator_alert_triage_events'),
             'audits'=>$fixture->rows('audit_logs'),'source'=>$fixture->rows('operator_alerts')],JSON_THROW_ON_ERROR)."\n";
     }
-} finally {$fixture->close();}
+} finally {
+    $fixture->close();
+    if($journal!==null){\Tests\Support\OperatorAlertQueueFixture::closeReferenceFixture($journal['root'],$journal['file']);}
+}

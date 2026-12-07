@@ -12,11 +12,12 @@ final class StatisticsPeriod
     public function __construct(array $input, DateTimeImmutable $now)
     {
         $zone = $input['timezone'] ?? 'UTC';
-        if (!is_string($zone) || !in_array($zone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true)) {
+        if (!self::allowsTimezone($zone)) {
             throw new DomainException('Choose a valid reporting timezone.');
         }
         $this->timezone = $zone;
         $tz = new DateTimeZone($zone);
+        $this->zone = $tz;
         $today = $now->setTimezone($tz)->setTime(0, 0);
         $this->today = $today;
         $preset = $input['period'] ?? '7';
@@ -40,11 +41,21 @@ final class StatisticsPeriod
 
     private readonly DateTimeImmutable $today;
     public readonly string $timezone;
+    public readonly DateTimeZone $zone;
     public readonly string $preset;
     public readonly DateTimeImmutable $start;
     public readonly DateTimeImmutable $end;
     public readonly DateTimeImmutable $previousStart;
     public readonly int $days;
+
+    /**
+     * @phpstan-assert-if-true string $zone
+     * @psalm-assert-if-true non-empty-string $zone
+     */
+    public static function allowsTimezone(mixed $zone): bool
+    {
+        return is_string($zone) && in_array($zone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true);
+    }
 
     /** A same-length completed calendar period, preserving the reporting timezone. */
     public function adjacentQuery(bool $forward): ?string

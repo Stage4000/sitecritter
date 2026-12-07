@@ -282,6 +282,29 @@ try {
     test_assert_same('active', $pdo->query('SELECT status FROM services WHERE plan_id=2')->fetchColumn());
     test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
     test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.reactivate'")->fetchColumn());
+    $invoiceSummary = static function (int $id, int $customer = 1) use ($config): array {
+        $receiptApp = new class($config, $customer) extends Application {
+            public function __construct(array $config, private readonly int $customer) { parent::__construct($config); }
+            public function auth(): AuthService
+            {
+                return new class($this, $this->customer) extends AuthService {
+                    public function __construct(Application $app, private readonly int $customer) { parent::__construct($app); }
+                    public function refreshUser(): ?array { return $this->user(); }
+                    public function user(): ?array { return ['id'=>7, 'customer_id'=>$this->customer, 'roles'=>['customer']]; }
+                    public function hasRole(string $role): bool { return $role === 'customer'; }
+                    public function inCustomerSupport(): bool { return false; }
+                };
+            }
+        };
+        $receiptApp->router()->get('/billing/invoices/{id}/summary', [App\Controllers\CustomerController::class, 'downloadInvoiceSummary']);
+        $response = $receiptApp->router()->dispatch(new App\Http\Request('GET', '/billing/invoices/' . $id . '/summary', [], [], '', []), $receiptApp);
+        return [(new ReflectionProperty(App\Http\Response::class, 'status'))->getValue($response),
+            (new ReflectionProperty(App\Http\Response::class, 'body'))->getValue($response)];
+    };
+    [$summaryStatus, $summaryBody] = $invoiceSummary($invoice);
+    test_assert_same(200, $summaryStatus);
+    test_assert_true(!str_contains($summaryBody, 'Recorded hosting period:'));
+    test_assert_same(404, $invoiceSummary($invoice, 2)[0]);
     // Exercise the native admission/billing boundary against the original signed fixture payment.
     $pdo->exec("UPDATE subscriptions SET status='pending_activation',next_invoice_at=NULL WHERE id=" . $subscription['id']);
     $clock = new App\Services\RawHostingAvailabilityBilling();
@@ -368,6 +391,9 @@ try {
     test_assert_same('2026-10-31 12:00:00.000000', $covered['starts_at_utc']);
     test_assert_same('2026-11-30 12:00:00.000000', $covered['ends_at_utc']);
     test_assert_same(1250, (int) $covered['amount_cents']);
+    [$summaryStatus, $summaryBody] = $invoiceSummary($invoice);
+    test_assert_same(200, $summaryStatus);
+    test_assert_true(str_contains($summaryBody, "Recorded hosting period: First prepaid period\nCoverage starts: 2026-10-31 12:00:00 UTC\nCoverage ends (exclusive): 2026-11-30 12:00:00 UTC"));
     test_assert_same('USD', $covered['currency']);
     test_assert_same('2026-11-30 12:00:00', $pdo->query('SELECT next_invoice_at FROM subscriptions WHERE id=' . $subscription['id'])->fetchColumn());
     test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='raw_hosting_coverage_started'")->fetchColumn());
@@ -452,9 +478,13 @@ try {
     test_assert_same('6.46', (string) $bridge['total_amount']);
     test_assert_same(646, (int) $bridge['amount_cents']);
     test_assert_same('unpaid', $bridge['status']);
+    test_assert_same(404, $invoiceSummary((int)$bridge['invoice_id'])[0]);
     $pdo->exec('SET timestamp = 1796299200'); // December 3 at 12:00 UTC.
     $pay('paid', 646, (int) $bridge['invoice_id']);
     $pay('paid', 646, (int) $bridge['invoice_id']);
+    [$summaryStatus, $summaryBody] = $invoiceSummary((int)$bridge['invoice_id']);
+    test_assert_same(200, $summaryStatus);
+    test_assert_true(str_contains($summaryBody, "Recorded hosting period: Prorated period to the next billing month\nCoverage starts: 2026-11-15 12:00:00 UTC\nCoverage ends (exclusive): 2026-12-01 00:00:00 UTC"));
     $afterBridge = $pdo->query('SELECT current_period_starts_at,current_period_ends_at,next_invoice_at FROM subscriptions WHERE service_id=' . $other)->fetch(PDO::FETCH_ASSOC);
     test_assert_same(['current_period_starts_at'=>'2026-11-15 12:00:00', 'current_period_ends_at'=>'2026-12-01 00:00:00',
         'next_invoice_at'=>'2026-12-01 00:00:00'], $afterBridge);

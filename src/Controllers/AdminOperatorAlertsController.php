@@ -11,6 +11,7 @@ use App\Services\OperatorAlertConflict;
 use App\Services\OperatorAlertFilters;
 use App\Services\OperatorAlertQueueService;
 use App\Services\PlatformSuperAdmin;
+use App\Services\PlatformFailureJournal;
 use DomainException;
 use InvalidArgumentException;
 use Throwable;
@@ -22,15 +23,22 @@ final class AdminOperatorAlertsController
 
     public function __construct(private readonly Application $app) {}
 
+    /**
+     * Routed by the controller dispatcher for GET /admin/alerts.
+     * @psalm-api
+     */
     public function index(Request $request): Response
     {
         try {
             $actor=$this->actor();
+            $reference=$request->input('request_ref');
+            if ($reference !== null) { return $this->requestReference($reference); }
             $filters=$this->filters($request);
             $before=$this->cursor($request->input('before'));
             $listing=(new OperatorAlertQueueService($this->app))->listing($actor,$filters,$before);
             return $this->app->render('admin/operator-alerts',$listing+[
                 'queuePath'=>'/admin/alerts',
+                'requestReferencesEnabled'=>$this->app->config('platform_failure_capture', false) === true,
                 'filterSuffix'=>$this->suffix($filters),
                 'detailSuffix'=>$this->suffix($filters,$before),
                 'filtersActive'=>$filters!==self::DEFAULTS,
@@ -38,6 +46,36 @@ final class AdminOperatorAlertsController
         } catch (InvalidArgumentException) { return $this->unavailable(422); }
         catch (DomainException $error) { return $this->unavailable($error->getCode()===404?404:403); }
         catch (Throwable) { return $this->unavailable(503); }
+    }
+
+    private function requestReference(mixed $raw): Response
+    {
+        if ($this->app->config('platform_failure_capture', false) !== true) {
+            return $this->unavailable(404);
+        }
+        $value = is_string($raw) && strlen($raw) <= 96 ? strtolower(trim($raw)) : null;
+        $lookup = ['status'=>'start','record'=>null];
+        $status = 200;
+        if ($value !== '') {
+            if ($value === null || preg_match('/\A[a-f0-9]{24}\z/D', $value) !== 1) {
+                $lookup['status'] = 'invalid';
+                $status = 422;
+                $value = '';
+            } else {
+                $journal = new PlatformFailureJournal($this->app->config('paths.root', ''));
+                $lookup = $journal->lookup($value);
+                $status = match ($lookup['status']) {
+                    'found' => 200,
+                    'missing' => 404,
+                    'invalid' => 422,
+                    'unavailable' => 503,
+                };
+            }
+        }
+        return $this->app->render('admin/operator-alerts', [
+            'requestReferenceLookup' => $lookup,
+            'requestReferenceValue' => $value,
+        ], $status)->withHeaders(self::HEADERS);
     }
 
     public function show(Request $request): Response

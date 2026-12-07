@@ -18,7 +18,7 @@ return [
             test_assert_same('no-referrer',$headers['Referrer-Policy']);
             test_assert_same('nosniff',$headers['X-Content-Type-Options']);
             test_assert_true(str_contains($headers['Content-Security-Policy'],"default-src 'none'"));
-            test_assert_true(str_contains($headers['Content-Security-Policy'],"form-action 'none'"));
+            test_assert_true(str_contains($headers['Content-Security-Policy'],str_contains($path, '/threads/') ? "form-action 'none'" : "form-action 'self'"));
             test_assert_same((string)strlen($body),$headers['Content-Length']);
             foreach (['PRIVATE','owner@example.invalid','/services/','/admin','/login','_csrf','<script','cdn.jsdelivr.net','Preview before publishing'] as $forbidden) {
                 test_assert_true(!str_contains($body,$forbidden),'Public response contains excluded owner/private context.');
@@ -33,6 +33,58 @@ return [
         test_assert_true(str_contains($thread,'Opening &lt;script&gt;window.injected=true&lt;/script&gt;'));
         test_assert_same(0,$f->identityRefreshes);
         test_assert_same($baseline,[$f->rows('forum_publications'),$f->rows('audit_logs')]);
+    },
+    'Public Forum searches only approved opening messages, supports categories and retains a literal query' => static function (): void {
+        $f = new ForumPublicationFixture();
+        $f->pdo->exec("INSERT INTO forum_categories VALUES(34,20,'Events','events','Public event category',0,1)");
+        $f->pdo->exec("UPDATE forum_threads SET category_id=34,title='Café schedule',body_text='Doors open before the showcase' WHERE id=101");
+        $p = $f->publish([100,101]);
+        $f->actor = null;
+        $base = '/community/'.$p['key'];
+        $before = [$f->rows('forum_publications'),$f->rows('audit_logs')];
+        [$status,$headers,$html] = $f->dispatch('GET',$base,[],['q'=>'  CAFÉ  ']);
+        test_assert_same(200,$status);
+        test_assert_same('noindex, follow',$headers['X-Robots-Tag']);
+        test_assert_true(str_contains($html,'1 matching discussion'));
+        test_assert_true(str_contains($html,'/threads/101?q=CAF%C3%89'));
+        test_assert_true(!str_contains($html,'/threads/100'));
+        [$head,$headHeaders,$empty] = $f->dispatch('HEAD',$base,[],['q'=>'  CAFÉ  ']);
+        test_assert_same($status,$head);
+        test_assert_same($headers,$headHeaders);
+        test_assert_same('', $empty);
+        $scope = $f->dispatch('GET',$base.'/categories/30',[],['q'=>'café'])[2];
+        test_assert_true(str_contains($scope,'No published discussions match this search in this category.'));
+        test_assert_true(!str_contains($scope,'/threads/101'));
+        $opening = $f->dispatch('GET',$base.'/categories/30',[],['q'=>'INJECTED=TRUE'])[2];
+        test_assert_true(str_contains($opening,'/threads/100?q=INJECTED%3DTRUE'));
+        $f->pdo->exec("UPDATE forum_threads SET body_text='Changed to private unpublished revision' WHERE id=100");
+        test_assert_same($opening,$f->dispatch('GET',$base.'/categories/30',[],['q'=>'INJECTED=TRUE'])[2]);
+        $thread = $f->dispatch('GET',$base.'/threads/100',[],['q'=>'INJECTED=TRUE'])[2];
+        test_assert_true(str_contains($thread,'/categories/30?q=INJECTED%3DTRUE'));
+        test_assert_true(!str_contains($thread,'role="search"'));
+        foreach (['HIDDEN REPLY','MODERATION REASON','%','private unpublished revision','<b>shape & angle</b>'] as $query) {
+            [$status,,$none] = $f->dispatch('GET',$base,[],['q'=>$query]);
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($none,'0 matching discussions'));
+            test_assert_true(!str_contains($none,'/threads/100'));
+            test_assert_true(!str_contains($none,'<b>shape'));
+        }
+        test_assert_same($before,[$f->rows('forum_publications'),$f->rows('audit_logs')]);
+        test_assert_same(0,$f->identityRefreshes);
+    },
+    'Public Forum rejects invalid queries with native search recovery and never echoes invalid input' => static function (): void {
+        $f = new ForumPublicationFixture();
+        $p = $f->publish();
+        $f->actor = null;
+        $path = '/community/'.$p['key'].'/categories/30';
+        foreach ([['hidden'],str_repeat('é',121),"test\ninput",chr(255)] as $invalid) {
+            [$status,$headers,$html] = $f->dispatch('GET',$path,[],['q'=>$invalid]);
+            test_assert_same(422,$status);
+            test_assert_same('noindex, follow',$headers['X-Robots-Tag']);
+            test_assert_true(str_contains($html,'Enter up to 120 characters'));
+            test_assert_true(str_contains($html,'action="'.$path.'#discussion-results"'));
+            test_assert_true(str_contains($html,'name="q" id="discussion-search" value=""'));
+        }
     },
     'Public Forum HEAD matches GET status headers and length while returning zero body bytes' => static function (): void {
         $f=new ForumPublicationFixture();$p=$f->publish();$f->actor=null;$base='/community/'.$p['key'];

@@ -51,7 +51,8 @@ function forum_fixture(AuthService $auth, ?PDO $connection = null): Application
         CREATE TABLE forum_threads (
             id INTEGER PRIMARY KEY, category_id INTEGER NOT NULL REFERENCES forum_categories(id) ON DELETE CASCADE,
             create_key TEXT NOT NULL UNIQUE, title TEXT NOT NULL, body_text TEXT NOT NULL,
-            is_locked INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1
+            is_locked INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1,
+            followup_completed_at TEXT, followup_revision INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE forum_thread_reports (
             id INTEGER PRIMARY KEY, thread_id INTEGER NOT NULL REFERENCES forum_threads(id) ON DELETE CASCADE,

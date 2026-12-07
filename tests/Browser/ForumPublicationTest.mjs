@@ -82,7 +82,7 @@ async function confirmPublish(page) {
     await page.getByRole('heading', { name: 'Current public copy', exact: true }).waitFor();
 }
 async function publicPrivacy(page) {
-    assert.equal(await page.locator('script,form,[data-panel-menu]').count(), 0);
+    assert.equal(await page.locator('script,form[method="post"],[data-panel-menu]').count(), 0);
     assert.equal(await page.locator('a[href^="/services/"],a[href^="/admin"]').count(), 0);
     const html = await page.content();
     for (const secret of ['PRIVATE HIDDEN REPLY', 'PRIVATE VISIBLE REPLY', 'PRIVATE REPORT EVIDENCE', 'PRIVATE MODERATION REASON',
@@ -133,10 +133,26 @@ for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'd
         const visitor = await context.newPage(); await visitor.goto(publicUrl);
         await publicPrivacy(visitor); await capture(visitor, 'public-index', width, theme);
         assert.equal(await visitor.getByText('Read-only community', { exact: true }).isVisible(), true);
-        assert.equal(await visitor.locator('main form').count(), 0);
+        const expectedDiscussions = await visitor.locator('.threads .thread-link').count();
+        assert.ok(expectedDiscussions > 0);
+        const publicSearch = visitor.getByLabel('Search published discussions', { exact: true });
+        await publicSearch.fill('NO SUCH PUBLIC DISCUSSION');
+        await activate(visitor, visitor.getByRole('button', { name: 'Search', exact: true }));
+        await visitor.getByText('0 matching discussions', { exact: true }).waitFor();
+        const clearSearch = visitor.getByRole('link', { name: 'Clear search', exact: true });
+        await activate(visitor, clearSearch);
+        assert.equal(await publicSearch.inputValue(), '');
+        assert.equal(await visitor.locator('.threads .thread-link').count(), expectedDiscussions);
+        await publicSearch.fill('INJECTED=TRUE');
+        await activate(visitor, visitor.getByRole('button', { name: 'Search', exact: true }));
+        await visitor.getByText('1 matching discussion', { exact: true }).waitFor();
         await activate(visitor, visitor.getByRole('link', { name: 'Welcome <group>', exact: true }));
+        assert.equal(await publicSearch.inputValue(), 'INJECTED=TRUE');
+        await visitor.getByText('1 matching discussion', { exact: true }).waitFor();
         await capture(visitor, 'public-category', width, theme);
         await activate(visitor, visitor.getByRole('link', { name: 'Welcome <thread>', exact: true }));
+        assert.equal(await visitor.locator('main form').count(), 0);
+        assert.equal(new URL(await visitor.getByRole('link', { name: 'Welcome <group>', exact: true }).getAttribute('href'), origin).searchParams.get('q'), 'INJECTED=TRUE');
         await publicPrivacy(visitor); await capture(visitor, 'public-thread', width, theme);
         await fixture({ privateEdit: { title: 'Changed private title', body: 'Changed private opening message' } });
         await visitor.reload(); await visitor.getByRole('heading', { name: 'Welcome <thread>', exact: true }).waitFor();

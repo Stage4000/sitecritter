@@ -20,7 +20,7 @@ final class PaidAccessOffers
     {
     }
 
-    /** @return array<mixed> */
+    /** @return array{service:array{id:int},website:array<mixed>,canEdit:bool,offer:array<mixed>|null,offers:list<array<mixed>>,pages:list<array<mixed>>,before:?int,nextBefore:?int,canAcceptPayments:bool} */
     public function workspace(int $customerId, int $serviceId, ?int $offerId, ?int $before, bool $list): array
     {
         $site = $this->ownedSite($customerId, $serviceId);

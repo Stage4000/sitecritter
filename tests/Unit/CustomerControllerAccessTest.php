@@ -35,7 +35,7 @@ return [
                 foreach (['dashboard', 'catalog', 'createOrder', 'startStripeCheckout', 'enrollBuilder',
                     'attachDomain', 'searchDomain', 'registerDomain', 'renewDomain', 'syncDomain',
                     'verifyDomain', 'requestSsl', 'createMailbox', 'updateMailboxPassword',
-                    'updateMailboxStatus', 'updateMailboxResponder', 'createForwarder'] as $method) {
+                    'updateMailboxStatus', 'updateMailboxResponder', 'createForwarder', 'updateForwarderStatus', 'updateForwarderDestination'] as $method) {
                     $app->destination = '';
                     $controller->{$method}($request);
                     test_assert_same(in_array('admin', $identity['roles'] ?? [], true) ? '/admin' : '/login', $app->destination, $method);
@@ -47,7 +47,7 @@ return [
             test_assert_same('/catalog', $app->destination);
             foreach (['createMailbox' => 'business-email', 'updateMailboxPassword' => 'business-email',
                 'updateMailboxStatus' => 'business-email', 'updateMailboxResponder' => 'business-email',
-                'createForwarder' => 'forwarders'] as $method => $section) {
+                'createForwarder' => 'forwarders', 'updateForwarderStatus' => 'forwarders', 'updateForwarderDestination' => 'forwarders'] as $method => $section) {
                 $controller->{$method}($request);
                 test_assert_same('/services/10#' . $section, $app->destination, $method);
                 test_assert_same($section, $_SESSION['customer_mail_feedback']['section']);
@@ -84,6 +84,9 @@ return [
                     public function updateAutoresponder(int $customerId, int $serviceId, int $mailboxId, array $input, ?int $actorUserId): void {
                         test_assert_same([3, 10, 42, 7], [$customerId, $serviceId, $mailboxId, $actorUserId]);
                     }
+                    public function setForwarderPaused(int $customerId, int $serviceId, int $forwarderId, bool $paused, int $actorUserId): void {
+                        test_assert_same([3,10,43,true,7], [$customerId,$serviceId,$forwarderId,$paused,$actorUserId]);
+                    }
                     public function createForwarder(int $customerId, int $serviceId, array $input, ?int $actorUserId): int {
                         test_assert_same([3, 10, 7], [$customerId, $serviceId, $actorUserId]);
                         return 1;
@@ -116,6 +119,8 @@ return [
             $post = new App\Http\Request('POST', '/services/10/forwarders', [], ['_csrf' => csrf_token()], '', [], [], ['id' => '10']);
             $controller->createForwarder($post);
             test_assert_same('/services/10#forwarders', $app->destination);
+
+            test_assert_same('/services/10#forwarders', $app->destination);
             $other = new App\Http\Request('GET', '/services/11', [], [], '', [], [], ['id' => '11']);
             $controller->serviceDetail($other);
             test_assert_same(null, $app->viewData['mail_action_feedback']);
@@ -145,6 +150,13 @@ return [
             test_assert_same('/services/10?mailbox_search=Billing%20%26%20accounts&forwarder_search=orders%40&mailbox_state=suspended#business-email', $app->destination);
             $controller->updateMailboxStatus(new App\Http\Request('POST', $statusPath, [], $statusBody + ['_csrf' => csrf_token()], '', [], [], $mailRoute));
             test_assert_same('/services/10?mailbox_search=Billing%20%26%20accounts&forwarder_search=orders%40#mailbox-address-42', $app->destination);
+            $forwarderPost = new App\Http\Request('POST', '/services/10/forwarders/43/status', [], [
+                '_csrf'=>$_SESSION['_csrf_token'], 'forwarder_action'=>'pause',
+                'forwarder_search'=>'sales@', 'mailbox_search'=>'accounts', 'return_to'=>'https://unrelated.invalid',
+            ], '', [], [], ['id'=>'10','forwarderId'=>'43']);
+            $controller->updateForwarderStatus($forwarderPost);
+            test_assert_same('/services/10?mailbox_search=accounts&forwarder_search=sales%40#forwarder-address-43', $app->destination);
+            test_assert_same('Forwarder paused.', $_SESSION['customer_mail_feedback']['message']);
         } finally {
             $_SESSION = $session;
         }

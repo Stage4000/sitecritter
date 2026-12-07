@@ -10,6 +10,7 @@ use App\Http\Response;
 use App\Services\ForumPublicationService;
 use App\Services\ForumPublicationUrls;
 use App\Services\ForumPublicRenderer;
+use App\Services\ForumReadingSearch;
 use DomainException;
 use InvalidArgumentException;
 use Throwable;
@@ -58,13 +59,24 @@ final class PublicForumController
                     return $this->unavailable($request, 404);
                 }
             }
+            $query = '';
+            $status = 200;
+            $searchError = null;
+            try {
+                $query = ForumReadingSearch::normalize($request->input('q'));
+            } catch (InvalidArgumentException $error) {
+                $status = 422;
+                $searchError = $error->getMessage();
+            }
             $html = (new ForumPublicRenderer())->render(
                 $reading['snapshot'],
                 static fn (string $page, ?int $pageId = null): string => ForumPublicationUrls::path($key, $page, $pageId),
                 $kind,
-                $id
+                $id,
+                query: $query,
+                searchError: $searchError
             );
-            return $this->document($request, $html, 200);
+            return $this->document($request, $html, $status, $kind !== 'thread', $query !== '' || $searchError !== null);
         } catch (DomainException | InvalidArgumentException) {
             return $this->unavailable($request, 404);
         } catch (Throwable) {
@@ -72,10 +84,17 @@ final class PublicForumController
         }
     }
 
-    private function document(Request $request, string $html, int $status): Response
+    private function document(Request $request, string $html, int $status, bool $searchForm = false, bool $noIndex = false): Response
     {
+        $headers = self::HEADERS;
+        if ($searchForm) {
+            $headers['Content-Security-Policy'] = str_replace("form-action 'none'", "form-action 'self'", $headers['Content-Security-Policy']);
+        }
+        if ($noIndex) {
+            $headers['X-Robots-Tag'] = 'noindex, follow';
+        }
         return new Response($request->method() === 'HEAD' ? '' : $html, $status,
-            self::HEADERS + ['Content-Length' => (string) strlen($html)]);
+            $headers + ['Content-Length' => (string) strlen($html)]);
     }
 
     private function unavailable(Request $request, int $status): Response

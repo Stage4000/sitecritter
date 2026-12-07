@@ -37,13 +37,14 @@ final class StoreCatalogQuery
     }
 
     /** Sort the published list before pagination; returning zero keeps snapshot order on a tie.
-     * @param list<array<mixed>> $products
-     * @return list<array<mixed>>
+     * @template T of array<mixed>
+     * @param list<T> $products
+     * @return list<T>
      */
     public static function sorted(array $products, string $sort): array
     {
-        if ($sort === 'catalog') { return $products; }
         if (!array_key_exists($sort, self::SORT_LABELS)) { throw new InvalidArgumentException('Unknown catalog sort order.'); }
+        if ($sort === 'catalog') { return $products; }
 
         if ($sort === 'name') {
             usort($products, static fn(array $a, array $b): int =>
