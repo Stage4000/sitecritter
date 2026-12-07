@@ -62,7 +62,14 @@ while (($line = fgets(STDIN)) !== false) {
     $data = ['app' => $app, 'authUser' => $authUser, 'flashes' => [], 'services' => $services,
         'invoices' => [], 'subscriptions' => [], 'notifications' => []];
     if ($path === '/dashboard') {
-        if (($query['invoice_fixture'] ?? null) === '1') {
+        $websiteStates = ($input['websiteStates'] ?? false) === true;
+        if ($websiteStates) {
+            $data['services'][] = array_replace($website, ['id' => 30, 'name' => 'Paused website',
+                'status' => 'suspended', 'dashboard_domains' => ['paused.example.invalid'], 'onboarding' => []]);
+            $data['services'][] = array_replace($website, ['id' => 31, 'name' => 'New website',
+                'status' => 'provisioning', 'dashboard_domains' => [], 'onboarding' => []]);
+        }
+        if (($query['invoice_fixture'] ?? null) === '1' || $websiteStates) {
             $invoice = ['order_type' => 'renewal', 'due_at' => '2026-12-10', 'total_amount' => 19.00, 'paid_at' => null];
             $data['invoices'] = [
                 ['id' => 41, 'status' => 'unpaid'] + $invoice,
@@ -72,6 +79,8 @@ while (($line = fgets(STDIN)) !== false) {
             ];
         }
         $data['serviceSearch'] = App\Services\DashboardServiceSearch::query($query['service_search'] ?? null);
+        $data['websiteStatus'] = App\Services\DashboardWebsiteFilter::query($query['website_status'] ?? null);
+        if ($websiteStates) $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
         $content = $app->view()->renderStandalone('customer/dashboard', $data);
     } else {
         $service = $path === '/services/10' ? $website : $email;

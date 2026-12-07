@@ -12,10 +12,10 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,{width=390,theme='light',javascript=true}={}) {
+async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false}={}) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url))]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
-    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
+    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
     const context=await browser.newContext({viewport:{width,height:950},colorScheme:javascript?(theme==='light'?'dark':'light'):theme,javaScriptEnabled:javascript});
     if(javascript)await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
     t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);assert.equal(stderr,'');});
@@ -421,6 +421,34 @@ test('customer dashboard searches saved names and domains and can clear the sear
     await input.waitFor();
     assert.equal(await input.inputValue(),'');
     assert.equal(await page.getByRole('article',{name:'First email service'}).count(),1);
+});
+
+test('dashboard status takes owners straight to matching websites and keeps invoice search intact',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,websiteStates:true});
+    await page.goto(origin+'/dashboard?service_search=first&invoice_search=44');
+    const direct=page.getByRole('link',{name:'Show the website that needs attention',exact:true});
+    await follow(page,direct,origin+'/dashboard?invoice_search=44&website_status=attention#websites');
+    const status=page.getByRole('navigation',{name:'Website status',exact:true});
+    const websites=page.getByRole('region',{name:'Your websites',exact:true});
+    assert.equal(await status.getByRole('link',{name:'Needs attention',exact:true}).getAttribute('aria-current'),'true');
+    assert.equal(await websites.getByRole('article',{name:'Paused website',exact:true}).count(),1);
+    assert.equal(await websites.getByRole('article',{name:'First website',exact:true}).count(),0);
+    assert.equal(await page.getByRole('article',{name:'First email service',exact:true}).count(),1);
+    assert.equal(await page.getByLabel('Find by invoice number or billed service').inputValue(),'44');
+    const search=page.getByRole('search',{name:'Find a service'});
+    await search.getByRole('searchbox').fill('first');
+    await Promise.all([
+        page.waitForURL(url=>url.searchParams.get('website_status')==='attention'&&url.searchParams.get('service_search')==='first'&&url.hash==='#services'),
+        search.getByRole('button',{name:'Search',exact:true}).press('Enter'),
+    ]);
+    assert.equal(await websites.getByText('No websites match this status and search.',{exact:true}).count(),1);
+    await search.getByRole('link',{name:'Clear search',exact:true}).press('Enter');
+    await page.waitForURL(url=>!url.searchParams.has('service_search')&&url.searchParams.get('website_status')==='attention');
+    await follow(page,status.getByRole('link',{name:'In setup',exact:true}),origin+'/dashboard?invoice_search=44&website_status=setup#websites');
+    assert.equal(await websites.getByRole('article',{name:'New website',exact:true}).count(),1);
+    await follow(page,status.getByRole('link',{name:'All websites',exact:true}),origin+'/dashboard?invoice_search=44#websites');
+    assert.equal(await websites.getByRole('article').count(),3);
+    await fits(page);
 });
 
 test('domain setup separates registrar errors from DNS and HTTPS without exposing provider diagnostics',async t=>{
