@@ -862,3 +862,19 @@ test('mailbox domain filter selects the exact saved domain at 320px without Java
     assert.equal(await page.getByRole('region',{name:'info@first.example.invalid',exact:true}).count(),1);
     await fits(page);
 });
+
+test('saved DNS export link reflects the displayed filters on a phone without JavaScript',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/10?dns_type=TXT&dns_host=selector#dns-records');
+    const dns=page.locator('#dns-records');
+    const exportLink=dns.getByRole('link',{name:'Download shown DNS records (.csv)',exact:true});
+    assert.equal(await exportLink.getAttribute('href'),'/services/10?download_dns=1&dns_type=TXT&dns_host=selector');
+    assert.ok((await exportLink.boundingBox()).height>=44);
+    assert.equal(await dns.getByRole('list',{name:'Saved DNS records'}).getByRole('listitem').count(),1);
+    await dns.getByRole('link',{name:'Show all saved records',exact:true}).press('Enter');
+    await page.waitForURL(origin+'/services/10#dns-records');
+    assert.equal(await exportLink.getAttribute('href'),'/services/10?download_dns=1');
+    await page.goto(origin+'/services/10?dns_type=TXT&dns_host=no-matches#dns-records');
+    assert.equal(await exportLink.count(),0);
+    await fits(page);
+});
