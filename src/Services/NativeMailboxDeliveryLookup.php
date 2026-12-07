@@ -8,8 +8,8 @@ use PDO;
 use RuntimeException;
 
 /**
- * Source-only recipient authority for the private native-mail pilot.
- * There is no daemon entry point, credential lookup, forwarding or transport.
+ * Read-only recipient authority for the private native-mail pilot.
+ * The manually enabled preview CLI has no daemon, credential lookup or transport.
  */
 final class NativeMailboxDeliveryLookup
 {
@@ -27,8 +27,8 @@ final class NativeMailboxDeliveryLookup
     public function recipient(string $address): ?array
     {
         if (strlen($address) > 254 || preg_match('/\A([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)@([a-z0-9.-]+)\z/iD', $address, $parts) !== 1
-            || !str_contains($parts[2], '.') || !filter_var($address, FILTER_VALIDATE_EMAIL)
-            || !filter_var($parts[2], FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
+            || !str_contains($parts[2], '.') || filter_var($address, FILTER_VALIDATE_EMAIL) === false
+            || filter_var($parts[2], FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) === false) {
             return null;
         }
 

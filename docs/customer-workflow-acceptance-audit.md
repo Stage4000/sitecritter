@@ -365,3 +365,13 @@ permanent recipient rejection. It is not connected to Postfix, Dovecot, DNS or
 any listener. Maildir isolation and permissions, delivery-time authority, IMAP
 and SMTP authentication, aliases and forwards still require protected native
 integration and synthetic pilot verification.
+
+A private pilot operator can exercise the lookup with
+`bin/mailbox-recipient-plan.php CUSTOMER_ID EMAIL_SERVICE_ID`, passing a single
+recipient on stdin. It refuses unless `SITECRITTER_PRIVATE_MAIL_PILOT=1` and a
+dedicated local read-only database account is supplied via
+`SITECRITTER_PILOT_MAIL_{DSN,DB_USER,DB_PASSWORD}`. The database endpoint must be
+a Unix socket. Outside the exact expected customer/service scope, it returns
+only an ineligible decision. A database outage exits 75 with no recipient or
+database details. Keep the preview on the isolated pilot; it never opens a
+listener, modifies an inbox, authenticates a user or sends a message.
