@@ -17,7 +17,8 @@ class FormService
     public const INPUT_LENGTH_ERROR = 'One or more fields are too long. Check the character limits in the form.';
     public const UNEXPECTED_FIELD_ERROR = 'This form could not be submitted.';
     public const TARGET_CHANGED_ERROR = 'The form changed before your message was saved.';
-    public const int INBOX_PAGE_SIZE = 25;
+    /** @var int */
+    public const INBOX_PAGE_SIZE = 25;
 
     /** Uses m for the receipt and p for its same-site, left-joined live page. */
     public const RECEIPT_SCOPE = '((p.id IS NOT NULL AND ((m.source_page_id IS NULL AND m.source_page_title IS NULL)
