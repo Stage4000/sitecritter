@@ -195,6 +195,28 @@ for (const width of [390, 1440]) {
     });
 }
 
+test('Builder publishes nothing when opening the public Store link helper in another tab',{timeout:30000},async t=>{
+    const {page,editor,responses}=await environment(t,390);
+    await page.goto(origin+editor);
+    const state=responses[0].state;
+    const draft=page.locator('[name="form_heading"]');
+    await draft.fill('Keep this unsaved Builder edit');
+    const link=page.getByRole('link',{name:'Get published Store link (new tab)',exact:true});
+    assert.equal(await link.getAttribute('href'),root+'/store/publication?for=builder-link');
+    const pending=page.waitForEvent('popup');
+    await link.press('Enter');
+    const popup=await pending;
+    const shareUrl=origin+root+'/store/publication?for=builder-link';
+    // A noopener popup can emit before its initial empty document navigates.
+    await popup.waitForURL(shareUrl,{waitUntil:'domcontentloaded'});
+    assert.equal(popup.url(),shareUrl);
+    assert.equal(await popup.evaluate(()=>window.opener),null);
+    assert.equal(page.url(),origin+editor);
+    assert.equal(await draft.inputValue(),'Keep this unsaved Builder edit');
+    assert.deepEqual(responses.at(-1).state,state);
+    await popup.close();
+    // The test ends without saving or discarding the open draft through app code.
+});
 test('fixture teardown drains a late iframe preview request before PHP exits', { timeout: 30000 }, async t => {
     const { page, editor, lifecycle } = await environment(t, 390);
     await page.goto(origin + editor);

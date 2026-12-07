@@ -449,3 +449,21 @@ reader. Existing live membership, tenant and in-house checks still authorize the
 request independently. Transient failures restore the applied filter and leave
 the displayed page intact. Access loss, account changes and private page resets
 clear the reading control with the rest of the inbox.
+
+
+### Latest ticket activity
+
+The queue can show **Latest activity first** alongside the default newest-ticket
+order. This is display-only: changing the sort does not acknowledge messages,
+clear a reply draft, send notifications or change assignments. The saved ticket
+update time includes replies, internal notes and changes to assignment or status.
+Use First page to return to the newest activity if a ticket moves while browsing.
+
+Activity paging uses both the last row's update time and ticket ID. Ties keep
+a stable order; the query stays scoped to the selected workspace and the
+existing server-verified search, status, assignment and per-agent read filters.
+This is a live queue, not a historical snapshot: a new update can move a ticket
+to an earlier page. The existing explicit Support schema installer adds the
+workspace/activity/id index for new or existing installations; reads never
+perform schema changes. Use the normal deployment procedure before enabling
+any updated installation; this change does not alter access or trusted devices.

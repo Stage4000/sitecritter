@@ -1,0 +1,9 @@
+#cloud-config
+hostname: sc-resolute-imap-fixture
+package_update: false
+package_upgrade: false
+ssh_pwauth: false
+bootcmd:
+  - [ /bin/bash, -c, 'if test "$(ls -1 /sys/class/net)" = lo; then systemctl mask --runtime --now systemd-networkd-wait-online.service; fi' ]
+runcmd:
+  - [ /bin/bash, -c, 'mkdir -p /mnt/sc-boot; if mount -o ro,nodev,nosuid,noexec /dev/disk/by-label/SC_IMAP_FIXTURE /mnt/sc-boot; then /bin/bash /mnt/sc-boot/mail/guest.sh; else echo SC_IMAP_MEDIA_UNAVAILABLE >/dev/ttyS0; systemctl poweroff --no-block; fi' ]

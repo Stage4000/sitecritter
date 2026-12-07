@@ -671,7 +671,9 @@ jobs:
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
-        run: php tests/Integration/LifecycleConcurrencyTest.php
+        run: |
+          php tests/Integration/LifecycleConcurrencyTest.php
+          php tests/Integration/MailboxSeatConcurrencyTest.php
 
       - name: Run disposable MariaDB frontend activation contention regressions
         if: inputs.lane == 'Backend'

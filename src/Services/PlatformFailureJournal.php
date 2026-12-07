@@ -16,8 +16,11 @@ final class PlatformFailureJournal
     private const JOURNAL_BYTES = 65536;
     private const REGULAR_FILE = 0100000;
 
-    public function __construct(private readonly string $root)
+    private readonly string $root;
+
+    public function __construct(mixed $root)
     {
+        $this->root = is_string($root) ? $root : '';
     }
 
     public function record(Throwable $failure): ?string
