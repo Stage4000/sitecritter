@@ -27,15 +27,10 @@
         $isEmailService = $service['service_type'] === 'email_service';
         $emailDirectory = $emailDirectoryFilters ?? \App\Services\EmailDirectorySearch::apply($service, null, null);
         $isWebsiteService = $service['service_type'] === 'website_hosting';
-        $primaryTlsDomain = null;
+        $tlsTarget = \App\Services\PrimarySslRequest::primaryRequestTarget($isWebsiteService ? array_filter($service['domains'], 'is_array') : []);
+        $primaryTlsDomain = $tlsTarget['domain'];
         $certificateRequests = [];
         if ($isWebsiteService) {
-            foreach ($service['domains'] as $domain) {
-                if ((int) $domain['is_primary'] === 1) {
-                    $primaryTlsDomain = $domain;
-                    break;
-                }
-            }
             foreach ($service['certificates'] as $certificate) {
                 $certificateDomainId = (int) ($certificate['domain_id'] ?? 0);
                 if ($certificateDomainId > 0 && $certificate['status'] === 'active') {
@@ -726,6 +721,7 @@
             $primaryCertificateState = $primaryTlsDomain === null ? null : ($certificateRequests[(int) $primaryTlsDomain['id']] ?? null);
             $httpsSummary = !$isWebsiteService ? ($parentId > 0 ? 'Managed on the linked website' : 'Linked website unavailable')
                 : match (true) {
+                    $tlsTarget['ambiguous'] => 'Primary domains need review',
                     $primaryTlsDomain === null => 'Primary domain needed',
                     $primaryCertificateState === 'active' => 'Certificate on record',
                     $primaryCertificateState === 'pending' => 'Certificate request pending',
@@ -742,7 +738,10 @@
                     <h2 class="h5 mb-3">SSL certificates</h2>
                     <?php if ($isWebsiteService): ?>
                         <div class="mb-3">
-                            <?php if ($primaryTlsDomain === null): ?>
+                            <?php if ($tlsTarget['ambiguous']): ?>
+                                <p class="small text-muted mb-2">More than one domain is marked primary. Review your connected domains before requesting a certificate for the primary domain.</p>
+                                <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#domains">Review connected domains</a>
+                            <?php elseif ($primaryTlsDomain === null): ?>
                                 <p class="small text-muted mb-2">Connect a primary domain before requesting a certificate.</p>
                                 <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#primary-domain">Connect a domain</a>
                             <?php else: ?>
@@ -758,6 +757,7 @@
                                     <form method="post" action="/services/<?= e((string) $service['id']) ?>/ssl/request" class="m-0">
                                         <?= csrf_input() ?>
                                         <input type="hidden" name="domain_id" value="<?= (int) $primaryTlsDomain['id'] ?>">
+                                        <input type="hidden" name="certificate_scope" value="primary">
                                         <button class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" type="submit">Request for primary domain</button>
                                     </form>
                                 <?php endif; ?>

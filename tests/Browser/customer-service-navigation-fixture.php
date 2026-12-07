@@ -114,6 +114,9 @@ while (($line = fgets(STDIN)) !== false) {
                 $service['certificates'][] = array_replace($website['certificates'][0], ['id' => 42,
                     'domain_id' => 22, 'common_name' => 'second.example.invalid', 'status' => 'pending', 'last_error' => null]);
             }
+            if ($fixtureId === 17 && ($query['ssl_fixture'] ?? null) === 'ambiguous') {
+                $service['domains'][1]['is_primary'] = 1;
+            }
             if ($fixtureId === 18 || $fixtureId === 19) {
                 $service['certificates'][0]['status'] = $fixtureId === 18 ? 'pending' : 'active';
                 $service['certificates'][0]['last_error'] = $fixtureId === 19 ? 'Synthetic renewal worker diagnostic' : null;

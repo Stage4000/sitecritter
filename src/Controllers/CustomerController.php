@@ -717,24 +717,13 @@ class CustomerController
         try {
             $service = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $request->route('id'));
 
-            if (!$service) {
+            if ($service === null) {
                 throw new RuntimeException('Service not found.');
             }
 
-            $domainId = (int) $request->input('domain_id');
-
-            if ($domainId < 1) {
-                foreach ($service['domains'] as $domain) {
-                    if ((int) $domain['is_primary'] === 1) {
-                        $domainId = (int) $domain['id'];
-                        break;
-                    }
-                }
-            }
-
-            if ($domainId < 1) {
-                throw new RuntimeException('Attach a primary domain before requesting SSL.');
-            }
+            $domains = array_filter((array) ($service['domains'] ?? []), 'is_array');
+            $domainId = \App\Services\PrimarySslRequest::requestedDomainId($domains,
+                $request->bodyInput('domain_id'), $request->bodyInput('certificate_scope') === 'primary');
 
             $this->app->ssl()->queueCertificateRequest((int) $service['id'], $domainId, (int) $user['id']);
         } catch (RuntimeException $exception) {
