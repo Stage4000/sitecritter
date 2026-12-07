@@ -80,6 +80,46 @@ return [
             test_assert_same('unavailable', $forms->changeInboxStatus(1, 10, 56, 1, 0, true));
         } finally { $fixture->cleanup(); }
     },
+    'Selected inbox messages validate the entire batch and roll back a later audit failure' => static function (): void {
+        [$fixture, $app, $pdo] = site_messages_fixture();
+        try {
+            $pdo->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER;
+                ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+                CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
+                CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER, PRIMARY KEY (user_id, role_id));
+                INSERT INTO users (id,name,customer_id) VALUES (1,'Owner',1),(2,'Neighbor',2);
+                INSERT INTO roles VALUES (1,'customer'),(2,'admin');
+                INSERT INTO user_roles VALUES (1,1),(2,1);
+                INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,created_at,updated_at)
+                    VALUES (57,20,10,1,'fixture@example.test',1,'unknown',NOW(),NOW());");
+            $forms = $app->forms();
+            $untouched = static fn (): array => $pdo->query('SELECT inbox_revision,inbox_archived_at,submitted_message
+                FROM website_form_submissions WHERE id IN (56,57) ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+            $before = $untouched();
+            test_assert_same('unavailable', $forms->changeInboxBatch(2, 10, [56=>0,57=>0], 2, true));
+            test_assert_same('unavailable', $forms->changeInboxBatch(1, 10, [56=>0,900=>0], 1, true));
+            test_assert_same('stale', $forms->changeInboxBatch(1, 10, [56=>0,57=>1], 1, true));
+            $pdo->exec('INSERT INTO user_roles VALUES (1,2)');
+            test_assert_same('unavailable', $forms->changeInboxBatch(1, 10, [56=>0,57=>0], 1, true));
+            $pdo->exec('DELETE FROM user_roles WHERE user_id=1 AND role_id=2');
+            test_assert_throws(static fn () => $forms->changeInboxBatch(1, 10, array_fill_keys(range(1, 26), 0), 1, true), DomainException::class);
+            test_assert_same($before, $untouched());
+            $pdo->exec("CREATE TRIGGER reject_second_archive_audit BEFORE INSERT ON audit_logs
+                WHEN NEW.entity_id = 57 BEGIN SELECT RAISE(ABORT, 'fixture second audit fault'); END");
+            test_assert_throws(static fn () => $forms->changeInboxBatch(1, 10, [57=>0,56=>0], 1, true), RuntimeException::class);
+            test_assert_same($before, $untouched());
+            test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action IN ('forms.message_archived','forms.message_restored')")->fetchColumn());
+            $pdo->exec('DROP TRIGGER reject_second_archive_audit');
+            test_assert_same('saved', $forms->changeInboxBatch(1, 10, [57=>0,56=>0], 1, true));
+            test_assert_same([57,56], array_map('intval', array_column($forms->workspace(1, 10, archiveView:true)['messages'], 'id')));
+            test_assert_same('stale', $forms->changeInboxBatch(1, 10, [56=>1,57=>0], 1, false));
+            test_assert_same('saved', $forms->changeInboxBatch(1, 10, [56=>1,57=>1], 1, false));
+            test_assert_same([2,2], array_map('intval', array_column($untouched(), 'inbox_revision')));
+            test_assert_same(array_column($before, 'submitted_message'), array_column($untouched(), 'submitted_message'));
+            test_assert_same('unknown', $pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
+            test_assert_same(4, (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action IN ('forms.message_archived','forms.message_restored')")->fetchColumn());
+        } finally { $fixture->cleanup(); }
+    },
     'Standalone messages page through all 57 records without writes or builder enrollment' => static function (): void {
         [$fixture,$app,$pdo]=site_messages_fixture();try {
             $pdo->exec('UPDATE websites SET builder_enrolled=0');$before=$pdo->query('SELECT total_changes()')->fetchColumn();
