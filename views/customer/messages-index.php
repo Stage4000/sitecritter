@@ -27,6 +27,19 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             <summary class="btn btn-outline-secondary" aria-label="Message tools">Tools <span aria-hidden="true">⌄</span></summary>
             <div>
                 <?php if (!empty($canChangeInbox)): ?><a class="site-link" href="<?= e($messageWorkspacePath . '/email-settings') ?>">Email alert settings</a><?php endif; ?>
+                <?php if (!empty($canExportMessages) && empty($messageNotice) && $messages !== []): ?>
+                <form method="post" action="<?= e($messageWorkspacePath . '/export') ?>" class="mb-2">
+                    <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                    <input type="hidden" name="view" value="<?= e($messageFolder ?? '') ?>">
+                    <input type="hidden" name="alerts" value="<?= $messageAttention ? 'attention' : '' ?>">
+                    <input type="hidden" name="q" value="<?= e($messageSearch) ?>">
+                    <input type="hidden" name="source_page" value="<?= e((string) $messageSourcePage) ?>">
+                    <input type="hidden" name="received_from" value="<?= e($messageDates?->from ?? '') ?>">
+                    <input type="hidden" name="received_through" value="<?= e($messageDates?->through ?? '') ?>">
+                    <button class="btn btn-outline-secondary" type="submit" aria-describedby="forms-export-help">Download matching messages (CSV)</button>
+                    <p class="small mb-0" id="forms-export-help">Up to 100 messages across pages in this folder and filter. The file includes private contact details and messages.</p>
+                </form>
+                <?php endif; ?>
                 <?php if (!empty($canEdit)): ?><a class="site-link" href="<?= e('/services/' . (string)$service['id'] . '/builder') ?>">Edit website forms in Builder</a><?php endif; ?>
             </div>
         </details>

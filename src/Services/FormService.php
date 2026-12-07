@@ -40,6 +40,20 @@ class FormService
      */
     public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null, ?FormInboxDateRange $dates = null): array
     {
+        return $this->readWorkspace($customerId, $serviceId, $before, $submissionId, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, false);
+    }
+
+    /** One bounded, current snapshot of the selected folder and filters, without internal alert data.
+     * @return list<array<string, mixed>>
+     */
+    public function exportMessages(int $customerId, int $serviceId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, FormInboxDateRange $dates): array
+    {
+        return $this->readWorkspace($customerId, $serviceId, null, null, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, true)['export'];
+    }
+
+    /** @return array<mixed> */
+    private function readWorkspace(int $customerId, int $serviceId, ?int $before, ?int $submissionId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, ?FormInboxDateRange $dates, bool $export): array
+    {
         if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1) || ($submissionId !== null && $submissionId < 1) || ($sourcePage !== null && $sourcePage < 1)) {
             throw new RuntimeException('Website messages are unavailable.');
         }
@@ -54,7 +68,7 @@ class FormService
         // Folder totals are independent of paging and filters, but retain the same
         // website and valid-receipt boundary as the message list.
         $folderCounts = ['inbox'=>0, 'archive'=>0];
-        if ($submissionId === null) {
+        if ($submissionId === null && !$export) {
             $countQuery = $this->app->db()->pdo()->prepare('SELECT
                 COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NULL THEN 1 ELSE 0 END), 0) AS inbox_count,
                 COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS archive_count
@@ -68,11 +82,14 @@ class FormService
         $content = $submissionId !== null
             ? 'm.submitted_email, m.submitted_phone, m.submitted_message, COALESCE(m.source_page_id,m.page_id) AS recorded_page_id'
             : 'SUBSTR(m.submitted_message, 1, 121) AS message_opening';
-        $sql = "SELECT m.id, m.submitted_name, " . $content . ",
+        $projection = $export
+            ? 'm.id, m.created_at, ' . self::RECEIPT_TITLE . ', m.submitted_name, m.submitted_email, m.submitted_phone, m.submitted_message'
+            : "m.id, m.submitted_name, " . $content . ",
                        m.created_at, m.inbox_archived_at, m.inbox_revision,
                        m.page_id IS NULL AS page_removed, " . self::RECEIPT_TITLE . ",
                        d.id AS email_intent_id,d.state AS email_state,d.attempts AS email_attempts,d.updated_at AS email_updated_at,
-                       d.config_revision,d.recipient
+                       d.config_revision,d.recipient";
+        $sql = "SELECT " . $projection . "
                 FROM website_form_submissions m" . self::RECEIPT_PAGE_JOIN . "
                 INNER JOIN websites w ON w.id=m.website_id
                 INNER JOIN services s ON s.id=w.service_id
@@ -91,7 +108,7 @@ class FormService
                 $sql .= " AND (m.submitted_name LIKE :search_name ESCAPE '!' OR m.submitted_email LIKE :search_email ESCAPE '!' OR m.submitted_message LIKE :search_body ESCAPE '!')";
             }
         }
-        $sql .= ' ORDER BY m.id DESC LIMIT ' . ($submissionId !== null ? '1' : '26');
+        $sql .= ' ORDER BY m.id DESC LIMIT ' . ($export ? (string) (FormsInboxCsv::MAX_MESSAGES + 1) : ($submissionId !== null ? '1' : '26'));
         $query = $this->app->db()->pdo()->prepare($sql);
         $parameters = ['service'=>$serviceId, 'customer'=>$customerId, 'website'=>$websiteId];
         if ($submissionId !== null) { $parameters['submission']=$submissionId; }
@@ -109,6 +126,7 @@ class FormService
             foreach (['search_name','search_email','search_body'] as $key) { $query->bindValue($key, $pattern, PDO::PARAM_STR); }
         }
         $query->execute();$messages = $query->fetchAll(PDO::FETCH_ASSOC);
+        if ($export) { return ['export'=>$messages]; }
         if ($submissionId !== null && $messages === []) { throw new RuntimeException('Website message is unavailable.'); }
         $deliverySettings=$this->app->formDelivery()->settingsForCustomer($customerId,$serviceId);
         foreach ($messages as &$entry) {

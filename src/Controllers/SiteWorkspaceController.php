@@ -56,6 +56,73 @@ final class SiteWorkspaceController
             'Content-Disposition'=>'attachment; filename="website-message-' . $submission . '.txt"']);
     }
 
+    public function exportInbox(Request $request): Response
+    {
+        $private = ['Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
+            'X-Content-Type-Options'=>'nosniff'];
+        $back = '/dashboard';
+        $status = 503;
+        $notice = 'The download is unavailable. Return to Website messages and try again.';
+        try {
+            $user = $this->app->auth()->refreshUser();
+            if (!$user) { return $this->app->redirect('/login')->withHeaders($private); }
+            $roles = (array) ($user['roles'] ?? []);
+            if (in_array('admin', $roles, true)) { return $this->app->redirect('/admin')->withHeaders($private); }
+            if (!in_array('customer', $roles, true) || $this->app->auth()->inCustomerSupport()) {
+                return $this->app->render('customer/messages-unavailable', [], 404)->withHeaders($private);
+            }
+            $customer = $this->positiveId($user['customer_id'] ?? null);
+            $service = $this->positiveId($request->route('id'));
+            $back = '/services/' . $service . '/forms';
+            $token = $request->bodyInput('_csrf');
+            if (!is_string($token) || !verify_csrf($token)) {
+                return $this->app->render('customer/messages-export-unavailable', ['back'=>$back,
+                    'notice'=>'Reopen Website messages before downloading.'], 403)->withHeaders($private);
+            }
+            $search = \App\Services\FormService::messageSearch($request->bodyInput('q'));
+            $folder = $request->bodyInput('view');
+            $alerts = $request->bodyInput('alerts');
+            $from = $request->bodyInput('received_from');
+            $through = $request->bodyInput('received_through');
+            $source = $request->bodyInput('source_page');
+            $dates = \App\Services\FormInboxDateRange::fromInput($from, $through);
+            if ($search === null || $dates === null || !is_string($from) || !is_string($through) || !is_string($source)
+                || !in_array($folder, ['', 'archived'], true) || !in_array($alerts, ['', 'attention'], true)) {
+                return $this->app->render('customer/messages-export-unavailable', ['back'=>$back,
+                    'notice'=>'Choose valid filters before downloading. No messages were downloaded.'], 422)->withHeaders($private);
+            }
+            try {
+                $sourcePage = $source !== '' ? $this->positiveId($source) : null;
+            } catch (RuntimeException) {
+                return $this->app->render('customer/messages-export-unavailable', ['back'=>$back,
+                    'notice'=>'Choose a valid website page before downloading. No messages were downloaded.'], 422)->withHeaders($private);
+            }
+            $query = http_build_query(['view'=>$folder !== '' ? $folder : null, 'alerts'=>$alerts !== '' ? $alerts : null,
+                'q'=>$search !== '' ? $search : null, 'source_page'=>$sourcePage,
+                'received_from'=>$dates->from, 'received_through'=>$dates->through]);
+            if ($query !== '') { $back .= '?' . $query; }
+            $rows = $this->app->forms()->exportMessages($customer, $service, $folder === 'archived', $alerts === 'attention',
+                $search, $sourcePage, $dates);
+            if ($rows === []) {
+                return $this->app->render('customer/messages-export-unavailable', ['back'=>$back,
+                    'notice'=>'There are no saved messages matching those filters now.'], 422)->withHeaders($private);
+            }
+            $csv = \App\Services\FormsInboxCsv::render($rows);
+            return new Response($csv, 200, $private + ['Content-Type'=>'text/csv; charset=utf-8',
+                'Content-Disposition'=>'attachment; filename="website-messages-' . $service . '.csv"']);
+        } catch (\LengthException) {
+            $status = 422;
+            $notice = 'This selection is too large. Narrow it by date or search, then download again. No messages were downloaded.';
+        } catch (\PDOException) {
+            // Deliberately retain the generic temporary failure; never expose a query or record.
+        } catch (RuntimeException) {
+            return $this->app->render('customer/messages-unavailable', [], 404)->withHeaders($private);
+        } catch (\Throwable) {
+            // The download is atomic. No file is returned on rendering or storage failure.
+        }
+        return $this->app->render('customer/messages-export-unavailable', ['back'=>$back,'notice'=>$notice], $status)->withHeaders($private);
+    }
+
     public function emailSettings(Request $request): Response { return $this->settings($request, false); }
     public function saveEmailSettings(Request $request): Response { return $this->settings($request, true); }
 
@@ -235,6 +302,7 @@ final class SiteWorkspaceController
             $context = $this->app->forms()->workspace((int)($user['customer_id'] ?? 0), $serviceId, $before,
                 $submission, $request->input('view') === 'archived', $request->input('alerts') === 'attention', $messageSearch ?? '', $this->sourcePage($request), $dates);
             $context['canChangeInbox'] = in_array('customer', (array)($user['roles'] ?? []), true);
+            $context['canExportMessages'] = $context['canChangeInbox'] && !$this->app->auth()->inCustomerSupport();
         } catch (RuntimeException $error) {
             return $this->app->render('customer/messages-unavailable', [], 404);
         }
