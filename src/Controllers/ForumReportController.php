@@ -64,11 +64,11 @@ final class ForumReportController
                     return $this->unavailable(404);
                 }
                 $oldestFirst = $sort === 'oldest';
-                $cursor = $request->input($oldestFirst ? 'after' : 'before');
+                $cursor = $this->reportCursor($request->input($oldestFirst ? 'after' : 'before'), true);
                 $search = ForumReportSearch::fromInput($request->input('q'));
                 $category = $this->optionalCategory($request->input('category'));
                 return $this->app->render('customer/forum-reports',
-                    $reports->queue($customerId, $serviceId, $state === 'resolved', $cursor === null ? null : $this->id($cursor),
+                    $reports->queue($customerId, $serviceId, $state === 'resolved', $cursor,
                         $search, $category, $oldestFirst) + $navigation,
                     $search->error === '' ? 200 : 422)->withHeaders(['Cache-Control' => 'private, no-store']);
             }
@@ -192,11 +192,9 @@ final class ForumReportController
 
         $oldestFirst = $request->input('queue_sort') === 'oldest';
         $cursorKey = $oldestFirst ? 'queue_after' : 'queue_before';
-        $cursor = $request->input($cursorKey);
-        $before = (is_string($cursor) || is_int($cursor))
-            ? filter_var($cursor, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+        $before = $this->reportCursor($request->input($cursorKey));
 
-        $query = $before === false ? ['queue_state' => $state] : ['queue_state' => $state, $cursorKey => $before];
+        $query = $before === null ? ['queue_state' => $state] : ['queue_state' => $state, $cursorKey => $before];
         $search = ForumReportSearch::fromInput($request->input('queue_q'));
         if ($search->error === '' && $search->term !== '') $query['queue_q'] = $search->term;
         $category = $this->optionalCategory($request->input('queue_category'), false);
@@ -243,4 +241,13 @@ final class ForumReportController
     {
         return $this->app->render('customer/forum-unavailable', ['temporary' => $status === 503], $status);
     }
+    private function reportCursor(mixed $value, bool $strict = false): ?int
+    {
+        if ($value === null) { return null; }
+        if ($strict) { return $this->id($value); }
+        if (!is_string($value) && !is_int($value)) { return null; }
+        $number = filter_var($value, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        return is_int($number) ? $number : null;
+    }
+
 }
