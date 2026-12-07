@@ -430,6 +430,11 @@ class CustomerController
             return $this->savedBackupNote($user, $request, $noteInput);
         }
 
+        $restoreNoteInput = $request->input('download_restore_note');
+        if ($restoreNoteInput !== null) {
+            return $this->savedBackupNote($user, $request, $restoreNoteInput, true);
+        }
+
         $service = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $request->route('id'));
 
         if (!$service) {
@@ -486,7 +491,7 @@ class CustomerController
     }
 
     /** @param array<mixed> $user */
-    private function savedBackupNote(array $user, Request $request, mixed $input): Response
+    private function savedBackupNote(array $user, Request $request, mixed $input, bool $restore = false): Response
     {
         $headers = ['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer',
             'X-Content-Type-Options'=>'nosniff','X-Robots-Tag'=>'noindex, nofollow'];
@@ -495,16 +500,19 @@ class CustomerController
         }
         $serviceId = CustomerSupportGrants::id($request->route('id'));
         $reference = CustomerSupportGrants::id($input);
+        $kind = $restore ? 'restore' : 'backup';
         if ($reference === null || $serviceId === null) {
-            return new Response('Saved backup record not found.', 404, $headers);
+            return new Response('Saved ' . $kind . ' record not found.', 404, $headers);
         }
         $service = $this->app->services()->forCustomer((int) $user['customer_id'], $serviceId);
-        $body = $service === null ? null : \App\Services\BackupRecoveryScope::savedRecordNote($service, $reference);
+        $body = $service === null ? null : ($restore
+            ? \App\Services\BackupRecoveryScope::savedRestoreNote($service, $reference)
+            : \App\Services\BackupRecoveryScope::savedRecordNote($service, $reference));
         if ($body === null) {
-            return new Response('Saved backup record not found.', 404, $headers);
+            return new Response('Saved ' . $kind . ' record not found.', 404, $headers);
         }
         return new Response($body, 200, $headers + ['Content-Type'=>'text/plain; charset=utf-8',
-            'Content-Disposition'=>'attachment; filename="sitecritter-backup-' . $reference . '.txt"']);
+            'Content-Disposition'=>'attachment; filename="sitecritter-' . $kind . '-' . $reference . '.txt"']);
     }
 
     public function enrollBuilder(Request $request): Response

@@ -200,6 +200,9 @@
                                     <?php if (!empty($latestRestore['created_at'])): ?> · Requested <?= e((string) $latestRestore['created_at']) ?><?php endif; ?>
                                 </p>
                                 <a class="site-link site-backup-jump" href="<?= e($backupHistoryPath) ?>?backup_reference=<?= $latestRestoreBackup ?>#backup-history">Show backup #<?= $latestRestoreBackup ?></a>
+                                <?php if (!empty($showSavedBackupDownloads)): ?>
+                                    <a class="site-link site-backup-jump" download href="<?= e($backupHistoryPath . '?download_restore_note=' . $latestRestoreReference) ?>">Download restore request #<?= $latestRestoreReference ?> summary</a>
+                                <?php endif; ?>
                             </section>
                         <?php endif; ?>
                         <?php foreach ($backupHistory as $backup): ?>
@@ -229,6 +232,9 @@
                                                     <?php if ($restoreReference !== false): ?>(request #<?= $restoreReference ?>)<?php endif; ?>
                                                     <?php if (!empty($restore['completed_at'])): ?>, recorded <?= e((string) $restore['completed_at']) ?><?php elseif (!empty($restore['created_at'])): ?>, requested <?= e((string) $restore['created_at']) ?><?php endif; ?>.
                                                     <?php if (($restore['status'] ?? '') === 'failed'): ?>Contact support with the request reference.<?php endif; ?>
+                                                    <?php if ($restoreReference !== false && !empty($showSavedBackupDownloads)): ?>
+                                                        <a class="site-link site-backup-jump" download href="<?= e($backupHistoryPath . '?download_restore_note=' . $restoreReference) ?>">Download restore request #<?= $restoreReference ?> summary</a>
+                                                    <?php endif; ?>
                                                 </li>
                                             <?php endforeach; ?>
                                         </ul>
