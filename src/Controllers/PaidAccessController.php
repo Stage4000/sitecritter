@@ -45,7 +45,7 @@ final class PaidAccessController
                 ? $this->number($request->input('copy')) : null;
             $offers = $this->app->paidAccessOffers();
             $page = $offers->workspace($customerId, $serviceId, $offerId ?? $copyFrom, $before, $isList);
-            $copiedOffer = $copyFrom !== null ? $page['offer'] : null;
+            $copiedOffer = $copyFrom !== null ? $this->copySource($page['offer']) : null;
             if ($copiedOffer !== null) {
                 // Use the existing same-site lookup only to start a new editor.
                 // The copy always saves through the normal revision-zero create.
@@ -71,9 +71,9 @@ final class PaidAccessController
         ];
         if ($copiedOffer !== null) {
             $values = [
-                'name' => mb_substr('Copy of ' . (string) $copiedOffer['name'], 0, 150, 'UTF-8'),
+                'name' => mb_substr('Copy of ' . $copiedOffer['name'], 0, 150, 'UTF-8'),
                 'term' => $copiedOffer['term'],
-                'price' => PaidAccessOffers::formatPrice((int) $copiedOffer['amount_minor']),
+                'price' => PaidAccessOffers::formatPrice($copiedOffer['amount_minor']),
                 'pages' => array_values(array_intersect($copiedOffer['pages'], array_column($page['pages'], 'id'))),
             ];
         }
@@ -112,6 +112,27 @@ final class PaidAccessController
             'recovery' => $status === 409 || $status === 503,
         ], $status);
         return $copiedOffer === null ? $response : $response->withHeaders(['Cache-Control' => 'private, no-store']);
+    }
+
+    /**
+     * @param array<mixed>|null $offer
+     * @return array{id:int,name:string,term:string,amount_minor:int,pages:list<int>}
+     */
+    private function copySource(?array $offer): array
+    {
+        if ($offer === null || !is_string($offer['name'] ?? null) || !is_string($offer['term'] ?? null)
+            || !is_array($offer['pages'] ?? null) || !array_is_list($offer['pages'])) {
+            throw new DomainException('Offer draft unavailable.');
+        }
+        $pages = [];
+        foreach ($offer['pages'] as $page) { $pages[] = $this->number($page); }
+        return [
+            'id' => $this->number($offer['id'] ?? null),
+            'name' => $offer['name'],
+            'term' => $offer['term'],
+            'amount_minor' => $this->number($offer['amount_minor'] ?? null, 0),
+            'pages' => $pages,
+        ];
     }
 
     private function number(mixed $raw, int $min = 1): int
