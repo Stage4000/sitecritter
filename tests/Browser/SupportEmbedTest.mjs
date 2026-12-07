@@ -44,10 +44,12 @@ async function environment(t,width=390,colorScheme='light'){
    const index=['client-a.test','client-b.test','in-house.test'].indexOf(host);if(index<0){res.writeHead(404);res.end();return}
    const key='embed-site-00000'+(url.pathname==='/wrong-site'?1:index+1),widget=support+'/support-widget.php?site='+key;
    const script=url.pathname==='/script-blocked'?"'none'":support;
-   const style=url.pathname==='/style-blocked'?"'none'":support;
+   const style=['/style-blocked','/links-only-style-blocked'].includes(url.pathname)?"'none'":support;
+   const linksOnly=url.pathname.startsWith('/links-only');
+   const fallback=url.pathname.endsWith('-blank')?'':`<a data-sitecritter-support="${key}" href="${widget}" target="_blank" rel="noopener noreferrer">Contact support</a>`;
    const frames=url.pathname==='/frame-blocked'?"'none'":support;
    res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store','Content-Security-Policy':`default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src ${script}; style-src ${style}; frame-src ${frames}`});
-   res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Synthetic client ${index+1}</title><h1>Client ${index+1} public content</h1><a href="#content">Outside dialog link</a><main id="content"><p>Independent custom site.</p></main><a data-sitecritter-support="${key}" href="${widget}" target="_blank" rel="noopener noreferrer">Contact support</a><script async src="${support}/support/embed.js" data-site="${key}"></script></html>`);return;
+   res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Synthetic client ${index+1}</title><h1>Client ${index+1} public content</h1><a href="#content">Outside dialog link</a><main id="content"><p>Independent custom site.</p></main>${fallback}<script async src="${support}/support/embed.js" data-site="${key}"${linksOnly?' data-launcher="links-only"':''}></script></html>`);return;
   }
   const chunks=[];for await(const chunk of req)chunks.push(chunk);const body=Buffer.concat(chunks);let action='';
   if(url.pathname==='/support-api.php'&&body.length){try{action=JSON.parse(body).action}catch{}}
@@ -274,6 +276,48 @@ for(const width of [390,1280])test('marked page links reuse the lazy dialog and 
  assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);
 });
 
+test('links-only placement preserves host links, lazy reuse, and separate client and in-house entry points',{timeout:45000},async t=>{
+ const e=await environment(t,390,'dark');
+ const a=await e.client(0,'/links-only'),b=await e.client(1,'/links-only-blank',a.context),inHouse=await e.client(2,'/',a.context);
+ for(const {page} of [a,b]){
+  await page.locator('dialog').waitFor({state:'attached'});
+  assert.equal(await page.getByRole('button',{name:'Contact support',exact:true}).count(),0);
+  assert.equal(await page.locator('dialog iframe').getAttribute('src'),null);
+ }
+ await inHouse.page.getByRole('button',{name:'Contact support',exact:true}).waitFor();
+ assert.equal(e.traffic.filter(x=>x.path==='/support-widget.php').length,0);
+ const direct=a.page.getByRole('link',{name:'Contact support',exact:true});
+ assert.equal(await direct.isVisible(),true);
+ assert.equal(await direct.getAttribute('target'),'_blank');
+ assert.equal(await a.page.locator('.sitecritter-support-fallback').count(),0);
+ assert.equal(await b.page.getByRole('link',{name:'Contact support',exact:true}).count(),0);
+ const added=await markedLink(a.page,{name:'Help in the page',href:e.support+'/support-widget.php?site=embed-site-000001'});
+ await added.press('Enter');
+ const frameA=a.page.frameLocator('dialog iframe');await frameA.getByLabel('Message',{exact:true}).fill('Client A unsent draft');
+ await a.page.waitForFunction(()=>document.querySelector('.sitecritter-support-status').textContent==='');
+ await added.evaluate(node=>node.remove());
+ await a.page.locator('dialog').getByRole('button',{name:'Close support',exact:true}).click();
+ await a.page.waitForFunction(()=>document.activeElement?.textContent==='Contact support'&&!document.querySelector('dialog').open);
+ assert.equal(await direct.evaluate(node=>node===document.activeElement),true);
+ await direct.press('Enter');
+ assert.equal(await frameA.getByLabel('Message',{exact:true}).inputValue(),'Client A unsent draft');
+ const bLink=await markedLink(b.page,{name:'Client B support',site:'embed-site-000002',href:e.support+'/support-widget.php?site=embed-site-000002'});
+ await bLink.press('Enter');
+ const frameB=b.page.frameLocator('dialog iframe');assert.equal(await frameB.getByLabel('Message',{exact:true}).inputValue(),'');
+ const frameC=await e.open(inHouse.page);assert.equal(await frameC.getByLabel('Message',{exact:true}).inputValue(),'');
+ assert.deepEqual(e.traffic.filter(x=>x.path==='/support-widget.php').map(x=>x.site),['embed-site-000001','embed-site-000002','embed-site-000003']);
+ assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);
+});
+
+test('links-only placement leaves the exact ordinary link available when enhancement is blocked',{timeout:30000},async t=>{
+ const e=await environment(t),{page}=await e.client(0,'/links-only-style-blocked');
+ const link=page.getByRole('link',{name:'Contact support',exact:true});await link.waitFor();
+ assert.equal(await page.locator('dialog,iframe,.sitecritter-support-toggle').count(),0);
+ const popup=page.waitForEvent('popup');await link.press('Enter');const external=await popup;
+ await external.getByLabel('Topic',{exact:true}).waitFor();
+ assert.equal(new URL(external.url()).searchParams.get('site'),'embed-site-000001');
+ assert.equal(await external.evaluate(()=>window.opener),null);
+});
 for(const variant of ['modified','unmarked','foreign','named-target'])test('page support link keeps ordinary navigation for '+variant,{timeout:30000},async t=>{
  const e=await environment(t),{page}=await e.client();
  await page.getByRole('button',{name:'Contact support',exact:true}).waitFor();

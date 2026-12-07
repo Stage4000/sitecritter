@@ -84,5 +84,15 @@ final class Schema
                 PRIMARY KEY(user_id,operation_id))",
         ];
         foreach ($tables as $sql) { $db->exec($sql . ($mysql ? ' ENGINE=InnoDB' : '')); }
+        $activityIndex = 'sc_support_conversations_activity';
+        if ($mysql) {
+            $existing = $db->query("SHOW INDEX FROM support_conversations WHERE Key_name='sc_support_conversations_activity'");
+            if ($existing === false) { throw new \RuntimeException('Could not inspect the Support activity index.'); }
+            if ($existing->fetchColumn() === false) {
+                $db->exec("CREATE INDEX $activityIndex ON support_conversations(workspace_id, updated_at, id)");
+            }
+        } else {
+            $db->exec("CREATE INDEX IF NOT EXISTS $activityIndex ON support_conversations(workspace_id, updated_at, id)");
+        }
     }
 }

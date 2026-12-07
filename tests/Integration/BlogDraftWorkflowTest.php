@@ -279,6 +279,16 @@ try {
     test_assert_same($jobsBefore,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
     echo "[PASS] MariaDB Magazine receipts preparation selection and exact rollback preserve Builder and jobs\n";$passed++;
 
+    $summaryId=$app->blog()->saveDraft(1,10,null,['title'=>'Original announcement','summary'=>'Greenhouse %_! notices','body'=>'Body-only indicator','category'=>'Summary verification'],0,1);
+    $app->blog()->saveDraft(1,10,null,['title'=>'Different scope','summary'=>'Greenhouse %_! notices','category'=>'Other topic'],0,1);
+    test_assert_same([$summaryId],array_column($app->blog()->workspace(1,10,topic:'Summary verification',titleSearch:'Greenhouse %_!')['articles'],'id'));
+    test_assert_same([], $app->blog()->workspace(1,10,titleSearch:'Body-only indicator')['articles']);
+    $app->blog()->saveDraft(1,10,$summaryId,['title'=>'Original announcement','summary'=>'Changed notice','category'=>'Summary verification'],1,1);
+    test_assert_same([], $app->blog()->workspace(1,10,topic:'Summary verification',titleSearch:'Greenhouse')['articles']);
+    test_assert_same([$summaryId],array_column($app->blog()->workspace(1,10,topic:'Summary verification',titleSearch:'Changed notice')['articles'],'id'));
+    test_assert_throws(fn()=>$app->blog()->workspace(2,10,titleSearch:'Changed notice'),DomainException::class);
+    echo "[PASS] MariaDB searches literal current draft summaries without widening site/topic scope or matching bodies\n";$passed++;
+
     $pdo->exec('DELETE FROM websites WHERE id=20');
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_articles')->fetchColumn());
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());

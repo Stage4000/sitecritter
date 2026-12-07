@@ -30,7 +30,7 @@ async function environment(t,{width=390,theme='light',javascript=true}={}) {
   if (/^\/assets\/scenes\/sitecritter-(?:builder|guide|workshop)-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
   if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:css});
   if(url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
-  if(url.pathname==='/assets/catalog-inbox-estimate.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+  if(url.pathname==='/assets/catalog-inbox-estimate.js'||url.pathname==='/assets/auth-password-visibility.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
   assert.ok(['/','/register','/login','/catalog','/dashboard'].includes(url.pathname),url.pathname);
@@ -236,4 +236,41 @@ test('public setup guidance and account steps remain usable at phone width witho
  await page.locator('html').evaluate(el=>el.style.fontSize='200%');
  await noOverflow(page);
  assert.equal(requests.filter(r=>r.method==='POST').length,0);
+});
+
+
+test('signup and sign-in can reveal a typed password without submitting or retaining it',async t=>{
+ const {page,requests}=await environment(t,{width:320,theme:'dark'});
+ for(const [path,autocomplete] of [['/register','new-password'],['/login','current-password']]){
+  await page.goto(origin+path+'?plan=22');
+  await page.addStyleTag({content:'html { font-size: 200%; }'});
+  const field=page.getByLabel('Password',{exact:true});
+  assert.equal(await field.getAttribute('autocomplete'),autocomplete);
+  assert.equal(await field.getAttribute('type'),'password');
+  await field.fill('synthetic-visible-only-on-request');
+  const show=page.getByRole('button',{name:'Show password',exact:true});
+  assert.ok((await show.boundingBox()).height>=44);
+  await show.press('Enter');
+  assert.equal(await field.getAttribute('type'),'text');
+  assert.equal(await field.inputValue(),'synthetic-visible-only-on-request');
+  await page.getByRole('button',{name:'Hide password',exact:true}).press('Enter');
+  assert.equal(await field.getAttribute('type'),'password');
+  await show.press('Enter');
+  await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));
+  assert.equal(await field.getAttribute('type'),'password');
+  assert.equal(await field.inputValue(),'synthetic-visible-only-on-request');
+  assert.equal(requests.filter(request=>request.method==='POST').length,0);
+  assert.equal(await page.evaluate(()=>JSON.stringify(localStorage)+JSON.stringify(sessionStorage)).then(value=>value.includes('synthetic-visible-only-on-request')),false);
+  await noOverflow(page);
+ }
+});
+
+test('password reveal is not shown when JavaScript is unavailable',async t=>{
+ const {page}=await environment(t,{width:320,javascript:false});
+ for(const path of ['/register','/login']){
+  await page.goto(origin+path);
+  assert.equal(await page.getByRole('button',{name:'Show password',exact:true}).count(),0);
+  assert.equal(await page.getByLabel('Password',{exact:true}).getAttribute('type'),'password');
+  await noOverflow(page);
+ }
 });

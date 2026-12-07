@@ -13,10 +13,15 @@
             </div>
             <div class="mb-3">
                 <label class="form-label" for="login-password">Password</label>
-                <input class="form-control" type="password" id="login-password" name="password" autocomplete="current-password" required>
+                <div class="site-auth-password-field">
+                    <input class="form-control" type="password" id="login-password" name="password" autocomplete="current-password" required>
+                    <button class="btn btn-outline-secondary site-auth-password-toggle" type="button" data-auth-password-toggle
+                            aria-controls="login-password" hidden>Show password</button>
+                </div>
             </div>
             <button class="btn site-auth-submit w-100" type="submit">Sign in</button>
         </form>
         <p class="site-auth-alternate">New to SiteCritter? <a href="/register<?= isset($signup_plan_id) ? '?plan=' . e($signup_plan_id) : '' ?>">Create an account</a></p>
     </section>
 </div>
+<script src="/assets/auth-password-visibility.js" defer></script>

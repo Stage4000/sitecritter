@@ -271,3 +271,9 @@ no-JavaScript journey saves/reviews a draft with checkout unavailable. Human nov
 AT/device/cross-browser/actual-host and protected delivery/payment acceptance remain
 open. No authorization/provider/business-policy changes or activation are included;
 032/042 backup gates,043 pause,source044/045 and release safeguards remain.
+
+The private My access library, sign-in and member-page views use a dedicated
+same-origin stylesheet with no public CDN requests or JavaScript. The
+presentation supports light/dark appearance, keyboard use and narrow layouts.
+Existing download, account, grant, sign-out, no-store and revocation checks
+remain unchanged. This does not enable payments or expand protected delivery.
