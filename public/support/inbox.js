@@ -101,6 +101,30 @@ async function loadInbox(){
  else state('Connected. Messages are saved on the server.');
  return result.tickets.length;
 }
+function resetTicketHandoff(){
+ $('ticket-handoff').hidden=true;$('ticket-link-fallback').hidden=true;
+ $('ticket-link-address').value='';$('ticket-link-status').textContent='';
+}
+$('copy-ticket-link').onclick=async()=>{
+ if($('ticket-handoff').hidden||!Number.isSafeInteger(workspace)||workspace<1||!Number.isSafeInteger(conversation)||conversation<1)return;
+ const generation=epoch,id=conversation;
+ const url=new URL(location.pathname,location.origin);
+ url.search=new URLSearchParams({workspace:String(workspace),ticket:String(id)}).toString();
+ const current=()=>generation===epoch&&id===conversation&&!$('ticket-handoff').hidden;
+ try {
+  await navigator.clipboard.writeText(url.href);
+  if(current()){
+   $('ticket-link-address').value='';$('ticket-link-fallback').hidden=true;
+   $('ticket-link-status').textContent='Ticket link copied. It only works for people with access to this inbox.';
+  }
+ }catch{
+  if(!current())return;
+  const input=$('ticket-link-address');
+  input.value=url.href;$('ticket-link-fallback').hidden=false;
+  $('ticket-link-status').textContent='Clipboard unavailable. Copy the selected link. Inbox access is still required.';
+  input.focus();input.select();
+ }
+};
 function clearTicketLink(){
  const url=new URL(location.href);url.searchParams.delete('ticket');history.replaceState(null,'',url.pathname+url.search+url.hash);
 }
@@ -114,7 +138,7 @@ async function openTicket(id){
  }
  if(!canLeave())return;
  history.replaceState(null,'','?'+new URLSearchParams({workspace:String(workspace),ticket:String(id)}));
- $('ticket-reference').textContent='';$('ticket-reference').hidden=true;
+ $('ticket-reference').textContent='';$('ticket-reference').hidden=true;resetTicketHandoff();
  conversation=idNumber;cursor=0;version=0;ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;rendered.clear();$('messages').replaceChildren();clearHistoryPage();$('internal').checked=false;updateReplyMode();epoch++;$('assign-self').disabled=true;
  const requestedEpoch=epoch;
  try{await loadHistory()}catch(e){
@@ -141,6 +165,7 @@ async function loadHistory(){
  if(generation!==epoch||conversation!==id||after!==cursor||Number(result.ticket.version)<version)return;
  $('subject').textContent=result.ticket.subject;version=Number(result.ticket.version);
  $('ticket-reference').textContent='Ticket #'+result.ticket.id;$('ticket-reference').hidden=false;
+ if(Number(result.ticket.id)===id)$('ticket-handoff').hidden=false;
  if(!ticketDirty&&document.activeElement!==$('ticket-status'))$('ticket-status').value=result.ticket.status;
  if(!ticketDirty&&document.activeElement!==$('assigned'))$('assigned').value=result.ticket.assigned_user_id||'';
  selfAssignmentControl();
@@ -207,7 +232,7 @@ $('workspace-form').onsubmit=async e=>{
  stopNotifications();
  clearSearch();clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
- $('inbox').replaceChildren();$('messages').replaceChildren();clearHistoryPage();$('body').value='';$('internal').checked=false;updateReplyMode();$('subject').textContent='Select a ticket';$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
+ $('inbox').replaceChildren();$('messages').replaceChildren();clearHistoryPage();$('body').value='';$('internal').checked=false;updateReplyMode();$('subject').textContent='Select a ticket';$('ticket-reference').textContent='';$('ticket-reference').hidden=true;resetTicketHandoff();
  workspace=Number($('workspace').value);if(!Number.isSafeInteger(workspace)||workspace<1)return;
  history.replaceState(null,'','?workspace='+workspace);
  const restore=initialTicket;initialTicket=0;const generation=epoch;
@@ -295,7 +320,7 @@ function clearPrivate(heading,forgetLink=true){
  $('reply').querySelector('button').disabled=false;
  clearSearch();epoch++;conversation=0;cursor=0;pending=null;known.clear();rendered.clear();booted=false;activeUser=0;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
- $('inbox').replaceChildren();$('messages').replaceChildren();clearHistoryPage();$('body').value='';$('subject').textContent=heading;$('internal').checked=false;updateReplyMode();$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
+ $('inbox').replaceChildren();$('messages').replaceChildren();clearHistoryPage();$('body').value='';$('subject').textContent=heading;$('internal').checked=false;updateReplyMode();$('ticket-reference').textContent='';$('ticket-reference').hidden=true;resetTicketHandoff();
  $('workspace').replaceChildren(option('','Choose a support workspace'));$('assigned').replaceChildren(option('','Unassigned'));
  clearDeviceView();$('remember').disabled=true;$('manage-devices').disabled=true;$('support-signin').hidden=false;
 }

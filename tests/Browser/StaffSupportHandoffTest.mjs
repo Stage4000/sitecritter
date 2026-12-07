@@ -121,3 +121,46 @@ for(const width of [320,390])test(`native help and shortcuts remain usable at ${
  const before=e.state();await page.getByText('How to work through the queue',{exact:true}).press('Enter');assert.notEqual(await page.locator('.staff-inbox-guidance').getAttribute('open'),null);assert.deepEqual(e.state(),before);
  await page.getByRole('link',{name:'Tickets',exact:true}).press('Enter');assert.equal(await page.locator('#staff-support-queue').evaluate(el=>document.activeElement===el),true);assert.equal(await page.locator('.staff-inbox-no-script').isVisible(),true);assert.match(await page.locator('.staff-inbox-no-script').textContent(),/JavaScript is needed to load tickets/);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+test('staff can copy an authorized ticket link without changing the reply or exposing private state', {timeout:60000}, async t=>{
+ const e=await environment(t,{width:390});
+ await e.context.addInitScript(()=>{
+  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{
+   if(window.denyTicketClipboard)throw new DOMException('Clipboard denied','NotAllowedError');
+   window.copiedTicketLink=text;
+  }}});
+ });
+ const page=await e.context.newPage();await page.goto(e.origin+'/admin/support');
+ const copy=page.getByRole('button',{name:'Copy ticket link',exact:true});
+ await page.locator('#inbox button').first().waitFor();
+ assert.equal(await copy.isVisible(),false);
+ await page.getByRole('button',{name:'Older tickets',exact:true}).click();
+ await page.getByRole('button',{name:/Ticket #\d+ · Platform account question/}).click();
+ await copy.waitFor();
+ const reply=page.getByLabel('Reply',{exact:true});await reply.fill('Private unsent reply to preserve');
+ const before=e.state();
+ await copy.press('Enter');
+ await page.locator('#ticket-link-status').filter({hasText:'Ticket link copied.'}).waitFor();
+ const href=await page.evaluate(()=>window.copiedTicketLink);
+ assert.equal(href,e.origin+'/admin/support?workspace=3&ticket='+e.ids.native);
+ assert.equal(await reply.inputValue(),'Private unsent reply to preserve');
+ assert.deepEqual(e.state(),before);
+ const reused=await e.context.newPage();
+ await reused.goto(href);
+ await reused.getByRole('heading',{name:'Platform account question',exact:true}).waitFor();
+ await reused.close();
+ await page.evaluate(()=>{window.denyTicketClipboard=true;});
+ await copy.press('Enter');
+ // A URL input may expose a different role across engines; verify the actual labeled control.
+ const field=page.getByLabel('Ticket link',{exact:true});
+ await field.waitFor();
+ assert.equal(await field.inputValue(),href);
+ assert.equal(await field.evaluate(el=>document.activeElement===el),true);
+ assert.match(await page.locator('#ticket-link-status').textContent(),/Inbox access is still required/);
+ assert.equal(await reply.inputValue(),'Private unsent reply to preserve');
+ e.sql('DELETE FROM user_roles WHERE user_id=3;UPDATE platform_owner SET user_id=4');
+ await page.getByRole('button',{name:'Filter tickets',exact:true}).click();
+ await copy.waitFor({state:'hidden'});
+ assert.equal(await page.locator('#ticket-link-address').inputValue(),'');
+ assert.equal(await page.locator('#ticket-link-status').textContent(),'');
+});

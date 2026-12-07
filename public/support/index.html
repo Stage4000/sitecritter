@@ -118,6 +118,14 @@
             <section class="support-panel support-thread" aria-labelledby="subject">
                 <h2 id="subject">Select a ticket</h2>
                 <p id="ticket-reference" class="meta" hidden></p>
+                <div id="ticket-handoff" hidden>
+                    <button id="copy-ticket-link" type="button">Copy ticket link</button>
+                    <div id="ticket-link-fallback" hidden>
+                        <label for="ticket-link-address">Ticket link</label>
+                        <input id="ticket-link-address" type="url" readonly autocomplete="off">
+                    </div>
+                    <p id="ticket-link-status" class="support-hint" role="status"></p>
+                </div>
                 <div id="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
                 <p id="history-page-hint" class="support-hint" hidden>History is loaded in order. Load more to check the rest of this thread.</p>
                 <button id="more-messages" type="button" aria-controls="messages" hidden>Load more messages</button>
@@ -173,6 +181,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=notification-control-1"></script>
+    <script type="module" src="inbox.js?v=ticket-handoff-1"></script>
 </body>
 </html>
