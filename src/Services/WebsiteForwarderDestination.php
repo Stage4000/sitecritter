@@ -44,8 +44,11 @@ final class WebsiteForwarderDestination
         return (int) $pdo->lastInsertId();
     }
 
-    /** @param array<mixed> $service
+    /**
+     * Options for the server-rendered customer service template.
+     * @param array<mixed> $service
      * @return list<string>
+     * @psalm-api
      */
     public static function savedOptions(array $service): array
     {
@@ -62,21 +65,21 @@ final class WebsiteForwarderDestination
             return [];
         }
         $blocked = [];
-        foreach ((array) ($service['mail_forwarders'] ?? []) as $forwarder) {
-            if (is_array($forwarder) && ($forwarder['status'] ?? null) === 'active' && is_string($forwarder['source_address'] ?? null)) {
+        foreach (array_filter((array) ($service['mail_forwarders'] ?? []), 'is_array') as $forwarder) {
+            if (($forwarder['status'] ?? null) === 'active' && is_string($forwarder['source_address'] ?? null)) {
                 $blocked[strtolower($forwarder['source_address'])] = true;
             }
         }
         $domains = [];
-        foreach ((array) ($service['domains'] ?? []) as $domain) {
-            if (is_array($domain) && in_array($domain['status'] ?? null, ['dns_ready','ssl_active','active'], true)
+        foreach (array_filter((array) ($service['domains'] ?? []), 'is_array') as $domain) {
+            if (in_array($domain['status'] ?? null, ['dns_ready','ssl_active','active'], true)
                 && is_string($domain['domain_name'] ?? null)) {
                 $domains[(int) ($domain['id'] ?? 0)] = $domain['domain_name'];
             }
         }
         $choices = [];
-        foreach ((array) ($service['mailboxes'] ?? []) as $mailbox) {
-            if (!is_array($mailbox) || ($mailbox['status'] ?? null) !== 'active' || !empty($mailbox['service_hold'])
+        foreach (array_filter((array) ($service['mailboxes'] ?? []), 'is_array') as $mailbox) {
+            if (($mailbox['status'] ?? null) !== 'active' || !empty($mailbox['service_hold'])
                 || empty($mailbox['provisioned_at']) || empty($mailbox['mailbox_path']) || (int) ($mailbox['quota_mb'] ?? 0) < 1
                 || (int) ($mailbox['service_id'] ?? 0) !== (int) ($service['id'] ?? 0)
                 || !is_string($mailbox['email_address'] ?? null) || !is_string($mailbox['local_part'] ?? null)) {
