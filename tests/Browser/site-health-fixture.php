@@ -13,6 +13,9 @@ $id = match ($argv[1] ?? '') {
     '27' => 27,
     '28' => 28,
     '29' => 29,
+    '30' => 30,
+    '31' => 31,
+    '32' => 32,
     default => 10,
 };
 $service = ['id'=>$id,'product_name'=>'Hosting','name'=>'Synthetic website '.$id,'service_type'=>'website_hosting',
@@ -21,7 +24,7 @@ $service = ['id'=>$id,'product_name'=>'Hosting','name'=>'Synthetic website '.$id
     'events'=>[],'domains'=>[],'dns_records'=>[],'certificates'=>[],'child_services'=>[],'mailboxes'=>[],
     'mail_forwarders'=>[],'mail_settings'=>['hostname'=>'mail.example.test','imap_port'=>993,'pop_port'=>995,'smtp_port'=>465,'security'=>'SSL/TLS'],
     'dns_nameservers'=>['ns1.example.test','ns2.example.test']];
-if ($id === 10) {
+if ($id === 10 || $id === 32) {
     $service['domains'] = [['id'=>2,'is_primary'=>1,'domain_name'=>'synthetic.example.test','status'=>'pending_dns',
         'dns_target'=>'203.0.113.1','delegation_checked_at'=>gmdate('Y-m-d H:i:s',time()-172800),
         'delegation_error'=>null,'registrar_provider'=>null,'registrar_status'=>null,'expires_at'=>null]];
@@ -43,7 +46,7 @@ if ($id === 23) {
     $service['builder_enabled'] = 0;
     $service['website'] = ['id'=>3,'builder_enrolled'=>0,'publish_status'=>'failed','site_path'=>'/synthetic/existing-site','pages'=>[]];
 }
-if (in_array($id, [24, 25, 26, 27, 28, 29], true)) {
+if (in_array($id, [24, 25, 26, 27, 28, 29, 30, 31], true)) {
     $service['status'] = 'active';
     $service['domains'] = [['id'=>2,'is_primary'=>1,'domain_name'=>'custom.example.test','status'=>'ssl_active',
         'dns_target'=>'203.0.113.1','delegation_checked_at'=>gmdate('Y-m-d H:i:s'),
@@ -56,6 +59,10 @@ if (in_array($id, [24, 25, 26, 27, 28, 29], true)) {
 if ($id === 28 || $id === 29) {
     $savedConnectionObservation = ['completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 29,
         'dns'=>'passed','tls'=>'unavailable','content'=>'not_checked'];
+}
+if (in_array($id, [30, 31, 32], true)) {
+    $savedConnectionObservation = ['completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 31,
+        'dns'=>'failed','tls'=>'not_checked','content'=>'failed'];
 }
 $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
 echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Health fixture</title><body class="site-product-panel">';

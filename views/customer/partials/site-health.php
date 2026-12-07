@@ -13,6 +13,26 @@ foreach ($healthChecks as $check) {
         $reviewFirst = $check;
     }
 }
+$connectionUrl = '/services/' . (int) $service['id'] . '/connection';
+$connectionChecks = ['dns' => 'Public DNS', 'tls' => 'HTTPS connection', 'content' => 'Verification file'];
+$failedConnectionChecks = [];
+if (($service['service_type'] ?? null) === 'website_hosting' && is_array($savedConnectionObservation ?? null)
+    && $savedConnectionObservation['stale'] === false) {
+    foreach ($connectionChecks as $kind => $label) {
+        if ($savedConnectionObservation[$kind] === 'failed') {
+            $failedConnectionChecks[] = $label;
+        }
+    }
+}
+if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
+    $reviewFirst = [
+        'title' => 'Website connection',
+        'state' => 'failed',
+        'detail' => 'Needs attention in the saved check: ' . implode(', ', $failedConnectionChecks) . '.',
+        'action_label' => 'Review website connection',
+        'action_url' => $connectionUrl,
+    ];
+}
 ?>
 <section class="card mb-4 site-health" aria-labelledby="site-health-heading" id="site-health" tabindex="-1">
     <div class="card-body">
@@ -20,7 +40,7 @@ foreach ($healthChecks as $check) {
         <p>See what’s on record for your domain, HTTPS, website delivery, and backups. This checklist does not test your live site or change anything.</p>
         <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Not covered means these backups do not protect the custom site. Withdrawn means a publication withdrawal is on record. These statuses don’t confirm that your site is ready to launch.</p>
         <?php if (($service['service_type'] ?? null) === 'website_hosting'): ?>
-            <p class="mb-1"><a class="health-next" href="/services/<?= (int) $service['id'] ?>/connection">Check website connection</a></p>
+            <p class="mb-1"><a class="health-next" href="<?= e($connectionUrl) ?>">Check website connection</a></p>
             <?php if (is_array($savedConnectionObservation ?? null)): ?>
                 <section class="border rounded p-3 mb-3" aria-labelledby="saved-connection-observation-heading">
                     <h3 class="h6" id="saved-connection-observation-heading">Last saved connection check</h3>
@@ -30,7 +50,7 @@ foreach ($healthChecks as $check) {
                         <p class="small mb-2">This check is over 15 minutes old. Run a new check before relying on it.</p>
                     <?php endif; ?>
                     <dl class="row mb-0">
-                        <?php foreach (['dns'=>'Public DNS','tls'=>'HTTPS connection','content'=>'Verification file'] as $kind => $label): ?>
+                        <?php foreach ($connectionChecks as $kind => $label): ?>
                             <dt class="col-sm-6"><?= e($label) ?></dt>
                             <dd class="col-sm-6"><?= e(match ($savedConnectionObservation[$kind]) {
                                 'passed'=>'Passed', 'failed'=>'Needs attention', 'not_checked'=>'Not checked', default=>'Unavailable',
@@ -46,6 +66,7 @@ foreach ($healthChecks as $check) {
             <section class="border rounded p-3 mb-4" aria-labelledby="site-health-review-first">
                 <h3 class="h6" id="site-health-review-first">Review first: <?= e($reviewFirst['title']) ?></h3>
                 <p class="mb-1">Recorded status: <strong><?= e(ucfirst((string) $reviewFirst['state'])) ?></strong>. This is not a live test.</p>
+                <?php if (isset($reviewFirst['detail'])): ?><p class="mb-1"><?= e($reviewFirst['detail']) ?></p><?php endif; ?>
                 <a class="health-next" href="<?= e($reviewFirst['action_url']) ?>"><?= e($reviewFirst['action_label']) ?></a>
             </section>
         <?php endif; ?>

@@ -25,7 +25,7 @@ for (const width of [390, 1280]) {
             if (/^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) {
                 return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
             }
-            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29'].includes(url.pathname));
+            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32'].includes(url.pathname));
             requests++;
             const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1)], { encoding: 'utf8' });
             assert.equal(result.status, 0, result.stderr);
@@ -147,6 +147,24 @@ for (const width of [390, 1280]) {
             assert.match(await observation.innerText(), /saved observation, not a new test/);
             assert.equal(await observation.getByText(/over 15 minutes old/).count(), stale ? 1 : 0);
             assert.equal(await panel.getByRole('link', {name:'Check website connection'}).getAttribute('href'), '/services/'+id+'/connection');
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        }
+        for (const [id, expectedPriority] of [[30, 'Website connection'], [31, null], [32, 'Publish state']]) {
+            await page.goto('https://health.example.test/services/'+id);
+            await openLaunchChecklist();
+            const priorityHeading = panel.getByRole('heading', {name:/^Review first:/});
+            if (expectedPriority === null) {
+                assert.equal(await priorityHeading.count(), 0, 'An older failed observation is not a current priority');
+            } else {
+                assert.equal(await priorityHeading.innerText(), 'Review first: '+expectedPriority);
+            }
+            if (id === 30) {
+                const region = panel.getByRole('region', {name:'Review first: Website connection'});
+                assert.match(await region.innerText(), /Public DNS, Verification file/);
+                assert.doesNotMatch(await region.innerText(), /HTTPS connection/);
+                assert.equal(await region.getByRole('link', {name:'Review website connection'}).getAttribute('href'), '/services/30/connection');
+                assert.match(await region.innerText(), /This is not a live test/);
+            }
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         }
         await page.goto('https://health.example.test/services/21');
