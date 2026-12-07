@@ -31,6 +31,39 @@ class FormService
     {
     }
 
+    public function changeReviewStatus(int $customer, int $service, int $submission, int $actor, int $revision, bool $reviewed): string
+    {
+        $pdo = $this->app->db()->pdo();
+        return FormSubmissionTransaction::run($pdo, function () use ($pdo, $customer, $service, $submission, $actor, $revision, $reviewed): string {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            try { PaidAccessActor::requireCurrent($pdo, $actor, $customer, $lock); }
+            catch (DomainException) { return 'unavailable'; }
+            $site = $pdo->prepare("SELECT w.id FROM services s JOIN websites w ON w.service_id=s.id
+                WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting'" . $lock);
+            $site->execute(['service'=>$service,'customer'=>$customer]);
+            $websiteRow = $site->fetch(PDO::FETCH_ASSOC);
+            if ($websiteRow === false || (int)($websiteRow['id'] ?? 0) < 1) { return 'unavailable'; }
+            $website = (int)$websiteRow['id'];
+            $identity = ['submission'=>$submission,'website'=>$website];
+            $message = $pdo->prepare('SELECT m.inbox_revision,m.inbox_reviewed_at FROM website_form_submissions m'
+                . self::RECEIPT_PAGE_JOIN . ' WHERE m.id=:submission AND m.website_id=:website AND ' . self::RECEIPT_SCOPE . $lock);
+            $message->execute($identity);
+            $current = $message->fetch(PDO::FETCH_ASSOC);
+            if ($current === false) { return 'unavailable'; }
+            if ((int)$current['inbox_revision'] !== $revision || ($current['inbox_reviewed_at'] !== null) === $reviewed) {
+                return 'stale';
+            }
+            $stamp = $reviewed ? 'NOW()' : 'NULL';
+            $update = $pdo->prepare('UPDATE website_form_submissions SET inbox_reviewed_at=' . $stamp . ', inbox_revision=inbox_revision+1
+                WHERE id=:submission AND website_id=:website AND inbox_revision=:revision');
+            $update->execute($identity + ['revision'=>$revision]);
+            if ($update->rowCount() !== 1) { return 'stale'; }
+            $this->app->audit()->log($actor, $reviewed ? 'forms.message_reviewed' : 'forms.message_review_reopened',
+                'website_form_submission', $submission, ['website_id'=>$website, 'service_id'=>$service, 'revision'=>$revision+1]);
+            return 'saved';
+        }, inboxChange: true);
+    }
+
     /** @param array<mixed> $section */
     public static function collectsPhone(array $section): bool
     {
@@ -40,27 +73,28 @@ class FormService
     /** Standalone workspace, including sites not enrolled in the builder.
      * @return array<mixed>
      */
-    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null, ?FormInboxDateRange $dates = null): array
+    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null, ?FormInboxDateRange $dates = null, string $review = ''): array
     {
-        return $this->readWorkspace($customerId, $serviceId, $before, $submissionId, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, false);
+        return $this->readWorkspace($customerId, $serviceId, $before, $submissionId, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, $review, false);
     }
 
     /** One bounded, current snapshot of the selected folder and filters, without internal alert data.
      * @return list<array<string, mixed>>
      */
-    public function exportMessages(int $customerId, int $serviceId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, FormInboxDateRange $dates): array
+    public function exportMessages(int $customerId, int $serviceId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, FormInboxDateRange $dates, string $review): array
     {
-        return $this->readWorkspace($customerId, $serviceId, null, null, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, true)['export'];
+        return $this->readWorkspace($customerId, $serviceId, null, null, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, $review, true)['export'];
     }
 
     /** @return ($export is true ? array{export:list<array<string,mixed>>} : array<mixed>) */
-    private function readWorkspace(int $customerId, int $serviceId, ?int $before, ?int $submissionId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, ?FormInboxDateRange $dates, bool $export): array
+    private function readWorkspace(int $customerId, int $serviceId, ?int $before, ?int $submissionId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, ?FormInboxDateRange $dates, string $review, bool $export): array
     {
         if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1) || ($submissionId !== null && $submissionId < 1) || ($sourcePage !== null && $sourcePage < 1)) {
             throw new RuntimeException('Website messages are unavailable.');
         }
         $messageSearch = self::messageSearch($messageSearch);
         if ($messageSearch === null) { throw new RuntimeException('Invalid message search.'); }
+        if (self::reviewFilter($review) === null) { throw new RuntimeException('Invalid message review filter.'); }
         $service = $this->app->services()->forCustomer($customerId, $serviceId);
         if (!$service || ($service['service_type'] ?? null) !== 'website_hosting'
             || !is_array($service['website'] ?? null)) {
@@ -87,7 +121,7 @@ class FormService
         $projection = $export
             ? 'm.id, m.created_at, ' . self::RECEIPT_TITLE . ', m.submitted_name, m.submitted_email, m.submitted_phone, m.submitted_message'
             : "m.id, m.submitted_name, " . $content . ",
-                       m.created_at, m.inbox_archived_at, m.inbox_revision,
+                       m.created_at, m.inbox_archived_at, m.inbox_revision, m.inbox_reviewed_at,
                        m.page_id IS NULL AS page_removed, " . self::RECEIPT_TITLE . ",
                        d.id AS email_intent_id,d.state AS email_state,d.attempts AS email_attempts,d.updated_at AS email_updated_at,
                        d.config_revision,d.recipient";
@@ -101,6 +135,9 @@ class FormService
         if ($submissionId !== null) { $sql .= ' AND m.id=:submission'; }
         else {
             $sql .= $archiveView ? ' AND m.inbox_archived_at IS NOT NULL' : ' AND m.inbox_archived_at IS NULL';
+            if ($review !== '') {
+                $sql .= $review === 'reviewed' ? ' AND m.inbox_reviewed_at IS NOT NULL' : ' AND m.inbox_reviewed_at IS NULL';
+            }
             if ($alertAttention) { $sql .= " AND d.state IN ('failed_preflight', 'unknown')"; }
             if ($before !== null) { $sql .= ' AND m.id<:before'; }
             if ($sourcePage !== null) { $sql .= ' AND COALESCE(m.source_page_id,m.page_id)=:source_page'; }
@@ -150,7 +187,12 @@ class FormService
             'message'=>$submissionId !== null ? $messages[0] : null,
             'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null,
             'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention, 'messageSearch'=>$messageSearch, 'messageSourcePage'=>$sourcePage,
-            'folderCounts'=>$folderCounts, 'messageDates'=>$dates];
+            'folderCounts'=>$folderCounts, 'messageDates'=>$dates, 'messageReview'=>$review];
+    }
+
+    public static function reviewFilter(mixed $value): ?string
+    {
+        return in_array($value, ['', 'needs', 'reviewed'], true) ? $value : null;
     }
 
     public static function messageSearch(mixed $value): ?string

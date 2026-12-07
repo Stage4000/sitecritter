@@ -226,9 +226,11 @@ $app->router()->get('/services/{id}/store/publication/preview', [App\Controllers
 $app->router()->get('/services/{id}/store/publication/preview/media/{mediaFilename}', [App\Controllers\StoreCatalogPublicationController::class, 'previewMedia']);
 $app->router()->add('HEAD', '/services/{id}/store/publication/preview/media/{mediaFilename}', [App\Controllers\StoreCatalogPublicationController::class, 'previewMedia']);
 $app->router()->get('/store/{publicationKey}', [App\Controllers\PublicStoreCatalogController::class, 'index']);
+$app->router()->get('/store/{publicationKey}/list', [App\Controllers\PublicStoreCatalogController::class, 'shoppingList']);
 $app->router()->get('/store/{publicationKey}/products/{productId}', [App\Controllers\PublicStoreCatalogController::class, 'product']);
 $app->router()->get('/store/{publicationKey}/media/{mediaFilename}', [App\Controllers\PublicStoreCatalogController::class, 'media']);
 $app->router()->add('HEAD', '/store/{publicationKey}', [App\Controllers\PublicStoreCatalogController::class, 'index']);
+$app->router()->add('HEAD', '/store/{publicationKey}/list', [App\Controllers\PublicStoreCatalogController::class, 'shoppingList']);
 $app->router()->add('HEAD', '/store/{publicationKey}/products/{productId}', [App\Controllers\PublicStoreCatalogController::class, 'product']);
 $app->router()->add('HEAD', '/store/{publicationKey}/media/{mediaFilename}', [App\Controllers\PublicStoreCatalogController::class, 'media']);
 $app->router()->get('/services/{id}/store/products/new', [App\Controllers\StoreProductsController::class, 'create']);
@@ -310,6 +312,7 @@ $app->router()->post('/services/{id}/forms/inbox-status', [App\Controllers\SiteW
 $app->router()->post('/services/{id}/forms/{submissionId}/inbox-status', [App\Controllers\SiteWorkspaceController::class, 'changeInboxStatus']);
 $app->router()->get('/services/{id}/forms/{submissionId}', [App\Controllers\SiteWorkspaceController::class, 'message']);
 $app->router()->get('/services/{id}/forms/{submissionId}/download', [App\Controllers\SiteWorkspaceController::class, 'downloadMessage']);
+$app->router()->post('/services/{id}/forms/{submissionId}/review-status', [App\Controllers\SiteWorkspaceController::class, 'changeReviewStatus']);
 
 $app->router()->get('/services/{id}/statistics', [App\Controllers\StatisticsController::class, 'index']);
 

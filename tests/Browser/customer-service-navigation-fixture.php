@@ -148,6 +148,13 @@ while (($line = fgets(STDIN)) !== false) {
             $connectedDomains = array_values(array_filter($connectedDomains, static fn (array $domain): bool =>
                 stripos((string) $domain['domain_name'], $domainSearch) !== false));
         }
+        if ($service['service_type'] === 'email_service' && ($query['mail_dns_fixture'] ?? '') === '1') {
+            $service['dns_records'][] = ['zone_name'=>'first.example.invalid','type'=>'TXT','host'=>'sample._domainkey',
+                'value'=>'v=DKIM1; k=rsa; p=replace-with-public-key','ttl'=>3600];
+            $service['dns_records'][] = ['zone_name'=>'other.example.invalid','type'=>'TXT','host'=>'@',
+                'value'=>'v=spf1 -all','ttl'=>3600];
+            $data['service']=$service;
+        }
         $data['dnsRecordFilter'] = App\Services\SavedDnsRecordFilter::apply($service['dns_records'], $query['dns_type'] ?? null, $query['dns_host'] ?? null);
         if ($path === '/services/12' && in_array($query['domain_fixture'] ?? null, ['primary', 'no-primary', 'two-primaries'], true)) {
             $service['domains'] = [

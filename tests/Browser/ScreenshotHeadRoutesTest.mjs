@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs';
 import { routeInventory } from './screenshot-inventory.mjs';
 test('Actual registry includes bodyless private downloads, approved catalog photos and public reading HEAD routes', () => {
  const routes = routeInventory(readFileSync(new URL('../../bootstrap/app.php', import.meta.url),'utf8'));
- assert.equal(routes.filter(r=>r.method==='HEAD').length,11);
+ assert.equal(routes.filter(r=>r.method==='HEAD').length,12);
  for(const route of ['/community/{publicationKey}', '/community/{publicationKey}/categories/{categoryId}', '/community/{publicationKey}/threads/{threadId}',
-  '/store/{publicationKey}', '/store/{publicationKey}/products/{productId}', '/store/{publicationKey}/media/{mediaFilename}',
+  '/store/{publicationKey}', '/store/{publicationKey}/list', '/store/{publicationKey}/products/{productId}', '/store/{publicationKey}/media/{mediaFilename}',
   '/services/{id}/store/publication/preview/media/{mediaFilename}']) {
   assert.ok(routes.some(r=>r.method==='HEAD' && r.route===route));
   assert.ok(routes.some(r=>r.method==='GET' && r.route===route));

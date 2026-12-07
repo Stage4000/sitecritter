@@ -17,6 +17,15 @@
             <?php if ($savedDnsFilter['type'] !== '' || $savedDnsFilter['host'] !== ''): ?><a class="site-link" href="/services/<?= (int) $service['id'] ?>#dns-records">Show all saved records</a><?php endif; ?>
         </div>
     </form>
+    <?php if (($service['service_type'] ?? '') === 'website_hosting' && $savedDnsFilter['records'] !== [] && $savedDnsFilter['notice'] === ''
+        && !isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?>
+        <?php $dnsExportQuery = http_build_query(['download_dns'=>'1','dns_type'=>$savedDnsFilter['type'] !== '' ? $savedDnsFilter['type'] : null,'dns_host'=>$savedDnsFilter['host'] !== '' ? $savedDnsFilter['host'] : null], '', '&', PHP_QUERY_RFC3986); ?>
+        <p class="mb-2">
+            <a class="site-link d-inline-flex align-items-center" style="min-height:44px"
+               href="<?= e('/services/' . (int)$service['id'] . '?' . $dnsExportQuery) ?>">Download shown DNS records (.csv)</a>
+            <span class="small text-muted d-block">For review or migration planning, not a live-zone backup or an import file. Spreadsheet-safe fields may start with an apostrophe.</span>
+        </p>
+    <?php endif; ?>
     <p class="small text-muted">Showing <?= count($savedDnsFilter['records']) ?> of <?= count($service['dns_records']) ?> saved records.</p>
     <?php if (!$savedDnsFilter['records']): ?><p class="small text-muted" role="status">No saved DNS records match these filters. Clear filters to review all saved records.</p><?php endif; ?>
     <p class="small text-muted" role="status" data-dns-copy-status hidden></p>

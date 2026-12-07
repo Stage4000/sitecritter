@@ -5,6 +5,7 @@ $messageAttention = !empty($alertAttention);
 $messageSearch = $messageSearch ?? '';
 $messageSourcePage = $messageSourcePage ?? null;
 $messageDates = $messageDates ?? null;
+$messageReview = $messageReview ?? '';
 $filterDatesActive = $messageDates?->active() ?? false;
 $messageFolder = $messageArchiveView ? 'archived' : null;
 $messageOrganize = !empty($canChangeInbox) && !empty($batchInbox);
@@ -13,8 +14,15 @@ $messageListUrl = static function (?string $folder, bool $attention, ?int $curso
         'organize'=>($organize ?? $messageOrganize) ? '1' : null]);
     return $messageWorkspacePath . ($query !== '' ? '?' . $query : '');
 };
+$reviewListUrl = $messageListUrl;
+$messageListUrl = static function (...$options) use ($reviewListUrl, $messageReview): string {
+    $review = $options['review'] ?? $messageReview;
+    unset($options['review']);
+    $url = $reviewListUrl(...$options);
+    return $review === '' ? $url : $url . (str_contains($url, '?') ? '&' : '?') . 'review=' . rawurlencode($review);
+};
 $messageFolderStart = $messageListUrl($messageFolder, $messageAttention);
-$messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before, 'alerts'=>$messageAttention ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch, 'source_page'=>$messageSourcePage, 'received_from'=>$messageDates?->from, 'received_through'=>$messageDates?->through]);
+$messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before, 'alerts'=>$messageAttention ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch, 'source_page'=>$messageSourcePage, 'received_from'=>$messageDates?->from, 'received_through'=>$messageDates?->through, 'review'=>$messageReview ?: null]);
 ?>
 <div class="site-workspace site-messages">
     <header class="site-module-header">
@@ -40,6 +48,7 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
                     <input type="hidden" name="source_page" value="<?= e((string) $messageSourcePage) ?>">
                     <input type="hidden" name="received_from" value="<?= e($messageDates?->from ?? '') ?>">
                     <input type="hidden" name="received_through" value="<?= e($messageDates?->through ?? '') ?>">
+                    <input type="hidden" name="review" value="<?= e($messageReview) ?>">
                     <button class="btn btn-outline-secondary" type="submit" aria-describedby="forms-export-help">Download matching messages (CSV)</button>
                     <p class="small mb-0" id="forms-export-help">Up to 100 messages across pages in this folder and filter. The file includes private contact details and messages.</p>
                 </form>
@@ -59,6 +68,11 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         <a class="site-link" href="<?= e($messageListUrl($messageFolder, false)) ?>"<?= !$messageAttention ? ' aria-current="true"' : '' ?>>All messages</a>
         <a class="site-link" href="<?= e($messageListUrl($messageFolder, true)) ?>"<?= $messageAttention ? ' aria-current="true"' : '' ?>>Failed or unconfirmed alerts</a>
     </nav>
+    <nav class="site-inbox-alert-filter" aria-label="Review status filter">
+        <?php foreach ([''=>'Any review status', 'needs'=>'Needs review', 'reviewed'=>'Reviewed'] as $reviewValue=>$reviewLabel): ?>
+            <a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, review:$reviewValue)) ?>"<?= $messageReview === $reviewValue ? ' aria-current="true"' : '' ?>><?= e($reviewLabel) ?></a>
+        <?php endforeach; ?>
+    </nav>
     <?php if ($messageAttention): ?><p class="small text-muted">Saved messages with failed or unconfirmed email alerts. Viewing this list does not resend.</p><?php endif; ?>
     <?php if (!empty($messageNotice)): ?><p class="alert alert-warning" role="alert"><?= e($messageNotice) ?></p><?php endif; ?>
     <?php if ($messageSourcePage !== null): ?>
@@ -66,6 +80,7 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         <a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, null, false, true)) ?>">Show messages from all pages</a>
     <?php endif; ?>
     <form method="get" action="<?= e($messageWorkspacePath) ?>" class="site-filter-toolbar site-inbox-search" aria-label="Search website messages">
+        <?php if ($messageReview !== ''): ?><input type="hidden" name="review" value="<?= e($messageReview) ?>"><?php endif; ?>
         <?php if ($messageArchiveView): ?><input type="hidden" name="view" value="archived"><?php endif; ?>
         <?php if ($messageAttention): ?><input type="hidden" name="alerts" value="attention"><?php endif; ?>
         <?php if ($messageSourcePage !== null): ?><input type="hidden" name="source_page" value="<?= (int) $messageSourcePage ?>"><?php endif; ?>
@@ -105,8 +120,11 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
     <?php if ($messageOrganize): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: false)) ?>">Done organizing</a><?php endif; ?>
     <?php if ($messages === []): ?>
         <section class="site-empty-state" aria-labelledby="messages-empty-heading">
-            <h2 id="messages-empty-heading"><?= ($messageSearch !== '' || $messageSourcePage !== null || $filterDatesActive) ? 'No matching messages' : ($messageAttention ? ($before !== null ? 'No older matching messages' : 'No failed or unconfirmed alerts in this folder') : ($before !== null ? 'No older messages' : ($messageArchiveView ? 'No archived messages' : 'No messages yet'))) ?></h2>
-            <?php if ($filterDatesActive): ?>
+            <h2 id="messages-empty-heading"><?= ($messageSearch !== '' || $messageSourcePage !== null || $filterDatesActive || $messageReview !== '') ? 'No matching messages' : ($messageAttention ? ($before !== null ? 'No older matching messages' : 'No failed or unconfirmed alerts in this folder') : ($before !== null ? 'No older messages' : ($messageArchiveView ? 'No archived messages' : 'No messages yet'))) ?></h2>
+            <?php if ($messageReview !== ''): ?>
+                <p>No saved messages match this review status and the other active filters.</p>
+                <a class="btn btn-outline-primary" href="<?= e($messageListUrl($messageFolder, $messageAttention, review:'')) ?>">Clear review filter</a>
+            <?php elseif ($filterDatesActive): ?>
                 <p>No saved messages in this view match the selected dates and other filters. Clear the date filter to try a broader range.</p>
                 <a class="btn btn-outline-primary" href="<?= e($messageListUrl($messageFolder, $messageAttention, null, false, false, true)) ?>">Show messages from any date</a>
             <?php elseif ($messageSearch !== '' || $messageSourcePage !== null): ?>
@@ -160,6 +178,7 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
                     <span class="text-break site-inbox-preview"><?= e($item['message_preview']) ?></span>
                 <?php endif; ?>
                 <span class="site-inbox-row-foot"><span class="site-inbox-delivery">Email alert: <?= e(\App\Services\FormsDeliveryService::statusLabel((string)($item['email_state'] ?? 'not_recorded'))) ?></span>
+                <span class="site-inbox-delivery">Review: <?= empty($item['inbox_reviewed_at']) ? 'Needs review' : 'Reviewed' ?></span>
                 <span class="site-inbox-open">Read message <span aria-hidden="true">→</span></span></span>
             </a></li>
         <?php endforeach; ?>

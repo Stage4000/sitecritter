@@ -314,4 +314,50 @@ return [
             test_assert_throws(fn()=>$forms->workspace(1,10,null,null,false,false,'',0),RuntimeException::class);
         } finally {$fixture->cleanup();}
     },
+    'Review is explicit, filterable before paging, and separate from archive and delivery' => static function (): void {
+        [$fixture,$app,$db]=site_messages_fixture();
+        try {
+            $db->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER;
+                ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+                CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
+                CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER, PRIMARY KEY (user_id,role_id));
+                INSERT INTO users (id,name,customer_id) VALUES (1,'Owner',1),(2,'Other customer',2);
+                INSERT INTO roles VALUES (1,'customer'),(2,'admin');
+                INSERT INTO user_roles VALUES (1,1),(2,1);
+                INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,created_at,updated_at)
+                    VALUES (57,20,10,1,'fixture@example.test',1,'unknown',NOW(),NOW());");
+            $forms=$app->forms();
+            $detail=$forms->workspace(1,10,submissionId:57);
+            test_assert_same(null,$detail['message']['inbox_reviewed_at'],'GET does not mark anything reviewed.');
+            test_assert_same('unavailable',$forms->changeReviewStatus(2,10,57,2,0,true));
+            $db->exec('INSERT INTO user_roles VALUES (1,2)');
+            test_assert_same('unavailable',$forms->changeReviewStatus(1,10,57,1,0,true));
+            $db->exec('DELETE FROM user_roles WHERE role_id=2');
+            test_assert_same('saved',$forms->changeReviewStatus(1,10,57,1,0,true));
+            test_assert_same('stale',$forms->changeReviewStatus(1,10,57,1,0,false));
+            test_assert_same('stale',$forms->changeInboxStatus(1,10,57,1,0,true));
+            test_assert_same('unknown',$forms->workspace(1,10,submissionId:57)['message']['email_state']);
+            test_assert_same('unknown',$db->query('SELECT state FROM form_delivery_intents WHERE submission_id=57')->fetchColumn());
+            $db->exec("UPDATE website_form_submissions SET inbox_reviewed_at=NOW() WHERE id<=30");
+            $reviewed=$forms->workspace(1,10,review:'reviewed');
+            test_assert_same([57,...range(30,7)],array_map('intval',array_column($reviewed['messages'],'id')));
+            test_assert_same(7,$reviewed['nextBefore']);
+            test_assert_same(range(6,1),array_map('intval',array_column($forms->workspace(1,10,before:7,review:'reviewed')['messages'],'id')));
+            test_assert_same(56,(int)$forms->workspace(1,10,review:'needs')['messages'][0]['id']);
+            test_assert_same(57,$reviewed['folderCounts']['inbox'],'Folder totals do not change when filtered.');
+            test_assert_same('saved',$forms->changeInboxStatus(1,10,57,1,1,true));
+            test_assert_same([57],array_map('intval',array_column($forms->workspace(1,10,archiveView:true,alertAttention:true,review:'reviewed')['messages'],'id')));
+            $db->exec("CREATE TRIGGER reject_review_audit BEFORE INSERT ON audit_logs WHEN NEW.action='forms.message_review_reopened'
+                BEGIN SELECT RAISE(ABORT,'fixture audit fault'); END");
+            test_assert_throws(fn()=>$forms->changeReviewStatus(1,10,57,1,2,false),RuntimeException::class);
+            $current=$forms->workspace(1,10,submissionId:57)['message'];
+            test_assert_true($current['inbox_reviewed_at']!==null && $current['inbox_archived_at']!==null);
+            test_assert_same(2,(int)$current['inbox_revision']);
+            $db->exec('DROP TRIGGER reject_review_audit');
+            test_assert_same('saved',$forms->changeReviewStatus(1,10,57,1,2,false));
+            test_assert_same([57],array_map('intval',array_column($forms->workspace(1,10,archiveView:true,review:'needs')['messages'],'id')));
+            test_assert_same(2,(int)$db->query("SELECT COUNT(*) FROM audit_logs WHERE action IN ('forms.message_reviewed','forms.message_review_reopened')")->fetchColumn());
+            test_assert_same(0,(int)$db->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+        } finally { $fixture->cleanup(); }
+    },
 ];

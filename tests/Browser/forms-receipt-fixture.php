@@ -115,6 +115,7 @@ try {
     $router->post('/services/{id}/forms/inbox-status', [SiteWorkspaceController::class, 'changeInboxBatch']);
     $router->post('/services/{id}/forms/{submissionId}/inbox-status', [SiteWorkspaceController::class, 'changeInboxStatus']);
     $router->post('/services/{id}/forms/{submissionId}/retry-email', [SiteWorkspaceController::class, 'retryEmail']);
+    $router->post('/services/{id}/forms/{submissionId}/review-status', [SiteWorkspaceController::class, 'changeReviewStatus']);
     $router->post('/forms/submit/{websiteId}/{pageId}', [PublicFormController::class, 'submit']);
     $body = new ReflectionProperty(Response::class, 'body');
     $status = new ReflectionProperty(Response::class, 'status');
@@ -146,6 +147,9 @@ try {
                     'name' => (string)($input['seedInboxNames'][$id] ?? ($id === 28 ? 'Archived sample visitor' : 'Sample visitor ' . $id)),
                     'email' => 'sample-visitor@example.test', 'phone' => (string)($input['seedInboxPhones'][$id] ?? '555-0100'),
                     'message' => "First message line\n" . str_repeat('LongMessageWord', 32)]);
+            }
+            if ($input['seedOneReviewed'] ?? false) {
+                $database->exec('UPDATE website_form_submissions SET inbox_reviewed_at=NOW() WHERE id=27');
             }
             if ($input['seedInboxDates'] ?? false) {
                 $database->exec("UPDATE website_form_submissions SET created_at = CASE

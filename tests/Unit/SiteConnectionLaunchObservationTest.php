@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\SiteConnectionNotFound;
+use App\Services\SiteConnectionUnavailable;
+use Tests\Support\SiteConnectionFixture;
+
+require_once dirname(__DIR__) . '/Support/SiteConnectionFixture.php';
+
+return [
+    'launch overview projects only current saved results with exact expiry and no new observation' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            $service = $fixture->service();
+            test_assert_same(null, $service->launchObservation(1, 10, 1));
+            $fixture->prepare();
+            $fixture->observer->mode('mismatch');
+            $fixture->check();
+            $count = (int)$fixture->pdo->query('SELECT COUNT(*) FROM site_connection_operations')->fetchColumn();
+            $expected = ['completedAt'=>'2030-04-10T10:00:00Z', 'stale'=>false, 'dns'=>'passed', 'tls'=>'passed', 'content'=>'failed'];
+            test_assert_same($expected, $fixture->service()->launchObservation(1, 10, 1));
+            $fixture->advance(900);
+            test_assert_same($expected, $fixture->service()->launchObservation(1, 10, 1));
+            $fixture->advance(1);
+            $expected['stale'] = true;
+            test_assert_same($expected, $fixture->service()->launchObservation(1, 10, 1));
+            test_assert_same($count, (int)$fixture->pdo->query('SELECT COUNT(*) FROM site_connection_operations')->fetchColumn());
+            test_assert_same(1, $fixture->observer->calls);
+        } finally { $fixture->close(); }
+    },
+    'launch overview rejects foreign service and old domain, holds and replaced file' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            $fixture->prepare();
+            $fixture->check();
+            $fixture->actor = 2;
+            test_assert_throws(static fn () => $fixture->service()->launchObservation(2, 10, 2), SiteConnectionNotFound::class);
+            $fixture->actor = 1;
+            $fixture->pdo->exec("UPDATE services SET status='suspended' WHERE id=10");
+            test_assert_same(null, $fixture->service()->launchObservation(1, 10, 1));
+            $fixture->pdo->exec("UPDATE services SET status='active' WHERE id=10");
+            $fixture->pdo->exec("UPDATE domains SET domain_name='example.net' WHERE service_id=10 AND is_primary=1");
+            test_assert_same(null, $fixture->service()->launchObservation(1, 10, 1));
+            $fixture->pdo->exec("UPDATE domains SET domain_name='example.com' WHERE service_id=10 AND is_primary=1");
+            $fixture->pdo->exec("UPDATE site_connection_heads SET challenge_id='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', challenge_version=challenge_version+1 WHERE service_id=10");
+            test_assert_same(null, $fixture->service()->launchObservation(1, 10, 1));
+        } finally { $fixture->close(); }
+    },
+    'launch overview does not show older success during an unsettled check and withholds bad data' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            $fixture->prepare();
+            $fixture->check();
+            $fixture->advance(61);
+            $fixture->observer->callback = static function () use ($fixture): void {
+                test_assert_same(null, $fixture->service()->launchObservation(1, 10, 1));
+            };
+            $fixture->check();
+            $fixture->pdo->exec("UPDATE site_connection_operations SET completed_at='2030-04-11 10:00:00' WHERE id=(SELECT MAX(id) FROM site_connection_operations)");
+            test_assert_same(null, $fixture->service()->launchObservation(1, 10, 1));
+            $fixture->pdo->exec("UPDATE site_connection_operations SET completed_at='2030-04-10 10:01:01', observation_json='not-json' WHERE id=(SELECT MAX(id) FROM site_connection_operations)");
+            test_assert_throws(static fn () => $fixture->service()->launchObservation(1, 10, 1), SiteConnectionUnavailable::class);
+        } finally { $fixture->close(); }
+    },
+];
