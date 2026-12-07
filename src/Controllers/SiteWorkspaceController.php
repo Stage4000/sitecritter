@@ -17,14 +17,29 @@ final class SiteWorkspaceController
 {
     public function __construct(private readonly Application $app) {}
 
+    /**
+     * Registered inbox route.
+     *
+     * @psalm-api
+     */
     public function messages(Request $request): Response { return $this->show($request, false); }
+    /**
+     * Registered message detail route.
+     *
+     * @psalm-api
+     */
     public function message(Request $request): Response { return $this->show($request, true); }
 
+    /**
+     * Registered message review update route.
+     *
+     * @psalm-api
+     */
     public function changeReviewStatus(Request $request): Response
     {
         try {
             $user = $this->app->auth()->refreshUser();
-            if (!$user) { return $this->app->redirect('/login'); }
+            if ($user === null) { return $this->app->redirect('/login'); }
             $roles = (array)($user['roles'] ?? []);
             if (in_array('admin', $roles, true)) { return $this->app->redirect('/admin'); }
             if (!in_array('customer', $roles, true)) { return $this->app->render('customer/messages-unavailable', [], 404); }
@@ -37,8 +52,8 @@ final class SiteWorkspaceController
             return $this->app->render('customer/messages-unavailable', [], 404);
         }
         $csrf = $request->bodyInput('_csrf');
-        if (!is_string($csrf) || !verify_csrf($csrf)) {
-            flash('warning', 'Your session needs refreshing. Reopen this message and try again.');
+        if (!is_string($csrf) || !\App\Support\CsrfToken::verify($csrf)) {
+            \App\Support\FlashMessages::add('warning', 'Your session needs refreshing. Reopen this message and try again.');
             return $this->app->redirect($path);
         }
         try {
@@ -47,10 +62,10 @@ final class SiteWorkspaceController
             $result = $this->app->forms()->changeReviewStatus($customer, $service, $submission, $actor,
                 $this->revision($request->bodyInput('revision')), $action === 'reviewed');
             if ($result === 'unavailable') { return $this->app->render('customer/messages-unavailable', [], 404); }
-            if ($result === 'saved') { flash('success', $action === 'reviewed' ? 'Message marked as reviewed.' : 'Message marked as needing review.'); }
-            else { flash('warning', 'This message changed in another tab. Check its current review status below.'); }
-        } catch (\DomainException) { flash('warning', 'Open the current message before changing its review status.'); }
-        catch (\Throwable) { flash('warning', 'The review change could not be confirmed. Check the saved message before trying again.'); }
+            if ($result === 'saved') { \App\Support\FlashMessages::add('success', $action === 'reviewed' ? 'Message marked as reviewed.' : 'Message marked as needing review.'); }
+            else { \App\Support\FlashMessages::add('warning', 'This message changed in another tab. Check its current review status below.'); }
+        } catch (\DomainException) { \App\Support\FlashMessages::add('warning', 'Open the current message before changing its review status.'); }
+        catch (\Throwable) { \App\Support\FlashMessages::add('warning', 'The review change could not be confirmed. Check the saved message before trying again.'); }
         return $this->app->redirect($path);
     }
 
@@ -285,7 +300,8 @@ final class SiteWorkspaceController
     {
         $search = \App\Services\FormService::messageSearch($request->input('q', '')) ?? '';
         $dates = $this->messageDates($request);
-        $query = http_build_query(['review'=>\App\Services\FormService::reviewFilter($request->input('review', '')) ?: null,
+        $review = \App\Services\FormService::reviewFilter($request->input('review', ''));
+        $query = http_build_query(['review'=>$review === '' ? null : $review,
             'view'=>$request->input('view') === 'archived' ? 'archived' : null,
             'before'=>$this->inboxCursor($request), 'alerts'=>$request->input('alerts') === 'attention' ? 'attention' : null,
             'q'=>$search === '' ? null : $search, 'source_page'=>$this->sourcePage($request),

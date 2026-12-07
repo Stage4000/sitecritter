@@ -39,9 +39,10 @@ class FormService
             $site = $pdo->prepare("SELECT w.id FROM services s JOIN websites w ON w.service_id=s.id
                 WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting'" . $lock);
             $site->execute(['service'=>$service,'customer'=>$customer]);
-            $website = $site->fetchColumn();
-            if ($website === false) { return 'unavailable'; }
-            $identity = ['submission'=>$submission,'website'=>(int)$website];
+            $websiteRow = $site->fetch(PDO::FETCH_ASSOC);
+            if ($websiteRow === false || (int)($websiteRow['id'] ?? 0) < 1) { return 'unavailable'; }
+            $website = (int)$websiteRow['id'];
+            $identity = ['submission'=>$submission,'website'=>$website];
             $message = $pdo->prepare('SELECT m.inbox_revision,m.inbox_reviewed_at FROM website_form_submissions m'
                 . self::RECEIPT_PAGE_JOIN . ' WHERE m.id=:submission AND m.website_id=:website AND ' . self::RECEIPT_SCOPE . $lock);
             $message->execute($identity);
@@ -56,7 +57,7 @@ class FormService
             $update->execute($identity + ['revision'=>$revision]);
             if ($update->rowCount() !== 1) { return 'stale'; }
             $this->app->audit()->log($actor, $reviewed ? 'forms.message_reviewed' : 'forms.message_review_reopened',
-                'website_form_submission', $submission, ['website_id'=>(int)$website, 'service_id'=>$service, 'revision'=>$revision+1]);
+                'website_form_submission', $submission, ['website_id'=>$website, 'service_id'=>$service, 'revision'=>$revision+1]);
             return 'saved';
         }, inboxChange: true);
     }
