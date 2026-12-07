@@ -75,6 +75,9 @@ return [
                 CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT);
                 CREATE TABLE plans (id INTEGER PRIMARY KEY, product_id INTEGER, name TEXT, builder_enabled INTEGER);
                 CREATE TABLE mailboxes (id INTEGER PRIMARY KEY, service_id INTEGER, status TEXT);
+                CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER);
+                CREATE TABLE raw_hosting_invoice_coverage (invoice_id INTEGER PRIMARY KEY, subscription_id INTEGER, period_kind TEXT,
+                    starts_at_utc TEXT, ends_at_utc TEXT, amount_cents INTEGER, currency TEXT);
                 INSERT INTO products VALUES (1,'Hosting');
                 INSERT INTO plans VALUES (1,1,'Standard',0);
                 INSERT INTO services (id,customer_id,plan_id,name,service_type) VALUES
@@ -161,7 +164,40 @@ return [
             test_assert_same(422, $part($export(['invoice_service'=>['11']]), 'status'));
             $app->db()->pdo()->exec("UPDATE services SET name='=2+2' WHERE id=11");
             test_assert_true(str_contains($part($export(['invoice_service'=>'11']), 'body'), "202,'=2+2,"));
+            $app->db()->pdo()->exec(<<<'SQL'
+                INSERT INTO subscriptions VALUES (70,10,1),(71,20,2);
+                INSERT INTO orders VALUES (109,1,'initial'),(110,1,'renewal'),(111,1,'renewal'),(112,1,'renewal'),(113,1,'renewal'),(114,1,'initial');
+                INSERT INTO order_items VALUES (109,10),(110,10),(111,10),(112,10),(113,10),(113,11),(114,10);
+                INSERT INTO invoices (id,customer_id,order_id,status,paid_at,total_amount,currency) VALUES
+                    (209,1,109,'paid','2026-12-01 00:00:00','19.00','USD'),
+                    (210,1,110,'paid','2026-12-01 00:00:00','9.50','USD'),
+                    (211,1,111,'paid','2026-12-01 00:00:00','19.00','USD'),
+                    (212,1,112,'paid','2026-12-01 00:00:00','19.00','USD'),
+                    (213,1,113,'paid','2026-12-01 00:00:00','19.00','USD'),
+                    (214,1,114,'paid','2026-12-01 00:00:00','19.00','USD');
+                INSERT INTO raw_hosting_invoice_coverage VALUES
+                    (209,70,'first','2026-12-05 05:00:00.123456','2027-01-05 05:00:00.000000',1900,'USD'),
+                    (210,70,'bridge','2027-01-05 05:00:00','2027-02-01 00:00:00',950,'USD'),
+                    (211,70,'monthly','2027-02-01 00:00:00','2027-03-01 00:00:00',1900,'USD'),
+                    (212,71,'monthly','2027-03-01 00:00:00','2027-04-01 00:00:00',1900,'USD'),
+                    (213,70,'monthly','2027-03-01 00:00:00','2027-04-01 00:00:00',1900,'USD');
+                SQL);
+            $initial = $part($summary('209'), 'body');
+            test_assert_true(str_contains($initial, "Recorded hosting period: First prepaid period
+Coverage starts: 2026-12-05 05:00:00.123456 UTC
+Coverage ends (exclusive): 2027-01-05 05:00:00 UTC"));
+            test_assert_true(str_contains($part($summary('210'), 'body'), 'Recorded hosting period: Prorated period'));
+            test_assert_true(str_contains($part($summary('211'), 'body'), 'Recorded hosting period: Monthly period'));
+            foreach (['202', '205', '212', '213', '214'] as $withoutCoverage) {
+                test_assert_true(!str_contains($part($summary($withoutCoverage), 'body'), 'Recorded hosting period:'));
+            }
+            $app->db()->pdo()->exec("UPDATE raw_hosting_invoice_coverage SET amount_cents=949 WHERE invoice_id=210;
+                UPDATE raw_hosting_invoice_coverage SET starts_at_utc='2027-02-29 00:00:00' WHERE invoice_id=211");
+            foreach (['210', '211'] as $bad) {
+                test_assert_true(!str_contains($part($summary($bad), 'body'), 'Recorded hosting period:'));
+            }
             $app->supportMode = true;
+            test_assert_same(403, $part($summary('209'), 'status'));
             test_assert_same(403, $part($summary('202'), 'status'));
             test_assert_same(403, $part($export([]), 'status'));
         } finally {
