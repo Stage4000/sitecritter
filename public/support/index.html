@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#11232e" media="(prefers-color-scheme: dark)">
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="stylesheet" href="support.css">
-    <link rel="stylesheet" href="inbox.css?v=scrollbars-1">
+    <link rel="stylesheet" href="inbox.css?v=quiet-hours-1">
     <link rel="stylesheet" href="/support/batch-triage.css?v=1">
 </head>
 <body class="support-inbox">
@@ -56,6 +56,18 @@
                 </div>
                 <p id="notification-help" class="support-hint">Show a generic alert for new activity while this inbox stays open. Alerts never show names, subjects, or messages. Use the inbox for saved updates.</p>
                 <p id="notification-status" class="support-hint" role="status">Notifications are off for this window.</p>
+                <details id="quiet-hours" class="support-quiet-hours" hidden>
+                    <summary>Quiet hours</summary>
+                    <p class="support-hint" id="quiet-hours-help">Use this device’s local time to pause browser alerts in this window. A time range can cross midnight. This does not enable alerts or change saved tickets.</p>
+                    <form id="quiet-hours-form" aria-describedby="quiet-hours-help">
+                        <label for="quiet-hours-start">Quiet hours start<input type="time" id="quiet-hours-start" required></label>
+                        <label for="quiet-hours-end">Quiet hours end<input type="time" id="quiet-hours-end" required></label>
+                        <button type="submit">Save quiet hours</button>
+                        <button id="clear-quiet-hours" type="button">Clear quiet hours</button>
+                    </form>
+                    <p id="quiet-hours-error" role="alert"></p>
+                    <p id="quiet-hours-status" class="support-hint" role="status"></p>
+                </details>
             </div>
         </div>
         <div class="support-grid">
@@ -181,6 +193,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=ticket-handoff-1"></script>
+    <script type="module" src="inbox.js?v=quiet-hours-1"></script>
 </body>
 </html>

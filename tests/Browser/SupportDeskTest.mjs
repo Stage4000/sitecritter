@@ -379,6 +379,69 @@ test('an unsent reply cannot follow a switch to another conversation', { timeout
     assert.equal(await agent.getByLabel('Reply', { exact: true }).inputValue(), '');
 });
 
+test('scheduled quiet hours silence only browser notices and never replay them', {timeout:60000}, async t=>{
+    const {visitor,agent,origin}=await environment(t,390,false,true,null,'UTC');
+    await create(visitor);
+    await agent.clock.setFixedTime(new Date('2026-12-07T02:30:00Z'));
+    await agent.addInitScript(()=>{
+        window.quietNotices=[];window.quietNoticeCloses=0;window.quietPermissionRequests=0;
+        class FixtureNotification {
+            static permission='default';
+            static async requestPermission(){window.quietPermissionRequests++;this.permission='granted';return 'granted'}
+            constructor(title,options){window.quietNotices.push([title,options.body])}
+            close(){window.quietNoticeCloses++}
+        }
+        Object.defineProperty(window,'Notification',{value:FixtureNotification,configurable:true});
+    });
+    await open(agent,origin);
+    agent.setDefaultTimeout(8000);
+    const reveal=async()=>{
+        const summary=agent.locator('#quiet-hours summary');
+        await summary.waitFor();
+        if(!await summary.evaluate(el=>el.parentElement.open))await summary.press('Enter');
+    };
+    await reveal();
+    const start=agent.getByLabel('Quiet hours start',{exact:true});
+    const end=agent.getByLabel('Quiet hours end',{exact:true});
+    const save=agent.getByRole('button',{name:'Save quiet hours',exact:true});
+    await start.fill('22:00');await end.fill('22:00');await save.press('Enter');
+    await agent.locator('#quiet-hours-error').filter({hasText:'Choose different start and end times.'}).waitFor();
+    await end.fill('07:00');await save.press('Enter');
+    await agent.locator('#quiet-hours-status').filter({hasText:/Quiet hours are on now/}).waitFor();
+    assert.equal(await agent.evaluate(()=>window.quietPermissionRequests),0);
+    await agent.getByRole('button',{name:'Enable notifications',exact:true}).press('Enter');
+    await agent.getByRole('button',{name:'Disable notifications',exact:true}).waitFor();
+    assert.equal(await agent.evaluate(()=>window.quietPermissionRequests),1);
+
+    async function receive(message){
+        await visitor.getByLabel('Message',{exact:true}).fill(message);
+        await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+        await agent.getByText(message,{exact:true}).waitFor();
+    }
+    await receive('Saved while notification hours were quiet');
+    assert.deepEqual(await agent.evaluate(()=>window.quietNotices),[]);
+    await agent.clock.setFixedTime(new Date('2026-12-07T07:00:00Z'));
+    await agent.locator('#quiet-hours-status').filter({hasText:/Quiet hours are set for 22:00 to 07:00/}).waitFor();
+    assert.deepEqual(await agent.evaluate(()=>window.quietNotices),[]);
+    await receive('Saved after the end of quiet hours');
+    await agent.waitForFunction(()=>window.quietNotices.length===1);
+    assert.deepEqual(await agent.evaluate(()=>window.quietNotices),[['SiteCritter support','Your support inbox has new activity.']]);
+    await agent.clock.setFixedTime(new Date('2026-12-07T22:00:00Z'));
+    await agent.waitForFunction(()=>window.quietNoticeCloses===1);
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+
+    await agent.reload();
+    await reveal();
+    await agent.locator('#quiet-hours-status').filter({hasText:/Quiet hours are on now/}).waitFor();
+    assert.equal(await start.inputValue(),'22:00');
+    assert.equal(await end.inputValue(),'07:00');
+    assert.equal(await agent.evaluate(()=>window.quietPermissionRequests),0);
+    await agent.getByRole('button',{name:'Enable notifications',exact:true}).waitFor();
+    await agent.getByRole('button',{name:'Clear quiet hours',exact:true}).press('Enter');
+    await agent.locator('#quiet-hours-status').filter({hasText:'No quiet hours set.'}).waitFor();
+    assert.equal(await start.inputValue(),'');
+});
+
 test('a browser notification failure leaves durable messages and the active inbox working', { timeout: 60000 }, async t => {
     const { visitor, agent, origin } = await environment(t, 1280);
     await create(visitor);
@@ -1472,7 +1535,7 @@ if (shard) {
     // compatibility shard also runs the existing non-SupportDesk browser files.
     const weights = [
         [/^support visitor\/agent keyboard|: (validation|recovery|pending)$/, 21],
-        [/^a browser notification failure|^saved visitor recovery/, 16],
+        [/^a browser notification failure|^saved visitor recovery|^scheduled quiet hours/, 16],
         [/^late reply |^uncertain support reply|: polling$/, 11],
         [/^fixture retries|^visitor message saved times|^recovering a conversation/, 9],
         [/^older support tickets|^rejected message drafts|^offline visitor reply|^polling preserves|^an unsent reply|^manager setup|^default assigned inbox|^ticket links|^stable ticket references|^choosing yourself|^saved visitor conversation topic|^replaced visitor conversation/, 6],
