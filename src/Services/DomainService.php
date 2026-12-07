@@ -300,6 +300,9 @@ class DomainService
         }
 
         $expectedNameservers = $this->expectedNameservers();
+        if ($expectedNameservers === []) {
+            throw new RuntimeException('Nameserver verification is unavailable until expected nameservers are configured.');
+        }
         $observedNameservers = $this->lookupNameservers((string) $domain['domain_name']);
         $policy = new DomainDelegationPolicy();
         $delegated = $policy->matchesExpectedNameservers($observedNameservers, $expectedNameservers);
@@ -705,8 +708,10 @@ class DomainService
     {
         $records = @dns_get_record($domainName, DNS_NS);
 
-        if (!is_array($records)) {
-            return [];
+        if ($records === false) {
+            // Resolver failure is not a recorded negative result. Leave the last
+            // valid observation untouched and let the existing worker retry.
+            throw new RuntimeException('Nameserver lookup was unavailable; no delegation result was recorded.');
         }
 
         $nameservers = [];
@@ -740,12 +745,12 @@ class DomainService
             ]);
 
             $domainUpdate = $pdo->prepare(
-                'UPDATE domains
-                 SET status = :status,
+                "UPDATE domains
+                 SET status = CASE WHEN status IN ('ssl_active', 'active') THEN status ELSE :status END,
                      delegation_checked_at = NOW(),
                      delegation_error = NULL,
                      updated_at = NOW()
-                 WHERE id = :id'
+                 WHERE id = :id"
             );
             $domainUpdate->execute([
                 'status' => 'dns_ready',

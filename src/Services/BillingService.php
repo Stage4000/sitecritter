@@ -26,9 +26,28 @@ class BillingService
         return $this->createOrder($customerId, $planId, $actorUserId, $parentServiceId, RecurringPrice::seats($quantity));
     }
 
-    private function createOrder(int $customerId, int $planId, ?int $actorUserId, ?int $parentServiceId, ?int $quantity): int
+    /** @psalm-api Called by the customer catalogue POST route. */
+    public function createOrderOnce(int $customerId, int $planId, ?int $actorUserId, ?int $parentServiceId,
+        mixed $quantity, string $requestKey): int
+    {
+        if (preg_match('/\A[a-f0-9]{32}\z/D', $requestKey) !== 1) {
+            throw new RuntimeException('This order form is not valid. Reload the plans page.');
+        }
+        return $this->createOrder($customerId, $planId, $actorUserId, $parentServiceId,
+            $quantity === null ? null : RecurringPrice::seats($quantity), $requestKey);
+    }
+
+    private function createOrder(int $customerId, int $planId, ?int $actorUserId, ?int $parentServiceId, ?int $quantity,
+        ?string $requestKey = null): int
     {
         $pdo = $this->app->db()->pdo();
+        $fingerprint = CatalogOrderReceipt::fingerprint($planId, $actorUserId, $parentServiceId, $quantity);
+        if ($requestKey !== null) {
+            $completed = CatalogOrderReceipt::replay($pdo, $customerId, $requestKey, $fingerprint);
+            if ($completed !== null) {
+                return $completed;
+            }
+        }
         $rawPilot = new RawHostingPurchasePolicy($this->app);
 
         $planStatement = $pdo->prepare(
@@ -61,6 +80,16 @@ class BillingService
         $pdo->beginTransaction();
 
         try {
+            if ($requestKey !== null) {
+                $completed = CatalogOrderReceipt::reserve($pdo, $customerId, $requestKey, $fingerprint);
+                if ($completed !== null) {
+                    if (!$pdo->commit()) {
+                        throw new RuntimeException('The order receipt could not be verified.');
+                    }
+                    return $completed;
+                }
+            }
+
             // Serialize final admission with product retirement. An order that has
             // not reserved the active offer cannot proceed after it leaves sale.
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
@@ -201,9 +230,14 @@ class BillingService
                 ]
             );
 
-            $pdo->commit();
+            if ($requestKey !== null) {
+                CatalogOrderReceipt::complete($pdo, $customerId, $requestKey, $fingerprint, $invoiceId);
+            }
+            if (!$pdo->commit()) {
+                throw new RuntimeException('Order creation could not be confirmed.');
+            }
         } catch (\Throwable $throwable) {
-            $pdo->rollBack();
+            self::rollBackIfOpen($pdo);
             throw $throwable;
         }
 

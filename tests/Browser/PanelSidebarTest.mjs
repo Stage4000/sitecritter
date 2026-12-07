@@ -272,10 +272,9 @@ test('invoice search by exact number or billed service combines with status on a
     assert.equal(await page.getByRole('button',{name:'Pay with Stripe',exact:true}).count(),1);
     const showAll=form.getByRole('link',{name:'Show all invoices',exact:true});
     assert.equal(await showAll.getAttribute('href'),'/dashboard#invoices');
-    await showAll.focus();
     await Promise.all([
         page.waitForURL(origin+'/dashboard#invoices',{waitUntil:'domcontentloaded'}),
-        page.keyboard.press('Enter'),
+        showAll.press('Enter'),
     ]);
     await page.locator('#invoice-5').waitFor({state:'attached'});
     assert.equal(await page.locator('.site-dashboard-record[id^="invoice-"]').count(),4);
@@ -309,11 +308,9 @@ test('invoice due dates retain search and status without JavaScript or payment a
     assert.equal(expectedReset.hash,'#invoices');
     assert.equal(expectedReset.searchParams.has('invoice_due_from'),false);
     assert.equal(expectedReset.searchParams.has('invoice_due_through'),false);
-    await clearDates.focus();
-    assert.equal(await clearDates.evaluate(link=>link===document.activeElement),true);
     await Promise.all([
         page.waitForURL(url=>url.href===expectedReset.href,{waitUntil:'domcontentloaded'}),
-        page.keyboard.press('Enter'),
+        clearDates.press('Enter'),
     ]);
     await page.locator('#invoice-6').waitFor({state:'attached'});
     const query=new URL(page.url()).searchParams;
@@ -330,9 +327,12 @@ test('service-scoped invoice history keeps the exact service through native filt
     await page.locator('#invoice-6').waitFor();
     assert.equal(await page.locator('#invoice-5').count(),0);
     await form.getByLabel('Invoice status',{exact:true}).selectOption('paid');
-    await form.getByRole('button',{name:'Filter invoices',exact:true}).press('Enter');
-    await page.waitForURL(url=>url.searchParams.get('invoice_status')==='paid');
-    assert.equal(new URL(page.url()).searchParams.get('invoice_service'),'11');
+    await Promise.all([
+        page.waitForURL(url=>url.searchParams.get('invoice_status')==='paid'&&url.searchParams.get('invoice_service')==='11',
+            {waitUntil:'domcontentloaded'}),
+        form.getByRole('button',{name:'Filter invoices',exact:true}).press('Enter'),
+    ]);
+    await page.locator('#invoice-6').waitFor({state:'attached'});
     const clearService=form.getByRole('link',{name:'Clear service filter',exact:true});
     const scopedReset=await clearService.getAttribute('href');
     assert.ok(scopedReset);
@@ -340,11 +340,9 @@ test('service-scoped invoice history keeps the exact service through native filt
     assert.equal(expectedReset.pathname,'/dashboard');
     assert.equal(expectedReset.hash,'#invoices');
     assert.equal(expectedReset.searchParams.has('invoice_service'),false);
-    await clearService.focus();
-    assert.equal(await clearService.evaluate(link=>link===document.activeElement),true);
     await Promise.all([
         page.waitForURL(url=>url.href===expectedReset.href,{waitUntil:'domcontentloaded'}),
-        page.keyboard.press('Enter'),
+        clearService.press('Enter'),
     ]);
     await clearService.waitFor({state:'hidden'});
     await page.locator('#invoice-6').waitFor({state:'attached'});
