@@ -387,7 +387,7 @@
                     <div class="small text-muted mb-3"><?= e((string) count($service['mailboxes'])) ?> / <?= e((string) $service['email_accounts']) ?> mailboxes used</div>
                     <?php if (isset($service['mail_settings']['imap_port'], $service['mail_settings']['smtp_port'])): ?>
                         <dl class="small text-muted mb-3">
-                            <?php foreach (\App\Services\MailAppSetupNote::connectionLines($service['mail_settings']) as $settingName => $settingValue): ?>
+                            <?php foreach (($service['mail_settings']['connection_lines'] ?? \App\Services\MailAppSetupNote::connectionLines($service['mail_settings'])) as $settingName => $settingValue): ?>
                                 <dt><?= e($settingName) ?></dt><dd class="mb-1"><code><?= e($settingValue) ?></code></dd>
                             <?php endforeach; ?>
                         </dl>

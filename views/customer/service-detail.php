@@ -543,7 +543,7 @@
                         <section class="border rounded p-3 bg-white mb-4" id="mail-connection" tabindex="-1" aria-labelledby="mail-connection-heading">
                             <h3 class="h6 mb-2" id="mail-connection-heading">Connect a mail app</h3>
                             <p class="small mb-2">Once your mailbox is active, use its full email address and mailbox password in your mail app. These saved settings do not verify sign-in or delivery.</p>
-                            <?php foreach (\App\Services\MailAppSetupNote::connectionLines($service['mail_settings']) as $settingName => $settingValue): ?>
+                            <?php foreach (($service['mail_settings']['connection_lines'] ?? \App\Services\MailAppSetupNote::connectionLines($service['mail_settings'])) as $settingName => $settingValue): ?>
                                 <div class="small text-muted"><?= e($settingName) ?>: <code><?= e($settingValue) ?></code></div>
                             <?php endforeach; ?>
                             <?php require __DIR__ . '/partials/mail-settings-copy.php'; ?>
