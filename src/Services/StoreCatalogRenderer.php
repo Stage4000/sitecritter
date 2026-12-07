@@ -20,7 +20,7 @@ final class StoreCatalogRenderer
     {
         if(!in_array($kind,['index','product'],true)) {throw new DomainException('Catalog unavailable.');}
         $query=StoreCatalogQuery::normalize($query['q']??null,$query['page']??null,$query['sort']??null);
-        $site=$snapshot['site'];$products=self::publishedRows($snapshot['products']??null);$product=null;
+        $site=self::publishedSite($snapshot['site']??null);$products=self::publishedRows($snapshot['products']??null);$product=null;
         if($kind==='product') {
             foreach($products as $entry) {if($entry['id']===$id) {$product=$entry;break;}}
             if($product===null) {throw new DomainException('Product unavailable.');}
@@ -32,7 +32,7 @@ final class StoreCatalogRenderer
         $position=$product===null?false:array_search($id,array_column($filtered,'id'),true);
         $positionQuery=static fn(int $offset):array=>array_replace($query,['page'=>intdiv($offset,StoreCatalogQuery::PAGE_SIZE)+1]);
         $returnQuery=$position===false?$query:$positionQuery($position);
-        $accent=is_string($site['accent']??null)&&preg_match('/\A#(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{6})\z/D',$site['accent'])===1?$site['accent']:'#0d6efd';
+        $accent=$site['accent'];
         $escape=static fn(mixed $value):string=>htmlspecialchars((string)$value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
         $url=static fn(string $view,?int $item=null,array $search=[]):string=>$escape($link($view,$item,$search));
         $photo=static fn(array $image):string=>$escape($photoLink($image));
@@ -44,10 +44,10 @@ final class StoreCatalogRenderer
 <html lang="en">
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
-    <title><?= htmlspecialchars((string)$title, ENT_QUOTES|ENT_SUBSTITUTE, 'UTF-8') ?> · <?= htmlspecialchars((string)$site['name'], ENT_QUOTES|ENT_SUBSTITUTE, 'UTF-8') ?></title>
+    <title><?= htmlspecialchars((string)$title, ENT_QUOTES|ENT_SUBSTITUTE, 'UTF-8') ?> · <?= htmlspecialchars($site['name'], ENT_QUOTES|ENT_SUBSTITUTE, 'UTF-8') ?></title>
     <?php if($preview!==null): ?><meta name="robots" content="noindex,nofollow"><?php endif; ?>
     <style>
-        :root{color-scheme:light dark;--paper:#f5f7fa;--surface:#fff;--ink:#182a38;--muted:#465d6c;--line:#cbd6de;--link:#005f64;--accent:<?= $accent ?>;font:100%/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);overflow-wrap:anywhere}a{color:var(--link);text-underline-offset:.2em}a:hover{text-decoration-thickness:2px}:is(a,input,select,button):focus-visible{outline:3px solid var(--link);outline-offset:4px}.skip{position:absolute;top:-5rem;left:1rem;padding:.7rem 1rem;background:var(--surface)}.skip:focus{top:1rem;z-index:2}.shell{max-width:74rem;padding-inline:1.25rem;margin:auto}.masthead{background:var(--surface);border-bottom:1px solid var(--line);padding:1.4rem 0}.brand{display:inline-flex;align-items:center;min-height:44px;font-size:1.2rem;font-weight:750;text-decoration:none}.brand::before{content:"";background:var(--accent);width:.4rem;height:1.8rem;border-radius:4px;margin-right:.8rem}.masthead p{margin:.2rem 0 0;font-size:.9rem;color:var(--muted)}main{padding:2rem 0 3rem}h1,h2,h3{line-height:1.25;letter-spacing:-.025em}h1{font-size:clamp(1.8rem,5vw,2.6rem);margin:.25rem 0 1.1rem}h2{font-size:1.25rem;margin:0 0 .7rem}p{margin:0 0 1rem}.muted{color:var(--muted)}.search{display:flex;gap:.6rem;align-items:flex-end;flex-wrap:wrap;padding:1.1rem;background:var(--surface);border:1px solid var(--line);border-radius:.8rem;margin:1.5rem 0}.search>div{flex:1 1 16rem;min-width:0}.search label{display:block;font-size:.9rem;font-weight:650;margin-bottom:.35rem}.search :is(input[type=search],select){display:block;width:100%;min-height:44px;padding:.6rem .8rem;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:.4rem;font:inherit}.action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.5rem 1rem;font:inherit;font-weight:650;border:1px solid var(--link);border-radius:.4rem;background:var(--surface);color:var(--link)}.result-count{font-size:.9rem;color:var(--muted)}.grid{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1.25rem}.card,.panel{border:1px solid var(--line);background:var(--surface);border-radius:1rem;min-width:0}.card{overflow:hidden}.card-content{padding:1.2rem}.card h2 a{display:inline-flex;min-height:44px;align-items:center}.photo{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:contain;background:var(--surface);border-bottom:1px solid var(--line)}.price{font-size:1.2rem;font-weight:750;margin:.4rem 0 0}.pages,.breadcrumbs{display:flex;align-items:center;gap:.6rem 1.25rem;flex-wrap:wrap;margin:1.5rem 0}.pages a,.breadcrumbs a{display:inline-flex;align-items:center;min-height:44px}.product-layout{display:grid;gap:1.5rem}.product-layout>.panel{padding:1.4rem}.product-layout>.photo{border:1px solid var(--line);border-radius:1rem}.description{white-space:pre-wrap}.options{display:flex;flex-wrap:wrap;list-style:none;padding:0;margin:0;gap:.6rem}.options li{padding:.45rem .8rem;border:1px solid var(--line);border-radius:.5rem;max-width:100%}.options-section{margin-top:2rem}.preview{padding:.75rem 0;border-bottom:1px solid var(--line);background:var(--surface)}.preview>.shell{display:flex;align-items:center;justify-content:space-between;gap:.6rem 1rem;flex-wrap:wrap}.preview a{display:inline-flex;align-items:center;min-height:44px}footer{padding:1.4rem 0;border-top:1px solid var(--line);color:var(--muted);font-size:.85rem}
+        :root{color-scheme:light dark;--paper:#f5f7fa;--surface:#fff;--ink:#182a38;--muted:#465d6c;--line:#cbd6de;--link:#005f64;--accent:<?= htmlspecialchars($accent, ENT_QUOTES|ENT_SUBSTITUTE, 'UTF-8') ?>;font:100%/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);overflow-wrap:anywhere}a{color:var(--link);text-underline-offset:.2em}a:hover{text-decoration-thickness:2px}:is(a,input,select,button):focus-visible{outline:3px solid var(--link);outline-offset:4px}.skip{position:absolute;top:-5rem;left:1rem;padding:.7rem 1rem;background:var(--surface)}.skip:focus{top:1rem;z-index:2}.shell{max-width:74rem;padding-inline:1.25rem;margin:auto}.masthead{background:var(--surface);border-bottom:1px solid var(--line);padding:1.4rem 0}.brand{display:inline-flex;align-items:center;min-height:44px;font-size:1.2rem;font-weight:750;text-decoration:none}.brand::before{content:"";background:var(--accent);width:.4rem;height:1.8rem;border-radius:4px;margin-right:.8rem}.masthead p{margin:.2rem 0 0;font-size:.9rem;color:var(--muted)}main{padding:2rem 0 3rem}h1,h2,h3{line-height:1.25;letter-spacing:-.025em}h1{font-size:clamp(1.8rem,5vw,2.6rem);margin:.25rem 0 1.1rem}h2{font-size:1.25rem;margin:0 0 .7rem}p{margin:0 0 1rem}.muted{color:var(--muted)}.search{display:flex;gap:.6rem;align-items:flex-end;flex-wrap:wrap;padding:1.1rem;background:var(--surface);border:1px solid var(--line);border-radius:.8rem;margin:1.5rem 0}.search>div{flex:1 1 16rem;min-width:0}.search label{display:block;font-size:.9rem;font-weight:650;margin-bottom:.35rem}.search :is(input[type=search],select){display:block;width:100%;min-height:44px;padding:.6rem .8rem;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:.4rem;font:inherit}.action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.5rem 1rem;font:inherit;font-weight:650;border:1px solid var(--link);border-radius:.4rem;background:var(--surface);color:var(--link)}.result-count{font-size:.9rem;color:var(--muted)}.grid{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1.25rem}.card,.panel{border:1px solid var(--line);background:var(--surface);border-radius:1rem;min-width:0}.card{overflow:hidden}.card-content{padding:1.2rem}.card h2 a{display:inline-flex;min-height:44px;align-items:center}.photo{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:contain;background:var(--surface);border-bottom:1px solid var(--line)}.price{font-size:1.2rem;font-weight:750;margin:.4rem 0 0}.pages,.breadcrumbs{display:flex;align-items:center;gap:.6rem 1.25rem;flex-wrap:wrap;margin:1.5rem 0}.pages a,.breadcrumbs a{display:inline-flex;align-items:center;min-height:44px}.product-layout{display:grid;gap:1.5rem}.product-layout>.panel{padding:1.4rem}.product-layout>.photo{border:1px solid var(--line);border-radius:1rem}.description{white-space:pre-wrap}.options{display:flex;flex-wrap:wrap;list-style:none;padding:0;margin:0;gap:.6rem}.options li{padding:.45rem .8rem;border:1px solid var(--line);border-radius:.5rem;max-width:100%}.options-section{margin-top:2rem}.preview{padding:.75rem 0;border-bottom:1px solid var(--line);background:var(--surface)}.preview>.shell{display:flex;align-items:center;justify-content:space-between;gap:.6rem 1rem;flex-wrap:wrap}.preview a{display:inline-flex;align-items:center;min-height:44px}footer{padding:1.4rem 0;border-top:1px solid var(--line);color:var(--muted);font-size:.85rem}
         @media(min-width:52rem){main{padding-top:2.5rem}.product-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.product-layout>.panel{padding:1.8rem}.options-section{grid-column:1/-1}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
         .reading-intro{margin:0 0 1.25rem;padding:clamp(1rem,3.5vw,1.75rem);border:1px solid var(--line);border-inline-start:.25rem solid var(--accent);border-radius:1rem;background:var(--surface);min-width:0}
         .reading-intro h1{margin:.25rem 0 .6rem}.reading-intro p:last-child{margin-bottom:0}.reading-kicker{margin:0;color:var(--link);font-size:.8rem;font-weight:720;letter-spacing:.07em;text-transform:uppercase}
@@ -65,7 +65,7 @@ final class StoreCatalogRenderer
     <?php if($product!==null): ?>
         <nav class="breadcrumbs" aria-label="Catalog navigation">
             <a href="<?= $url('index',null,$returnQuery) ?>">Back to products</a>
-            <?php if($position!==false&&isset($filtered[$position-1])): $previous=$filtered[$position-1]; ?>
+            <?php if($position!==false&&$position>0&&isset($filtered[$position-1])): $previous=$filtered[$position-1]; ?>
                 <a href="<?= $url('product',$previous['id'],$positionQuery($position-1)) ?>">Previous product: <?= $escape($previous['name']) ?></a>
             <?php endif; ?>
             <?php if($position!==false&&isset($filtered[$position+1])): $next=$filtered[$position+1]; ?>
@@ -123,16 +123,46 @@ final class StoreCatalogRenderer
             return (string)ob_get_contents();
         } finally {ob_end_clean();}
     }
-    /** @return list<array<mixed>> */
+    /** @return array{name:string,accent:string} */
+    private static function publishedSite(mixed $site): array
+    {
+        if (!is_array($site) || !is_string($site['name']??null)) { throw new DomainException('Catalog unavailable.'); }
+        $accent = is_string($site['accent']??null) && preg_match('/\A#(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{6})\z/D',$site['accent'])===1
+            ? $site['accent'] : '#0d6efd';
+        return ['name'=>$site['name'],'accent'=>$accent];
+    }
+
+    /** @return list<array{id:int,name:string,price:string,description:string,options:list<array{id:int,name:string}>,photo:array{sha256:string,extension:string,alt:string}|null}> */
     private static function publishedRows(mixed $products): array
     {
         if (!is_array($products) || !array_is_list($products)) { throw new DomainException('Catalog unavailable.'); }
         $rows=[];
         foreach ($products as $entry) {
-            if (!is_array($entry)) { throw new DomainException('Catalog unavailable.'); }
-            $rows[]=$entry;
+            if (!is_array($entry) || !is_int($entry['id']??null) || !is_string($entry['name']??null)
+                || !is_string($entry['price']??null) || !is_string($entry['description']??null)
+                || !is_array($entry['options']??null) || !array_key_exists('photo',$entry)) {
+                throw new DomainException('Catalog unavailable.');
+            }
+            $options=[];
+            foreach ($entry['options'] as $option) {
+                if (!is_array($option) || !is_int($option['id']??null) || !is_string($option['name']??null)) {
+                    throw new DomainException('Catalog unavailable.');
+                }
+                $options[]=['id'=>$option['id'],'name'=>$option['name']];
+            }
+            $rows[]=['id'=>$entry['id'],'name'=>$entry['name'],'price'=>$entry['price'],
+                'description'=>$entry['description'],'options'=>$options,'photo'=>self::publishedPhoto($entry['photo'])];
         }
         return $rows;
+    }
+
+    /** @return array{sha256:string,extension:string,alt:string}|null */
+    private static function publishedPhoto(mixed $photo): ?array
+    {
+        if ($photo===null) { return null; }
+        if (!is_array($photo) || !is_string($photo['sha256']??null) || !is_string($photo['extension']??null)
+            || !is_string($photo['alt']??null)) { throw new DomainException('Catalog unavailable.'); }
+        return ['sha256'=>$photo['sha256'],'extension'=>$photo['extension'],'alt'=>$photo['alt']];
     }
 
     /** @param array<mixed> $hidden
@@ -144,14 +174,20 @@ final class StoreCatalogRenderer
         foreach (array_keys($hidden) as $field) {
             if (!is_string($field) || in_array($field,['q','page','sort'],true)) { continue; }
             if (is_array($hidden[$field])) {
-                foreach ($hidden[$field] as $part) {
-                    if (is_string($part) || is_int($part)) { $fields[]=[$field.'[]',(string)$part]; }
+                foreach (array_keys($hidden[$field]) as $index) {
+                    $part=self::previewScalar($hidden[$field][$index]);
+                    if ($part!==null) { $fields[]=[$field.'[]',$part]; }
                 }
             } elseif (is_string($hidden[$field]) || is_int($hidden[$field])) {
                 $fields[]=[$field,(string)$hidden[$field]];
             }
         }
         return $fields;
+    }
+
+    private static function previewScalar(mixed $part): ?string
+    {
+        return is_string($part) || is_int($part) ? (string)$part : null;
     }
 
 }

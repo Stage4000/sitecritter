@@ -37,8 +37,9 @@ final class StoreCatalogQuery
     }
 
     /** Sort the published list before pagination; returning zero keeps snapshot order on a tie.
-     * @param list<array<mixed>> $products
-     * @return list<array<mixed>>
+     * @template T of array<mixed>
+     * @param list<T> $products
+     * @return list<T>
      */
     public static function sorted(array $products, string $sort): array
     {
