@@ -56,6 +56,10 @@ final class SiteWorkspaceController
             'Content-Disposition'=>'attachment; filename="website-message-' . $submission . '.txt"']);
     }
 
+    /**
+     * Routed by the controller dispatcher for the private Forms CSV download.
+     * @psalm-api
+     */
     public function exportInbox(Request $request): Response
     {
         $private = ['Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
@@ -65,7 +69,7 @@ final class SiteWorkspaceController
         $notice = 'The download is unavailable. Return to Website messages and try again.';
         try {
             $user = $this->app->auth()->refreshUser();
-            if (!$user) { return $this->app->redirect('/login')->withHeaders($private); }
+            if ($user === null) { return $this->app->redirect('/login')->withHeaders($private); }
             $roles = (array) ($user['roles'] ?? []);
             if (in_array('admin', $roles, true)) { return $this->app->redirect('/admin')->withHeaders($private); }
             if (!in_array('customer', $roles, true) || $this->app->auth()->inCustomerSupport()) {
@@ -75,7 +79,7 @@ final class SiteWorkspaceController
             $service = $this->positiveId($request->route('id'));
             $back = '/services/' . $service . '/forms';
             $token = $request->bodyInput('_csrf');
-            if (!is_string($token) || !verify_csrf($token)) {
+            if (!is_string($token) || !\App\Support\CsrfToken::verify($token)) {
                 return $this->app->render('customer/messages-export-unavailable', ['back'=>$back,
                     'notice'=>'Reopen Website messages before downloading.'], 403)->withHeaders($private);
             }

@@ -51,7 +51,7 @@ class FormService
         return $this->readWorkspace($customerId, $serviceId, null, null, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, true)['export'];
     }
 
-    /** @return array<mixed> */
+    /** @return ($export is true ? array{export:list<array<string,mixed>>} : array<mixed>) */
     private function readWorkspace(int $customerId, int $serviceId, ?int $before, ?int $submissionId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, ?FormInboxDateRange $dates, bool $export): array
     {
         if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1) || ($submissionId !== null && $submissionId < 1) || ($sourcePage !== null && $sourcePage < 1)) {
@@ -126,7 +126,19 @@ class FormService
             foreach (['search_name','search_email','search_body'] as $key) { $query->bindValue($key, $pattern, PDO::PARAM_STR); }
         }
         $query->execute();$messages = $query->fetchAll(PDO::FETCH_ASSOC);
-        if ($export) { return ['export'=>$messages]; }
+        if ($export) {
+            $rows = [];
+            foreach ($messages as $entry) {
+                if (!is_array($entry)) { throw new RuntimeException('Invalid website message row.'); }
+                $row = [];
+                foreach (array_keys($entry) as $field) {
+                    if (!is_string($field)) { throw new RuntimeException('Invalid website message field.'); }
+                    $row[$field] = $entry[$field];
+                }
+                $rows[] = $row;
+            }
+            return ['export'=>$rows];
+        }
         if ($submissionId !== null && $messages === []) { throw new RuntimeException('Website message is unavailable.'); }
         $deliverySettings=$this->app->formDelivery()->settingsForCustomer($customerId,$serviceId);
         foreach ($messages as &$entry) {
