@@ -343,7 +343,7 @@
                                     <div class="small text-muted">Started <?= e((string) $restore['started_at']) ?></div>
                                 <?php endif; ?>
                                 <?php if ($restore['completed_at']): ?>
-                                    <div class="small text-muted">Completed <?= e((string) $restore['completed_at']) ?></div>
+                                    <div class="small text-muted"><?= $restore['status'] === 'cancelled' ? 'Withdrawn' : 'Completed' ?> <?= e((string) $restore['completed_at']) ?></div>
                                 <?php endif; ?>
                                 <?php if ($restore['notes']): ?>
                                     <div class="small text-muted mt-2"><?= e((string) $restore['notes']) ?></div>

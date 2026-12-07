@@ -156,6 +156,7 @@ $app->router()->post('/admin/services/{id}/reactivate', [App\Controllers\AdminCo
 $app->router()->post('/admin/services/{id}/backups/{backupId}/restore', [App\Controllers\AdminController::class, 'restoreBackup']);
 $app->router()->get('/admin/jobs', [App\Controllers\AdminController::class, 'jobs']);
 $app->router()->get('/admin/jobs/{id}', [App\Controllers\AdminController::class, 'jobDetail']);
+$app->router()->post('/admin/jobs/{id}/withdraw-backup-restore', [App\Controllers\AdminController::class, 'withdrawBackupRestore']);
 $app->router()->post('/admin/jobs/{id}/registrar-review', [App\Controllers\AdminController::class, 'reviewRegistrarOperation']);
 $app->router()->post('/admin/platform-settings/namesilo-markup', [App\Controllers\PlatformSuperAdminController::class, 'changeNameSiloMarkup']);
 $app->router()->get('/admin/platform-settings', [App\Controllers\PlatformSuperAdminController::class, 'index']);

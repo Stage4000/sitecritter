@@ -281,7 +281,7 @@ class BackupService
         if (isset($restore['execution_claim'])) {
             throw new RuntimeException('This restore request uses the Builder content recovery option.');
         }
-        if ($restore['status'] === 'completed') {
+        if (in_array($restore['status'], ['completed', 'cancelled'], true)) {
             return;
         }
         $actorUserId = isset($restore['requested_by_user_id']) ? (int) $restore['requested_by_user_id'] : null;

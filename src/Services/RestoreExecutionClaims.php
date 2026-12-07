@@ -143,7 +143,7 @@ final class RestoreExecutionClaims
                 throw new RestoreExecutionRejected('Restore execution migration is required.');
             }
             $status = (string) $restore['status'];
-            if ($status === 'completed') {
+            if (in_array($status, ['completed', 'cancelled'], true)) {
                 return null;
             }
             if ($status === 'failed') {
