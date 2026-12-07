@@ -681,7 +681,8 @@
                             <button class="btn btn-primary btn-sm mt-3" type="submit">Create forwarder</button>
                         </form>
                     <?php endif; ?>
-                    <?php require __DIR__ . '/partials/forwarder-directory.php'; ?>
+                    <p class="small text-muted mb-3">Pausing keeps the saved destination but stops routing new messages. It does not recall mail already sent.</p>
+                    <?php $canManageForwarders = true; require __DIR__ . '/partials/forwarder-directory.php'; ?>
                 </div>
             </div>
             <?php endif; ?>
