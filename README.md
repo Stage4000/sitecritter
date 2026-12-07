@@ -142,6 +142,12 @@ later paid confirmation. Settlement requires matching invoice/customer metadata,
 amount and currency; receiving a completion event alone does not establish payment.
 Configure and accept webhook delivery separately in an authorized Stripe test environment.
 
+A different signed, paid Checkout session matching an invoice already settled by
+Stripe creates one private operator alert per additional session. A super admin
+can match the alert ID to the audit event `billing.stripe_additional_payment` and
+reconcile the saved session references in Stripe. SiteCritter does not create a
+second invoice payment, repeat fulfillment, email anyone, or automatically refund.
+
 ## Choose an installer
 
 | Fresh target | Entrypoint | Operator input |
@@ -176,6 +182,7 @@ There are no default administrator/customer credentials. The reviewed installer 
 - Backup offsite replication settings: `BACKUP_OFFSITE_ENABLED`, `BACKUP_OFFSITE_ENCRYPTION_KEY`, `BACKUP_OFFSITE_SFTP_HOST`, `BACKUP_OFFSITE_SFTP_PORT`, `BACKUP_OFFSITE_SFTP_USER`, `BACKUP_OFFSITE_SFTP_PASSWORD`, and `BACKUP_OFFSITE_SFTP_REMOTE_PATH`.
 - `BACKUP_DAILY_ENABLED` controls scheduled daily backup sweep job creation.
 - Offsite encryption uses OpenSSL-backed AES-256-GCM; keep the OpenSSL PHP extension enabled on appliance hosts when offsite replication is enabled.
+- Offsite replication checks the local snapshot's recorded checksum and length before encrypting it. Create a fresh backup when older records have no verification metadata. If the transfer outcome is uncertain, the worker holds that copy for operator review instead of sending it again. A saved offsite completion is not a restore test.
 - The scheduler (`php bin/schedule.php`) queues billing renewals/collections plus delegation, registrar sync, DNS, SSL, mailbox reconciliation, and daily backup sweeps.
 - Portable tests use synthetic fixtures and PDO SQLite where available; supported Linux and connected MariaDB acceptance are required separately.
 - Current verification target is: `php bin/lint.php`, `php bin/test.php`, and `php bin/phpstan.php` (level 7, zero findings).

@@ -170,11 +170,16 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     ]);
     await page.locator('#backup-record-41').waitFor({state:'attached'});
     const field=finder.getByRole('searchbox',{name:'Find by backup reference'});
-    await field.fill('#0042');
-    await Promise.all([
-        page.waitForURL(origin+'/services/10?backup_reference=%230042#backup-history'),
-        field.press('Enter'),
-    ]);
+    assert.equal(await finder.getByRole('button',{name:'Find backup',exact:true}).isVisible(),true);
+    const submitReference=async (reference,encoded)=>{
+        await field.fill(reference);
+        // Submit natively from the already-focused input, not a second focus target.
+        await Promise.all([
+            page.waitForURL(origin+'/services/10?backup_reference='+encoded+'#backup-history'),
+            field.press('Enter'),
+        ]);
+    };
+    await submitReference('#0042','%230042');
     assert.equal(await status.textContent(),'Showing backup #42 for this service.');
     assert.equal(await page.locator('[id^="backup-record-"]').count(),1);
     assert.equal(await page.locator('#backup-record-42').count(),1);
@@ -188,18 +193,10 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
         page.getByRole('link',{name:'View restore request #7',exact:true}).press('Enter'),
     ]);
     await page.locator('#restore-request-7:focus').waitFor({state:'visible'});
-    await field.fill('999');
-    await Promise.all([
-        page.waitForURL(origin+'/services/10?backup_reference=999#backup-history'),
-        field.press('Enter'),
-    ]);
+    await submitReference('999','999');
     assert.match(await status.textContent(),/No saved backup with that reference/);
     assert.equal(await page.locator('[id^="backup-record-"]').count(),0);
-    await field.fill('<script>');
-    await Promise.all([
-        page.waitForURL(origin+'/services/10?backup_reference=%3Cscript%3E#backup-history'),
-        field.press('Enter'),
-    ]);
+    await submitReference('<script>','%3Cscript%3E');
     assert.match(await status.textContent(),/Enter a backup reference as a number/);
     assert.equal(await field.inputValue(),'');
     const showAll=finder.getByRole('link',{name:'Show all backups'});

@@ -30,11 +30,13 @@
         $tlsTarget = \App\Services\PrimarySslRequest::primaryRequestTarget($isWebsiteService ? array_filter($service['domains'], 'is_array') : []);
         $primaryTlsDomain = $tlsTarget['domain'];
         $certificateRequests = [];
+        $activeCertificateIssuers = [];
         if ($isWebsiteService) {
             foreach ($service['certificates'] as $certificate) {
                 $certificateDomainId = (int) ($certificate['domain_id'] ?? 0);
                 if ($certificateDomainId > 0 && $certificate['status'] === 'active') {
                     $certificateRequests[$certificateDomainId] = 'active';
+                    $activeCertificateIssuers[$certificateDomainId] ??= \App\Services\CertificateEvidence::issuer($certificate['provider'] ?? null);
                 } elseif ($certificateDomainId > 0 && $certificate['status'] === 'pending') {
                     $certificateRequests[$certificateDomainId] ??= 'pending';
                 }
@@ -719,10 +721,13 @@
         <details class="site-service-guidance site-service-task">
             <?php
             $primaryCertificateState = $primaryTlsDomain === null ? null : ($certificateRequests[(int) $primaryTlsDomain['id']] ?? null);
+            $primaryCertificateIssuer = $primaryTlsDomain === null ? 'unknown' : ($activeCertificateIssuers[(int) $primaryTlsDomain['id']] ?? 'unknown');
             $httpsSummary = !$isWebsiteService ? ($parentId > 0 ? 'Managed on the linked website' : 'Linked website unavailable')
                 : match (true) {
                     $tlsTarget['ambiguous'] => 'Primary domains need review',
                     $primaryTlsDomain === null => 'Primary domain needed',
+                    $primaryCertificateState === 'active' && $primaryCertificateIssuer === 'simulated' => 'Simulation only',
+                    $primaryCertificateState === 'active' && $primaryCertificateIssuer === 'unknown' => 'Issuer unverified',
                     $primaryCertificateState === 'active' => 'Certificate on record',
                     $primaryCertificateState === 'pending' => 'Certificate request pending',
                     !in_array($primaryTlsDomain['status'], ['dns_ready', 'ssl_active'], true) => 'DNS verification needed',
@@ -746,7 +751,12 @@
                                 <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#primary-domain">Connect a domain</a>
                             <?php else: ?>
                                 <p class="small mb-2">Primary domain: <strong class="text-break"><?= e($primaryTlsDomain['domain_name']) ?></strong></p>
-                                <?php if ($primaryCertificateState === 'active'): ?>
+                                <?php if ($primaryCertificateState === 'active' && $primaryCertificateIssuer !== 'issued'): ?>
+                                    <p class="small text-muted mb-2"><?= $primaryCertificateIssuer === 'simulated'
+                                        ? 'Only a simulated certificate is on record. It does not secure this site.'
+                                        : 'The saved record does not identify a supported certificate issuer.' ?></p>
+                                    <p class="small text-muted mb-0">Contact SiteCritter support with this domain before relying on HTTPS.</p>
+                                <?php elseif ($primaryCertificateState === 'active'): ?>
                                     <p class="small text-muted mb-0">A certificate is listed as active for this domain.</p>
                                 <?php elseif ($primaryCertificateState === 'pending'): ?>
                                     <p class="small text-muted mb-0">A certificate request is already pending for this domain.</p>

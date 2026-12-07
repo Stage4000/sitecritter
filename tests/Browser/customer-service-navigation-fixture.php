@@ -119,6 +119,7 @@ while (($line = fgets(STDIN)) !== false) {
             }
             if ($fixtureId === 18 || $fixtureId === 19) {
                 $service['certificates'][0]['status'] = $fixtureId === 18 ? 'pending' : 'active';
+                $service['certificates'][0]['provider'] = 'acme-dns01-certbot';
                 $service['certificates'][0]['last_error'] = $fixtureId === 19 ? 'Synthetic renewal worker diagnostic' : null;
             }
         }

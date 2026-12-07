@@ -42,7 +42,7 @@ do {
                 $app->billing()->handleRenewalSweep($job);
                 break;
             case 'billing.collections_sweep':
-                $app->billing()->handleCollectionsSweep($job);
+                $app->billing()->handleCollectionsSweep();
                 break;
             case 'domain.delegation_sweep':
                 $app->domains()->handleDelegationSweep($job);

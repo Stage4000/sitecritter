@@ -25,7 +25,7 @@ for (const width of [390, 1280]) {
             if (/^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) {
                 return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
             }
-            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25'].includes(url.pathname));
+            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27'].includes(url.pathname));
             requests++;
             const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1)], { encoding: 'utf8' });
             assert.equal(result.status, 0, result.stderr);
@@ -175,7 +175,7 @@ for (const width of [390, 1280]) {
         assert.equal(await page.getByRole('link', {name:'Open builder', exact:true}).count(), 0);
         assert.equal(requests, beforeSetup);
         if (width === 390) {
-            for (const [id, hasMatchingCertificate] of [[24, true], [25, false]]) {
+            for (const [id, hasMatchingCertificate] of [[24, true], [25, false], [26, false], [27, false]]) {
                 await page.goto('https://health.example.test/services/' + id + '#site-health');
                 assert.equal(await panel.getByRole('heading', { name: /Publish state/ }).count(), 0);
                 assert.match(await delivery.innerText(), /No Builder publication is on record.*has not verified public delivery/);
@@ -189,6 +189,17 @@ for (const width of [390, 1280]) {
                 } else {
                     assert.equal(await address.count(), 0);
                     assert.ok(await panel.getByText(/No saved HTTPS address is available/).isVisible());
+                }
+                if (id === 26 || id === 27) {
+                    const summary = page.locator('.site-service-guidance summary').filter({ hasText: 'HTTPS and certificates' });
+                    const expected = id === 26 ? 'Simulation only' : 'Issuer unverified';
+                    assert.match(await summary.innerText(), new RegExp(expected));
+                    await summary.press('Enter');
+                    const details = page.locator('#ssl');
+                    assert.ok(await details.getByText(expected, { exact: true }).isVisible());
+                    assert.match(await details.innerText(), /Contact SiteCritter support with this domain/);
+                    assert.match(await details.innerText(), /does not establish real issuance or verify live HTTPS/);
+                    assert.equal(await details.getByRole('button', { name: 'Request for primary domain' }).count(), 0);
                 }
                 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
             }

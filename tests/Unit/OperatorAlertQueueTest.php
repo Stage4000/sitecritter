@@ -49,6 +49,20 @@ return [
             test_assert_same($before,operator_alert_queue_test_state($f));
         }finally{$f->close();}
     },
+    'Additional Stripe payments show a fixed action hint without exposing either payment reference' => static function():void {
+        $f = new OperatorAlertQueueFixture();
+        try {
+            $f->insertAlert(200, 'open', 'warning', 'billing_stripe_reconciliation', null);
+            $statement = $f->pdo->prepare('UPDATE operator_alerts SET context_json = ? WHERE id = 200');
+            $statement->execute(['{"settled_session":"cs_PRIVATE_ORIGINAL","additional_session":"cs_PRIVATE_EXTRA"}']);
+            $detail = $f->service()->detail(1, 200);
+            test_assert_same('other', $detail['alert']['source']);
+            test_assert_same('An additional Stripe payment needs reconciliation. A super admin can match this alert ID in the audit log.', $detail['alert']['summary']);
+            operator_alert_queue_assert_private($detail);
+        } finally {
+            $f->close();
+        }
+    },
     'Recorded alert queue bounds huge malformed and secret-bearing context without reading job payloads into its output' => static function():void {
         $f=new OperatorAlertQueueFixture();try{
             $q=$f->pdo->prepare('UPDATE operator_alerts SET context_json=?,title=?,message=? WHERE id=100');

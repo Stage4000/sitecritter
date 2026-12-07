@@ -74,6 +74,26 @@ return [
         $pdo->exec('UPDATE mailboxes SET service_hold=0 WHERE id=1');
         test_assert_same(1, $lookup->recipient('billing@one.example')['mailboxId'] ?? null);
     },
+    'native mail authenticates only eligible tenant-bound inboxes and never exposes password hashes' => static function () use ($fixture): void {
+        [$pdo, $lookup] = $fixture();
+        $hash = password_hash('fixture secret 123', PASSWORD_DEFAULT);
+        $pdo->prepare('UPDATE mailboxes SET password_hash=? WHERE id=1')->execute([$hash]);
+        test_assert_same(true, $lookup->authenticate('Billing@ONE.example', 'fixture secret 123', 1, 11));
+        test_assert_same(false, $lookup->authenticate('billing@one.example', 'wrong secret', 1, 11));
+        test_assert_same(false, $lookup->authenticate('billing@one.example', 'fixture secret 123', 2, 11));
+        test_assert_same(false, $lookup->authenticate('billing@one.example', 'fixture secret 123', 1, 21));
+        test_assert_same(false, $lookup->authenticate('billing@one.example', '', 1, 11));
+        test_assert_same(false, $lookup->authenticate('billing@one.example', str_repeat('x', 4097), 1, 11));
+        test_assert_same(false, $lookup->authenticate('billing@two.example', 'fixture secret 123', 1, 11));
+        test_assert_same(false, $lookup->authenticate('billing@one.example', 'fixture secret 123', 0, 11));
+        test_assert_same(false, str_contains(json_encode($lookup->recipient('billing@one.example')), 'password'));
+        $pdo->exec("UPDATE mailboxes SET status='suspended' WHERE id=1");
+        test_assert_same(false, $lookup->authenticate('billing@one.example', 'fixture secret 123', 1, 11));
+        $pdo->exec("UPDATE mailboxes SET status='active' WHERE id=1");
+        test_assert_same(true, $lookup->authenticate('billing@one.example', 'fixture secret 123', 1, 11));
+        $pdo->exec("UPDATE services SET status='suspended' WHERE id=11");
+        test_assert_same(false, $lookup->authenticate('billing@one.example', 'fixture secret 123', 1, 11));
+    },
     'native mail never uses an existing transaction snapshot as fresh authority' => static function () use ($fixture): void {
         [$pdo, $lookup] = $fixture();
         $pdo->beginTransaction();
