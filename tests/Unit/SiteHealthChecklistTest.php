@@ -136,6 +136,30 @@ return [
         test_assert_same('2026-11-16 10:00:00 UTC', $checked['recorded_at']);
         test_assert_same('', $checked['verified_at']);
     },
+    'A recent Builder backup cannot mark a custom site as covered' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $backup = ['status' => 'completed', 'completed_at' => '2026-11-16 11:00:00', 'storage_path' => '/private/synthetic',
+            'content_summary' => ['has_website' => true, 'coverage' => BackupRecoveryScope::coverage(true),
+                'integrity' => ['sha256' => str_repeat('a', 64), 'size_bytes' => 100]]];
+        $service = ['id' => 23, 'service_type' => 'website_hosting', 'status' => 'active',
+            'website' => ['builder_enrolled' => 0], 'backups' => [$backup]];
+        $check = $policy->checks($service, $now)[3];
+        test_assert_same('not covered', $check['state']);
+        test_assert_true(str_contains($check['description'], 'confirm you have a separate copy and a way to restore it'));
+        test_assert_same('2026-11-16 11:00:00 UTC', $check['recorded_at']);
+        test_assert_same('/services/23#backups', $check['action_url']);
+        test_assert_same('', $check['verified_at']);
+
+        $service['backups'] = [['status' => 'running'], $backup];
+        $check = $policy->checks($service, $now)[3];
+        test_assert_same('pending', $check['state']);
+        test_assert_true(str_contains($check['description'], 'do not protect this custom website'));
+
+        $service['backups'] = [$backup];
+        $service['website']['builder_enrolled'] = 1;
+        test_assert_same('healthy', $policy->checks($service, $now)[3]['state']);
+    },
     'Site health exposes backup age and limited recorded coverage without claiming a verified restore' => static function (): void {
         $policy=new SiteHealthChecklist();$now=new DateTimeImmutable('2026-11-16 12:00:00 UTC');
         $backup=['status'=>'completed','completed_at'=>'2026-11-16 10:00:00','storage_path'=>'/private/synthetic',
