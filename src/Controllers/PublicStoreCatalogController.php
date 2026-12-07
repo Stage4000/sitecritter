@@ -11,6 +11,8 @@ use App\Services\BlogReleaseMedia;
 use App\Services\StoreCatalogPublicationService;
 use App\Services\StoreCatalogQuery;
 use App\Services\StoreCatalogRenderer;
+use App\Services\StoreCatalogShoppingList;
+use App\Services\StoreCatalogShoppingListRenderer;
 use App\Services\StoreCatalogUrls;
 use DomainException;
 use InvalidArgumentException;
@@ -30,6 +32,50 @@ final class PublicStoreCatalogController
 
     public function index(Request $request): Response { return $this->document($request, 'index'); }
     public function product(Request $request): Response { return $this->document($request, 'product'); }
+
+    public function shoppingList(Request $request): Response
+    {
+        if (!$this->readMethod($request)) { return $this->methodUnavailable(); }
+        $key = $this->key($request);
+        if ($key === null) { return $this->unavailable($request, 404); }
+        try {
+            $catalog = (new StoreCatalogPublicationService($this->app))->publicCatalog($key);
+            if ($catalog === null) { return $this->unavailable($request, 404); }
+
+            $revision = $catalog['publication']['revision'];
+            $saved = $catalog['snapshot'];
+            $quantities = $request->input('qty');
+            $options = $request->input('choice');
+            $submitted = $request->input('version');
+            $status = 200;
+            $notice = null;
+            $list = StoreCatalogShoppingList::calculate($saved['products'], null, null);
+            if ($submitted !== null || $quantities !== null || $options !== null) {
+                if ($submitted !== (string)$revision) {
+                    $status = 409;
+                    $notice = 'The catalog version changed or was missing. Start a fresh list from the products shown below.';
+                } else {
+                    try {
+                        $list = StoreCatalogShoppingList::calculate($saved['products'], $quantities, $options);
+                        if ($list['problemIds'] !== []) {
+                            $status = 422;
+                            $notice = 'Choose an available option for each marked product before calculating the list.';
+                        } elseif ($list['lines'] === []) {
+                            $notice = 'Your list is empty. Enter a quantity to add a product.';
+                        }
+                    } catch (InvalidArgumentException $error) {
+                        $status = 422;
+                        $notice = $error->getMessage();
+                    }
+                }
+            }
+
+            return $this->response($request, (new StoreCatalogShoppingListRenderer())->render(
+                $key, $revision, $saved['site']['name'], $saved['products'], $list, $notice), $status, ['X-Robots-Tag'=>'noindex, nofollow']);
+        } catch (Throwable) {
+            return $this->unavailable($request, 503);
+        }
+    }
 
     public function media(Request $request): Response
     {

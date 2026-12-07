@@ -39,6 +39,8 @@ function screenshot_store_catalog_screens(): array
         $publicPath = App\Services\StoreCatalogUrls::path($review['publication']['key']);
         $index = $render($publicPath);
         $product = $render($publicPath . '/products/100');
+        $storeList = $render($publicPath . '/list', ['version'=>'1', 'qty'=>[100=>'2',101=>'1'], 'choice'=>[100=>'200']]);
+        if (!str_contains($storeList, 'Your merchandise estimate')) { throw new RuntimeException('The synthetic shopping list did not render.'); }
         $publicImagePath = App\Services\StoreCatalogUrls::mediaPath($review['publication']['key'], $photo['sha256'], $photo['extension']);
         [$status, $publicHeaders, $publicBytes] = $fixture->dispatch('GET', $publicImagePath);
         if ($status !== 200 || $publicBytes !== $bytes || $publicHeaders['Content-Type'] !== $mime) {
@@ -48,6 +50,7 @@ function screenshot_store_catalog_screens(): array
             '/services/{id}/store/publication' => ['html' => $chooser, 'view' => 'customer/store-catalog-publication', 'role' => 'customer'],
             '/services/{id}/store/publication/preview' => ['html' => $preview, 'role' => 'customer'],
             '/store/{publicationKey}' => ['html' => $index, 'role' => 'public'],
+            '/store/{publicationKey}/list' => ['html' => $storeList, 'role' => 'public'],
             '/store/{publicationKey}/products/{productId}' => ['html' => $product, 'role' => 'public'],
         ], 'states' => [
             'review' => ['html' => $reviewHtml, 'view' => 'customer/store-catalog-publication-review', 'role' => 'customer'],

@@ -56,7 +56,7 @@ final class StoreCatalogRenderer
 <body>
 <a class="skip" href="#catalog-reading">Skip to products</a>
 <?php if($preview!==null): ?><aside class="preview" aria-label="Private catalog preview"><div class="shell"><strong>Private preview · not a published update</strong><a href="<?= $escape($preview['backUrl']) ?>">Back to catalog review</a></div></aside><?php endif; ?>
-<header class="masthead"><div class="shell"><a class="brand" href="<?= $url('index') ?>"><?= $escape($site['name']) ?></a><p>Product catalog · Online ordering is unavailable</p></div></header>
+<header class="masthead"><div class="shell"><a class="brand" href="<?= $url('index') ?>"><?= $escape($site['name']) ?></a><p>Product catalog · Online ordering is unavailable</p><?php if($preview===null): ?><a class="action" href="<?= $url('shopping-list') ?>">Plan a shopping list</a><?php endif; ?></div></header>
 <div class="shell"><main id="catalog-reading" tabindex="-1">
     <?php if($product!==null): ?>
         <nav class="breadcrumbs" aria-label="Catalog navigation"><a href="<?= $url('index',null,$query) ?>">Back to products</a></nav>

@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+use Tests\Support\StoreCatalogPublicationFixture;
+
+require_once dirname(__DIR__) . '/Support/StoreCatalogPublicationFixture.php';
+
+return [
+    'public shopping list uses only immutable approved catalog prices and exact cents without mutation' => static function (): void {
+        $f = new StoreCatalogPublicationFixture();
+        try {
+            $publication = $f->publish([100,101,102]);
+            $path = '/store/' . $publication['key'] . '/list';
+            $version = (string)$f->service()->publicCatalog($publication['key'])['publication']['revision'];
+            $f->actor = null;
+            $before = [$f->rows('store_catalog_publications'), $f->rows('store_catalog_publication_media'), $f->rows('audit_logs')];
+            $query = ['version'=>$version, 'qty'=>[100=>'2',101=>'1',102=>'99'], 'choice'=>[100=>'200']];
+            [$status,$headers,$body] = $f->dispatch('GET',$path,[],$query);
+            test_assert_same(200,$status);
+            foreach (['Option &lt;200&gt;', 'Quantity: 2', 'Option price not listed', 'Priced items subtotal: 9899999999.01 USD',
+                '0.00 USD', 'No payment is taken', 'value="99"'] as $text) {
+                test_assert_true(str_contains($body,$text), 'Expected shopping list text ' . $text);
+            }
+            foreach (['PRIVATE','/uploads/','/services/','/admin','_csrf','<script','method="post"','stock_quantity'] as $text) {
+                test_assert_true(!str_contains($body,$text));
+            }
+            test_assert_same('noindex, nofollow',$headers['X-Robots-Tag']);
+            test_assert_true(str_contains($headers['Cache-Control'],'no-store'));
+            [$head,$headHeaders,$empty] = $f->dispatch('HEAD',$path,[],$query);
+            test_assert_same($status,$head);
+            test_assert_same($headers,$headHeaders);
+            test_assert_same('', $empty);
+            $f->pdo->exec("UPDATE website_store_products SET name='PRIVATE_FUTURE',price_usd=1.00,revision=2 WHERE id=102");
+            test_assert_same($body,$f->dispatch('GET',$path,[],$query)[2]);
+            test_assert_same(0,$f->identityRefreshes);
+            test_assert_same($before,[$f->rows('store_catalog_publications'), $f->rows('store_catalog_publication_media'), $f->rows('audit_logs')]);
+        } finally { $f->close(); }
+    },
+    'public shopping list retains valid choices on a missing option, refuses invalid and foreign input, and fences stale revisions' => static function (): void {
+        $f = new StoreCatalogPublicationFixture();
+        try {
+            $publication = $f->publish([100,101,102]);
+            $path = '/store/' . $publication['key'] . '/list';
+            $version = (string)$f->service()->publicCatalog($publication['key'])['publication']['revision'];
+            $f->actor = null;
+            [$code,,$missing] = $f->dispatch('GET',$path,[],['version'=>$version,'qty'=>[100=>'2',102=>'3']]);
+            test_assert_same(422,$code);
+            test_assert_true(str_contains($missing,'href="#choice-100"'));
+            test_assert_true(str_contains($missing,'value="3"'));
+            test_assert_true(!str_contains($missing,'Your merchandise estimate'));
+            foreach ([['qty'=>[105=>'1']],['qty'=>[102=>'100']],['qty'=>[102=>['1']]],
+                ['qty'=>[102=>'1'],'choice'=>[102=>'200']],['qty'=>[100=>'1'],'choice'=>[100=>'999999']]] as $input) {
+                test_assert_same(422,$f->dispatch('GET',$path,[],['version'=>$version]+$input)[0]);
+            }
+            [$code,,$stale] = $f->dispatch('GET',$path,[],['version'=>(string)((int)$version + 1),'qty'=>[102=>'3']]);
+            test_assert_same(409,$code);
+            test_assert_true(str_contains($stale,'catalog version changed'));
+            test_assert_true(!str_contains($stale,'Your merchandise estimate'));
+            test_assert_true(!str_contains($stale,'value="3"'));
+            $f->service()->withdraw(1,10,1,(int)$version,true);
+            test_assert_same(404,$f->dispatch('GET',$path,[],['version'=>$version,'qty'=>[102=>'1']])[0]);
+            test_assert_same(404,$f->dispatch('HEAD',$path)[0]);
+        } finally { $f->close(); }
+    },
+];
