@@ -85,4 +85,4 @@ for _ in $(seq 1 40); do
   sleep .25
 done
 test "$(ss -H -ltn | awk '{print $4}')" = 127.0.0.1:11430
-timeout 90s python3 mail/check.py
+timeout 150s python3 mail/check.py

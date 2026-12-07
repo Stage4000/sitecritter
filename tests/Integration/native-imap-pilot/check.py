@@ -13,13 +13,19 @@ first, second, rotated = (os.environ[key] for key in ("SC_FIRST", "SC_SECOND", "
 context = ssl.create_default_context(cafile="/run/sc-mail-guest/cert.pem")
 
 def connect_login(user, password, expected, folder=None, temporary=False):
-    with imaplib.IMAP4_SSL("127.0.0.1", 11430, ssl_context=context, timeout=10) as mail:
+    # This packaged MySQL pool can retry an unavailable primary for 60 seconds.
+    # Apply the longer deadline only to that case and still require a real
+    # temporary error from the server; a connection/read timeout is a failure.
+    timeout = 85 if temporary else 10
+    with imaplib.IMAP4_SSL("127.0.0.1", 11430, ssl_context=context, timeout=timeout) as mail:
         try:
             result, _ = mail.login(user, password)
             authenticated = result == "OK"
         except imaplib.IMAP4.error as error:
             authenticated = False
-            if temporary != ("UNAVAILABLE" in str(error).upper()):
+            message = str(error).upper()
+            is_temporary = "[UNAVAILABLE]" in message or "TEMPORARY AUTHENTICATION FAILURE" in message
+            if temporary != is_temporary:
                 raise AssertionError("Wrong temporary versus ordinary IMAP error category") from error
         if authenticated != expected:
             raise AssertionError("Unexpected IMAP login decision")
@@ -54,4 +60,5 @@ connect_login(alpha, first, False)
 connect_login(alpha, rotated, True, "Alpha fixture")
 subprocess.run(["systemctl", "stop", "mariadb.service"], check=True)
 connect_login(alpha, rotated, False, temporary=True)
+print("SC_IMAP_DB_OUTAGE_TEMPFAIL", flush=True)
 print("SC_IMAP_PRIVATE_PILOT_OK", flush=True)
