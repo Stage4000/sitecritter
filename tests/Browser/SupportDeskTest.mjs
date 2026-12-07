@@ -485,7 +485,10 @@ test('fresh enrollment sets protected bounded cookies and sign-out-others revoke
 
 test('switching accounts in a shared workspace refuses old device commands and clears password and private draft', { timeout: 60000 }, async t => {
     const {visitor,agent,origin,fixture}=await environment(t,1280);
-    await create(visitor);await open(agent,origin);fixture('device');fixture('shared-workspace');
+    // Seed the synthetic device before the inbox poller can start a concurrent
+    // SQLite write. This case exercises account switching, not device issuance.
+    fixture('device');
+    await create(visitor);await open(agent,origin);fixture('shared-workspace');
     await agent.getByRole('button',{name:'Manage remembered devices',exact:true}).click();
     await agent.getByText(/Device .*Created/).first().waitFor();
     await agent.getByLabel('Reply',{exact:true}).fill('Private account-one draft');
