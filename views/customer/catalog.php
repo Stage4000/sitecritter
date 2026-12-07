@@ -154,6 +154,9 @@ foreach ($plans as $plan) {
                         <form method="post" action="<?= $freeWebsiteSignup ? '/orders/free-website' : '/orders' ?>">
                             <?= csrf_input() ?>
                             <input type="hidden" name="plan_id" value="<?= e((string) $plan['id']) ?>">
+                            <?php if (!$freeWebsiteSignup): ?>
+                                <input type="hidden" name="purchase_request_key" value="<?= e(bin2hex(random_bytes(16))) ?>">
+                            <?php endif; ?>
                             <?php if ($isEmail): ?>
                                 <?php if ($perInbox && $inboxLimit > 0 && $rateReady): ?>
                                     <div class="mb-3">

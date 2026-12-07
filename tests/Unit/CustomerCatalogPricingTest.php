@@ -28,6 +28,7 @@ return [
         test_assert_true(str_contains($html, ' / year'));
         test_assert_true(str_contains($html, 'Standalone checkout isn’t available here.'));
         test_assert_same(1, substr_count($html, 'method="post" action="/orders"'));
+        test_assert_same(1, preg_match('/name="purchase_request_key" value="[a-f0-9]{32}"/', $html));
         test_assert_true(!str_contains($html, 'name="plan_id" value="19"'));
         test_assert_true(!str_contains($html, 'name="plan_id" value="20"'));
     },
