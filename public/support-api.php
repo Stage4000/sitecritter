@@ -12,13 +12,16 @@ header('Cache-Control: no-store, private');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 
+/** @param array<mixed> $data */
 function support_reply(array $data,int $status=200): never {
     http_response_code($status);echo json_encode($data,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE);exit;
 }
+/** @param array<mixed> $input */
 function support_string(array $input,string $name,string $default=''): string {
     $v=$input[$name]??$default;if (!is_string($v)) {throw new SupportError('Invalid '.$name);}
     return $v;
 }
+/** @param array<mixed> $input */
 function support_int(array $input,string $name,int $default=0): int {
     $v=$input[$name]??$default;
     if (!(is_int($v) || (is_string($v)&&preg_match('/^[0-9]{1,15}$/D',$v))) || (int)$v<0) {
@@ -197,6 +200,11 @@ try {
         $limits->take('agent-send:'.$workspace.':'.$userId,60);
         support_reply($desk->send($workspace,support_int($input,'conversation'),$actor,
             support_string($input,'client_id'),support_string($input,'body'),$action==='note'));
+    }
+    if ($action==='public-transcript') {
+        if ($platformId<1) {throw new SupportError('Sign in to SiteCritter to download a conversation.',403);}
+        $limits->take('agent-transcript:'.$workspace.':'.$userId,10);
+        support_reply($desk->publicTranscript($workspace,support_int($input,'conversation'),$actor));
     }
     if ($action==='batch-update') {
         $limits->take('agent-batch:'.$workspace.':'.$userId,30);

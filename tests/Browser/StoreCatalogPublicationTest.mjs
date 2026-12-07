@@ -136,6 +136,19 @@ for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])tes
     await sort.selectOption('price-low');
     await activate(visitor,visitor.getByRole('button',{name:'Search catalog',exact:true}));
     assert.equal(await products.locator('.price').first().innerText(),'0.00 USD');
+    await activate(visitor,products.getByRole('link').last());
+    const forward=visitor.getByRole('link',{name:/^Next product:/});
+    const forwardUrl=new URL(await forward.getAttribute('href'),origin);
+    assert.equal(forwardUrl.searchParams.get('page'),'2');
+    assert.equal(forwardUrl.searchParams.get('sort'),'price-low');
+    await activate(visitor,forward);
+    assert.equal(new URL(visitor.url()).searchParams.get('page'),'2');
+    const returnList=visitor.getByRole('link',{name:'Back to products',exact:true});
+    assert.equal(new URL(await returnList.getAttribute('href'),origin).searchParams.get('page'),'2');
+    assert.equal(new URL(await returnList.getAttribute('href'),origin).searchParams.get('sort'),'price-low');
+    await activate(visitor,visitor.getByRole('link',{name:/^Previous product:/}));
+    assert.equal(new URL(visitor.url()).searchParams.get('page'),null);
+    await activate(visitor,returnList);
     assert.equal((await fixture({path:'/store/'+key+'?sort%5B%5D=price-low',actor:null})).status,422);
     await visitor.getByLabel('Search product names',{exact:true}).fill('No such synthetic product');
     await activate(visitor,visitor.getByRole('button',{name:'Search catalog',exact:true}));
@@ -152,6 +165,8 @@ for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])tes
     const clear=visitor.getByRole('link',{name:'Clear search',exact:true});
     assert.equal(new URL(await clear.getAttribute('href'),origin).searchParams.get('sort'),'price-low');
     await activate(visitor,visitor.getByRole('link',{name:'Handmade <bowl>',exact:true}));
+    assert.equal(await visitor.getByRole('link',{name:/^(Previous|Next) product:/}).count(),0,
+        'Adjacent product links never escape the current matching catalog list.');
     const approvedPhoto=await imageLoaded(visitor),photoResponse=await fixture({path:approvedPhoto,actor:null});
     assert.equal(photoResponse.status,200);assert.ok(photoResponse.bodyBase64.length>0);
     const back=visitor.getByRole('link',{name:'Back to products',exact:true});assert.equal(new URL(await back.getAttribute('href'),origin).searchParams.get('q'),'<bowl>');assert.equal(new URL(await back.getAttribute('href'),origin).searchParams.get('sort'),'price-low');

@@ -123,10 +123,25 @@ test('native validation preserves the complete form and another tab cannot overw
     assert.equal(await page.getByLabel('Estimate name',{exact:true}).inputValue(),'Retained new title');assert.equal(await page.getByLabel('Quantity for Office mug · Blue',{exact:true}).inputValue(),'4');
     assert.equal(await page.getByLabel('Quantity for Pen',{exact:true}).inputValue(),'bad');
     const other=await context.newPage();await other.goto(origin+estimates+'/1');await other.getByLabel('Estimate name',{exact:true}).fill('Saved elsewhere');
-    await keyboard(other,other.getByRole('button',{name:'Save working estimate',exact:true}));await other.getByRole('heading',{name:'Working estimate 1'}).waitFor();
-    const current=responses.at(-1).state;await page.getByLabel('Quantity for Pen',{exact:true}).fill('5');
-    await keyboard(page,page.getByRole('button',{name:'Save fixed copy',exact:true}));await page.getByRole('alert').waitFor();
-    assert.equal(responses.at(-1).status,409);assert.deepEqual(responses.at(-1).state,current);
+    const submit=async (tab,name)=>{
+        const control=tab.getByRole('button',{name,exact:true});
+        const path=await control.evaluate(button=>new URL(button.getAttribute('formaction')||button.form.getAttribute('action'),location.href).pathname);
+        const [response]=await Promise.all([
+            tab.waitForResponse(event=>event.request().method()==='POST'&&new URL(event.url()).pathname===path),
+            keyboard(tab,control),
+        ]);
+        return response;
+    };
+    // The old editor and its replacement have the same heading. Capture the
+    // committed state only after the actual competing POST has finished.
+    assert.equal((await submit(other,'Save working estimate')).status(),200);
+    const current=(await fixture({method:'GET',path:estimates+'/1'})).state;
+    assert.equal(current.website_store_estimates[0].title,'Saved elsewhere');
+    assert.equal(Number(current.website_store_estimates[0].revision),Number(before.website_store_estimates[0].revision)+1);
+    await page.getByLabel('Quantity for Pen',{exact:true}).fill('5');
+    assert.equal((await submit(page,'Save fixed copy')).status(),409);
+    await page.getByRole('link',{name:'Open current saved estimate (new tab)',exact:true}).waitFor();
+    assert.deepEqual((await fixture({method:'GET',path:estimates+'/1'})).state,current);
     assert.match(await page.locator('main').innerText(),/Retained new title[\s\S]*Retained note[\s\S]*Item line 1: 4[\s\S]*Item line 2: 5/);
     assert.equal(await page.getByRole('button',{name:/Save/}).count(),0);
     const [fresh]=await Promise.all([context.waitForEvent('page'),keyboard(page,page.getByRole('link',{name:'Open current saved estimate (new tab)',exact:true}))]);
