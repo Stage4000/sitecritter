@@ -528,7 +528,7 @@ test('phone-sized no-JavaScript journey submits a message and distinguishes a he
 });
 
 test('builder saves form choices and preview stays non-submitting even for a live page', { timeout: 30000 }, async t => {
-    const { page, fixture, submissions, redirects, unexpected } = await environment(t, { width: 900, javascript: false });
+    const { page, context, fixture, submissions, redirects, unexpected } = await environment(t, { width: 900, javascript: false });
     await page.goto(contact);
     const action = await page.locator('#contact form').getAttribute('action');
     const pageId = new URL(action).pathname.split('/').at(-1);
@@ -555,33 +555,33 @@ test('builder saves form choices and preview stays non-submitting even for a liv
     assert.equal(fields.get('form_layout'), 'stacked');
     assert.equal(fields.get('form_phone'), 'hidden');
     assert.deepEqual(redirects, [{ status: 302, path: new URL(editor).pathname }]);
-    // A same-URL follow-up response can arrive before the saved document replaces
-    // the previous or refresh-only document. Wait for the persisted revision.
-    await page.waitForFunction(previous => {
-        const revision = document.querySelector('#builder-editor-form input[name="access_revision"]')?.value;
-        return revision && Number(revision) > Number(previous);
-    }, beforeRevision);
-    assert.equal(await page.getByLabel('Layout', { exact: true }).inputValue(), 'stacked');
-    assert.equal(await page.getByLabel('Phone field', { exact: true }).inputValue(), 'hidden');
+    // Confirm persisted server state in a fresh tab: the existing tab can
+    // still be replacing its same-URL refresh document, even after the GET response.
+    const savedEditor = await context.newPage();
+    assert.equal((await savedEditor.goto(editor, { waitUntil: 'load' })).status(), 200);
+    const persistedRevision = await savedEditor.locator('#builder-editor-form input[name="access_revision"]').inputValue();
+    assert.ok(Number(persistedRevision) > Number(beforeRevision));
+    assert.equal(await savedEditor.getByLabel('Layout', { exact: true }).inputValue(), 'stacked');
+    assert.equal(await savedEditor.getByLabel('Phone field', { exact: true }).inputValue(), 'hidden');
 
-    await page.setViewportSize({ width: 320, height: 850 });
-    assert.equal((await page.goto(editor + '/preview')).status(), 200);
-    await checkWidth(page);
-    assert.equal(await page.locator('#contact form').count(), 0);
-    assert.equal(await page.locator('#contact .contact-shell--stacked').count(), 1);
-    assert.equal(await page.locator('#contact input[name="phone"]').count(), 0);
-    assert.match(await page.locator('#contact').innerText(), /Sending is off in preview/);
-    const send = page.getByRole('button', { name: 'Send message', exact: true });
+    await savedEditor.setViewportSize({ width: 320, height: 850 });
+    assert.equal((await savedEditor.goto(editor + '/preview')).status(), 200);
+    await checkWidth(savedEditor);
+    assert.equal(await savedEditor.locator('#contact form').count(), 0);
+    assert.equal(await savedEditor.locator('#contact .contact-shell--stacked').count(), 1);
+    assert.equal(await savedEditor.locator('#contact input[name="phone"]').count(), 0);
+    assert.match(await savedEditor.locator('#contact').innerText(), /Sending is off in preview/);
+    const send = savedEditor.getByRole('button', { name: 'Send message', exact: true });
     assert.equal(await send.isEnabled(), false);
     assert.equal(await send.evaluate(button => getComputedStyle(button).color), 'rgb(0, 0, 0)');
-    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Sample preview name');
-    await page.getByRole('textbox', { name: 'Name', exact: true }).press('Enter');
+    await savedEditor.getByRole('textbox', { name: 'Name', exact: true }).fill('Sample preview name');
+    await savedEditor.getByRole('textbox', { name: 'Name', exact: true }).press('Enter');
     assert.equal((await fixture({ method: 'GET', path: '/contact' })).state.messages, 0);
     assert.deepEqual(submissions, []);
 
-    await page.goto(contact);
-    assert.equal(await page.locator('#contact input[name="phone"]').count(), 1);
-    assert.equal(await page.getByRole('button', { name: 'Send message', exact: true }).isEnabled(), true);
+    await savedEditor.goto(contact);
+    assert.equal(await savedEditor.locator('#contact input[name="phone"]').count(), 1);
+    assert.equal(await savedEditor.getByRole('button', { name: 'Send message', exact: true }).isEnabled(), true);
     assert.deepEqual(unexpected, []);
 });
 
