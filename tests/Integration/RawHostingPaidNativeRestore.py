@@ -5,8 +5,10 @@ import base64
 from contextlib import ExitStack
 import hashlib
 import json
+import multiprocessing
 import os
 from pathlib import Path
+import signal
 import sys
 import tempfile
 
@@ -63,14 +65,77 @@ def assert_fresh(target):
 
 
 def restore_rows(target, rows):
-    _, schema = sql.account_and_schema(target)
+    account, schema = sql.account_and_schema(target)
     # Only a fixed fixture schema is selected; contents are encoded as hexadecimal SQL data.
     values = ",".join(f"(CONVERT(UNHEX('{value.encode('utf-8').hex()}') USING utf8mb4))" for value in rows)
-    sql.backend(f"START TRANSACTION; INSERT INTO `{schema}`.marker(value) VALUES {values}; COMMIT;")
+    sql.socket_client(sql.relay.endpoint(target), account,
+                      f"START TRANSACTION; INSERT INTO {schema}.marker(value) VALUES {values}; COMMIT;",
+                      uid=target.uid)
+
+
+def begin_isolated_attempt(attempt, target, receipt, rows):
+    # Reserve this exact attempt before the first write. Never reopen an existing reservation.
+    attempt.mkdir(mode=0o700)
+    state = {"target_service": target.service_id, "snapshot": receipt, "state": "uncertain", "automatic_retry": False}
+    with (attempt / "state.json").open("x", encoding="utf-8") as stream:
+        json.dump(state, stream, sort_keys=True)
+        stream.flush()
+        os.fsync(stream.fileno())
+    for directory in (attempt, attempt.parent):
+        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    assert_fresh(target)
+    restore_rows(target, rows)
+
+
+def hold_after_import(attempt, target, receipt, rows, ready):
+    begin_isolated_attempt(attempt, target, receipt, rows)
+    ready.send(True)
+    signal.pause()
+
+
+def verify_interrupted_restore(scratch, target, receipt, rows):
+    assert_fresh(target)
+    attempt = Path(scratch) / f"interrupted-{target.service_id}"
+    context = multiprocessing.get_context("fork")
+    parent, child = context.Pipe(duplex=False)
+    worker = context.Process(target=hold_after_import, args=(attempt, target, receipt, rows, child))
+    worker.start()
+    child.close()
+    try:
+        sql.require(parent.poll(15) and parent.recv() is True,
+                    "Interrupted paid worker did not reach the committed import")
+        worker.kill()
+        worker.join(5)
+        sql.require(worker.exitcode == -signal.SIGKILL, "Paid worker was not killed at the requested checkpoint")
+    finally:
+        if worker.is_alive():
+            worker.kill()
+            worker.join()
+        parent.close()
+    sql.own_rows(target, rows)
+    sql.require(not (Path(target.runtime.base) / "public").exists(), "Interrupted paid target was published")
+    before = (attempt / "state.json").read_bytes()
+    sql.require(json.loads(before) == {"target_service": target.service_id, "snapshot": receipt,
+                "state": "uncertain", "automatic_retry": False}, "Interrupted paid attempt lost its reservation")
+    try:
+        begin_isolated_attempt(attempt, target, receipt, rows)
+    except FileExistsError:
+        pass
+    else:
+        raise RuntimeError("An uncertain paid attempt was replayed")
+    sql.require((attempt / "state.json").read_bytes() == before, "Replay changed the attempt receipt")
+    sql.own_rows(target, rows)
+    print("SC_PAID_NATIVE_INTERRUPTED_RESTORE_NO_REPLAY_OK", flush=True)
 
 
 def rehearse(identities, datadir):
-    source, neighbor, target = identities
+    source, neighbor, target, interrupted = identities
+    sql.require(interrupted.customer_id == source.customer_id and interrupted.service_id not in
+                {source.service_id, neighbor.service_id, target.service_id}, "Interrupted destination must be distinct")
     sql.require(source.customer_id == target.customer_id and source.service_id != target.service_id
                 and source.uid != target.uid and source.runtime.base != target.runtime.base,
                 "Restore must be a new native identity for the same synthetic owner")
@@ -104,6 +169,9 @@ def rehearse(identities, datadir):
             raise RuntimeError("Modified archive was accepted")
         assert_fresh(target)
         files, rows = verify(raw, expected, source)
+        verify_interrupted_restore(scratch, interrupted, expected, rows)
+        sql.own_rows(source, rows)
+        sql.own_rows(neighbor, ["own write", f"tenant {neighbor.service_id}", "written by PHP"])
         restore_rows(target, rows)
         sql.own_rows(target, rows)
         sql.own_rows(source, rows)
@@ -136,4 +204,4 @@ if __name__ == "__main__":
     sql.require({item.name for item in Path("/sys/class/net").iterdir()} == {"lo"},
                 "Paid native recovery requires a networkless guest")
     os.umask(0o022)
-    sql.main(rehearse_php=rehearse, include_restore=True)
+    sql.main(rehearse_php=rehearse, include_restore=True, include_interrupted_restore=True)
