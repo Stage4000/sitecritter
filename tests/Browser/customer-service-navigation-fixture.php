@@ -111,6 +111,12 @@ while (($line = fgets(STDIN)) !== false) {
             $service = array_replace($website, ['id' => (int) basename($path), 'status' => $path === '/services/23' ? 'active' : 'awaiting_payment',
                 'billing_status' => $path === '/services/23' ? 'paid' : 'unpaid', 'domains' => [], 'certificates' => [], 'child_services' => []]);
         }
+        if ($path === '/services/10' && ($query['setup_fixture'] ?? '') === 'preparing') {
+            $service['status'] = 'provisioning';
+        }
+        if ($path === '/services/24') {
+            $data['showServiceInvoices'] = ($query['setup_fixture'] ?? '') !== 'support';
+        }
         if ($path === '/services/15') { $service = array_replace($email, ['id' => 15, 'parent_service' => array_replace($website, ['customer_id' => 2])]); }
         if (in_array($path, ['/services/16', '/services/17', '/services/18', '/services/19'], true)) {
             $fixtureId = (int) basename($path);
@@ -186,6 +192,11 @@ while (($line = fgets(STDIN)) !== false) {
         if ($path === '/services/25') {
             $service['id'] = 25;
             $service['mailboxes'][1]['email_address'] = 'billing@second.example.invalid';
+        }
+        if ($path === '/services/11' && ($query['mail_profile'] ?? null) === 'split') {
+            $service['mail_settings'] = array_replace($service['mail_settings'], [
+                'smtp_port' => 587, 'imap_security' => 'SSL/TLS', 'smtp_security' => 'STARTTLS', 'pop_enabled' => false,
+            ]);
         }
         $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null, $query['mailbox_state'] ?? null, $query['mailbox_domain'] ?? null);
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,

@@ -21,12 +21,22 @@ final class SiteConnectionController
 
     public function __construct(private readonly Application $app, private readonly ?SiteConnectionService $connection = null) {}
 
+    /** @psalm-api HTTP GET route registered in bootstrap/app.php. */
     public function workspace(Request $request): Response
     {
         try {
             $scope = $this->scope($request);
+            $savedCheck = $request->input('summary_check');
+            if ($savedCheck !== null) {
+                $observation = $this->service()->savedObservation(...[...$scope, $this->number($savedCheck, 1)]);
+                return $this->summaryResponse($observation);
+            }
             if ($request->input('summary') === '1') {
-                return $this->summaryResponse($this->service()->workspace(...$scope));
+                $latest = $this->service()->workspace(...$scope)['latest'];
+                if ($latest === null) {
+                    return $this->unavailable(404);
+                }
+                return $this->summaryResponse($latest);
             }
             $before = $request->input('before');
             $before = $before === null || $before === '' ? null : $this->number($before, 1);
@@ -36,14 +46,10 @@ final class SiteConnectionController
         }
     }
 
-    /** @param array<string,mixed> $workspace */
-    private function summaryResponse(array $workspace): Response
+    /** @param array<string,mixed> $observation */
+    private function summaryResponse(array $observation): Response
     {
-        $latest = $workspace['latest'];
-        if (!is_array($latest) || ($latest['completedAt'] ?? null) === null) {
-            return $this->unavailable(404);
-        }
-        $text = SiteConnectionSummary::text($latest);
+        $text = SiteConnectionSummary::text($observation);
         return new Response($text, 200, self::HEADERS + [
             'Content-Type' => 'text/plain; charset=utf-8', 'X-Content-Type-Options' => 'nosniff',
             'Content-Disposition' => 'attachment; filename="sitecritter-connection-summary.txt"',

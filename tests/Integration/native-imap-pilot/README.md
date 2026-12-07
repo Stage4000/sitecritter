@@ -50,3 +50,11 @@ also checks that the authenticated inbox cannot use the neighbor's envelope
 sender and that the neighbor does not receive the message. Require the
 round-trip marker as well as the final guest exit; an ordinary LMTP or alias
 marker alone does not prove authenticated submission from the purchased inbox.
+
+The copied-settings rehearsal builds the same setup note as the customer
+panel and uses its listener addresses, TLS modes and selected usernames in
+the native IMAP and authenticated SMTP/forwarder round trip. It requires
+`SC_COPIED_MAIL_SETUP_NATIVE_ROUNDTRIP_OK`; the note must omit POP and
+passwords. It configures only the disposable guest's implicit TLS IMAP and
+SMTP STARTTLS listeners. Existing deployments keep their shared setting and
+POP instructions unless their own client configuration explicitly changes.

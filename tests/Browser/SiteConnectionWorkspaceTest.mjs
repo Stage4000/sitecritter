@@ -116,3 +116,39 @@ test('Connection summary downloads a saved observation without rerunning the che
     assert.equal((await call({op:'state'})).calls,1);
     assert.equal(requests.filter(r=>r.method==='POST').length,count);
 });
+
+
+test('Previous check keeps its own downloadable result after a newer check', {timeout:60000}, async t=>{
+    const {page,call,origin,capture,requests}=await environment(t,390,'dark');
+    await page.goto(origin+path);
+    await activate(page,page.getByRole('button',{name:'Prepare verification file',exact:true}));
+    await waitNotice(page,'Verification file prepared.');
+    await call({op:'observer',mode:'redirect'});
+    await activate(page,page.getByRole('button',{name:'Run check',exact:true}));
+    const latest=page.getByRole('region',{name:'Latest recorded check',exact:true});
+    await latest.getByText(/Redirects are not followed/).waitFor();
+    const original=await latest.getByRole('link',{name:'Download connection summary',exact:true}).getAttribute('href');
+    assert.match(original,/\?summary_check=\d+$/);
+    await call({op:'advance',seconds:61});
+    await call({op:'observer',mode:'passed'});
+    await page.goto(origin+path);
+    await activate(page,page.getByRole('button',{name:'Run check',exact:true}));
+    await latest.getByText(/returned the exact current verification file/).waitFor();
+    assert.notEqual(await latest.getByRole('link',{name:'Download connection summary',exact:true}).getAttribute('href'),original);
+    const history=page.locator('#connection-history');
+    await activate(page,history.locator(':scope > summary'));
+    const earlier=history.locator('.connection-history-entry').filter({hasText:'Observation needs attention'});
+    await activate(page,earlier.locator('summary'));
+    const earlierDownload=earlier.getByRole('link',{name:/Download summary for check #/});
+    assert.equal(await earlierDownload.getAttribute('href'),original);
+    await capture('previous-check-summary');
+    const posts=requests.filter(x=>x.method==='POST').length;
+    const saved=page.waitForEvent('download');
+    await activate(page,earlierDownload);
+    const summary=readFileSync(await (await saved).path(),'utf8');
+    assert.match(summary,/Public DNS: Passed/);
+    assert.match(summary,/Verification file: Needs attention/);
+    assert.doesNotMatch(summary,/Verification file: Passed/);
+    assert.equal((await call({op:'state'})).calls,2);
+    assert.equal(requests.filter(x=>x.method==='POST').length,posts);
+});

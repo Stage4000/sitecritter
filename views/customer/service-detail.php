@@ -543,11 +543,11 @@
                         <section class="border rounded p-3 bg-white mb-4" id="mail-connection" tabindex="-1" aria-labelledby="mail-connection-heading">
                             <h3 class="h6 mb-2" id="mail-connection-heading">Connect a mail app</h3>
                             <p class="small mb-2">Once your mailbox is active, use its full email address and mailbox password in your mail app. These saved settings do not verify sign-in or delivery.</p>
-                            <div class="small text-muted">Incoming IMAP: <code><?= e($service['mail_settings']['hostname']) ?>:<?= e((string) $service['mail_settings']['imap_port']) ?></code></div>
-                            <div class="small text-muted">POP: <code><?= e($service['mail_settings']['hostname']) ?>:<?= e((string) $service['mail_settings']['pop_port']) ?></code></div>
-                            <div class="small text-muted">Outgoing SMTP: <code><?= e($service['mail_settings']['hostname']) ?>:<?= e((string) $service['mail_settings']['smtp_port']) ?></code></div>
-                            <div class="small text-muted">Security: <?= e($service['mail_settings']['security']) ?></div>
+                            <?php foreach (($service['mail_settings']['connection_lines'] ?? \App\Services\MailAppSetupNote::connectionLines($service['mail_settings'])) as $settingName => $settingValue): ?>
+                                <div class="small text-muted"><?= e($settingName) ?>: <code><?= e($settingValue) ?></code></div>
+                            <?php endforeach; ?>
                             <?php require __DIR__ . '/partials/mail-settings-copy.php'; ?>
+                            <script src="/assets/mail-settings-copy.js" defer></script>
                             <?php require __DIR__ . '/partials/mail-connection-guide.php'; ?>
                         </section>
 
@@ -598,6 +598,17 @@
                                             ? 'Mailbox setup did not complete.'
                                             : 'The last mailbox update did not complete.' ?></p>
                                         <p class="small mb-3">If you contact SiteCritter support, include this mailbox address. Never share its password.</p>
+                                    <?php endif; ?>
+                                    <?php if ($emailActive && empty($service['parent_hold_service_id'])
+                                        && $mailbox['status'] === 'active' && empty($mailbox['service_hold'])
+                                        && !empty($mailbox['provisioned_at']) && !empty($mailbox['mailbox_path'])): ?>
+                                        <div class="mb-3">
+                                            <?php
+                                            $mailSetupMailbox = $mailbox;
+                                            require __DIR__ . '/partials/mail-settings-copy.php';
+                                            unset($mailSetupMailbox);
+                                            ?>
+                                        </div>
                                     <?php endif; ?>
                                     <div class="site-mailbox-tools">
                                         <div>

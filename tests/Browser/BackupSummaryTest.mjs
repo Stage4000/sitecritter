@@ -198,6 +198,9 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     assert.equal(await status.textContent(),'Showing backup #42 for this service.');
     assert.equal(await page.locator('#backup-record-42').count(),1);
     assert.equal(await page.locator('#backup-record-41').count(),0);
+    const restoreNote=exactRestore.getByRole('link',{name:'Download restore request #7 summary',exact:true});
+    assert.equal(await restoreNote.getAttribute('href'),'/services/10?download_restore_note=7');
+    assert.notEqual(await restoreNote.getAttribute('download'),null);
     await submitReference('999','999');
     assert.match(await status.textContent(),/No saved backup with that reference/);
     assert.equal(await page.locator('[id^="backup-record-"]').count(),0);
@@ -220,3 +223,55 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     assert.equal(await page.locator('[id^="backup-record-"]').count(),5);
     assert.deepEqual(unexpected,[]);
 });
+
+
+for (const width of [320, 1280]) {
+    test(`backup history shows bounded pages without hiding exact recovery records at ${width}px`, async t => {
+        const context = await browser.newContext({viewport: {width, height: 950}, javaScriptEnabled: false});
+        t.after(() => context.close());
+        await context.route('**/*', route => {
+            const request = route.request(), url = new URL(request.url());
+            assert.equal(url.origin, origin);
+            assert.equal(request.method(), 'GET');
+            if (url.pathname === '/services/10') {
+                const php = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./backup-summary-fixture.php', import.meta.url)),
+                    'paged', url.searchParams.get('backup_reference') ?? '', url.searchParams.get('restore_reference') ?? '', url.searchParams.get('backup_page') ?? ''], {encoding: 'utf8'});
+                assert.equal(php.status, 0, php.stderr);
+                assert.equal(php.stderr, '');
+                return route.fulfill({contentType: 'text/html', body: php.stdout});
+            }
+            const asset = assets.get(url.pathname);
+            if (asset) return route.fulfill({contentType: asset[0], body: asset[1]});
+            return route.fulfill({status: 204});
+        });
+        const page = await context.newPage();
+        await page.goto(origin + '/services/10');
+        const nav = page.getByRole('navigation', {name: 'Backup history pages'});
+        const status = nav.getByRole('status');
+        const records = page.locator('[id^="backup-record-"]');
+        const recent = page.getByRole('link', {name: 'View latest backup (#65)'});
+        assert.equal(await status.textContent(), 'Showing backups 1–10 of 23. Page 1 of 3.');
+        assert.equal(await records.count(), 10);
+        assert.equal(await recent.getAttribute('href'), '#backup-record-65');
+        assert.equal(await page.getByRole('link', {name: 'View last completed backup (#41)'}).getAttribute('href'), '/services/10?backup_page=2#backup-record-41');
+        assert.match(await page.getByRole('region', {name: 'Restore request #7', exact: true}).innerText(), /outside the current page/);
+        await Promise.all([page.waitForURL('**/services/10?backup_page=2#backup-history'), nav.getByRole('link', {name: 'Older backups'}).press('Enter')]);
+        assert.equal(await status.textContent(), 'Showing backups 11–20 of 23. Page 2 of 3.');
+        assert.equal(await records.count(), 10);
+        assert.equal(await recent.getAttribute('href'), '/services/10#backup-record-65');
+        assert.equal(await page.locator('#restore-request-7').count(), 1);
+        const restore = page.getByRole('searchbox', {name: 'Find by restore request number'});
+        await restore.fill('6');
+        await Promise.all([page.waitForURL('**/services/10?restore_reference=6#backup-history'), restore.press('Enter')]);
+        assert.equal(await nav.count(), 0);
+        assert.equal(await records.count(), 1);
+        assert.equal(await page.locator('#backup-record-38 #restore-request-6').count(), 1);
+        await page.goto(origin + '/services/10?backup_page=999999999');
+        assert.equal(await status.textContent(), 'Showing backups 21–23 of 23. Page 3 of 3.');
+        assert.equal(await records.count(), 3);
+        assert.equal(await nav.getByRole('link', {name: 'Older backups'}).count(), 0);
+        await page.goto(origin + '/services/10?backup_page%5B%5D=2');
+        assert.equal(await status.textContent(), 'Showing backups 1–10 of 23. Page 1 of 3.');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    });
+}

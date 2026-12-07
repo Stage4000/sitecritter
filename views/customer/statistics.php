@@ -30,7 +30,9 @@ $selectedDays = count($report['daily']);
 $daysWithData = count(array_filter($report['daily'], static fn (array $day): bool => $day['views'] !== null));
 $coverage = sprintf('%d of %d selected %s %s verified data.',
     $daysWithData, $selectedDays, $selectedDays === 1 ? 'day' : 'days', $daysWithData === 1 ? 'has' : 'have');
-$maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0), $report['daily']));
+$previousDaily = $report['previousDaily'] ?? [];
+$hasPreviousDaily = array_filter($previousDaily, static fn (array $day): bool => $day['views'] !== null) !== [];
+$maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views'] ?? 0), [...$report['daily'], ...$previousDaily]));
 ?>
 <style>
 .stats{max-width:1100px;margin:0 auto;padding:28px 20px 48px;color:#182b43;line-height:1.6;overflow-wrap:anywhere}.stats *{box-sizing:border-box}.stats-head a,.stats-state a{color:#14528b}.stats :is(a,input,select,button,summary):focus-visible{outline:3px solid #14528b;outline-offset:4px}.stats a,.stats summary{min-height:44px;display:inline-flex;align-items:center}.stats-head{display:flex;justify-content:space-between;gap:20px;align-items:start}.stats h1{font-size:clamp(2rem,5vw,3rem);letter-spacing:-.04em;margin:0}.stats h2{font-size:1.2rem;margin:0 0 8px}.stats-kicker{text-transform:uppercase;letter-spacing:.1em;font-size:.8rem;font-weight:750;color:#345d75}.stats-sub{color:#496075;margin:6px 0 22px}.stats-state{border:1px solid #b9cddd;border-left:5px solid #246782;background:#eff7fa;border-radius:10px;padding:18px 22px;margin:20px 0}.stats-state p{margin:4px 0 0}.stats-filters{display:flex;flex-wrap:wrap;align-items:end;gap:14px;padding:20px;background:#f4f7fb;border:1px solid #d4dee8;border-radius:12px}.stats-filters label{display:flex;flex-direction:column;gap:5px;font-size:.9rem;font-weight:650;flex:1 1 150px}.stats-filters input,.stats-filters select,.stats-filters button{font:inherit;min-height:44px;padding:8px 10px;border:1px solid #698096;border-radius:6px;max-width:100%;width:100%;background:white;color:#182b43}.stats-filters button{background:#174e75;color:white;border-color:#174e75;width:auto;min-width:100px}.stats-dates{font-size:.9rem;color:#496075;margin:14px 0 24px}.stats-cards{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:22px}.stats-card{padding:22px;border:1px solid #d4dee8;border-radius:14px;background:white;box-shadow:0 3px 12px #213e5710}.stats-card .stats-value{font-size:2.8rem;line-height:1.25;letter-spacing:-.04em;font-weight:700;margin:12px 0;color:#153c59}.stats-card p{font-size:.9rem;color:#496075;margin:0}.stats-grid{display:grid;grid-template-columns:3fr 2fr;gap:20px}.stats-chart{display:flex;align-items:end;gap:4px;height:180px;border-bottom:1px solid #9aaebe;margin:24px 0 8px}.stats-day{flex:1;min-width:0;height:100%;display:flex;align-items:end}.stats-bar{background:#287587;border-radius:4px 4px 0 0;width:100%;min-height:2px}.stats-missing{height:100%;border:1px dashed #9aaebe;background:repeating-linear-gradient(135deg,#f1f5f8,#f1f5f8 6px,#e4edf2 6px,#e4edf2 7px);width:100%}.stats-range{display:flex;justify-content:space-between;font-size:.8rem;color:#496075}.stats table{width:100%;border-collapse:collapse;font-size:.9rem;margin-top:10px}.stats th,.stats td{text-align:left;padding:10px 6px;border-bottom:1px solid #d4dee8}.stats td:last-child,.stats th:last-child{text-align:right}.stats caption{text-align:left;color:#496075}.stats details{margin-top:12px}.stats-note{font-size:.9rem;color:#496075}.stats-warning{padding:14px;border:2px solid #976025;border-radius:8px;background:#fff8e8}.stats ol{padding-left:24px}.stats li{margin:12px 0}.stats-page{display:flex;justify-content:space-between;gap:16px}.stats-method{margin-top:24px;border-top:1px solid #d4dee8;padding-top:16px}
@@ -75,6 +77,7 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
 :root[data-bs-theme="dark"] .stats-missing{border-color:#9fb4c7;background:repeating-linear-gradient(135deg,#1a2b3b,#1a2b3b 6px,#4d6477 6px,#4d6477 7px)}
 :root[data-bs-theme="dark"] .stats-warning{color:#ffe3b4;background:#392a19;border-color:#c7904e}
 
+.stats-chart.stats-chart-prior{height:180px;margin-top:12px}.stats-chart-prior .stats-bar{background:#6656a3}.stats-chart .stats-zero{width:100%;border-top:2px solid currentColor}.stats-chart-label{margin-top:18px;font-weight:650}
 .stats-periods{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;margin:12px 0}.stats-periods a{color:inherit}
 </style>
 <section class="stats" id="statistics" aria-labelledby="statistics-title">
@@ -123,16 +126,28 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
     </section>
     <div class="stats-grid">
         <section class="stats-card" aria-labelledby="statistics-trend"><h2 id="statistics-trend">Traffic over time</h2><p>Page views by local date.</p>
+            <?php if (is_string($statisticsDailyExportQuery ?? null)): ?>
+                <p class="stats-note">
+                    <a href="/services/<?= e($site['id']) ?>/statistics?<?= e($statisticsDailyExportQuery) ?>">Download daily totals (CSV)</a>
+                    <span>Includes only saved totals for these dates, not individual visits or page paths.</span>
+                </p>
+            <?php endif; ?>
             <?php if ($blankChart): ?>
                 <div class="stats-empty-chart"><strong>No traffic history to chart</strong><p><?= $savedPilot ? 'No verified figures are available for this view.' : 'Traffic has not been collected for this website. Changing the dates only changes which days are shown; it does not import data.' ?></p></div>
             <?php else: ?>
-                <p class="stats-note">Hatched bars indicate unavailable days.</p>
-                <div class="stats-chart" role="img" aria-label="Page views by day. Exact values and missing days are in the Traffic data table below."><?php foreach ($report['daily'] as $row): ?><div class="stats-day"><?php if ($row['views'] === null): ?><div class="stats-missing"></div><?php else: ?><div class="stats-bar" style="height:<?= (int) round($row['views'] / $maximum * 100) ?>%"></div><?php endif; ?></div><?php endforeach; ?></div>
+                <p class="stats-note">Hatching means unavailable; a short line at the baseline means zero.</p>
+                <?php if ($hasPreviousDaily): ?><p class="stats-note">Both charts use the same scale: 0 to <?= $number($maximum) ?> views.</p><?php endif; ?>
+                <h3 class="stats-note stats-chart-label">Selected period</h3>
+                <div class="stats-chart" role="img" aria-label="Selected period page views by day. Exact values and missing days are in the Traffic data table below."><?php foreach ($report['daily'] as $row): ?><div class="stats-day"><?php if ($row['views'] === null): ?><div class="stats-missing"></div><?php elseif ($row['views'] === 0): ?><div class="stats-zero"></div><?php else: ?><div class="stats-bar" style="height:<?= (int) round($row['views'] / $maximum * 100) ?>%"></div><?php endif; ?></div><?php endforeach; ?></div>
                 <div class="stats-range"><span><?= e($period->start->format('d M')) ?></span><span><?= e($period->end->format('d M')) ?></span></div>
+                <?php if ($hasPreviousDaily): ?>
+                    <h3 class="stats-note stats-chart-label">Previous period</h3>
+                    <div class="stats-chart stats-chart-prior" role="img" aria-label="Previous period page views by day, on the same scale as the selected period. Exact values and missing days are in the Previous period daily totals table below."><?php foreach ($previousDaily as $row): ?><div class="stats-day"><?php if ($row['views'] === null): ?><div class="stats-missing"></div><?php elseif ($row['views'] === 0): ?><div class="stats-zero"></div><?php else: ?><div class="stats-bar" style="height:<?= (int) round($row['views'] / $maximum * 100) ?>%"></div><?php endif; ?></div><?php endforeach; ?></div>
+                    <div class="stats-range"><span><?= e($period->previousStart->format('d M')) ?></span><span><?= e($period->start->modify('-1 day')->format('d M')) ?></span></div>
+                <?php endif; ?>
             <?php endif; ?>
             <details<?= $blankChart ? '' : ' open' ?>><summary>Traffic data table</summary><table><caption>Daily totals · <?= e($period->timezone) ?>. — means unavailable.</caption><thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead><tbody><?php foreach ($report['daily'] as $row): ?><tr><th scope="row"><?= e($row['date']) ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody></table></details>
-            <?php $previousDaily = $report['previousDaily'] ?? []; ?>
-            <?php if (array_filter($previousDaily, static fn (array $row): bool => $row['views'] !== null) !== []): ?>
+            <?php if ($hasPreviousDaily): ?>
                 <details id="statistics-previous-daily">
                     <summary>Previous period daily totals</summary>
                     <table>

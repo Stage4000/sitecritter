@@ -377,21 +377,44 @@ class AdminController
             : '';
         $invalidSearch = !is_string($rawSearch) || strlen($rawSearch) > 480 || !mb_check_encoding($rawSearch, 'UTF-8')
             || mb_strlen($search, 'UTF-8') > 120 || preg_match('/[\x00-\x1F\x7F]/', $search) === 1;
+        $launchLabels = [
+            'payment' => 'Waiting for payment',
+            'preparing' => 'Preparing hosting',
+            'verification' => 'Waiting for public-access verification',
+            'failed' => 'Setup needs attention',
+        ];
+        /** @var mixed $rawLaunch */
+        $rawLaunch = $request->input('launch_stage', '');
+        $launch = is_string($rawLaunch) && isset($launchLabels[$rawLaunch]) ? $rawLaunch : '';
+        $invalidLaunch = $rawLaunch !== '' && $launch === '';
+        $launchPredicate = match ($launch) {
+            'payment' => "s.status = 'awaiting_payment'",
+            'preparing' => "s.status IN ('queued', 'provisioning', 'reactivating')",
+            'verification' => "s.status = 'runtime_ready'",
+            'failed' => "s.status IN ('failed', 'provisioning_failed', 'activation_failed')",
+            default => '',
+        };
         $services = [];
-        if (!$invalidSearch) {
-            $where = '';
+        if (!$invalidSearch && !$invalidLaunch) {
+            $conditions = [];
             $params = [];
             if ($search !== '') {
                 $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
-                $where = "WHERE c.name LIKE :customer ESCAPE '!' OR s.name LIKE :service ESCAPE '!'";
+                $nameOrId = "c.name LIKE :customer ESCAPE '!' OR s.name LIKE :service ESCAPE '!'";
                 $params = ['customer' => $pattern, 'service' => $pattern];
                 $numericId = preg_match('/\A[1-9][0-9]*\z/D', $search) === 1
                     ? filter_var($search, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
                 if ($numericId !== false) {
-                    $where .= ' OR s.id = :service_id';
+                    $nameOrId .= ' OR s.id = :service_id';
                     $params['service_id'] = $numericId;
                 }
+                $conditions[] = '(' . $nameOrId . ')';
             }
+            if ($launchPredicate !== '') {
+                $conditions[] = "s.service_type = 'website_hosting'";
+                $conditions[] = $launchPredicate;
+            }
+            $where = $conditions === [] ? '' : 'WHERE ' . implode(' AND ', $conditions);
             $statement = $this->app->db()->pdo()->prepare(
                 "SELECT s.*, c.name AS customer_name, p.name AS product_name, pl.name AS plan_name
                  FROM services s
@@ -409,7 +432,10 @@ class AdminController
             'services' => $services,
             'serviceSearch' => $invalidSearch ? '' : $search,
             'serviceSearchInvalid' => $invalidSearch,
-        ], $invalidSearch ? 422 : 200)->withHeaders([
+            'websiteLaunchStage' => $launch,
+            'websiteLaunchStageInvalid' => $invalidLaunch,
+            'websiteLaunchStages' => $launchLabels,
+        ], ($invalidSearch || $invalidLaunch) ? 422 : 200)->withHeaders([
             'Cache-Control' => 'private, no-store',
             'Referrer-Policy' => 'no-referrer',
         ]);

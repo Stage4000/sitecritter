@@ -17,14 +17,20 @@ final class StatisticsController
 {
     public function __construct(private readonly Application $app) {}
 
+    /** Owner Statistics entry point invoked by the router.
+     * @psalm-api
+     */
     public function index(Request $request): Response
     {
+        $download = $request->input('download_daily');
         try {
             $user = $this->app->auth()->refreshUser();
             if (!$user) { return $this->app->redirect('/login'); }
             $roles = (array) ($user['roles'] ?? []);
             if (in_array('admin', $roles, true)) { return $this->app->redirect('/admin'); }
-            if (!in_array('customer', $roles, true)) { throw new DomainException(); }
+            if (!in_array('customer', $roles, true)
+                || ($download !== null && !SiteConnectionController::canOfferWorkspace($user))) { throw new DomainException(); }
+            $canDownload = SiteConnectionController::canOfferWorkspace($user);
             $service = filter_var($request->route('id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
             $customer = (int) ($user['customer_id'] ?? 0);
             if ($service === false || $customer < 1) { throw new DomainException(); }
@@ -69,12 +75,45 @@ final class StatisticsController
                 }
             }
         }
+        $csv = $status === 200 && $pilot && $canDownload && in_array($report['state'] ?? null, ['ready', 'stale'], true)
+            ? self::dailyCsv($report['daily'] ?? null, $period) : null;
+        if ($download !== null) {
+            $headers = ['Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
+                'X-Content-Type-Options'=>'nosniff', 'X-Robots-Tag'=>'noindex, nofollow'];
+            if ($download !== '1' || $csv === null) {
+                return new Response('A complete saved daily report is not available for download.', $status === 503 ? 503 : 422,
+                    $headers + ['Content-Type'=>'text/plain; charset=utf-8']);
+            }
+            return new Response($csv, 200, $headers + ['Content-Type'=>'text/csv; charset=utf-8',
+                'Content-Disposition'=>'attachment; filename="sitecritter-saved-daily-statistics.csv"']);
+        }
+        $dailyExportQuery = $csv === null ? null : http_build_query(['download_daily'=>'1', 'period'=>'custom',
+            'start'=>$period->start->format('Y-m-d'), 'end'=>$period->end->format('Y-m-d'), 'timezone'=>$period->timezone],
+            '', '&', PHP_QUERY_RFC3986);
         return $this->app->render('customer/statistics', ['site'=>$site, 'service'=>$site, 'workspaceSection'=>'statistics',
             'workspaceHasSiteRecord'=>$site['website_id'] !== null,
             'canEdit'=>BuilderEnrollmentPolicy::allows($site + ['website'=>['builder_enrolled'=>$site['builder_enrolled']]]), 'period'=>$period,
-            'report'=>$report, 'notice'=>$notice, 'statisticsSourceZone'=>$sourceZone], $status)
+            'report'=>$report, 'notice'=>$notice, 'statisticsSourceZone'=>$sourceZone, 'statisticsDailyExportQuery'=>$dailyExportQuery], $status)
             ->withHeaders(['Cache-Control'=>'private, no-store']);
     }
+    private static function dailyCsv(mixed $daily, StatisticsPeriod $period): ?string
+    {
+        if (!is_array($daily) || !array_is_list($daily) || count($daily) !== $period->days
+            || preg_match('/\A[A-Za-z][A-Za-z0-9_+\/.\-]*\z/D', $period->timezone) !== 1) {
+            return null;
+        }
+        $dates = $period->dates();
+        $csv = ["Local date,Reporting timezone,Estimated visitors (daily),Page views"];
+        foreach ($daily as $index => $row) {
+            if (!is_array($row) || ($row['date'] ?? null) !== $dates[$index]
+                || !is_int($row['visitors'] ?? null) || !is_int($row['views'] ?? null)) {
+                return null;
+            }
+            $csv[] = implode(',', [$dates[$index], $period->timezone, $row['visitors'], $row['views']]);
+        }
+        return implode("\r\n", $csv) . "\r\n";
+    }
+
     private static function sourceZone(mixed $configured): ?string
     {
         return StatisticsPeriod::allowsTimezone($configured) ? $configured : null;

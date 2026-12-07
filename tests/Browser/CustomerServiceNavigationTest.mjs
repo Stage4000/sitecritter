@@ -852,6 +852,26 @@ test('custom website operations guide new domains without Builder or false uploa
     assert.equal(await guide.count(),0);
     assert.equal(await page.locator('#website').getByRole('heading',{name:'Payment is needed',exact:true}).count(),1);
 });
+test('owned website setup progress distinguishes payment, preparation, and public access',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    const website=page.locator('#website');
+    const progress=website.getByRole('list',{name:'Website setup progress'});
+    await page.goto(origin+'/services/24#website');
+    assert.match(await progress.locator('[aria-current=step]').innerText(),/Payment: Needed/);
+    assert.equal(await website.getByRole('link',{name:'View invoices for this service',exact:true}).getAttribute('href'),'/dashboard?invoice_service=24#invoices');
+    assert.equal(await website.locator('form').count(),0);
+    await page.goto(origin+'/services/24?setup_fixture=support#website');
+    assert.equal(await website.getByRole('link',{name:'View invoices for this service',exact:true}).count(),0);
+    await page.goto(origin+'/services/10?setup_fixture=preparing#website');
+    assert.match(await progress.locator('[aria-current=step]').innerText(),/Hosting preparation: In progress/);
+    await page.goto(origin+'/services/10#website');
+    assert.match(await progress.locator('[aria-current=step]').innerText(),/Public access: Still needs verification/);
+    assert.match(await progress.innerText(),/Payment: Confirmed on record/);
+    assert.equal(await website.getByRole('link',{name:'Review the launch checklist',exact:true}).getAttribute('href'),'#site-health');
+    await fits(page);
+    await page.goto(origin+'/services/23#website');
+    assert.equal(await progress.count(),0,'An active legacy site must not be presented as a new setup');
+});
 test('saved email DNS checklist distinguishes a missing or sample record on a phone',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/11?mail_dns_fixture=1#mail-connection');
@@ -868,6 +888,24 @@ test('saved email DNS checklist distinguishes a missing or sample record on a ph
     assert.equal(await guide.getByRole('link',{name:'Review all saved DNS records',exact:true}).getAttribute('href'),'/services/10#dns-records');
     await fits(page);
 });
+
+test('mail setup shows the configured TLS mode for each protocol and omits disabled POP',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11?mail_profile=split#mail-connection');
+    const settings=page.locator('#mail-connection');
+    assert.match(await settings.innerText(),/IMAP security: SSL\/TLS/);
+    assert.match(await settings.innerText(),/SMTP security: STARTTLS/);
+    assert.doesNotMatch(await settings.innerText(),/POP|995/);
+    await settings.getByText('Copy mail app settings',{exact:true}).press('Enter');
+    const note=await settings.getByRole('textbox',{name:'Mail app setup note',exact:true}).inputValue();
+    assert.match(note,/Outgoing \(SMTP\): mail\.example\.invalid:587/);
+    assert.match(note,/IMAP security: SSL\/TLS/);
+    assert.match(note,/SMTP security: STARTTLS/);
+    assert.doesNotMatch(note,/POP|995|@/);
+    await fits(page);
+});
+
+
 test('mail setup notes are readable and selectable on a 320px phone without JavaScript', async t => {
     const {page} = await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/11#mail-connection');
@@ -938,4 +976,35 @@ test('saved DNS export link reflects the displayed filters on a phone without Ja
     await page.goto(origin+'/services/10?dns_type=TXT&dns_host=no-matches#dns-records');
     assert.equal(await exportLink.count(),0);
     await fits(page);
+});
+
+for (const [width, javascript] of [[320, false], [1280, true]]) test(`active mailbox has its own safe setup note at ${width}px`, async t => {
+    const {page, context} = await environment(t,{width, theme:'dark', javascript});
+    if (javascript) await context.grantPermissions(['clipboard-read','clipboard-write'],{origin});
+    await page.goto(origin+'/services/11#mailbox-address-31');
+    const active = page.getByRole('region',{name:'info@first.example.invalid',exact:true});
+    const suspended = page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
+    const summary = active.getByText('Set up this mailbox in a mail app',{exact:true});
+    await summary.press('Enter');
+    const note = active.getByRole('textbox',{name:'Mail app setup note',exact:true});
+    const value = await note.inputValue();
+    assert.match(value,/^Username: info@first\.example\.invalid$/m);
+    assert.match(value,/Incoming \(IMAP\): mail\.example\.invalid:993/);
+    assert.match(value,/Outgoing \(SMTP\): mail\.example\.invalid:465/);
+    assert.doesNotMatch(value,/billing@|\/private\/|fixture-31/);
+    assert.equal(await note.evaluate(el=>el.readOnly),true);
+    assert.equal(await suspended.getByText('Set up this mailbox in a mail app',{exact:true}).count(),0);
+    const button = active.getByRole('button',{name:'Copy settings',exact:true});
+    if (javascript) {
+        await button.press('Enter');
+        await active.getByText('Mail app settings copied.',{exact:true}).waitFor();
+        assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),value);
+    } else {
+        assert.equal(await button.count(),0);
+    }
+    await fits(page);
+    await page.goto(origin+'/services/11?mailbox_fixture=held#mailbox-address-31');
+    assert.equal(await page.getByText('Set up this mailbox in a mail app',{exact:true}).count(),0);
+    await page.goto(origin+'/services/11?mailbox_fixture=missing#mailbox-address-31');
+    assert.equal(await page.getByText('Set up this mailbox in a mail app',{exact:true}).count(),0);
 });

@@ -39,14 +39,25 @@ function admin_services_search_fixture(): array
         CREATE TABLE products(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
         CREATE TABLE plans(id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL, name TEXT NOT NULL);
         CREATE TABLE services(id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL, plan_id INTEGER NOT NULL,
-            name TEXT NOT NULL, status TEXT NOT NULL, billing_status TEXT NOT NULL, updated_at TEXT NOT NULL);
+            name TEXT NOT NULL, status TEXT NOT NULL, billing_status TEXT NOT NULL, updated_at TEXT NOT NULL, service_type TEXT NOT NULL DEFAULT 'website_hosting');
         INSERT INTO customers VALUES (1, 'Alpha Group'), (2, 'Beta Shop');
         INSERT INTO products VALUES (1, 'Hosting');
         INSERT INTO plans VALUES (1, 1, 'Standard');
-        INSERT INTO services VALUES (12, 1, 1, 'Customer <site> _%! pages', 'active', 'current', '2026-01-01'),
+        INSERT INTO services(id,customer_id,plan_id,name,status,billing_status,updated_at) VALUES (12, 1, 1, 'Customer <site> _%! pages', 'active', 'current', '2026-01-01'),
             (112, 2, 1, 'Ordinary pages', 'suspended', 'overdue', '2026-01-01'),
             (2, 1, 1, 'Second website', 'active', 'current', '2026-01-01');");
     return [$app, $identity];
+}
+
+function admin_services_launch_seed(Application $app): void
+{
+    $app->db()->pdo()->exec("INSERT INTO services VALUES
+        (40, 1, 1, 'Held website', 'runtime_ready', 'paid', '2026-01-01', 'website_hosting'),
+        (41, 1, 1, 'Unexpected mail state', 'runtime_ready', 'paid', '2026-01-01', 'email_service'),
+        (42, 2, 1, 'Held website', 'runtime_ready', 'paid', '2026-01-01', 'website_hosting'),
+        (43, 1, 1, 'Website unpaid', 'awaiting_payment', 'due', '2026-01-01', 'website_hosting'),
+        (44, 1, 1, 'Website queued', 'queued', 'paid', '2026-01-01', 'website_hosting'),
+        (45, 1, 1, 'Website failure', 'activation_failed', 'paid', '2026-01-01', 'website_hosting')");
 }
 
 /** @param array<mixed> $query */
@@ -103,12 +114,39 @@ return [
         $app->db()->pdo()->exec('DELETE FROM services');
         test_assert_true(str_contains(admin_services_search_result(admin_services_search_request($app), 'body'), 'No services yet.'));
     },
+    'staff launch queue is website-only and combines its stage with every search match' => static function (): void {
+        [$app] = admin_services_search_fixture();
+        $_SESSION = [];
+        admin_services_launch_seed($app);
+        foreach ([
+            [['launch_stage'=>'verification'], ['42','40']],
+            [['launch_stage'=>'verification','q'=>'Alpha'], ['40']],
+            [['launch_stage'=>'verification','q'=>'41'], []],
+            [['launch_stage'=>'verification','q'=>'43'], []],
+            [['launch_stage'=>'payment'], ['43']],
+            [['launch_stage'=>'preparing'], ['44']],
+            [['launch_stage'=>'failed'], ['45']],
+        ] as [$query, $ids]) {
+            $response = admin_services_search_request($app, $query);
+            test_assert_same(200, admin_services_search_result($response,'status'));
+            $body = admin_services_search_result($response,'body');
+            test_assert_same($ids, admin_services_search_ids($body));
+            test_assert_true(str_contains($body, 'value="' . $query['launch_stage'] . '" selected'));
+        }
+        foreach ([['verification'], 'Runtime Ready', "' OR 1=1 --"] as $invalid) {
+            $response = admin_services_search_request($app, ['launch_stage'=>$invalid,'q'=>'Alpha']);
+            test_assert_same(422, admin_services_search_result($response,'status'));
+            $body = admin_services_search_result($response,'body');
+            test_assert_same([], admin_services_search_ids($body));
+            test_assert_true(str_contains($body, 'Choose a valid website launch stage'));
+        }
+    },
     'staff service lookup retains admin-only access' => static function (): void {
         [$app, $identity] = admin_services_search_fixture();
         $_SESSION = [];
         foreach ([[null, '/login'], [['id'=>10, 'roles'=>['customer']], '/dashboard']] as [$actor,$redirect]) {
             $identity->actor = $actor;
-            $response = admin_services_search_request($app, ['q'=>'12']);
+            $response = admin_services_search_request($app, ['q'=>'12', 'launch_stage'=>'verification']);
             test_assert_same($redirect, admin_services_search_result($response,'headers')['Location']);
             test_assert_same('', admin_services_search_result($response,'body'));
         }

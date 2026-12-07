@@ -49,14 +49,17 @@ return [
                         public function __construct() {}
                         public function forCustomer(int $customerId, int $serviceId): ?array {
                             return $customerId === 1 && $serviceId === 10
-                                ? ['id'=>10,'backups'=>[['id'=>41,'status'=>'completed','storage_path'=>'/private/not-opened']]] : null;
+                                ? ['id'=>10,'backups'=>[['id'=>41,'status'=>'completed','storage_path'=>'/private/not-opened']],
+                                    'backup_restores'=>[['id'=>7,'backup_id'=>41,'status'=>'failed',
+                                        'created_at'=>'2026-12-07 12:00:00','completed_at'=>'2026-12-07 12:12:01',
+                                        'last_error'=>'secret path /private/restore','target'=>'private-host.example']]] : null;
                         }
                     };
                 }
             };
             $app->router()->get('/services/{id}',[CustomerController::class,'serviceDetail']);
-            $request = static fn (int $service, mixed $ref): Response => $app->router()->dispatch(
-                new Request('GET','/services/'.$service,['download_backup_note'=>$ref,'customer_id'=>'2'],[],'',[]),$app);
+            $request = static fn (int $service, mixed $ref, string $type = 'backup'): Response => $app->router()->dispatch(
+                new Request('GET','/services/'.$service,['download_' . $type . '_note'=>$ref,'customer_id'=>'2'],[],'',[]),$app);
             $read = static fn (Response $response, string $key): mixed => (new ReflectionProperty(Response::class,$key))->getValue($response);
             $owned = $request(10,'41');
             test_assert_same(200,$read($owned,'status'));
@@ -66,6 +69,21 @@ return [
             foreach ([[$request(11,'41'),404],[$request(10,'42'),404],[$request(10,['41']),404]] as [$response,$code]) {
                 test_assert_same($code,$read($response,'status'));
             }
+            $restore = $request(10,'7','restore');
+            test_assert_same(200,$read($restore,'status'));
+            test_assert_same('private, no-store, max-age=0',$read($restore,'headers')['Cache-Control']);
+            test_assert_same('attachment; filename="sitecritter-restore-7.txt"',$read($restore,'headers')['Content-Disposition']);
+            $body = $read($restore,'body');
+            foreach (['Restore request #7', 'Backup reference #41','Status: Failed','Outcome recorded: 2026-12-07 12:12:01 UTC',
+                'does not perform a restore'] as $expected) {
+                test_assert_true(str_contains($body,$expected));
+            }
+            test_assert_true(!str_contains($body,'/private/') && !str_contains($body,'private-host'));
+            test_assert_same(404,$read($request(11,'7','restore'),'status'));
+            test_assert_same(404,$read($request(10,'8','restore'),'status'));
+            test_assert_same(404,$read($request(10,['7'],'restore'),'status'));
+            $_SESSION['customer_support_session'] = [];
+            test_assert_same(403,$read($request(10,'7','restore'),'status'));
             $_SESSION['customer_support_session'] = [];
             test_assert_same(403,$read($request(10,'41'),'status'));
         } finally {

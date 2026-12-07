@@ -50,6 +50,33 @@ return [
             test_assert_same(0,$fixture->observer->calls);
         }, ['statistics_pilot_service'=>10]);
     },
+    'Saved daily CSV exports an exact complete owned period without counts from another account' => static function (): void {
+        statistics_custom_hosting_fixture(static function ($fixture, $send): void {
+            $db = $fixture->pdo;
+            statistics_saved_days_schema($db);
+            statistics_saved_day($db,'2026-10-01',0,0,'2026-10-02 00:00:00');
+            statistics_saved_day($db,'2026-10-02',19,11,'2026-10-03 00:00:00');
+            statistics_saved_day($db,'2026-10-02',99119,12,'2026-10-03 00:00:00',10,2);
+            $before = $db->query('SELECT total_changes()')->fetchColumn();
+            $db->exec('PRAGMA query_only=ON');
+            $range = ['period'=>'custom','start'=>'2026-10-01','end'=>'2026-10-02'];
+            $query = ['download_daily'=>'1'] + $range;
+            $response = $send(query:$query);
+            test_assert_same(200,$response['status']);
+            test_assert_same('private, no-store',$response['headers']['Cache-Control']);
+            test_assert_same('attachment; filename="sitecritter-saved-daily-statistics.csv"',$response['headers']['Content-Disposition']);
+            test_assert_same("Local date,Reporting timezone,Estimated visitors (daily),Page views\r\n2026-10-01,UTC,0,0\r\n2026-10-02,UTC,11,19\r\n",$response['body']);
+            $partial = $send(query:array_replace($query,['end'=>'2026-10-03']));
+            test_assert_same(422,$partial['status']);
+            test_assert_true(!isset($partial['headers']['Content-Disposition']) && !str_contains($partial['body'],'2026-10-01'));
+            test_assert_same(422,$send(query:$query+['timezone'=>'America/Los_Angeles'])['status']);
+            test_assert_same(422,$send(query:array_replace($query,['download_daily'=>['1']]))['status']);
+            $fixture->actor=2;
+            test_assert_same(404,$send(query:$query)['status']);
+            test_assert_same($before,$db->query('SELECT total_changes()')->fetchColumn());
+            test_assert_same(0,$fixture->observer->calls);
+        }, ['statistics_pilot_service'=>10]);
+    },
     'Missing and invalid saved days never become zero or fall back to a fabricated result' => static function (): void {
         statistics_custom_hosting_fixture(static function ($fixture, $send): void {
             $db = $fixture->pdo;
