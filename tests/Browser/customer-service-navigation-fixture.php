@@ -102,6 +102,12 @@ while (($line = fgets(STDIN)) !== false) {
             $service = array_replace($website, ['id' => (int) basename($path), 'status' => $path === '/services/23' ? 'active' : 'awaiting_payment',
                 'billing_status' => $path === '/services/23' ? 'paid' : 'unpaid', 'domains' => [], 'certificates' => [], 'child_services' => []]);
         }
+        if ($path === '/services/10' && ($query['setup_fixture'] ?? '') === 'preparing') {
+            $service['status'] = 'provisioning';
+        }
+        if ($path === '/services/24') {
+            $data['showServiceInvoices'] = ($query['setup_fixture'] ?? '') !== 'support';
+        }
         if ($path === '/services/15') { $service = array_replace($email, ['id' => 15, 'parent_service' => array_replace($website, ['customer_id' => 2])]); }
         if (in_array($path, ['/services/16', '/services/17', '/services/18', '/services/19'], true)) {
             $fixtureId = (int) basename($path);
