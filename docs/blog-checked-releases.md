@@ -101,3 +101,14 @@ The local browser test `tests/Browser/BlogReleaseReviewTest.mjs` uses the same
 application routes and fixtures to exercise layout editing, release selection,
 published layout navigation, rollback, and scheduling by keyboard at 390px and
 1440px with JavaScript disabled.
+
+### More reading in the same topic
+
+On new checked releases with **Show author and topic** enabled, an article
+links to up to three other articles in the exact same visible topic. The
+links are built from the same approved release contents, in stable article
+order, and need no scripts or additional requests to assemble. No draft,
+unselected article, or hidden topic is shown. Single-article topics omit the
+section. Previously selected release bytes remain unchanged; restoring a
+release restores its exact original links. Saving a layout or draft does not
+change an already selected release.
