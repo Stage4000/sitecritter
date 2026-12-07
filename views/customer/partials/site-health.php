@@ -18,7 +18,7 @@ foreach ($healthChecks as $check) {
     <div class="card-body">
         <h2 class="h5" id="site-health-heading">Launch checklist</h2>
         <p>See what’s on record for your domain, HTTPS, website delivery, and backups. This checklist does not test your live site or change anything.</p>
-        <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Withdrawn means a publication withdrawal is on record. These statuses don’t confirm that your site is ready to launch.</p>
+        <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Not covered means these backups do not protect the custom site. Withdrawn means a publication withdrawal is on record. These statuses don’t confirm that your site is ready to launch.</p>
         <?php if (($service['service_type'] ?? null) === 'website_hosting'): ?>
             <p class="mb-1"><a class="health-next" href="/services/<?= (int) $service['id'] ?>/connection">Check website connection</a></p>
             <p class="small">Run a separate DNS, HTTPS and verification-file check. Its results are recorded in the connection workspace.</p>
