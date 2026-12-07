@@ -30,6 +30,60 @@ function alert_controller_state(OperatorAlertQueueFixture $f): array
 }
 
 return [
+    'Stripe reconciliation shows only exact saved evidence to a direct super admin without writing' => static function (): void {
+        $f = new OperatorAlertQueueFixture();
+        try {
+            $f->insertAlert(260, severity:'warning', source:'billing_stripe_reconciliation', job:null);
+            $f->insertAlert(261, severity:'warning', source:'billing_stripe_reconciliation', job:null);
+            $f->insertAlert(262, severity:'warning', source:'job_queue', job:null);
+            $f->insertAlert(263, severity:'warning', source:'billing_stripe_reconciliation', job:null);
+            $f->pdo->exec("INSERT INTO audit_logs(id,action,entity_type,entity_id,context_json,created_at)
+                VALUES (800,'billing.stripe_additional_payment','invoice',31,'INVALID_JSON','2026-12-07 09:00:00')");
+            $insert = $f->pdo->prepare("INSERT INTO audit_logs(id,action,entity_type,entity_id,context_json,created_at)
+                VALUES (?, ?, ?, ?, ?, '2026-12-07 09:00:00')");
+            $good = ['operator_alert_id'=>260, 'settled_session'=>'cs_original', 'additional_session'=>'cs_extra',
+                'amount_minor'=>1500, 'currency'=>'usd', 'private'=>'DO_NOT_RENDER_THIS'];
+            $insert->execute([801,'billing.stripe_additional_payment','invoice',32,json_encode($good, JSON_THROW_ON_ERROR)]);
+            $insert->execute([802,'billing.stripe_additional_payment','invoice',33,json_encode(array_replace($good,['operator_alert_id'=>261,'additional_session'=>'https://example.test/secret']), JSON_THROW_ON_ERROR)]);
+            $insert->execute([803,'billing.stripe_additional_payment','invoice',34,json_encode(array_replace($good,['operator_alert_id'=>262]), JSON_THROW_ON_ERROR)]);
+            $insert->execute([805,'billing.stripe_additional_payment','invoice',36,json_encode(array_replace($good,['operator_alert_id'=>263,'additional_session'=>'cs_test_valid_secret_DO_NOT_RENDER']), JSON_THROW_ON_ERROR)]);
+            $before = alert_controller_state($f);
+            [$status,$headers,$page] = $f->dispatch('GET','/admin/alerts/260');
+            test_assert_same(200,$status);
+            test_assert_same('private, no-store, max-age=0',$headers['Cache-Control']);
+            foreach (['Saved Stripe reconciliation evidence','#32','#801','cs_original','cs_extra','1500 USD minor units','not a live Stripe check'] as $value) {
+                test_assert_true(str_contains($page,$value));
+            }
+            test_assert_true(!str_contains($page,'DO_NOT_RENDER_THIS'));
+            test_assert_true(!str_contains($page,'INVALID_JSON'));
+            [$status,,$page] = $f->dispatch('GET','/admin/alerts/261');
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($page,'No single matching payment audit record could be verified'));
+            test_assert_true(!str_contains($page,'example.test/secret'));
+            [$status,,$page] = $f->dispatch('GET','/admin/alerts/263');
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($page,'No single matching payment audit record could be verified'));
+            test_assert_true(!str_contains($page,'cs_test_valid_secret'));
+            [$status,,$page] = $f->dispatch('GET','/admin/alerts/262');
+            test_assert_same(200,$status);
+            test_assert_true(!str_contains($page,'Saved Stripe reconciliation evidence'));
+            test_assert_same($before,alert_controller_state($f));
+            foreach ([3,4,5,6] as $actor) {
+                $f->actor = $actor;
+                [$status,,$page] = $f->dispatch('GET','/admin/alerts/260');
+                test_assert_true($status !== 200);
+                test_assert_true(!str_contains($page,'cs_extra'));
+            }
+            $f->actor = 1;
+            $insert->execute([804,'billing.stripe_additional_payment','invoice',35,json_encode($good, JSON_THROW_ON_ERROR)]);
+            [$status,,$page] = $f->dispatch('GET','/admin/alerts/260');
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($page,'No single matching payment audit record could be verified'));
+            test_assert_true(!str_contains($page,'cs_extra'));
+        } finally {
+            $f->close();
+        }
+    },
     'error references require direct super-admin access and their capture flag, without any writes' => static function (): void {
         $journal=OperatorAlertQueueFixture::referenceFixture();
         $f=new OperatorAlertQueueFixture(requestJournalRoot:$journal['root']);
