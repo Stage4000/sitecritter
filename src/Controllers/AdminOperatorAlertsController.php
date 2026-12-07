@@ -23,6 +23,10 @@ final class AdminOperatorAlertsController
 
     public function __construct(private readonly Application $app) {}
 
+    /**
+     * Routed by the controller dispatcher for GET /admin/alerts.
+     * @psalm-api
+     */
     public function index(Request $request): Response
     {
         try {
@@ -58,8 +62,8 @@ final class AdminOperatorAlertsController
                 $status = 422;
                 $value = '';
             } else {
-                $root = $this->app->config('paths.root', '');
-                $lookup = (new PlatformFailureJournal(is_string($root) ? $root : ''))->lookup($value);
+                $journal = new PlatformFailureJournal($this->app->config('paths.root', ''));
+                $lookup = $journal->lookup($value);
                 $status = match ($lookup['status']) {
                     'found' => 200,
                     'missing' => 404,
