@@ -34,9 +34,11 @@ final class BackupRecoveryScope
 
     public static function savedCoverageLabel(mixed $summary): string
     {
-        $coverage = is_array($summary) ? ($summary['coverage'] ?? null) : null;
-        $scope = is_array($coverage) ? ($coverage['scope'] ?? null) : null;
-        return match ($scope) {
+        if (!is_array($summary) || !is_array($summary['coverage'] ?? null)) {
+            return 'Coverage for this backup is not recorded. Ask support before relying on it for recovery.';
+        }
+        $coverage = $summary['coverage'];
+        return match ($coverage['scope'] ?? null) {
             self::BUILDER_METADATA => match ($coverage['builder_metadata'] ?? null) {
                 true => self::DESCRIPTION,
                 false => self::SERVICE_ONLY_DESCRIPTION,
@@ -68,9 +70,9 @@ final class BackupRecoveryScope
                 $lines[] = 'Recorded: ' . $recorded->format('Y-m-d H:i:s') . ' UTC';
             }
             if ($status === 'Completed on record') {
-                $summary = $entry['content_summary'] ?? null;
-                $lines[] = 'Recorded coverage: ' . self::savedCoverageLabel($summary);
-                $hasIntegrity = is_array($summary) && BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null);
+                $lines[] = 'Recorded coverage: ' . self::savedCoverageLabel($entry['content_summary'] ?? null);
+                $hasIntegrity = is_array($entry['content_summary'] ?? null)
+                    && BackupSnapshotIntegrity::isVerifiable($entry['content_summary']['integrity'] ?? null);
                 $lines[] = $hasIntegrity ? 'Integrity metadata: on record; not checked by this download.'
                     : 'Integrity metadata: no usable record.';
             } else {
