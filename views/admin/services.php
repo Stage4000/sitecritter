@@ -1,6 +1,11 @@
 <?php
 $serviceSearch ??= '';
 $serviceSearchInvalid ??= false;
+$websiteLaunchStage ??= '';
+$websiteLaunchStageInvalid ??= false;
+$websiteLaunchStages ??= [];
+$filtersActive = $serviceSearch !== '' || $websiteLaunchStage !== '';
+$invalidFilters = $serviceSearchInvalid || $websiteLaunchStageInvalid;
 ?>
 <div class="container py-4 site-admin">
     <div class="card table-card">
@@ -11,20 +16,37 @@ $serviceSearchInvalid ??= false;
                 <div class="d-flex flex-wrap align-items-center gap-2">
                     <input class="form-control w-auto mw-100" type="search" id="service-search" name="q"
                            maxlength="120" value="<?= e($serviceSearch) ?>" style="min-height:44px"<?= $serviceSearchInvalid ? ' aria-invalid="true" aria-describedby="service-search-error"' : '' ?>>
+                    <?php if ($websiteLaunchStages !== []): ?>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <label class="form-label mb-0" for="website-launch-stage">Website launch stage</label>
+                        <select class="form-select w-auto mw-100" id="website-launch-stage" name="launch_stage" style="min-height:44px" aria-describedby="website-launch-stage-help<?= $websiteLaunchStageInvalid ? ' website-launch-stage-error' : '' ?>"<?= $websiteLaunchStageInvalid ? ' aria-invalid="true"' : '' ?>>
+                            <option value="">All services</option>
+                            <?php foreach ($websiteLaunchStages as $value => $label): ?>
+                                <option value="<?= e($value) ?>"<?= $websiteLaunchStage === $value ? ' selected' : '' ?>><?= e($label) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <?php endif; ?>
                     <button class="btn btn-outline-primary" style="min-height:44px" type="submit">Search</button>
-                    <?php if ($serviceSearch !== '' || $serviceSearchInvalid): ?>
+                    <?php if ($filtersActive || $invalidFilters): ?>
                         <a class="btn btn-outline-secondary" style="min-height:44px" href="/admin/services">Clear search</a>
                     <?php endif; ?>
                 </div>
+                <?php if ($websiteLaunchStages !== []): ?>
+                    <p class="small text-muted mb-0 mt-2" id="website-launch-stage-help">Choose a saved stage to see only website services. This does not check whether a site is live.</p>
+                <?php endif; ?>
+                <?php if ($websiteLaunchStageInvalid): ?>
+                    <p class="mb-0 mt-2" id="website-launch-stage-error" role="alert">Choose a valid website launch stage, or clear the search.</p>
+                <?php endif; ?>
                 <?php if ($serviceSearchInvalid): ?>
                     <p class="mb-0 mt-2" id="service-search-error" role="alert">That search could not be run. Enter up to 120 characters on one line, or clear the search.</p>
                 <?php endif; ?>
             </form>
 
-            <?php if (!$serviceSearchInvalid && $services === []): ?>
-                <p class="mb-0"><?= $serviceSearch === '' ? 'No services yet.' : 'No matching services. Try another ID or name, or clear the search.' ?></p>
-            <?php elseif (!$serviceSearchInvalid): ?>
-            <?php if ($serviceSearch !== ''): ?>
+            <?php if (!$invalidFilters && $services === []): ?>
+                <p class="mb-0"><?= $filtersActive ? 'No matching services. Try another ID, name or launch stage, or clear the search.' : 'No services yet.' ?></p>
+            <?php elseif (!$invalidFilters): ?>
+            <?php if ($filtersActive): ?>
                 <p class="small" role="status"><?= count($services) ?> matching <?= count($services) === 1 ? 'service' : 'services' ?>.</p>
             <?php endif; ?>
             <div class="table-responsive" tabindex="0" role="region" aria-label="Services table">

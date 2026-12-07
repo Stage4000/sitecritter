@@ -1,4 +1,5 @@
 import {test, before, after} from 'node:test';
+import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {readFileSync, mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
@@ -81,5 +82,59 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
             }, javascript);
             await page.screenshot({path: resolve(process.env.ADMIN_DASHBOARD_SCREENSHOT_DIR, `admin-overview-${width}-${theme}.png`)});
         }
+    });
+}
+
+
+for (const width of [390, 1280]) {
+    test(`staff finds held website setups by stage and exact service at ${width}px`, {timeout: 15000}, async t => {
+        const origin = 'https://launch-admin.example.test';
+        const context = await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false});
+        t.after(() => context.close());
+        const phpSource = `
+            require "tests/bootstrap.php";
+            require "tests/Unit/AdminServiceSearchTest.php";
+            [$app] = admin_services_search_fixture();
+            admin_services_launch_seed($app);
+            $_SESSION = [];
+            $response = admin_services_search_request($app, json_decode($argv[1], true, 32, JSON_THROW_ON_ERROR));
+            echo json_encode([
+                'status'=>admin_services_search_result($response, 'status'),
+                'html'=>admin_services_search_result($response, 'body'),
+            ], JSON_THROW_ON_ERROR);
+        `;
+        await context.route('**/*', route => {
+            const request = route.request(), url = new URL(request.url());
+            assert.equal(request.method(), 'GET');
+            assert.equal(url.origin, origin);
+            if (url.pathname === '/favicon.ico') return route.fulfill({status:204});
+            assert.equal(url.pathname, '/admin/services');
+            const result = spawnSync(process.env.PHP_BINARY || 'php', ['-r',phpSource,JSON.stringify(Object.fromEntries(url.searchParams))], {encoding:'utf8'});
+            assert.equal(result.status,0,result.stderr);
+            assert.equal(result.stderr,'');
+            const response = JSON.parse(result.stdout);
+            return route.fulfill({status:response.status, contentType:'text/html',
+                body:'<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><style>' + bootstrap + '</style><main>' + response.html + '</main></html>'});
+        });
+        const page = await context.newPage();
+        await page.goto(origin + '/admin/services');
+        const stage = page.getByLabel('Website launch stage');
+        const search = page.getByRole('searchbox');
+        const submit = page.getByRole('button',{name:'Search',exact:true});
+        const details = page.getByRole('link',{name:'View details',exact:true});
+        assert.equal(await details.count(),9);
+        await stage.selectOption('verification');
+        await search.fill('Alpha');
+        await Promise.all([page.waitForURL(url=>url.searchParams.get('launch_stage')==='verification'&&url.searchParams.get('q')==='Alpha'),submit.press('Enter')]);
+        assert.equal(await stage.inputValue(),'verification');
+        assert.equal(await search.inputValue(),'Alpha');
+        assert.deepEqual(await details.evaluateAll(links=>links.map(link=>link.getAttribute('href'))),['/admin/services/40']);
+        assert.match(await page.getByRole('status').innerText(),/1 matching service/);
+        assert.match(await page.locator('#website-launch-stage-help').innerText(),/does not check whether a site is live/);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        const reset = page.getByRole('link',{name:'Clear search'});
+        await Promise.all([page.waitForURL(origin+'/admin/services'),reset.press('Enter')]);
+        assert.equal(await stage.inputValue(),'');
+        assert.equal(await details.count(),9);
     });
 }
