@@ -143,19 +143,22 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     const finder=page.getByRole('search',{name:'Find a saved backup'}),status=page.locator('#backup-history').getByRole('status');
     const recovery=page.getByRole('search',{name:'Find a restore request'});
     const recoveryInput=recovery.getByRole('searchbox',{name:'Find by restore request number'});
-    const recoverySubmit=recovery.getByRole('button',{name:'Find request',exact:true});
     await recoveryInput.fill('#006');
-    await recoverySubmit.press('Enter');
-    await page.waitForURL(origin+'/services/10?restore_reference=%23006#backup-history');
+    await Promise.all([
+        page.waitForURL(origin+'/services/10?restore_reference=%23006#backup-history'),
+        recoveryInput.press('Enter'),
+    ]);
     assert.equal(await status.textContent(),'Showing restore request #6 on backup #38.');
     assert.equal(await page.locator('#backup-record-38').count(),1);
     assert.equal(await page.locator('#backup-record-41').count(),0);
     await page.getByRole('link',{name:'Jump to matching request',exact:true}).press('Enter');
     await page.waitForURL(url=>url.hash==='#restore-request-6');
-    assert.equal(await page.locator('#restore-request-6').evaluate(el=>el===document.activeElement),true);
+    await page.locator('#restore-request-6:focus').waitFor({state:'visible'});
     await recoveryInput.fill('8');
-    await recoverySubmit.press('Enter');
-    await page.waitForURL(origin+'/services/10?restore_reference=8#backup-history');
+    await Promise.all([
+        page.waitForURL(origin+'/services/10?restore_reference=8#backup-history'),
+        recoveryInput.press('Enter'),
+    ]);
     assert.match(await status.textContent(),/No saved restore request/);
     assert.equal(await page.locator('[id^="backup-record-"]').count(),0);
     const resetRestore=recovery.getByRole('link',{name:'Show all backups'});
@@ -168,10 +171,11 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     ]);
     await page.locator('#backup-record-41').waitFor({state:'attached'});
     const field=finder.getByRole('searchbox',{name:'Find by backup reference'});
-    const submit=finder.getByRole('button',{name:'Find backup',exact:true});
     await field.fill('#0042');
-    await submit.press('Enter');
-    await page.waitForURL(origin+'/services/10?backup_reference=%230042#backup-history');
+    await Promise.all([
+        page.waitForURL(origin+'/services/10?backup_reference=%230042#backup-history'),
+        field.press('Enter'),
+    ]);
     assert.equal(await status.textContent(),'Showing backup #42 for this service.');
     assert.equal(await page.locator('[id^="backup-record-"]').count(),1);
     assert.equal(await page.locator('#backup-record-42').count(),1);
@@ -180,17 +184,23 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     assert.notEqual(await backupNote.getAttribute('download'),null);
     assert.equal(await page.locator('#backup-record-41').count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    await page.getByRole('link',{name:'View restore request #7',exact:true}).press('Enter');
-    await page.waitForURL(origin+'/services/10#restore-request-7');
-    assert.equal(await page.locator('#restore-request-7').evaluate(el=>el===document.activeElement),true);
+    await Promise.all([
+        page.waitForURL(origin+'/services/10#restore-request-7',{waitUntil:'load'}),
+        page.getByRole('link',{name:'View restore request #7',exact:true}).press('Enter'),
+    ]);
+    await page.locator('#restore-request-7:focus').waitFor({state:'visible'});
     await field.fill('999');
-    await submit.press('Enter');
-    await page.waitForURL(origin+'/services/10?backup_reference=999#backup-history');
+    await Promise.all([
+        page.waitForURL(origin+'/services/10?backup_reference=999#backup-history'),
+        field.press('Enter'),
+    ]);
     assert.match(await status.textContent(),/No saved backup with that reference/);
     assert.equal(await page.locator('[id^="backup-record-"]').count(),0);
     await field.fill('<script>');
-    await submit.press('Enter');
-    await page.waitForURL(origin+'/services/10?backup_reference=%3Cscript%3E#backup-history');
+    await Promise.all([
+        page.waitForURL(origin+'/services/10?backup_reference=%3Cscript%3E#backup-history'),
+        field.press('Enter'),
+    ]);
     assert.match(await status.textContent(),/Enter a backup reference as a number/);
     assert.equal(await field.inputValue(),'');
     const showAll=finder.getByRole('link',{name:'Show all backups'});
