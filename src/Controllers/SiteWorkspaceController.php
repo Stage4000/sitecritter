@@ -214,11 +214,16 @@ final class SiteWorkspaceController
         return $this->app->redirect($path);
     }
 
+    /**
+     * Archive or restore messages from the registered customer form route.
+     *
+     * @psalm-api
+     */
     public function changeInboxBatch(Request $request): Response
     {
         try {
             $user = $this->app->auth()->refreshUser();
-            if (!$user) { return $this->app->redirect('/login'); }
+            if ($user === null) { return $this->app->redirect('/login'); }
             $roles = (array) ($user['roles'] ?? []);
             if (in_array('admin', $roles, true)) { return $this->app->redirect('/admin'); }
             if (!in_array('customer', $roles, true)) { return $this->app->render('customer/messages-unavailable', [], 404); }
@@ -231,8 +236,8 @@ final class SiteWorkspaceController
         }
 
         $csrf = $request->bodyInput('_csrf');
-        if (!is_string($csrf) || !verify_csrf($csrf)) {
-            flash('warning', 'Your session needs refreshing. Select your messages again.');
+        if (!is_string($csrf) || !\verify_csrf($csrf)) {
+            \flash('warning', 'Your session needs refreshing. Select your messages again.');
             return $this->app->redirect($path);
         }
         try {
@@ -259,14 +264,14 @@ final class SiteWorkspaceController
             }
             if ($result === 'saved') {
                 $count = count($revisions);
-                flash('success', $action === 'archive' ? "Moved $count to the archive." : "Restored $count to the inbox.");
+                \flash('success', $action === 'archive' ? "Moved $count to the archive." : "Restored $count to the inbox.");
             } else {
-                flash('warning', 'One of the selected messages changed. Nothing moved. Check the list and select again.');
+                \flash('warning', 'One of the selected messages changed. Nothing moved. Check the list and select again.');
             }
         } catch (\DomainException) {
-            flash('warning', 'Select one or more messages from this page and try again.');
+            \flash('warning', 'Select one or more messages from this page and try again.');
         } catch (\Throwable) {
-            flash('warning', 'The update could not be confirmed. Check the saved inbox before trying again.');
+            \flash('warning', 'The update could not be confirmed. Check the saved inbox before trying again.');
         }
         return $this->app->redirect($path);
     }
