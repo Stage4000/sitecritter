@@ -12,3 +12,11 @@ Some text cells receive a leading apostrophe to keep spreadsheets from treating
 them as formulas. Use the panel's individual Copy controls when exact DNS
 strings are needed for manual entry. Invalid filters or more than 1,000 saved
 records return an error, never a broadened or partial download.
+
+
+Choose JSON when another tool needs the exact saved values rather than
+spreadsheet-safe CSV text. Both formats use the same direct-customer,
+current domain and selected website checks and the same type/host filters.
+JSON preserves exact TXT whitespace, quotes, nulls and numeric TTL or
+priority. The private attachment explicitly marks the snapshot as not
+live-verified. It neither changes records nor certifies a provider import.

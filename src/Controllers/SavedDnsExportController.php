@@ -9,6 +9,8 @@ use App\Http\Response;
 use App\Services\CustomerSupportGrants;
 use App\Services\PlatformSuperAdmin;
 use App\Services\SavedDnsRecordFilter;
+use App\Services\SavedDnsRecordExport;
+use DomainException;
 use PDO;
 use RuntimeException;
 
@@ -40,6 +42,10 @@ final class SavedDnsExportController
             $customer=CustomerSupportGrants::id($user['customer_id']??null);
             $service=CustomerSupportGrants::id($request->route('id'));
             if ($customer===null || $service===null) { return $this->message('Saved DNS records are unavailable.',404); }
+            $format = self::format($request->input('dns_format', 'csv'));
+            if ($format === null) {
+                return $this->message('Choose CSV or JSON for the saved DNS download.',422);
+            }
             $pdo=$this->app->db()->pdo();
             $scope=$pdo->prepare("SELECT id FROM services
                 WHERE id=:service AND customer_id=:customer AND service_type='website_hosting'");
@@ -63,12 +69,30 @@ final class SavedDnsExportController
             if ($shown['notice']!=='') {
                 return $this->message('These filters are no longer valid. Review the saved DNS list before downloading.',422);
             }
+            if ($format === 'json') {
+                try {
+                    $body = SavedDnsRecordExport::json($service, [
+                        'records'=>$shown['records'], 'type'=>$shown['type'], 'host'=>$shown['host'], 'notice'=>$shown['notice'],
+                    ]);
+                } catch (DomainException $error) {
+                    return $this->message($error->getMessage(),422);
+                }
+                return new Response($body,200,self::HEADERS + [
+                    'Content-Type'=>'application/json; charset=utf-8',
+                    'Content-Disposition'=>'attachment; filename="sitecritter-saved-dns-records.json"',
+                ]);
+            }
             return new Response(self::csv($shown['records']),200,self::HEADERS + [
                 'Content-Type'=>'text/csv; charset=utf-8','Content-Disposition'=>'attachment; filename="sitecritter-saved-dns-records.csv"',
             ]);
         } catch (\Throwable) {
             return $this->message('Saved DNS could not be downloaded. No partial file was created.',503);
         }
+    }
+
+    private static function format(mixed $value): ?string
+    {
+        return is_string($value) && in_array($value, ['csv','json'], true) ? $value : null;
     }
 
     /** @param array<mixed> $rows */

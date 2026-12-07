@@ -57,6 +57,55 @@ return [
             test_assert_same(0,$f->observer->calls);
         });
     },
+    'saved DNS JSON uses the same current authority as CSV and retains exact unmodified values' => static function (): void {
+        saved_dns_export_fixture(static function ($f,$send):void {
+            $exact = 'TXT with  two spaces and "quoted text"' . chr(13) . chr(10) . 'second line';
+            $f->pdo->prepare('UPDATE dns_records SET value=? WHERE id=3')->execute([$exact]);
+            $before=$f->pdo->query('SELECT total_changes()')->fetchColumn();
+            $f->pdo->exec('PRAGMA query_only=ON');
+            [$status,$headers,$body]=$send(['dns_format'=>'json','dns_type'=>'TXT']);
+            test_assert_same(200,$status);
+            test_assert_same('application/json; charset=utf-8',$headers['Content-Type']);
+            test_assert_same('attachment; filename="sitecritter-saved-dns-records.json"',$headers['Content-Disposition']);
+            test_assert_same('private, no-store',$headers['Cache-Control']);
+            $data=json_decode($body,true,512,JSON_THROW_ON_ERROR);
+            test_assert_same(['type'=>'TXT','host'=>''],$data['filter']);
+            test_assert_same(false,$data['verified_live']);
+            test_assert_same(['=1+2',$exact],array_column($data['records'],'value'));
+            test_assert_true(!str_contains($body,'PRIVATE-FOREIGN')&&!str_contains($body,'PRIVATE-STALE')&&!str_contains($body,'PRIVATE-OTHER'));
+            test_assert_same(422,$send(['dns_format'=>['json']])[0]);
+            test_assert_same(422,$send(['dns_format'=>'json','dns_type'=>['TXT']])[0]);
+            test_assert_same(404,$send(['dns_format'=>'json'], '/services/12')[0]);
+            $f->actor=2;
+            test_assert_same(404,$send(['dns_format'=>'json'])[0]);
+            test_assert_same($before,$f->pdo->query('SELECT total_changes()')->fetchColumn());
+            test_assert_same(0,$f->observer->calls);
+            $f->actor=1;
+            $f->pdo->exec('PRAGMA query_only=OFF');
+            $add=$f->pdo->prepare("INSERT INTO dns_records VALUES(?,30,'A','additional','192.0.2.60',600,NULL)");
+            for($id=100;$id<347;$id++) { $add->execute([$id]); }
+            [$tooMany,$refusalHeaders,]=$send(['dns_format'=>'json']);
+            test_assert_same(422,$tooMany);
+            test_assert_true(!isset($refusalHeaders['Content-Disposition']));
+            test_assert_same(200,$send()[0],'CSV remains available within its existing limit.');
+        });
+    },
+    'saved DNS JSON carries zero priorities and rejects invalid text without a partial attachment' => static function (): void {
+        saved_dns_export_fixture(static function ($f, $send): void {
+            $f->pdo->exec('UPDATE dns_records SET priority=0 WHERE id=2');
+            [$validStatus, , $validBody] = $send(['dns_format'=>'json', 'dns_type'=>'MX']);
+            test_assert_same(200, $validStatus);
+            $decoded = json_decode($validBody, true, 512, JSON_THROW_ON_ERROR);
+            test_assert_same(0, $decoded['records'][0]['priority']);
+            test_assert_same(900, $decoded['records'][0]['ttl']);
+
+            $f->pdo->prepare('UPDATE dns_records SET value=? WHERE id=3')->execute(["Invalid UTF-8: " . chr(255)]);
+            [$status, $headers, $body] = $send(['dns_format'=>'json', 'dns_type'=>'TXT']);
+            test_assert_same(422, $status);
+            test_assert_true(!isset($headers['Content-Disposition']));
+            test_assert_true(!str_contains($body, 'Invalid UTF-8') && !str_contains($body, '=1+2'));
+        });
+    },
     'Saved DNS download requires current direct customer authority and refuses a partial large export' => static function (): void {
         saved_dns_export_fixture(static function ($f,$send):void {
             $f->actor=null;
