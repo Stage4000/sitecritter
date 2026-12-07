@@ -35,6 +35,7 @@ if (in_array($mode, ['custom-hosting','saved-pilot','saved-pacific'], true)) {
         parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
         $before = $custom->pdo->query('SELECT total_changes()')->fetchColumn();
         $custom->pdo->exec('PRAGMA query_only=ON');
+        $headers = [];
         if ($path === '/services/10') {
             // Actual overview view/navigation with explicit synthetic hosting data;
             // Statistics and connection requests below use their production routes.
@@ -54,7 +55,7 @@ if (in_array($mode, ['custom-hosting','saved-pilot','saved-pacific'], true)) {
             || (int) $custom->pdo->query('SELECT COUNT(*) FROM websites')->fetchColumn() !== 0) {
             throw new RuntimeException('Custom-site read changed storage or invoked an observation.');
         }
-        echo json_encode(['html'=>$html,'status'=>$status,'noWebsiteRecord'=>true,'writes'=>0,'observations'=>0], JSON_THROW_ON_ERROR);
+        echo json_encode(['html'=>$html,'status'=>$status,'headers'=>$headers,'noWebsiteRecord'=>true,'writes'=>0,'observations'=>0], JSON_THROW_ON_ERROR);
     } finally { $custom->close(); }
     exit;
 }

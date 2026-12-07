@@ -123,6 +123,12 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
     </section>
     <div class="stats-grid">
         <section class="stats-card" aria-labelledby="statistics-trend"><h2 id="statistics-trend">Traffic over time</h2><p>Page views by local date.</p>
+            <?php if (is_string($statisticsDailyExportQuery ?? null)): ?>
+                <p class="stats-note">
+                    <a href="/services/<?= e($site['id']) ?>/statistics?<?= e($statisticsDailyExportQuery) ?>">Download daily totals (CSV)</a>
+                    <span>Includes only saved totals for these dates, not individual visits or page paths.</span>
+                </p>
+            <?php endif; ?>
             <?php if ($blankChart): ?>
                 <div class="stats-empty-chart"><strong>No traffic history to chart</strong><p><?= $savedPilot ? 'No verified figures are available for this view.' : 'Traffic has not been collected for this website. Changing the dates only changes which days are shown; it does not import data.' ?></p></div>
             <?php else: ?>
