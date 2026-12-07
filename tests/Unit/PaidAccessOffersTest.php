@@ -41,6 +41,32 @@ return [
             test_assert_true(str_contains($send('GET', $base)['body'], 'Monthly subscription'));
         });
     },
+    'Copying an owned offer opens a no-write editor and skips pages no longer on the same site' => static function (): void {
+        with_paid_access_fixture(static function (callable $send, PDO $db, object $fixture): void {
+            $base = '/services/10/paid-access';
+            $input = paid_access_offer_input($fixture->homePageId, [
+                'pages' => [(string)$fixture->homePageId, (string)$fixture->contactPageId],
+                'term' => 'yearly', 'price' => '19.90',
+            ]);
+            test_assert_same(302, $send('POST',$base . '/new',$input)['status']);
+            $db->exec('UPDATE website_pages SET website_id=21 WHERE id=' . (int)$fixture->contactPageId);
+            $writes = (int)$db->query('SELECT total_changes()')->fetchColumn();
+            $copy = $send('GET',$base . '/new?copy=1');
+            test_assert_same(200,$copy['status']);
+            test_assert_same('private, no-store',$copy['headers']['Cache-Control']);
+            test_assert_true(str_contains($copy['body'],'Copy of Sample &lt;b&gt;lessons&lt;/b&gt;'));
+            test_assert_true(str_contains($copy['body'],'A page in the saved offer is unavailable.'));
+            test_assert_true(str_contains($copy['body'],'name="revision" value="0"'));
+            test_assert_true(str_contains($copy['body'],'action="' . $base . '/new"'));
+            test_assert_true(str_contains($copy['body'],'value="' . $fixture->homePageId . '" checked'));
+            test_assert_true(!str_contains($copy['body'],'value="' . $fixture->contactPageId . '"'));
+            foreach ([$base . '/new?copy[]=1', '/services/11/paid-access/new?copy=1', $base . '/new?copy=99999'] as $path) {
+                test_assert_same(404,$send('GET',$path)['status']);
+            }
+            test_assert_same(404,$send('GET',$base . '/new?copy=1',[],2)['status']);
+            test_assert_same($writes,(int)$db->query('SELECT total_changes()')->fetchColumn());
+        });
+    },
     'Paid Access keeps offers and page choices scoped to the enrolled site' => static function (): void {
         with_paid_access_fixture(static function (callable $send, PDO $db, object $fixture): void {
             $base = '/services/10/paid-access';
