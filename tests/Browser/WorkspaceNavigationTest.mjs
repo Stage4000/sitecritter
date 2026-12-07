@@ -206,8 +206,10 @@ test('Builder publishes nothing when opening the public Store link helper in ano
     const pending=page.waitForEvent('popup');
     await link.press('Enter');
     const popup=await pending;
-    await popup.waitForLoadState('domcontentloaded');
-    assert.equal(popup.url(),origin+root+'/store/publication?for=builder-link');
+    const shareUrl=origin+root+'/store/publication?for=builder-link';
+    // A noopener popup can emit before its initial empty document navigates.
+    await popup.waitForURL(shareUrl,{waitUntil:'domcontentloaded'});
+    assert.equal(popup.url(),shareUrl);
     assert.equal(await popup.evaluate(()=>window.opener),null);
     assert.equal(page.url(),origin+editor);
     assert.equal(await draft.inputValue(),'Keep this unsaved Builder edit');
