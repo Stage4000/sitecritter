@@ -30,6 +30,9 @@ final class StoreCatalogPublicationController
         catch (DomainException|InvalidArgumentException $error) { return $this->unavailable($error->getCode()===403?403:404); }
         catch (Throwable) { return $this->unavailable(503); }
         $service = new StoreCatalogPublicationService($this->app);
+        if ($request->method() === 'GET' && $request->input('for') === 'builder-link') {
+            return $this->builderLink($scope, $service);
+        }
         $selected = [];
         $context = null;
         $search = '';
@@ -104,6 +107,18 @@ final class StoreCatalogPublicationController
             } catch (DomainException $error) { return $this->unavailable($error->getCode()===403?403:404); }
             catch (Throwable) { return $this->unavailable($status); }
         }
+    }
+
+    /** @param array{int,int,int} $scope */
+    private function builderLink(array $scope, StoreCatalogPublicationService $service): Response
+    {
+        try {
+            $url = $service->approvedLinkForBuilder(...$scope);
+            return $this->app->render('customer/builder-public-store-link', [
+                'storePublicationPath'=>$this->path($scope[1]), 'approvedStoreUrl'=>$url,
+            ])->withHeaders(self::HEADERS + ['X-Content-Type-Options'=>'nosniff']);
+        } catch (DomainException $error) { return $this->unavailable($error->getCode()===403?403:404); }
+        catch (Throwable) { return $this->unavailable(503); }
     }
 
     public function preview(Request $request): Response

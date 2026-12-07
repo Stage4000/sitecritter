@@ -371,7 +371,7 @@ final class BlogController
         if ($mode === 'preview' && $id !== null) {
             $context['releaseReviewAvailable'] = (new BlogCheckedPublication($this->app))->available($customer, $service);
         }
-        $values=(array)($context['draftCopyValues']??$context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice=$titleSearchInvalid?'Use up to 80 characters on one line to search saved article titles. Showing drafts without a title search.':'';$status=$titleSearchInvalid?422:200;$unsaved=isset($context['draftCopySource']);$recoveryRequired=false;
+        $values=(array)($context['draftCopyValues']??$context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice=$titleSearchInvalid?'Use up to 80 characters on one line to search saved article titles or summaries. Showing drafts without the search.':'';$status=$titleSearchInvalid?422:200;$unsaved=isset($context['draftCopySource']);$recoveryRequired=false;
         if(in_array($mode,['save','save-new'],true)){
             $raw=[];foreach(['title','slug','summary','body','seo_title','seo_description','author_name','category','asset_id','alt_text','body_mode','body_blocks','body_action','body_undo'] as $field)$raw[$field]=$r->bodyInput($field);
             $raw['body_mode']=$raw['body_mode']??'plain';$raw['body']=$raw['body']??'';

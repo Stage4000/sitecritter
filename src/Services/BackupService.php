@@ -677,7 +677,8 @@ class BackupService
 
         $existing = $this->app->db()->pdo()->prepare(
             "SELECT id FROM backup_offsite_replications WHERE backup_id = :backup_id
-               AND status IN ('queued', 'running', 'needs_review', 'completed') LIMIT 1"
+               AND (status IN ('queued', 'running', 'needs_review', 'completed')
+                    OR destination_path IS NOT NULL OR size_bytes IS NOT NULL OR checksum_sha256 IS NOT NULL) LIMIT 1"
         );
         $existing->execute(['backup_id' => $backupId]);
         if ($existing->fetchColumn() !== false) {
@@ -774,13 +775,26 @@ class BackupService
 
             $checksum = hash('sha256', $payloadJson);
             $remotePath = $this->remoteSftpPath($backup, $replicationId);
+            // A fresh encryption of this backup would have a different checksum.
+            // Commit the identity of these exact bytes before touching remote storage.
+            if (!$pdo->beginTransaction()) {
+                throw new RuntimeException('The offsite receipt transaction could not start.');
+            }
+            $copy = [
+                'id' => $replicationId, 'backup_id' => $backupId, 'service_id' => $serviceId,
+                'destination_path' => $remotePath, 'size_bytes' => $bytes, 'checksum_sha256' => $checksum,
+            ];
+            $this->saveOffsiteTransferReceipt($pdo, $copy);
+            if (!$pdo->commit()) {
+                throw new RuntimeException('The offsite receipt could not be confirmed.');
+            }
             $transferStarted = true;
             $this->uploadSftp($encryptedPath, $remotePath);
 
             if (!$pdo->beginTransaction()) {
                 throw new RuntimeException('The offsite completion transaction could not start.');
             }
-            $this->markOffsiteReplicationCompleted($replicationId, $remotePath, $bytes, $checksum);
+            $this->markOffsiteReplicationCompleted($pdo, $copy);
             $this->app->audit()->log(null, 'backup.offsite.completed', 'backup', $backupId, [
                 'replication_id' => $replicationId,
                 'remote_path' => $remotePath,
@@ -794,7 +808,7 @@ class BackupService
             $message = $transferStarted
                 ? 'The offsite transfer outcome needs operator review before another upload.'
                 : 'The offsite copy stopped before upload. Review the saved backup and storage configuration.';
-            $this->markOffsiteReplicationFailed($replicationId, $transferStarted ? 'needs_review' : 'failed', $message);
+            $this->markOffsiteReplicationFailed($replicationId, $backupId, $serviceId, $transferStarted ? 'needs_review' : 'failed', $message);
             throw new RuntimeException($message, 0, $throwable);
         } finally {
             if (is_string($encryptedPath) && is_file($encryptedPath)) {
@@ -1241,7 +1255,8 @@ class BackupService
                  started_at = NOW(),
                  last_error = NULL
              WHERE id = :id AND backup_id = :backup_id AND service_id = :service_id
-                 AND provider = 'sftp' AND encrypted = 1 AND status IN ('queued', 'failed')"
+                 AND provider = 'sftp' AND encrypted = 1 AND status IN ('queued', 'failed')
+                 AND destination_path IS NULL AND size_bytes IS NULL AND checksum_sha256 IS NULL"
         );
         $statement->execute(['id' => $replicationId, 'backup_id' => $backupId, 'service_id' => $serviceId]);
         if ($statement->rowCount() !== 1) {
@@ -1249,43 +1264,56 @@ class BackupService
         }
     }
 
-    private function markOffsiteReplicationCompleted(
-        int $replicationId,
-        string $destinationPath,
-        int $sizeBytes,
-        string $checksum
-    ): void {
-        $statement = $this->app->db()->pdo()->prepare(
+    /**
+     * A running/held record's metadata describes the expected bytes, not a confirmed upload.
+     *
+     * @param array{id:int,backup_id:int,service_id:int,destination_path:string,size_bytes:int,checksum_sha256:string} $copy
+     */
+    private function saveOffsiteTransferReceipt(PDO $pdo, array $copy): void
+    {
+        $statement = $pdo->prepare(
             "UPDATE backup_offsite_replications
-             SET status = 'completed',
-                 destination_path = :destination_path,
-                 size_bytes = :size_bytes,
-                 checksum_sha256 = :checksum_sha256,
-                 completed_at = NOW(),
-                 last_error = NULL
-             WHERE id = :id AND status = 'running'"
+             SET destination_path = :destination_path, size_bytes = :size_bytes, checksum_sha256 = :checksum_sha256
+             WHERE id = :id AND backup_id = :backup_id AND service_id = :service_id
+                 AND provider = 'sftp' AND encrypted = 1 AND status = 'running'
+                 AND destination_path IS NULL AND size_bytes IS NULL AND checksum_sha256 IS NULL"
         );
-        $statement->execute([
-            'id' => $replicationId,
-            'destination_path' => $destinationPath,
-            'size_bytes' => $sizeBytes,
-            'checksum_sha256' => $checksum,
-        ]);
+        $statement->execute($copy);
+        if ($statement->rowCount() !== 1) {
+            throw new RuntimeException('The offsite receipt does not match its active claim.');
+        }
+    }
+
+    /** @param array{id:int,backup_id:int,service_id:int,destination_path:string,size_bytes:int,checksum_sha256:string} $copy */
+    private function markOffsiteReplicationCompleted(PDO $pdo, array $copy): void
+    {
+        $statement = $pdo->prepare(
+            "UPDATE backup_offsite_replications
+             SET status = 'completed', completed_at = NOW(), last_error = NULL
+             WHERE id = :id AND backup_id = :backup_id AND service_id = :service_id
+                 AND provider = 'sftp' AND encrypted = 1 AND status = 'running'
+                 AND destination_path = :destination_path AND size_bytes = :size_bytes AND checksum_sha256 = :checksum_sha256"
+        );
+        $statement->execute($copy);
         if ($statement->rowCount() !== 1) {
             throw new RuntimeException('The offsite completion record could not be confirmed.');
         }
     }
 
-    private function markOffsiteReplicationFailed(int $replicationId, string $status, string $error): void
+    private function markOffsiteReplicationFailed(int $replicationId, int $backupId, int $serviceId, string $status, string $error): void
     {
         $statement = $this->app->db()->pdo()->prepare(
             "UPDATE backup_offsite_replications
-             SET status = :status,
+             SET status = CASE WHEN destination_path IS NOT NULL OR size_bytes IS NOT NULL OR checksum_sha256 IS NOT NULL
+                               THEN 'needs_review' ELSE :status END,
                  last_error = :last_error
-             WHERE id = :id AND status = 'running'"
+             WHERE id = :id AND backup_id = :backup_id AND service_id = :service_id
+                 AND provider = 'sftp' AND encrypted = 1 AND status = 'running'"
         );
         $statement->execute([
             'id' => $replicationId,
+            'backup_id' => $backupId,
+            'service_id' => $serviceId,
             'status' => $status,
             'last_error' => $error,
         ]);

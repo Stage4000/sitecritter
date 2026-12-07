@@ -36,7 +36,7 @@ function offsite_worker_setup(): array
     $bytes = '{"service_id":1,"contents":"synthetic-only"}';
     file_put_contents($file, $bytes);
     $app = new Application([
-        'db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '', 'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]],
+        'db' => ['dsn' => 'sqlite:' . $directory . '/receipt.sqlite', 'user' => '', 'pass' => '', 'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]],
         'paths' => ['backups' => $directory],
         'backup' => ['offsite_enabled' => true, 'offsite_encryption_key' => 'synthetic-offsite-key'],
     ]);
@@ -67,6 +67,7 @@ function offsite_worker_cleanup(string $directory): void
         }
         rmdir($path);
     }
+    unlink($directory . '/receipt.sqlite');
     rmdir($directory);
 }
 
@@ -80,8 +81,17 @@ return [
     'The matching offsite snapshot is copied encrypted and a completed or concurrent job never uploads twice' => static function (): void {
         [$pdo, $service, $directory, $bytes] = offsite_worker_setup();
         try {
-            $service->duringUpload = static function () use ($service, $pdo): void {
+            $service->duringUpload = static function () use ($service, $pdo, $directory): void {
                 test_assert_same(false, $pdo->inTransaction());
+                $witness = new PDO('sqlite:' . $directory . '/receipt.sqlite');
+                $receipt = $witness->query('SELECT * FROM backup_offsite_replications WHERE id=8')->fetch(PDO::FETCH_ASSOC);
+                $upload = $service->uploads[0];
+                test_assert_same('running', $receipt['status']);
+                test_assert_same(null, $receipt['completed_at']);
+                test_assert_same($upload['remote'], $receipt['destination_path']);
+                test_assert_same(strlen($upload['bytes']), (int) $receipt['size_bytes']);
+                test_assert_same(hash('sha256', $upload['bytes']), $receipt['checksum_sha256']);
+                test_assert_same(null, $witness->query('SELECT destination_path FROM backup_offsite_replications WHERE id=9')->fetchColumn());
                 test_assert_throws(static fn () => $service->handleOffsiteReplication(offsite_worker_job()), RuntimeException::class);
             };
             $service->handleOffsiteReplication(offsite_worker_job());
@@ -137,9 +147,14 @@ return [
                     $pdo->exec("CREATE TRIGGER fail_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT, 'synthetic private data'); END");
                 }
                 test_assert_throws(static fn () => $service->handleOffsiteReplication(offsite_worker_job()), RuntimeException::class, 'outcome needs operator review');
-                $saved = $pdo->query('SELECT status,last_error,destination_path FROM backup_offsite_replications WHERE id=8')->fetch(PDO::FETCH_ASSOC);
+                $saved = $pdo->query('SELECT * FROM backup_offsite_replications WHERE id=8')->fetch(PDO::FETCH_ASSOC);
                 test_assert_same('needs_review', $saved['status']);
-                test_assert_same(null, $saved['destination_path']);
+                $upload = $service->uploads[0];
+                test_assert_same($upload['remote'], $saved['destination_path']);
+                test_assert_same(strlen($upload['bytes']), (int) $saved['size_bytes']);
+                test_assert_same(hash('sha256', $upload['bytes']), $saved['checksum_sha256']);
+                test_assert_same(null, $saved['completed_at']);
+                test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
                 test_assert_true(!str_contains($saved['last_error'], 'synthetic private data'));
                 test_assert_throws(static fn () => $service->handleOffsiteReplication(offsite_worker_job()), RuntimeException::class, 'requires operator review');
                 test_assert_same(0, $service->queueOffsiteReplication(5, null));
@@ -147,6 +162,46 @@ return [
             } finally {
                 offsite_worker_cleanup($directory);
             }
+        }
+    },
+    'A failed receipt cannot contact storage and can be retried after the local fault clears' => static function (): void {
+        [$pdo, $service, $directory] = offsite_worker_setup();
+        try {
+            $pdo->exec("CREATE TRIGGER stop_receipt BEFORE UPDATE OF destination_path ON backup_offsite_replications
+                BEGIN SELECT RAISE(ABORT, 'synthetic receipt write failure'); END");
+            test_assert_throws(static fn () => $service->handleOffsiteReplication(offsite_worker_job()), RuntimeException::class, 'before upload');
+            test_assert_same([], $service->uploads);
+            $row = $pdo->query('SELECT status,destination_path FROM backup_offsite_replications WHERE id=8')->fetch(PDO::FETCH_ASSOC);
+            test_assert_same(['status' => 'failed', 'destination_path' => null], $row);
+            $pdo->exec('DROP TRIGGER stop_receipt');
+            $service->handleOffsiteReplication(offsite_worker_job());
+            test_assert_count(1, $service->uploads);
+        } finally {
+            offsite_worker_cleanup($directory);
+        }
+    },
+    'An interrupted post-transfer status write leaves the durable receipt held on replay' => static function (): void {
+        [$pdo, $service, $directory] = offsite_worker_setup();
+        try {
+            // Lose the transport acknowledgement and the write that would mark review.
+            $pdo->exec('DELETE FROM backup_offsite_replications WHERE id=9');
+            $service->loseResponse = true;
+            $pdo->exec("CREATE TRIGGER stop_review BEFORE UPDATE OF status ON backup_offsite_replications
+                WHEN NEW.status = 'needs_review'
+                BEGIN SELECT RAISE(ABORT, 'synthetic interrupted status write'); END");
+            test_assert_throws(static fn () => $service->handleOffsiteReplication(offsite_worker_job()), PDOException::class, 'interrupted status write');
+            $row = $pdo->query('SELECT * FROM backup_offsite_replications WHERE id=8')->fetch(PDO::FETCH_ASSOC);
+            test_assert_same('running', $row['status']);
+            test_assert_same(null, $row['completed_at']);
+            test_assert_same(hash('sha256', $service->uploads[0]['bytes']), $row['checksum_sha256']);
+            test_assert_throws(static fn () => $service->handleOffsiteReplication(offsite_worker_job()), RuntimeException::class, 'requires operator review');
+            test_assert_same(0, $service->queueOffsiteReplication(5, null));
+            $pdo->exec("UPDATE backup_offsite_replications SET status='failed' WHERE id=8");
+            test_assert_throws(static fn () => $service->handleOffsiteReplication(offsite_worker_job()), RuntimeException::class, 'already claimed');
+            test_assert_same(0, $service->queueOffsiteReplication(5, null));
+            test_assert_count(1, $service->uploads);
+        } finally {
+            offsite_worker_cleanup($directory);
         }
     },
 ];

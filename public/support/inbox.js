@@ -7,7 +7,7 @@ let ticketDirty=false,ticketConflict=false,editVersion=0;
 let notificationProblem=false,deviceCursor='',deviceBusy=false;
 let notificationGeneration=0,visibleNotification=null;
 let moreHistoryRequest=null;
-let inboxBefore=0,nextInboxBefore=0,inboxStatus='',inboxSearch='',inboxAssignment='',inboxReading='';
+let inboxBefore=0,nextInboxBefore=0,inboxStatus='',inboxSearch='',inboxAssignment='',inboxReading='',inboxOrder='';
 const batchTriage=$('support-batch')?new SupportBatchTriage({api,reload:loadInbox,canMutate:()=>!busy&&!pending}):{sync(){},clearPrivate(){}};
 const pendingGuidance='Reply confirmation is pending. Use Send with the original text and Internal note setting to retry safely. Polling does not resend replies.';
 const state=(text,error=false)=>{$('status').textContent=text;$('status').dataset.error=String(error)};
@@ -44,7 +44,7 @@ function choices(id,rows,empty,force=false){
  select.value=selected;
 }
 async function loadInbox(){
- const generation=epoch,result=await api('inbox',{...(inboxBefore?{before:inboxBefore}:{}),status:inboxStatus,assignment:inboxAssignment,reading:inboxReading,...(inboxSearch?{search:inboxSearch}:{})},true);
+ const generation=epoch,result=await api('inbox',{...(inboxBefore||{}),...(inboxOrder?{order:inboxOrder}:{}),status:inboxStatus,assignment:inboxAssignment,reading:inboxReading,...(inboxSearch?{search:inboxSearch}:{})},true);
  if(generation!==epoch)return;
  const changedUser=activeUser&&activeUser!==Number(result.user_id);
  if(changedUser)clearPrivate('Select a ticket');
@@ -55,9 +55,12 @@ async function loadInbox(){
  selfAssignmentControl();
  deviceControls(result);
  $('inbox-empty').hidden=result.tickets.length>0||Boolean(inboxSearch);
- $('inbox-empty').textContent=inboxBefore?'No older tickets match this filter.':'No tickets match this filter.';
- nextInboxBefore=result.tickets.length===100?Math.min(...result.tickets.map(ticket=>Number(ticket.id))):0;
+ $('inbox-empty').textContent=inboxBefore?(inboxOrder==='activity'?'No more tickets match this filter.':'No older tickets match this filter.'):'No tickets match this filter.';
+ const last=result.tickets.at(-1);
+ nextInboxBefore=result.tickets.length===100?{before:last.id,...(inboxOrder==='activity'?{before_activity:last.updated_at}:{})}:0;
  $('older-tickets').disabled=!nextInboxBefore;$('newest-tickets').disabled=!inboxBefore;
+ $('older-tickets').textContent=inboxOrder==='activity'?'Next page':'Older tickets';
+ $('newest-tickets').textContent=inboxOrder==='activity'?'First page':'Newest tickets';
  csrf=result.csrf;batchTriage.sync(workspace+':'+activeUser,result.tickets,result.agents);const previousButtons=new Map([...$('inbox').children].map(button=>[button.dataset.ticketId,button])),buttons=[];
  for(const ticket of result.tickets){
   const key=String(ticket.id),button=previousButtons.get(key)||node('button','');
@@ -88,11 +91,15 @@ async function loadInbox(){
  booted=true;
  // Insert new tickets without replacing a focused existing control. Skipping
  // the whole list while focused would hide incoming tickets indefinitely.
+ const focusedTicket=document.activeElement?.parentElement===$('inbox')?document.activeElement:null;
  for(let index=0;index<buttons.length;index++){
   const current=$('inbox').children[index];if(current!==buttons[index])$('inbox').insertBefore(buttons[index],current||null);
  }
  for(const old of [...$('inbox').children])if(!buttons.includes(old)){
   const focused=old===document.activeElement;old.remove();if(focused)buttons[0]?.focus();
+ }
+ if(focusedTicket&&buttons.includes(focusedTicket)&&document.activeElement!==focusedTicket){
+  focusedTicket.focus({preventScroll:true});
  }
  if(pending)state(pendingGuidance,true);
  else if(ticketConflict)state('Ticket changed. Reload ticket settings before trying again. Your reply draft is kept.',true);
@@ -186,11 +193,11 @@ async function poll(){
  if(!workspace||busy)return;busy=true;
  try{await loadInbox();await loadHistory()}catch(e){state(e.message+(pending?' '+pendingGuidance:''),true)}finally{busy=false}
 }
-async function ticketPage(before,status=inboxStatus,assignment=inboxAssignment,reading=inboxReading){
- if(busy)return;busy=true;const previous=inboxBefore,previousStatus=inboxStatus,previousAssignment=inboxAssignment,previousReading=inboxReading,wasBooted=booted;inboxBefore=before;inboxStatus=status;inboxAssignment=assignment;inboxReading=reading;booted=false;const generation=++epoch;
- try{await loadInbox()}catch(error){if(generation===epoch){inboxBefore=previous;inboxStatus=previousStatus;inboxAssignment=previousAssignment;inboxReading=previousReading;$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;$('ticket-filter-reading').value=inboxReading;booted=wasBooted;state(error.message,true)}}finally{busy=false}
+async function ticketPage(before,status=inboxStatus,assignment=inboxAssignment,reading=inboxReading,order=inboxOrder){
+ if(busy)return;busy=true;const previous=inboxBefore,previousStatus=inboxStatus,previousAssignment=inboxAssignment,previousReading=inboxReading,previousOrder=inboxOrder,wasBooted=booted;inboxBefore=before;inboxStatus=status;inboxAssignment=assignment;inboxReading=reading;inboxOrder=order;booted=false;const generation=++epoch;
+ try{await loadInbox()}catch(error){if(generation===epoch){inboxBefore=previous;inboxStatus=previousStatus;inboxAssignment=previousAssignment;inboxReading=previousReading;inboxOrder=previousOrder;$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;$('ticket-filter-reading').value=inboxReading;$('ticket-order').value=inboxOrder;booted=wasBooted;state(error.message,true)}}finally{busy=false}
 }
-$('ticket-filter-form').onsubmit=e=>{e.preventDefault();if(busy){$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;$('ticket-filter-reading').value=inboxReading;state('Inbox updates are loading. Try the filter again in a moment.');return}ticketPage(0,$('ticket-filter-status').value,$('ticket-filter-assignment').value,$('ticket-filter-reading').value)};
+$('ticket-filter-form').onsubmit=e=>{e.preventDefault();if(busy){$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;$('ticket-filter-reading').value=inboxReading;$('ticket-order').value=inboxOrder;state('Inbox updates are loading. Try the filter again in a moment.');return}ticketPage(0,$('ticket-filter-status').value,$('ticket-filter-assignment').value,$('ticket-filter-reading').value,$('ticket-order').value)};
 $('older-tickets').onclick=()=>{if(nextInboxBefore)ticketPage(nextInboxBefore)};
 $('newest-tickets').onclick=()=>ticketPage(0);
 async function searchTickets(value,resetFilters=false){
@@ -198,8 +205,8 @@ async function searchTickets(value,resetFilters=false){
  const search=value.trim();
  if(new TextEncoder().encode(search).length>160){state('Search text must be at most 160 UTF-8 bytes.',true);return}
  const previous=inboxSearch,previousBefore=inboxBefore,wasBooted=booted;
- const previousFilters=[inboxStatus,inboxAssignment,inboxReading];
- if(resetFilters){inboxStatus="";inboxAssignment="";inboxReading=""}
+ const previousFilters=[inboxStatus,inboxAssignment,inboxReading,inboxOrder];
+ if(resetFilters){inboxStatus="";inboxAssignment="";inboxReading="";inboxOrder=""}
  busy=true;inboxSearch=search;inboxBefore=0;booted=false;epoch++;const generation=epoch;
  $('apply-search').disabled=true;$('clear-search').disabled=true;
  try{
@@ -207,13 +214,13 @@ async function searchTickets(value,resetFilters=false){
   if(generation===epoch){
    $('ticket-search').value=inboxSearch;
    if(resetFilters){
-    for(const id of ['ticket-filter-status','ticket-filter-assignment','ticket-filter-reading'])$(id).value='';
+    for(const id of ['ticket-filter-status','ticket-filter-assignment','ticket-filter-reading','ticket-order'])$(id).value='';
     if(document.activeElement===$('reset-staff-queue'))$('ticket-search').focus();
    }
    state((resetFilters?'Queue filters reset. ':inboxSearch?'Ticket search applied. ':'Search cleared. ')+count+' tickets on this page.');
   }
  }catch(error){
-  if(generation===epoch){inboxSearch=previous;inboxBefore=previousBefore;[inboxStatus,inboxAssignment,inboxReading]=previousFilters;booted=wasBooted;$('ticket-search').value=previous;state(error.message,true)}
+  if(generation===epoch){inboxSearch=previous;inboxBefore=previousBefore;[inboxStatus,inboxAssignment,inboxReading,inboxOrder]=previousFilters;booted=wasBooted;$('ticket-search').value=previous;state(error.message,true)}
  }finally{
   busy=false;$('apply-search').disabled=false;$('clear-search').disabled=!inboxSearch;
  }
@@ -230,7 +237,7 @@ $('workspace-form').onsubmit=async e=>{
  if(!canLeave()){$('workspace').value=workspace?String(workspace):'';return}
  batchTriage.clearPrivate();
  stopNotifications();
- clearSearch();clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
+ clearSearch();clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';inboxOrder='';$('ticket-order').value='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();clearHistoryPage();$('body').value='';$('internal').checked=false;updateReplyMode();$('subject').textContent='Select a ticket';$('ticket-reference').textContent='';$('ticket-reference').hidden=true;resetTicketHandoff();
  workspace=Number($('workspace').value);if(!Number.isSafeInteger(workspace)||workspace<1)return;
@@ -318,7 +325,7 @@ function clearPrivate(heading,forgetLink=true){
  if(forgetLink)clearTicketLink();
  if($('support-configuration'))$('support-configuration').hidden=true;
  $('reply').querySelector('button').disabled=false;
- clearSearch();epoch++;conversation=0;cursor=0;pending=null;known.clear();rendered.clear();booted=false;activeUser=0;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
+ clearSearch();epoch++;conversation=0;cursor=0;pending=null;known.clear();rendered.clear();booted=false;activeUser=0;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';inboxOrder='';$('ticket-order').value='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();clearHistoryPage();$('body').value='';$('subject').textContent=heading;$('internal').checked=false;updateReplyMode();$('ticket-reference').textContent='';$('ticket-reference').hidden=true;resetTicketHandoff();
  $('workspace').replaceChildren(option('','Choose a support workspace'));$('assigned').replaceChildren(option('','Unassigned'));

@@ -42,8 +42,8 @@ final class StoreCatalogQuery
      */
     public static function sorted(array $products, string $sort): array
     {
-        if ($sort === 'catalog') { return $products; }
         if (!array_key_exists($sort, self::SORT_LABELS)) { throw new InvalidArgumentException('Unknown catalog sort order.'); }
+        if ($sort === 'catalog') { return $products; }
 
         if ($sort === 'name') {
             usort($products, static fn(array $a, array $b): int =>

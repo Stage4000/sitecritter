@@ -196,3 +196,37 @@ test('held sites permit private review and de-enrolled owners can withdraw witho
     await page.getByText(/Withdrawn\. The public address no longer/).waitFor();
     assert.equal(responses.at(-1).publications[0].state,'withdrawn');await capture(page,'de-enrolled-withdrawn',390,'light');
 });
+
+for(const [width,javascript,theme]of[[320,false,'light'],[1440,true,'dark']])test('Builder catalog address is selectable only after real Store publication '+width+'px',{timeout:45000},async t=>{
+    const {page,context,responses,posts}=await environment(t,width,javascript,theme);
+    const address=await context.newPage();address.setDefaultTimeout(7000);
+    await address.goto(origin+path+'?for=builder-link');
+    await address.getByText(/No published catalog link is available/).waitFor();
+    assert.equal(await address.getByLabel('Published catalog address').count(),0);
+    assert.deepEqual(responses.at(-1).publications,[]);
+    assert.equal(posts.length,0);
+    await activate(address,address.getByRole('link',{name:'Manage Store publication',exact:true}));
+    await address.locator('input[name="checked[]"][value="100"]').check();
+    await activate(address,address.getByRole('button',{name:'Review public copy',exact:true}));
+    await page.goto(origin+path+'?for=builder-link');
+    assert.equal(await page.getByLabel('Published catalog address').count(),0);
+    await confirmPublish(address);
+    await page.reload();
+    const saved=responses.at(-1).publications,priorPosts=posts.length;
+    const field=page.getByLabel('Published catalog address',{exact:true});
+    const publicUrl=await field.inputValue();
+    assert.equal(await field.getAttribute('readonly'),'');
+    assert.match(publicUrl,/^https:\/\/panel\.example\.invalid\/store\/[a-f0-9]{32}$/);
+    await field.focus();
+    await field.press('Control+A');
+    assert.equal(await field.evaluate(el=>el.selectionEnd-el.selectionStart),publicUrl.length);
+    const popup=page.waitForEvent('popup');
+    await activate(page,page.getByRole('link',{name:'Open visitor catalog (new tab)',exact:true}));
+    const catalog=await popup;
+    await catalog.getByRole('heading',{name:'Product catalog',exact:true}).waitFor();
+    assert.equal(catalog.url(),publicUrl);
+    assert.equal(await catalog.evaluate(()=>window.opener),null);
+    assert.deepEqual(responses.at(-1).publications,saved);
+    assert.equal(posts.length,priorPosts);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
