@@ -59,8 +59,7 @@ function csrf_input(): string
 
 function verify_csrf(?string $token): bool
 {
-    $expected = $_SESSION['_csrf_token'] ?? null;
-    return is_string($token) && $token !== '' && is_string($expected) && $expected !== '' && hash_equals($expected, $token);
+    return \App\Support\CsrfToken::verify($token);
 }
 
 function flash(string $type, string $message): void

@@ -236,8 +236,8 @@ final class SiteWorkspaceController
         }
 
         $csrf = $request->bodyInput('_csrf');
-        if (!is_string($csrf) || !\verify_csrf($csrf)) {
-            \flash('warning', 'Your session needs refreshing. Select your messages again.');
+        if (!is_string($csrf) || !\App\Support\CsrfToken::verify($csrf)) {
+            \App\Support\FlashMessages::add('warning', 'Your session needs refreshing. Select your messages again.');
             return $this->app->redirect($path);
         }
         try {
@@ -264,14 +264,14 @@ final class SiteWorkspaceController
             }
             if ($result === 'saved') {
                 $count = count($revisions);
-                \flash('success', $action === 'archive' ? "Moved $count to the archive." : "Restored $count to the inbox.");
+                \App\Support\FlashMessages::add('success', $action === 'archive' ? "Moved $count to the archive." : "Restored $count to the inbox.");
             } else {
-                \flash('warning', 'One of the selected messages changed. Nothing moved. Check the list and select again.');
+                \App\Support\FlashMessages::add('warning', 'One of the selected messages changed. Nothing moved. Check the list and select again.');
             }
         } catch (\DomainException) {
-            \flash('warning', 'Select one or more messages from this page and try again.');
+            \App\Support\FlashMessages::add('warning', 'Select one or more messages from this page and try again.');
         } catch (\Throwable) {
-            \flash('warning', 'The update could not be confirmed. Check the saved inbox before trying again.');
+            \App\Support\FlashMessages::add('warning', 'The update could not be confirmed. Check the saved inbox before trying again.');
         }
         return $this->app->redirect($path);
     }
