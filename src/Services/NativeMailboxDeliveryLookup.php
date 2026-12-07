@@ -10,6 +10,8 @@ use RuntimeException;
 /**
  * Read-only recipient authority for the private native-mail pilot.
  * The manually enabled preview CLI has no daemon, credential lookup or transport.
+ *
+ * @psalm-api Consumed by bin/mailbox-recipient-plan.php outside the application scan.
  */
 final class NativeMailboxDeliveryLookup
 {
