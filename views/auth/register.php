@@ -30,7 +30,11 @@
                 </div>
                 <div class="mb-4">
                     <label class="form-label" for="register-password">Password</label>
-                    <input class="form-control" type="password" id="register-password" name="password" autocomplete="new-password" minlength="10" aria-describedby="register-password-hint" required>
+                    <div class="site-auth-password-field">
+                        <input class="form-control" type="password" id="register-password" name="password" autocomplete="new-password" minlength="10" aria-describedby="register-password-hint" required>
+                        <button class="btn btn-outline-secondary site-auth-password-toggle" type="button" data-auth-password-toggle
+                                aria-controls="register-password" hidden>Show password</button>
+                    </div>
                     <div class="form-text" id="register-password-hint">Use at least 10 characters.</div>
                 </div>
             </fieldset>
@@ -40,3 +44,4 @@
         <p class="site-auth-alternate">Already have an account? <a href="/login<?= isset($signup_plan_id) ? '?plan=' . e($signup_plan_id) : '' ?>">Sign in</a></p>
     </section>
 </div>
+<script src="/assets/auth-password-visibility.js" defer></script>
