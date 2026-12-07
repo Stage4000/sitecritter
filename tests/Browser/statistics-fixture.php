@@ -5,10 +5,12 @@ require dirname(__DIR__).'/bootstrap.php';
 require dirname(__DIR__).'/Support/BuilderSocialLinksFixture.php';
 require dirname(__DIR__).'/Support/StatisticsFixture.php';
 $mode=$argv[2] ?? 'unavailable';
-if (in_array($mode, ['custom-hosting','saved-pilot'], true)) {
+if (in_array($mode, ['custom-hosting','saved-pilot','saved-pacific'], true)) {
     require dirname(__DIR__) . '/Support/SiteConnectionFixture.php';
-    $pilot = $mode === 'saved-pilot';
-    $custom = new Tests\Support\SiteConnectionFixture(config: $pilot ? ['statistics_pilot_service'=>10] : []);
+    $pilot = $mode !== 'custom-hosting';
+    $zone = $mode === 'saved-pacific' ? 'America/Los_Angeles' : 'UTC';
+    $custom = new Tests\Support\SiteConnectionFixture(config: $pilot
+        ? ['statistics_pilot_service'=>10,'statistics_pilot_timezone'=>$zone] : []);
     try {
         $custom->pdo->exec('CREATE TABLE plans(id INTEGER PRIMARY KEY,builder_enabled INTEGER);
             INSERT INTO plans VALUES(1,0);
@@ -17,8 +19,16 @@ if (in_array($mode, ['custom-hosting','saved-pilot'], true)) {
         if ($pilot) {
             require dirname(__DIR__) . '/Support/StatisticsSavedDaysFixture.php';
             statistics_saved_days_schema($custom->pdo);
-            statistics_saved_day($custom->pdo, '2026-10-01', 0, 0, '2026-10-02 00:00:00');
-            statistics_saved_day($custom->pdo, '2026-10-02', 18, 12, '2026-10-03 00:00:00');
+            if ($mode === 'saved-pacific') {
+                $today = (new DateTimeImmutable('now',new DateTimeZone($zone)))->setTime(0,0);
+                $stamp = $today->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+                for ($d=1;$d<=7;$d++) {
+                    statistics_saved_day($custom->pdo,$today->modify('-'.$d.' day')->format('Y-m-d'),$d===1?2:0,$d===1?1:0,$stamp,zone:$zone);
+                }
+            } else {
+                statistics_saved_day($custom->pdo, '2026-10-01', 0, 0, '2026-10-02 00:00:00');
+                statistics_saved_day($custom->pdo, '2026-10-02', 18, 12, '2026-10-03 00:00:00');
+            }
         }
         $uri = $argv[1] ?? '/services/10';
         $path = (string) parse_url($uri, PHP_URL_PATH);

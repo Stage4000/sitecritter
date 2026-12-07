@@ -32,7 +32,7 @@ final class StatisticsSavedDays
         $priorDates = $period->dates(true);
         $allowed = array_fill_keys(array_merge($currentDates, $priorDates), true);
         $utc = new DateTimeZone('UTC');
-        $zone = new DateTimeZone($period->timezone);
+        $zone = $period->zone;
         $saved = [];
         $latest = null;
         foreach ($rows as $row) {

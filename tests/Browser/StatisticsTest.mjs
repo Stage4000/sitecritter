@@ -148,6 +148,18 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         assert.equal(await page.locator('#statistics-status').textContent(),'No saved totals for these dates');
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        fixture='saved-pacific';
+        const plain=await page.goto('https://statistics.example.test/services/10/statistics');
+        assert.equal(plain.status(),200);
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['1','2']);
+        assert.match(await page.locator('.stats-dates').innerText(),/America\/Los_Angeles calendar days/);
+        await page.getByLabel('Reporting timezone',{exact:true}).fill('UTC');
+        await activate(page.getByRole('button',{name:'Apply dates'}),url=>url.searchParams.get('timezone')==='UTC');
+        assert.equal(await page.locator('#statistics-status').textContent(),'Choose the source reporting timezone');
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
+        await activate(page.getByRole('link',{name:'Show the last 7 days in America/Los_Angeles'}),url=>url.searchParams.get('timezone')==='America/Los_Angeles');
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['1','2']);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
         if(process.env.STATISTICS_CONTRAST_DIR)writeFileSync(resolve(process.env.STATISTICS_CONTRAST_DIR,`custom-${width}-${colorScheme}.json`),JSON.stringify({requests,contrastEvidence},null,2)+'\n');
     });
 }

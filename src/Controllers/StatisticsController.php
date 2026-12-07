@@ -39,22 +39,41 @@ final class StatisticsController
         }
         $notice = ''; $status = 200;
         $now = new DateTimeImmutable('now');
-        try { $period = new StatisticsPeriod($request->all(), $now); }
-        catch (DomainException $error) { $period = new StatisticsPeriod([], $now); $notice = $error->getMessage() . ' Showing the default last 7 completed days in UTC.'; $status = 422; }
+        $pilot = $this->app->config('statistics_pilot_service', 0) === $service;
+        $configuredZone = $pilot ? $this->app->config('statistics_pilot_timezone', 'UTC') : null;
+        $sourceZone = StatisticsPeriod::allowsTimezone($configuredZone) ? $configuredZone : null;
+        $params = $request->all();
+        if ($sourceZone !== null && !array_key_exists('timezone', $params)) {
+            $params['timezone'] = $sourceZone;
+        }
+        try { $period = new StatisticsPeriod($params, $now); }
+        catch (DomainException $error) {
+            $period = new StatisticsPeriod(['timezone'=>$sourceZone ?? 'UTC'], $now);
+            $notice = $error->getMessage() . ' Showing the default last 7 completed days in ' . $period->timezone . '.';
+            $status = 422;
+        }
         $report = StatisticsAggregate::unavailable($period);
-        // Server-side service pin. This route never writes statistics or chooses a source from user input.
-        if ($status === 200 && $this->app->config('statistics_pilot_service', 0) === $service) {
-            try {
-                $report = StatisticsSavedDays::report($this->app->db()->pdo(), $service, $customer, (int) $site['website_id'], $period, $now);
-            } catch (\Throwable) {
+        if ($pilot && $status === 200) {
+            if ($sourceZone === null) {
                 $report = StatisticsSavedDays::emptyReport($period, 'savedDaysError');
                 $status = 503;
+            } elseif ($period->timezone !== $sourceZone) {
+                // The source's completed local-day buckets cannot be relabeled into another timezone.
+                $report = StatisticsSavedDays::emptyReport($period, 'savedZoneMismatch');
+                $status = 422;
+            } else {
+                try {
+                    $report = StatisticsSavedDays::report($this->app->db()->pdo(), $service, $customer, (int) $site['website_id'], $period, $now);
+                } catch (\Throwable) {
+                    $report = StatisticsSavedDays::emptyReport($period, 'savedDaysError');
+                    $status = 503;
+                }
             }
         }
         return $this->app->render('customer/statistics', ['site'=>$site, 'service'=>$site, 'workspaceSection'=>'statistics',
             'workspaceHasSiteRecord'=>$site['website_id'] !== null,
             'canEdit'=>BuilderEnrollmentPolicy::allows($site + ['website'=>['builder_enrolled'=>$site['builder_enrolled']]]), 'period'=>$period,
-            'report'=>$report, 'notice'=>$notice], $status)
+            'report'=>$report, 'notice'=>$notice, 'statisticsSourceZone'=>$sourceZone], $status)
             ->withHeaders(['Cache-Control'=>'private, no-store']);
     }
 }

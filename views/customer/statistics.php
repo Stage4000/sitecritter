@@ -14,10 +14,11 @@ $compare = static function ($current, $previous): string {
 };
 $state = $report['state'];
 $savedPilot = !empty($report['savedPilot']);
-$blankChart = in_array($state, ['unavailable','noSavedDays','savedDaysError'], true);
+$blankChart = in_array($state, ['unavailable','noSavedDays','savedDaysError','savedZoneMismatch'], true);
 $messages = [
     'unavailable'=>['Collection not connected', 'Visitor statistics are not being collected by this feature. No historical traffic has been imported. The dashes below mean there is no data to report, not that your site received zero visits.'],
-    'noSavedDays'=>['No saved totals for these dates', 'No finalized daily totals match this date range and reporting timezone. Choose a different period or timezone. Missing data is not zero traffic.'],
+    'noSavedDays'=>['No saved totals for these dates', 'No finalized daily totals match this date range. Try a different period. Missing data is not zero traffic.'],
+    'savedZoneMismatch'=>['Choose the source reporting timezone', 'Saved totals use ' . ($statisticsSourceZone ?? '') . ' calendar days. Totals cannot be converted from one timezone to another.'],
     'savedDaysError'=>['Saved totals are temporarily unavailable', 'Reload this page to try again. Your website is unaffected; no traffic figures are shown while the saved report cannot be verified.'],
     'partial'=>['History incomplete', 'Some days are missing or unverified. Totals, comparison and rankings are withheld until the whole selected period is complete.'],
     'stale'=>['Update overdue', 'These are the last available figures. The source has not updated for more than 24 hours.'],
@@ -111,6 +112,9 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
     <section class="stats-state" aria-labelledby="statistics-status">
         <h2 id="statistics-status"><?= e($stateTitle) ?></h2>
         <p><?= e($stateText) ?></p>
+        <?php if ($state === 'savedZoneMismatch' && isset($statisticsSourceZone)): ?>
+            <p><a href="/services/<?= e($site['id']) ?>/statistics?<?= e(http_build_query(['timezone'=>$statisticsSourceZone], '', '&', PHP_QUERY_RFC3986)) ?>">Show the last 7 days in <?= e($statisticsSourceZone) ?></a></p>
+        <?php endif; ?>
         <p id="statistics-coverage"><strong>Data coverage:</strong> <?= e($coverage) ?></p>
     </section>
     <section class="stats-cards" aria-label="Traffic summaries">

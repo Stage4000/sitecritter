@@ -136,7 +136,10 @@ The customer Statistics controller remains disconnected by default.
 
 The optional pilot prepares an aggregate-only reader for a single server-pinned
 hosting service. It is disabled when STATISTICS_PILOT_SERVICE is absent, zero or
-invalid. Do not enable it in a shared or production environment without approval
+invalid. STATISTICS_PILOT_TIMEZONE declares the source's exact IANA timezone
+(default UTC). Its authorized, unfiltered route uses that zone; an explicit
+mismatch provides a recovery link without reading or relabeling any totals.
+An invalid declared source timezone fails closed. Do not enable it in a shared or production environment without approval
 for the source, data handling and retention. Migration 097 adds an empty table;
 nothing in the application inserts or updates it. There is no ingest, import,
 collector, backfill, provider request or site-delivery dependency in this slice.
