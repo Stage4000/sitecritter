@@ -125,7 +125,7 @@ final class PaidAccessController
             throw new DomainException('Offer draft unavailable.');
         }
         $pages = [];
-        foreach ($offer['pages'] as $page) { $pages[] = $this->number($page); }
+        foreach (array_keys($offer['pages']) as $index) { $pages[] = $this->number($offer['pages'][$index]); }
         return [
             'id' => $this->number($offer['id'] ?? null),
             'name' => $offer['name'],
