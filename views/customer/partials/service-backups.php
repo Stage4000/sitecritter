@@ -58,14 +58,34 @@
             $selectedBackup = $restoreSearchActive && $restoreTarget !== false
                 ? ($backupByRestore[$restoreTarget] ?? false) : $lookupReference;
             $historyFiltered = $backupSearchActive || $restoreSearchActive;
+            $perPage = 10;
+            $backupCount = count($service['backups']);
+            $pageCount = max(1, (int) ceil($backupCount / $perPage));
+            $pageInput = $backupPageInput ?? null;
+            $requestedPage = is_string($pageInput) && preg_match('/^[1-9][0-9]{0,8}$/D', $pageInput) === 1 ? (int) $pageInput : 1;
+            $page = min($pageCount, $requestedPage);
+            $offset = ($page - 1) * $perPage;
             $backupHistory = $historyFiltered
                 ? array_values(array_filter($service['backups'], static fn (array $entry): bool =>
                     $selectedBackup !== false && $backupReference($entry['id'] ?? null) === $selectedBackup))
-                : $service['backups'];
+                : array_slice($service['backups'], $offset, $perPage);
             $backupHistoryPath = '/services/' . (int) $service['id'];
-            $backupJumpBase = $historyFiltered ? $backupHistoryPath : '';
+            $pageUrl = static fn (int $number): string => $backupHistoryPath . ($number > 1 ? '?backup_page=' . $number : '');
+            $visibleHistoryIds = array_map(static fn (array $entry): int|false => $backupReference($entry['id'] ?? null), $backupHistory);
+            $backupLink = static function (int $id) use ($historyFiltered, $visibleHistoryIds, $service, $backupReference, $perPage, $pageUrl): string {
+                if (!$historyFiltered && in_array($id, $visibleHistoryIds, true)) {
+                    return '#backup-record-' . $id;
+                }
+                foreach (array_values($service['backups']) as $position => $entry) {
+                    if ($backupReference($entry['id'] ?? null) === $id) {
+                        return $pageUrl(intdiv($position, $perPage) + 1) . '#backup-record-' . $id;
+                    }
+                }
+
+                return $pageUrl(1) . '#backup-history';
+            };
             $latestRestoreBackup = $latestRestoreReference !== false ? $backupByRestore[$latestRestoreReference] : false;
-            $restoreOutsideFilter = $historyFiltered && $latestRestoreBackup !== false && $selectedBackup !== $latestRestoreBackup;
+            $restoreOutsideHistory = $latestRestoreBackup !== false && !in_array($latestRestoreBackup, $visibleHistoryIds, true);
             $recentReference = $backupReference($latestBackupEntry['id'] ?? null);
             $completedReference = $backupReference($latestCompletedEntry['id'] ?? null);
             ?>
@@ -93,7 +113,7 @@
                                             <div class="small site-backup-muted">Use the backup reference below when asking for help.</div>
                                         <?php endif; ?>
                                         <?php if ($recentReference !== false): ?>
-                                            <a class="site-link site-backup-jump" href="<?= e($backupJumpBase) ?>#backup-record-<?= $recentReference ?>">View latest backup (#<?= $recentReference ?>)</a>
+                                            <a class="site-link site-backup-jump" href="<?= e($backupLink($recentReference)) ?>">View latest backup (#<?= $recentReference ?>)</a>
                                         <?php endif; ?>
                                     </dd>
                                 </div>
@@ -108,7 +128,7 @@
                                             Recorded <?= e((string) $latestCompletedEntry['created_at']) ?>; completion time not recorded.
                                         <?php endif; ?>
                                         <?php if ($completedReference !== false && $completedReference !== $recentReference): ?>
-                                            <a class="site-link site-backup-jump" href="<?= e($backupJumpBase) ?>#backup-record-<?= $completedReference ?>">View last completed backup (#<?= $completedReference ?>)</a>
+                                            <a class="site-link site-backup-jump" href="<?= e($backupLink($completedReference)) ?>">View last completed backup (#<?= $completedReference ?>)</a>
                                         <?php endif; ?>
                                     </dd>
                                 </div>
@@ -189,12 +209,12 @@
                         <?php elseif (!$service['backups']): ?>
                             <p class="site-backup-muted mb-0">No backups yet.</p>
                         <?php endif; ?>
-                        <?php if ($restoreOutsideFilter): ?>
+                        <?php if ($restoreOutsideHistory): ?>
                             <section class="site-backup-record site-backup-restore-target rounded p-3"
                                      id="restore-request-<?= $latestRestoreReference ?>" tabindex="-1"
                                      aria-labelledby="outside-restore-heading">
                                 <h3 class="h6 mb-2" id="outside-restore-heading">Restore request #<?= $latestRestoreReference ?></h3>
-                                <p class="small site-backup-muted mb-2">This request is on backup #<?= $latestRestoreBackup ?>, outside the current filter.</p>
+                                <p class="small site-backup-muted mb-2">This request is on backup #<?= $latestRestoreBackup ?>, outside the current <?= $historyFiltered ? 'filter' : 'page' ?>.</p>
                                 <p class="small mb-2">
                                     Status: <?= e($restoreStatusLabel($latestRestore['status'] ?? null)) ?>
                                     <?php if (!empty($latestRestore['created_at'])): ?> · Requested <?= e((string) $latestRestore['created_at']) ?><?php endif; ?>
@@ -204,6 +224,13 @@
                                     <a class="site-link site-backup-jump" download href="<?= e($backupHistoryPath . '?download_restore_note=' . $latestRestoreReference) ?>">Download restore request #<?= $latestRestoreReference ?> summary</a>
                                 <?php endif; ?>
                             </section>
+                        <?php endif; ?>
+                        <?php if (!$historyFiltered && $pageCount > 1): ?>
+                            <nav class="d-flex flex-wrap align-items-center gap-3" aria-label="Backup history pages">
+                                <p class="small mb-0" role="status">Showing backups <?= $offset + 1 ?>–<?= min($offset + $perPage, $backupCount) ?> of <?= $backupCount ?>. Page <?= $page ?> of <?= $pageCount ?>.</p>
+                                <?php if ($page > 1): ?><a class="site-link site-backup-jump" href="<?= e($pageUrl($page - 1)) ?>#backup-history">Newer backups</a><?php endif; ?>
+                                <?php if ($page < $pageCount): ?><a class="site-link site-backup-jump" href="<?= e($pageUrl($page + 1)) ?>#backup-history">Older backups</a><?php endif; ?>
+                            </nav>
                         <?php endif; ?>
                         <?php foreach ($backupHistory as $backup): ?>
                             <?php $reference = $backupReference($backup['id'] ?? null); ?>
