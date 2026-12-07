@@ -234,6 +234,23 @@ body:is(.support-inbox, .support-inbox-page) {
 }
 
 .support-inbox .support-preference-actions { padding-block: .125rem .25rem; }
+.support-inbox .support-quiet-hours summary { cursor: pointer; font-weight: 650; padding-block: .4rem; min-block-size: 44px; }
+.support-inbox #quiet-hours-form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+.support-inbox #quiet-hours-form label { flex: 0 1 9rem; }
+.support-inbox #quiet-hours-form input { width: 100%; }
+.support-inbox #quiet-hours-error { color: var(--error); }
+.support-inbox #quiet-hours-error:empty, .support-inbox #quiet-hours-status:empty { display: none; }
+
+.support-inbox #inbox-unread-count:empty { display: none; }
+.support-inbox #saved-queue-filters summary { cursor: pointer; font-weight: 650; padding-block: .4rem; min-block-size: 44px; }
+
+.support-inbox .support-live-announcement {
+    position: absolute;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden; clip-path: inset(50%);
+    white-space: nowrap; border: 0;
+}
 .support-inbox #quiet[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent); }
 .support-inbox #inbox button { display: block; text-align: start; width: 100%; overflow-wrap: anywhere; margin: .5rem 0 0; padding: .625rem .75rem; }
 

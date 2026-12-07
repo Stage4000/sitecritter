@@ -59,7 +59,7 @@
     <link href="/assets/app.css?v=red-product-20261205" rel="stylesheet">
     <link href="/assets/panel-product.css?v=red-product-20261205" rel="stylesheet">
     <?php if (!empty($staffSupportInbox)): ?>
-        <link href="/support/inbox.css?v=scrollbars-1" rel="stylesheet">
+        <link href="/support/inbox.css?v=queue-filters-1" rel="stylesheet">
     <?php endif; ?>
 </head>
 <body class="<?= $authUser ? 'site-product-panel' : 'site-public-panel' ?><?= !empty($staffSupportInbox) ? ' support-inbox-page' : '' ?>">
