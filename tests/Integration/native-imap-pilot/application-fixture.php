@@ -45,6 +45,16 @@ $denied = static function (callable $attempt, string $reason): void {
 };
 
 switch ($action) {
+    case 'copy-imap-setup':
+    case 'copy-smtp-setup':
+        // Mirror only the two known loopback listeners in this disposable guest.
+        $clientApp = new App\Application(['mail' => [
+            'host' => '127.0.0.1', 'imap_port' => 11430, 'smtp_port' => 11587,
+            'imap_security' => 'SSL/TLS', 'smtp_security' => 'STARTTLS', 'pop_enabled' => false,
+        ]]);
+        $username = $action === 'copy-imap-setup' ? 'owned.inbox@gamma.example' : 'test@alpha.example';
+        echo App\Services\MailAppSetupNote::text($clientApp->email()->connectionSettings(), $username) . "\n";
+        break;
     case 'create-within-seat-limit':
         $secret = getenv('SC_PROVISION');
         verifyFixture(is_string($secret) && strlen($secret) === 48, 'Missing disposable mailbox password');

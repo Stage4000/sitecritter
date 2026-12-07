@@ -42,3 +42,12 @@ address, and the canonical inbox returns the exact message over TLS IMAP.
 The alias cannot sign in, and a second tenant's inbox never sees the message.
 Only the disposable fixture's Postfix configuration adds the synthetic domain.
 No external delivery or production forwarding configuration changes.
+
+
+The copied-settings rehearsal builds the same setup note as the customer
+panel and uses its listener addresses, TLS modes and selected usernames in
+the native IMAP and authenticated SMTP/forwarder round trip. It requires
+`SC_COPIED_MAIL_SETUP_NATIVE_ROUNDTRIP_OK`; the note must omit POP and
+passwords. It configures only the disposable guest's implicit TLS IMAP and
+SMTP STARTTLS listeners. Existing deployments keep their shared setting and
+POP instructions unless their own client configuration explicitly changes.

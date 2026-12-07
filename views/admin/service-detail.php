@@ -385,7 +385,15 @@
                 <div class="card-body">
                     <h2 class="h5 mb-3">Business email</h2>
                     <div class="small text-muted mb-3"><?= e((string) count($service['mailboxes'])) ?> / <?= e((string) $service['email_accounts']) ?> mailboxes used</div>
+                    <?php if (isset($service['mail_settings']['imap_port'], $service['mail_settings']['smtp_port'])): ?>
+                        <dl class="small text-muted mb-3">
+                            <?php foreach (\App\Services\MailAppSetupNote::connectionLines($service['mail_settings']) as $settingName => $settingValue): ?>
+                                <dt><?= e($settingName) ?></dt><dd class="mb-1"><code><?= e($settingValue) ?></code></dd>
+                            <?php endforeach; ?>
+                        </dl>
+                    <?php else: ?>
                     <div class="small text-muted mb-3">IMAP/SMTP host <code><?= e($service['mail_settings']['hostname']) ?></code> using <?= e($service['mail_settings']['security']) ?></div>
+                    <?php endif; ?>
                     <div class="vstack gap-3">
                         <?php if (!$service['mailboxes']): ?>
                             <p class="text-muted mb-0">No mailboxes provisioned.</p>

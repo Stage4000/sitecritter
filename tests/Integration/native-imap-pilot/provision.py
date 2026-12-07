@@ -21,13 +21,29 @@ def require(value, message):
     if not value:
         raise AssertionError(message)
 
-def app(action):
-    subprocess.run(["setpriv", "--reuid", str(UID), "--regid", str(GID), "--clear-groups",
-                    "php", "-d", "zend.exception_ignore_args=1", "/run/sc-mail-app-code/application-fixture.php", action],
-                   check=True, timeout=30)
+def app(action, *, copy=False):
+    result = subprocess.run(
+        ["setpriv", "--reuid", str(UID), "--regid", str(GID), "--clear-groups",
+         "php", "-d", "zend.exception_ignore_args=1", "/run/sc-mail-app-code/application-fixture.php", action],
+        check=True, timeout=30, capture_output=copy, text=copy,
+    )
+    return result.stdout
+
+def copied_settings(action):
+    note = app(action, copy=True)
+    require("POP" not in note and "Password is not included." in note, "Unexpected unsupported protocol or password text")
+    require(PASSWORD not in note and os.environ["SC_ROTATED"] not in note, "Setup note included a secret")
+    values = dict(line.split(": ", 1) for line in note.splitlines() if ": " in line)
+    require(values["IMAP security"] == "SSL/TLS" and values["SMTP security"] == "STARTTLS",
+            "Saved setup note did not distinguish implicit TLS and STARTTLS")
+    return values
+
+copied_inbox = copied_settings("copy-imap-setup")
+require(copied_inbox["Username"] == ACCOUNT, "Copied inbox username did not identify the purchased mailbox")
+imap_host, imap_port = copied_inbox["Incoming (IMAP)"].rsplit(":", 1)
 
 def inbox():
-    return imaplib.IMAP4_SSL("127.0.0.1", 11430, ssl_context=CONTEXT, timeout=10)
+    return imaplib.IMAP4_SSL(imap_host, int(imap_port), ssl_context=CONTEXT, timeout=10)
 
 def deny():
     with inbox() as conn:
@@ -67,7 +83,10 @@ print("SC_APPLICATION_PROVISIONED_NATIVE_MAILBOX_OK", flush=True)
 
 app("create-owned-forwarder")
 ALIAS = "owned.alias@gamma.example"
-SENDER = "test@alpha.example"
+copied_submission = copied_settings("copy-smtp-setup")
+SENDER = copied_submission["Username"]
+require(SENDER == "test@alpha.example", "Copied sender username did not match the fixture mailbox")
+smtp_host, smtp_port = copied_submission["Outgoing (SMTP)"].rsplit(":", 1)
 sender_secret = os.environ["SC_ROTATED"]
 with inbox() as conn:
     try:
@@ -82,7 +101,7 @@ subject = "sc-app-forwarder-" + secrets.token_hex(12)
 payload = "A forwarding address saved in the panel delivered to its canonical purchased inbox."
 message["From"], message["To"], message["Subject"] = SENDER, ALIAS, subject
 message.set_content(payload)
-with smtplib.SMTP("127.0.0.1", 11587, timeout=10) as submit:
+with smtplib.SMTP(smtp_host, int(smtp_port), timeout=10) as submit:
     require(submit.ehlo()[0] == 250 and not submit.has_extn("auth"), "The fixture must require TLS for authentication")
     submit.starttls(context=CONTEXT)
     require(submit.ehlo()[0] == 250 and submit.has_extn("auth"), "The native submission service did not advertise TLS authentication")
@@ -113,3 +132,4 @@ with inbox() as neighbor:
     require(neighbor.select("INBOX", readonly=True)[0] == "OK", "Neighbor mailbox did not open")
     require(neighbor.search(None, "HEADER", "Subject", subject) == ("OK", [b""]), "Forwarder mail reached another tenant")
 print("SC_APPLICATION_NATIVE_FORWARDER_DELIVERY_OK", flush=True)
+print("SC_COPIED_MAIL_SETUP_NATIVE_ROUNDTRIP_OK", flush=True)

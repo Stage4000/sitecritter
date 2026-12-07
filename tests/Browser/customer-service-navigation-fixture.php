@@ -187,6 +187,11 @@ while (($line = fgets(STDIN)) !== false) {
             $service['id'] = 25;
             $service['mailboxes'][1]['email_address'] = 'billing@second.example.invalid';
         }
+        if ($path === '/services/11' && ($query['mail_profile'] ?? null) === 'split') {
+            $service['mail_settings'] = array_replace($service['mail_settings'], [
+                'smtp_port' => 587, 'imap_security' => 'SSL/TLS', 'smtp_security' => 'STARTTLS', 'pop_enabled' => false,
+            ]);
+        }
         $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null, $query['mailbox_state'] ?? null, $query['mailbox_domain'] ?? null);
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
             'domainSearch' => $domainSearch, 'connectedDomains' => $connectedDomains,
