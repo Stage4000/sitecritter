@@ -541,17 +541,34 @@ test('uncertain enrollment never resends and history snapshots clear private con
     const {context,agent,origin,fixture}=await environment(t,1280,true);
     await agent.goto(origin+'/support/?workspace=1');
     await agent.waitForFunction(()=>!document.getElementById('remember').disabled);
-    await agent.getByRole('button',{name:'Remember this device',exact:true}).click();
-    let attempts=0;
-    await context.route('**/support-api.php',async route=>{
-        if(route.request().method()==='POST' && route.request().postDataJSON().action==='remember'){
+    let attempts=0, captured=false, sawInitialRead, releaseInitialRead;
+    const initialRead=new Promise(resolve=>{sawInitialRead=resolve;});
+    const allowInitialRead=new Promise(resolve=>{releaseInitialRead=resolve;});
+    t.after(()=>releaseInitialRead());
+    const isDeviceRead=url=>url.pathname==='/support-api.php'&&url.searchParams.get('action')==='devices';
+    await context.route(url=>url.pathname==='/support-api.php',async route=>{
+        const request=route.request();
+        if(!captured && request.method()==='GET' && isDeviceRead(new URL(request.url()))){
+            captured=true;const stale=await route.fetch();sawInitialRead();
+            await allowInitialRead;await route.fulfill({response:stale});return;
+        }
+        if(request.method()==='POST' && request.postDataJSON().action==='remember'){
             attempts++;await route.fetch();await route.abort('failed');return;
         }
         await route.continue();
     });
+    await agent.getByRole('button',{name:'Remember this device',exact:true}).click();
+    await initialRead;
     await agent.getByLabel('Current password',{exact:true}).fill('synthetic-device-password');
     await agent.getByRole('button',{name:'Confirm remember device'}).click();
-    await agent.locator('#device-status').filter({hasText:'Device change could not be confirmed'}).waitFor();
+    const status=agent.locator('#device-status');
+    await status.filter({hasText:'Device change could not be confirmed'}).waitFor();
+    const staleDelivered=agent.waitForResponse(response=>isDeviceRead(new URL(response.url())));
+    releaseInitialRead();
+    await (await staleDelivered).finished();
+    await agent.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.match(await status.innerText(),/Device change could not be confirmed/,
+        'A late list read must not erase the newer uncertain write result');
     assert.equal(await agent.getByLabel('Current password',{exact:true}).inputValue(),'');
     await agent.getByRole('button',{name:'Refresh device list',exact:true}).click();
     await agent.locator('#device-list li').waitFor();assert.equal(attempts,1);assert.equal(JSON.parse(fixture('device-counts')).total,1);
