@@ -516,6 +516,9 @@ for(const [width,theme,javascript] of [[390,'dark',false],[1280,'light',true]])t
     assert.equal(await rows.count(),1);
     assert.equal(await rows.locator('dd code').nth(1).textContent(),'v=DKIM1;  p='+'a'.repeat(210)+'<fixture>');
     await dns.getByText('Showing 1 of 2 saved records.',{exact:true}).waitFor();
+    const jsonDownload=dns.getByRole('link',{name:'Download shown DNS records (.json)',exact:true});
+    assert.equal(await jsonDownload.getAttribute('href'),'/services/10?download_dns=1&dns_type=TXT&dns_format=json');
+    assert.ok((await jsonDownload.boundingBox()).height>=44);
     await fits(page);
     await dns.getByRole('link',{name:'Show all saved records',exact:true}).press('Enter');
     await page.waitForURL(origin+'/services/10#dns-records');
