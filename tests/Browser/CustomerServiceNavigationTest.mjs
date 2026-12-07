@@ -287,13 +287,17 @@ for(const width of [320,1440])test(`native mailbox context, large text and form 
         const field=page.locator(selector);await field.focus();assert.ok((await field.boundingBox()).height>=44);
         assert.equal(await field.evaluate(el=>el.form.action),origin+'/services/12/mailboxes');
     }
-    for (const [selector, helpId] of [['#new-mailbox-name','email-mailbox-name-format'], ['#new-forwarder-name','email-forwarder-name-format']]) {
-        const target = page.locator(selector);
-        assert.equal(await target.getAttribute('maxlength'), '64');
-        assert.equal(await target.getAttribute('aria-describedby'), helpId);
-        assert.match(await page.locator('#'+helpId).innerText(), /single periods, underscores or hyphens/);
-    }
+    const mailboxName = page.locator('#new-mailbox-name');
+    assert.equal(await mailboxName.getAttribute('maxlength'), '64');
+    assert.equal(await mailboxName.getAttribute('aria-describedby'), 'email-mailbox-name-format');
+    assert.match(await page.locator('#email-mailbox-name-format').innerText(), /single periods, underscores or hyphens/);
+    assert.equal(await page.locator('#new-forwarder-name').count(), 0);
     await page.emulateMedia({forcedColors:'active'});const create=page.getByRole('button',{name:'Create mailbox',exact:true});await create.focus();assert.equal(await create.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');await fits(page);
+    await page.goto(origin+'/services/11?forwarder_pilot_fixture=1#forwarders');
+    const forwarder = page.locator('#new-forwarder-name');
+    assert.equal(await forwarder.getAttribute('maxlength'), '64');
+    assert.equal(await forwarder.getAttribute('aria-describedby'), 'email-forwarder-name-format');
+    assert.match(await page.locator('#email-forwarder-name-format').innerText(), /single periods, underscores or hyphens/);
 });
 
 test('email setup shows saved mailbox preparation or failure without suggesting a duplicate',async t=>{
@@ -338,7 +342,7 @@ test('domain card distinguishes the previous DNS check from the next action',asy
 test('mailbox and forwarder forms use the saved primary domain, not the most recently attached one',async t=>{
     const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
     for(const mode of ['primary','no-primary','two-primaries']){
-        await page.goto(origin+'/services/12?domain_fixture='+mode+'#business-email');
+        await page.goto(origin+'/services/12?forwarder_pilot_fixture=1&domain_fixture='+mode+'#business-email');
         for(const [field,path] of [['new-mailbox-domain','mailboxes'],['new-forwarder-domain','forwarders']]){
             const select=page.locator('#'+field);
             assert.equal(await select.getAttribute('name'),'domain_id');
@@ -989,4 +993,22 @@ for (const [width, javascript] of [[320, false], [1280, true]]) test(`active mai
     assert.equal(await page.getByText('Set up this mailbox in a mail app',{exact:true}).count(),0);
     await page.goto(origin+'/services/11?mailbox_fixture=missing#mailbox-address-31');
     assert.equal(await page.getByText('Set up this mailbox in a mail app',{exact:true}).count(),0);
+});
+
+
+for (const width of [390, 1280]) test(`linked forwarding offers only the ready inbox at ${width}px`, async t => {
+    const {page} = await environment(t,{width,javascript:false});
+    await page.goto(origin + '/services/11?forwarder_pilot_fixture=1#forwarders');
+    const forwards = page.locator('#forwarders');
+    const select = forwards.getByLabel('Destination',{exact:true});
+    assert.deepEqual(await select.locator('option').evaluateAll(items=>items.map(item=>item.value)),['','info@first.example.invalid']);
+    await select.focus();
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await select.inputValue(),'info@first.example.invalid');
+    assert.equal(await forwards.getByRole('button',{name:'Create forwarder',exact:true}).isVisible(),true);
+    assert.match(await forwards.locator('#new-forwarder-destination-help').textContent(),/does not use another inbox slot or verify delivery/);
+    await fits(page);
+    await page.goto(origin + '/services/12#forwarders');
+    assert.equal(await forwards.getByRole('button',{name:'Create forwarder',exact:true}).count(),0);
+    assert.match(await forwards.innerText(),/Create and activate an inbox/);
 });

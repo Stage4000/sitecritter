@@ -179,6 +179,20 @@ while (($line = fgets(STDIN)) !== false) {
             ];
             $connectedDomains = $service['domains'];
         }
+        if (in_array($path, ['/services/11', '/services/12'], true) && ($query['forwarder_pilot_fixture'] ?? '') === '1') {
+            $service['parent_service']['status'] = 'active';
+            foreach ($service['domains'] as &$eligibleDomain) {
+                if ((int) $eligibleDomain['id'] === 21) { $eligibleDomain['status'] = 'dns_ready'; }
+            }
+            unset($eligibleDomain);
+            if ($path === '/services/12') { $service['mailboxes'] = [$email['mailboxes'][0]]; }
+            foreach ($service['mailboxes'] as &$savedInbox) {
+                $savedInbox['service_id'] = (int) $service['id'];
+                $savedInbox['domain_id'] = 21;
+                $savedInbox['local_part'] = strstr($savedInbox['email_address'], '@', true);
+            }
+            unset($savedInbox);
+        }
         if ($path === '/services/11' && ($query['feedback_fixture'] ?? null) === 'mailbox') {
             $data['mail_action_feedback'] = ['section' => 'business-email', 'type' => 'success',
                 'message' => 'Autoresponder settings updated.', 'mailbox_id' => 32];
