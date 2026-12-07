@@ -10,15 +10,23 @@ return [
             ['active', false, false, false, false, 'Attach a primary domain before creating mailboxes'],
             ['active', true, true, true, true, 'Connect a mail app'],
             ['active', true, true, false, true, 'All mailbox slots are in use'],
+            ['active', true, true, true, false, 'Create and activate an inbox'],
         ] as $index => [$status,$connected,$owned,$expectsMailbox,$expectsForwarder,$cue]) {
             $domain=['id'=>1,'domain_name'=>'mail.example.invalid','status'=>'dns_ready','is_primary'=>1,'dns_target'=>'example.invalid'];
             $service=['id'=>12,'customer_id'=>2,'name'=>'Fixture email','service_type'=>'email_service','product_name'=>'Email','status'=>$status,
                 'billing_status'=>'paid','storage_gb'=>1,'email_accounts'=>2,'suspension_reason'=>null,'suspended_at'=>null,'website'=>null,
-                'domains'=>$connected?[$domain]:[],'parent_service'=>['id'=>10,'customer_id'=>$owned?2:3,'name'=>'Fixture website','service_type'=>'website_hosting'],
+                'domains'=>$connected?[$domain]:[],'parent_service_id'=>10,'parent_service'=>['id'=>10,'customer_id'=>$owned?2:3,'name'=>'Fixture website','service_type'=>'website_hosting','status'=>'active'],
                 'mail_settings'=>['hostname'=>'fixture.invalid','imap_port'=>993,'pop_port'=>995,'smtp_port'=>465,'security'=>'Fixture'],
                 'mail_forwarders'=>[['id'=>31,'source_address'=>'demo@example.invalid','destination_address'=>'demo2@example.invalid']]];
             foreach(['backup_restores','backups','certificates','child_services','dns_nameservers','dns_records','events','mailboxes','provisioning_steps'] as $key) {$service[$key]=[];}
-            if ($index===4) {for($i=1;$i<3;$i++) $service['mailboxes'][]=['id'=>$i,'email_address'=>"mail$i@example.invalid",'display_name'=>null,'status'=>'active','quota_mb'=>1024,'provisioned_at'=>null,'last_error'=>null,'responder_enabled'=>0];}
+            if ($index===3 || $index===4) {
+                for ($i=1; $i<=($index===4 ? 2 : 1); $i++) {
+                    $service['mailboxes'][]=['id'=>$i,'service_id'=>12,'domain_id'=>1,'local_part'=>"mail$i",
+                        'email_address'=>"mail$i@mail.example.invalid",'display_name'=>null,'status'=>'active','quota_mb'=>1024,
+                        'provisioned_at'=>$i===1?'2026-12-07 01:00:00':null,'mailbox_path'=>$i===1?'/fixture/mail':null,
+                        'last_error'=>null,'responder_enabled'=>0,'service_hold'=>0];
+                }
+            }
             $onboarding=['completed'=>0,'total'=>1,'progress'=>0,'status_label'=>'Fixture','steps'=>[]];
             $mail_action_feedback = match ($index) {
                 0 => ['section' => 'business-email', 'type' => 'danger', 'message' => 'Try again <fixture>.'],
@@ -57,6 +65,8 @@ return [
             if ($expectsForwarder) {
                 test_assert_true(str_contains($s,'for="new-forwarder-destination"'));
                 test_assert_true(str_contains($s,'id="new-forwarder-destination"'));
+                test_assert_true(str_contains($s,'<option value="mail1@mail.example.invalid">mail1@mail.example.invalid</option>'));
+                test_assert_true(!str_contains($s,'<option value="mail2@mail.example.invalid">'));
             }
             if ($index===4) { foreach([1,2] as $i) {
                 test_assert_same(1,substr_count($s,'id="mailbox-password-'.$i.'"'));

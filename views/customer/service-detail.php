@@ -666,6 +666,8 @@
                 <div class="card-body">
                     <h2 class="h5 mb-3">Forwarders</h2>
                     <?php $mailNotice('forwarders'); ?>
+                    <?php $linkedForwarding = (int) ($service['parent_service_id'] ?? $parentId) > 0;
+                    $localForwarderOptions = $linkedForwarding ? \App\Services\WebsiteForwarderDestination::savedOptions($service) : []; ?>
                     <?php if (!$emailActive): ?>
                         <p class="text-muted mb-3">This email service must be active before you can create a forwarder. <a href="#email-setup">Review setup and billing steps</a>.</p>
                     <?php elseif (!$service['domains']): ?>
@@ -674,6 +676,8 @@
                                 <a href="/services/<?= $parentId ?>#primary-domain">Connect a domain on the hosting service</a>.
                             <?php endif; ?>
                         </p>
+                    <?php elseif ($linkedForwarding && $localForwarderOptions === []): ?>
+                        <p class="text-muted mb-3">Create and activate an inbox on this email service before adding a forwarder. <a href="#saved-mailboxes">Review saved mailboxes</a>.</p>
                     <?php else: ?>
                         <form method="post" action="/services/<?= e((string) $service['id']) ?>/forwarders" class="border rounded p-3 bg-white mb-4">
                             <?= csrf_input() ?>
@@ -688,7 +692,17 @@
                                 </div>
                                 <div class="col-md-4">
                                     <label class="form-label" for="new-forwarder-destination">Destination</label>
-                                    <input class="form-control" id="new-forwarder-destination" type="email" name="destination_address" placeholder="owner@gmail.com" required>
+                                    <?php if ($linkedForwarding): ?>
+                                        <select class="form-select" id="new-forwarder-destination" name="destination_address" aria-describedby="new-forwarder-destination-help" required>
+                                            <option value="">Select an active inbox</option>
+                                            <?php foreach ($localForwarderOptions as $inboxAddress): ?>
+                                                <option value="<?= e($inboxAddress) ?>"><?= e($inboxAddress) ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                        <small class="form-text" id="new-forwarder-destination-help">Choose an existing inbox on this email service. This does not use another inbox slot or verify delivery.</small>
+                                    <?php else: ?>
+                                        <input class="form-control" id="new-forwarder-destination" type="email" name="destination_address" placeholder="owner@example.com" required>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                             <button class="btn btn-primary btn-sm mt-3" type="submit">Create forwarder</button>

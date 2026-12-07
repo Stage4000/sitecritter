@@ -249,7 +249,7 @@ class EmailService
         $service = $this->serviceContext($customerId, $serviceId);
         $domain = $this->selectedDomain($service, (int) ($input['domain_id'] ?? 0));
         $sourceLocalPart = $this->requireEmailName($input['source_local_part'] ?? '', 'Forwarder mailbox name is required.');
-        $destination = strtolower(trim((string) ($input['destination_address'] ?? '')));
+        $destination = is_string($input['destination_address'] ?? null) ? strtolower(trim($input['destination_address'])) : '';
 
         if ($service['status'] !== 'active') {
             throw new RuntimeException('Wait until the service is active before creating forwarders.');
@@ -270,21 +270,31 @@ class EmailService
             throw new RuntimeException('That forwarder already exists.');
         }
 
-        $insert = $this->app->db()->pdo()->prepare(
-            'INSERT INTO mail_forwarders
-                (service_id, domain_id, source_address, destination_address, status, created_at, updated_at)
-             VALUES
-                (:service_id, :domain_id, :source_address, :destination_address, :status, NOW(), NOW())'
-        );
-        $insert->execute([
-            'service_id' => $serviceId,
-            'domain_id' => $domain['id'],
-            'source_address' => $sourceAddress,
-            'destination_address' => $destination,
-            'status' => 'active',
-        ]);
+        $pdo = $this->app->db()->pdo();
+        if ((int) ($service['parent_service_id'] ?? 0) > 0) {
+            try {
+                $forwarderId = WebsiteForwarderDestination::insert($pdo, $customerId, $serviceId, (int) $domain['id'],
+                    $sourceAddress, $destination);
+            } catch (\PDOException $error) {
+                throw new RuntimeException('The forwarder was not confirmed. Review saved forwarders before trying again.', 0, $error);
+            }
+        } else {
+            $insert = $this->app->db()->pdo()->prepare(
+                'INSERT INTO mail_forwarders
+                    (service_id, domain_id, source_address, destination_address, status, created_at, updated_at)
+                 VALUES
+                    (:service_id, :domain_id, :source_address, :destination_address, :status, NOW(), NOW())'
+            );
+            $insert->execute([
+                'service_id' => $serviceId,
+                'domain_id' => $domain['id'],
+                'source_address' => $sourceAddress,
+                'destination_address' => $destination,
+                'status' => 'active',
+            ]);
 
-        $forwarderId = (int) $this->app->db()->pdo()->lastInsertId();
+            $forwarderId = (int) $this->app->db()->pdo()->lastInsertId();
+        }
 
         $this->app->dns()->provisionMailRecordsForDomain(
             $customerId,
