@@ -741,21 +741,19 @@ class BillingService
             if (!$pdo->commit()) { throw new RuntimeException('Trial conversion could not be confirmed. Retry the same customer.'); }
             return $invoiceId;
         } catch (\Throwable $error) {
-            self::rollbackTrialConversionIfOpen($pdo);
+            self::rollbackBillingWriteIfOpen($pdo);
             throw $error;
         }
     }
 
     /** Re-read mutable transaction state after an error, including a failed commit. */
-    private static function rollbackTrialConversionIfOpen(PDO $pdo): void
+    private static function rollbackBillingWriteIfOpen(PDO $pdo): void
     {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }
     }
 
-    /**
-     * @param array<mixed> $job
-     */
-    public function handleCollectionsSweep(array $job): void
+    /** @psalm-api Collections sweep dispatcher entry in bin/worker.php. */
+    public function handleCollectionsSweep(): void
     {
         $this->markInvoicesOverdue();
         $this->queueBillingSuspensions();
@@ -996,7 +994,7 @@ class BillingService
 
             $pdo->commit();
         } catch (\Throwable $throwable) {
-            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            self::rollbackBillingWriteIfOpen($pdo);
             throw $throwable;
         }
     }
