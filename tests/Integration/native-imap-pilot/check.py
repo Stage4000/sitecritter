@@ -2,6 +2,7 @@ import imaplib
 import os
 import ssl
 import subprocess
+import sys
 
 def sql(statement):
     subprocess.run(["mariadb", "--protocol=socket", "sc_imap_fixture"], input=statement, text=True, check=True, stdout=subprocess.DEVNULL)
@@ -37,28 +38,33 @@ def connect_login(user, password, expected, folder=None, temporary=False):
                 raise AssertionError("Selected the wrong tenant's mailbox")
     print(f"SC_IMAP_{'ALLOW' if expected else 'DENY'} {user}", flush=True)
 
-connect_login(alpha, first, True, "Alpha fixture")
-connect_login(beta, second, True, "Beta fixture")
-connect_login(beta, first, False)
-connect_login("alias@alpha.example", first, False)
-sql("UPDATE mailboxes SET service_hold=1 WHERE id=101")
-connect_login(alpha, first, False)
-connect_login(beta, second, True, "Beta fixture")
-sql("UPDATE mailboxes SET service_hold=0 WHERE id=101")
-connect_login(alpha, first, True, "Alpha fixture")
-sql("UPDATE services SET status='suspended' WHERE id=11")
-connect_login(alpha, first, False)
-sql("UPDATE services SET status='active' WHERE id=11")
-sql("UPDATE domains SET service_id=21 WHERE id=1001")
-connect_login(alpha, first, False)
-connect_login(beta, second, True, "Beta fixture")
-sql("UPDATE domains SET service_id=11 WHERE id=1001")
-digest = subprocess.check_output(["php", "-r", 'echo password_hash(getenv("SC_ROTATED"), PASSWORD_DEFAULT);']).decode()
-assert len(digest) == 60 and digest.startswith("$2y$")
-sql(f"UPDATE mailboxes SET password_hash='{digest}' WHERE id=101")
-connect_login(alpha, first, False)
-connect_login(alpha, rotated, True, "Alpha fixture")
-subprocess.run(["systemctl", "stop", "mariadb.service"], check=True)
-connect_login(alpha, rotated, False, temporary=True)
-print("SC_IMAP_DB_OUTAGE_TEMPFAIL", flush=True)
-print("SC_IMAP_PRIVATE_PILOT_OK", flush=True)
+arguments = sys.argv[1:]
+if arguments not in ([], ["--before-outage"], ["--outage-only"]):
+    raise SystemExit("expected no option, --before-outage, or --outage-only")
+if arguments != ["--outage-only"]:
+    connect_login(alpha, first, True, "Alpha fixture")
+    connect_login(beta, second, True, "Beta fixture")
+    connect_login(beta, first, False)
+    connect_login("alias@alpha.example", first, False)
+    sql("UPDATE mailboxes SET service_hold=1 WHERE id=101")
+    connect_login(alpha, first, False)
+    connect_login(beta, second, True, "Beta fixture")
+    sql("UPDATE mailboxes SET service_hold=0 WHERE id=101")
+    connect_login(alpha, first, True, "Alpha fixture")
+    sql("UPDATE services SET status='suspended' WHERE id=11")
+    connect_login(alpha, first, False)
+    sql("UPDATE services SET status='active' WHERE id=11")
+    sql("UPDATE domains SET service_id=21 WHERE id=1001")
+    connect_login(alpha, first, False)
+    connect_login(beta, second, True, "Beta fixture")
+    sql("UPDATE domains SET service_id=11 WHERE id=1001")
+    digest = subprocess.check_output(["php", "-r", 'echo password_hash(getenv("SC_ROTATED"), PASSWORD_DEFAULT);']).decode()
+    assert len(digest) == 60 and digest.startswith("$2y$")
+    sql(f"UPDATE mailboxes SET password_hash='{digest}' WHERE id=101")
+    connect_login(alpha, first, False)
+    connect_login(alpha, rotated, True, "Alpha fixture")
+if arguments != ["--before-outage"]:
+    subprocess.run(["systemctl", "stop", "mariadb.service"], check=True)
+    connect_login(alpha, rotated, False, temporary=True)
+    print("SC_IMAP_DB_OUTAGE_TEMPFAIL", flush=True)
+    print("SC_IMAP_PRIVATE_PILOT_OK", flush=True)

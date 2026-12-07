@@ -1,6 +1,6 @@
 -- Fixture-only authority for the standalone IMAP integration test. Do not install on a deployed database.
-CREATE SQL SECURITY DEFINER VIEW sc_native_imap_eligible AS
-SELECT m.email_address, m.password_hash,
+CREATE SQL SECURITY DEFINER VIEW sc_native_mailbox_route AS
+SELECT m.id AS mailbox_id, m.email_address,
        CONCAT('service-', e.id, '/domains/', d.domain_name, '/mailboxes/', m.local_part) AS mailbox_home
 FROM mailboxes m
 JOIN services e ON e.id = m.service_id
@@ -18,5 +18,10 @@ WHERE m.status = 'active' AND m.service_hold = 0
   AND BINARY d.domain_name NOT REGEXP '[^a-z0-9.-]'
   AND BINARY d.domain_name REGEXP '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$'
   AND BINARY m.email_address = BINARY CONCAT(m.local_part, '@', d.domain_name)
-  AND CHAR_LENGTH(m.email_address) <= 254
-  AND CHAR_LENGTH(m.password_hash) = 60 AND BINARY LEFT(m.password_hash, 4) = BINARY '$2y$';
+  AND CHAR_LENGTH(m.email_address) <= 254;
+
+CREATE SQL SECURITY DEFINER VIEW sc_native_imap_eligible AS
+SELECT route.email_address, m.password_hash, route.mailbox_home
+FROM sc_native_mailbox_route route
+JOIN mailboxes m ON m.id = route.mailbox_id
+WHERE CHAR_LENGTH(m.password_hash) = 60 AND BINARY LEFT(m.password_hash, 4) = BINARY '$2y$';

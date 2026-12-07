@@ -11,7 +11,7 @@ test "$(hostname)" = sc-resolute-imap-fixture
 test ! -e /etc/mysql/mariadb.conf.d/99-sc-imap-fixture.cnf
 test ! -e /var/lib/sc-mail-pilot
 test -b /dev/disk/by-label/SC_IMAP_FIXTURE
-cleanup(){ rc=$?; if [ "$rc" != 0 ]; then tail -25 /run/sc-mail-pilot/dovecot.log 2>/dev/null || true; journalctl --no-pager -u mariadb --lines=12 || true; fi; echo "SC_IMAP_GUEST_EXIT=$rc"; systemctl poweroff --no-block || true; }
+cleanup(){ rc=$?; if [ "$rc" != 0 ]; then tail -n 35 /run/sc-mail-pilot/dovecot.log /run/sc-lmtp-pilot/dovecot.log 2>/dev/null || true; journalctl --no-pager -u mariadb --lines=12 || true; fi; echo "SC_IMAP_GUEST_EXIT=$rc"; systemctl poweroff --no-block || true; }
 trap cleanup EXIT
 install -d -m 0755 /mnt/sc-imap-media /var/tmp/sc-mail-apt
 mount -o ro,nodev,nosuid,noexec /dev/disk/by-label/SC_IMAP_FIXTURE /mnt/sc-imap-media
@@ -30,13 +30,13 @@ chmod 0755 /usr/sbin/policy-rc.d
 opts=(-o Dir::Etc::sourcelist=/var/tmp/sc-mail-apt.list -o Dir::Etc::sourceparts=- -o Dir::State::lists=/var/tmp/sc-mail-apt -o Acquire::Languages=none)
 export DEBIAN_FRONTEND=noninteractive
 apt-get "${opts[@]}" update
-apt-get "${opts[@]}" -y --no-install-recommends install dovecot-core dovecot-imapd dovecot-mysql
+apt-get "${opts[@]}" -y --no-install-recommends install dovecot-core dovecot-imapd dovecot-mysql dovecot-lmtpd
 dovecot --version
 test -z "$(ss -H -ltn)"
 printf '[mysqld]\nskip-networking\n' >/etc/mysql/mariadb.conf.d/99-sc-imap-fixture.cnf
 systemctl start mariadb.service
 test -z "$(ss -H -ltn)"
-for name in SC_FIRST SC_SECOND SC_ROTATED SC_DB; do printf -v "$name" '%s' "$(openssl rand -hex 24)"; export "$name"; done
+for name in SC_FIRST SC_SECOND SC_ROTATED SC_DB SC_LMTP_DB; do printf -v "$name" '%s' "$(openssl rand -hex 24)"; export "$name"; done
 hash1="$(php -r 'echo password_hash(getenv("SC_FIRST"), PASSWORD_DEFAULT);')"
 hash2="$(php -r 'echo password_hash(getenv("SC_SECOND"), PASSWORD_DEFAULT);')"
 mysql=(mariadb --protocol=socket)
@@ -56,6 +56,8 @@ SQL
 "${mysql[@]}" sc_imap_fixture <<SQL
 CREATE USER 'sc_imap_fixture'@'localhost' IDENTIFIED BY '$SC_DB';
 GRANT SELECT (email_address, password_hash, mailbox_home) ON sc_imap_fixture.sc_native_imap_eligible TO 'sc_imap_fixture'@'localhost';
+CREATE USER 'sc_lmtp_fixture'@'localhost' IDENTIFIED BY '$SC_LMTP_DB';
+GRANT SELECT (email_address, mailbox_home) ON sc_imap_fixture.sc_native_mailbox_route TO 'sc_lmtp_fixture'@'localhost';
 SQL
 install -d -m 0700 /run/sc-mail-guest /run/sc-mail-apt-private
 printf '[client]\nuser=sc_imap_fixture\npassword=%s\n' "$SC_DB" >/run/sc-mail-apt-private/db.cnf
@@ -64,7 +66,13 @@ test "$("${reader[@]}" -e 'SELECT COUNT(email_address) FROM sc_native_imap_eligi
 if "${reader[@]}" -e 'SELECT COUNT(*) FROM mailboxes' >/dev/null 2>&1; then exit 1; fi
 if "${reader[@]}" -e 'UPDATE sc_native_imap_eligible SET email_address=email_address' >/dev/null 2>&1; then exit 1; fi
 install -d -m 0750 -o 41999 -g 41999 /var/lib/sc-mail-pilot/mail
-install -d -m 0755 /run/sc-mail-pilot
+printf '[client]\nuser=sc_lmtp_fixture\npassword=%s\n' "$SC_LMTP_DB" >/run/sc-mail-apt-private/lmtp.cnf
+delivery_reader=(mariadb --defaults-extra-file=/run/sc-mail-apt-private/lmtp.cnf --protocol=socket -N sc_imap_fixture)
+test "$("${delivery_reader[@]}" -e 'SELECT COUNT(email_address) FROM sc_native_mailbox_route')" = 2
+if "${delivery_reader[@]}" -e 'SELECT password_hash FROM sc_native_imap_eligible' >/dev/null 2>&1; then exit 1; fi
+if "${delivery_reader[@]}" -e 'SELECT password_hash FROM mailboxes' >/dev/null 2>&1; then exit 1; fi
+if "${delivery_reader[@]}" -e 'UPDATE sc_native_mailbox_route SET email_address=email_address' >/dev/null 2>&1; then exit 1; fi
+install -d -m 0755 /run/sc-mail-pilot /run/sc-lmtp-pilot
 for entry in '12 alpha Alpha' '22 beta Beta'; do
   read -r service zone subject <<<"$entry"
   outer="/var/lib/sc-mail-pilot/mail/service-$service/domains/$zone.example/mailboxes/test/Maildir"
@@ -85,4 +93,19 @@ for _ in $(seq 1 40); do
   sleep .25
 done
 test "$(ss -H -ltn | awk '{print $4}')" = 127.0.0.1:11430
-timeout 150s python3 mail/check.py
+install -m 0444 /dev/null /run/sc-lmtp-pilot/deny-passdb
+test ! -s /run/sc-lmtp-pilot/deny-passdb
+sed "s/__LMTP_PASSWORD__/$SC_LMTP_DB/" mail/lmtp.conf > /run/sc-mail-guest/lmtp.conf
+doveconf -c /run/sc-mail-guest/lmtp.conf -n >/run/sc-mail-guest/lmtp-doveconf.out
+dovecot -c /run/sc-mail-guest/lmtp.conf
+for _ in $(seq 1 40); do
+  if test -S /run/sc-lmtp-pilot/lmtp; then break; fi
+  sleep .25
+done
+test "$(stat -c '%a %u' /run/sc-lmtp-pilot/lmtp)" = '600 0'
+test "$(ss -H -ltn | awk '{print $4}')" = 127.0.0.1:11430
+timeout 45s python3 mail/check.py --before-outage
+test -S /run/sc-lmtp-pilot/auth-userdb
+doveadm -c /run/sc-mail-guest/lmtp.conf user -a /run/sc-lmtp-pilot/auth-userdb -f home test@alpha.example
+timeout 90s python3 mail/deliver.py
+timeout 110s python3 mail/check.py --outage-only
