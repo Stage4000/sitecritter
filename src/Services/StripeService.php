@@ -41,6 +41,7 @@ class StripeService
     }
 
     /**
+     * @psalm-api Creates a Checkout session for the billing application.
      * @return array{id:string,url:string}
      */
     public function createCheckoutSession(
@@ -93,7 +94,10 @@ class StripeService
         ];
     }
 
-    /** @return array{status:string,payment:string,url:?string} */
+    /**
+     * @psalm-api Retrieves a stored Checkout session for the billing application.
+     * @return array{status:string,payment:string,url:?string}
+     */
     public function retrieveCheckoutSession(string $session, int $invoice, int $customer, string $currency, int $cents): array
     {
         if (preg_match('/\Acs_[A-Za-z0-9_]{1,252}\z/D', $session) !== 1) {

@@ -241,6 +241,7 @@ class BillingService
         return $this->stripe()->isCheckoutConfigured();
     }
 
+    /** @psalm-api Called by the authorized customer Checkout route. */
     public function startStripeCheckoutForCustomer(int $customerId, int $invoiceId, ?int $actorUserId): string
     {
         $stripe = $this->stripe();
@@ -300,7 +301,7 @@ class BillingService
                         'stripe_session_id'=>$session['id'],'customer_id'=>$customerId,
                     ]);
                 }
-                return (string) $session['url'];
+                return $session['url'];
             }
             $observed = $stripe->retrieveCheckoutSession($attempt['session'],$invoiceId,$customerId,$currency,$amount);
             if ($observed['status'] === 'open' && $observed['payment'] === 'unpaid' && $observed['url'] !== null) {
