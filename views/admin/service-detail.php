@@ -243,6 +243,10 @@
                 <div class="card-body">
                     <h2 class="h5 mb-3">Backups</h2>
                     <p class="small text-muted"><?= e(\App\Services\BackupRecoveryScope::DESCRIPTION) ?></p>
+                    <?php
+                    $offsiteVisibleBackupIds = array_fill_keys(array_column($service['backups'], 'id'), true);
+                    require __DIR__ . '/partials/offsite-backup-review.php';
+                    ?>
                     <?php if (!empty($legacyBackupRestoreBlocked)): ?>
                         <?php if (!empty($checkedReleaseBinding)): ?>
                             <p class="small text-muted">Use a checked release backup to repair saved release data for this website. The owner controls which release is selected.</p>
@@ -261,7 +265,7 @@
                             $releaseId = \App\Services\BackupRecoveryScope::checkedReleaseId($summary);
                             $legacyRestore = $format === 1 && empty($legacyBackupRestoreBlocked);
                             ?>
-                            <div class="border rounded p-3 bg-white">
+                            <div class="border rounded p-3 bg-white" id="saved-backup-<?= (int) $backup['id'] ?>" tabindex="-1">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e($backup['backup_type']) ?> backup</div>
