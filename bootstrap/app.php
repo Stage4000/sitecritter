@@ -79,6 +79,7 @@ $app->router()->post('/services/{id}/mailboxes/{mailboxId}/password', [App\Contr
 $app->router()->post('/services/{id}/mailboxes/{mailboxId}/status', [App\Controllers\CustomerController::class, 'updateMailboxStatus']);
 $app->router()->post('/services/{id}/mailboxes/{mailboxId}/responder', [App\Controllers\CustomerController::class, 'updateMailboxResponder']);
 $app->router()->post('/services/{id}/forwarders', [App\Controllers\CustomerController::class, 'createForwarder']);
+$app->router()->post('/services/{id}/forwarders/{forwarderId}/status', [App\Controllers\CustomerController::class, 'updateForwarderStatus']);
 $app->router()->get('/services/{id}/builder', [App\Controllers\BuilderController::class, 'index']);
 $app->router()->post('/services/{id}/builder', [App\Controllers\BuilderController::class, 'reviewLinks']);
 $app->router()->get('/services/{id}/builder/content-export', [App\Controllers\BuilderController::class, 'downloadContent']);

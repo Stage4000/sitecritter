@@ -331,6 +331,76 @@ class EmailService
         return $forwarderId;
     }
 
+    public function setForwarderPaused(int $customerId, int $serviceId, int $forwarderId, bool $paused, int $actorUserId): void
+    {
+        if (min($customerId, $serviceId, $forwarderId, $actorUserId) < 1) {
+            throw new \DomainException('Forwarder unavailable.');
+        }
+        $pdo = $this->app->db()->pdo();
+        $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        if ($mysql) {
+            $engines = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+                AND ENGINE = 'InnoDB' AND TABLE_NAME IN ('services','domains','mail_forwarders','audit_logs')");
+            if ($engines === false || (int) $engines->fetchColumn() !== 4) {
+                throw new RuntimeException('Forwarder changes require transactional storage.');
+            }
+        }
+        if ($pdo->inTransaction() || !$pdo->beginTransaction()) {
+            throw new RuntimeException('Could not start a forwarder status change.');
+        }
+        try {
+            $identity = ['customer'=>$customerId, 'service'=>$serviceId, 'forwarder'=>$forwarderId];
+            $current = $pdo->prepare("SELECT f.status, f.source_address, d.domain_name, d.service_id AS domain_service, d.customer_id AS domain_customer,
+                s.id AS service_id, s.status AS service_status, s.parent_service_id,
+                p.customer_id AS parent_customer, p.service_type AS parent_type, p.status AS parent_status
+                FROM mail_forwarders f INNER JOIN services s ON s.id=f.service_id
+                INNER JOIN domains d ON d.id=f.domain_id
+                LEFT JOIN services p ON p.id=s.parent_service_id
+                WHERE f.id=:forwarder AND s.id=:service AND s.customer_id=:customer AND s.service_type='email_service'"
+                . ($mysql ? ' FOR UPDATE' : ''));
+            $current->execute($identity);
+            $row = $current->fetch(PDO::FETCH_ASSOC);
+            if ($row === false) {
+                throw new \DomainException('Forwarder unavailable.');
+            }
+            $previous = $paused ? 'active' : 'paused';
+            if ($row['status'] !== $previous) {
+                throw new \DomainException('The forwarder status changed. Review it before trying again.');
+            }
+            if (!$paused) {
+                $parent = (int)($row['parent_service_id'] ?? 0);
+                $expectedDomainService = $parent > 0 ? $parent : $serviceId;
+                if ($row['service_status'] !== 'active' || (int)$row['domain_service'] !== $expectedDomainService
+                    || (int)$row['domain_customer'] !== $customerId
+                    || ($parent > 0 && ((int)$row['parent_customer'] !== $customerId || $row['parent_type'] !== 'website_hosting'
+                        || $row['parent_status'] !== 'active'))
+                    || !str_ends_with((string)$row['source_address'], '@' . (string)$row['domain_name'])) {
+                    throw new \DomainException('Reactivate the email service and check its domain before resuming this forwarder.');
+                }
+            }
+            $next = $paused ? 'paused' : 'active';
+            $save = $pdo->prepare('UPDATE mail_forwarders SET status=:next, updated_at=NOW()
+                WHERE id=:forwarder AND service_id=:service AND status=:previous');
+            $save->execute(['forwarder'=>$forwarderId, 'service'=>$serviceId, 'previous'=>$previous, 'next'=>$next]);
+            if ($save->rowCount() !== 1) {
+                throw new \DomainException('The forwarder status changed. Review it before trying again.');
+            }
+            $this->app->audit()->log($actorUserId, $paused ? 'email.forwarder_paused' : 'email.forwarder_resumed',
+                'mail_forwarder', $forwarderId, ['service_id'=>$serviceId]);
+            $pdo->commit();
+        } catch (\Throwable $error) {
+            self::rollbackForwarderStatus($pdo);
+            throw $error;
+        }
+    }
+
+    private static function rollbackForwarderStatus(PDO $pdo): void
+    {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+    }
+
     /**
      * @param array<mixed> $job
      */

@@ -1,8 +1,10 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__) . '/bootstrap.php';
-$service = ['mail_forwarders' => [
-    ['id'=>7, 'source_address'=>'sales@example.test', 'destination_address'=>'owner@example.test'],
+$canManageForwarders = ($argv[1] ?? null) === 'manage';
+$_SESSION = ['_csrf_token'=>'synthetic-forwarder-token'];
+$service = ['id'=>10, 'status'=>'active', 'mail_forwarders' => [
+    ['id'=>7, 'source_address'=>'sales@example.test', 'destination_address'=>'owner@example.test', 'status'=>(($argv[2]??'active') === 'paused'?'paused':'active')],
     ['id'=>8, 'source_address'=>str_repeat('a', 48) . '@example.test', 'destination_address'=>'staff@example.test'],
 ]];
 ?>

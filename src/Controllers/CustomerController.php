@@ -934,6 +934,32 @@ class CustomerController
         return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'success', 'Forwarder created.');
     }
 
+    public function updateForwarderStatus(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !verify_csrf($token)) {
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', 'Your session expired. Please try again.');
+        }
+        $action = $request->bodyInput('forwarder_action');
+        if (!in_array($action, ['pause', 'resume'], true)) {
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', 'Choose Pause or Resume on the saved forwarder.');
+        }
+        try {
+            $this->app->email()->setForwarderPaused((int)$user['customer_id'], (int)$request->route('id'),
+                (int)$request->route('forwarderId'), $action === 'pause', (int)$user['id']);
+        } catch (\DomainException $error) {
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', $error->getMessage());
+        } catch (\Throwable) {
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', 'We could not confirm the change. Check the saved status before trying again.');
+        }
+        return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'success',
+            $action === 'pause' ? 'Forwarder paused.' : 'Forwarder resumed.');
+    }
+
     /** @param array<mixed> $user */
     private function domainCheckFeedbackRedirect(array $user, int $serviceId, int $domainId, string $type, string $message): Response
     {
@@ -974,7 +1000,8 @@ class CustomerController
         $mailboxId = filter_var($request->route('mailboxId'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $target = $section;
         $params = [];
-        if ($section === 'business-email' && $mailboxId !== false) {
+        $forwarderId = filter_var($request->route('forwarderId'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (($section === 'business-email' && $mailboxId !== false) || ($section === 'forwarders' && $forwarderId !== false)) {
             foreach (['mailbox_search', 'forwarder_search'] as $key) {
                 $query = DashboardServiceSearch::query($request->bodyInput($key));
                 if ($query !== '') {
@@ -990,9 +1017,12 @@ class CustomerController
             $domain = \App\Services\EmailDirectorySearch::mailboxDomain($request->bodyInput('mailbox_domain'));
             if ($domain !== '') $params['mailbox_domain'] = $domain;
             // A successful operation has already established ownership of this mailbox.
-            if ($type === 'success') {
+            if ($type === 'success' && $mailboxId !== false && $section === 'business-email') {
                 $_SESSION['customer_mail_feedback']['mailbox_id'] = $mailboxId;
                 $target = 'mailbox-address-' . $mailboxId;
+            }
+            if ($type === 'success' && $forwarderId !== false && $section === 'forwarders') {
+                $target = 'forwarder-address-' . $forwarderId;
             }
         }
         $queryString = $params === [] ? '' : '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
