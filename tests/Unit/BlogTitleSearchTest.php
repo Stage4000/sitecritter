@@ -20,6 +20,22 @@ return [
             test_assert_throws(fn()=>$app->blog()->workspace(2,10,titleSearch:'Needle'),DomainException::class);
         }finally{$f->cleanup();}
     },
+    'Draft search finds only current owned title and summary text with literal wildcards' => static function (): void {
+        [$fixture,$app,$db]=blog_fixture();
+        try {
+            $id=$app->blog()->saveDraft(1,10,null,['title'=>'Routine notice','summary'=>'A greenhouse %_! note','body'=>'Do not find this body-only cue','category'=>'News'],0,1);
+            $app->blog()->saveDraft(1,10,null,['title'=>'Different topic','summary'=>'A greenhouse %_! note','category'=>'Other'],0,1);
+            $before=(int)$db->query('SELECT total_changes()')->fetchColumn();
+            test_assert_same([$id],array_column($app->blog()->workspace(1,10,topic:'News',titleSearch:'greenhouse %_!')['articles'],'id'));
+            test_assert_same([], $app->blog()->workspace(1,10,titleSearch:'body-only cue')['articles']);
+            test_assert_same([], $app->blog()->workspace(1,10,topic:'News',titleSearch:'greenhouse %does not match')['articles']);
+            test_assert_same($before,(int)$db->query('SELECT total_changes()')->fetchColumn());
+            $app->blog()->saveDraft(1,10,$id,['title'=>'Routine notice','summary'=>'Revised summary','category'=>'News'],1,1);
+            test_assert_same([], $app->blog()->workspace(1,10,topic:'News',titleSearch:'greenhouse')['articles']);
+            test_assert_same([$id],array_column($app->blog()->workspace(1,10,titleSearch:'Revised summary')['articles'],'id'));
+            test_assert_throws(fn()=>$app->blog()->workspace(2,10,titleSearch:'greenhouse'),DomainException::class);
+        }finally{$fixture->cleanup();}
+    },
     'Saved title search validates bounded single-line UTF8 and keeps the term zero' => static function (): void {
         foreach([[],null,42,str_repeat('é',81),"\xff","title\nbreak"] as $bad)test_assert_same(null,App\Services\BlogService::titleSearch($bad));
         test_assert_same('0',App\Services\BlogService::titleSearch(' 0 '));
