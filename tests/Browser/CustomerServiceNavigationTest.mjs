@@ -805,6 +805,22 @@ test('custom website operations guide new domains without Builder or false uploa
     assert.equal(await guide.count(),0);
     assert.equal(await page.locator('#website').getByRole('heading',{name:'Payment is needed',exact:true}).count(),1);
 });
+test('saved email DNS checklist distinguishes a missing or sample record on a phone',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11?mail_dns_fixture=1#mail-connection');
+    const guide=page.locator('#saved-mail-dns-checklist');
+    const summary=guide.getByText('Saved email DNS checklist',{exact:true});
+    await summary.press('Enter');
+    assert.notEqual(await guide.getAttribute('open'),null);
+    await guide.getByRole('heading',{name:'first.example.invalid',exact:true}).waitFor();
+    assert.equal(await guide.getByText('Review an empty or sample key',{exact:true}).count(),1);
+    assert.equal(await guide.getByText('Saved',{exact:true}).count(),1);
+    assert.equal(await guide.getByText('Not listed here',{exact:true}).count(),2);
+    assert.match(await guide.innerText(),/does not check live DNS, sign-in, or mail delivery/);
+    assert.ok(!((await guide.innerText()).includes('replace-with-public-key')));
+    assert.equal(await guide.getByRole('link',{name:'Review all saved DNS records',exact:true}).getAttribute('href'),'/services/10#dns-records');
+    await fits(page);
+});
 test('mail setup notes are readable and selectable on a 320px phone without JavaScript', async t => {
     const {page} = await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/11#mail-connection');

@@ -550,6 +550,25 @@
                             <?php require __DIR__ . '/partials/mail-connection-guide.php'; ?>
                         </section>
 
+                        <?php $savedMailDnsGuide = \App\Services\SavedMailDnsGuide::summarize($service['domains'] ?? [], $service['dns_records'] ?? []); ?>
+                        <?php if ($savedMailDnsGuide !== []): ?>
+                        <details class="border rounded p-3 bg-white mb-4" id="saved-mail-dns-checklist">
+                            <summary class="site-link d-inline-flex align-items-center" style="min-height:44px">Saved email DNS checklist</summary>
+                            <p class="small mb-2 mt-2">This checks only what is saved in SiteCritter. It does not check live DNS, sign-in, or mail delivery.</p>
+                            <?php foreach ($savedMailDnsGuide as $mailZone): ?>
+                                <section class="mt-3">
+                                    <h3 class="h6 text-break"><?= e($mailZone['domain']) ?></h3>
+                                    <dl class="row g-2 mb-0">
+                                        <?php foreach ($mailZone['entries'] as $label=>$state): ?>
+                                            <div class="col-12 col-sm-6"><dt><?= e($label) ?></dt><dd class="mb-0"><?= e($state) ?></dd></div>
+                                        <?php endforeach; ?>
+                                    </dl>
+                                </section>
+                            <?php endforeach; ?>
+                            <a class="site-link d-inline-flex align-items-center mt-2" style="min-height:44px" href="/services/<?= (int)($parentId > 0 ? $parentId : $service['id']) ?>#dns-records">Review all saved DNS records</a>
+                        </details>
+                        <?php endif; ?>
+
                         <div class="vstack gap-3">
                             <h3 class="h6 mb-0" id="saved-mailboxes" tabindex="-1">Saved mailboxes</h3>
                             <?php if (!$service['mailboxes']): ?>
