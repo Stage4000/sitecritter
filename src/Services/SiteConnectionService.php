@@ -65,7 +65,31 @@ final class SiteConnectionService
         });
     }
 
-    /** @return array<mixed> */
+    /**
+     * Read exactly one completed check within the authorized website, without
+     * using the current result or a history page as a fallback.
+     *
+     * @return array<string,mixed>
+     */
+    public function savedObservation(int $customer, int $service, int $actor, int $check): array
+    {
+        if ($check < 1) { throw new SiteConnectionValidation(); }
+
+        return $this->transaction(function (string $lock) use ($customer, $service, $actor, $check): array {
+            $scope = $this->scope($customer, $service, $actor, $lock);
+            $row = $this->row(
+                "SELECT * FROM site_connection_operations WHERE id=? AND service_id=? AND customer_id=?
+                 AND operation='check' AND state='completed' AND completed_at IS NOT NULL AND observation_json IS NOT NULL",
+                [$check, $service, $customer]
+            );
+            if ($row === null) { throw new SiteConnectionNotFound(); }
+
+            $head = $this->head($service, $lock);
+            return $this->observation($row, $scope['binding'], $head !== null && (int) $head['customer_id'] === $customer ? $head : null);
+        });
+    }
+
+    /** @return array{latest: array<string,mixed>|null, ...} */
     public function workspace(int $customer, int $service, int $actor, ?int $before = null): array
     {
         if ($before !== null && $before < 1) { throw new SiteConnectionValidation(); }
@@ -312,7 +336,7 @@ final class SiteConnectionService
     }
     /** @param array<mixed> $row
      * @param array<mixed>|null $head
-     * @return array<mixed>
+     * @return array<string,mixed>
      */
     private function observation(array $row,string $binding,?array $head):array
     {
