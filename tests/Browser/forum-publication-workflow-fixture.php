@@ -13,7 +13,7 @@ try {
         $input = json_decode($line, true, 32, JSON_THROW_ON_ERROR);
         $fixture->actor = array_key_exists('actor', $input) ? $input['actor'] : 1;
         if (!empty($input['seedMany'])) {
-            $insert=$fixture->pdo->prepare('INSERT OR IGNORE INTO forum_threads VALUES (?,30,?,?,?,0,1)');
+            $insert=$fixture->pdo->prepare('INSERT OR IGNORE INTO forum_threads(id,category_id,create_key,title,body_text,is_locked,revision) VALUES (?,30,?,?,?,0,1)');
             $count = isset($input['seedCount']) && is_int($input['seedCount']) ? min(80,max(1,$input['seedCount'])) : 27;
             for ($id=200;$id<200+$count;$id++) { $insert->execute([$id,str_pad(dechex($id),32,'0',STR_PAD_LEFT),'Paged discussion '.$id,'Saved opening '.$id]); }
         }

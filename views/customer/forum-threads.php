@@ -4,10 +4,12 @@ $threadSearch ??= '';
 $threadSearchInvalid ??= false;
 $threadLockFilter ??= '';
 $threadLockFilterInvalid ??= false;
-$threadFilterInvalid = $threadSearchInvalid || $threadLockFilterInvalid;
-$hasThreadFilters = $threadSearch !== '' || $threadLockFilter !== '';
-$threadUrl = static function (?int $categoryId, string $search, ?int $cursor = null, ?string $lock = null) use ($forumPath, $threadLockFilter): string {
-    $query = array_filter(['category' => $categoryId, 'q' => $search, 'before' => $cursor, 'lock'=>$lock ?? $threadLockFilter],
+$threadFollowupFilter ??= '';
+$threadFollowupInvalid ??= false;
+$threadFilterInvalid = $threadSearchInvalid || $threadLockFilterInvalid || $threadFollowupInvalid;
+$hasThreadFilters = $threadSearch !== '' || $threadLockFilter !== '' || $threadFollowupFilter !== '';
+$threadUrl = static function (?int $categoryId, string $search, ?int $cursor = null, ?string $lock = null, ?string $followup = null) use ($forumPath, $threadLockFilter, $threadFollowupFilter): string {
+    $query = array_filter(['category' => $categoryId, 'q' => $search, 'before' => $cursor, 'lock'=>$lock ?? $threadLockFilter, 'follow_up'=>$followup ?? $threadFollowupFilter],
         static fn (mixed $value): bool => $value !== null && $value !== '');
     return $forumPath . '/threads' . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
 };
@@ -57,8 +59,16 @@ $activeCategoryId = $category === null ? null : (int) $category['id'];
         <?php if ($threadSearchInvalid): ?>
             <p class="mb-0 mt-2" id="forum-search-error" role="alert">That search could not be run. Enter up to 120 characters or clear the search to see all threads in this view.</p>
         <?php endif; ?>
+        <?php if ($threadFollowupFilter !== ''): ?><input type="hidden" name="follow_up" value="<?= e($threadFollowupFilter) ?>"><?php endif; ?>
+        <?php if ($threadFollowupInvalid): ?><p id="forum-followup-filter-error" role="alert">Choose a follow-up filter below. No thread results are shown until the filter is corrected.</p><?php endif; ?>
     </form>
     </details>
+    <nav class="d-flex flex-wrap align-items-center gap-3 mb-3" aria-label="Thread follow-up">
+        <?php foreach ([''=>'Any follow-up state','needs'=>'Needs follow-up','done'=>'Follow-up done'] as $state=>$label): ?>
+            <a class="site-link d-inline-flex align-items-center" style="min-height:44px"
+               href="<?= e($threadUrl($activeCategoryId,$threadSearch,followup:$state)) ?>"<?= !$threadFollowupInvalid && $threadFollowupFilter === $state ? ' aria-current="true"' : '' ?>><?= e($label) ?></a>
+        <?php endforeach; ?>
+    </nav>
 
     <?php if (!empty($threadCategoryLinks)): ?>
         <details class="border rounded p-3 mb-4">
@@ -78,7 +88,7 @@ $activeCategoryId = $category === null ? null : (int) $category['id'];
         <section class="site-empty-state" aria-labelledby="forum-thread-empty">
             <h2 class="h5" id="forum-thread-empty"><?= $hasThreadFilters ? ($before === null ? 'No matching threads' : 'No older matches') : ($before === null ? 'No threads yet' : 'No older threads') ?></h2>
             <?php if ($hasThreadFilters): ?>
-                <p class="mb-0">Try another title or lock status, or clear a filter.</p>
+                <p class="mb-0">Try another title, lock or follow-up status, or clear a filter.</p>
             <?php elseif ($before === null && $category === null && !$threadFilterInvalid): ?>
                 <?php $activeChoices = array_filter($threadCategoryLinks ?? [], static fn (array $entry): bool => !$entry['archived']); ?>
                 <?php if ($activeChoices !== []): ?>
@@ -100,7 +110,7 @@ $activeCategoryId = $category === null ? null : (int) $category['id'];
         <ul class="forum-threads">
             <?php $threadRenderer = new \App\Services\ForumThreadRenderer(); ?>
             <?php foreach ($threads as $entry): ?>
-                <?= $threadRenderer->render((int) $service['id'], $entry, titleSearch: $threadSearch, cursor: $before, fromAllThreads: $activeCategoryId === null, lockFilter: $threadLockFilter) ?>
+                <?= $threadRenderer->render((int) $service['id'], $entry, titleSearch: $threadSearch, cursor: $before, fromAllThreads: $activeCategoryId === null, lockFilter: $threadLockFilter, followupFilter: $threadFollowupFilter) ?>
             <?php endforeach; ?>
         </ul>
     <?php endif; ?>
