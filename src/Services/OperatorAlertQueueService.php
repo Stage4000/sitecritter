@@ -65,12 +65,13 @@ final class OperatorAlertQueueService
             $params['now'] = gmdate('Y-m-d H:i:s');
         }
         if ($before !== null) { $where[] = 'oa.id < :before'; $params['before'] = $before; }
+        /** @var list<array<mixed>> $rows PDO::FETCH_ASSOC returns a row list. */
         $rows = $this->query(self::ROWS . ($where === [] ? '' : ' WHERE ' . implode(' AND ', $where))
             . ' ORDER BY oa.id DESC LIMIT ' . (self::PAGE_SIZE + 1), $params)->fetchAll(PDO::FETCH_ASSOC);
         $hasOlder = count($rows) > self::PAGE_SIZE;
         $alerts = array_map(OperatorAlertProjection::alert(...), array_slice($rows, 0, self::PAGE_SIZE));
         return ['filters' => $filters, 'alerts' => $alerts, 'before' => $before,
-            'patterns' => $this->patterns(array_values($alerts)),
+            'patterns' => $this->patterns($alerts),
             'nextBefore' => $hasOlder ? $alerts[self::PAGE_SIZE - 1]['id'] : null];
     }
 

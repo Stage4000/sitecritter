@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-/** Read-only grouping of visible alert records by a fixed job type label and severity. */
+/**
+ * Read-only grouping of visible alert records by a fixed job type label and severity.
+ *
+ * @psalm-api Called when the protected operator alert queue is displayed.
+ * @psalm-type AlertGroup = array{label:string,severity:string,count:int,first:?string,last:?string,highestAlertId:int}
+ * @phpstan-type AlertGroup array{label:string,severity:string,count:int,first:?string,last:?string,highestAlertId:int}
+ */
 final class OperatorAlertPatterns
 {
     private const LABELS = [
@@ -23,13 +29,15 @@ final class OperatorAlertPatterns
     /**
      * @param list<array<mixed>> $alerts projected, caller-authorized current page only
      * @param array<int,string> $jobTypes exact recorded type for related jobs
-     * @return list<array{label:string,severity:string,count:int,first:?string,last:?string,highestAlertId:int}>
+     * @return list<AlertGroup>
      */
     public static function group(array $alerts, array $jobTypes): array
     {
+        /** @var array<string,AlertGroup> $groups */
         $groups = [];
         foreach ($alerts as $alert) {
-            if ($alert['source'] !== 'job_queue' || $alert['jobAvailable'] !== true || $alert['jobId'] === null) {
+            if (($alert['source'] ?? null) !== 'job_queue' || ($alert['jobAvailable'] ?? null) !== true
+                || !is_int($alert['jobId'] ?? null) || !is_string($alert['severity'] ?? null) || !is_int($alert['id'] ?? null)) {
                 continue;
             }
             $type = $jobTypes[$alert['jobId']] ?? '';
@@ -40,7 +48,7 @@ final class OperatorAlertPatterns
             $severity = $alert['severity'];
             $id = $alert['id'];
             $key = $type . ':' . $severity;
-            $time = $alert['createdAt'];
+            $time = is_string($alert['createdAt'] ?? null) ? $alert['createdAt'] : null;
             $group = $groups[$key] ?? ['label'=>$label, 'severity'=>$severity, 'count'=>0,
                 'first'=>null, 'last'=>null, 'highestAlertId'=>$id];
             ++$group['count'];
