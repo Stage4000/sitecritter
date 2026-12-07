@@ -230,11 +230,16 @@ class SslService
     private function activateCertificate(array $certificate, bool $renewal): void
     {
         $certificateId = (int) $certificate['id'];
+        /** @var mixed $domainName */
+        $domainName = $certificate['domain_name'] ?? null;
+        if (!is_string($domainName) || $domainName === '') {
+            throw new RuntimeException('The saved SSL certificate has no hostname.');
+        }
         $pdo = $this->app->db()->pdo();
         $policy = new CertificateRenewalPolicy();
         $material = $this->issueCertificateMaterial($certificate, $renewal);
         $issuedAt = (string) ($material['issued_at'] ?? date('Y-m-d H:i:s'));
-        $expiresAt = (string) ($material['expires_at'] ?? date('Y-m-d H:i:s', strtotime('+90 days')));
+        $expiresAt = (string) ($material['expires_at'] ?? (new DateTimeImmutable('+90 days'))->format('Y-m-d H:i:s'));
         $provider = (string) ($material['provider'] ?? $this->certificateProvider());
 
         if (!$pdo->beginTransaction()) {
@@ -249,7 +254,7 @@ class SslService
                     $reserve->execute([$certificateId]);
                 }
                 $current = $this->initialTarget($pdo, $certificateId, (int) $certificate['domain_id'], (int) $certificate['service_id'], true);
-                if ($current['domain_name'] !== $certificate['domain_name']) {
+                if ($current['domain_name'] !== $domainName) {
                     throw new RuntimeException('The SSL request domain changed during issuance.');
                 }
                 if ($current['status'] === 'active') {
@@ -291,7 +296,7 @@ class SslService
             $event->execute([
                 'service_id' => $certificate['service_id'],
                 'event_type' => $renewal ? 'ssl_renewed' : 'ssl_issued',
-                'message' => ($renewal ? 'SSL renewed for ' : 'SSL issued for ') . $certificate['domain_name'],
+                'message' => ($renewal ? 'SSL renewed for ' : 'SSL issued for ') . $domainName,
             ]);
 
             $this->app->audit()->log(null, $renewal ? 'ssl.renewed' : 'ssl.issued', 'certificate', $certificateId, [
