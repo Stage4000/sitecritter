@@ -852,6 +852,26 @@ test('custom website operations guide new domains without Builder or false uploa
     assert.equal(await guide.count(),0);
     assert.equal(await page.locator('#website').getByRole('heading',{name:'Payment is needed',exact:true}).count(),1);
 });
+test('owned website setup progress distinguishes payment, preparation, and public access',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    const website=page.locator('#website');
+    const progress=website.getByRole('list',{name:'Website setup progress'});
+    await page.goto(origin+'/services/24#website');
+    assert.match(await progress.locator('[aria-current=step]').innerText(),/Payment: Needed/);
+    assert.equal(await website.getByRole('link',{name:'View invoices for this service',exact:true}).getAttribute('href'),'/dashboard?invoice_service=24#invoices');
+    assert.equal(await website.locator('form').count(),0);
+    await page.goto(origin+'/services/24?setup_fixture=support#website');
+    assert.equal(await website.getByRole('link',{name:'View invoices for this service',exact:true}).count(),0);
+    await page.goto(origin+'/services/10?setup_fixture=preparing#website');
+    assert.match(await progress.locator('[aria-current=step]').innerText(),/Hosting preparation: In progress/);
+    await page.goto(origin+'/services/10#website');
+    assert.match(await progress.locator('[aria-current=step]').innerText(),/Public access: Still needs verification/);
+    assert.match(await progress.innerText(),/Payment: Confirmed on record/);
+    assert.equal(await website.getByRole('link',{name:'Review the launch checklist',exact:true}).getAttribute('href'),'#site-health');
+    await fits(page);
+    await page.goto(origin+'/services/23#website');
+    assert.equal(await progress.count(),0,'An active legacy site must not be presented as a new setup');
+});
 test('saved email DNS checklist distinguishes a missing or sample record on a phone',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/11?mail_dns_fixture=1#mail-connection');

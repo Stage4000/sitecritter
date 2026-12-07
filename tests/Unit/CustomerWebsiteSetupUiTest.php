@@ -4,7 +4,7 @@ declare(strict_types=1);
 return [
     'website setup tells customers what they can do before their site is available' => static function (): void {
         foreach ([
-            ['awaiting_payment', null, 'Payment is needed', '/dashboard#invoices'],
+            ['awaiting_payment', null, 'Payment is needed', '/dashboard?invoice_service=71#invoices'],
             ['queued', null, 'Your website is being prepared', null],
             ['provisioning', null, 'Your website is being prepared', null],
             ['reactivating', null, 'Your website is being prepared', null],
@@ -17,7 +17,8 @@ return [
             ['provisioning_failed', null, 'Website setup needs attention', null],
             ['unknown', null, 'Website details are not available yet', null],
         ] as [$status, $hold, $message, $link]) {
-            $service = ['status' => $status, 'suspension_reason' => $hold];
+            $service = ['id' => 71, 'status' => $status, 'suspension_reason' => $hold];
+            $showServiceInvoices = true;
             ob_start();
             try {
                 require dirname(__DIR__, 2) . '/views/customer/partials/website-setup-pending.php';
@@ -37,6 +38,30 @@ return [
             test_assert_true(!str_contains($html, 'run the worker') && !str_contains($html, '<form'));
             test_assert_same($link === null ? 0 : 1, substr_count($html, 'href="'));
             if ($link !== null) test_assert_true(str_contains($html, 'href="' . $link . '"'));
+            $stage = match ($status) {
+                'awaiting_payment' => 'Payment',
+                'queued', 'provisioning', 'reactivating' => 'Hosting preparation',
+                'runtime_ready' => 'Public access',
+                default => null,
+            };
+            test_assert_same($stage === null ? 0 : 1, substr_count($html, 'aria-current="step"'));
+            if ($stage !== null) {
+                test_assert_true((bool) preg_match('~aria-current="step">\s*<strong>' . $stage . ':</strong>~', $html));
+            }
         }
+    },
+    'website setup keeps the invoice shortcut out of an unauthorized support view' => static function (): void {
+        $service = ['id' => 71, 'status' => 'awaiting_payment'];
+        $showServiceInvoices = false;
+        ob_start();
+        try {
+            require dirname(__DIR__, 2) . '/views/customer/partials/website-setup-pending.php';
+            $html = (string) ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        test_assert_true(str_contains($html, 'Payment is needed'));
+        test_assert_true(str_contains($html, 'aria-current="step"'));
+        test_assert_true(!str_contains($html, 'href=') && !str_contains($html, 'invoice_service='));
     },
 ];
