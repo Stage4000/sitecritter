@@ -24,12 +24,15 @@ class FormService
         OR (m.page_id IS NULL AND m.source_page_id > 0 AND m.source_page_title IS NOT NULL))';
     private const RECEIPT_PAGE_JOIN = ' LEFT JOIN website_pages p ON p.id=m.page_id AND p.website_id=m.website_id ';
     private const RECEIPT_TITLE = 'COALESCE(m.source_page_title, p.title) AS page_title';
+    /** @var string */
     private const FOLDER_COUNT_JOIN = ' INNER JOIN websites w ON w.id=m.website_id
         INNER JOIN services s ON s.id=w.service_id
         LEFT JOIN form_delivery_intents d ON d.submission_id=m.id AND d.website_id=w.id
             AND d.service_id=s.id AND d.customer_id=s.customer_id ';
+    /** @var string */
     private const FOLDER_COUNT_SCOPE = "s.id=:service AND s.customer_id=:customer AND w.id=:website
         AND s.service_type='website_hosting' AND " . self::RECEIPT_SCOPE;
+    /** @var string */
     private const ATTENTION_STATE = "d.state IN ('failed_preflight', 'unknown')";
 
     public function __construct(private readonly Application $app)
