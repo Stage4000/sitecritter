@@ -409,6 +409,9 @@ class CustomerController
         return $actor;
     }
 
+    /** Entry point registered by the service-detail router.
+     * @psalm-api
+     */
     public function serviceDetail(Request $request): Response
     {
         if ($request->input('download_dns') === '1') {
