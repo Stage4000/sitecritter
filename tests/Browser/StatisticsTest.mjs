@@ -59,6 +59,7 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false,colorScheme,reducedMotion:'reduce'});
         t.after(()=>context.close());
         const requests=[]; const contrastEvidence=[];
+        let fixture='custom-hosting';
         await context.route('**/*',async route=>{
             const url=new URL(route.request().url());
             assert.equal(route.request().method(),'GET','The custom-site journey must never submit a hosting, connection or collection action.');
@@ -72,7 +73,7 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
                 const file=new URL('../../public'+url.pathname,import.meta.url);
                 return route.fulfill({body:readFileSync(file),contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.svg')?'image/svg+xml':url.pathname.endsWith('.png')?'image/png':'image/webp'});
             }
-            const result=spawnSync(process.env.PHP_BINARY || 'php',[fileURLToPath(new URL('./statistics-fixture.php',import.meta.url)),url.pathname+url.search,'custom-hosting'],{encoding:'utf8'});
+            const result=spawnSync(process.env.PHP_BINARY || 'php',[fileURLToPath(new URL('./statistics-fixture.php',import.meta.url)),url.pathname+url.search,fixture],{encoding:'utf8'});
             assert.equal(result.status,0,result.stderr); assert.equal(result.stderr,'');
             const value=JSON.parse(result.stdout);
             assert.equal(value.noWebsiteRecord,true); assert.equal(value.writes,0); assert.equal(value.observations,0);
@@ -135,6 +136,18 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         await activate(nav.getByRole('link',{name:'Statistics',exact:true}).filter({visible:true}),'https://statistics.example.test/services/10/statistics');
         await activate(page.locator('.stats-head').getByRole('link',{name:'Website overview',exact:false}),'https://statistics.example.test/services/10');
         assert.ok(requests.includes('/services/10/connection'));
+        fixture='saved-pilot';
+        await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02');
+        assert.equal(await page.locator('#statistics-status').textContent(),'Historical saved totals');
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
+        assert.deepEqual(await page.getByRole('table').locator('tbody td').allTextContents(),['0','0','12','18']);
+        assert.match(await page.locator('.stats-dates').innerText(),/Sampling: Not supplied/);
+        assert.match(await page.locator('#statistics').innerText(),/This pilot saves only daily totals/);
+        await assertTextContrast(page,'#statistics','saved-pilot',contrastEvidence);
+        await activate(page.getByRole('link',{name:'Previous period',exact:true}),url=>url.searchParams.get('start')==='2026-09-29');
+        assert.equal(await page.locator('#statistics-status').textContent(),'No saved totals for these dates');
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
         if(process.env.STATISTICS_CONTRAST_DIR)writeFileSync(resolve(process.env.STATISTICS_CONTRAST_DIR,`custom-${width}-${colorScheme}.json`),JSON.stringify({requests,contrastEvidence},null,2)+'\n');
     });
 }

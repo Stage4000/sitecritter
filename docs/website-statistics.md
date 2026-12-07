@@ -25,10 +25,10 @@ events are operational records, not a visitor data source. Open Builder release
 PR #97 is independent. The existing site ownership query model, workspace colors,
 PHP test harness and Chromium workflow are reused; no provider is introduced.
 
-Production application code always returns **Collection not connected**, unknown
+With the pilot disconnected (the default), application code returns **Collection not connected**, unknown
 sampling/update time, null totals and missing daily buckets. Query parameters
 cannot select a fixture or a source. No demo metrics ship as real traffic.
-There is no collector, injection, migration, ingestion endpoint, visitor store,
+There is no collector, injection, ingestion endpoint, visitor store,
 cache, export, background work or external request. Browser fixture entry points
 are CLI-only and populated previews are explicitly labelled synthetic.
 
@@ -129,4 +129,31 @@ This proves the isolated path only: the allowlists, time, day tokens and
 bot/internal classifications are furnished by the test job. It neither captures
 live traffic nor establishes a production source, a real-host latency budget,
 retention and deletion procedures, or privacy notice and consent acceptance.
-The customer Statistics controller remains disconnected.
+The customer Statistics controller remains disconnected by default.
+
+
+## Read-only daily totals pilot
+
+The optional pilot prepares an aggregate-only reader for a single server-pinned
+hosting service. It is disabled when STATISTICS_PILOT_SERVICE is absent, zero or
+invalid. Do not enable it in a shared or production environment without approval
+for the source, data handling and retention. Migration 097 adds an empty table;
+nothing in the application inserts or updates it. There is no ingest, import,
+collector, backfill, provider request or site-delivery dependency in this slice.
+Use disposable fixtures only until source and operational acceptance are complete.
+
+The stored identity is the exact service, current customer and website row (or
+zero when a raw site has no website row). The read rechecks the ownership and
+website binding in the same statement, enforces the selected date window and
+exact reporting timezone, and sends private no-store headers. A raw site does
+not need to enroll in Builder. A future writer must invalidate old rows before a
+site is repurposed without changing its service or website ID; this is not a
+replacement for source identity, deletion or privacy approval.
+
+The pilot accepts only finalized completed-day counts, with a strict local
+midnight boundary, capped values and a UTC finalization time. A known zero is
+displayed as zero. Missing current or previous rows withhold the corresponding
+totals; missing ranges, broken storage and stale historical totals are distinct
+states. It deliberately carries no page ranking, paths, URLs, visitor identifiers,
+sampling claim or filtering claim. Publisher integration and genuine collection
+accuracy remain separate.

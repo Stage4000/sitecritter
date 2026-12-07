@@ -82,7 +82,8 @@ final class SiteConnectionFixture
     private readonly bool $hadUri;
     private readonly mixed $priorUri;
 
-    public function __construct(?PDO $pdo=null,bool $createSchema=true)
+    /** @param array<string,mixed> $config */
+    public function __construct(?PDO $pdo=null,bool $createSchema=true,array $config=[])
     {
         $this->hadSession=array_key_exists('_SESSION',$GLOBALS);$this->priorSession=$GLOBALS['_SESSION']??null;
         $this->hadUri=array_key_exists('REQUEST_URI',$_SERVER);$this->priorUri=$_SERVER['REQUEST_URI']??null;
@@ -95,12 +96,12 @@ final class SiteConnectionFixture
             $now=fn():string=>$this->now->format('Y-m-d H:i:s');
             if($this->pdo instanceof \Pdo\Sqlite) {$this->pdo->createFunction('NOW',$now);} else {$this->pdo->sqliteCreateFunction('NOW',$now);}
         }
-        $this->app=new class($this) extends Application {
+        $this->app=new class($this,$config) extends Application {
             private readonly Database $fixtureDatabase;
             private readonly AuthService $fixtureAuth;
-            public function __construct(private readonly SiteConnectionFixture $fixture)
+            public function __construct(private readonly SiteConnectionFixture $fixture,array $config)
             {
-                parent::__construct(['name'=>'SiteCritter','url'=>'https://panel.example.invalid','paths'=>['views'=>dirname(__DIR__,2).'/views']]);
+                parent::__construct($config+['name'=>'SiteCritter','url'=>'https://panel.example.invalid','paths'=>['views'=>dirname(__DIR__,2).'/views']]);
                 $this->fixtureDatabase=new class($fixture->pdo) extends Database {
                     public function __construct(private readonly PDO $connection) {parent::__construct([]);}
                     public function pdo():PDO {return $this->connection;}

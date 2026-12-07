@@ -8,6 +8,7 @@ use App\Http\Response;
 use App\Services\StatisticsAggregate;
 use App\Services\BuilderEnrollmentPolicy;
 use App\Services\StatisticsPeriod;
+use App\Services\StatisticsSavedDays;
 use DateTimeImmutable;
 use DomainException;
 use PDO;
@@ -40,10 +41,20 @@ final class StatisticsController
         $now = new DateTimeImmutable('now');
         try { $period = new StatisticsPeriod($request->all(), $now); }
         catch (DomainException $error) { $period = new StatisticsPeriod([], $now); $notice = $error->getMessage() . ' Showing the default last 7 completed days in UTC.'; $status = 422; }
-        // There is deliberately no live source adapter, sample-data switch or query override.
+        $report = StatisticsAggregate::unavailable($period);
+        // Server-side service pin. This route never writes statistics or chooses a source from user input.
+        if ($status === 200 && $this->app->config('statistics_pilot_service', 0) === $service) {
+            try {
+                $report = StatisticsSavedDays::report($this->app->db()->pdo(), $service, $customer, (int) $site['website_id'], $period, $now);
+            } catch (\Throwable) {
+                $report = StatisticsSavedDays::emptyReport($period, 'savedDaysError');
+                $status = 503;
+            }
+        }
         return $this->app->render('customer/statistics', ['site'=>$site, 'service'=>$site, 'workspaceSection'=>'statistics',
             'workspaceHasSiteRecord'=>$site['website_id'] !== null,
             'canEdit'=>BuilderEnrollmentPolicy::allows($site + ['website'=>['builder_enrolled'=>$site['builder_enrolled']]]), 'period'=>$period,
-            'report'=>StatisticsAggregate::unavailable($period), 'notice'=>$notice], $status);
+            'report'=>$report, 'notice'=>$notice], $status)
+            ->withHeaders(['Cache-Control'=>'private, no-store']);
     }
 }

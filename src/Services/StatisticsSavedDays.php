@@ -1,0 +1,77 @@
+<?php
+declare(strict_types=1);
+namespace App\Services;
+
+use DateTimeImmutable;
+use DateTimeZone;
+use DomainException;
+use PDO;
+
+final class StatisticsSavedDays
+{
+    /** Reads a maximum of 62 finalized daily rows tied to current ownership and website binding.
+     * @return array<mixed>
+     */
+    public static function report(PDO $pdo, int $service, int $customer, int $website, StatisticsPeriod $period, DateTimeImmutable $now): array
+    {
+        $query = $pdo->prepare("SELECT a.local_date, a.views, a.visitor_days, a.finalized_at_utc
+            FROM website_statistics_pilot_days a
+            JOIN services s ON s.id=a.service_id AND s.customer_id=a.customer_id AND s.service_type='website_hosting'
+            LEFT JOIN websites w ON w.service_id=s.id
+            WHERE a.service_id=:service AND a.customer_id=:customer AND a.website_binding=:website
+              AND a.website_binding=COALESCE(w.id,0) AND a.reporting_zone=:zone
+              AND a.local_date BETWEEN :first AND :last
+            ORDER BY a.local_date LIMIT 63");
+        $query->execute(['service'=>$service,'customer'=>$customer,'website'=>$website,'zone'=>$period->timezone,
+            'first'=>$period->previousStart->format('Y-m-d'),'last'=>$period->end->format('Y-m-d')]);
+        $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+        if ($rows === []) {
+            return self::emptyReport($period, 'noSavedDays');
+        }
+        $currentDates = $period->dates();
+        $priorDates = $period->dates(true);
+        $allowed = array_fill_keys(array_merge($currentDates, $priorDates), true);
+        $utc = new DateTimeZone('UTC');
+        $zone = new DateTimeZone($period->timezone);
+        $saved = [];
+        $latest = null;
+        foreach ($rows as $row) {
+            $date = $row['local_date'];
+            $views = filter_var($row['views'], FILTER_VALIDATE_INT, ['options'=>['min_range'=>0,'max_range'=>100000000]]);
+            $visitors = filter_var($row['visitor_days'], FILTER_VALIDATE_INT, ['options'=>['min_range'=>0,'max_range'=>100000000]]);
+            $stamp = $row['finalized_at_utc'];
+            $finalized = is_string($stamp) ? DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $stamp, $utc) : false;
+            if (!is_string($date) || !isset($allowed[$date]) || isset($saved[$date]) || $views === false
+                || $visitors === false || $visitors > $views || !$finalized || $finalized->format('Y-m-d H:i:s') !== $stamp
+                || $finalized > $now || $finalized < (new DateTimeImmutable($date, $zone))->modify('+1 day')) {
+                throw new DomainException('Invalid saved daily statistics.');
+            }
+            $saved[$date] = ['date'=>$date,'views'=>$views,'visitors'=>$visitors];
+            // The freshest saved selected day represents when this period was last finalized.
+            if (in_array($date, $currentDates, true) && ($latest === null || $finalized > $latest)) {
+                $latest = $finalized;
+            }
+        }
+        $daily = static fn(array $dates): array => array_map(
+            static fn (string $date): array => $saved[$date] ?? ['date'=>$date,'views'=>null,'visitors'=>null],
+            $dates
+        );
+        $current = $daily($currentDates);
+        $previous = $daily($priorDates);
+        $complete = !in_array(null, array_column($current,'views'), true);
+        $priorComplete = !in_array(null, array_column($previous,'views'), true);
+        return ['state'=>!$complete ? 'partial' : ($latest !== null && $now->getTimestamp()-$latest->getTimestamp()>86400 ? 'stale' : 'ready'),
+            'savedPilot'=>true,'updated'=>$latest?->format('Y-m-d\TH:i:s\Z'),'pages'=>[],
+            'views'=>$complete ? array_sum(array_column($current,'views')) : null,
+            'visitors'=>$complete ? array_sum(array_column($current,'visitors')) : null,
+            'previousViews'=>$priorComplete ? array_sum(array_column($previous,'views')) : null,
+            'previousVisitors'=>$priorComplete ? array_sum(array_column($previous,'visitors')) : null,
+            'daily'=>$current,'previousDaily'=>$previous];
+    }
+
+    /** @return array<mixed> */
+    public static function emptyReport(StatisticsPeriod $period, string $state): array
+    {
+        return ['state'=>$state,'savedPilot'=>true] + StatisticsAggregate::unavailable($period);
+    }
+}

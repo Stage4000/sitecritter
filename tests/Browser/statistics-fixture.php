@@ -5,14 +5,21 @@ require dirname(__DIR__).'/bootstrap.php';
 require dirname(__DIR__).'/Support/BuilderSocialLinksFixture.php';
 require dirname(__DIR__).'/Support/StatisticsFixture.php';
 $mode=$argv[2] ?? 'unavailable';
-if ($mode === 'custom-hosting') {
+if (in_array($mode, ['custom-hosting','saved-pilot'], true)) {
     require dirname(__DIR__) . '/Support/SiteConnectionFixture.php';
-    $custom = new Tests\Support\SiteConnectionFixture();
+    $pilot = $mode === 'saved-pilot';
+    $custom = new Tests\Support\SiteConnectionFixture(config: $pilot ? ['statistics_pilot_service'=>10] : []);
     try {
         $custom->pdo->exec('CREATE TABLE plans(id INTEGER PRIMARY KEY,builder_enabled INTEGER);
             INSERT INTO plans VALUES(1,0);
             ALTER TABLE services ADD COLUMN plan_id INTEGER DEFAULT 1;
             ALTER TABLE websites ADD COLUMN builder_enrolled INTEGER DEFAULT 0;');
+        if ($pilot) {
+            require dirname(__DIR__) . '/Support/StatisticsSavedDaysFixture.php';
+            statistics_saved_days_schema($custom->pdo);
+            statistics_saved_day($custom->pdo, '2026-10-01', 0, 0, '2026-10-02 00:00:00');
+            statistics_saved_day($custom->pdo, '2026-10-02', 18, 12, '2026-10-03 00:00:00');
+        }
         $uri = $argv[1] ?? '/services/10';
         $path = (string) parse_url($uri, PHP_URL_PATH);
         parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
