@@ -18,7 +18,7 @@ touch /run/sc-mail-guest/fixture-postfix-used
 install -d -m 0750 -o root -g postfix /run/sc-postfix-tls
 install -m 0644 -o root -g postfix /run/sc-mail-guest/cert.pem /run/sc-postfix-tls/cert.pem
 install -m 0640 -o root -g postfix /run/sc-mail-guest/key.pem /run/sc-postfix-tls/key.pem
-cp /usr/share/postfix/main.cf.debian /etc/postfix/main.cf
+install -m 0644 /usr/share/postfix/main.cf.debian /etc/postfix/main.cf
 # Keep the distribution's Unix workers. Replace every TCP listener with our
 # single loopback-only submission service before starting the daemon.
 awk '
@@ -26,14 +26,25 @@ awk '
   !drop { print }
 ' /etc/postfix/master.cf.proto > /etc/postfix/master.cf
 printf '\n127.0.0.1:11587 inet n - n - - smtpd\n' >> /etc/postfix/master.cf
-printf 'test@alpha.example OK\ntest@beta.example OK\n' > /etc/postfix/sc-fixture-recipients
+chmod 0644 /etc/postfix/master.cf
+install -m 0640 -o root -g postfix /dev/null /etc/postfix/sc-fixture-recipient-mysql.cf
+cat > /etc/postfix/sc-fixture-recipient-mysql.cf <<SQL
+hosts = unix:/run/mysqld/mysqld.sock
+user = sc_smtp_recipient_fixture
+password = $SC_SMTP_RECIPIENT_DB
+dbname = sc_imap_fixture
+query = SELECT 1 FROM sc_native_mailbox_delivery WHERE recipient = '%s' AND BINARY recipient = BINARY '%s'
+SQL
 printf 'test@alpha.example test@alpha.example\ntest@beta.example test@beta.example\n' > /etc/postfix/sc-fixture-sender-owner
-postmap /etc/postfix/sc-fixture-recipients
 postmap /etc/postfix/sc-fixture-sender-owner
 while IFS= read -r setting; do
   case "$setting" in ''|\#*) continue;; esac
   postconf -e "$setting"
 done < mail/postfix-fixture.conf
+chmod 0644 /etc/postfix/main.cf
+chgrp postfix /etc/postfix/sc-fixture-sender-owner /etc/postfix/sc-fixture-sender-owner.db
+chmod 0640 /etc/postfix/sc-fixture-sender-owner /etc/postfix/sc-fixture-sender-owner.db
+test "$(runuser -u postfix -- postmap -q test@alpha.example mysql:/etc/postfix/sc-fixture-recipient-mysql.cf)" = 1
 postfix check
 postfix start
 for _ in $(seq 1 40); do
@@ -42,5 +53,6 @@ for _ in $(seq 1 40); do
 done
 test "$(ss -H -ltn | awk '{print $4}' | sort)" = "$(printf '127.0.0.1:11430\n127.0.0.1:11587')"
 timeout 120s python3 mail/submission.py
+timeout 120s python3 mail/smtp-recipient.py
 postfix stop
 test "$(ss -H -ltn | awk '{print $4}')" = 127.0.0.1:11430

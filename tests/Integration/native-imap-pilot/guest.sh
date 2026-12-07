@@ -31,14 +31,14 @@ opts=(-o Dir::Etc::sourcelist=/var/tmp/sc-mail-apt.list -o Dir::Etc::sourceparts
 export DEBIAN_FRONTEND=noninteractive
 apt-get "${opts[@]}" update
 printf 'postfix postfix/main_mailer_type select No configuration\npostfix postfix/mailname string smtp.fixture.example\n' | debconf-set-selections
-apt-get "${opts[@]}" -y --no-install-recommends install dovecot-core dovecot-imapd dovecot-mysql dovecot-lmtpd postfix
+apt-get "${opts[@]}" -y --no-install-recommends install dovecot-core dovecot-imapd dovecot-mysql dovecot-lmtpd postfix postfix-mysql
 if test ! -d /var/spool/postfix/private; then install -d -m 0700 -o postfix -g root /var/spool/postfix/private; fi
 dovecot --version
 test -z "$(ss -H -ltn)"
 printf '[mysqld]\nskip-networking\n' >/etc/mysql/mariadb.conf.d/99-sc-imap-fixture.cnf
 systemctl start mariadb.service
 test -z "$(ss -H -ltn)"
-for name in SC_FIRST SC_SECOND SC_ROTATED SC_DB SC_LMTP_DB; do printf -v "$name" '%s' "$(openssl rand -hex 24)"; export "$name"; done
+for name in SC_FIRST SC_SECOND SC_ROTATED SC_DB SC_LMTP_DB SC_SMTP_RECIPIENT_DB; do printf -v "$name" '%s' "$(openssl rand -hex 24)"; export "$name"; done
 hash1="$(php -r 'echo password_hash(getenv("SC_FIRST"), PASSWORD_DEFAULT);')"
 hash2="$(php -r 'echo password_hash(getenv("SC_SECOND"), PASSWORD_DEFAULT);')"
 mysql=(mariadb --protocol=socket)
@@ -60,6 +60,8 @@ CREATE USER 'sc_imap_fixture'@'localhost' IDENTIFIED BY '$SC_DB';
 GRANT SELECT (email_address, password_hash, mailbox_home, quota_mb) ON sc_imap_fixture.sc_native_imap_eligible TO 'sc_imap_fixture'@'localhost';
 CREATE USER 'sc_lmtp_fixture'@'localhost' IDENTIFIED BY '$SC_LMTP_DB';
 GRANT SELECT (recipient, canonical_inbox, mailbox_home, quota_mb) ON sc_imap_fixture.sc_native_mailbox_delivery TO 'sc_lmtp_fixture'@'localhost';
+CREATE USER 'sc_smtp_recipient_fixture'@'localhost' IDENTIFIED BY '$SC_SMTP_RECIPIENT_DB';
+GRANT SELECT (recipient) ON sc_imap_fixture.sc_native_mailbox_delivery TO 'sc_smtp_recipient_fixture'@'localhost';
 SQL
 install -d -m 0700 /run/sc-mail-guest /run/sc-mail-apt-private
 printf '[client]\nuser=sc_imap_fixture\npassword=%s\n' "$SC_DB" >/run/sc-mail-apt-private/db.cnf
@@ -74,6 +76,12 @@ test "$("${delivery_reader[@]}" -e 'SELECT COUNT(recipient) FROM sc_native_mailb
 if "${delivery_reader[@]}" -e 'SELECT password_hash FROM sc_native_imap_eligible' >/dev/null 2>&1; then exit 1; fi
 if "${delivery_reader[@]}" -e 'SELECT password_hash FROM mailboxes' >/dev/null 2>&1; then exit 1; fi
 if "${delivery_reader[@]}" -e 'UPDATE sc_native_mailbox_delivery SET recipient=recipient' >/dev/null 2>&1; then exit 1; fi
+printf '[client]\nuser=sc_smtp_recipient_fixture\npassword=%s\n' "$SC_SMTP_RECIPIENT_DB" >/run/sc-mail-apt-private/smtp-recipient.cnf
+smtp_reader=(mariadb --defaults-extra-file=/run/sc-mail-apt-private/smtp-recipient.cnf --protocol=socket -N sc_imap_fixture)
+test "$("${smtp_reader[@]}" -e 'SELECT COUNT(recipient) FROM sc_native_mailbox_delivery')" = 2
+for denied in 'SELECT mailbox_home FROM sc_native_mailbox_delivery' 'SELECT canonical_inbox FROM sc_native_mailbox_delivery' 'SELECT password_hash FROM mailboxes' 'UPDATE sc_native_mailbox_delivery SET recipient=recipient'; do
+ if "${smtp_reader[@]}" -e "$denied" >/dev/null 2>&1; then exit 1; fi
+done
 install -d -m 0755 /run/sc-mail-pilot /run/sc-lmtp-pilot
 for entry in '12 alpha Alpha' '22 beta Beta'; do
   read -r service zone subject <<<"$entry"
