@@ -12,31 +12,38 @@ $certificateNow = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $certificateDomainId = (int) ($certificate['domain_id'] ?? 0);
         $certificateDomain = $certificateDomains[$certificateDomainId] ?? null;
         $certificateStatus = (string) $certificate['status'];
-        $rawExpiry = $certificate['expires_at'] ?? null;
+        $provider = $certificate['provider'] ?? null;
+        $issuer = \App\Services\CertificateEvidence::issuer($provider);
+        $unverifiedActive = $certificateStatus === 'active' && $issuer !== 'issued';
+        $rawExpiry = $unverifiedActive ? null : ($certificate['expires_at'] ?? null);
         $expiry = $certificateStatus === 'active' ? \App\Support\SavedTimestamp::parse($rawExpiry) : null;
         $expired = $expiry !== null && $expiry <= $certificateNow;
         $expiryUnknown = $certificateStatus === 'active' && $expiry === null;
         $statusLabel = match (true) {
+            $unverifiedActive && $issuer === 'simulated' => 'Simulation only',
+            $unverifiedActive => 'Issuer unverified',
             $expired => 'Expired on record',
             $expiryUnknown => 'Expiry unknown',
             $certificateStatus === 'active' => 'Recorded active',
             default => ucfirst($certificateStatus),
         };
-        $statusStyle = $expired ? 'failed' : ($expiryUnknown ? 'pending' : $certificateStatus);
+        $statusStyle = $expired ? 'failed' : (($expiryUnknown || $unverifiedActive) ? 'pending' : $certificateStatus);
         $recordedFailure = $certificateStatus === 'failed' || !empty($certificate['last_error']);
         ?>
         <div class="border rounded p-3 bg-white">
             <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-2">
                 <div>
                     <h3 class="h6 text-break mb-0"><?= e($certificate['common_name']) ?></h3>
-                    <div class="small text-muted text-break">Provider: <?= e($certificate['provider']) ?></div>
+                    <div class="small text-muted text-break">Provider: <?= e(is_string($provider) && $provider !== '' ? $provider : 'Not recorded') ?></div>
                 </div>
                 <span class="<?= e(status_class($statusStyle)) ?>"><?= e($statusLabel) ?></span>
             </div>
-            <?php if (!empty($certificate['issued_at'])): ?>
+            <?php if (!$unverifiedActive && !empty($certificate['issued_at'])): ?>
                 <div class="small text-muted">Issued: <?= e((string) $certificate['issued_at']) ?></div>
             <?php endif; ?>
-            <?php if ($expiryUnknown): ?>
+            <?php if ($unverifiedActive): ?>
+                <p class="small mb-1">This saved record does not establish real issuance or verify live HTTPS.</p>
+            <?php elseif ($expiryUnknown): ?>
                 <p class="small mb-1">No usable expiration date is saved. This record does not verify live HTTPS.</p>
             <?php elseif (is_string($rawExpiry) && $rawExpiry !== ''): ?>
                 <div class="small text-muted"><?= $expired ? 'Recorded expiry:' : 'Expires:' ?> <?= e($rawExpiry) ?></div>
