@@ -27,7 +27,7 @@
         $isEmailService = $service['service_type'] === 'email_service';
         $emailDirectory = $emailDirectoryFilters ?? \App\Services\EmailDirectorySearch::apply($service, null, null);
         $isWebsiteService = $service['service_type'] === 'website_hosting';
-        $tlsTarget = \App\Services\SslService::primaryRequestTarget($isWebsiteService ? $service['domains'] : []);
+        $tlsTarget = \App\Services\PrimarySslRequest::primaryRequestTarget($isWebsiteService ? array_filter($service['domains'], 'is_array') : []);
         $primaryTlsDomain = $tlsTarget['domain'];
         $certificateRequests = [];
         if ($isWebsiteService) {

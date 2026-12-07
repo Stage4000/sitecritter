@@ -2,27 +2,28 @@
 
 declare(strict_types=1);
 
+use App\Services\PrimarySslRequest;
 use App\Services\SslService;
 
 return [
     'primary SSL requests do not guess between missing, ambiguous or changed domain records' => static function (): void {
         $domains = [['id'=>11,'is_primary'=>'1'],['id'=>12,'is_primary'=>0]];
-        test_assert_same(11, SslService::requestedDomainId($domains, null, false));
-        test_assert_same(11, SslService::requestedDomainId($domains, '11', true));
-        test_assert_throws(static fn () => SslService::requestedDomainId([], null, false), RuntimeException::class, 'Attach');
-        test_assert_throws(static fn () => SslService::requestedDomainId($domains, '12', true), RuntimeException::class, 'changed');
+        test_assert_same(11, PrimarySslRequest::requestedDomainId($domains, null, false));
+        test_assert_same(11, PrimarySslRequest::requestedDomainId($domains, '11', true));
+        test_assert_throws(static fn () => PrimarySslRequest::requestedDomainId([], null, false), RuntimeException::class, 'Attach');
+        test_assert_throws(static fn () => PrimarySslRequest::requestedDomainId($domains, '12', true), RuntimeException::class, 'changed');
         $domains[1]['is_primary'] = true;
-        test_assert_same(['domain'=>null,'ambiguous'=>true], SslService::primaryRequestTarget($domains));
-        test_assert_throws(static fn () => SslService::requestedDomainId($domains, '11', true), RuntimeException::class, 'conflicting');
-        test_assert_throws(static fn () => SslService::requestedDomainId($domains, null, false), RuntimeException::class, 'conflicting');
-        test_assert_same(12, SslService::requestedDomainId($domains, '12', false));
+        test_assert_same(['domain'=>null,'ambiguous'=>true], PrimarySslRequest::primaryRequestTarget($domains));
+        test_assert_throws(static fn () => PrimarySslRequest::requestedDomainId($domains, '11', true), RuntimeException::class, 'conflicting');
+        test_assert_throws(static fn () => PrimarySslRequest::requestedDomainId($domains, null, false), RuntimeException::class, 'conflicting');
+        test_assert_same(12, PrimarySslRequest::requestedDomainId($domains, '12', false));
     },
     'explicit SSL requests only accept a canonical saved domain on the authorized service' => static function (): void {
         $domains = [['id'=>11,'is_primary'=>'1'],['id'=>12,'is_primary'=>0]];
-        test_assert_same(12, SslService::requestedDomainId($domains, '12', false));
-        test_assert_throws(static fn () => SslService::requestedDomainId($domains, '13', false), RuntimeException::class, 'not found');
+        test_assert_same(12, PrimarySslRequest::requestedDomainId($domains, '12', false));
+        test_assert_throws(static fn () => PrimarySslRequest::requestedDomainId($domains, '13', false), RuntimeException::class, 'not found');
         foreach ([[11], '11ignored', '0', '-11'] as $invalid) {
-            test_assert_throws(static fn () => SslService::requestedDomainId($domains, $invalid, false), RuntimeException::class, 'valid');
+            test_assert_throws(static fn () => PrimarySslRequest::requestedDomainId($domains, $invalid, false), RuntimeException::class, 'valid');
         }
     },
     'customer SSL controller rechecks primary selection before invoking the queue' => static function (): void {

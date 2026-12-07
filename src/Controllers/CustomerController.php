@@ -686,7 +686,8 @@ class CustomerController
                 throw new RuntimeException('Service not found.');
             }
 
-            $domainId = \App\Services\SslService::requestedDomainId($service['domains'] ?? [],
+            $domains = array_filter((array) ($service['domains'] ?? []), 'is_array');
+            $domainId = \App\Services\PrimarySslRequest::requestedDomainId($domains,
                 $request->bodyInput('domain_id'), $request->bodyInput('certificate_scope') === 'primary');
 
             $this->app->ssl()->queueCertificateRequest((int) $service['id'], $domainId, (int) $user['id']);
