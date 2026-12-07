@@ -122,6 +122,12 @@ PHP;
     for($i=0;$i<363;$i++){
         $s->execute([str_repeat('a',64),time()+86400,'assignment-fixture-'.sprintf('%04d',$i),'Assignment ticket '.$i,$i%2?'pending':'open',$i%3===0?1:($i%3===1?null:4),time(),time()]);
     }
+} elseif ($command === 'activity-tickets') {
+    $now=time()-60;
+    $s=$db->prepare("INSERT INTO support_conversations(workspace_id,site_id,requester_hash,requester_expires,creation_key,subject,created_at,updated_at) VALUES(1,1,?,?,?,?,?,?)");
+    for($i=0;$i<121;$i++){
+        $s->execute([str_repeat('a',64),$now+86400,'activity-fixture-'.sprintf('%04d',$i),'Activity ticket '.$i,$now,$i===0?$now+1:$now]);
+    }
 } elseif ($command === 'reading-tickets') {
     $db->beginTransaction();
     $db->exec("INSERT INTO support_members VALUES(1,4,'agent',1)");
