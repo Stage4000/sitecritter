@@ -8,8 +8,8 @@ use PDO;
 use RuntimeException;
 
 /**
- * Read-only recipient authority for the private native-mail pilot.
- * The manually enabled preview CLI has no daemon, credential lookup or transport.
+ * Read-only recipient and authentication authority for the private native-mail pilot.
+ * The manually enabled preview CLIs have no daemon or transport.
  *
  * @psalm-api Consumed by bin/mailbox-recipient-plan.php outside the application scan.
  */
@@ -28,7 +28,7 @@ final class NativeMailboxDeliveryLookup
      */
     public function recipient(string $address): ?array
     {
-        $row = $this->eligibleRow($address);
+        $row = $this->eligibleRow($address, false);
         if ($row === null) {
             return null;
         }
@@ -39,16 +39,31 @@ final class NativeMailboxDeliveryLookup
     /** Return only the authorization decision; never expose the hash to a mail transport. */
     public function authenticate(string $address, string $password, int $customerId, int $serviceId): bool
     {
+        return $this->authenticatedSession($address, $password, $customerId, $serviceId) !== null;
+    }
+
+    /**
+     * Derive the canonical session identity and quota from the same fresh row
+     * that authorized the password. Never return stored paths or credentials.
+     *
+     * @return array{recipient:string,relativeMaildir:string,quotaMb:int}|null
+     */
+    public function authenticatedSession(string $address, string $password, int $customerId, int $serviceId): ?array
+    {
         if ($password === '' || strlen($password) > 4096 || $customerId < 1 || $serviceId < 1) {
-            return false;
+            return null;
         }
-        $row = $this->eligibleRow($address);
-        return $row !== null && $row['customerId'] === $customerId && $row['serviceId'] === $serviceId
-            && password_verify($password, $row['passwordHash']);
+        $row = $this->eligibleRow($address, true);
+        if ($row === null || $row['customerId'] !== $customerId || $row['serviceId'] !== $serviceId
+            || !password_verify($password, $row['passwordHash'])) {
+            return null;
+        }
+
+        return ['recipient'=>$row['recipient'], 'relativeMaildir'=>$row['relativeMaildir'], 'quotaMb'=>$row['quotaMb']];
     }
 
     /** @return array{mailboxId:int,customerId:int,serviceId:int,domainId:int,recipient:string,relativeMaildir:string,quotaMb:int,passwordHash:string}|null */
-    private function eligibleRow(string $address): ?array
+    private function eligibleRow(string $address, bool $readCredential): ?array
     {
         if (strlen($address) > 254 || preg_match('/\A([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)@([a-z0-9.-]+)\z/iD', $address, $parts) !== 1
             || !str_contains($parts[2], '.') || filter_var($address, FILTER_VALIDATE_EMAIL) === false
@@ -63,8 +78,9 @@ final class NativeMailboxDeliveryLookup
         $local = strtolower($parts[1]);
         $host = strtolower($parts[2]);
         $recipient = $local . '@' . $host;
+        $credentialColumn = $readCredential ? ', m.password_hash' : '';
         $lookup = $this->primary->prepare(
-            "SELECT m.id AS mailbox_id, m.email_address, m.local_part, m.quota_mb, m.password_hash,
+            "SELECT m.id AS mailbox_id, m.email_address, m.local_part, m.quota_mb{$credentialColumn},
                     e.id AS email_service_id, e.customer_id, d.id AS domain_id, d.domain_name
              FROM mailboxes m
              JOIN services e ON e.id = m.service_id
@@ -109,7 +125,7 @@ final class NativeMailboxDeliveryLookup
             'recipient' => $recipient,
             'relativeMaildir' => 'service-' . $service . '/domains/' . $host . '/mailboxes/' . $local . '/Maildir',
             'quotaMb' => $quota,
-            'passwordHash' => is_string($row['password_hash']) ? $row['password_hash'] : '',
+            'passwordHash' => is_string($row['password_hash'] ?? null) ? $row['password_hash'] : '',
         ];
     }
 
