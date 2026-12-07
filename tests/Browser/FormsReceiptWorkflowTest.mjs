@@ -923,3 +923,50 @@ test('saved Forms phone numbers offer a native call link without JavaScript or d
     assert.equal(await page.locator('a[href^="tel:"]').count(),0);
     assert.deepEqual(unexpected,[]);
 });
+
+test('a Forms owner reviews a message and resets it without archiving, sending or losing filter context',{timeout:30000},async t=>{
+    const {page,fixture,context}=await environment(t,{width:390,javascript:false});
+    await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true});
+    const reviewWrites=[];
+    await context.route(url=>url.origin===platformOrigin&&url.pathname.startsWith('/services/10/forms/')&&url.pathname.endsWith('/review-status'),async route=>{
+        const request=route.request(),url=new URL(request.url());
+        assert.equal(request.method(),'POST');
+        const result=await fixture({method:'POST',path:url.pathname,customer:1,queryString:url.search.slice(1),
+            form:Object.fromEntries(new URLSearchParams(request.postData()||''))});
+        assert.equal(result.status,302);
+        reviewWrites.push(result.state);
+        const destination=new URL(result.location,url);
+        assert.equal(destination.origin,platformOrigin);
+        return route.fulfill({status:200,contentType:'text/html; charset=utf-8',
+            headers:{refresh:'0; url='+destination.href,'cache-control':'no-store'},body:''});
+    });
+    await page.goto(inbox+'?q=Sample+visitor');
+    await page.getByRole('navigation',{name:'Review status filter',exact:true}).getByRole('link',{name:'Needs review',exact:true}).press('Enter');
+    await page.waitForURL(u=>u.searchParams.get('review')==='needs');
+    await page.getByRole('link',{name:/Sample visitor 27/}).press('Enter');
+    await page.getByRole('heading',{name:'Message from Sample visitor 27',exact:true}).waitFor();
+    assert.equal(reviewWrites.length,0);
+    const stale=await context.newPage();
+    await stale.goto(page.url());
+    await page.getByRole('button',{name:'Mark as reviewed',exact:true}).press('Enter');
+    await page.getByRole('button',{name:'Mark as needing review',exact:true}).waitFor();
+    await stale.getByRole('button',{name:'Mark as reviewed',exact:true}).press('Enter');
+    await stale.getByText(/This message changed in another tab/).waitFor();
+    await stale.close();
+    const back=page.getByRole('link',{name:'Back to messages',exact:true});
+    const target=new URL(await back.getAttribute('href'),platformOrigin);
+    assert.equal(target.searchParams.get('review'),'needs');
+    assert.equal(target.searchParams.get('q'),'Sample visitor');
+    assert.equal(target.hash,'');
+    await back.press('Enter');
+    await page.getByRole('heading',{name:'Website messages',exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:/Sample visitor 27/}).count(),0);
+    await page.getByRole('navigation',{name:'Review status filter',exact:true}).getByRole('link',{name:'Reviewed',exact:true}).press('Enter');
+    await page.getByRole('link',{name:/Sample visitor 27/}).press('Enter');
+    await page.getByRole('button',{name:'Mark as needing review',exact:true}).press('Enter');
+    await page.getByRole('button',{name:'Mark as reviewed',exact:true}).waitFor();
+    assert.equal(reviewWrites.length,3);
+    assert.deepEqual(reviewWrites[0],reviewWrites[1]);
+    assert.deepEqual(reviewWrites[0],reviewWrites[2]);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});

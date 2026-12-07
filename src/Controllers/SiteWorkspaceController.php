@@ -20,6 +20,40 @@ final class SiteWorkspaceController
     public function messages(Request $request): Response { return $this->show($request, false); }
     public function message(Request $request): Response { return $this->show($request, true); }
 
+    public function changeReviewStatus(Request $request): Response
+    {
+        try {
+            $user = $this->app->auth()->refreshUser();
+            if (!$user) { return $this->app->redirect('/login'); }
+            $roles = (array)($user['roles'] ?? []);
+            if (in_array('admin', $roles, true)) { return $this->app->redirect('/admin'); }
+            if (!in_array('customer', $roles, true)) { return $this->app->render('customer/messages-unavailable', [], 404); }
+            $service = $this->positiveId($request->route('id'));
+            $submission = $this->positiveId($request->route('submissionId'));
+            $customer = $this->positiveId($user['customer_id'] ?? null);
+            $actor = $this->positiveId($user['id'] ?? null);
+            $path = $this->messagePath($request, $service, $submission);
+        } catch (\Throwable) {
+            return $this->app->render('customer/messages-unavailable', [], 404);
+        }
+        $csrf = $request->bodyInput('_csrf');
+        if (!is_string($csrf) || !verify_csrf($csrf)) {
+            flash('warning', 'Your session needs refreshing. Reopen this message and try again.');
+            return $this->app->redirect($path);
+        }
+        try {
+            $action = $request->bodyInput('action');
+            if (!in_array($action, ['reviewed', 'needs'], true)) { throw new \DomainException(); }
+            $result = $this->app->forms()->changeReviewStatus($customer, $service, $submission, $actor,
+                $this->revision($request->bodyInput('revision')), $action === 'reviewed');
+            if ($result === 'unavailable') { return $this->app->render('customer/messages-unavailable', [], 404); }
+            if ($result === 'saved') { flash('success', $action === 'reviewed' ? 'Message marked as reviewed.' : 'Message marked as needing review.'); }
+            else { flash('warning', 'This message changed in another tab. Check its current review status below.'); }
+        } catch (\DomainException) { flash('warning', 'Open the current message before changing its review status.'); }
+        catch (\Throwable) { flash('warning', 'The review change could not be confirmed. Check the saved message before trying again.'); }
+        return $this->app->redirect($path);
+    }
+
     public function downloadMessage(Request $request): Response
     {
         $private = ['Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
@@ -232,8 +266,9 @@ final class SiteWorkspaceController
             $submission = $detail ? $this->positiveId($request->route('submissionId')) : null;
             $messageSearch = \App\Services\FormService::messageSearch($request->input('q', ''));
             $dates = $this->messageDates($request);
+            $review = \App\Services\FormService::reviewFilter($request->input('review', ''));
             $context = $this->app->forms()->workspace((int)($user['customer_id'] ?? 0), $serviceId, $before,
-                $submission, $request->input('view') === 'archived', $request->input('alerts') === 'attention', $messageSearch ?? '', $this->sourcePage($request), $dates);
+                $submission, $request->input('view') === 'archived', $request->input('alerts') === 'attention', $messageSearch ?? '', $this->sourcePage($request), $dates, $review ?? '');
             $context['canChangeInbox'] = in_array('customer', (array)($user['roles'] ?? []), true);
         } catch (RuntimeException $error) {
             return $this->app->render('customer/messages-unavailable', [], 404);
@@ -241,6 +276,7 @@ final class SiteWorkspaceController
         $notices = [];
         if ($messageSearch === null) { $notices[] = 'Use up to 120 characters to search sender names, email addresses or message text. Showing this folder without a search.'; }
         if ($dates === null) { $notices[] = 'Enter valid dates, with the starting date on or before the ending date. Showing this folder without a date filter.'; }
+        if ($review === null) { $notices[] = 'Choose a valid review filter. Showing any review status.'; }
         $context['messageNotice'] = implode(' ', $notices);
         return $this->app->render($detail ? 'customer/message-detail' : 'customer/messages-index', $context, $notices !== [] ? 422 : 200);
     }
@@ -249,7 +285,8 @@ final class SiteWorkspaceController
     {
         $search = \App\Services\FormService::messageSearch($request->input('q', '')) ?? '';
         $dates = $this->messageDates($request);
-        $query = http_build_query(['view'=>$request->input('view') === 'archived' ? 'archived' : null,
+        $query = http_build_query(['review'=>\App\Services\FormService::reviewFilter($request->input('review', '')) ?: null,
+            'view'=>$request->input('view') === 'archived' ? 'archived' : null,
             'before'=>$this->inboxCursor($request), 'alerts'=>$request->input('alerts') === 'attention' ? 'attention' : null,
             'q'=>$search === '' ? null : $search, 'source_page'=>$this->sourcePage($request),
             'received_from'=>$dates?->from, 'received_through'=>$dates?->through]);
