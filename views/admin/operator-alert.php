@@ -17,6 +17,23 @@ $decisions=$alert['status']==='resolved'?['reopen']:($alert['status']==='acknowl
         <dl class="operator-alert-facts"><dt>Recorded</dt><dd><?= e($timeLabel($alert['createdAt'])) ?></dd><?php if($alert['acknowledgedAt']!==null): ?><dt>First acknowledged</dt><dd><?= e($timeLabel($alert['acknowledgedAt'])) ?></dd><?php endif; ?><?php if($alert['resolutionCode']!==null): ?><dt>Resolution decision</dt><dd><?= e($reasonLabels[$alert['resolutionCode']]??'Recorded decision') ?></dd><?php endif; ?></dl>
         <?php if($alert['jobId']!==null): ?><div class="operator-alert-related"><?php if($alert['jobAvailable']): ?><a class="site-link" href="/admin/jobs/<?= (int)$alert['jobId'] ?>">Open related job #<?= (int)$alert['jobId'] ?></a><?php else: ?><p class="text-muted mb-0">Related job #<?= (int)$alert['jobId'] ?> is no longer available.</p><?php endif; ?></div><?php endif; ?>
     </section>
+    <?php if (($alert['isStripeReconciliation'] ?? false) === true): ?>
+        <section class="card card-body mb-4" aria-labelledby="stripe-evidence-heading">
+            <h2 class="h5" id="stripe-evidence-heading">Saved Stripe reconciliation evidence</h2>
+            <?php if (!isset($stripeEvidence)): ?>
+                <p class="mb-0">No single matching payment audit record could be verified here. Check the audit log before recording a decision.</p>
+            <?php else: ?>
+                <dl class="operator-alert-facts">
+                    <dt>Invoice</dt><dd>#<?= (int) $stripeEvidence['invoiceId'] ?></dd>
+                    <dt>Audit record</dt><dd>#<?= (int) $stripeEvidence['auditId'] ?> · <?= e($timeLabel($stripeEvidence['recordedAt'])) ?></dd>
+                    <dt>Original Checkout session</dt><dd class="text-break"><code><?= e($stripeEvidence['settled']) ?></code></dd>
+                    <dt>Additional Checkout session</dt><dd class="text-break"><code><?= e($stripeEvidence['additional']) ?></code></dd>
+                    <dt>Recorded additional amount</dt><dd><?= e((string) $stripeEvidence['amountMinor']) ?> <?= e($stripeEvidence['currency']) ?> minor units</dd>
+                </dl>
+                <p class="mb-0">This is a saved record, not a live Stripe check. It does not confirm a refund or authorize moving money.</p>
+            <?php endif; ?>
+        </section>
+    <?php endif; ?>
     <?php if($paused): ?>
         <section class="card card-body mb-4" aria-labelledby="retained-alert-decision"><h2 class="h5" id="retained-alert-decision">Your selected decision</h2><dl class="operator-alert-facts"><dt>Action</dt><dd><?= e($actionLabels[$attemptedAction]??'Not retained') ?></dd><?php if($attemptedReason!==null): ?><dt>Reason</dt><dd><?= e($reasonLabels[$attemptedReason]??'Not retained') ?></dd><?php endif; ?></dl><p class="mb-0">This decision is not confirmed saved. Recording another decision is paused in this copy.</p></section>
     <?php else: ?>

@@ -12,6 +12,7 @@ use App\Services\OperatorAlertFilters;
 use App\Services\OperatorAlertQueueService;
 use App\Services\PlatformSuperAdmin;
 use App\Services\PlatformFailureJournal;
+use App\Services\StripeReconciliationEvidence;
 use DomainException;
 use InvalidArgumentException;
 use Throwable;
@@ -78,6 +79,10 @@ final class AdminOperatorAlertsController
         ], $status)->withHeaders(self::HEADERS);
     }
 
+    /**
+     * Routed by the controller dispatcher for GET /admin/alerts/{id}.
+     * @psalm-api
+     */
     public function show(Request $request): Response
     {
         try {
@@ -150,6 +155,14 @@ final class AdminOperatorAlertsController
     private function detailResponse(array $detail,array $filters,?int $before,int $status=200,array $recovery=[]): Response
     {
         $id=(int)$detail['alert']['id']; $suffix=$this->suffix($filters,$before);
+        if (is_array($detail['alert'] ?? null) && ($detail['alert']['isStripeReconciliation'] ?? false) === true) {
+            try {
+                $detail['stripeEvidence'] = StripeReconciliationEvidence::forAlert($this->app->db()->pdo(), $id);
+            } catch (Throwable) {
+                // Optional payment evidence must not break the authorized alert page.
+                $detail['stripeEvidence'] = null;
+            }
+        }
         return $this->app->render('admin/operator-alert',$recovery+$detail+[
             'filters'=>$filters,'before'=>$before,'returnPath'=>'/admin/alerts'.$suffix,
             'detailPath'=>'/admin/alerts/'.$id.$suffix,'actionPath'=>'/admin/alerts/'.$id.'/triage',

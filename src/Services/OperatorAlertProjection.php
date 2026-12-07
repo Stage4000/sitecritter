@@ -68,6 +68,7 @@ final class OperatorAlertProjection
         return ['id' => $id, 'status' => $state, 'revision' => $revision,
             'fingerprint' => hash('sha256', json_encode($binding, JSON_THROW_ON_ERROR)),
             'source' => $source, 'sourceLabel' => $source === 'job_queue' ? 'Job processing' : 'Other recorded source',
+            'isStripeReconciliation' => $row['source'] === 'billing_stripe_reconciliation',
             'severity' => in_array($row['severity'], ['info', 'warning', 'error', 'critical'], true) ? $row['severity'] : 'unknown',
             'summary' => match ($row['source']) {
                 'job_queue' => self::JOB_SUMMARY,
