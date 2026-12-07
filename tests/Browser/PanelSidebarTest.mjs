@@ -329,15 +329,18 @@ test('service-scoped invoice history keeps the exact service through native filt
     assert.equal(await page.locator('#invoice-5').count(),0);
     await form.getByLabel('Invoice status',{exact:true}).selectOption('paid');
     await Promise.all([
-        page.waitForURL(url=>url.pathname==='/dashboard'&&url.hash==='#invoices'
-            &&url.searchParams.get('invoice_status')==='paid'&&url.searchParams.get('invoice_service')==='11',
-            {waitUntil:'load'}),
+        page.waitForURL(url=>url.origin===origin&&url.pathname==='/dashboard'&&url.hash==='#invoices'
+            &&url.searchParams.get('invoice_status')==='paid'&&url.searchParams.get('invoice_service')==='11'
+            &&url.searchParams.get('invoice_search')==='workshop',{waitUntil:'load'}),
         form.getByRole('button',{name:'Filter invoices',exact:true}).press('Enter'),
     ]);
-    await page.locator('#invoice-6').waitFor({state:'visible'});
-    // Wait for the replacement document's native fragment focus before the next key.
-    await page.locator('#invoices:focus').waitFor({state:'visible'});
+    await page.locator('#invoice-6').waitFor({state:'attached'});
+    assert.equal(await page.locator('#invoice-5').count(),0);
+    // After native GET submission Chromium can restore control focus rather than
+    // focus the heading. Verify the exact fragment above and use a real key on the
+    // newly loaded control; do not gate activation on the heading owning focus.
     const clearService=form.getByRole('link',{name:'Clear service filter',exact:true});
+    await clearService.waitFor();
     const scopedReset=await clearService.getAttribute('href');
     assert.ok(scopedReset);
     const expectedReset=new URL(scopedReset,origin);

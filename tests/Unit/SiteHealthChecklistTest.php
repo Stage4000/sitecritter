@@ -290,7 +290,7 @@ return [
         }
         ob_start(); require dirname(__DIR__,2).'/views/customer/partials/site-health.php'; $html=(string)ob_get_clean();
         test_assert_true(str_contains($html,'href="https://website.example.invalid/" target="_blank" rel="noopener noreferrer"'));
-        test_assert_true(str_contains($html,'SiteCritter has not tested this address.'));
+        test_assert_true(str_contains($html,'Opening this address does not run a SiteCritter check.'));
     },
     'Site health is UTC deterministic escapes content and provides only same-site read links' => static function (): void {
         $old=date_default_timezone_get();date_default_timezone_set('America/Los_Angeles');

@@ -92,17 +92,23 @@ async function environment(t, { width, javascript }) {
         const settingsSave = url.origin === platformOrigin && url.pathname === '/services/10/forms/email-settings' && request.method() === 'POST';
         const submitting = url.origin === platformOrigin && /^\/forms\/submit\/20\/\d+$/.test(url.pathname) && request.method() === 'POST';
         const saving = url.origin === platformOrigin && /^\/services\/10\/builder\/pages\/\d+$/.test(url.pathname) && request.method() === 'POST';
-        const archiving = url.origin === platformOrigin && /^\/services\/10\/forms\/\d+\/inbox-status$/.test(url.pathname) && request.method() === 'POST';
+        const archiving = url.origin === platformOrigin && /^\/services\/10\/forms(?:\/\d+)?\/inbox-status$/.test(url.pathname) && request.method() === 'POST';
         const visiting = request.method() === 'GET' && ((url.origin === siteOrigin && url.pathname === '/contact')
             || (url.origin === platformOrigin && /^\/services\/10(?:\/builder(?:\/pages\/\d+(?:\/preview)?)?|\/forms(?:\/(?:\d+(?:\/download)?|email-settings))?)?$/.test(url.pathname)));
         if (!submitting && !visiting && !saving && !archiving && !settingsSave) {
             unexpected.push(url.href);
             return route.abort();
         }
+        const submitted = new URLSearchParams(request.postData() || '');
+        const form = Object.fromEntries(submitted);
+        if (submitted.has('selection[]')) {
+            form.selection = submitted.getAll('selection[]');
+            delete form['selection[]'];
+        }
         const result = await fixture({
             method: request.method(), path: url.pathname, customer: visiting || saving || archiving || settingsSave ? controls.customer : null,
             queryString: url.search.slice(1),
-            form: Object.fromEntries(new URLSearchParams(request.postData() || '')),
+            form,
             failAudit: (submitting || settingsSave) && controls.failAudit,
             showTestRetryEligibility: visiting && controls.showTestRetryEligibility === true,
         });
@@ -390,6 +396,53 @@ test('an owner can archive and restore a saved message by keyboard on a phone wi
         { status: 302, path: '/services/10/forms/1?view=archived' },
     ]);
     assert.deepEqual(denied.state, { messages: 1, events: 1, audits: 1, alerts: ['disabled'], jobs: 0 });
+    assert.deepEqual(unexpected, []);
+});
+
+test('chosen inbox rows archive and restore together by keyboard with no JavaScript', { timeout: 30000 }, async t => {
+    const { page, fixture, redirects, unexpected } = await environment(t, { width: 390, javascript: false });
+    await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, seedInbox: true, seedAlertAttention: true });
+    await page.goto(inbox + '?q=Sample+visitor');
+    assert.equal(await page.getByRole('checkbox').count(), 0);
+    await page.locator('.site-module-tools > summary').press('Enter');
+    await page.getByRole('link', { name: 'Organize messages', exact: true }).press('Enter');
+    await page.getByRole('link', { name: 'Done organizing', exact: true }).waitFor();
+    const ids = [
+        'Select message 27 from Sample visitor 27',
+        'Select message 26 from Sample visitor 26',
+    ];
+    for (const name of ids) {
+        const field = page.getByRole('checkbox', { name, exact: true });
+        await field.press('Space');
+        assert.equal(await field.isChecked(), true);
+    }
+    await checkWidth(page);
+    const foreign = await fixture({ method: 'POST', path: '/services/10/forms/inbox-status', customer: 2,
+        form: {_csrf:'fixture-forms-token', action:'archive', selection:['26:0','27:0']} });
+    assert.equal(foreign.status, 404);
+    const expired = await fixture({ method: 'POST', path: '/services/10/forms/inbox-status', customer: 1,
+        form: {_csrf:'expired', action:'archive', selection:['26:0','27:0']} });
+    assert.equal(expired.status, 302);
+    const expiredLanding = await fixture({ method:'GET', path:'/services/10/forms', customer:1 });
+    assert.match(expiredLanding.body, /Select your messages again/);
+    await page.getByRole('button', { name: 'Archive selected messages', exact: true }).press('Enter');
+    await page.waitForURL(url => url.pathname === '/services/10/forms' && url.searchParams.get('organize') === '1');
+    await page.getByText('Success: Moved 2 to the archive.', { exact: true }).waitFor();
+    assert.equal(await page.locator('#website-message-26, #website-message-27').count(), 0);
+    await page.locator('#website-message-25').waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('q'), 'Sample visitor');
+    await page.getByRole('link', { name: /^Archive \(3\)$/ }).press('Enter');
+    for (const name of ids) await page.getByRole('checkbox', { name, exact: true }).press('Space');
+    await page.getByRole('button', { name: 'Restore selected to inbox', exact: true }).press('Enter');
+    await page.getByText('Success: Restored 2 to the inbox.', { exact: true }).waitFor();
+    assert.equal(await page.locator('#website-message-26, #website-message-27').count(), 0);
+    await page.locator('#website-message-28').waitFor();
+    assert.deepEqual(redirects, [
+        {status:302,path:'/services/10/forms?q=Sample+visitor&organize=1'},
+        {status:302,path:'/services/10/forms?view=archived&q=Sample+visitor&organize=1'},
+    ]);
+    const result = await fixture({ method:'GET', path:'/services/10/forms', customer:1 });
+    assert.deepEqual(result.state, {messages:28,events:0,audits:0,alerts:['unknown','failed_preflight'],jobs:0});
     assert.deepEqual(unexpected, []);
 });
 

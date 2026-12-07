@@ -65,12 +65,46 @@ final class OperatorAlertQueueService
             $params['now'] = gmdate('Y-m-d H:i:s');
         }
         if ($before !== null) { $where[] = 'oa.id < :before'; $params['before'] = $before; }
+        /** @var list<array<mixed>> $rows PDO::FETCH_ASSOC returns a row list. */
         $rows = $this->query(self::ROWS . ($where === [] ? '' : ' WHERE ' . implode(' AND ', $where))
             . ' ORDER BY oa.id DESC LIMIT ' . (self::PAGE_SIZE + 1), $params)->fetchAll(PDO::FETCH_ASSOC);
         $hasOlder = count($rows) > self::PAGE_SIZE;
         $alerts = array_map(OperatorAlertProjection::alert(...), array_slice($rows, 0, self::PAGE_SIZE));
         return ['filters' => $filters, 'alerts' => $alerts, 'before' => $before,
+            'patterns' => $this->patterns($alerts),
             'nextBefore' => $hasOlder ? $alerts[self::PAGE_SIZE - 1]['id'] : null];
+    }
+
+    /**
+     * @param list<array<mixed>> $alerts
+     * @return list<array{label:string,severity:string,count:int,first:?string,last:?string,highestAlertId:int}>
+     */
+    private function patterns(array $alerts): array
+    {
+        $ids = [];
+        foreach ($alerts as $alert) {
+            if ($alert['source'] === 'job_queue' && $alert['jobAvailable'] === true && $alert['jobId'] !== null) {
+                $ids[(int)$alert['jobId']] = (int)$alert['jobId'];
+            }
+        }
+        if (count($alerts) < 2 || $ids === []) {
+            return [];
+        }
+        // The IDs come only from the already capped, authorized page. Never
+        // select job payloads or error messages for this summary.
+        $params = [];
+        foreach (array_values($ids) as $index => $id) {
+            $params[':job' . $index] = $id;
+        }
+        $jobs = $this->query('SELECT id,type FROM jobs WHERE id IN (' . implode(',',array_keys($params)) . ')',
+            $params)->fetchAll(PDO::FETCH_ASSOC);
+        $types = [];
+        foreach ($jobs as $row) {
+            if (is_string($row['type'])) {
+                $types[(int)$row['id']] = $row['type'];
+            }
+        }
+        return OperatorAlertPatterns::group($alerts,$types);
     }
 
     /** @return array<mixed> */

@@ -19,6 +19,52 @@ final class SiteConnectionService
         $this->observer = $observer ?? new SiteConnectionProbe();
     }
 
+    /**
+     * Return only safe, bounded display fields from the latest attempt for the
+     * exact current target and file. An in-flight attempt must not be hidden
+     * by showing an older success.
+     *
+     * @psalm-api Called by the routed customer website detail screen.
+     * @return array{completedAt:string,stale:bool,dns:string,tls:string,content:string}|null
+     */
+    public function launchObservation(int $customer, int $service, int $actor): ?array
+    {
+        return $this->transaction(function (string $lock) use ($customer, $service, $actor): ?array {
+            $scope = $this->scope($customer, $service, $actor, $lock);
+            if ($scope['blocked'] !== null || $scope['target'] === null) {
+                return null;
+            }
+
+            $row = $this->row(
+                "SELECT o.id, o.state, o.hostname, o.target_binding, o.challenge_id, o.requested_at,
+                        o.completed_at, o.observation_json
+                 FROM site_connection_heads h
+                 JOIN site_connection_operations o ON o.service_id=h.service_id AND o.customer_id=h.customer_id
+                    AND o.target_binding=h.target_binding AND o.challenge_id=h.challenge_id
+                    AND o.challenge_version=h.challenge_version AND o.domain_id=h.domain_id AND o.hostname=h.hostname
+                 WHERE h.service_id=? AND h.customer_id=? AND h.target_binding=? AND h.domain_id=? AND h.hostname=?
+                   AND o.operation='check'
+                 ORDER BY o.id DESC LIMIT 1",
+                [$service, $customer, $scope['binding'], $scope['target']['domainId'], $scope['target']['hostname']]
+            );
+            if ($row === null || $row['state'] !== 'completed' || $row['hostname'] !== $scope['target']['hostname']
+                || !$this->storedTime($row['completed_at']) || $row['completed_at'] > $this->now()) {
+                return null;
+            }
+            $result = $this->observation($row, $scope['binding'], ['challenge_id'=>$row['challenge_id']]);
+            if ($result['matchesCurrentTarget'] !== true || !is_string($result['completedAt'] ?? null)
+                || !is_bool($result['isStale'] ?? null)
+                || !is_array($result['dns'] ?? null) || !is_string($result['dns']['state'] ?? null)
+                || !is_array($result['tls'] ?? null) || !is_string($result['tls']['state'] ?? null)
+                || !is_array($result['content'] ?? null) || !is_string($result['content']['state'] ?? null)) {
+                return null;
+            }
+
+            return ['completedAt'=>$result['completedAt'], 'stale'=>$result['isStale'],
+                'dns'=>$result['dns']['state'], 'tls'=>$result['tls']['state'], 'content'=>$result['content']['state']];
+        });
+    }
+
     /** @return array<mixed> */
     public function workspace(int $customer, int $service, int $actor, ?int $before = null): array
     {
@@ -161,7 +207,9 @@ final class SiteConnectionService
         },$customer);
     }
 
-    /** @return array<mixed> */
+    /**
+     * @return array{service:array<mixed>,website:array{id:int,name:mixed}|null,target:array{domainId:int,hostname:string,httpsUrl:string}|null,binding:string,blocked:string|null}
+     */
     private function scope(int $customer,int $service,int $actor,string $lock):array
     {
         if($customer<1 || $service<1 || $actor<1) {throw new SiteConnectionValidation();}
