@@ -40,8 +40,7 @@ final class StatisticsController
         $notice = ''; $status = 200;
         $now = new DateTimeImmutable('now');
         $pilot = $this->app->config('statistics_pilot_service', 0) === $service;
-        $configuredZone = $pilot ? $this->app->config('statistics_pilot_timezone', 'UTC') : null;
-        $sourceZone = StatisticsPeriod::allowsTimezone($configuredZone) ? $configuredZone : null;
+        $sourceZone = $pilot ? self::sourceZone($this->app->config('statistics_pilot_timezone', 'UTC')) : null;
         $params = $request->all();
         if ($sourceZone !== null && !array_key_exists('timezone', $params)) {
             $params['timezone'] = $sourceZone;
@@ -76,4 +75,9 @@ final class StatisticsController
             'report'=>$report, 'notice'=>$notice, 'statisticsSourceZone'=>$sourceZone], $status)
             ->withHeaders(['Cache-Control'=>'private, no-store']);
     }
+    private static function sourceZone(mixed $configured): ?string
+    {
+        return StatisticsPeriod::allowsTimezone($configured) ? $configured : null;
+    }
+
 }

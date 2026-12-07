@@ -7,6 +7,11 @@ use DateTimeZone;
 use DomainException;
 use PDO;
 
+/**
+ * Storage for the registered customer statistics route.
+ *
+ * @psalm-api
+ */
 final class StatisticsSavedDays
 {
     /** Reads a maximum of 62 finalized daily rows tied to current ownership and website binding.
