@@ -64,6 +64,20 @@ for(const [width,javascript,theme] of [[390,false,'light'],[1440,true,'dark']])t
     await activate(page,page.getByRole('button',{name:'Apply filters',exact:true}));
     assert.equal(await page.locator('.operator-alert-list>li').count(),25);assert.equal(await page.locator('.operator-alert-filters').getAttribute('open'),'');
     await capture(page,'filtered-queue',width,theme);
+    const repeats=page.getByRole('region',{name:'Recurring job alerts on this page',exact:true});
+    await repeats.getByText('Service setup',{exact:true}).waitFor();
+    assert.match(await repeats.innerText(),/25 alerts/);
+    await repeats.getByText(/not necessarily the same cause/).waitFor();
+    const latest=repeats.getByRole('link',{name:/Review alert #[0-9]+/});
+    const filtered=new URL(page.url());
+    assert.equal(filtered.searchParams.get('since'),'all');
+    filtered.searchParams.delete('since'); // Default time filter is omitted from canonical links.
+    assert.equal(new URL(await latest.getAttribute('href'),origin).search,filtered.search);
+    await activate(page,latest);
+    await currentState(page).getByText('Open',{exact:true}).waitFor();
+    const groupBack=page.getByRole('link',{name:'Back to alert queue',exact:true});
+    await activate(page,groupBack);
+    assert.equal(page.url(),filtered.href);
     await activate(page,page.getByRole('link',{name:'Older alerts',exact:true}));const older=page.url();
     await page.getByRole('link',{name:'Alert #100',exact:true}).waitFor();
     await activate(page,page.getByRole('link',{name:'Alert #100',exact:true}));

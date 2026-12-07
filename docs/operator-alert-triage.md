@@ -2,7 +2,7 @@
 
 The administration alert queue at /admin/alerts lists existing operator-alert records beyond the eight recent records on the overview. The default unresolved view includes open and acknowledged records. Filters cover review state, severity, recorded source, alert or job number, and recent recording windows. Filters apply before the fixed 25-record descending-ID page limit, and detail/back/pagination links preserve their canonical context.
 
-This is recorded-alert triage, not a new error collector or the whole central error-capture workstream. It does not activate platform or hosted-site ingestion, browser collectors, recurrence grouping, exports, retention changes, external delivery, automatic remediation or provider actions.
+This is recorded-alert triage, not a new error collector or the whole central error-capture workstream. It does not activate platform or hosted-site ingestion, browser collectors, cross-page recurrence aggregation, exports, retention changes, external delivery, automatic remediation or provider actions.
 
 Every read and decision requires a direct session, a current active administrator role, and owner or delegated full-panel authority. Mutations repeat those checks under transaction locks. Ordinary administrators without that authority, support sessions, customer previews, customers, inactive users and revoked delegates cannot read the queue or record decisions.
 
@@ -17,3 +17,17 @@ The previous dashboard acknowledgement endpoint now routes through the new contr
 Migration083 adds triage heads and append-only decision records while preserving existing alert rows. Reads do not backfill history or create heads. Status compatibility keeps the existing open-count semantics; resolved heads take precedence over the legacy acknowledged field. Reopening restores the legacy open state without discarding prior acknowledgement or history.
 
 Verification uses the actual application routes, controllers and services with disposable SQL fixtures. OperatorAlertControllerTest.php checks private headers, current authority, native decision receipts, filtered returns, query-body separation and stale/unknown recovery. OperatorAlertTriageTest.mjs covers phone/no-JavaScript and desktop/dark filtering, older pages, acknowledge/resolve/reopen, structured recovery and denied access. Independent privacy, projection and native transaction suites validate storage and concurrency separately. Human novice testing and actual live error collection are not claimed.
+
+## Repeated job alerts
+
+The operator queue summarizes repeated alerts for a recognized job type and
+severity on the currently filtered page. The counts are alert records, not
+distinct jobs, sites, or root causes. First and last dates are from the
+displayed records, and the review link opens the highest numbered matching
+alert while preserving filters and the current page. Single records and
+unknown or missing jobs remain in the normal alert list but are not grouped.
+
+The summary adds no capture, retention, automated repair or retry. It reads
+only the related job ID and fixed type for already-authorized page records.
+Raw payloads, source text, and private diagnostics are neither selected nor
+displayed for the summary.
