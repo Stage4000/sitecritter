@@ -275,6 +275,10 @@ $nextAction += [
                         <h2 class="h5 mb-1" id="invoices" tabindex="-1">Invoices</h2>
                         <?php if (!$inCustomerSupport): ?>
                             <p class="small text-muted mb-0">See what needs payment and download summaries of paid or waived invoices.</p>
+                            <?php if ($invoiceFilter['rows'] !== [] && $invoiceFilter['notice'] === '' && count($invoiceFilter['rows']) <= 5000): ?>
+                                <a class="btn btn-outline-secondary mt-2" download href="<?= e('/dashboard?' . http_build_query(
+                                    ['download_invoices'=>'1'] + $invoiceParams, '', '&', PHP_QUERY_RFC3986)) ?>">Download matching invoices (CSV)</a>
+                            <?php endif; ?>
                         <?php endif; ?>
                     </div>
                     <?php

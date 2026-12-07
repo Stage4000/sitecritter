@@ -139,8 +139,31 @@ return [
             foreach (['201', '206', '208', '999', '202e0'] as $unavailable) {
                 test_assert_same(404, $part($summary($unavailable), 'status'));
             }
+            $link = $render(array_replace($app->data, ['invoiceFilterInput'=>'paid', 'invoiceServiceInput'=>'11',
+                'invoiceDueThroughInput'=>'2026-12-03', 'invoiceSearchInput'=>'Workshop']));
+            test_assert_true(str_contains($link, 'download_invoices=1&amp;invoice_status=paid&amp;invoice_search=Workshop&amp;invoice_due_through=2026-12-03&amp;invoice_service=11'));
+            test_assert_true(!str_contains($support, 'Download matching invoices'));
+            $app->router()->get('/dashboard', [CustomerController::class, 'dashboard']);
+            $export = static fn (array $filters): Response => $app->router()->dispatch(
+                new Request('GET', '/dashboard', ['download_invoices'=>'1'] + $filters, [], '', []), $app
+            );
+            $register = $export(['invoice_status'=>'paid','invoice_service'=>'11','invoice_due_through'=>'2026-12-03',
+                'invoice_search'=>'Workshop','customer_id'=>'2']);
+            test_assert_same(200, $part($register, 'status'));
+            $headers = $part($register, 'headers');
+            test_assert_same('private, no-store, max-age=0', $headers['Cache-Control']);
+            test_assert_same('attachment; filename="sitecritter-invoices.csv"', $headers['Content-Disposition']);
+            test_assert_same('text/csv; charset=utf-8', $headers['Content-Type']);
+            test_assert_same("Invoice,Service,\"Charge type\",Status,Total,Currency,Due,Paid\r\n202,\"Workshop mail\",renewal,paid,82.19,CAD,2026-12-02,\"2026-12-01 18:10:05\"\r\n",
+                $part($register, 'body'));
+            $full = $part($export(['customer_id'=>'2']), 'body');
+            test_assert_true(!str_contains($full, '208,') && !str_contains($full, '206,') && !str_contains($full, 'Different account'));
+            test_assert_same(422, $part($export(['invoice_service'=>['11']]), 'status'));
+            $app->db()->pdo()->exec("UPDATE services SET name='=2+2' WHERE id=11");
+            test_assert_true(str_contains($part($export(['invoice_service'=>'11']), 'body'), "202,'=2+2,"));
             $app->supportMode = true;
             test_assert_same(403, $part($summary('202'), 'status'));
+            test_assert_same(403, $part($export([]), 'status'));
         } finally {
             $_SESSION = $session;
         }
