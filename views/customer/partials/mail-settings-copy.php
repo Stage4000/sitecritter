@@ -12,6 +12,12 @@ $copySettings = implode("\n", [
     'Password is not included. Use your mailbox password.',
     'These are saved settings, not a sign-in or delivery check.',
 ]);
+if (array_key_exists('imap_security', $connection) || array_key_exists('smtp_security', $connection)
+    || array_key_exists('pop_enabled', $connection)) {
+    $copySettings = ($mailSetupMailbox['email_address'] ?? null) === null && isset($connection['setup_note'])
+        ? $connection['setup_note']
+        : \App\Services\MailAppSetupNote::text($connection, $mailSetupMailbox['email_address'] ?? null);
+}
 ?>
 <details class="mt-3" data-mail-settings-copy>
     <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer"><?= $setupMailbox === null ? 'Copy mail app settings' : 'Set up this mailbox in a mail app' ?></summary>

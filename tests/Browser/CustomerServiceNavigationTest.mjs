@@ -888,6 +888,24 @@ test('saved email DNS checklist distinguishes a missing or sample record on a ph
     assert.equal(await guide.getByRole('link',{name:'Review all saved DNS records',exact:true}).getAttribute('href'),'/services/10#dns-records');
     await fits(page);
 });
+
+test('mail setup shows the configured TLS mode for each protocol and omits disabled POP',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11?mail_profile=split#mail-connection');
+    const settings=page.locator('#mail-connection');
+    assert.match(await settings.innerText(),/IMAP security: SSL\/TLS/);
+    assert.match(await settings.innerText(),/SMTP security: STARTTLS/);
+    assert.doesNotMatch(await settings.innerText(),/POP|995/);
+    await settings.getByText('Copy mail app settings',{exact:true}).press('Enter');
+    const note=await settings.getByRole('textbox',{name:'Mail app setup note',exact:true}).inputValue();
+    assert.match(note,/Outgoing \(SMTP\): mail\.example\.invalid:587/);
+    assert.match(note,/IMAP security: SSL\/TLS/);
+    assert.match(note,/SMTP security: STARTTLS/);
+    assert.doesNotMatch(note,/POP|995|@/);
+    await fits(page);
+});
+
+
 test('mail setup notes are readable and selectable on a 320px phone without JavaScript', async t => {
     const {page} = await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/11#mail-connection');

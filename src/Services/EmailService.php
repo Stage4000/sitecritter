@@ -610,13 +610,19 @@ class EmailService
      */
     public function connectionSettings(): array
     {
-        return [
+        $settings = [
             'hostname' => (string) $this->app->config('mail.host'),
             'imap_port' => (int) $this->app->config('mail.imap_port', 993),
             'pop_port' => (int) $this->app->config('mail.pop_port', 995),
             'smtp_port' => (int) $this->app->config('mail.smtp_port', 465),
             'security' => (string) $this->app->config('mail.security', 'SSL/TLS'),
+            'imap_security' => $this->app->config('mail.imap_security'),
+            'smtp_security' => $this->app->config('mail.smtp_security'),
+            'pop_enabled' => $this->app->config('mail.pop_enabled', true) === true,
         ];
+        $settings['connection_lines'] = MailAppSetupNote::connectionLines($settings);
+        $settings['setup_note'] = MailAppSetupNote::text($settings);
+        return $settings;
     }
 
     public function queueMailboxReconciliationSweep(?int $actorUserId): int
