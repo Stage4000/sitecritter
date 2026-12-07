@@ -1,0 +1,38 @@
+<div class="container py-4 site-admin">
+    <header class="site-module-header mb-4">
+        <div>
+            <p class="site-module-eyebrow">Domains and HTTPS</p>
+            <h1>Certificate expiry review</h1>
+            <p class="site-module-description">Review saved, issued certificates that have expired or expire in the next 30 days. These records do not tell you which certificate a public site serves.</p>
+        </div>
+        <a class="btn btn-outline-secondary" href="/admin">Back to admin dashboard</a>
+    </header>
+    <section aria-label="Certificates to review">
+        <p class="text-muted"><?= e((string) $total) ?> saved certificate<?= $total === 1 ? '' : 's' ?> to review</p>
+        <?php if ($records === []): ?>
+            <p>No matching saved certificates were found.</p>
+        <?php else: ?>
+            <div class="vstack gap-3">
+                <?php foreach ($records as $record): ?>
+                    <article class="card">
+                        <div class="card-body">
+                            <h2 class="h6 text-break"><?= e($record['domain']) ?></h2>
+                            <p class="mb-2"><?= $record['expired'] ? 'Expired on record:' : 'Recorded expiry:' ?>
+                                <time datetime="<?= e(str_replace(' ', 'T', $record['expiresAt']) . 'Z') ?>"><?= e($record['expiresAt']) ?> UTC</time>
+                                <span class="text-muted"> · Certificate #<?= (int) $record['id'] ?></span>
+                            </p>
+                            <a class="btn btn-outline-primary" href="/admin/services/<?= (int) $record['serviceId'] ?>#certificate-<?= (int) $record['id'] ?>">Review service #<?= (int) $record['serviceId'] ?></a>
+                        </div>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+        <?php if ($lastPage > 1): ?>
+            <nav class="d-flex flex-wrap gap-3 align-items-center mt-3" aria-label="Certificate pages">
+                <?php if ($page > 1): ?><a href="/admin/certificates/expiring?page=<?= $page - 1 ?>">Previous page</a><?php endif; ?>
+                <span>Page <?= (int) $page ?> of <?= (int) $lastPage ?></span>
+                <?php if ($page < $lastPage): ?><a href="/admin/certificates/expiring?page=<?= $page + 1 ?>">Next page</a><?php endif; ?>
+            </nav>
+        <?php endif; ?>
+    </section>
+</div>

@@ -12,6 +12,8 @@ use App\Services\AdminCatalogDraft;
 use App\Services\BackupRecoveryScope;
 use App\Services\BuilderService;
 use App\Services\CheckedBuilderReleaseBackup;
+use App\Services\CertificateExpiryQueue;
+use DateTimeImmutable;
 use App\Services\CustomerSupportGrants;
 use App\Services\RegistrarOperationLedger;
 use PDO;
@@ -56,12 +58,7 @@ class AdminController
                 'queued_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status = 'queued'"),
                 'failed_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status = 'failed'"),
                 'unconfirmed_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status IN ('submitting', 'unknown')"),
-                'expiring_certificates' => $this->countQuery(
-                    "SELECT COUNT(*) FROM certificates
-                     WHERE status = 'active'
-                       AND expires_at IS NOT NULL
-                       AND expires_at <= DATE_ADD(NOW(), INTERVAL 30 DAY)"
-                ),
+                'expiring_certificates' => CertificateExpiryQueue::count($this->app->db()->pdo(), new DateTimeImmutable()),
                 'open_operator_alerts' => $this->app->alerts()->openCount(),
             ],
             'jobs' => $this->app->queue()->recent(8),
@@ -818,6 +815,27 @@ class AdminController
 
         return new Response($this->app->view()->render('admin/audit', compact('entries')), 200, [
             'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store, max-age=0',
+        ]);
+    }
+
+    /**
+     * Read-only staff queue, routed by GET /admin/certificates/expiring.
+     * @psalm-api
+     */
+    public function expiringCertificates(Request $request): Response
+    {
+        $guard = $this->requireAdmin();
+        if ($guard instanceof Response) {
+            return $guard;
+        }
+        $page = filter_var($request->input('page', '1'), FILTER_VALIDATE_INT, [
+            'options'=>['min_range'=>1, 'max_range'=>CertificateExpiryQueue::MAX_PAGE],
+        ]);
+        $queue = CertificateExpiryQueue::listing($this->app->db()->pdo(), new DateTimeImmutable(), $page === false ? 1 : $page);
+
+        return $this->app->render('admin/certificate-expiry', $queue)->withHeaders([
+            'Cache-Control'=>'private, no-store',
+            'Referrer-Policy'=>'no-referrer',
         ]);
     }
 
