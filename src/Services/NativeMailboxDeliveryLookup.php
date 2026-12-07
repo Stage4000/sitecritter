@@ -28,6 +28,28 @@ final class NativeMailboxDeliveryLookup
      */
     public function recipient(string $address): ?array
     {
+        $row = $this->eligibleRow($address);
+        if ($row === null) {
+            return null;
+        }
+        unset($row['passwordHash']);
+        return $row;
+    }
+
+    /** Return only the authorization decision; never expose the hash to a mail transport. */
+    public function authenticate(string $address, string $password, int $customerId, int $serviceId): bool
+    {
+        if ($password === '' || strlen($password) > 4096 || $customerId < 1 || $serviceId < 1) {
+            return false;
+        }
+        $row = $this->eligibleRow($address);
+        return $row !== null && $row['customerId'] === $customerId && $row['serviceId'] === $serviceId
+            && password_verify($password, $row['passwordHash']);
+    }
+
+    /** @return array{mailboxId:int,customerId:int,serviceId:int,domainId:int,recipient:string,relativeMaildir:string,quotaMb:int,passwordHash:string}|null */
+    private function eligibleRow(string $address): ?array
+    {
         if (strlen($address) > 254 || preg_match('/\A([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)@([a-z0-9.-]+)\z/iD', $address, $parts) !== 1
             || !str_contains($parts[2], '.') || filter_var($address, FILTER_VALIDATE_EMAIL) === false
             || filter_var($parts[2], FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) === false) {
@@ -42,7 +64,7 @@ final class NativeMailboxDeliveryLookup
         $host = strtolower($parts[2]);
         $recipient = $local . '@' . $host;
         $lookup = $this->primary->prepare(
-            "SELECT m.id AS mailbox_id, m.email_address, m.local_part, m.quota_mb,
+            "SELECT m.id AS mailbox_id, m.email_address, m.local_part, m.quota_mb, m.password_hash,
                     e.id AS email_service_id, e.customer_id, d.id AS domain_id, d.domain_name
              FROM mailboxes m
              JOIN services e ON e.id = m.service_id
@@ -87,6 +109,7 @@ final class NativeMailboxDeliveryLookup
             'recipient' => $recipient,
             'relativeMaildir' => 'service-' . $service . '/domains/' . $host . '/mailboxes/' . $local . '/Maildir',
             'quotaMb' => $quota,
+            'passwordHash' => is_string($row['password_hash']) ? $row['password_hash'] : '',
         ];
     }
 
