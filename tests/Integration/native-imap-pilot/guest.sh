@@ -159,6 +159,7 @@ test -r "$worker_code/app/src/Application.php"
 # same isolated loopback listener for the application-created forwarder.
 postfix start
 timeout 120s python3 mail/provision.py
+timeout 120s python3 mail/owned-inbox-submission.py
 postfix stop
 timeout 120s python3 mail/recovery.py
 timeout 110s python3 mail/check.py --outage-only

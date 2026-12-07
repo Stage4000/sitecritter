@@ -36,7 +36,10 @@ dbname = sc_imap_fixture
 retry_interval = 3
 query = SELECT 1 FROM sc_native_mailbox_delivery WHERE recipient = '%s' AND BINARY recipient = BINARY '%s'
 SQL
-printf 'test@alpha.example test@alpha.example\ntest@beta.example test@beta.example\n' > /etc/postfix/sc-fixture-sender-owner
+# Allow the synthetic purchased inbox to claim only its own envelope sender.
+# SASL remains bound to the current native mailbox and authorizes no alias login.
+printf '%s\n' 'test@alpha.example test@alpha.example' 'test@beta.example test@beta.example' \
+ 'owned.inbox@gamma.example owned.inbox@gamma.example' > /etc/postfix/sc-fixture-sender-owner
 postmap /etc/postfix/sc-fixture-sender-owner
 while IFS= read -r setting; do
   case "$setting" in ''|\#*) continue;; esac
