@@ -67,8 +67,8 @@ final class ForumThreadController
             };
             $threadId = in_array($screen, ['edit', 'move'], true) ? $this->id($request->route('threadId')) : null;
             $returnScope = $screen === 'edit' && ($request->method() === 'GET' || in_array($request->bodyInput('action'), ['finish-followup','reopen-followup'], true))
-                ? $request->input('from') : null;
-            $returnFromList = in_array($returnScope, ['all', 'category'], true);
+                ? self::returnScope($request->input('from')) : null;
+            $returnFromList = $returnScope !== null;
             $rawSearch = $screen === 'list' || $returnFromList ? $request->input('q') : null;
             $search = is_string($rawSearch) && strlen($rawSearch) <= 480 && mb_check_encoding($rawSearch, 'UTF-8') ? trim($rawSearch) : '';
             $searchInvalid = $rawSearch !== null && (!is_string($rawSearch) || strlen($rawSearch) > 480
@@ -77,9 +77,7 @@ final class ForumThreadController
             $rawLock = $screen === 'list' || $returnFromList ? $request->input('lock') : null;
             $lockInvalid = $rawLock !== null && !in_array($rawLock, ['', 'locked', 'unlocked'], true);
             $lockFilter = !$lockInvalid && is_string($rawLock) ? $rawLock : '';
-            $rawFollowup = $screen === 'list' || $returnFromList ? $request->input('follow_up') : null;
-            $followupInvalid = $rawFollowup !== null && !in_array($rawFollowup, ['', 'needs', 'done'], true);
-            $followup = !$followupInvalid && is_string($rawFollowup) ? $rawFollowup : '';
+            [$followup, $followupInvalid] = self::followupFilter($screen === 'list' || $returnFromList ? $request->input('follow_up') : null);
             $filterInvalid = $searchInvalid || $lockInvalid || $followupInvalid;
             $threads = $this->app->forumThreads();
             $context = $threads->workspace($customerId, $serviceId, $categoryId, $threadId,
@@ -150,15 +148,16 @@ final class ForumThreadController
         $notice = '';
         if ($request->method() === 'POST') {
             $followupAction = in_array($action, ['finish-followup','reopen-followup'], true);
-            $csrf = $followupAction ? $request->bodyInput('_csrf') : $request->input('_csrf');
+            $csrf = self::requestString($followupAction ? $request->bodyInput('_csrf') : $request->input('_csrf'));
             if ($followupAction && $request->bodyInput('action') !== $action) { $csrf = null; }
-            if (!is_string($csrf) || !verify_csrf($csrf)) {
+            if ($csrf === null || !\App\Support\CsrfToken::verify($csrf)) {
                 $status = 403;
                 $notice = 'Your session could not be verified. Open a fresh copy and review your changes before trying again.';
             } else {
                 try {
                     $threadId = $this->change($request, $screen, $customerId, $serviceId, $actorId, $threadId, (int) $context['category']['id']);
-                    $return = in_array($action, ['finish-followup','reopen-followup'], true) ? ($context['followupReturnQuery'] ?? '') : '';
+                    $return = in_array($action, ['finish-followup','reopen-followup'], true)
+                        && is_string($context['followupReturnQuery'] ?? null) ? $context['followupReturnQuery'] : '';
                     return $this->app->redirect('/services/' . $serviceId . '/forum/threads/' . $threadId . ($return !== '' ? '?' . $return : ''), 303);
                 } catch (ForumWritePermissionChanged) {
                     return $this->unavailable(403);
@@ -209,17 +208,39 @@ final class ForumThreadController
             $threads->setLocked($customerId, $serviceId, $actorId, $threadId, $revision, $categoryRevision, $locked);
             flash('success', $locked ? 'Thread locked.' : 'Thread unlocked.');
         } elseif ($screen === 'edit' && in_array($action, ['finish-followup','reopen-followup'], true)) {
-            $posted = $request->bodyInput('followup_revision');
-            $version = (is_string($posted) || is_int($posted)) ? filter_var($posted, FILTER_VALIDATE_INT, ['options'=>['min_range'=>0]]) : false;
+            $version = self::followupVersion($request->bodyInput('followup_revision'));
             if ($version === false) { throw new ForumThreadConflict('Open a fresh copy of this thread before changing follow-up.'); }
             $done = $action === 'finish-followup';
             $threads->setFollowup($customerId,$serviceId,$actorId,$threadId,$revision,$categoryRevision,$version,$done);
-            flash('success', $done ? 'Thread follow-up marked done.' : 'Thread returned to Needs follow-up.');
+            \App\Support\FlashMessages::add('success', $done ? 'Thread follow-up marked done.' : 'Thread returned to Needs follow-up.');
         } else {
             throw new InvalidArgumentException('Choose an action on this page.');
         }
 
         return $threadId;
+    }
+
+    private static function returnScope(mixed $value): ?string
+    {
+        return $value === 'all' || $value === 'category' ? $value : null;
+    }
+
+    /** @return array{string,bool} */
+    private static function followupFilter(mixed $value): array
+    {
+        if ($value === null || $value === '') { return ['', false]; }
+        return $value === 'needs' || $value === 'done' ? [$value, false] : ['', true];
+    }
+
+    private static function requestString(mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
+    }
+
+    private static function followupVersion(mixed $value): int|false
+    {
+        return is_string($value) || is_int($value)
+            ? filter_var($value, FILTER_VALIDATE_INT, ['options'=>['min_range'=>0]]) : false;
     }
 
     private function optionalId(mixed $value): ?int
