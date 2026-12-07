@@ -392,10 +392,10 @@ class CustomerController
         // service record for the launch checklist, certificate and email sections.
         $domainSearch = $service['service_type'] === 'website_hosting'
             ? \App\Services\DashboardServiceSearch::query($request->input('domain_search')) : '';
-        $connectedDomains = $service['domains'] ?? [];
+        $connectedDomains = array_values(array_filter((array) ($service['domains'] ?? []), 'is_array'));
         if ($service['service_type'] === 'website_hosting' && $domainSearch !== '') {
             $connectedDomains = array_values(array_filter($connectedDomains, static fn (array $domain): bool =>
-                stripos((string) ($domain['domain_name'] ?? ''), $domainSearch) !== false));
+                is_string($domain['domain_name'] ?? null) && stripos($domain['domain_name'], $domainSearch) !== false));
         }
 
         $service['connection_workspace_available'] = SiteConnectionController::canOfferWorkspace($user);
@@ -404,7 +404,7 @@ class CustomerController
             'mail_action_feedback' => $mailFeedback,
             'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),
             'showServiceInvoices' => !$this->app->auth()->inCustomerSupport(),
-            'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply($service['dns_records'] ?? [], $request->input('dns_type'), $request->input('dns_host')),
+            'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply((array) ($service['dns_records'] ?? []), $request->input('dns_type'), $request->input('dns_host')),
             'domain_check_feedback' => $this->takeDomainCheckFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']),
             'service' => $service,
             'domainSearch' => $domainSearch,
