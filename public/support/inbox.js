@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id);
 const isTicketNumberSearch=value=>/^#[1-9][0-9]*$/.test(value);
 const panelSurface=document.querySelector('[data-support-surface=admin-panel]')!==null;
 let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch=0,notify=false,quiet=false,known=new Map(),booted=false,pending=null,activeUser=0,rendered=new Set();
+let transcriptMayDownload=false;
 let ticketDirty=false,ticketConflict=false,editVersion=0;
 let notificationProblem=false,deviceCursor='',deviceBusy=false;
 let notificationGeneration=0,visibleNotification=null;
@@ -49,6 +50,9 @@ async function loadInbox(){
  const changedUser=activeUser&&activeUser!==Number(result.user_id);
  if(changedUser)clearPrivate('Select a ticket');
  activeUser=Number(result.user_id);
+ transcriptMayDownload=result.persistent===false;
+ $('download-ticket-transcript').hidden=!transcriptMayDownload;
+ $('ticket-transcript-help').hidden=!transcriptMayDownload;
  if(notify&&Notification.permission!=='granted')stopNotifications('Browser permission was removed. The inbox still receives updates.');
  choices('workspace',result.workspaces,'Choose a support workspace',changedUser);if(changedUser)$('workspace').value=String(workspace);
  choices('assigned',result.agents,'Unassigned',changedUser);
@@ -104,6 +108,7 @@ async function loadInbox(){
 function resetTicketHandoff(){
  $('ticket-handoff').hidden=true;$('ticket-link-fallback').hidden=true;
  $('ticket-link-address').value='';$('ticket-link-status').textContent='';
+ $('download-ticket-transcript').disabled=false;$('ticket-transcript-status').textContent='';
 }
 $('copy-ticket-link').onclick=async()=>{
  if($('ticket-handoff').hidden||!Number.isSafeInteger(workspace)||workspace<1||!Number.isSafeInteger(conversation)||conversation<1)return;
@@ -124,6 +129,25 @@ $('copy-ticket-link').onclick=async()=>{
   $('ticket-link-status').textContent='Clipboard unavailable. Copy the selected link. Inbox access is still required.';
   input.focus();input.select();
  }
+};
+$('download-ticket-transcript').onclick=async()=>{
+ if(!transcriptMayDownload||$('ticket-handoff').hidden||!Number.isSafeInteger(conversation)||conversation<1)return;
+ const button=$('download-ticket-transcript'),notice=$('ticket-transcript-status');
+ const generation=epoch,id=conversation,workspaceId=workspace,user=activeUser;
+ const current=()=>generation===epoch&&id===conversation&&workspaceId===workspace&&user===activeUser&&!$('ticket-handoff').hidden;
+ button.disabled=true;notice.textContent='Preparing the customer-visible conversation…';
+ try {
+  const result=await api('public-transcript',{conversation:id});
+  if(!current())return;
+  if(Number(result.ticket_id)!==id||result.format!=='text'||typeof result.transcript!=='string'||result.transcript.length===0||result.transcript.length>524288)throw Error('The transcript could not be verified. No file was saved.');
+  const url=URL.createObjectURL(new Blob([result.transcript],{type:'text/plain;charset=utf-8'}));
+  try{
+   const link=node('a','');link.href=url;link.download='support-ticket-'+id+'.txt';link.hidden=true;document.body.append(link);
+   try{link.click()}finally{link.remove()}
+   notice.textContent='Conversation download started. Internal notes were not included.';
+  }finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}
+ }catch(error){if(current())notice.textContent=error.message}
+ finally{if(current())button.disabled=false}
 };
 function clearTicketLink(){
  const url=new URL(location.href);url.searchParams.delete('ticket');history.replaceState(null,'',url.pathname+url.search+url.hash);

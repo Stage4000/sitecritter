@@ -120,6 +120,9 @@
                 <p id="ticket-reference" class="meta" hidden></p>
                 <div id="ticket-handoff" hidden>
                     <button id="copy-ticket-link" type="button">Copy ticket link</button>
+                    <button id="download-ticket-transcript" type="button" hidden aria-describedby="ticket-transcript-help">Download customer conversation</button>
+                    <p id="ticket-transcript-help" class="support-hint" hidden>The file contains the customer-visible conversation, not internal notes. Review it before sharing.</p>
+                    <p id="ticket-transcript-status" class="support-hint" role="status"></p>
                     <div id="ticket-link-fallback" hidden>
                         <label for="ticket-link-address">Ticket link</label>
                         <input id="ticket-link-address" type="url" readonly autocomplete="off">
@@ -181,6 +184,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=ticket-handoff-1"></script>
+    <script type="module" src="inbox.js?v=ticket-transcript-1"></script>
 </body>
 </html>

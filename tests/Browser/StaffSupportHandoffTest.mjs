@@ -164,3 +164,34 @@ test('staff can copy an authorized ticket link without changing the reply or exp
  assert.equal(await page.locator('#ticket-link-address').inputValue(),'');
  assert.equal(await page.locator('#ticket-link-status').textContent(),'');
 });
+
+test('staff downloads only customer-visible text and access revocation blocks the real export API',{timeout:60000},async t=>{
+ const e=await environment(t,{width:320});const page=await e.context.newPage();
+ e.sql("INSERT INTO support_messages(workspace_id,conversation_id,author_kind,author_id,client_id,visibility,body,created_at) VALUES(3,"+e.ids.native+",'agent',3,'fixture-public-reply','public','Public staff reply.',1710000000),(3,"+e.ids.native+",'agent',3,'fixture-private-note','internal','PRIVATE NATIVE STAFF NOTE',1710000001);");
+ await page.goto(e.origin+'/admin/support?workspace=3&ticket='+e.ids.native);
+ await page.getByRole('heading',{name:'Platform account question',exact:true}).waitFor();
+ const button=page.getByRole('button',{name:'Download customer conversation',exact:true});await button.waitFor();
+ await page.getByLabel('Reply',{exact:true}).fill('Unsent private draft');
+ const before=e.state();
+ const [download]=await Promise.all([page.waitForEvent('download'),button.press('Enter')]);
+ assert.equal(download.suggestedFilename(),'support-ticket-'+e.ids.native+'.txt');
+ const content=readFileSync(await download.path(),'utf8');
+ assert.match(content,/Platform account question/);assert.match(content,/A SiteCritter requester needs help/);assert.match(content,/Public staff reply/);
+ assert.doesNotMatch(content,/PRIVATE NATIVE STAFF NOTE|Unsent private draft|Private client body/);
+ assert.equal(await page.getByLabel('Reply',{exact:true}).inputValue(),'Unsent private draft');
+ assert.deepEqual(e.state(),before);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ const headers={'X-SiteCritter-Support-Surface':'admin-panel'};
+ const inbox=await page.request.get(e.origin+'/support-api.php?action=inbox&workspace=3',{headers});
+ const {csrf}=await inbox.json();
+ const guarded={...headers,Origin:e.origin,'X-CSRF-Token':csrf,'X-Support-User':'3'};
+ const unsigned=await page.request.get(e.origin+'/support-api.php?action=public-transcript&workspace=3&conversation='+e.ids.native,{headers});
+ assert.equal(unsigned.status(),405);
+ const foreign=await page.request.post(e.origin+'/support-api.php',{headers:guarded,data:{action:'public-transcript',workspace:3,conversation:e.ids.client}});
+ assert.equal(foreign.status(),404);
+ assert.doesNotMatch(await foreign.text(),/Private client body/);
+ e.sql('UPDATE support_members SET active=0 WHERE user_id=3');
+ const denied=await page.request.post(e.origin+'/support-api.php',{headers:guarded,data:{action:'public-transcript',workspace:3,conversation:e.ids.native}});
+ assert.equal(denied.status(),403);
+ assert.doesNotMatch(await denied.text(),/Public staff reply/);
+});
