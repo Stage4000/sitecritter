@@ -398,7 +398,9 @@ test('customer dashboard searches saved names and domains and can clear the sear
                 && url.searchParams.get('service_search')===term && url.hash==='#services',{waitUntil:'commit'}),
             submitWith.press('Enter'),
         ]);
-        await input.waitFor();
+        // A committed URL can precede Chromium's native fragment focus.
+        // Wait for the browser to finish moving focus before the next control takes it.
+        await page.locator('#services:focus').waitFor();
         assert.equal(await input.inputValue(),term);
     };
     await searchBy('FIRST.EXAMPLE.INVALID',input);
@@ -418,7 +420,7 @@ test('customer dashboard searches saved names and domains and can clear the sear
         page.waitForURL(url=>url.origin===origin && url.pathname==='/dashboard' && url.search==='' && url.hash==='#services',{waitUntil:'commit'}),
         clear.press('Enter'),
     ]);
-    await input.waitFor();
+    await page.locator('#services:focus').waitFor();
     assert.equal(await input.inputValue(),'');
     assert.equal(await page.getByRole('article',{name:'First email service'}).count(),1);
 });

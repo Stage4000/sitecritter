@@ -7,15 +7,20 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const css=readFileSync(process.env.FORMS_BOOTSTRAP_CSS,'utf8'),fixture=fileURLToPath(new URL('./article-title-search-fixture.php',import.meta.url));
 let browser;before(async()=>browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'}));after(async()=>browser?.close());
-for(const width of [390,1280])test('search saved article titles while keeping topic pages and preview return at '+width+'px',{timeout:30000},async t=>{
+async function openDraftBrowser(t,width){
     const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false});t.after(()=>context.close());const page=await context.newPage(),origin='https://article-search.example.test';
+    page.setDefaultTimeout(10000);
     await context.route('**/*',async route=>{
         const request=route.request(),url=new URL(request.url());assert.equal(url.origin,origin);assert.equal(request.method(),'GET');
         const response=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',[fixture,url.pathname+url.search],{encoding:'utf8'}));
         await route.fulfill({status:response.status,contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style></head><body>'+response.html+'</body></html>'});
     });
+    return {page,origin};
+}
+for(const width of [390,1280])test('saved draft title search keeps topic pages and preview return at '+width+'px',{timeout:45000},async t=>{
+    const {page,origin}=await openDraftBrowser(t,width);
     await page.goto(origin+'/services/10/articles?topic=Tips%20%26%20Tools');
-    const search=page.getByRole('searchbox',{name:'Search saved titles',exact:true});
+    const search=page.getByRole('searchbox',{name:'Search saved titles or summaries',exact:true});
     await search.fill('Tip');await page.getByRole('button',{name:'Filter drafts',exact:true}).press('Enter');
     await page.waitForURL(url=>url.searchParams.get('q')==='Tip');
     assert.equal(new URL(page.url()).searchParams.get('topic'),'Tips & Tools');
@@ -42,11 +47,33 @@ for(const width of [390,1280])test('search saved article titles while keeping to
     await page.getByRole('heading',{name:'100%_! <saved title>',exact:true}).waitFor();
     assert.equal(await page.locator('article.message-card').count(),1);
     await search.fill('No matching title');await page.getByRole('button',{name:'Filter drafts',exact:true}).press('Enter');
-    await page.getByRole('heading',{name:'No matching saved titles',exact:true}).waitFor();
-    await page.getByRole('link',{name:'Clear title search',exact:true}).press('Enter');
+    await page.getByRole('heading',{name:'No matching draft titles or summaries',exact:true}).waitFor();
+    await page.getByRole('link',{name:'Clear search',exact:true}).press('Enter');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     const invalid=await page.goto(origin+'/services/10/articles?q[]=bad');assert.equal(invalid.status(),422);
     await page.getByRole('alert').filter({hasText:'Use up to 80 characters'}).waitFor();
     assert.equal(await search.inputValue(),'');
     assert.equal((await page.goto(origin+'/services/11/articles?q=Tip')).status(),404);
+});
+
+for(const width of [390,1280])test('saved draft summary search respects topic and preview return at '+width+'px',{timeout:45000},async t=>{
+    const {page,origin}=await openDraftBrowser(t,width);
+    await page.goto(origin+'/services/10/articles');
+    await page.locator('summary').filter({hasText:'Filter articles'}).press('Enter');
+    const search=page.getByRole('searchbox',{name:'Search saved titles or summaries',exact:true});
+    const back=page.getByRole('link',{name:'Back to saved drafts',exact:true});
+    await search.fill('Pollinator planting');
+    await page.getByRole('button',{name:'Filter drafts',exact:true}).press('Enter');
+    await page.getByRole('heading',{name:'Tip 3',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Another topic',exact:true}).waitFor();
+    assert.equal(await page.locator('article.message-card').count(),2);
+    await page.getByLabel('Topic',{exact:true}).fill('Tips & Tools');
+    await page.getByRole('button',{name:'Filter drafts',exact:true}).press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('topic')==='Tips & Tools');
+    await page.getByRole('heading',{name:'Tip 3',exact:true}).waitFor();
+    assert.equal(await page.locator('article.message-card').count(),1);
+    await page.getByRole('link',{name:'Preview saved draft: Tip 3',exact:true}).press('Enter');
+    assert.match(await back.getAttribute('href'),/q=Pollinator%20planting.*#article-draft-3/);
+    await back.press('Enter');
+    assert.equal(await search.inputValue(),'Pollinator planting');
 });

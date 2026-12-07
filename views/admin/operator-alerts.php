@@ -28,6 +28,21 @@ $recordedTime = static function (?string $value): string {
             <div class="operator-alert-filter-actions"><button class="btn btn-outline-primary" type="submit">Apply filters</button><?php if($filtersActive): ?><a class="site-link" href="/admin/alerts">Clear filters</a><?php endif; ?></div>
         </form>
     </details>
+    <?php if (($patterns ?? []) !== []): ?>
+        <section class="card card-body mb-3" aria-labelledby="operator-alert-patterns">
+            <h2 class="h5" id="operator-alert-patterns">Recurring job alerts on this page</h2>
+            <p class="small text-muted">Records share a job type and severity, not necessarily the same cause. Counts include only this filtered page.</p>
+            <ul class="list-unstyled mb-0">
+                <?php foreach ($patterns as $pattern): ?>
+                    <li class="border-top py-2">
+                        <strong><?= e($pattern['label']) ?></strong> · <?= e(ucfirst($pattern['severity'])) ?> · <?= (int)$pattern['count'] ?> alerts
+                        <p class="small mb-1">First recorded: <?= e($recordedTime($pattern['first'])) ?> · Last recorded: <?= e($recordedTime($pattern['last'])) ?></p>
+                        <a class="site-link" href="/admin/alerts/<?= (int)$pattern['highestAlertId'] ?><?= e($detailSuffix) ?>">Review alert #<?= (int)$pattern['highestAlertId'] ?></a>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </section>
+    <?php endif; ?>
     <div class="operator-alert-list-heading"><h2 class="h5"><?= $filters['state']==='unresolved'?'Open and acknowledged alerts':match($filters['state']){'open'=>'Open alerts','acknowledged'=>'Acknowledged alerts','resolved'=>'Resolved alerts',default=>'Recorded alerts'} ?></h2><p class="text-muted small">Newest records first · <?= count($alerts) ?> on this page</p></div>
     <?php if($alerts===[]): ?>
         <section class="site-empty-state"><h3 class="h5"><?= $before!==null?'No older matching alerts':'No matching recorded alerts' ?></h3><p>This view has no matching records. It does not establish whether new errors are being captured.</p><a class="site-link" href="<?= e($before!==null?'/admin/alerts'.$filterSuffix:$queueStateLink('all')) ?>"><?= $before!==null?'Newest matching alerts':'View all recorded alerts' ?></a></section>

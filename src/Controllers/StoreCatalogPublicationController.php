@@ -30,6 +30,9 @@ final class StoreCatalogPublicationController
         catch (DomainException|InvalidArgumentException $error) { return $this->unavailable($error->getCode()===403?403:404); }
         catch (Throwable) { return $this->unavailable(503); }
         $service = new StoreCatalogPublicationService($this->app);
+        if ($request->method() === 'GET' && $request->input('for') === 'builder-link') {
+            return $this->builderLink($scope, $service);
+        }
         $selected = [];
         $context = null;
         $search = '';
@@ -106,6 +109,18 @@ final class StoreCatalogPublicationController
         }
     }
 
+    /** @param array{int,int,int} $scope */
+    private function builderLink(array $scope, StoreCatalogPublicationService $service): Response
+    {
+        try {
+            $url = $service->approvedLinkForBuilder(...$scope);
+            return $this->app->render('customer/builder-public-store-link', [
+                'storePublicationPath'=>$this->path($scope[1]), 'approvedStoreUrl'=>$url,
+            ])->withHeaders(self::HEADERS + ['X-Content-Type-Options'=>'nosniff']);
+        } catch (DomainException $error) { return $this->unavailable($error->getCode()===403?403:404); }
+        catch (Throwable) { return $this->unavailable(503); }
+    }
+
     public function preview(Request $request): Response
     {
         try {
@@ -115,10 +130,11 @@ final class StoreCatalogPublicationController
             $kind=$request->input('screen')??'index';
             if(!is_string($kind)||!in_array($kind,['index','product'],true)) {throw new DomainException();}
             $id=$kind==='index'?null:$this->id($request->input('item'));
-            $query=StoreCatalogQuery::normalize($request->input('q'),$request->input('page'));
+            $query=StoreCatalogQuery::normalize($request->input('q'),$request->input('page'),$request->input('sort'));
             $base=$this->path($scope[1]);
             $link=static function(string $page,?int $item=null,array $search=[])use($base,$reviewQuery):string {
-                $search=StoreCatalogQuery::normalize($search['q']??null,$search['page']??null);
+                $search=StoreCatalogQuery::normalize($search['q']??null,$search['page']??null,$search['sort']??null);
+                if($search['sort']==='catalog') {unset($search['sort']);}
                 return $base.'/preview?'.http_build_query($reviewQuery+['screen'=>$page]+($item===null?[]:['item'=>$item])+$search,'','&',PHP_QUERY_RFC3986);
             };
             $photoLink=static fn(array $photo):string=>$base.'/preview/media/'.$photo['sha256'].'.'.$photo['extension'].'?'.http_build_query($reviewQuery,'','&',PHP_QUERY_RFC3986);

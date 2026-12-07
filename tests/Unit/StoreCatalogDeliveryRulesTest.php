@@ -21,11 +21,25 @@ return [
         }
     },
     'Native catalog search accepts bounded literal Unicode names and refuses malformed search or page fallbacks' => static function (): void {
-        test_assert_same(['q' => 'Ω bolts', 'page' => 1], StoreCatalogQuery::normalize('  Ω bolts  ', null));
-        test_assert_same(['q' => str_repeat('🙂', 120), 'page' => 5], StoreCatalogQuery::normalize(str_repeat('🙂', 120), '5'));
+        test_assert_same(['q' => 'Ω bolts', 'page' => 1, 'sort' => 'catalog'], StoreCatalogQuery::normalize('  Ω bolts  ', null));
+        test_assert_same(['q' => str_repeat('🙂', 120), 'page' => 5, 'sort' => 'catalog'], StoreCatalogQuery::normalize(str_repeat('🙂', 120), '5'));
         foreach ([['q', '0'], ['q', '6'], ['q', '01'], ['q', []], ['q', true], ['q', 1.0],
             [str_repeat('🙂', 121), 1], [[1], 1], ["broken\xff", 1], ["name\nheader", 1]] as [$q, $page]) {
             test_assert_throws(fn () => StoreCatalogQuery::normalize($q, $page), InvalidArgumentException::class);
         }
+    },
+    'published Store sorting uses exact USD amounts and keeps stock order out of ties' => static function (): void {
+        $items = [['id'=>1,'name'=>'Bracket 10','price'=>'9.99'],['id'=>2,'name'=>'Bracket 2','price'=>'10.00'],
+            ['id'=>3,'name'=>'Bracket 1','price'=>'0.00'],['id'=>4,'name'=>'Largest bracket','price'=>'99999999.99'],
+            ['id'=>5,'name'=>'Bracket 20','price'=>'9.99']];
+        $ids = static fn (string $sort): array => array_column(StoreCatalogQuery::sorted($items,$sort),'id');
+        test_assert_same([1,2,3,4,5],$ids('catalog'));
+        test_assert_same([3,2,1,5,4],$ids('name'));
+        test_assert_same([3,1,5,2,4],$ids('price-low'));
+        test_assert_same([4,2,1,5,3],$ids('price-high'));
+        foreach (['cost','qty',['price-low']] as $invalid) {
+            test_assert_throws(fn()=>StoreCatalogQuery::normalize(null,null,$invalid),InvalidArgumentException::class);
+        }
+        test_assert_same('price-low',StoreCatalogQuery::normalize('bracket',2,'price-low')['sort']);
     },
 ];
