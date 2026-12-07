@@ -1,0 +1,186 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use PDOException;
+use Throwable;
+
+/**
+ * Best-effort capture of uncaught platform requests, never raw exception logging.
+ * The operator must pre-create a local private directory and file.
+ */
+final class PlatformFailureJournal
+{
+    private const JOURNAL_BYTES = 65536;
+    private const REGULAR_FILE = 0100000;
+
+    private readonly string $root;
+
+    public function __construct(mixed $root)
+    {
+        $this->root = is_string($root) ? $root : '';
+    }
+
+    public function record(Throwable $failure): ?string
+    {
+        $handle = null;
+        try {
+            $directory = $this->privateDirectory();
+            if ($directory === null) {
+                return null;
+            }
+            $file = $directory . '/requests.jsonl';
+            clearstatcache(true, $file);
+            $before = @lstat($file);
+            if ($before === false || ($before['mode'] & 0170000) !== self::REGULAR_FILE
+                || ($before['mode'] & 0077) !== 0 || $before['nlink'] !== 1) {
+                return null;
+            }
+            // r+b cannot create a file, and the handle is verified before use.
+            $handle = @fopen($file, 'r+b');
+            if ($handle === false || !@flock($handle, LOCK_EX | LOCK_NB)) {
+                return null;
+            }
+            $open = @fstat($handle);
+            if ($open === false || ($open['mode'] & 0170000) !== self::REGULAR_FILE
+                || ($open['mode'] & 0077) !== 0 || $open['nlink'] !== 1
+                || $open['dev'] !== $before['dev'] || $open['ino'] !== $before['ino']) {
+                return null;
+            }
+            $ref = bin2hex(random_bytes(12));
+            $category = match (true) {
+                $failure instanceof PDOException => 'database',
+                $failure instanceof \TypeError => 'type',
+                default => 'application',
+            };
+            $line = json_encode([
+                'version' => 1,
+                'reference' => $ref,
+                'time' => gmdate('Y-m-d\TH:i:s\Z'),
+                'source' => 'platform_request',
+                'category' => $category,
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . "\n";
+            $size = $open['size'];
+            if ($size < 0 || $size > self::JOURNAL_BYTES - strlen($line)) {
+                return null;
+            }
+            // Do not append to a record interrupted before its line terminator.
+            if ($size > 0 && (@fseek($handle, $size - 1) !== 0 || @fread($handle, 1) !== "\n")) {
+                return null;
+            }
+            if (@fseek($handle, $size) !== 0) {
+                return null;
+            }
+            if (@fwrite($handle, $line) !== strlen($line) || !@fflush($handle)) {
+                @ftruncate($handle, $size);
+                return null;
+            }
+            return $ref;
+        } catch (Throwable) {
+            return null;
+        } finally {
+            if (is_resource($handle)) {
+                @fclose($handle);
+            }
+        }
+    }
+
+    /**
+     * @return array{status:'found'|'missing'|'unavailable'|'invalid',record:array{reference:string,time:string,category:'application'|'database'|'type'}|null}
+     */
+    public function lookup(string $reference): array
+    {
+        if (preg_match('/\A[a-f0-9]{24}\z/D', $reference) !== 1) {
+            return ['status' => 'invalid', 'record' => null];
+        }
+        $unavailable = ['status' => 'unavailable', 'record' => null];
+        $handle = null;
+        try {
+            $directory = $this->privateDirectory();
+            if ($directory === null) {
+                return $unavailable;
+            }
+            $file = $directory . '/requests.jsonl';
+            clearstatcache(true, $file);
+            $before = @lstat($file);
+            if ($before === false || ($before['mode'] & 0170000) !== self::REGULAR_FILE
+                || ($before['mode'] & 0077) !== 0 || $before['nlink'] !== 1) {
+                return $unavailable;
+            }
+            $handle = @fopen($file, 'rb');
+            if ($handle === false || !@flock($handle, LOCK_SH | LOCK_NB)) {
+                return $unavailable;
+            }
+            $open = @fstat($handle);
+            if ($open === false || ($open['mode'] & 0170000) !== self::REGULAR_FILE
+                || ($open['mode'] & 0077) !== 0 || $open['nlink'] !== 1
+                || $open['dev'] !== $before['dev'] || $open['ino'] !== $before['ino']
+                || $open['size'] < 0 || $open['size'] > self::JOURNAL_BYTES) {
+                return $unavailable;
+            }
+            $snapshot = @stream_get_contents($handle, self::JOURNAL_BYTES + 1);
+            if (!is_string($snapshot) || strlen($snapshot) !== $open['size']
+                || ($snapshot !== '' && !str_ends_with($snapshot, "\n"))) {
+                return $unavailable;
+            }
+            $match = null;
+            foreach (explode("\n", substr($snapshot, 0, -1)) as $line) {
+                if ($line === '' && $snapshot === '') {
+                    break;
+                }
+                if (strlen($line) > 384) {
+                    return $unavailable;
+                }
+                $row = json_decode($line, true, 4, JSON_THROW_ON_ERROR);
+                if (!is_array($row) || count($row) !== 5 || ($row['version'] ?? null) !== 1
+                    || ($row['source'] ?? null) !== 'platform_request') {
+                    return $unavailable;
+                }
+                $id = $row['reference'] ?? null;
+                $time = $row['time'] ?? null;
+                $category = $row['category'] ?? null;
+                if (!is_string($id) || preg_match('/\A[a-f0-9]{24}\z/D', $id) !== 1
+                    || !is_string($time) || preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\z/D', $time) !== 1
+                    || ($category !== 'application' && $category !== 'database' && $category !== 'type')) {
+                    return $unavailable;
+                }
+                if ($id === $reference) {
+                    if ($match !== null) {
+                        return $unavailable;
+                    }
+                    $match = ['reference' => $id, 'time' => $time, 'category' => $category];
+                }
+            }
+            return ['status' => $match === null ? 'missing' : 'found', 'record' => $match];
+        } catch (Throwable) {
+            return $unavailable;
+        } finally {
+            if (is_resource($handle)) {
+                @fclose($handle);
+            }
+        }
+    }
+
+    private function privateDirectory(): ?string
+    {
+        if ($this->root === '') {
+            return null;
+        }
+        $storage = $this->root . '/storage';
+        $public = realpath($this->root . '/public');
+        $candidate = $storage . '/platform-diagnostics';
+        $directory = realpath($candidate);
+        $parent = realpath($storage);
+        if ($public === false || $directory === false || $parent === false
+            || $directory !== $parent . '/platform-diagnostics'
+            || $directory === $public || str_starts_with($directory, $public . DIRECTORY_SEPARATOR)
+            || $public === $parent || str_starts_with($public, $directory . DIRECTORY_SEPARATOR)
+            || is_link($candidate) || !is_dir($directory)) {
+            return null;
+        }
+        $permissions = @fileperms($directory);
+        return $permissions !== false && ($permissions & 0077) === 0 ? $directory : null;
+    }
+}

@@ -7,6 +7,7 @@ $rootPath = dirname(__DIR__);
 return [
     'name' => env('APP_NAME', 'Unified Hosting Platform'),
     'env' => env('APP_ENV', 'local'),
+    'platform_failure_capture' => env('PLATFORM_FAILURE_CAPTURE', '0') === '1',
     'customer_support_enabled' => env('CUSTOMER_SUPPORT_ENABLED', '0') === '1',
     'url' => env('APP_URL', 'http://localhost:8000'),
     'builder_google_fonts_root' => env('BUILDER_GOOGLE_FONTS_ROOT', ''),

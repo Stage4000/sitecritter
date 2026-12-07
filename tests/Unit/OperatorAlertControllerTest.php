@@ -30,6 +30,62 @@ function alert_controller_state(OperatorAlertQueueFixture $f): array
 }
 
 return [
+    'error references require direct super-admin access and their capture flag, without any writes' => static function (): void {
+        $journal=OperatorAlertQueueFixture::referenceFixture();
+        $f=new OperatorAlertQueueFixture(requestJournalRoot:$journal['root']);
+        try {
+            $stored=file_get_contents($journal['file']);
+            $before=alert_controller_state($f);
+            $route='/admin/alerts';
+            $query=['request_ref'=>strtoupper($journal['reference'])];
+            [$status,,$html]=$f->dispatch('GET',$route);
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($html,'Look up an error reference'));
+            [$status,$headers,$html]=$f->dispatch('GET',$route,[],$query);
+            test_assert_same(200,$status);
+            test_assert_same('private, no-store, max-age=0',$headers['Cache-Control']);
+            test_assert_same('no-referrer',$headers['Referrer-Policy']);
+            test_assert_true(str_contains($html,'Database error'));
+            test_assert_true(str_contains($html,'2026-12-07 08:00:00 UTC'));
+            test_assert_true(!str_contains($html,'Recorded alerts'));
+            test_assert_true(!str_contains($html,'requests.jsonl'));
+            [$status,,$html]=$f->dispatch('GET',$route,[],['request_ref'=>str_repeat('b',24)]);
+            test_assert_same(404,$status);
+            test_assert_true(str_contains($html,'Reference not found'));
+            [$status,,$html]=$f->dispatch('GET',$route,[],['request_ref'=>['PRIVATE_INPUT']]);
+            test_assert_same(422,$status);
+            test_assert_true(!str_contains($html,'PRIVATE_INPUT'));
+            foreach ([3,4,5,6] as $actor) {
+                $f->actor=$actor;
+                [$status,,$html]=$f->dispatch('GET',$route,[],$query);
+                test_assert_true($status!==200);
+                test_assert_true(!str_contains($html,'Database error'));
+            }
+            $f->actor=1;
+            $_SESSION['admin_customer_preview']=true;
+            [$status,,$html]=$f->dispatch('GET',$route,[],$query);
+            test_assert_same(403,$status);
+            test_assert_true(!str_contains($html,'Database error'));
+            unset($_SESSION['admin_customer_preview']);
+            test_assert_same($stored,file_get_contents($journal['file']));
+            test_assert_same($before,alert_controller_state($f));
+            file_put_contents($journal['file'],'{"corrupt":"PRIVATE_RAW"}'."\n");
+            [$status,,$html]=$f->dispatch('GET',$route,[],$query);
+            test_assert_same(503,$status);
+            test_assert_true(!str_contains($html,'PRIVATE_RAW'));
+        } finally {
+            $f->close();
+            OperatorAlertQueueFixture::closeReferenceFixture($journal['root'],$journal['file']);
+        }
+        $disabled=new OperatorAlertQueueFixture();
+        try {
+            [$status,,$html]=$disabled->dispatch('GET','/admin/alerts');
+            test_assert_same(200,$status);
+            test_assert_true(!str_contains($html,'Look up an error reference'));
+            [$status]=$disabled->dispatch('GET','/admin/alerts',[],['request_ref'=>'']);
+            test_assert_same(404,$status);
+        } finally {$disabled->close();}
+    },
     'operator queue and details read safe bounded projections without writing triage or leaking source records' => static function():void {
         $f=new OperatorAlertQueueFixture();
         try {
