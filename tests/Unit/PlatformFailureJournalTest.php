@@ -40,6 +40,59 @@ function platform_journal_cleanup(string $root, string $file): void
 }
 
 return [
+    'lookup returns one safe saved record without touching bytes or revealing other references' => static function (): void {
+        [$root,$file,$journal]=platform_journal_fixture();
+        try {
+            test_assert_same(['status'=>'missing','record'=>null],$journal->lookup(str_repeat('a',24)));
+            $one=$journal->record(new PDOException('PRIVATE_REQUEST_ARGUMENT'));
+            $two=$journal->record(new RuntimeException('PRIVATE_OTHER_REQUEST'));
+            test_assert_true(is_string($one) && is_string($two));
+            $before=file_get_contents($file);
+            $selected=$journal->lookup($one);
+            test_assert_same('found',$selected['status']);
+            test_assert_same(['reference','time','category'],array_keys($selected['record']));
+            test_assert_same($one,$selected['record']['reference']);
+            test_assert_same('database',$selected['record']['category']);
+            test_assert_true(!str_contains(json_encode($selected,JSON_THROW_ON_ERROR),$two));
+            test_assert_same($before,file_get_contents($file));
+            test_assert_same(['status'=>'invalid','record'=>null],$journal->lookup('../not-a-reference'));
+        } finally {platform_journal_cleanup($root,$file);}
+    },
+    'lookup rejects a changed schema, torn writes, duplicate matches and oversized data without a partial result' => static function (): void {
+        [$root,$file,$journal]=platform_journal_fixture();
+        try {
+            $id=$journal->record(new TypeError('PRIVATE_ERROR'));
+            test_assert_true(is_string($id));
+            $line=file_get_contents($file);
+            $unexpected=json_decode($line,true,4,JSON_THROW_ON_ERROR)+['private'=>'NEVER_SHOW'];
+            foreach ([$line.$line,rtrim($line),$line . str_repeat('x',65536),$line . json_encode($unexpected)."\n"] as $bad) {
+                file_put_contents($file,$bad);
+                test_assert_same(['status'=>'unavailable','record'=>null],$journal->lookup($id));
+                test_assert_same($bad,file_get_contents($file));
+            }
+        } finally {platform_journal_cleanup($root,$file);}
+    },
+    'lookup refuses busy, public-readable, hardlinked and symlink files' => static function (): void {
+        [$root,$file,$journal]=platform_journal_fixture();
+        try {
+            $id=$journal->record(new RuntimeException('PRIVATE_ERROR'));
+            test_assert_true(is_string($id));
+            $unavailable=['status'=>'unavailable','record'=>null];
+            $handle=fopen($file,'r+b');
+            test_assert_true(flock($handle,LOCK_EX|LOCK_NB));
+            test_assert_same($unavailable,$journal->lookup($id));
+            fclose($handle);
+            chmod($file,0644);
+            test_assert_same($unavailable,$journal->lookup($id));
+            chmod($file,0600);
+            $linked=$root.'/storage/link-target';
+            link($file,$linked);
+            test_assert_same($unavailable,$journal->lookup($id));
+            unlink($file);
+            symlink($linked,$file);
+            test_assert_same($unavailable,$journal->lookup($id));
+        } finally {platform_journal_cleanup($root,$file);}
+    },
     'Platform failures store only fixed safe fields and an opaque reference' => static function (): void {
         [$root, $file, $journal] = platform_journal_fixture();
         try {
