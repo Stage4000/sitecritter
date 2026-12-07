@@ -107,9 +107,13 @@ export function registerSupportBatchCases({test,assert,environment}){
    await key(agent,agent.getByRole('button',{name:'Apply reviewed changes',exact:true}));await ready;
    await agent.getByLabel('Support workspace',{exact:true}).selectOption('4');await key(agent,agent.getByRole('button',{name:'Open workspace',exact:true}));
    await agent.locator('#inbox button').filter({hasText:'Second workspace ticket'}).waitFor();assert.equal(await agent.locator('#batch-choices').innerText().then(text=>text.includes('Batch ticket 1')),false);
-   await key(agent,agent.locator('#inbox button').filter({hasText:'Second workspace ticket'}));await agent.getByLabel('Reply',{exact:true}).fill('Keep the new workspace reply');
+   await key(agent,agent.locator('#inbox button').filter({hasText:'Second workspace ticket'}));
+   const heading=agent.getByRole('heading',{name:'Second workspace ticket',exact:true});
+   // A reply field can be present before the new ticket's asynchronously loaded details.
+   await heading.waitFor({state:'visible'});
+   await agent.getByLabel('Reply',{exact:true}).fill('Keep the new workspace reply');
    const finished=agent.waitForEvent('requestfinished',{predicate:request=>request.method()==='POST'&&request.postDataJSON()?.action==='batch-update'});release();await finished;await agent.waitForTimeout(100);
-   assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep the new workspace reply');assert.equal(await agent.getByRole('heading',{name:'Second workspace ticket',exact:true}).isVisible(),true);
+   assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep the new workspace reply');assert.equal(await heading.isVisible(),true);
    assert.match(await agent.locator('#batch-count').textContent(),/^No tickets selected/);
   }finally{release();}
  });
