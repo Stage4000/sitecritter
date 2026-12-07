@@ -94,6 +94,28 @@ return [
         $pdo->exec("UPDATE services SET status='suspended' WHERE id=11");
         test_assert_same(false, $lookup->authenticate('billing@one.example', 'fixture secret 123', 1, 11));
     },
+    'recipient authority works even when credential storage is not visible' => static function () use ($fixture): void {
+        [$pdo, $lookup] = $fixture();
+        $pdo->exec('ALTER TABLE mailboxes DROP COLUMN password_hash');
+        test_assert_same(1, $lookup->recipient('billing@one.example')['mailboxId'] ?? null);
+        test_assert_throws(static fn () => $lookup->authenticatedSession('billing@one.example', 'test', 1, 11), PDOException::class);
+    },
+    'authenticated session policy tracks quota, holds and password rotation without stored paths' => static function () use ($fixture): void {
+        [$pdo, $lookup] = $fixture();
+        $update = $pdo->prepare('UPDATE mailboxes SET password_hash=? WHERE id=1');
+        $update->execute([password_hash('old fixture', PASSWORD_DEFAULT)]);
+        $plan = ['recipient'=>'billing@one.example',
+            'relativeMaildir'=>'service-11/domains/one.example/mailboxes/billing/Maildir','quotaMb'=>256];
+        test_assert_same($plan, $lookup->authenticatedSession('Billing@ONE.example', 'old fixture', 1, 11));
+        test_assert_same(null, $lookup->authenticatedSession('billing@one.example', 'old fixture', 2, 21));
+        $pdo->exec('UPDATE mailboxes SET quota_mb=384, service_hold=1 WHERE id=1');
+        test_assert_same(null, $lookup->authenticatedSession('billing@one.example', 'old fixture', 1, 11));
+        $update->execute([password_hash('new fixture', PASSWORD_DEFAULT)]);
+        $pdo->exec('UPDATE mailboxes SET service_hold=0 WHERE id=1');
+        test_assert_same(null, $lookup->authenticatedSession('billing@one.example', 'old fixture', 1, 11));
+        $plan['quotaMb'] = 384;
+        test_assert_same($plan, $lookup->authenticatedSession('billing@one.example', 'new fixture', 1, 11));
+    },
     'native mail never uses an existing transaction snapshot as fresh authority' => static function () use ($fixture): void {
         [$pdo, $lookup] = $fixture();
         $pdo->beginTransaction();
