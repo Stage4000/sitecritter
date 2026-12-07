@@ -44,10 +44,11 @@ return [
         test_assert_throws(fn () => $email->changeForwarderDestination(1,11,41,$old,$new,7), DomainException::class);
         foreach (["UPDATE domains SET service_id=20 WHERE id=32", "UPDATE domains SET status='pending' WHERE id=32",
             "UPDATE domains SET customer_id=2 WHERE id=30", "UPDATE services SET parent_hold_service_id=10 WHERE id=11",
-            "UPDATE services SET status='suspended' WHERE id=10", "UPDATE mailboxes SET local_part='wrong' WHERE id=51"] as $fault) {
+            "UPDATE services SET status='suspended' WHERE id=10", "UPDATE mailboxes SET local_part='wrong' WHERE id=51",
+            "UPDATE mailboxes SET local_part=NULL WHERE id=51", "UPDATE domains SET domain_name=NULL WHERE id=32"] as $fault) {
             $pdo->exec($fault);
             test_assert_throws(fn () => $email->changeForwarderDestination(1,11,40,$old,$new,7), DomainException::class);
-            $pdo->exec("UPDATE domains SET service_id=10,status='dns_ready' WHERE id=32;
+            $pdo->exec("UPDATE domains SET service_id=10,status='dns_ready',domain_name='second.example.test' WHERE id=32;
                 UPDATE domains SET customer_id=1 WHERE id=30; UPDATE services SET status='active',parent_hold_service_id=NULL;
                 UPDATE mailboxes SET local_part='next' WHERE id=51");
         }

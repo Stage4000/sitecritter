@@ -445,7 +445,8 @@ class EmailService
             $mailbox->execute(['website'=>(int)$row['website_service'], 'customer'=>$customerId,
                 'service'=>$serviceId, 'destination'=>$destination]);
             $target = $mailbox->fetch(PDO::FETCH_ASSOC);
-            if ($target === false || $mailbox->fetch(PDO::FETCH_ASSOC) !== false || $target['email_address'] !== $destination
+            if ($target === false || $mailbox->fetch(PDO::FETCH_ASSOC) !== false || ($target['email_address'] ?? null) !== $destination
+                || !is_string($target['local_part'] ?? null) || !is_string($target['domain_name'] ?? null)
                 || $target['local_part'] . '@' . $target['domain_name'] !== $destination) {
                 throw new \DomainException('Choose an active inbox on this email service.');
             }
