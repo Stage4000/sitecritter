@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+// Only tracked application source is mounted; no environment file or live configuration.
+spl_autoload_register(static function (string $class): void {
+    if (str_starts_with($class, 'App\\')) {
+        $source = __DIR__ . '/app/src/' . str_replace('\\', '/', substr($class, 4)) . '.php';
+        if (is_file($source)) {
+            require_once $source;
+        }
+    }
+});
+
+function verifyFixture(bool $condition, string $label): void
+{
+    if (!$condition) {
+        throw new RuntimeException($label);
+    }
+}
+
+$action = $argv[1] ?? '';
+$dbPassword = getenv('SC_APPLICATION_DB');
+$newPassword = getenv('SC_ROTATED');
+verifyFixture(is_string($dbPassword) && strlen($dbPassword) === 48, 'Missing fixture account');
+verifyFixture(is_string($newPassword) && strlen($newPassword) === 48, 'Missing rotated fixture password');
+$app = new App\Application(['db' => [
+    'dsn' => 'mysql:unix_socket=/run/mysqld/mysqld.sock;dbname=sc_imap_fixture;charset=utf8mb4',
+    'user' => 'sc_mail_app_fixture',
+    'pass' => $dbPassword,
+    'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
+]]);
+$email = $app->email();
+$denied = static function (callable $attempt, string $reason): void {
+    try {
+        $attempt();
+    } catch (RuntimeException $e) {
+        verifyFixture($e->getMessage() === $reason, 'Unexpected mailbox rejection');
+        return;
+    }
+    throw new RuntimeException('Unexpectedly accepted a forbidden mailbox action');
+};
+
+switch ($action) {
+    case 'foreign':
+        $denied(static fn () => $email->updateMailboxPassword(2, 12, 101, $newPassword, 202), 'Service not found.');
+        $denied(static fn () => $email->updateMailboxStatus(2, 12, 101, 'suspended', 202), 'Service not found.');
+        break;
+    case 'suspend':
+        $email->updateMailboxStatus(1, 12, 101, 'suspended', 102);
+        break;
+    case 'activate':
+        $email->updateMailboxStatus(1, 12, 101, 'active', 102);
+        break;
+    case 'hold':
+        $email->applyServiceHold(12, true);
+        $email->applyServiceHold(12, true);
+        $denied(
+            static fn () => $email->updateMailboxStatus(1, 12, 101, 'active', 102),
+            'This mailbox cannot be activated while its email service is on hold.'
+        );
+        break;
+    case 'release':
+        $email->applyServiceHold(12, false);
+        $email->applyServiceHold(12, false);
+        break;
+    case 'rotate':
+        $email->updateMailboxPassword(1, 12, 101, $newPassword, 102);
+        break;
+    case 'evidence':
+        $pdo = $app->db()->pdo();
+        $audit = $pdo->query('SELECT actor_user_id, action, entity_id, context_json FROM audit_logs ORDER BY id')->fetchAll(PDO::FETCH_NUM);
+        $held = $pdo->query('SELECT id, status, service_hold, restore_after_service_hold FROM mailboxes WHERE id IN (101, 102, 103) ORDER BY id')->fetchAll(PDO::FETCH_NUM);
+        verifyFixture($held == [[101, 'active', 0, 0], [102, 'suspended', 0, 0], [103, 'suspended', 0, 0]],
+            'Release must not reopen an owner-paused or legacy ambiguous mailbox');
+        $events = $pdo->query('SELECT event_type FROM service_events WHERE service_id = 12 ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);
+        verifyFixture($events === ['mailbox_suspended', 'mailbox_active', 'mailbox_password_updated'], 'Unexpected lifecycle events');
+        verifyFixture(count($audit) === 3, 'Unexpected mailbox audit count');
+        $expected = [
+            ['email.mailbox_status_updated', ['service_id' => 12, 'status' => 'suspended']],
+            ['email.mailbox_status_updated', ['service_id' => 12, 'status' => 'active']],
+            ['email.mailbox_password_updated', ['service_id' => 12, 'customer_id' => 1]],
+        ];
+        foreach ($audit as $index => [$actor, $event, $entity, $context]) {
+            verifyFixture((int) $actor === 102 && (int) $entity === 101 && $event === $expected[$index][0]
+                && json_decode($context, true, flags: JSON_THROW_ON_ERROR) == $expected[$index][1],
+                'Incorrect actor, mailbox, or audit context');
+        }
+        $stored = file_get_contents('/run/sc-mail-app/alpha/mailbox.json');
+        verifyFixture(is_string($stored) && !str_contains($stored, $newPassword), 'Password in metadata');
+        $metadata = json_decode($stored, true, flags: JSON_THROW_ON_ERROR);
+        verifyFixture(($metadata['email_address'] ?? '') === 'test@alpha.example' && ($metadata['status'] ?? '') === 'active'
+            && !array_key_exists('password_hash', $metadata), 'Incorrect private mailbox metadata');
+        verifyFixture(!is_file('/run/sc-mail-app/beta/mailbox.json'), 'Unexpected change to adjacent mailbox metadata');
+        break;
+    default:
+        throw new RuntimeException('Unknown fixture action');
+}

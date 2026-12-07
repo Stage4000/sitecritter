@@ -38,7 +38,7 @@ test -z "$(ss -H -ltn)"
 printf '[mysqld]\nskip-networking\n' >/etc/mysql/mariadb.conf.d/99-sc-imap-fixture.cnf
 systemctl start mariadb.service
 test -z "$(ss -H -ltn)"
-for name in SC_FIRST SC_SECOND SC_ROTATED SC_DB SC_LMTP_DB SC_SMTP_RECIPIENT_DB; do printf -v "$name" '%s' "$(openssl rand -hex 24)"; export "$name"; done
+for name in SC_FIRST SC_SECOND SC_ROTATED SC_DB SC_LMTP_DB SC_SMTP_RECIPIENT_DB SC_APPLICATION_DB; do printf -v "$name" '%s' "$(openssl rand -hex 24)"; export "$name"; done
 hash1="$(php -r 'echo password_hash(getenv("SC_FIRST"), PASSWORD_DEFAULT);')"
 hash2="$(php -r 'echo password_hash(getenv("SC_SECOND"), PASSWORD_DEFAULT);')"
 mysql=(mariadb --protocol=socket)
@@ -46,16 +46,23 @@ mysql=(mariadb --protocol=socket)
 for f in mail/migrations/*.sql; do "${mysql[@]}" sc_imap_fixture < "$f"; done
 "${mysql[@]}" sc_imap_fixture <<SQL
 INSERT INTO customers(id,name,billing_email,created_at,updated_at) VALUES (1,'Alpha','billing@alpha.example',NOW(),NOW()),(2,'Beta','billing@beta.example',NOW(),NOW());
+INSERT INTO users(id,customer_id,name,email,password_hash,created_at,updated_at) VALUES (102,1,'Alpha owner','owner@alpha.example','not-used',NOW(),NOW()),(202,2,'Beta owner','owner@beta.example','not-used',NOW(),NOW());
 INSERT INTO products(id,name,service_type,created_at,updated_at) VALUES (1,'Fixture','website_hosting',NOW(),NOW());
 INSERT INTO plans(id,product_id,name,price_monthly,created_at,updated_at) VALUES (1,1,'Fixture',0,NOW(),NOW());
 INSERT INTO services(id,customer_id,plan_id,name,service_type,status,billing_status,parent_service_id,created_at,updated_at) VALUES (11,1,1,'A site','website_hosting','active','active',NULL,NOW(),NOW()),(21,2,1,'B site','website_hosting','active','active',NULL,NOW(),NOW());
 INSERT INTO services(id,customer_id,plan_id,name,service_type,status,billing_status,parent_service_id,created_at,updated_at) VALUES (12,1,1,'A mail','email_service','active','active',11,NOW(),NOW()),(22,2,1,'B mail','email_service','active','active',21,NOW(),NOW());
 INSERT INTO domains(id,customer_id,service_id,domain_name,status,created_at,updated_at) VALUES (1001,1,11,'alpha.example','active',NOW(),NOW()),(2001,2,21,'beta.example','active',NOW(),NOW());
-INSERT INTO mailboxes(id,service_id,domain_id,local_part,email_address,password_hash,status,mailbox_path,provisioned_at,created_at,updated_at) VALUES (101,12,1001,'test','test@alpha.example','$hash1','active','/ignored/untrusted/stored/path',NOW(),NOW(),NOW()),(201,22,2001,'test','test@beta.example','$hash2','active','/ignored/untrusted/stored/path',NOW(),NOW(),NOW());
+INSERT INTO mailboxes(id,service_id,domain_id,local_part,email_address,password_hash,status,mailbox_path,provisioned_at,created_at,updated_at) VALUES (101,12,1001,'test','test@alpha.example','$hash1','active','/run/sc-mail-app/alpha',NOW(),NOW(),NOW()),(201,22,2001,'test','test@beta.example','$hash2','active','/run/sc-mail-app/beta',NOW(),NOW(),NOW());
+INSERT INTO mailboxes(id,service_id,domain_id,local_part,email_address,password_hash,status,service_hold,mailbox_path,provisioned_at,created_at,updated_at) VALUES (102,12,1001,'paused','paused@alpha.example','$hash1','suspended',0,'/run/sc-mail-app/paused',NOW(),NOW(),NOW()),(103,12,1001,'legacy','legacy@alpha.example','$hash1','suspended',1,'/run/sc-mail-app/legacy',NOW(),NOW(),NOW());
 INSERT INTO mail_forwarders(service_id,domain_id,source_address,destination_address,status,created_at,updated_at) VALUES (12,1001,'alias@alpha.example','test@alpha.example','paused',NOW(),NOW());
 SQL
 "${mysql[@]}" sc_imap_fixture < mail/authority.sql
 "${mysql[@]}" sc_imap_fixture <<SQL
+CREATE USER 'sc_mail_app_fixture'@'localhost' IDENTIFIED BY '$SC_APPLICATION_DB';
+GRANT SELECT ON sc_imap_fixture.* TO 'sc_mail_app_fixture'@'localhost';
+GRANT UPDATE ON sc_imap_fixture.mailboxes TO 'sc_mail_app_fixture'@'localhost';
+GRANT INSERT ON sc_imap_fixture.service_events TO 'sc_mail_app_fixture'@'localhost';
+GRANT INSERT ON sc_imap_fixture.audit_logs TO 'sc_mail_app_fixture'@'localhost';
 CREATE USER 'sc_imap_fixture'@'localhost' IDENTIFIED BY '$SC_DB';
 GRANT SELECT (email_address, password_hash, mailbox_home, quota_mb) ON sc_imap_fixture.sc_native_imap_eligible TO 'sc_imap_fixture'@'localhost';
 CREATE USER 'sc_lmtp_fixture'@'localhost' IDENTIFIED BY '$SC_LMTP_DB';
@@ -63,6 +70,7 @@ GRANT SELECT (recipient, canonical_inbox, mailbox_home, quota_mb) ON sc_imap_fix
 CREATE USER 'sc_smtp_recipient_fixture'@'localhost' IDENTIFIED BY '$SC_SMTP_RECIPIENT_DB';
 GRANT SELECT (recipient) ON sc_imap_fixture.sc_native_mailbox_delivery TO 'sc_smtp_recipient_fixture'@'localhost';
 SQL
+install -d -m 0700 /run/sc-mail-app/alpha /run/sc-mail-app/beta /run/sc-mail-app/paused /run/sc-mail-app/legacy
 install -d -m 0700 /run/sc-mail-guest /run/sc-mail-apt-private
 printf '[client]\nuser=sc_imap_fixture\npassword=%s\n' "$SC_DB" >/run/sc-mail-apt-private/db.cnf
 reader=(mariadb --defaults-extra-file=/run/sc-mail-apt-private/db.cnf --protocol=socket -N sc_imap_fixture)

@@ -38,6 +38,9 @@ def connect_login(user, password, expected, folder=None, temporary=False):
                 raise AssertionError("Selected the wrong tenant's mailbox")
     print(f"SC_IMAP_{'ALLOW' if expected else 'DENY'} {user}", flush=True)
 
+def application_action(action):
+    subprocess.run(["php", "mail/application-fixture.php", action], check=True)
+
 arguments = sys.argv[1:]
 if arguments not in ([], ["--before-outage"], ["--outage-only"]):
     raise SystemExit("expected no option, --before-outage, or --outage-only")
@@ -46,11 +49,20 @@ if arguments != ["--outage-only"]:
     connect_login(beta, second, True, "Beta fixture")
     connect_login(beta, first, False)
     connect_login("alias@alpha.example", first, False)
-    sql("UPDATE mailboxes SET service_hold=1 WHERE id=101")
+    application_action("foreign")
+    connect_login(alpha, first, True, "Alpha fixture")
+    application_action("suspend")
     connect_login(alpha, first, False)
     connect_login(beta, second, True, "Beta fixture")
-    sql("UPDATE mailboxes SET service_hold=0 WHERE id=101")
+    application_action("activate")
     connect_login(alpha, first, True, "Alpha fixture")
+    application_action("hold")
+    connect_login(alpha, first, False)
+    connect_login(beta, second, True, "Beta fixture")
+    application_action("release")
+    connect_login(alpha, first, True, "Alpha fixture")
+    connect_login("paused@alpha.example", first, False)
+    connect_login("legacy@alpha.example", first, False)
     sql("UPDATE services SET status='suspended' WHERE id=11")
     connect_login(alpha, first, False)
     sql("UPDATE services SET status='active' WHERE id=11")
@@ -58,11 +70,12 @@ if arguments != ["--outage-only"]:
     connect_login(alpha, first, False)
     connect_login(beta, second, True, "Beta fixture")
     sql("UPDATE domains SET service_id=11 WHERE id=1001")
-    digest = subprocess.check_output(["php", "-r", 'echo password_hash(getenv("SC_ROTATED"), PASSWORD_DEFAULT);']).decode()
-    assert len(digest) == 60 and digest.startswith("$2y$")
-    sql(f"UPDATE mailboxes SET password_hash='{digest}' WHERE id=101")
+    application_action("rotate")
     connect_login(alpha, first, False)
     connect_login(alpha, rotated, True, "Alpha fixture")
+    connect_login(beta, second, True, "Beta fixture")
+    application_action("evidence")
+    print("SC_APPLICATION_MAILBOX_LIFECYCLE_OK", flush=True)
 if arguments != ["--before-outage"]:
     subprocess.run(["systemctl", "stop", "mariadb.service"], check=True)
     connect_login(alpha, rotated, False, temporary=True)

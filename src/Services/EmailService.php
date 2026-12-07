@@ -171,7 +171,7 @@ class EmailService
 
         $statement = $this->app->db()->pdo()->prepare(
             'UPDATE mailboxes
-             SET status = :status, updated_at = NOW(), last_error = NULL
+             SET status = :status, restore_after_service_hold = 0, updated_at = NOW(), last_error = NULL
              WHERE id = :id'
         );
         $statement->execute([
@@ -363,7 +363,8 @@ class EmailService
             $update = $this->app->db()->pdo()->prepare(
                 'UPDATE mailboxes
                  SET mailbox_path = :mailbox_path,
-                     status = :status,
+                     status = CASE WHEN service_hold = 1 THEN \'suspended\' ELSE \'active\' END,
+                     restore_after_service_hold = CASE WHEN service_hold = 1 THEN 1 ELSE 0 END,
                      provisioned_at = NOW(),
                      last_error = NULL,
                      updated_at = NOW()
@@ -371,7 +372,6 @@ class EmailService
             );
             $update->execute([
                 'mailbox_path' => $mailboxPath,
-                'status' => (int) $mailbox['service_hold'] === 1 ? 'suspended' : 'active',
                 'id' => $mailboxId,
             ]);
 
@@ -438,18 +438,25 @@ class EmailService
 
     public function applyServiceHold(int $serviceId, bool $held): void
     {
+        // Set provenance before changing status. On release, consume it before
+        // clearing the flags: MariaDB evaluates single-table assignments in order.
         $statement = $this->app->db()->pdo()->prepare(
             $held
                 ? 'UPDATE mailboxes
-                   SET service_hold = 1,
+                   SET restore_after_service_hold = CASE
+                           WHEN service_hold = 1 THEN restore_after_service_hold
+                           WHEN status = \'active\' THEN 1 ELSE 0 END,
                        status = CASE WHEN status = \'active\' THEN \'suspended\' ELSE status END,
+                       service_hold = 1,
                        updated_at = NOW()
                    WHERE service_id = :service_id AND status != \'failed\''
                 : 'UPDATE mailboxes
-                   SET service_hold = 0,
-                       status = CASE WHEN service_hold = 1 AND status = \'suspended\' THEN \'active\' ELSE status END,
+                   SET status = CASE WHEN service_hold = 1 AND restore_after_service_hold = 1
+                                        AND status = \'suspended\' THEN \'active\' ELSE status END,
+                       restore_after_service_hold = 0,
+                       service_hold = 0,
                        updated_at = NOW()
-                   WHERE service_id = :service_id'
+                   WHERE service_id = :service_id AND service_hold = 1'
         );
         $statement->execute(['service_id' => $serviceId]);
 
