@@ -52,7 +52,6 @@ final class ForumReportController
             $operator = $this->id($user['id'] ?? null);
             $customerId = $this->id($user['customer_id'] ?? null);
             $serviceId = $this->id($request->route('id'));
-            $before = $request->input('before') === null ? null : $this->id($request->input('before'));
             $reports = $this->app->forumReports();
             $navigation = ['workspaceSection' => 'forum', 'workspaceForumEditor' => true];
             if ($screen === 'queue') {
@@ -60,13 +59,21 @@ final class ForumReportController
                 if (!in_array($state, ['open', 'resolved'], true)) {
                     return $this->unavailable(404);
                 }
+                $sort = $request->input('sort', 'newest');
+                if (!in_array($sort, ['newest', 'oldest'], true)) {
+                    return $this->unavailable(404);
+                }
+                $oldestFirst = $sort === 'oldest';
+                $cursor = $request->input($oldestFirst ? 'after' : 'before');
                 $search = ForumReportSearch::fromInput($request->input('q'));
                 $category = $this->optionalCategory($request->input('category'));
                 return $this->app->render('customer/forum-reports',
-                    $reports->queue($customerId, $serviceId, $state === 'resolved', $before, $search, $category) + $navigation,
+                    $reports->queue($customerId, $serviceId, $state === 'resolved', $cursor === null ? null : $this->id($cursor),
+                        $search, $category, $oldestFirst) + $navigation,
                     $search->error === '' ? 200 : 422)->withHeaders(['Cache-Control' => 'private, no-store']);
             }
 
+            $before = $request->input('before') === null ? null : $this->id($request->input('before'));
             $new = $screen === 'new';
             $id = $this->id($request->route($new ? 'threadId' : 'reportId'));
             $context = $new
@@ -183,15 +190,18 @@ final class ForumReportController
             return [];
         }
 
-        $cursor = $request->input('queue_before');
+        $oldestFirst = $request->input('queue_sort') === 'oldest';
+        $cursorKey = $oldestFirst ? 'queue_after' : 'queue_before';
+        $cursor = $request->input($cursorKey);
         $before = (is_string($cursor) || is_int($cursor))
             ? filter_var($cursor, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
 
-        $query = $before === false ? ['queue_state' => $state] : ['queue_state' => $state, 'queue_before' => $before];
+        $query = $before === false ? ['queue_state' => $state] : ['queue_state' => $state, $cursorKey => $before];
         $search = ForumReportSearch::fromInput($request->input('queue_q'));
         if ($search->error === '' && $search->term !== '') $query['queue_q'] = $search->term;
         $category = $this->optionalCategory($request->input('queue_category'), false);
         if ($category !== null) $query['queue_category'] = $category;
+        if ($oldestFirst) $query['queue_sort'] = 'oldest';
         return $query;
     }
 
