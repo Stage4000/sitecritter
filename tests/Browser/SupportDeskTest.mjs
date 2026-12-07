@@ -1069,6 +1069,51 @@ test('my assignment queue pages combine with status and subject search while ret
  assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
 
+test('latest activity promotes an older ticket, pages through timestamp ties and preserves a reply draft',{timeout:30000},async t=>{
+ const {agent,origin,fixture,context}=await environment(t,390);fixture('activity-tickets');
+ await agent.addInitScript(()=>{const interval=window.setInterval.bind(window);window.setInterval=(callback,delay,...args)=>delay===5000?0:interval(callback,delay,...args)});
+ const base=origin+'/support-api.php?action=inbox&workspace=1';
+ await agent.goto(origin+'/support/?workspace=1');
+ const queue=agent.locator('#inbox button'),order=agent.getByLabel('Ticket order',{exact:true}),apply=agent.getByRole('button',{name:'Filter tickets',exact:true});
+ const initial=agent.getByRole('button',{name:/Activity ticket 120 ·/});
+ await initial.waitFor();assert.match(await queue.first().textContent(),/Activity ticket 120 ·/);
+ await initial.press('Enter');
+ await agent.getByRole('heading',{name:'Activity ticket 120',exact:true}).waitFor();
+ await agent.getByLabel('Reply',{exact:true}).fill('Preserve this unsent reply');
+ await order.selectOption('activity');
+ await apply.press('Enter');
+ await agent.waitForFunction(()=>document.querySelector('#inbox button')?.textContent.includes('Activity ticket 0 ·'));
+ const first=await queue.evaluateAll(rows=>rows.map(r=>r.dataset.ticketId));
+ assert.equal(first.length,100);
+ await agent.getByRole('button',{name:'Next page',exact:true}).press('Enter');
+ await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===21);
+ const second=await queue.evaluateAll(rows=>rows.map(r=>r.dataset.ticketId));
+ assert.equal(new Set([...first,...second]).size,121);
+ assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Preserve this unsent reply');
+ assert.equal(await agent.getByRole('heading',{name:'Activity ticket 120',exact:true}).count(),1);
+ await agent.getByRole('button',{name:'First page',exact:true}).press('Enter');
+ await agent.waitForFunction(()=>document.querySelector('#inbox button')?.textContent.includes('Activity ticket 0 ·'));
+ await agent.getByLabel('Search by subject or ticket number',{exact:true}).fill('Activity ticket 0');
+ await agent.getByRole('button',{name:'Search',exact:true}).press('Enter');
+ await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===1);
+ assert.match(await queue.first().textContent(),/Activity ticket 0 ·/);
+ const failedOrder=route=>{
+  const url=new URL(route.request().url());
+  return url.searchParams.get('action')==='inbox'&&!url.searchParams.has('order')
+   ?route.fulfill({status:503,json:{error:'Synthetic queue interruption'}}):route.continue();
+ };
+ await agent.route('**/support-api.php?**',failedOrder);
+ await order.selectOption('');await apply.press('Enter');
+ await agent.locator('#status').filter({hasText:'Synthetic queue interruption'}).waitFor();
+ assert.equal(await order.inputValue(),'activity');
+ assert.match(await queue.first().textContent(),/Activity ticket 0 ·/);
+ await agent.unroute('**/support-api.php?**',failedOrder);
+ for(const query of ['order=activity&before=70','order=activity&before_activity=120','before=70&before_activity=120','order[]=activity','order=other']){
+  assert.equal((await context.request.get(base+'&'+query)).status(),400);
+ }
+ assert.equal((await context.request.get(origin+'/support-api.php?action=inbox&workspace=2&order=activity')).status(),403);
+ assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
 test('unassigned queue pages restore their filter on transient failure and clear it on revoked access',{timeout:30000},async t=>{
  const {agent,origin,fixture,context}=await environment(t,1280);fixture('assignment-tickets');
  await agent.goto(origin+'/support/?workspace=1');await agent.getByRole('button',{name:/Assignment ticket 362 ·/}).waitFor();
