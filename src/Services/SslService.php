@@ -145,18 +145,19 @@ class SslService
         );
         $statement->execute([$certificateId, $domainId, $serviceId, 'website_hosting']);
         $row = $statement->fetch(PDO::FETCH_ASSOC);
+        $status = is_array($row) ? ($row['status'] ?? null) : null;
         if (!is_array($row) || !is_string($row['domain_name'] ?? null) || $row['domain_name'] === ''
             || ($row['common_name'] ?? null) !== $row['domain_name']
-            || !in_array($row['status'] ?? null, ['pending', 'active'], true)) {
+            || ($status !== 'pending' && $status !== 'active')) {
             throw new RuntimeException('The SSL request no longer matches its saved website and domain.');
         }
-        if ($row['status'] === 'pending' && (!in_array($row['domain_status'], ['dns_ready', 'ssl_active'], true)
+        if ($status === 'pending' && (!in_array($row['domain_status'], ['dns_ready', 'ssl_active'], true)
                 || in_array($row['service_status'], ['suspending', 'suspended', 'terminated'], true))) {
             throw new RuntimeException('The SSL request target is not ready for issuance.');
         }
         return [
             'id' => $certificateId, 'domain_id' => $domainId, 'service_id' => $serviceId,
-            'domain_name' => $row['domain_name'], 'common_name' => $row['domain_name'], 'status' => $row['status'],
+            'domain_name' => $row['domain_name'], 'common_name' => $row['domain_name'], 'status' => $status,
         ];
     }
 
