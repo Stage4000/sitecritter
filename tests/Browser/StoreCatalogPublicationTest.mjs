@@ -27,7 +27,7 @@ async function environment(t,width,javascript,theme) {
         assert.equal(url.origin,origin,'No provider, upload URL or external fetch.');
         if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
         if(url.pathname.startsWith('/assets/'))return route.fulfill({body:readFileSync(new URL('../../public'+url.pathname,import.meta.url)),contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp'});
-        assert.match(url.pathname,/^\/(?:services\/10\/store\/publication(?:\/preview(?:\/media\/[a-f0-9]{64}\.(?:png|jpg|gif|webp))?)?|store\/[a-f0-9]{32}(?:\/products\/[1-9][0-9]*|\/media\/[a-f0-9]{64}\.(?:png|jpg|gif|webp))?)$/);
+        assert.match(url.pathname,/^\/(?:services\/10\/store\/publication(?:\/preview(?:\/media\/[a-f0-9]{64}\.(?:png|jpg|gif|webp))?)?|store\/[a-f0-9]{32}(?:\/list|\/products\/[1-9][0-9]*|\/media\/[a-f0-9]{64}\.(?:png|jpg|gif|webp))?)$/);
         if(request.method()==='POST')posts.push(new URLSearchParams(request.postData()).get('action'));
         const result=await fixture({method:request.method(),path:url.pathname+url.search,formEncoded:request.postData()||'',actor:url.pathname.startsWith('/store/')?null:1});responses.push(result);
         if(result.headers.Location)return route.fulfill({status:200,contentType:'text/html',headers:{refresh:'0; url='+new URL(result.headers.Location,origin).href},body:''});
@@ -85,6 +85,7 @@ for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])tes
     const preview=await popup;await preview.getByRole('heading',{name:'Product catalog',exact:true}).waitFor();
     assert.equal(await preview.evaluate(()=>window.opener),null);
     const before=responses.at(-1).publications;
+    assert.equal(await preview.getByRole('link',{name:'Plan a shopping list'}).count(),0);
     await preview.getByLabel('Search product names',{exact:true}).fill('<bowl>');
     await activate(preview,preview.getByRole('button',{name:'Search catalog',exact:true}));
     const previewSearch=new URL(preview.url());assert.equal(previewSearch.searchParams.get('q'),'<bowl>');assert.equal(previewSearch.searchParams.get('selection_q'),'Hand');
@@ -100,6 +101,30 @@ for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])tes
     const visitor=await context.newPage();await visitor.goto(publicUrl);await publicPrivacy(visitor);
     assert.equal(await visitor.getByRole('list',{name:'Published products',exact:true}).getByRole('listitem').count(),12);
     await capture(visitor,'public-index',width,theme);
+    const beforeList=responses.at(-1).publications;
+    await activate(visitor,visitor.getByRole('link',{name:'Plan a shopping list',exact:true}));
+    await visitor.getByRole('heading',{name:'Shopping list',exact:true}).waitFor();
+    assert.equal(await visitor.locator('script,form[method="post"]').count(),0);
+    const quantity100=visitor.locator('#qty-100'),quantity102=visitor.locator('#qty-102');
+    await quantity100.fill('1');await quantity102.fill('2');
+    const calculate=visitor.getByRole('button',{name:'Calculate list',exact:true});
+    await activate(visitor,calculate);
+    assert.equal(responses.at(-1).status,422);
+    await visitor.getByRole('alert').getByRole('link',{name:'Choose an option for Handmade <bowl>'}).waitFor();
+    assert.equal(await quantity102.inputValue(),'2');
+    const option=visitor.getByLabel('Option',{exact:true});
+    await option.selectOption('200');
+    await activate(visitor,calculate);
+    const estimate=visitor.getByRole('region',{name:'Your merchandise estimate',exact:true});
+    await estimate.getByText('Merchandise subtotal: 200000012.32 USD',{exact:true}).waitFor();
+    await estimate.getByText('Quantity: 1 · Option <200>',{exact:true}).waitFor();
+    await estimate.getByText('12.34 USD',{exact:true}).waitFor();
+    assert.equal(await option.inputValue(),'200');
+    assert.deepEqual(responses.at(-1).publications,beforeList);
+    const savedListUrl=visitor.url();
+    await capture(visitor,'public-shopping-list',width,theme);
+    await activate(visitor,visitor.getByRole('link',{name:'Back to products',exact:true}));
+
     assert.equal(await visitor.getByText('Page 1 of 2',{exact:true}).isVisible(),true);
     await visitor.getByLabel('Search product names',{exact:true}).fill('No such synthetic product');
     await activate(visitor,visitor.getByRole('button',{name:'Search catalog',exact:true}));
@@ -142,6 +167,10 @@ for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])tes
     await page.getByRole('heading',{name:'New private bowl',exact:true}).waitFor();assert.equal(await page.locator('.catalog-review-photo').count(),0);
     await confirmPublish(page);await visitor.reload();await visitor.getByRole('heading',{name:'New private bowl',exact:true}).waitFor();
     assert.equal(await visitor.locator('img').count(),0);assert.equal((await fixture({path:approvedPhoto,actor:null})).status,404);
+    const replacedList=await fixture({path:savedListUrl.replace(origin,''),actor:null});
+    assert.equal(replacedList.status,409);assert.match(replacedList.body,/catalog version changed/);
+    assert.doesNotMatch(replacedList.body,/Your merchandise estimate|200000012\.32/);
+
     await page.locator('.store-catalog-help>summary').filter({hasText:'Withdraw public catalog'}).press('Enter');
     await page.getByRole('checkbox',{name:/Remove this public copy from visitor access/}).check();
     await activate(page,page.getByRole('button',{name:'Withdraw public catalog',exact:true}));
