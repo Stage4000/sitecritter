@@ -13,6 +13,10 @@ use DomainException;
 use InvalidArgumentException;
 use Throwable;
 
+/**
+ * Routed forum inbox, editor, and follow-up actions.
+ * @psalm-api
+ */
 final class ForumThreadController
 {
     public function __construct(private readonly Application $app)
