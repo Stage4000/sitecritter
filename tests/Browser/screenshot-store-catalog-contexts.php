@@ -16,6 +16,7 @@ function screenshot_store_catalog_screens(): array
             return $html;
         };
         $chooser = $render($base);
+        $missingBuilderLink = $render($base, ['for' => 'builder-link']);
         $ids = [100, 101, 102];
         [$status, , $reviewHtml] = $fixture->dispatch('POST', $base,
             ['_csrf' => csrf_token(), 'action' => 'review', 'selected' => $ids, 'visible' => $ids, 'checked' => $ids, 'expected_revision' => '0']);
@@ -35,6 +36,7 @@ function screenshot_store_catalog_screens(): array
             'expected_revision' => '0', 'fingerprint' => $review['fingerprint'], 'confirm_publish' => '1']);
         if ($status !== 303) { throw new RuntimeException('The synthetic catalog was not explicitly published.'); }
         $publishedChooser = $render($base);
+        $approvedBuilderLink = $render($base, ['for' => 'builder-link']);
         $fixture->actor = null;
         $publicPath = App\Services\StoreCatalogUrls::path($review['publication']['key']);
         $index = $render($publicPath);
@@ -50,6 +52,8 @@ function screenshot_store_catalog_screens(): array
             '/store/{publicationKey}' => ['html' => $index, 'role' => 'public'],
             '/store/{publicationKey}/products/{productId}' => ['html' => $product, 'role' => 'public'],
         ], 'states' => [
+            'builder-link-unavailable' => ['html' => $missingBuilderLink, 'view' => 'customer/builder-public-store-link', 'role' => 'customer'],
+            'builder-link-approved' => ['html' => $approvedBuilderLink, 'view' => 'customer/builder-public-store-link', 'role' => 'customer'],
             'review' => ['html' => $reviewHtml, 'view' => 'customer/store-catalog-publication-review', 'role' => 'customer'],
             'unavailable' => ['html' => $unavailable, 'view' => 'customer/store-catalog-publication-unavailable', 'role' => 'customer'],
             'published' => ['html' => $publishedChooser, 'view' => 'customer/store-catalog-publication', 'role' => 'customer'],
