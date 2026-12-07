@@ -837,6 +837,10 @@ class CustomerController
         return $this->app->redirect($destination);
     }
 
+    /**
+     * Customer mailbox creation route invoked by the dispatcher.
+     * @psalm-api
+     */
     public function createMailbox(Request $request): Response
     {
         $user = $this->requireCustomer();
@@ -844,7 +848,8 @@ class CustomerController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !\App\Support\CsrfToken::verify($token)) {
             return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', 'Your session expired. Please try again.');
         }
 
@@ -941,6 +946,10 @@ class CustomerController
         return $this->mailFeedbackRedirect($request, $user, 'business-email', 'success', 'Autoresponder settings updated.');
     }
 
+    /**
+     * Customer forwarder creation route invoked by the dispatcher.
+     * @psalm-api
+     */
     public function createForwarder(Request $request): Response
     {
         $user = $this->requireCustomer();
@@ -948,7 +957,8 @@ class CustomerController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !\App\Support\CsrfToken::verify($token)) {
             return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', 'Your session expired. Please try again.');
         }
 

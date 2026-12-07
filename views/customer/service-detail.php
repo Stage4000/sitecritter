@@ -515,7 +515,8 @@
                                 <div class="site-service-fields">
                                     <div class="col-md-4">
                                         <label class="form-label" for="new-mailbox-name">Mailbox name</label>
-                                        <input class="form-control" id="new-mailbox-name" type="text" name="local_part" placeholder="info" required>
+                                        <input class="form-control" id="new-mailbox-name" type="text" name="local_part" maxlength="64" aria-describedby="email-mailbox-name-format" placeholder="info" required>
+                                        <small class="form-text" id="email-mailbox-name-format">Start and end with an English letter or number. Use single periods, underscores or hyphens between them.</small>
                                     </div>
                                     <div class="col-md-4">
                                         <?php $emailDomainField = 'new-mailbox-domain'; require __DIR__ . '/partials/email-domain-select.php'; ?>
@@ -668,7 +669,8 @@
                             <div class="site-service-fields">
                                 <div class="col-md-4">
                                     <label class="form-label" for="new-forwarder-name">Forwarder name</label>
-                                    <input class="form-control" id="new-forwarder-name" type="text" name="source_local_part" placeholder="sales" required>
+                                    <input class="form-control" id="new-forwarder-name" type="text" name="source_local_part" maxlength="64" aria-describedby="email-forwarder-name-format" placeholder="sales" required>
+                                    <small class="form-text" id="email-forwarder-name-format">Start and end with an English letter or number. Use single periods, underscores or hyphens between them.</small>
                                 </div>
                                 <div class="col-md-4">
                                     <?php $emailDomainField = 'new-forwarder-domain'; require __DIR__ . '/partials/email-domain-select.php'; ?>

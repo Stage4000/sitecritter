@@ -21,12 +21,8 @@ class EmailService
     {
         $service = $this->serviceContext($customerId, $serviceId);
         $domain = $this->selectedDomain($service, (int) ($input['domain_id'] ?? 0));
-        $localPart = $this->normalizeLocalPart((string) ($input['local_part'] ?? ''));
+        $localPart = $this->requireEmailName($input['local_part'] ?? '', 'Mailbox name is required.');
         $password = (string) ($input['password'] ?? '');
-
-        if ($localPart === '') {
-            throw new RuntimeException('Mailbox name is required.');
-        }
 
         if (strlen($password) < 10) {
             throw new RuntimeException('Mailbox passwords must be at least 10 characters long.');
@@ -41,7 +37,7 @@ class EmailService
         }
 
         $pdo = $this->app->db()->pdo();
-        $emailAddress = $localPart . '@' . $domain['domain_name'];
+        $emailAddress = $this->requireEmailAddress($localPart, $domain['domain_name']);
         $pdo->beginTransaction();
 
         try {
@@ -252,22 +248,18 @@ class EmailService
     {
         $service = $this->serviceContext($customerId, $serviceId);
         $domain = $this->selectedDomain($service, (int) ($input['domain_id'] ?? 0));
-        $sourceLocalPart = $this->normalizeLocalPart((string) ($input['source_local_part'] ?? ''));
+        $sourceLocalPart = $this->requireEmailName($input['source_local_part'] ?? '', 'Forwarder mailbox name is required.');
         $destination = strtolower(trim((string) ($input['destination_address'] ?? '')));
 
         if ($service['status'] !== 'active') {
             throw new RuntimeException('Wait until the service is active before creating forwarders.');
         }
 
-        if ($sourceLocalPart === '') {
-            throw new RuntimeException('Forwarder mailbox name is required.');
-        }
-
         if (!filter_var($destination, FILTER_VALIDATE_EMAIL)) {
             throw new RuntimeException('Enter a valid destination email address.');
         }
 
-        $sourceAddress = $sourceLocalPart . '@' . $domain['domain_name'];
+        $sourceAddress = $this->requireEmailAddress($sourceLocalPart, $domain['domain_name']);
 
         $exists = $this->app->db()->pdo()->prepare(
             'SELECT id FROM mail_forwarders WHERE source_address = :source_address LIMIT 1'
@@ -741,12 +733,19 @@ class EmailService
         return (new ServiceHierarchyPolicy())->domainAuthorityServiceId($service);
     }
 
-    private function normalizeLocalPart(string $value): string
+    private function requireEmailName(mixed $input, string $required): string
     {
-        $value = strtolower(trim($value));
-        $value = preg_replace('/[^a-z0-9._-]+/', '', $value) ?? '';
+        if (is_string($input) && trim($input, ' ') === '') {
+            throw new RuntimeException($required);
+        }
 
-        return trim($value, '.-_');
+        return BusinessEmailAddress::localPart($input) ?? throw new RuntimeException(BusinessEmailAddress::INVALID_NAME);
+    }
+
+    private function requireEmailAddress(string $localPart, mixed $domain): string
+    {
+        return BusinessEmailAddress::localAddress($localPart, $domain)
+            ?? throw new RuntimeException('Choose a valid website domain for this email address.');
     }
 
     /**
