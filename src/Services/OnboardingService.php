@@ -132,6 +132,7 @@ class OnboardingService
         $certificate = $this->latestCertificateForDomain($certificates, $primaryDomainId);
         $certificateStatus = $certificate['status'] ?? null;
         $expiry = SavedTimestamp::parse($certificate['expires_at'] ?? null);
+        $issuer = CertificateEvidence::issuer($certificate['provider'] ?? null);
         $sslUrl = '/services/' . $serviceId . '#ssl';
 
         $steps = [
@@ -161,6 +162,12 @@ class OnboardingService
         } elseif ($certificateStatus === 'active') {
             $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
             $steps[] = match (true) {
+                $issuer === 'simulated' => $this->step('Secure your site with SSL', 'action',
+                    'Only a simulated certificate is on record. Contact support about real certificate issuance.',
+                    'Review HTTPS details', $sslUrl),
+                $issuer !== 'issued' => $this->step('Secure your site with SSL', 'action',
+                    'The saved record does not identify a supported certificate issuer. Contact support before relying on HTTPS.',
+                    'Review HTTPS details', $sslUrl),
                 $expiry === null => $this->step('Secure your site with SSL', 'action',
                     'The saved certificate has no usable expiration date. Review HTTPS details before relying on it.',
                     'Review HTTPS details', $sslUrl),

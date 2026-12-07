@@ -57,8 +57,9 @@ final class SiteHealthChecklist
 
         $certificates = array_values(array_filter((array) ($service['certificates'] ?? []), static fn (array $c): bool => $domain !== null && (int) ($c['domain_id'] ?? 0) === (int) ($domain['id'] ?? 0)));
         $certificate = $certificates[0] ?? [];
-        $issued = $this->time($certificate['issued_at'] ?? null, $now);
-        $expires = SavedTimestamp::parse($certificate['expires_at'] ?? null);
+        $issuer = CertificateEvidence::issuer($certificate['provider'] ?? null);
+        $issued = $issuer === 'issued' ? $this->time($certificate['issued_at'] ?? null, $now) : null;
+        $expires = $issuer === 'issued' ? SavedTimestamp::parse($certificate['expires_at'] ?? null) : null;
         $sslState = 'unknown';
         $sslText = $ambiguousPrimary
             ? 'HTTPS records are not shown here until there is a single primary domain. This does not mean HTTPS is down.'
@@ -69,9 +70,13 @@ final class SiteHealthChecklist
         } elseif (($certificate['status'] ?? '') === 'pending') {
             $sslState = 'pending';
             $sslText = 'A certificate request is pending. Issuance does not confirm that the public website is serving HTTPS.';
+        } elseif (($certificate['status'] ?? '') === 'active' && $issuer === 'simulated') {
+            $sslText = 'Only a simulated certificate is on record. This is not evidence of real issuance or live HTTPS.';
+        } elseif (($certificate['status'] ?? '') === 'active' && $issuer === 'unknown') {
+            $sslText = 'The saved record does not identify a supported certificate issuer. Live HTTPS has not been verified.';
         } elseif ($issued !== null) {
             $sslState = $this->stale($issued, $now, 86400) ? 'stale' : 'unknown';
-            $sslText = 'Certificate issuance is recorded. A live HTTPS connection has not been verified; simulated issuance is not live evidence.';
+            $sslText = 'Certificate issuance is recorded. A live HTTPS connection has not been verified.';
         }
         $checks[] = $this->check($now, 'HTTPS', $sslState, $sslText, null, 'Review SSL details', $base . '#ssl', $issued, 'Certificate issued');
 
@@ -204,6 +209,7 @@ final class SiteHealthChecklist
             }
             $expiration = SavedTimestamp::parse($certificate['expires_at'] ?? null);
             if (($certificate['status'] ?? null) === 'active' && empty($certificate['last_error'])
+                && CertificateEvidence::issuer($certificate['provider'] ?? null) === 'issued'
                 && $this->time($certificate['issued_at'] ?? null, $now) !== null
                 && $expiration !== null && $expiration > $now) {
                 // The first same-domain record is the most recent. This

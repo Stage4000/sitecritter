@@ -210,19 +210,28 @@ return [
     'Site health rejects expired certificates and never borrows another domain certificate' => static function (): void {
         $policy=new SiteHealthChecklist();$now=new DateTimeImmutable('2026-11-16 12:00:00 UTC');
         $service=['id'=>10,'domains'=>[['id'=>2,'is_primary'=>1]],'certificates'=>[
-            ['domain_id'=>7,'status'=>'active','issued_at'=>'2026-11-16 10:00:00'],
-            ['domain_id'=>2,'status'=>'active','issued_at'=>'2026-09-01 10:00:00','expires_at'=>'2026-11-16 11:00:00']]];
+            ['domain_id'=>7,'status'=>'active','provider'=>'acme-dns01-certbot','issued_at'=>'2026-11-16 10:00:00'],
+            ['domain_id'=>2,'status'=>'active','provider'=>'acme-dns01-certbot','issued_at'=>'2026-09-01 10:00:00','expires_at'=>'2026-11-16 11:00:00']]];
         test_assert_same('failed',$policy->checks($service,$now)[1]['state']);
         $service['certificates']=[$service['certificates'][0]];test_assert_same('unknown',$policy->checks($service,$now)[1]['state']);
     },
     'launch guide offers only a saved primary HTTPS address and works without Builder' => static function (): void {
         $service = ['id'=>10, 'service_type'=>'website_hosting','status'=>'active','website'=>['publish_status'=>'draft'],
             'domains'=>[['id'=>2,'is_primary'=>1,'domain_name'=>'website.example.invalid','status'=>'ssl_active']],
-            'certificates'=>[['domain_id'=>7,'status'=>'active','issued_at'=>'2026-11-16 10:00:00','expires_at'=>'2099-12-31 11:00:00'],
-                ['domain_id'=>2,'status'=>'active','issued_at'=>'2026-11-16 10:00:00','expires_at'=>'2099-12-31 11:00:00']]];
+            'certificates'=>[['domain_id'=>7,'status'=>'active','provider'=>'acme-dns01-certbot','issued_at'=>'2026-11-16 10:00:00','expires_at'=>'2099-12-31 11:00:00'],
+                ['domain_id'=>2,'status'=>'active','provider'=>'acme-dns01-certbot','issued_at'=>'2026-11-16 10:00:00','expires_at'=>'2099-12-31 11:00:00']]];
         $now=new DateTimeImmutable('2026-11-16 12:00:00 UTC');
         $policy=new SiteHealthChecklist();
         test_assert_same('https://website.example.invalid/',$policy->savedPublicAddress($service,$now));
+        foreach (['internal-simulated', 'legacy-provider', null] as $provider) {
+            $altered = $service;
+            $altered['certificates'][1]['provider'] = $provider;
+            test_assert_same(null, $policy->savedPublicAddress($altered,$now));
+            $https = $policy->checks($altered,$now)[1];
+            test_assert_same('unknown', $https['state']);
+            test_assert_same('', $https['recorded_at']);
+            test_assert_true(str_contains($https['description'], $provider === 'internal-simulated' ? 'simulated' : 'supported certificate issuer'));
+        }
         foreach (['https://website.example.invalid/','website.example.invalid:443','website.example.invalid/other','website@example.invalid','website.example.invalid..'] as $host) {
             $altered=$service; $altered['domains'][0]['domain_name']=$host;
             test_assert_same(null,$policy->savedPublicAddress($altered,$now));
