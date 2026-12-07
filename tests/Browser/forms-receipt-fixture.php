@@ -114,6 +114,7 @@ try {
     $router->post('/services/{id}/forms/inbox-status', [SiteWorkspaceController::class, 'changeInboxBatch']);
     $router->post('/services/{id}/forms/{submissionId}/inbox-status', [SiteWorkspaceController::class, 'changeInboxStatus']);
     $router->post('/services/{id}/forms/{submissionId}/retry-email', [SiteWorkspaceController::class, 'retryEmail']);
+    $router->post('/services/{id}/forms/{submissionId}/review-status', [SiteWorkspaceController::class, 'changeReviewStatus']);
     $router->post('/forms/submit/{websiteId}/{pageId}', [PublicFormController::class, 'submit']);
     $body = new ReflectionProperty(Response::class, 'body');
     $status = new ReflectionProperty(Response::class, 'status');
