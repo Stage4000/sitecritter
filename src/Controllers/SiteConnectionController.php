@@ -21,6 +21,7 @@ final class SiteConnectionController
 
     public function __construct(private readonly Application $app, private readonly ?SiteConnectionService $connection = null) {}
 
+    /** @psalm-api HTTP GET route registered in bootstrap/app.php. */
     public function workspace(Request $request): Response
     {
         try {
@@ -32,7 +33,7 @@ final class SiteConnectionController
             }
             if ($request->input('summary') === '1') {
                 $latest = $this->service()->workspace(...$scope)['latest'];
-                if (!is_array($latest) || ($latest['completedAt'] ?? null) === null) {
+                if ($latest === null) {
                     return $this->unavailable(404);
                 }
                 return $this->summaryResponse($latest);

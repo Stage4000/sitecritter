@@ -89,7 +89,7 @@ final class SiteConnectionService
         });
     }
 
-    /** @return array<mixed> */
+    /** @return array{latest: array<string,mixed>|null, ...} */
     public function workspace(int $customer, int $service, int $actor, ?int $before = null): array
     {
         if ($before !== null && $before < 1) { throw new SiteConnectionValidation(); }
@@ -336,7 +336,7 @@ final class SiteConnectionService
     }
     /** @param array<mixed> $row
      * @param array<mixed>|null $head
-     * @return array<mixed>
+     * @return array<string,mixed>
      */
     private function observation(array $row,string $binding,?array $head):array
     {
