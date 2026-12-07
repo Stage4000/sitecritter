@@ -190,9 +190,15 @@ class CustomerController
             $parentInput = $request->input('parent_service_id');
             $parent = $parentInput !== null ? (int) $parentInput : null;
             $inboxQuantity = $request->bodyInput('inbox_quantity');
-            $invoiceId = $inboxQuantity === null
-                ? $billing->createOrderFromPlan($customerId, $planId, $actor, $parent)
-                : $billing->createOrderWithInboxQuantity($customerId, $planId, $actor, $parent, $inboxQuantity);
+            $requestKey = $request->bodyInput('purchase_request_key');
+            if ($requestKey !== null && !is_string($requestKey)) {
+                throw new RuntimeException('This order form is not valid. Reload the plans page.');
+            }
+            $invoiceId = $requestKey !== null
+                ? $billing->createOrderOnce($customerId, $planId, $actor, $parent, $inboxQuantity, $requestKey)
+                : ($inboxQuantity === null
+                    ? $billing->createOrderFromPlan($customerId, $planId, $actor, $parent)
+                    : $billing->createOrderWithInboxQuantity($customerId, $planId, $actor, $parent, $inboxQuantity));
         } catch (RuntimeException $exception) {
             flash('danger', $exception->getMessage());
 

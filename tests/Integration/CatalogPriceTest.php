@@ -28,7 +28,7 @@ function catalog_request(Application $app, string $path, array $input): array
 function catalog_counts(PDO $pdo): array
 {
     $counts = [];
-    foreach (['products','plans','orders','order_items','invoices','invoice_items','services','subscriptions','jobs','notifications','audit_logs'] as $table) {
+    foreach (['products','plans','orders','order_items','invoices','invoice_items','services','subscriptions','jobs','notifications','audit_logs','customer_order_receipts'] as $table) {
         $counts[$table] = (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn();
     }
     return $counts;
@@ -148,9 +148,85 @@ try {
     test_assert_same($before['invoices'] + 1, catalog_counts($pdo)['invoices']);
     test_assert_same(false, $app->hostingRuntime()->capabilities()->supports('provision'));
     echo "[PASS] Purchase and renewal reject unpayable or unsupported stored values before invoice writes and corrected renewal preserves exact cents\n";
+
+    $form = ['_csrf'=>'synthetic-catalog-csrf','plan_id'=>(string)$plan,'purchase_request_key'=>str_repeat('a',32)];
+    $before = catalog_counts($pdo);
+    $first = catalog_request($app,'/orders',$form);
+    test_assert_same(303,$first['status']);
+    $completed = catalog_counts($pdo);
+    foreach (['orders','order_items','invoices','invoice_items','services','subscriptions','customer_order_receipts'] as $table) {
+        test_assert_same($before[$table]+1,$completed[$table]);
+    }
+    $same = catalog_request($app,'/orders',$form);
+    test_assert_same($first['headers']['Location'],$same['headers']['Location']);
+    test_assert_same($completed,catalog_counts($pdo));
+    $changed = catalog_request($app,'/orders',array_replace($form,['plan_id'=>(string)$plans['0.01']]));
+    test_assert_same('/catalog',$changed['headers']['Location']);
+    test_assert_same($completed,catalog_counts($pdo));
+    $pdo->exec("UPDATE plans SET is_active=0 WHERE id=$plan");
+    test_assert_same($first['headers']['Location'],catalog_request($app,'/orders',$form)['headers']['Location']);
+    test_assert_same($completed,catalog_counts($pdo));
+    $pdo->exec("UPDATE plans SET is_active=1 WHERE id=$plan");
+    $newForm = array_replace($form,['purchase_request_key'=>str_repeat('b',32)]);
+    $pdo->exec("CREATE TRIGGER reject_order_receipt_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic order audit failure'");
+    test_assert_same('/catalog',catalog_request($app,'/orders',$newForm)['headers']['Location']);
+    test_assert_same($completed,catalog_counts($pdo));
+    $pdo->exec('DROP TRIGGER reject_order_receipt_audit');
+    test_assert_same(303,catalog_request($app,'/orders',$newForm)['status']);
+    test_assert_same($completed['customer_order_receipts']+1,catalog_counts($pdo)['customer_order_receipts']);
+    echo "[PASS] Saved form receipts reuse the exact original invoice across retries, reject mismatched intent and roll back failed attempts\n";
+
+    $worker = <<<'CHILD'
+require $argv[1];
+$dsn = getenv('MIGRATION_TEST_DSN') . ';dbname=' . $argv[2];
+$app = new App\Application(['url'=>'https://fixture.invalid',
+    'db'=>['dsn'=>$dsn,'user'=>(string)getenv('MIGRATION_TEST_USER'),'pass'=>(string)getenv('MIGRATION_TEST_PASSWORD'),
+        'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]],
+    'notifications'=>['email_transport'=>'log']]);
+echo $app->billing()->createOrderOnce(1,(int)$argv[3],2,null,null,$argv[4]) . "\n";
+CHILD;
+    $before = catalog_counts($pdo);
+    $children = [];
+    $raceKey = str_repeat('c',32);
+    try {
+        for ($i=0; $i<4; $i++) {
+            $process = proc_open([PHP_BINARY,'-r',$worker,dirname(__DIR__).'/bootstrap.php',$database,(string)$plan,$raceKey],
+                [['pipe','r'],['pipe','w'],['pipe','w']], $pipes);
+            test_assert_true(is_resource($process));
+            fclose($pipes[0]);
+            $children[] = [$process,$pipes[1],$pipes[2]];
+        }
+        $ids = [];
+        while ($children !== []) {
+            [$process,$stdout,$stderr] = array_shift($children);
+            $id = trim((string)stream_get_contents($stdout));
+            $error = stream_get_contents($stderr);
+            fclose($stdout);
+            fclose($stderr);
+            test_assert_same(0,proc_close($process),(string)$error);
+            test_assert_same('', $error);
+            test_assert_true(preg_match('/^[1-9][0-9]*$/D',$id) === 1);
+            $ids[] = $id;
+        }
+        test_assert_same(1,count(array_unique($ids)));
+        $after = catalog_counts($pdo);
+        foreach (['orders','order_items','invoices','invoice_items','services','subscriptions','customer_order_receipts'] as $table) {
+            test_assert_same($before[$table]+1,$after[$table]);
+        }
+    } finally {
+        foreach ($children as [$process,$stdout,$stderr]) {
+            fclose($stdout);
+            fclose($stderr);
+            proc_terminate($process);
+            proc_close($process);
+        }
+    }
+    echo "[PASS] Four simultaneous submissions of one form reused one invoice and created one service and subscription\n";
+
+
 } finally {
     $_SESSION = $previous;
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE `' . $database . '`');
 }
-echo "Passed: 4; Failed: 0\n";
+echo "Passed: 6; Failed: 0\n";
