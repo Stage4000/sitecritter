@@ -41,6 +41,18 @@ try {
     test_assert_same('Stored receipt',$app->forms()->submit(20,30,$request));
     foreach($tables as $table){test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn());}
     test_assert_same(false,$pdo->inTransaction());echo "[PASS] MariaDB receipt submission event audit commit together\n";$passed++;
+    $pdo->exec("UPDATE form_delivery_intents SET state='unknown'");
+    $problem=$app->forms()->workspace(1,10,alertAttention:true);
+    test_assert_same(['inbox'=>1,'archive'=>0],$problem['alertAttentionCounts']);
+    test_assert_same(1,count($problem['messages']));
+    $pdo->exec("UPDATE form_delivery_intents SET customer_id=2");
+    $mismatch=$app->forms()->workspace(1,10,alertAttention:true);
+    test_assert_same(['inbox'=>0,'archive'=>0],$mismatch['alertAttentionCounts']);
+    test_assert_same(['inbox'=>1,'archive'=>0],$mismatch['folderCounts']);
+    test_assert_same([],$mismatch['messages']);
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+    echo "[PASS] MariaDB alert attention totals stay bound to the saved receipt and current account without enqueuing mail\n";$passed++;
+    $pdo->exec("UPDATE form_delivery_intents SET customer_id=1,state='disabled'");
     $otherConnection = new PDO($dsn . ';dbname=' . $database, $user, $password, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false,
     ]);
