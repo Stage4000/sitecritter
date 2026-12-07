@@ -25,7 +25,24 @@ final class StoreCatalogRenderer
             foreach($products as $entry) {if($entry['id']===$id) {$product=$entry;break;}}
             if($product===null) {throw new DomainException('Product unavailable.');}
         }
-        $filtered=array_values(array_filter($products,static fn(array $entry):bool=>$query['q']===''||mb_stripos($entry['name'],$query['q'],0,'UTF-8')!==false));
+        $filtered=[];
+        $matchingOptions=[];
+        if($kind==='index') {
+            foreach($products as $entry) {
+                if($query['q']===''||mb_stripos($entry['name'],$query['q'],0,'UTF-8')!==false) {
+                    $filtered[]=$entry;
+                    continue;
+                }
+                // Read only the names frozen into this catalog revision, not private variant data.
+                foreach($entry['options'] as $option) {
+                    if(mb_stripos($option['name'],$query['q'],0,'UTF-8')!==false) {
+                        $matchingOptions[$entry['id']]=$option['name'];
+                        $filtered[]=$entry;
+                        break;
+                    }
+                }
+            }
+        }
         $pages=max(1,(int)ceil(count($filtered)/12));
         $visible=$query['page']>$pages?[]:array_slice($filtered,($query['page']-1)*12,12);
         $accent=is_string($site['accent']??null)&&preg_match('/\A#(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{6})\z/D',$site['accent'])===1?$site['accent']:'#0d6efd';
@@ -78,7 +95,7 @@ final class StoreCatalogRenderer
                 <?php else: ?><input type="hidden" name="<?= $escape($field) ?>" value="<?= $escape($value) ?>"><?php endif; ?>
             <?php endforeach; ?>
             <input type="hidden" name="page" value="1">
-            <div><label for="catalog-search">Search product names</label><input id="catalog-search" type="search" name="q" maxlength="120" value="<?= $escape($query['q']) ?>"></div>
+            <div><label for="catalog-search">Search product names</label><input id="catalog-search" type="search" name="q" maxlength="120" aria-describedby="catalog-search-help" value="<?= $escape($query['q']) ?>"><small id="catalog-search-help" class="muted">Published option names work, too.</small></div>
             <button class="action" type="submit">Search catalog</button>
             <?php if($query['q']!==''): ?><a href="<?= $url('index') ?>">Clear search</a><?php endif; ?>
         </form>
@@ -88,7 +105,7 @@ final class StoreCatalogRenderer
                 <?php if($products===[]): ?>
                     <h2 id="catalog-empty">No products have been published yet</h2><p>This catalog does not list any products right now.</p>
                 <?php elseif($filtered===[]): ?>
-                    <h2 id="catalog-empty">No matching products</h2><p>Try a shorter product name or see the full catalog.</p>
+                    <h2 id="catalog-empty">No matching products</h2><p>Try a shorter product or option name, or see the full catalog.</p>
                     <a class="action" href="<?= $url('index') ?>">See all products</a>
                 <?php else: ?>
                     <h2 id="catalog-empty">No products on this page</h2><p>Return to the first page for these search results.</p>
@@ -97,7 +114,7 @@ final class StoreCatalogRenderer
             </section>
         <?php else: ?><ul class="grid" aria-label="Published products"><?php foreach($visible as $entry): ?><li class="card">
             <?php if($entry['photo']!==null): ?><img class="photo" src="<?= $photo($entry['photo']) ?>" alt="<?= $escape($entry['photo']['alt']) ?>" width="640" height="480" loading="lazy" decoding="async"><?php endif; ?>
-            <div class="card-content"><h2><a href="<?= $url('product',$entry['id'],$query) ?>"><?= $escape($entry['name']) ?></a></h2><p class="price"><?= $escape($entry['price']) ?> USD</p><?php if($entry['options']!==[]): ?><p class="muted" style="margin-top:.5rem;margin-bottom:0"><?= count($entry['options']) ?> published options</p><?php endif; ?></div>
+            <div class="card-content"><h2><a href="<?= $url('product',$entry['id'],$query) ?>"><?= $escape($entry['name']) ?></a></h2><p class="price"><?= $escape($entry['price']) ?> USD</p><?php if(isset($matchingOptions[$entry['id']])): ?><p class="muted" style="margin-top:.5rem;margin-bottom:0">Matching option: <?= $escape($matchingOptions[$entry['id']]) ?></p><?php elseif($entry['options']!==[]): ?><p class="muted" style="margin-top:.5rem;margin-bottom:0"><?= count($entry['options']) ?> published options</p><?php endif; ?></div>
         </li><?php endforeach; ?></ul><?php endif; ?>
         <?php if($query['page']>1||$query['page']<$pages): ?><nav class="pages" aria-label="Catalog pages"><?php if($query['page']<=$pages): ?><p class="reading-count">Page <?= $query['page'] ?> of <?= $pages ?></p><?php endif; ?><?php if($query['page']>1): ?><a href="<?= $url('index',null,['q'=>$query['q'],'page'=>$query['page']-1]) ?>">Previous products</a><?php endif; ?><?php if($query['page']<$pages): ?><a href="<?= $url('index',null,['q'=>$query['q'],'page'=>$query['page']+1]) ?>">More products</a><?php endif; ?></nav><?php endif; ?>
     <?php endif; ?>
