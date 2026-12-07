@@ -141,6 +141,8 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         assert.equal(await page.locator('#statistics-status').textContent(),'Historical saved totals');
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
         assert.deepEqual(await page.getByRole('table').locator('tbody td').allTextContents(),['0','0','12','18']);
+        assert.equal(await page.locator('.stats-chart .stats-zero').count(),1);
+        assert.equal(await page.locator('.stats-chart-prior').count(),0,'Missing prior history is not a chart of zeros');
         assert.match(await page.locator('.stats-dates').innerText(),/Sampling: Not supplied/);
         assert.match(await page.locator('#statistics').innerText(),/This pilot saves only daily totals/);
         await assertTextContrast(page,'#statistics','saved-pilot',contrastEvidence);
@@ -293,10 +295,18 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
                 assert.equal(values.length,7);
                 assert.equal(values.reduce((sum,value)=>sum+Number(value),0),7);
                 assert.match(await prior.locator('caption').textContent(),/unavailable, not zero/);
+                const charts = page.locator('.stats-chart');
+                assert.equal(await charts.count(),2);
+                assert.equal(await charts.nth(1).getAttribute('aria-label'), 'Previous period page views by day, on the same scale as the selected period. Exact values and missing days are in the Previous period daily totals table below.');
+                const largest = async chart => Math.max(...await chart.locator('.stats-bar').evaluateAll(bars => bars.map(bar => parseInt(bar.style.height,10))));
+                assert.equal(await largest(charts.nth(0)),100);
+                assert.ok(await largest(charts.nth(1)) < 100);
+                assert.equal(await charts.nth(0).locator('.stats-day').count(),7);
+                assert.equal(await charts.nth(1).locator('.stats-day').count(),7);
 
             }
             if(state==='empty') {assert.deepEqual(await page.locator('.stats-value').allTextContents(),['0','0']);assert.match(await page.locator('#statistics-pages + p').innerText(),/Ranked/);assert.match(await page.locator('#statistics').innerText(),/No eligible page views/);}
-            if(state==='partial') {assert.equal(await page.locator('.stats-missing').count(),1);assert.match(await page.locator('#statistics-status').innerText(),/History incomplete/);}
+            if(state==='partial') {assert.equal(await page.locator('.stats-chart:not(.stats-chart-prior) .stats-missing').count(),1);assert.match(await page.locator('#statistics-status').innerText(),/History incomplete/);}
             if(state==='stale') assert.match(await page.locator('#statistics-status').innerText(),/Update overdue/);
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
             await assertTextContrast(page,'#statistics',state,contrastEvidence);
