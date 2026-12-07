@@ -57,9 +57,9 @@ SQL
 "${mysql[@]}" sc_imap_fixture < mail/authority.sql
 "${mysql[@]}" sc_imap_fixture <<SQL
 CREATE USER 'sc_imap_fixture'@'localhost' IDENTIFIED BY '$SC_DB';
-GRANT SELECT (email_address, password_hash, mailbox_home) ON sc_imap_fixture.sc_native_imap_eligible TO 'sc_imap_fixture'@'localhost';
+GRANT SELECT (email_address, password_hash, mailbox_home, quota_mb) ON sc_imap_fixture.sc_native_imap_eligible TO 'sc_imap_fixture'@'localhost';
 CREATE USER 'sc_lmtp_fixture'@'localhost' IDENTIFIED BY '$SC_LMTP_DB';
-GRANT SELECT (email_address, mailbox_home) ON sc_imap_fixture.sc_native_mailbox_route TO 'sc_lmtp_fixture'@'localhost';
+GRANT SELECT (email_address, mailbox_home, quota_mb) ON sc_imap_fixture.sc_native_mailbox_route TO 'sc_lmtp_fixture'@'localhost';
 SQL
 install -d -m 0700 /run/sc-mail-guest /run/sc-mail-apt-private
 printf '[client]\nuser=sc_imap_fixture\npassword=%s\n' "$SC_DB" >/run/sc-mail-apt-private/db.cnf
@@ -111,4 +111,5 @@ test -S /run/sc-lmtp-pilot/auth-userdb
 doveadm -c /run/sc-mail-guest/lmtp.conf user -a /run/sc-lmtp-pilot/auth-userdb -f home test@alpha.example
 timeout 90s python3 mail/deliver.py
 bash mail/smtp-fixture.sh
+timeout 100s python3 mail/quota.py
 timeout 110s python3 mail/check.py --outage-only

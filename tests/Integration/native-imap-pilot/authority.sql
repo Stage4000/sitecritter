@@ -1,6 +1,6 @@
 -- Fixture-only authority for the standalone IMAP integration test. Do not install on a deployed database.
 CREATE SQL SECURITY DEFINER VIEW sc_native_mailbox_route AS
-SELECT m.id AS mailbox_id, m.email_address,
+SELECT m.id AS mailbox_id, m.email_address, m.quota_mb,
        CONCAT('service-', e.id, '/domains/', d.domain_name, '/mailboxes/', m.local_part) AS mailbox_home
 FROM mailboxes m
 JOIN services e ON e.id = m.service_id
@@ -21,7 +21,7 @@ WHERE m.status = 'active' AND m.service_hold = 0
   AND CHAR_LENGTH(m.email_address) <= 254;
 
 CREATE SQL SECURITY DEFINER VIEW sc_native_imap_eligible AS
-SELECT route.email_address, m.password_hash, route.mailbox_home
+SELECT route.email_address, m.password_hash, route.mailbox_home, route.quota_mb
 FROM sc_native_mailbox_route route
 JOIN mailboxes m ON m.id = route.mailbox_id
 WHERE CHAR_LENGTH(m.password_hash) = 60 AND BINARY LEFT(m.password_hash, 4) = BINARY '$2y$';
