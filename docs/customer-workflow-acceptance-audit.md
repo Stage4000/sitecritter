@@ -375,3 +375,11 @@ a Unix socket. Outside the exact expected customer/service scope, it returns
 only an ineligible decision. A database outage exits 75 with no recipient or
 database details. Keep the preview on the isolated pilot; it never opens a
 listener, modifies an inbox, authenticates a user or sends a message.
+
+Append `--local-alias` to preview a single saved forwarder whose destination is
+a provisioned inbox on the same active email service. Both domains must still
+belong to its active hosting parent. A source address that is also an inbox,
+alias chains/loops, external destinations and holds are ineligible. The normal
+inbox preview is unchanged and does not fall back to an alias. The local alias
+reader additionally needs read access to `mail_forwarders`. This is a private
+lookup, not a Postfix map, external relay or proof of native message delivery.

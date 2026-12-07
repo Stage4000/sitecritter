@@ -14,6 +14,11 @@ use DomainException;
 use PDO;
 use RuntimeException;
 
+/**
+ * Routes the private saved DNS download for a directly authenticated owner.
+ *
+ * @psalm-api
+ */
 final class SavedDnsExportController
 {
     private const LIMIT = 1000;
@@ -36,9 +41,9 @@ final class SavedDnsExportController
             }
             $customer=CustomerSupportGrants::id($user['customer_id']??null);
             $service=CustomerSupportGrants::id($request->route('id'));
-            if (!$customer || !$service) { return $this->message('Saved DNS records are unavailable.',404); }
-            $format = $request->input('dns_format', 'csv');
-            if (!in_array($format, ['csv','json'], true)) {
+            if ($customer===null || $service===null) { return $this->message('Saved DNS records are unavailable.',404); }
+            $format = self::format($request->input('dns_format', 'csv'));
+            if ($format === null) {
                 return $this->message('Choose CSV or JSON for the saved DNS download.',422);
             }
             $pdo=$this->app->db()->pdo();
@@ -83,6 +88,11 @@ final class SavedDnsExportController
         }
     }
 
+    private static function format(mixed $value): ?string
+    {
+        return is_string($value) && in_array($value, ['csv','json'], true) ? $value : null;
+    }
+
     /** @param array<mixed> $rows */
     private static function csv(array $rows): string
     {
@@ -92,9 +102,14 @@ final class SavedDnsExportController
             if (fputcsv($stream,['Zone','Type','Host','Value','TTL seconds','Priority'],',','"','',"\r\n")===false) {
                 throw new RuntimeException('Could not write the DNS download.');
             }
-            foreach ($rows as $row) {
+            foreach (array_keys($rows) as $index) {
+                if (!is_array($rows[$index])) { throw new RuntimeException('Invalid saved DNS row.'); }
+                $row=$rows[$index];
                 $cells=[];
                 foreach (['zone_name','type','host','value','ttl','priority'] as $field) {
+                    if (isset($row[$field]) && !is_string($row[$field]) && !is_int($row[$field])) {
+                        throw new RuntimeException('Invalid saved DNS text.');
+                    }
                     $value=(string)($row[$field]??'');
                     if (preg_match('//u',$value)!==1) { throw new RuntimeException('Invalid saved DNS text.'); }
                     $cells[]=preg_match('/\A(?:[\p{Z}\p{Cc}\p{Cf}]*[=+\-@＝＋－＠]|[\t\r\n])/u',$value)===1 ? "'".$value : $value;
