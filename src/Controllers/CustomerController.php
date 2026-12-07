@@ -435,11 +435,23 @@ class CustomerController
         }
 
         $service['connection_workspace_available'] = SiteConnectionController::canOfferWorkspace($user);
+        $savedConnectionObservation = null;
+        if ($service['connection_workspace_available'] && $service['service_type'] === 'website_hosting'
+            && $service['status'] === 'active') {
+            try {
+                $savedConnectionObservation = (new \App\Services\SiteConnectionService($this->app))
+                    ->launchObservation((int) $user['customer_id'], (int) $service['id'], (int) $user['id']);
+            } catch (\App\Services\SiteConnectionException | \PDOException) {
+                // The optional saved observation is unavailable; do not break the service overview.
+            }
+        }
+
 
         return $this->app->render('customer/service-detail', [
             'mail_action_feedback' => $mailFeedback,
             'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),
             'showServiceInvoices' => !$this->app->auth()->inCustomerSupport(),
+            'savedConnectionObservation' => $savedConnectionObservation,
             'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply((array) ($service['dns_records'] ?? []), $request->input('dns_type'), $request->input('dns_host')),
             'domain_check_feedback' => $this->takeDomainCheckFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']),
             'service' => $service,

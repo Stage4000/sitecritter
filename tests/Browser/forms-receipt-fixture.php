@@ -111,6 +111,7 @@ try {
     $router->post('/services/{id}/forms/email-settings', [SiteWorkspaceController::class, 'saveEmailSettings']);
     $router->get('/services/{id}/forms/{submissionId}', [SiteWorkspaceController::class, 'message']);
     $router->get('/services/{id}/forms/{submissionId}/download', [SiteWorkspaceController::class, 'downloadMessage']);
+    $router->post('/services/{id}/forms/inbox-status', [SiteWorkspaceController::class, 'changeInboxBatch']);
     $router->post('/services/{id}/forms/{submissionId}/inbox-status', [SiteWorkspaceController::class, 'changeInboxStatus']);
     $router->post('/services/{id}/forms/{submissionId}/retry-email', [SiteWorkspaceController::class, 'retryEmail']);
     $router->post('/forms/submit/{websiteId}/{pageId}', [PublicFormController::class, 'submit']);

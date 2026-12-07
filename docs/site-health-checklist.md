@@ -63,3 +63,12 @@ delivery, backup-file integrity, a successful restore, human novice walkthroughs
 assistive technology, physical devices and other browsers remain unverified.
 No migration, installation, provider activation, deployment or production release
 is included. Existing migration 043 and backup/recovery/release holds remain.
+
+For a direct owner of an active hosting service, **Last saved connection check**
+also shows the three separately recorded DNS, HTTPS and verification-file
+outcomes. It uses only the newest settled attempt for the exact current target
+and verification file, marks observations older than 15 minutes, and withholds
+results during a newer unsettled attempt or a service hold. The overview reads
+saved state only. It does not run another check, display any proof or raw
+diagnostic data, or change the existing Site Health status badges or launch
+gates. Use the same site's connection workspace for detail or a new check.

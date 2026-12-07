@@ -25,7 +25,7 @@ for (const width of [390, 1280]) {
             if (/^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) {
                 return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
             }
-            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27'].includes(url.pathname));
+            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29'].includes(url.pathname));
             requests++;
             const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1)], { encoding: 'utf8' });
             assert.equal(result.status, 0, result.stderr);
@@ -137,6 +137,18 @@ for (const width of [390, 1280]) {
         ]);
         assert.equal(new URL(page.url()).hash, '#domains');
         assert.equal(requests, 1, 'Anchor links must not dispatch checks or writes');
+        for (const [id, stale] of [[28, false], [29, true]]) {
+            await page.goto('https://health.example.test/services/'+id);
+            await openLaunchChecklist();
+            const observation = panel.getByRole('region', {name:'Last saved connection check'});
+            assert.equal(await observation.locator('time').getAttribute('datetime'), '2026-12-06T21:30:00Z');
+            assert.deepEqual(await observation.locator('dt').allTextContents(), ['Public DNS','HTTPS connection','Verification file']);
+            assert.deepEqual(await observation.locator('dd').allTextContents(), ['Passed','Unavailable','Not checked']);
+            assert.match(await observation.innerText(), /saved observation, not a new test/);
+            assert.equal(await observation.getByText(/over 15 minutes old/).count(), stale ? 1 : 0);
+            assert.equal(await panel.getByRole('link', {name:'Check website connection'}).getAttribute('href'), '/services/'+id+'/connection');
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        }
         await page.goto('https://health.example.test/services/21');
         await openLaunchChecklist();
         assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Unknown', 'Unknown', 'Unknown', 'Unknown']);
@@ -189,7 +201,7 @@ for (const width of [390, 1280]) {
                 if (hasMatchingCertificate) {
                     assert.equal(await address.getAttribute('href'), 'https://custom.example.test/');
                     assert.equal(await address.getAttribute('rel'), 'noopener noreferrer');
-                    assert.ok(await panel.getByText('SiteCritter has not tested this address.', { exact: false }).isVisible());
+                    assert.ok(await panel.getByText('Opening this address does not run a SiteCritter check.', { exact: false }).isVisible());
                 } else {
                     assert.equal(await address.count(), 0);
                     assert.ok(await panel.getByText(/No saved HTTPS address is available/).isVisible());
