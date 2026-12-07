@@ -675,7 +675,12 @@ class BackupService
             return 0;
         }
 
-        if ($this->hasPendingOffsiteReplication($backupId)) {
+        $existing = $this->app->db()->pdo()->prepare(
+            "SELECT id FROM backup_offsite_replications WHERE backup_id = :backup_id
+               AND status IN ('queued', 'running', 'needs_review', 'completed') LIMIT 1"
+        );
+        $existing->execute(['backup_id' => $backupId]);
+        if ($existing->fetchColumn() !== false) {
             return 0;
         }
 
@@ -702,6 +707,7 @@ class BackupService
     }
 
     /**
+     * @psalm-api Receives the offsite replication job in bin/worker.php.
      * @param array<mixed> $job
      */
     public function handleOffsiteReplication(array $job): void
@@ -710,40 +716,43 @@ class BackupService
             return;
         }
 
-        $payload = $job['payload'] ?? [];
-        $backupId = (int) ($payload['backup_id'] ?? 0);
-        $replicationId = (int) ($payload['replication_id'] ?? 0);
-
-        if ($backupId < 1 || $replicationId < 1) {
+        /** @var mixed $payload */
+        $payload = $job['payload'] ?? null;
+        $backupId = is_array($payload) ? CustomerSupportGrants::id($payload['backup_id'] ?? null) : null;
+        $replicationId = is_array($payload) ? CustomerSupportGrants::id($payload['replication_id'] ?? null) : null;
+        if ($backupId === null || $replicationId === null) {
             throw new RuntimeException('Offsite replication job is missing backup or replication identifiers.');
         }
 
         $backup = $this->findBackup($backupId);
         $replication = $this->findOffsiteReplication($replicationId);
-
-        if (
-            !$backup
-            || !$replication
-            || (int) ($replication['backup_id'] ?? 0) !== $backupId
-            || (string) ($backup['status'] ?? '') !== 'completed'
-            || trim((string) ($backup['storage_path'] ?? '')) === ''
-        ) {
-            throw new RuntimeException('Offsite replication context is invalid.');
+        $serviceId = CustomerSupportGrants::id($backup['service_id'] ?? null);
+        if ($backup === null || $replication === null || $serviceId === null
+            || CustomerSupportGrants::id($replication['backup_id'] ?? null) !== $backupId
+            || CustomerSupportGrants::id($replication['service_id'] ?? null) !== $serviceId
+            || ($replication['provider'] ?? null) !== 'sftp'
+            || !in_array($replication['encrypted'] ?? null, [1, '1', true], true)) {
+            throw new RuntimeException('Offsite replication does not match the saved backup and service.');
         }
-
-        $sourcePath = (string) $backup['storage_path'];
-        if (!is_file($sourcePath)) {
-            throw new RuntimeException('Backup file not found for offsite replication.');
+        if ($replication['status'] === 'completed') {
+            return; // A resumed job must not rewrite a completed remote copy.
         }
-
-        $this->markOffsiteReplicationRunning($replicationId);
+        if ($backup['status'] !== 'completed' || !in_array($replication['status'], ['queued', 'failed'], true)) {
+            throw new RuntimeException('The offsite copy is not ready to start or requires operator review.');
+        }
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->inTransaction() || !in_array($pdo->getAttribute(PDO::ATTR_DRIVER_NAME), ['sqlite', 'mysql'], true)) {
+            throw new RuntimeException('Offsite replication requires an independently saved claim.');
+        }
+        $this->markOffsiteReplicationRunning($replicationId, $backupId, $serviceId);
 
         $encryptedPath = null;
+        $transferStarted = false;
         try {
-            $sourceContents = file_get_contents($sourcePath);
-            if (!is_string($sourceContents)) {
-                throw new RuntimeException('Unable to read backup file for offsite replication.');
-            }
+            $sourceContents = OffsiteBackupSource::read(
+                (string) $this->app->config('paths.backups', ''), $serviceId, $backupId,
+                $backup['storage_path'] ?? null, $backup['content_summary_json'] ?? null
+            );
 
             $encryption = new BackupEncryptionService((string) $this->app->config('backup.offsite_encryption_key', ''));
             $encryptedPayload = $encryption->encrypt($sourceContents);
@@ -754,29 +763,50 @@ class BackupService
                 throw new RuntimeException('Unable to create offsite replication queue directory.');
             }
 
-            $encryptedPath = $queueDir . '/backup-' . $backupId . '-replication-' . $replicationId . '.enc.json';
+            $encryptedPath = @tempnam($queueDir, '.offsite-');
+            if ($encryptedPath === false || realpath(dirname($encryptedPath)) !== realpath($queueDir)) {
+                throw new RuntimeException('Unable to stage an encrypted offsite payload.');
+            }
             $bytes = file_put_contents($encryptedPath, $payloadJson);
-            if ($bytes === false) {
-                throw new RuntimeException('Unable to write encrypted offsite payload.');
+            if ($bytes !== strlen($payloadJson)) {
+                throw new RuntimeException('Unable to write the complete encrypted offsite payload.');
             }
 
             $checksum = hash('sha256', $payloadJson);
             $remotePath = $this->remoteSftpPath($backup, $replicationId);
+            $transferStarted = true;
             $this->uploadSftp($encryptedPath, $remotePath);
 
+            if (!$pdo->beginTransaction()) {
+                throw new RuntimeException('The offsite completion transaction could not start.');
+            }
             $this->markOffsiteReplicationCompleted($replicationId, $remotePath, $bytes, $checksum);
             $this->app->audit()->log(null, 'backup.offsite.completed', 'backup', $backupId, [
                 'replication_id' => $replicationId,
                 'remote_path' => $remotePath,
                 'checksum_sha256' => $checksum,
             ]);
+            if (!$pdo->commit()) {
+                throw new RuntimeException('The offsite completion transaction could not be confirmed.');
+            }
         } catch (\Throwable $throwable) {
-            $this->markOffsiteReplicationFailed($replicationId, $throwable->getMessage());
-            throw $throwable;
+            self::rollbackOffsiteCompletion($pdo);
+            $message = $transferStarted
+                ? 'The offsite transfer outcome needs operator review before another upload.'
+                : 'The offsite copy stopped before upload. Review the saved backup and storage configuration.';
+            $this->markOffsiteReplicationFailed($replicationId, $transferStarted ? 'needs_review' : 'failed', $message);
+            throw new RuntimeException($message, 0, $throwable);
         } finally {
             if (is_string($encryptedPath) && is_file($encryptedPath)) {
                 @unlink($encryptedPath);
             }
+        }
+    }
+
+    private static function rollbackOffsiteCompletion(PDO $pdo): void
+    {
+        if ($pdo->inTransaction() && !$pdo->rollBack()) {
+            throw new RuntimeException('The offsite completion outcome could not be confirmed.');
         }
     }
 
@@ -1189,20 +1219,6 @@ class BackupService
         return (bool) $statement->fetchColumn();
     }
 
-    private function hasPendingOffsiteReplication(int $backupId): bool
-    {
-        $statement = $this->app->db()->pdo()->prepare(
-            "SELECT id
-             FROM backup_offsite_replications
-             WHERE backup_id = :backup_id
-               AND status IN ('queued', 'running')
-             LIMIT 1"
-        );
-        $statement->execute(['backup_id' => $backupId]);
-
-        return (bool) $statement->fetchColumn();
-    }
-
     /**
      * @return array<mixed>
      */
@@ -1217,16 +1233,20 @@ class BackupService
         return $replication ?: null;
     }
 
-    private function markOffsiteReplicationRunning(int $replicationId): void
+    private function markOffsiteReplicationRunning(int $replicationId, int $backupId, int $serviceId): void
     {
         $statement = $this->app->db()->pdo()->prepare(
             "UPDATE backup_offsite_replications
              SET status = 'running',
                  started_at = NOW(),
                  last_error = NULL
-             WHERE id = :id"
+             WHERE id = :id AND backup_id = :backup_id AND service_id = :service_id
+                 AND provider = 'sftp' AND encrypted = 1 AND status IN ('queued', 'failed')"
         );
-        $statement->execute(['id' => $replicationId]);
+        $statement->execute(['id' => $replicationId, 'backup_id' => $backupId, 'service_id' => $serviceId]);
+        if ($statement->rowCount() !== 1) {
+            throw new RuntimeException('The offsite copy is already claimed or its binding changed.');
+        }
     }
 
     private function markOffsiteReplicationCompleted(
@@ -1243,7 +1263,7 @@ class BackupService
                  checksum_sha256 = :checksum_sha256,
                  completed_at = NOW(),
                  last_error = NULL
-             WHERE id = :id"
+             WHERE id = :id AND status = 'running'"
         );
         $statement->execute([
             'id' => $replicationId,
@@ -1251,18 +1271,22 @@ class BackupService
             'size_bytes' => $sizeBytes,
             'checksum_sha256' => $checksum,
         ]);
+        if ($statement->rowCount() !== 1) {
+            throw new RuntimeException('The offsite completion record could not be confirmed.');
+        }
     }
 
-    private function markOffsiteReplicationFailed(int $replicationId, string $error): void
+    private function markOffsiteReplicationFailed(int $replicationId, string $status, string $error): void
     {
         $statement = $this->app->db()->pdo()->prepare(
             "UPDATE backup_offsite_replications
-             SET status = 'failed',
+             SET status = :status,
                  last_error = :last_error
-             WHERE id = :id"
+             WHERE id = :id AND status = 'running'"
         );
         $statement->execute([
             'id' => $replicationId,
+            'status' => $status,
             'last_error' => $error,
         ]);
     }
@@ -1284,7 +1308,7 @@ class BackupService
             . '.enc.json';
     }
 
-    private function uploadSftp(string $localPath, string $remotePath): void
+    protected function uploadSftp(string $localPath, string $remotePath): void
     {
         $host = trim((string) $this->app->config('backup.sftp_host', ''));
         $port = (int) $this->app->config('backup.sftp_port', 22);
