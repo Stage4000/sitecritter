@@ -14,11 +14,11 @@ class OnboardingService
      * @param array<mixed> $service
      * @return array<mixed>
      */
-    public function serviceChecklist(array $service, bool $canCheckConnection = false): array
+    public function serviceChecklist(array $service): array
     {
         $steps = match ((string) ($service['service_type'] ?? '')) {
             'email_service' => $this->emailChecklist($service),
-            'website_hosting' => $this->hostingChecklist($service, $canCheckConnection),
+            'website_hosting' => $this->hostingChecklist($service),
             default => $this->genericChecklist($service),
         };
 
@@ -43,14 +43,14 @@ class OnboardingService
             }
         }
 
-        $progress = $total > 0 ? (int) floor(($completed / $total) * 100) : 100;
+        $progress = $total > 0 ? intdiv($completed * 100, $total) : 100;
 
         return [
             'steps' => $steps,
             'completed' => $completed,
             'total' => $total,
             'progress' => $progress,
-            'status_label' => $requiredNext ? $this->statusLabel((string) $requiredNext['status']) : $allDoneLabel,
+            'status_label' => $requiredNext !== null ? $this->statusLabel((string) $requiredNext['status']) : $allDoneLabel,
             'next_step' => $requiredNext ?? $optionalNext,
         ];
     }
@@ -116,7 +116,7 @@ class OnboardingService
      * @param array<mixed> $service
      * @return array<int, array<string, mixed>>
      */
-    private function hostingChecklist(array $service, bool $canCheckConnection): array
+    private function hostingChecklist(array $service): array
     {
         $serviceId = (int) ($service['id'] ?? 0);
         $website = $service['website'] ?? null;
@@ -177,7 +177,7 @@ class OnboardingService
         }
 
         $usesBuilder = !empty($service['builder_enabled']) && BuilderEnrollmentPolicy::allows($service);
-        if (!$usesBuilder && $canCheckConnection && $serviceId > 0 && is_array($website) && $website !== []
+        if (!$usesBuilder && ($service['connection_workspace_available'] ?? false) === true && $serviceId > 0 && is_array($website) && $website !== []
             && ($service['status'] ?? null) === 'active' && $dnsReady) {
             $steps[] = $this->step('Check your existing website', 'action',
                 'Verify public DNS, HTTPS and a file on your existing site. You don’t need to open Builder or convert the site.',

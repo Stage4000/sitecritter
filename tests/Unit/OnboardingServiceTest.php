@@ -101,32 +101,32 @@ return [
             'website'=>['id'=>6,'builder_enrolled'=>0,'publish_status'=>'published'],
             'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'ssl_active']],
             'certificates'=>[['domain_id'=>12,'status'=>'active','expires_at'=>'2099-12-31 00:00:00']]];
-        $service['onboarding'] = $policy->serviceChecklist($service, true);
+        $service['onboarding'] = $policy->serviceChecklist(array_replace($service, ['connection_workspace_available'=>true]));
         test_assert_same('Check your existing website', $service['onboarding']['next_step']['title']);
         test_assert_same(75, $service['onboarding']['progress']);
         test_assert_same('/services/44/connection', $policy->dashboardSummary([$service])['action_url']);
         test_assert_same(true, $service['onboarding']['steps'][4]['optional']);
-        test_assert_same('/services/44#website', $policy->serviceChecklist($service, false)['next_step']['action_url']);
+        test_assert_same('/services/44#website', $policy->serviceChecklist($service)['next_step']['action_url']);
         $service['builder_enabled'] = 0;
-        test_assert_same('/services/44/connection', $policy->serviceChecklist($service, true)['next_step']['action_url']);
+        test_assert_same('/services/44/connection', $policy->serviceChecklist(array_replace($service, ['connection_workspace_available'=>true]))['next_step']['action_url']);
         $service['website'] = null;
-        test_assert_same('/services/44#website', $policy->serviceChecklist($service, true)['next_step']['action_url']);
+        test_assert_same('/services/44#website', $policy->serviceChecklist(array_replace($service, ['connection_workspace_available'=>true]))['next_step']['action_url']);
     },
     'ambiguous domains, payment and held service take precedence over connection checks' => static function (): void {
         $policy = new OnboardingService();
         $service = ['id'=>44,'service_type'=>'website_hosting','status'=>'active','website'=>['id'=>8],
             'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'ssl_active'],['id'=>13,'is_primary'=>true,'status'=>'dns_ready']],
             'certificates'=>[['domain_id'=>12,'status'=>'active','expires_at'=>'2099-12-31 00:00:00']]];
-        $list = $policy->serviceChecklist($service, true);
+        $list = $policy->serviceChecklist(array_replace($service, ['connection_workspace_available'=>true]));
         test_assert_same('Choose one primary domain', $list['next_step']['title']);
         test_assert_same('blocked', $list['steps'][2]['status']);
         $service['status'] = 'awaiting_payment';
         test_assert_same('/dashboard?invoice_status=needs_payment&invoice_service=44#invoices',
-            $policy->serviceChecklist($service, true)['next_step']['action_url']);
+            $policy->serviceChecklist(array_replace($service, ['connection_workspace_available'=>true]))['next_step']['action_url']);
         $service['status'] = 'runtime_ready';
-        test_assert_same('/services/44#site-health', $policy->serviceChecklist($service, true)['next_step']['action_url']);
+        test_assert_same('/services/44#site-health', $policy->serviceChecklist(array_replace($service, ['connection_workspace_available'=>true]))['next_step']['action_url']);
         $service['status'] = 'suspended';
-        test_assert_same('blocked', $policy->serviceChecklist($service, true)['next_step']['status']);
+        test_assert_same('blocked', $policy->serviceChecklist(array_replace($service, ['connection_workspace_available'=>true]))['next_step']['status']);
     },
     'optional forwarders never reduce completed email setup progress' => static function (): void {
         $policy = new OnboardingService();

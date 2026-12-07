@@ -90,7 +90,9 @@ class CustomerController
                 if (($service['service_type'] ?? '') === 'website_hosting') {
                     $service['dashboard_domains'] = array_column($detail['domains'] ?? [], 'domain_name');
                 }
-                $service['onboarding'] = $this->app->onboarding()->serviceChecklist($detail, $canCheckConnection);
+                // This fact comes from the direct customer session, not saved service metadata.
+                $detail['connection_workspace_available'] = $canCheckConnection;
+                $service['onboarding'] = $this->app->onboarding()->serviceChecklist($detail);
             }
         }
         unset($service);
@@ -391,6 +393,8 @@ class CustomerController
                 stripos((string) ($domain['domain_name'] ?? ''), $domainSearch) !== false));
         }
 
+        $service['connection_workspace_available'] = SiteConnectionController::canOfferWorkspace($user);
+
         return $this->app->render('customer/service-detail', [
             'mail_action_feedback' => $mailFeedback,
             'showServiceInvoices' => !$this->app->auth()->inCustomerSupport(),
@@ -401,7 +405,7 @@ class CustomerController
             'connectedDomains' => $connectedDomains,
             'backupReferenceInput' => $request->input('backup_reference'),
             'emailDirectoryFilters' => \App\Services\EmailDirectorySearch::apply($service, $request->input('mailbox_search'), $request->input('forwarder_search'), $request->input('mailbox_state'), $request->input('mailbox_domain')),
-            'onboarding' => $this->app->onboarding()->serviceChecklist($service, SiteConnectionController::canOfferWorkspace($user)),
+            'onboarding' => $this->app->onboarding()->serviceChecklist($service),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
         ]);
     }
@@ -965,7 +969,7 @@ class CustomerController
     }
 
     /**
-     * @return array<mixed>
+     * @return array<mixed>|Response
      */
     private function requireCustomer(): array|Response
     {

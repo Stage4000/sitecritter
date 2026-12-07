@@ -43,7 +43,8 @@ return [
             $_SESSION = [];
             $scope = \App\Controllers\SiteConnectionController::canOfferWorkspace($user);
             test_assert_same(true, $scope);
-            $service['onboarding'] = $policy->serviceChecklist($service, $scope);
+            $service['connection_workspace_available'] = $scope;
+            $service['onboarding'] = $policy->serviceChecklist($service);
             $services = [$service];
             $dashboard_onboarding = $policy->dashboardSummary($services);
             ob_start();
