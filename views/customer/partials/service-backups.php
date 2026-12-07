@@ -64,6 +64,16 @@
                 : $service['backups'];
             $backupHistoryPath = '/services/' . (int) $service['id'];
             $backupJumpBase = $historyFiltered ? $backupHistoryPath : '';
+            $restoreFocus = ($restoreFocusRequested ?? false) === true && $restoreSearchActive && $selectedBackup !== false
+                ? $restoreTarget : false;
+            $latestRestoreUrl = '';
+            if ($latestRestoreReference !== false) {
+                // Keep a native fragment when the request is already on the page.
+                // Otherwise open only its owned history with native load focus.
+                $latestRestoreUrl = !$historyFiltered || $selectedBackup === $backupByRestore[$latestRestoreReference]
+                    ? '#restore-request-' . $latestRestoreReference
+                    : $backupHistoryPath . '?restore_reference=' . $latestRestoreReference . '&restore_focus=1';
+            }
             $recentReference = $backupReference($latestBackupEntry['id'] ?? null);
             $completedReference = $backupReference($latestCompletedEntry['id'] ?? null);
             ?>
@@ -126,7 +136,7 @@
                                                     default => 'Contact support if you need help confirming this result.',
                                                 }) ?>
                                             </div>
-                                            <a class="site-link site-backup-jump" href="<?= e($backupJumpBase) ?>#restore-request-<?= $latestRestoreReference ?>">View restore request #<?= $latestRestoreReference ?></a>
+                                            <a class="site-link site-backup-jump" href="<?= e($latestRestoreUrl) ?>">View restore request #<?= $latestRestoreReference ?></a>
                                         </dd>
                                     </div>
                                 <?php endif; ?>
@@ -209,7 +219,8 @@
                                         <ul class="small mb-0 ps-3">
                                             <?php foreach ($restoresByBackup[$reference] as $restore): ?>
                                                 <?php $restoreReference = $backupReference($restore['id'] ?? null); ?>
-                                                <li<?= $restoreReference === false ? '' : ' class="site-backup-restore-target" id="restore-request-' . $restoreReference . '" tabindex="-1"' ?>>
+                                                <li<?= $restoreReference === false ? '' : ' class="site-backup-restore-target" id="restore-request-' . $restoreReference . '" tabindex="-1"'
+                                                    . ($restoreFocus === $restoreReference ? ' autofocus' : '') ?>>
                                                     <?= e($restoreStatusLabel($restore['status'] ?? null)) ?>
                                                     <?php if ($restoreReference !== false): ?>(request #<?= $restoreReference ?>)<?php endif; ?>
                                                     <?php if (!empty($restore['completed_at'])): ?>, recorded <?= e((string) $restore['completed_at']) ?><?php elseif (!empty($restore['created_at'])): ?>, requested <?= e((string) $restore['created_at']) ?><?php endif; ?>.
