@@ -37,7 +37,9 @@ final class QueuedRestoreWithdrawal
                 throw new DomainException('That restore is no longer eligible for withdrawal.');
             }
             $current = self::binding($pdo, $jobId, $lock);
-            if ($current === null || $current !== $before || !hash_equals($current['receipt'], $receipt)) {
+            if ($current === null || $current['serviceId'] !== $before['serviceId']
+                || $current['backupId'] !== $before['backupId'] || $current['restoreId'] !== $before['restoreId']
+                || !hash_equals($current['receipt'], $receipt)) {
                 throw new DomainException('That restore is no longer eligible for withdrawal.');
             }
 

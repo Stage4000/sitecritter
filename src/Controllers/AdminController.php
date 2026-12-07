@@ -805,27 +805,34 @@ class AdminController
     public function withdrawBackupRestore(Request $request): Response
     {
         $this->app->auth()->refreshUser();
-        $guard = $this->requireAdmin();
-        if ($guard instanceof Response) { return $guard; }
+        $user = $this->app->auth()->user();
+        if ($user === null) {
+            \App\Support\FlashMessages::add('warning', 'Sign in as an admin to continue.');
+            return $this->app->redirect('/login');
+        }
+        if (!$this->app->auth()->hasRole('admin')) {
+            \App\Support\FlashMessages::add('danger', 'You do not have access to that area.');
+            return $this->app->redirect('/dashboard');
+        }
         if (!PlatformSuperAdmin::isDirectSession()) { return new Response('Staff session required.', 403); }
         $jobId = filter_var($request->route('id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
-        $actor = filter_var($guard['id'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        $actor = filter_var($user['id'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
         if ($jobId === false || $actor === false) { return $this->app->redirect('/admin/jobs', 303); }
         $destination = '/admin/jobs/' . $jobId;
         $csrf = $request->bodyInput('_csrf');
         $receipt = $request->bodyInput('receipt');
-        if (!is_string($csrf) || !verify_csrf($csrf) || $request->bodyInput('confirm') !== 'withdraw'
+        if (!is_string($csrf) || !\App\Support\CsrfToken::verify($csrf) || $request->bodyInput('confirm') !== 'withdraw'
             || !is_string($receipt) || preg_match('/\A[0-9a-f]{64}\z/D', $receipt) !== 1) {
-            flash('danger', 'Review the current job and explicitly confirm the withdrawal.');
+            \App\Support\FlashMessages::add('danger', 'Review the current job and explicitly confirm the withdrawal.');
             return $this->app->redirect($destination, 303);
         }
         try {
             QueuedRestoreWithdrawal::withdraw($this->app->db()->pdo(), $jobId, $actor, $receipt);
-            flash('success', QueuedRestoreWithdrawal::MESSAGE);
+            \App\Support\FlashMessages::add('success', QueuedRestoreWithdrawal::MESSAGE);
         } catch (\DomainException) {
-            flash('danger', 'This restore is no longer eligible. Reload the job and review its status.');
+            \App\Support\FlashMessages::add('danger', 'This restore is no longer eligible. Reload the job and review its status.');
         } catch (\Throwable) {
-            flash('danger', 'The withdrawal could not be confirmed. Reload the job before trying again.');
+            \App\Support\FlashMessages::add('danger', 'The withdrawal could not be confirmed. Reload the job before trying again.');
         }
         return $this->app->redirect($destination, 303);
     }
