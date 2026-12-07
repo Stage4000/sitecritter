@@ -13,7 +13,7 @@ if (getenv('SITECRITTER_PRIVATE_STATISTICS_IMPORT') !== '1') {
     exit(78);
 }
 $mode = $argv[1] ?? '--preview';
-if ($argc > 2 || !in_array($mode, ['--preview', '--apply'], true)) {
+if (count($argv ?? []) > 2 || !in_array($mode, ['--preview', '--apply'], true)) {
     fwrite(STDERR, "Supply one aggregate JSON batch on stdin; use --preview or --apply.\n");
     exit(64);
 }
