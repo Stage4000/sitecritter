@@ -295,6 +295,40 @@ test('uncertain support reply retries the same identity, account switching clear
     assert.deepEqual(await agent.evaluate(() => caches.keys()), []);
 });
 
+test('Support app relaunches offline without revealing private data or replaying a draft', { timeout: 45000 }, async t => {
+    const { context, visitor, agent, origin, fixture } = await environment(t, 320, false, false);
+    await create(visitor); await open(agent, origin);
+    await agent.evaluate(() => navigator.serviceWorker.ready);
+    await agent.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+    await agent.getByLabel('Reply', { exact: true }).fill('Private reply remains in its original tab');
+    const originalCounts = JSON.parse(fixture('counts'));
+    await context.setOffline(true);
+    const launch = await context.newPage();
+    await launch.emulateMedia({ colorScheme: 'dark' });
+    const response = await launch.goto(origin + '/support/');
+    assert.equal(response.fromServiceWorker(), true);
+    assert.equal(response.status(), 503);
+    assert.equal(response.headers()['cache-control'], 'private, no-store');
+    await launch.getByRole('heading', { name: 'Support is offline', exact: true }).waitFor();
+    assert.equal(await launch.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.doesNotMatch(await launch.locator('body').innerText(), /Synthetic browser ticket|Private reply remains/);
+    assert.equal(await launch.locator('script,form,input,textarea').count(), 0);
+    assert.deepEqual(await launch.evaluate(() => caches.keys()), []);
+    const privateLink = await context.newPage();
+    await assert.rejects(privateLink.goto(origin + '/support/?workspace=1'), /ERR_INTERNET_DISCONNECTED/);
+    await privateLink.close();
+    assert.equal(await agent.getByLabel('Reply', { exact: true }).inputValue(), 'Private reply remains in its original tab');
+    await context.setOffline(false);
+    const online = launch.waitForResponse(response => response.url() === origin + '/support/');
+    await keyboard(launch, launch.getByRole('link', { name: 'Try opening Support again', exact: true }));
+    assert.equal((await online).status(), 200);
+    await launch.getByRole('button', { name: /Synthetic browser ticket/ }).waitFor({ timeout: 10000 });
+    assert.equal(await agent.getByLabel('Reply', { exact: true }).inputValue(), 'Private reply remains in its original tab');
+    assert.equal(await launch.getByRole('heading', { name: 'Support is offline', exact: true }).count(), 0);
+    assert.deepEqual(JSON.parse(fixture('counts')), originalCounts);
+    assert.deepEqual(await launch.evaluate(() => caches.keys()), []);
+});
+
 test('offline visitor reply stays visible and reconnect never silently resends it', { timeout: 60000 }, async t => {
     const { context, visitor, agent, origin, fixture } = await environment(t, 390);
     await create(visitor); await open(agent, origin);
