@@ -437,6 +437,7 @@ class BillingService
         }
     }
 
+    /** @psalm-api Called by the signed Stripe webhook route. */
     public function handleStripeWebhook(string $payload, string $signatureHeader): void
     {
         $stripe = $this->stripe();
@@ -754,6 +755,7 @@ class BillingService
         $evidence = $pdo->prepare("SELECT context_json FROM audit_logs WHERE entity_type = 'invoice' AND entity_id = ? AND action = ?");
         $evidence->execute([$invoiceId, $action]);
         foreach ($evidence->fetchAll(PDO::FETCH_COLUMN) as $context) {
+            /** @var mixed $saved */
             $saved = is_string($context) ? json_decode($context, true) : null;
             if (is_array($saved) && ($saved['additional_session'] ?? null) === $reference) {
                 return;
@@ -843,7 +845,7 @@ class BillingService
             }
             if ($invoice['status'] === 'paid') {
                 $this->flagAdditionalStripePayment(
-                    $pdo, $driver, $invoiceId, $reference, (int) $session['amount_total'], (string) $session['currency']
+                    $pdo, $driver, $invoiceId, $reference, $session['amount_total'], $session['currency']
                 );
                 $pdo->commit();
                 return;

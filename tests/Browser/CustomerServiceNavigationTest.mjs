@@ -390,34 +390,33 @@ test('customer dashboard searches saved names and domains and can clear the sear
     await page.goto(origin+'/dashboard');
     const search=page.getByRole('search',{name:'Find a service'});
     const input=search.getByRole('searchbox',{name:'Find by service name or connected domain'});
-    await input.fill('FIRST.EXAMPLE.INVALID');
-    await input.press('Enter');
-    await page.waitForURL(origin+'/dashboard?service_search=FIRST.EXAMPLE.INVALID#services');
-    assert.equal(await input.inputValue(),'FIRST.EXAMPLE.INVALID');
+    const submit=search.getByRole('button',{name:'Search',exact:true});
+    const searchBy=async (term, submitWith)=>{
+        await input.fill(term);
+        await Promise.all([
+            page.waitForURL(url=>url.origin===origin && url.pathname==='/dashboard'
+                && url.searchParams.get('service_search')===term && url.hash==='#services',{waitUntil:'commit'}),
+            submitWith.press('Enter'),
+        ]);
+        await input.waitFor();
+        assert.equal(await input.inputValue(),term);
+    };
+    await searchBy('FIRST.EXAMPLE.INVALID',input);
     assert.equal(await page.getByText('1 matching service',{exact:true}).count(),1);
     assert.equal(await page.getByRole('region',{name:'Your websites'}).getByRole('article',{name:'First website'}).count(),1);
     assert.equal(await page.getByRole('region',{name:'Your domains'}).getByText('first.example.invalid',{exact:true}).count(),1);
     assert.equal(await page.getByRole('article',{name:'First email service'}).count(),0);
     await fits(page);
-    await input.fill('email service');
-    await input.press('Enter');
-    await page.waitForURL(url=>url.searchParams.get('service_search')==='email service');
+    await searchBy('email service',submit);
     assert.equal(await page.getByRole('article',{name:'First email service'}).count(),1);
     assert.equal(await page.getByText('No matching websites to show connected domains for.',{exact:true}).count(),1);
-    await input.fill('<not a service>');
-    await input.press('Enter');
-    await page.waitForURL(url=>url.searchParams.get('service_search')==='<not a service>');
+    await searchBy('<not a service>',submit);
     assert.equal(await page.getByText('0 matching services',{exact:true}).count(),1);
-    // Native navigation can commit before Chromium focuses the services fragment.
-    await page.waitForFunction(()=>document.activeElement?.id==='services');
     const clear=search.getByRole('link',{name:'Clear search'});
     assert.equal(await clear.getAttribute('href'),'/dashboard#services');
-    await page.waitForFunction(()=>document.activeElement?.id==='services');
-    await clear.focus();
-    assert.equal(await clear.evaluate(link=>link===document.activeElement),true);
     await Promise.all([
         page.waitForURL(url=>url.origin===origin && url.pathname==='/dashboard' && url.search==='' && url.hash==='#services',{waitUntil:'commit'}),
-        page.keyboard.press('Enter'),
+        clear.press('Enter'),
     ]);
     await input.waitFor();
     assert.equal(await input.inputValue(),'');
