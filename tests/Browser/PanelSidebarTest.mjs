@@ -329,13 +329,14 @@ test('service-scoped invoice history keeps the exact service through native filt
     assert.equal(await page.locator('#invoice-5').count(),0);
     await form.getByLabel('Invoice status',{exact:true}).selectOption('paid');
     await Promise.all([
-        page.waitForURL(url=>url.searchParams.get('invoice_status')==='paid'&&url.searchParams.get('invoice_service')==='11',
-            {waitUntil:'domcontentloaded'}),
+        page.waitForURL(url=>url.pathname==='/dashboard'&&url.hash==='#invoices'
+            &&url.searchParams.get('invoice_status')==='paid'&&url.searchParams.get('invoice_service')==='11',
+            {waitUntil:'load'}),
         form.getByRole('button',{name:'Filter invoices',exact:true}).press('Enter'),
     ]);
-    await page.locator('#invoice-6').waitFor({state:'attached'});
-    // Let the browser finish applying the invoice fragment before the next input.
-    await page.waitForFunction(()=>document.activeElement?.id==='invoices');
+    await page.locator('#invoice-6').waitFor({state:'visible'});
+    // Wait for the new document's native fragment focus, not an animation-frame poll.
+    await page.locator('#invoices:focus').waitFor({state:'visible'});
     const clearService=form.getByRole('link',{name:'Clear service filter',exact:true});
     const scopedReset=await clearService.getAttribute('href');
     assert.ok(scopedReset);
