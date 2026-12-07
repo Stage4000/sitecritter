@@ -19,6 +19,10 @@ final class DashboardWebsiteFilter
         return is_string($value) && isset(self::OPTIONS[$value]) ? $value : '';
     }
 
+    /**
+     * Called by the customer dashboard template when rendering saved website services.
+     * @psalm-api
+     */
     public static function bucket(mixed $status): string
     {
         return match ($status) {
