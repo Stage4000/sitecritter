@@ -17,8 +17,57 @@ final class SiteWorkspaceController
 {
     public function __construct(private readonly Application $app) {}
 
+    /**
+     * Registered inbox route.
+     *
+     * @psalm-api
+     */
     public function messages(Request $request): Response { return $this->show($request, false); }
+    /**
+     * Registered message detail route.
+     *
+     * @psalm-api
+     */
     public function message(Request $request): Response { return $this->show($request, true); }
+
+    /**
+     * Registered message review update route.
+     *
+     * @psalm-api
+     */
+    public function changeReviewStatus(Request $request): Response
+    {
+        try {
+            $user = $this->app->auth()->refreshUser();
+            if ($user === null) { return $this->app->redirect('/login'); }
+            $roles = (array)($user['roles'] ?? []);
+            if (in_array('admin', $roles, true)) { return $this->app->redirect('/admin'); }
+            if (!in_array('customer', $roles, true)) { return $this->app->render('customer/messages-unavailable', [], 404); }
+            $service = $this->positiveId($request->route('id'));
+            $submission = $this->positiveId($request->route('submissionId'));
+            $customer = $this->positiveId($user['customer_id'] ?? null);
+            $actor = $this->positiveId($user['id'] ?? null);
+            $path = $this->messagePath($request, $service, $submission);
+        } catch (\Throwable) {
+            return $this->app->render('customer/messages-unavailable', [], 404);
+        }
+        $csrf = $request->bodyInput('_csrf');
+        if (!is_string($csrf) || !\App\Support\CsrfToken::verify($csrf)) {
+            \App\Support\FlashMessages::add('warning', 'Your session needs refreshing. Reopen this message and try again.');
+            return $this->app->redirect($path);
+        }
+        try {
+            $action = $request->bodyInput('action');
+            if (!in_array($action, ['reviewed', 'needs'], true)) { throw new \DomainException(); }
+            $result = $this->app->forms()->changeReviewStatus($customer, $service, $submission, $actor,
+                $this->revision($request->bodyInput('revision')), $action === 'reviewed');
+            if ($result === 'unavailable') { return $this->app->render('customer/messages-unavailable', [], 404); }
+            if ($result === 'saved') { \App\Support\FlashMessages::add('success', $action === 'reviewed' ? 'Message marked as reviewed.' : 'Message marked as needing review.'); }
+            else { \App\Support\FlashMessages::add('warning', 'This message changed in another tab. Check its current review status below.'); }
+        } catch (\DomainException) { \App\Support\FlashMessages::add('warning', 'Open the current message before changing its review status.'); }
+        catch (\Throwable) { \App\Support\FlashMessages::add('warning', 'The review change could not be confirmed. Check the saved message before trying again.'); }
+        return $this->app->redirect($path);
+    }
 
     public function downloadMessage(Request $request): Response
     {
@@ -214,6 +263,68 @@ final class SiteWorkspaceController
         return $this->app->redirect($path);
     }
 
+    /**
+     * Archive or restore messages from the registered customer form route.
+     *
+     * @psalm-api
+     */
+    public function changeInboxBatch(Request $request): Response
+    {
+        try {
+            $user = $this->app->auth()->refreshUser();
+            if ($user === null) { return $this->app->redirect('/login'); }
+            $roles = (array) ($user['roles'] ?? []);
+            if (in_array('admin', $roles, true)) { return $this->app->redirect('/admin'); }
+            if (!in_array('customer', $roles, true)) { return $this->app->render('customer/messages-unavailable', [], 404); }
+            $service = $this->positiveId($request->route('id'));
+            $customer = $this->positiveId($user['customer_id'] ?? null);
+            $actor = $this->positiveId($user['id'] ?? null);
+            $path = $this->messagePath($request, $service, null);
+        } catch (\Throwable) {
+            return $this->app->render('customer/messages-unavailable', [], 404);
+        }
+
+        $csrf = $request->bodyInput('_csrf');
+        if (!is_string($csrf) || !\App\Support\CsrfToken::verify($csrf)) {
+            \App\Support\FlashMessages::add('warning', 'Your session needs refreshing. Select your messages again.');
+            return $this->app->redirect($path);
+        }
+        try {
+            $action = $request->bodyInput('action');
+            $selected = $request->bodyInput('selection');
+            if (!in_array($action, ['archive', 'restore'], true) || !is_array($selected) || !array_is_list($selected)
+                || $selected === [] || count($selected) > \App\Services\FormService::INBOX_PAGE_SIZE) {
+                throw new \DomainException('Select messages from one inbox page.');
+            }
+            $revisions = [];
+            foreach ($selected as $item) {
+                if (!is_string($item) || strlen($item) > 41 || preg_match('/\A([1-9][0-9]*):(0|[1-9][0-9]*)\z/D', $item, $parts) !== 1) {
+                    throw new \DomainException('Open the current inbox before selecting messages.');
+                }
+                $id = filter_var($parts[1], FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+                if ($id === false || isset($revisions[$id])) {
+                    throw new \DomainException('Open the current inbox before selecting messages.');
+                }
+                $revisions[$id] = $this->revision($parts[2]);
+            }
+            $result = $this->app->forms()->changeInboxBatch($customer, $service, $revisions, $actor, $action === 'archive');
+            if ($result === 'unavailable') {
+                return $this->app->render('customer/messages-unavailable', [], 404);
+            }
+            if ($result === 'saved') {
+                $count = count($revisions);
+                \App\Support\FlashMessages::add('success', $action === 'archive' ? "Moved $count to the archive." : "Restored $count to the inbox.");
+            } else {
+                \App\Support\FlashMessages::add('warning', 'One of the selected messages changed. Nothing moved. Check the list and select again.');
+            }
+        } catch (\DomainException) {
+            \App\Support\FlashMessages::add('warning', 'Select one or more messages from this page and try again.');
+        } catch (\Throwable) {
+            \App\Support\FlashMessages::add('warning', 'The update could not be confirmed. Check the saved inbox before trying again.');
+        }
+        return $this->app->redirect($path);
+    }
+
     private function revision(mixed $value): int
     {
         if ((!is_string($value) && !is_int($value)) || preg_match('/\A(?:0|[1-9][0-9]*)\z/D', (string)$value) !== 1
@@ -232,28 +343,34 @@ final class SiteWorkspaceController
             $submission = $detail ? $this->positiveId($request->route('submissionId')) : null;
             $messageSearch = \App\Services\FormService::messageSearch($request->input('q', ''));
             $dates = $this->messageDates($request);
+            $review = \App\Services\FormService::reviewFilter($request->input('review', ''));
             $context = $this->app->forms()->workspace((int)($user['customer_id'] ?? 0), $serviceId, $before,
-                $submission, $request->input('view') === 'archived', $request->input('alerts') === 'attention', $messageSearch ?? '', $this->sourcePage($request), $dates);
+                $submission, $request->input('view') === 'archived', $request->input('alerts') === 'attention', $messageSearch ?? '', $this->sourcePage($request), $dates, $review ?? '');
             $context['canChangeInbox'] = in_array('customer', (array)($user['roles'] ?? []), true);
+            $context['batchInbox'] = !$detail && $request->input('organize') === '1';
         } catch (RuntimeException $error) {
             return $this->app->render('customer/messages-unavailable', [], 404);
         }
         $notices = [];
         if ($messageSearch === null) { $notices[] = 'Use up to 120 characters to search sender names, email addresses or message text. Showing this folder without a search.'; }
         if ($dates === null) { $notices[] = 'Enter valid dates, with the starting date on or before the ending date. Showing this folder without a date filter.'; }
+        if ($review === null) { $notices[] = 'Choose a valid review filter. Showing any review status.'; }
         $context['messageNotice'] = implode(' ', $notices);
         return $this->app->render($detail ? 'customer/message-detail' : 'customer/messages-index', $context, $notices !== [] ? 422 : 200);
     }
 
-    private function messagePath(Request $request, int $service, int $submission): string
+    private function messagePath(Request $request, int $service, ?int $submission): string
     {
         $search = \App\Services\FormService::messageSearch($request->input('q', '')) ?? '';
         $dates = $this->messageDates($request);
-        $query = http_build_query(['view'=>$request->input('view') === 'archived' ? 'archived' : null,
+        $review = \App\Services\FormService::reviewFilter($request->input('review', ''));
+        $query = http_build_query(['review'=>$review === '' ? null : $review,
+            'view'=>$request->input('view') === 'archived' ? 'archived' : null,
             'before'=>$this->inboxCursor($request), 'alerts'=>$request->input('alerts') === 'attention' ? 'attention' : null,
             'q'=>$search === '' ? null : $search, 'source_page'=>$this->sourcePage($request),
-            'received_from'=>$dates?->from, 'received_through'=>$dates?->through]);
-        return '/services/' . $service . '/forms/' . $submission . ($query !== '' ? '?' . $query : '');
+            'received_from'=>$dates?->from, 'received_through'=>$dates?->through,
+            'organize'=>$submission === null && $request->input('organize') === '1' ? '1' : null]);
+        return '/services/' . $service . '/forms' . ($submission !== null ? '/' . $submission : '') . ($query !== '' ? '?' . $query : '');
     }
 
     private function messageDates(Request $request): ?\App\Services\FormInboxDateRange

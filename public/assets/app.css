@@ -689,6 +689,32 @@ body:has(> #sitecritter-app-main > .site-auth) {
     border-color: var(--auth-control-edge);
 }
 
+.site-auth-password-field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: .5rem;
+}
+.site-auth-password-field .form-control {
+    flex: 1 1 11rem;
+    min-width: 0;
+    width: auto;
+}
+.site-auth-password-toggle {
+    min-height: 44px;
+    color: var(--auth-ink);
+    border-color: var(--auth-control-edge);
+    background: var(--auth-surface);
+}
+.site-auth-password-toggle:hover,
+.site-auth-password-toggle:focus-visible {
+    color: var(--auth-ink);
+    background: var(--auth-surface);
+    border-color: var(--auth-accent);
+}
+.site-auth-password-toggle[hidden] {
+    display: none;
+}
 .site-auth-form .form-text,
 .site-auth-alternate {
     color: var(--auth-muted);

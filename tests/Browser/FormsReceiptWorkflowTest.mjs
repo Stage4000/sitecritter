@@ -92,17 +92,23 @@ async function environment(t, { width, javascript }) {
         const settingsSave = url.origin === platformOrigin && url.pathname === '/services/10/forms/email-settings' && request.method() === 'POST';
         const submitting = url.origin === platformOrigin && /^\/forms\/submit\/20\/\d+$/.test(url.pathname) && request.method() === 'POST';
         const saving = url.origin === platformOrigin && /^\/services\/10\/builder\/pages\/\d+$/.test(url.pathname) && request.method() === 'POST';
-        const archiving = url.origin === platformOrigin && /^\/services\/10\/forms\/\d+\/inbox-status$/.test(url.pathname) && request.method() === 'POST';
+        const archiving = url.origin === platformOrigin && /^\/services\/10\/forms(?:\/\d+)?\/inbox-status$/.test(url.pathname) && request.method() === 'POST';
         const visiting = request.method() === 'GET' && ((url.origin === siteOrigin && url.pathname === '/contact')
             || (url.origin === platformOrigin && /^\/services\/10(?:\/builder(?:\/pages\/\d+(?:\/preview)?)?|\/forms(?:\/(?:\d+(?:\/download)?|email-settings))?)?$/.test(url.pathname)));
         if (!submitting && !visiting && !saving && !archiving && !settingsSave) {
             unexpected.push(url.href);
             return route.abort();
         }
+        const submitted = new URLSearchParams(request.postData() || '');
+        const form = Object.fromEntries(submitted);
+        if (submitted.has('selection[]')) {
+            form.selection = submitted.getAll('selection[]');
+            delete form['selection[]'];
+        }
         const result = await fixture({
             method: request.method(), path: url.pathname, customer: visiting || saving || archiving || settingsSave ? controls.customer : null,
             queryString: url.search.slice(1),
-            form: Object.fromEntries(new URLSearchParams(request.postData() || '')),
+            form,
             failAudit: (submitting || settingsSave) && controls.failAudit,
             showTestRetryEligibility: visiting && controls.showTestRetryEligibility === true,
         });
@@ -393,6 +399,53 @@ test('an owner can archive and restore a saved message by keyboard on a phone wi
     assert.deepEqual(unexpected, []);
 });
 
+test('chosen inbox rows archive and restore together by keyboard with no JavaScript', { timeout: 30000 }, async t => {
+    const { page, fixture, redirects, unexpected } = await environment(t, { width: 390, javascript: false });
+    await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, seedInbox: true, seedAlertAttention: true });
+    await page.goto(inbox + '?q=Sample+visitor');
+    assert.equal(await page.getByRole('checkbox').count(), 0);
+    await page.locator('.site-module-tools > summary').press('Enter');
+    await page.getByRole('link', { name: 'Organize messages', exact: true }).press('Enter');
+    await page.getByRole('link', { name: 'Done organizing', exact: true }).waitFor();
+    const ids = [
+        'Select message 27 from Sample visitor 27',
+        'Select message 26 from Sample visitor 26',
+    ];
+    for (const name of ids) {
+        const field = page.getByRole('checkbox', { name, exact: true });
+        await field.press('Space');
+        assert.equal(await field.isChecked(), true);
+    }
+    await checkWidth(page);
+    const foreign = await fixture({ method: 'POST', path: '/services/10/forms/inbox-status', customer: 2,
+        form: {_csrf:'fixture-forms-token', action:'archive', selection:['26:0','27:0']} });
+    assert.equal(foreign.status, 404);
+    const expired = await fixture({ method: 'POST', path: '/services/10/forms/inbox-status', customer: 1,
+        form: {_csrf:'expired', action:'archive', selection:['26:0','27:0']} });
+    assert.equal(expired.status, 302);
+    const expiredLanding = await fixture({ method:'GET', path:'/services/10/forms', customer:1 });
+    assert.match(expiredLanding.body, /Select your messages again/);
+    await page.getByRole('button', { name: 'Archive selected messages', exact: true }).press('Enter');
+    await page.waitForURL(url => url.pathname === '/services/10/forms' && url.searchParams.get('organize') === '1');
+    await page.getByText('Success: Moved 2 to the archive.', { exact: true }).waitFor();
+    assert.equal(await page.locator('#website-message-26, #website-message-27').count(), 0);
+    await page.locator('#website-message-25').waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('q'), 'Sample visitor');
+    await page.getByRole('link', { name: /^Archive \(3\)$/ }).press('Enter');
+    for (const name of ids) await page.getByRole('checkbox', { name, exact: true }).press('Space');
+    await page.getByRole('button', { name: 'Restore selected to inbox', exact: true }).press('Enter');
+    await page.getByText('Success: Restored 2 to the inbox.', { exact: true }).waitFor();
+    assert.equal(await page.locator('#website-message-26, #website-message-27').count(), 0);
+    await page.locator('#website-message-28').waitFor();
+    assert.deepEqual(redirects, [
+        {status:302,path:'/services/10/forms?q=Sample+visitor&organize=1'},
+        {status:302,path:'/services/10/forms?view=archived&q=Sample+visitor&organize=1'},
+    ]);
+    const result = await fixture({ method:'GET', path:'/services/10/forms', customer:1 });
+    assert.deepEqual(result.state, {messages:28,events:0,audits:0,alerts:['unknown','failed_preflight'],jobs:0});
+    assert.deepEqual(unexpected, []);
+});
+
 test('desktop keyboard journey saves once, explains validation or uncertainty, and displays the stored message', { timeout: 30000 }, async t => {
     const { page, context, fixture, submissions, controls, unexpected } = await environment(t, { width: 1440, javascript: true });
     const owner = await context.newPage();
@@ -528,7 +581,7 @@ test('phone-sized no-JavaScript journey submits a message and distinguishes a he
 });
 
 test('builder saves form choices and preview stays non-submitting even for a live page', { timeout: 30000 }, async t => {
-    const { page, fixture, submissions, redirects, unexpected } = await environment(t, { width: 900, javascript: false });
+    const { page, context, fixture, submissions, redirects, unexpected } = await environment(t, { width: 900, javascript: false });
     await page.goto(contact);
     const action = await page.locator('#contact form').getAttribute('action');
     const pageId = new URL(action).pathname.split('/').at(-1);
@@ -555,33 +608,33 @@ test('builder saves form choices and preview stays non-submitting even for a liv
     assert.equal(fields.get('form_layout'), 'stacked');
     assert.equal(fields.get('form_phone'), 'hidden');
     assert.deepEqual(redirects, [{ status: 302, path: new URL(editor).pathname }]);
-    // A same-URL follow-up response can arrive before the saved document replaces
-    // the previous or refresh-only document. Wait for the persisted revision.
-    await page.waitForFunction(previous => {
-        const revision = document.querySelector('#builder-editor-form input[name="access_revision"]')?.value;
-        return revision && Number(revision) > Number(previous);
-    }, beforeRevision);
-    assert.equal(await page.getByLabel('Layout', { exact: true }).inputValue(), 'stacked');
-    assert.equal(await page.getByLabel('Phone field', { exact: true }).inputValue(), 'hidden');
+    // Confirm persisted server state in a fresh tab: the existing tab can
+    // still be replacing its same-URL refresh document, even after the GET response.
+    const savedEditor = await context.newPage();
+    assert.equal((await savedEditor.goto(editor, { waitUntil: 'load' })).status(), 200);
+    const persistedRevision = await savedEditor.locator('#builder-editor-form input[name="access_revision"]').inputValue();
+    assert.ok(Number(persistedRevision) > Number(beforeRevision));
+    assert.equal(await savedEditor.getByLabel('Layout', { exact: true }).inputValue(), 'stacked');
+    assert.equal(await savedEditor.getByLabel('Phone field', { exact: true }).inputValue(), 'hidden');
 
-    await page.setViewportSize({ width: 320, height: 850 });
-    assert.equal((await page.goto(editor + '/preview')).status(), 200);
-    await checkWidth(page);
-    assert.equal(await page.locator('#contact form').count(), 0);
-    assert.equal(await page.locator('#contact .contact-shell--stacked').count(), 1);
-    assert.equal(await page.locator('#contact input[name="phone"]').count(), 0);
-    assert.match(await page.locator('#contact').innerText(), /Sending is off in preview/);
-    const send = page.getByRole('button', { name: 'Send message', exact: true });
+    await savedEditor.setViewportSize({ width: 320, height: 850 });
+    assert.equal((await savedEditor.goto(editor + '/preview')).status(), 200);
+    await checkWidth(savedEditor);
+    assert.equal(await savedEditor.locator('#contact form').count(), 0);
+    assert.equal(await savedEditor.locator('#contact .contact-shell--stacked').count(), 1);
+    assert.equal(await savedEditor.locator('#contact input[name="phone"]').count(), 0);
+    assert.match(await savedEditor.locator('#contact').innerText(), /Sending is off in preview/);
+    const send = savedEditor.getByRole('button', { name: 'Send message', exact: true });
     assert.equal(await send.isEnabled(), false);
     assert.equal(await send.evaluate(button => getComputedStyle(button).color), 'rgb(0, 0, 0)');
-    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Sample preview name');
-    await page.getByRole('textbox', { name: 'Name', exact: true }).press('Enter');
+    await savedEditor.getByRole('textbox', { name: 'Name', exact: true }).fill('Sample preview name');
+    await savedEditor.getByRole('textbox', { name: 'Name', exact: true }).press('Enter');
     assert.equal((await fixture({ method: 'GET', path: '/contact' })).state.messages, 0);
     assert.deepEqual(submissions, []);
 
-    await page.goto(contact);
-    assert.equal(await page.locator('#contact input[name="phone"]').count(), 1);
-    assert.equal(await page.getByRole('button', { name: 'Send message', exact: true }).isEnabled(), true);
+    await savedEditor.goto(contact);
+    assert.equal(await savedEditor.locator('#contact input[name="phone"]').count(), 1);
+    assert.equal(await savedEditor.getByRole('button', { name: 'Send message', exact: true }).isEnabled(), true);
     assert.deepEqual(unexpected, []);
 });
 
@@ -922,4 +975,51 @@ test('saved Forms phone numbers offer a native call link without JavaScript or d
     assert.equal((await page.goto(inbox+'/27')).status(),404);
     assert.equal(await page.locator('a[href^="tel:"]').count(),0);
     assert.deepEqual(unexpected,[]);
+});
+
+test('a Forms owner reviews a message and resets it without archiving, sending or losing filter context',{timeout:30000},async t=>{
+    const {page,fixture,context}=await environment(t,{width:390,javascript:false});
+    await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true});
+    const reviewWrites=[];
+    await context.route(url=>url.origin===platformOrigin&&url.pathname.startsWith('/services/10/forms/')&&url.pathname.endsWith('/review-status'),async route=>{
+        const request=route.request(),url=new URL(request.url());
+        assert.equal(request.method(),'POST');
+        const result=await fixture({method:'POST',path:url.pathname,customer:1,queryString:url.search.slice(1),
+            form:Object.fromEntries(new URLSearchParams(request.postData()||''))});
+        assert.equal(result.status,302);
+        reviewWrites.push(result.state);
+        const destination=new URL(result.location,url);
+        assert.equal(destination.origin,platformOrigin);
+        return route.fulfill({status:200,contentType:'text/html; charset=utf-8',
+            headers:{refresh:'0; url='+destination.href,'cache-control':'no-store'},body:''});
+    });
+    await page.goto(inbox+'?q=Sample+visitor');
+    await page.getByRole('navigation',{name:'Review status filter',exact:true}).getByRole('link',{name:'Needs review',exact:true}).press('Enter');
+    await page.waitForURL(u=>u.searchParams.get('review')==='needs');
+    await page.getByRole('link',{name:/Sample visitor 27/}).press('Enter');
+    await page.getByRole('heading',{name:'Message from Sample visitor 27',exact:true}).waitFor();
+    assert.equal(reviewWrites.length,0);
+    const stale=await context.newPage();
+    await stale.goto(page.url());
+    await page.getByRole('button',{name:'Mark as reviewed',exact:true}).press('Enter');
+    await page.getByRole('button',{name:'Mark as needing review',exact:true}).waitFor();
+    await stale.getByRole('button',{name:'Mark as reviewed',exact:true}).press('Enter');
+    await stale.getByText(/This message changed in another tab/).waitFor();
+    await stale.close();
+    const back=page.getByRole('link',{name:'Back to messages',exact:true});
+    const target=new URL(await back.getAttribute('href'),platformOrigin);
+    assert.equal(target.searchParams.get('review'),'needs');
+    assert.equal(target.searchParams.get('q'),'Sample visitor');
+    assert.equal(target.hash,'');
+    await back.press('Enter');
+    await page.getByRole('heading',{name:'Website messages',exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:/Sample visitor 27/}).count(),0);
+    await page.getByRole('navigation',{name:'Review status filter',exact:true}).getByRole('link',{name:'Reviewed',exact:true}).press('Enter');
+    await page.getByRole('link',{name:/Sample visitor 27/}).press('Enter');
+    await page.getByRole('button',{name:'Mark as needing review',exact:true}).press('Enter');
+    await page.getByRole('button',{name:'Mark as reviewed',exact:true}).waitFor();
+    assert.equal(reviewWrites.length,3);
+    assert.deepEqual(reviewWrites[0],reviewWrites[1]);
+    assert.deepEqual(reviewWrites[0],reviewWrites[2]);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });

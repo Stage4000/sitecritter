@@ -16,6 +16,7 @@ function screenshot_store_catalog_screens(): array
             return $html;
         };
         $chooser = $render($base);
+        $missingBuilderLink = $render($base, ['for' => 'builder-link']);
         $ids = [100, 101, 102];
         [$status, , $reviewHtml] = $fixture->dispatch('POST', $base,
             ['_csrf' => csrf_token(), 'action' => 'review', 'selected' => $ids, 'visible' => $ids, 'checked' => $ids, 'expected_revision' => '0']);
@@ -35,10 +36,13 @@ function screenshot_store_catalog_screens(): array
             'expected_revision' => '0', 'fingerprint' => $review['fingerprint'], 'confirm_publish' => '1']);
         if ($status !== 303) { throw new RuntimeException('The synthetic catalog was not explicitly published.'); }
         $publishedChooser = $render($base);
+        $approvedBuilderLink = $render($base, ['for' => 'builder-link']);
         $fixture->actor = null;
         $publicPath = App\Services\StoreCatalogUrls::path($review['publication']['key']);
         $index = $render($publicPath);
         $product = $render($publicPath . '/products/100');
+        $storeList = $render($publicPath . '/list', ['version'=>'1', 'qty'=>[100=>'2',101=>'1'], 'choice'=>[100=>'200']]);
+        if (!str_contains($storeList, 'Your merchandise estimate')) { throw new RuntimeException('The synthetic shopping list did not render.'); }
         $publicImagePath = App\Services\StoreCatalogUrls::mediaPath($review['publication']['key'], $photo['sha256'], $photo['extension']);
         [$status, $publicHeaders, $publicBytes] = $fixture->dispatch('GET', $publicImagePath);
         if ($status !== 200 || $publicBytes !== $bytes || $publicHeaders['Content-Type'] !== $mime) {
@@ -48,8 +52,11 @@ function screenshot_store_catalog_screens(): array
             '/services/{id}/store/publication' => ['html' => $chooser, 'view' => 'customer/store-catalog-publication', 'role' => 'customer'],
             '/services/{id}/store/publication/preview' => ['html' => $preview, 'role' => 'customer'],
             '/store/{publicationKey}' => ['html' => $index, 'role' => 'public'],
+            '/store/{publicationKey}/list' => ['html' => $storeList, 'role' => 'public'],
             '/store/{publicationKey}/products/{productId}' => ['html' => $product, 'role' => 'public'],
         ], 'states' => [
+            'builder-link-unavailable' => ['html' => $missingBuilderLink, 'view' => 'customer/builder-public-store-link', 'role' => 'customer'],
+            'builder-link-approved' => ['html' => $approvedBuilderLink, 'view' => 'customer/builder-public-store-link', 'role' => 'customer'],
             'review' => ['html' => $reviewHtml, 'view' => 'customer/store-catalog-publication-review', 'role' => 'customer'],
             'unavailable' => ['html' => $unavailable, 'view' => 'customer/store-catalog-publication-unavailable', 'role' => 'customer'],
             'published' => ['html' => $publishedChooser, 'view' => 'customer/store-catalog-publication', 'role' => 'customer'],

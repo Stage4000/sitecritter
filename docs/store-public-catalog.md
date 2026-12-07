@@ -1,12 +1,14 @@
 # Approved public Store catalog
 
-The public catalog is a visitor-facing reading experience with a searchable product grid, product details, option names and approved photos. It uses a platform address at /store/{server-generated-key}. It does not enable a custom-domain storefront, cart, shopper account, quantity/order submission, payments, stock reservation, fulfillment or refunds.
+The public catalog is a visitor-facing reading experience with a searchable product grid, product details, option names and approved photos. It uses a platform address at /store/{server-generated-key}. It does not enable a custom-domain storefront, checkout, shopper accounts, order submission, payments, stock reservation, fulfillment or refunds.
 
 Owners start at /services/{id}/store/publication. A native form retains checked products across name search and older pages, including without JavaScript. Selected off-page or unavailable products can be removed explicitly. An available product is eligible to be selected; that flag never grants publication approval or withdraws an existing public copy.
 
 Review is a separate POST and can create only private key metadata. It shows the actual trusted configured visitor address and the complete public projection: website name/accent, product names/descriptions, canonical exact USD prices, every currently available option name, and the selected product photo with its authored image description. An empty authored description remains explicitly decorative; library alt text and original filenames are never substituted.
 
 Up to 50 products, 100 available options per product, 500 options overall and 2 MiB of snapshot JSON are accepted. No first-page option truncation is allowed. Approved photos are supported owned raster images of at most 2 MiB each and 16 MiB of distinct bytes overall, subject to dimension/pixel limits. Typed validation explains a rejected selection without claiming a partial catalog was prepared.
+
+Builder's **Get published Store link** opens the existing Store authority in a separate tab. Only a current direct owner can read it. It suggests the existing approved visitor URL only when the public snapshot still passes its checks. The draft editor, the publication and any private preview keys stay untouched. The owner can paste the address into a button or text link and save and publish their website separately; this is not a dynamic Store block.
 
 The separate authenticated preview uses the same reviewed projection and authenticated reviewed-media routes. Native visitor search uses q/page independently from selection_q/selection_before, so searching, paging and opening a preview product never lose the chosen products, fingerprint or owner return context. Preview GET and HEAD requests never create metadata or publish content.
 
@@ -19,3 +21,21 @@ Held sites can prepare and preview privately with publication disabled. Exact-bo
 Migration084 adds the publication and approved-media tables. Existing private product/variant/stock/quote/estimate behavior remains separate. SKU, on-hand counts, thresholds, private quotes, internal audit/customer/provider data and Media-library metadata never enter the public projection.
 
 StoreCatalogOwnerTest.php and StoreCatalogPublicationTest.mjs use actual application routes/services and disposable SQL/media fixtures. They exercise native phone/no-JavaScript and desktop/dark selection through visitor photo delivery, complete options and exact prices, private-preview search, immutable data/bytes, explicit replacement and withdrawal, typed source-photo errors, stale/unknown recovery and held/de-enrolled cleanup. Independent service/privacy/native transaction tests cover concurrency and source/storage failures. Human novice, assistive-technology, physical-device and provider acceptance are not claimed.
+
+## Visitor shopping list
+
+The approved public catalog links to a script-free shopping-list planner. A
+visitor can enter quantities of up to 99 units per published item and choose
+among its published options. Options inherit their product's approved price,
+as in the panel, and the planner calculates the entire subtotal in integer USD
+cents. A private edit cannot change an approved estimate. No tax, shipping,
+stock or availability is inferred.
+
+The form carries the current public revision and only catalog item/option
+IDs and quantities. It has no name, contact, account or payment inputs;
+there is no server-side cart or intent record. Refreshing an estimate
+against a replaced publication requires starting over, and withdrawal,
+service holds, or lost eligibility makes the planner unavailable just like
+the catalog. It does not submit orders or change any inventory, prices or
+payment state. Native GET and HEAD have no write side effects and the
+planner is not offered in private draft previews.

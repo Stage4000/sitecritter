@@ -171,7 +171,7 @@ class EmailService
 
         $statement = $this->app->db()->pdo()->prepare(
             'UPDATE mailboxes
-             SET status = :status, updated_at = NOW(), last_error = NULL
+             SET status = :status, restore_after_service_hold = 0, updated_at = NOW(), last_error = NULL
              WHERE id = :id'
         );
         $statement->execute([
@@ -331,6 +331,149 @@ class EmailService
         return $forwarderId;
     }
 
+    public function setForwarderPaused(int $customerId, int $serviceId, int $forwarderId, bool $paused, int $actorUserId): void
+    {
+        if (min($customerId, $serviceId, $forwarderId, $actorUserId) < 1) {
+            throw new \DomainException('Forwarder unavailable.');
+        }
+        $pdo = $this->app->db()->pdo();
+        $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        if ($mysql) {
+            $engines = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+                AND ENGINE = 'InnoDB' AND TABLE_NAME IN ('services','domains','mail_forwarders','audit_logs')");
+            if ($engines === false || (int) $engines->fetchColumn() !== 4) {
+                throw new RuntimeException('Forwarder changes require transactional storage.');
+            }
+        }
+        if ($pdo->inTransaction() || !$pdo->beginTransaction()) {
+            throw new RuntimeException('Could not start a forwarder status change.');
+        }
+        try {
+            $identity = ['customer'=>$customerId, 'service'=>$serviceId, 'forwarder'=>$forwarderId];
+            $current = $pdo->prepare("SELECT f.status, f.source_address, d.domain_name, d.service_id AS domain_service, d.customer_id AS domain_customer,
+                s.id AS service_id, s.status AS service_status, s.parent_service_id,
+                p.customer_id AS parent_customer, p.service_type AS parent_type, p.status AS parent_status
+                FROM mail_forwarders f INNER JOIN services s ON s.id=f.service_id
+                INNER JOIN domains d ON d.id=f.domain_id
+                LEFT JOIN services p ON p.id=s.parent_service_id
+                WHERE f.id=:forwarder AND s.id=:service AND s.customer_id=:customer AND s.service_type='email_service'"
+                . ($mysql ? ' FOR UPDATE' : ''));
+            $current->execute($identity);
+            $row = $current->fetch(PDO::FETCH_ASSOC);
+            if ($row === false) {
+                throw new \DomainException('Forwarder unavailable.');
+            }
+            $previous = $paused ? 'active' : 'paused';
+            if ($row['status'] !== $previous) {
+                throw new \DomainException('The forwarder status changed. Review it before trying again.');
+            }
+            if (!$paused) {
+                $parent = (int)($row['parent_service_id'] ?? 0);
+                $expectedDomainService = $parent > 0 ? $parent : $serviceId;
+                if ($row['service_status'] !== 'active' || (int)$row['domain_service'] !== $expectedDomainService
+                    || (int)$row['domain_customer'] !== $customerId
+                    || ($parent > 0 && ((int)$row['parent_customer'] !== $customerId || $row['parent_type'] !== 'website_hosting'
+                        || $row['parent_status'] !== 'active'))
+                    || !str_ends_with((string)$row['source_address'], '@' . (string)$row['domain_name'])) {
+                    throw new \DomainException('Reactivate the email service and check its domain before resuming this forwarder.');
+                }
+            }
+            $next = $paused ? 'paused' : 'active';
+            $save = $pdo->prepare('UPDATE mail_forwarders SET status=:next, updated_at=NOW()
+                WHERE id=:forwarder AND service_id=:service AND status=:previous');
+            $save->execute(['forwarder'=>$forwarderId, 'service'=>$serviceId, 'previous'=>$previous, 'next'=>$next]);
+            if ($save->rowCount() !== 1) {
+                throw new \DomainException('The forwarder status changed. Review it before trying again.');
+            }
+            $this->app->audit()->log($actorUserId, $paused ? 'email.forwarder_paused' : 'email.forwarder_resumed',
+                'mail_forwarder', $forwarderId, ['service_id'=>$serviceId]);
+            $pdo->commit();
+        } catch (\Throwable $error) {
+            self::rollbackForwarderStatus($pdo);
+            throw $error;
+        }
+    }
+
+    public function changeForwarderDestination(int $customerId, int $serviceId, int $forwarderId, string $previous, string $destination, int $actorUserId): void
+    {
+        $destination = strtolower(trim($destination));
+        if (min($customerId, $serviceId, $forwarderId, $actorUserId) < 1 || strlen($previous) > 254
+            || strlen($destination) > 254 || filter_var($destination, FILTER_VALIDATE_EMAIL) === false) {
+            throw new \DomainException('Choose a valid destination inbox on this email service.');
+        }
+        $pdo = $this->app->db()->pdo();
+        $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        if ($mysql) {
+            $engines = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+                AND ENGINE = 'InnoDB' AND TABLE_NAME IN ('services','domains','mail_forwarders','mailboxes','audit_logs')");
+            if ($engines === false || (int) $engines->fetchColumn() !== 5) {
+                throw new RuntimeException('Forwarder changes require transactional storage.');
+            }
+        }
+        if ($pdo->inTransaction() || !$pdo->beginTransaction()) {
+            throw new RuntimeException('Could not start a forwarder destination change.');
+        }
+        try {
+            $lock = $mysql ? ' FOR UPDATE' : '';
+            $forwarder = $pdo->prepare("SELECT f.source_address, f.destination_address, sd.domain_name, h.id AS website_service
+                FROM mail_forwarders f
+                JOIN services e ON e.id=f.service_id
+                JOIN services h ON h.id=e.parent_service_id AND h.customer_id=e.customer_id
+                JOIN domains sd ON sd.id=f.domain_id AND sd.service_id=h.id AND sd.customer_id=h.customer_id
+                WHERE f.id=:forwarder AND e.id=:service AND e.customer_id=:customer
+                AND f.status IN ('active','paused')
+                AND e.service_type='email_service' AND e.status='active' AND e.parent_hold_service_id IS NULL
+                AND h.service_type='website_hosting' AND h.status='active' AND h.parent_hold_service_id IS NULL
+                AND sd.status IN ('dns_ready','ssl_active','active')" . $lock);
+            $forwarder->execute(['forwarder'=>$forwarderId, 'service'=>$serviceId, 'customer'=>$customerId]);
+            $row = $forwarder->fetch(PDO::FETCH_ASSOC);
+            if ($row === false || !str_ends_with((string)$row['source_address'], '@' . (string)$row['domain_name'])) {
+                throw new \DomainException('Forwarder unavailable. Check that its service and domain are active.');
+            }
+            if ($row['destination_address'] !== $previous) {
+                throw new \DomainException('The saved destination changed. Review it before trying again.');
+            }
+            if ($destination === strtolower((string)$row['source_address'])) {
+                throw new \DomainException('Choose a different destination from the forwarding address.');
+            }
+            $mailbox = $pdo->prepare("SELECT m.id, m.email_address, m.local_part, d.domain_name FROM mailboxes m
+                JOIN domains d ON d.id=m.domain_id AND d.service_id=:website AND d.customer_id=:customer
+                WHERE m.service_id=:service AND m.email_address=:destination
+                AND m.status='active' AND m.service_hold=0 AND m.provisioned_at IS NOT NULL
+                AND m.mailbox_path IS NOT NULL AND m.mailbox_path<>'' AND m.quota_mb>0
+                AND d.status IN ('dns_ready','ssl_active','active') LIMIT 2" . $lock);
+            $mailbox->execute(['website'=>(int)$row['website_service'], 'customer'=>$customerId,
+                'service'=>$serviceId, 'destination'=>$destination]);
+            $target = $mailbox->fetch(PDO::FETCH_ASSOC);
+            if ($target === false || $mailbox->fetch(PDO::FETCH_ASSOC) !== false || ($target['email_address'] ?? null) !== $destination
+                || !is_string($target['local_part'] ?? null) || !is_string($target['domain_name'] ?? null)
+                || $target['local_part'] . '@' . $target['domain_name'] !== $destination) {
+                throw new \DomainException('Choose an active inbox on this email service.');
+            }
+            if ($destination !== $previous) {
+                $save = $pdo->prepare("UPDATE mail_forwarders SET destination_address=:destination, updated_at=NOW()
+                    WHERE id=:forwarder AND service_id=:service AND destination_address=:previous AND status IN ('active','paused')");
+                $save->execute(['destination'=>$destination, 'forwarder'=>$forwarderId, 'service'=>$serviceId, 'previous'=>$previous]);
+                if ($save->rowCount() !== 1) {
+                    throw new \DomainException('The saved destination changed. Review it before trying again.');
+                }
+                $this->app->audit()->log($actorUserId, 'email.forwarder_destination_changed', 'mail_forwarder',
+                    $forwarderId, ['service_id'=>$serviceId, 'mailbox_id'=>(int)$target['id']]);
+            }
+            $pdo->commit();
+        } catch (\Throwable $error) {
+            self::rollbackForwarderStatus($pdo);
+            throw $error;
+        }
+    }
+
+    private static function rollbackForwarderStatus(PDO $pdo): void
+    {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+    }
+
     /**
      * @param array<mixed> $job
      */
@@ -363,7 +506,8 @@ class EmailService
             $update = $this->app->db()->pdo()->prepare(
                 'UPDATE mailboxes
                  SET mailbox_path = :mailbox_path,
-                     status = :status,
+                     status = CASE WHEN service_hold = 1 THEN \'suspended\' ELSE \'active\' END,
+                     restore_after_service_hold = CASE WHEN service_hold = 1 THEN 1 ELSE 0 END,
                      provisioned_at = NOW(),
                      last_error = NULL,
                      updated_at = NOW()
@@ -371,7 +515,6 @@ class EmailService
             );
             $update->execute([
                 'mailbox_path' => $mailboxPath,
-                'status' => (int) $mailbox['service_hold'] === 1 ? 'suspended' : 'active',
                 'id' => $mailboxId,
             ]);
 
@@ -438,18 +581,25 @@ class EmailService
 
     public function applyServiceHold(int $serviceId, bool $held): void
     {
+        // Set provenance before changing status. On release, consume it before
+        // clearing the flags: MariaDB evaluates single-table assignments in order.
         $statement = $this->app->db()->pdo()->prepare(
             $held
                 ? 'UPDATE mailboxes
-                   SET service_hold = 1,
+                   SET restore_after_service_hold = CASE
+                           WHEN service_hold = 1 THEN restore_after_service_hold
+                           WHEN status = \'active\' THEN 1 ELSE 0 END,
                        status = CASE WHEN status = \'active\' THEN \'suspended\' ELSE status END,
+                       service_hold = 1,
                        updated_at = NOW()
                    WHERE service_id = :service_id AND status != \'failed\''
                 : 'UPDATE mailboxes
-                   SET service_hold = 0,
-                       status = CASE WHEN service_hold = 1 AND status = \'suspended\' THEN \'active\' ELSE status END,
+                   SET status = CASE WHEN service_hold = 1 AND restore_after_service_hold = 1
+                                        AND status = \'suspended\' THEN \'active\' ELSE status END,
+                       restore_after_service_hold = 0,
+                       service_hold = 0,
                        updated_at = NOW()
-                   WHERE service_id = :service_id'
+                   WHERE service_id = :service_id AND service_hold = 1'
         );
         $statement->execute(['service_id' => $serviceId]);
 

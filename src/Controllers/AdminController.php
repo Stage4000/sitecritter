@@ -438,7 +438,8 @@ class AdminController
             'checkedReleaseBinding' => $checked,
             'initialWaiverInvoice' => $this->app->billing()->initialWaiverCandidate($id),
             'selectedCheckedRelease' => $checked ? $this->app->backups()->selectedCheckedRelease($id) : null,
-        ]);
+            'offsiteCopyReview' => (new \App\Services\OffsiteBackupReview($this->app))->forService($id),
+        ])->withHeaders(['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer']);
     }
 
     public function waiveInitialInvoice(Request $request): Response

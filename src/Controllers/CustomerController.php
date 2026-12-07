@@ -11,6 +11,7 @@ use App\Services\BuilderEnrollmentService;
 use App\Services\CustomerSupportGrants;
 use App\Services\DashboardServiceSearch;
 use App\Services\DashboardWebsiteFilter;
+use App\Services\RawHostingCoverageSummary;
 use PDO;
 use RuntimeException;
 
@@ -247,6 +248,10 @@ class CustomerController
         return $this->app->redirect('/services/' . $service . '#website', 303);
     }
 
+    /**
+     * Private invoice summary download, dispatched through the router.
+     * @psalm-api
+     */
     public function downloadInvoiceSummary(Request $request): Response
     {
         $this->app->auth()->refreshUser();
@@ -264,9 +269,19 @@ class CustomerController
             return new Response('Invoice summary not found.', 404, $headers);
         }
         $statement = $this->app->db()->pdo()->prepare(
-            "SELECT i.status, i.total_amount, i.currency, i.due_at, i.paid_at
+            "SELECT i.status, i.total_amount, i.currency, i.due_at, i.paid_at, c.period_kind,
+                    c.starts_at_utc, c.ends_at_utc, c.amount_cents AS coverage_cents, c.currency AS coverage_currency
              FROM invoices i
              INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id
+             LEFT JOIN raw_hosting_invoice_coverage c ON c.invoice_id = i.id AND i.status = 'paid'
+                 AND ((o.order_type = 'initial' AND c.period_kind = 'first')
+                    OR (o.order_type = 'renewal' AND c.period_kind IN ('bridge', 'monthly')))
+                 AND EXISTS (
+                     SELECT 1 FROM subscriptions sub
+                     INNER JOIN services s ON s.id = sub.service_id AND s.customer_id = sub.customer_id
+                     WHERE sub.id = c.subscription_id AND sub.customer_id = i.customer_id AND s.service_type = 'website_hosting'
+                     AND s.id = (SELECT MIN(oi.service_id) FROM order_items oi WHERE oi.order_id = o.id HAVING COUNT(*) = 1)
+                 )
              WHERE i.id = :invoice_id AND i.customer_id = :customer_id AND i.status IN ('paid', 'waived')"
         );
         $statement->execute(['invoice_id' => $id, 'customer_id' => (int) $user['customer_id']]);
@@ -285,6 +300,7 @@ class CustomerController
         ];
         if ($paid && !empty($invoice['paid_at'])) {
             $lines[] = 'Paid: ' . $invoice['paid_at'];
+            $lines = [...$lines, ...RawHostingCoverageSummary::lines($invoice)];
         } elseif (!$paid) {
             $lines[] = 'No payment was collected for this invoice.';
         }
@@ -401,6 +417,10 @@ class CustomerController
 
     public function serviceDetail(Request $request): Response
     {
+        if ($request->input('download_dns') === '1') {
+            return (new SavedDnsExportController($this->app))->download($request);
+        }
+
         $this->app->auth()->refreshUser();
         $user = $this->requireCustomer();
         if ($user instanceof Response) {
@@ -441,11 +461,23 @@ class CustomerController
         }
 
         $service['connection_workspace_available'] = SiteConnectionController::canOfferWorkspace($user);
+        $savedConnectionObservation = null;
+        if ($service['connection_workspace_available'] && $service['service_type'] === 'website_hosting'
+            && $service['status'] === 'active') {
+            try {
+                $savedConnectionObservation = (new \App\Services\SiteConnectionService($this->app))
+                    ->launchObservation((int) $user['customer_id'], (int) $service['id'], (int) $user['id']);
+            } catch (\App\Services\SiteConnectionException | \PDOException) {
+                // The optional saved observation is unavailable; do not break the service overview.
+            }
+        }
+
 
         return $this->app->render('customer/service-detail', [
             'mail_action_feedback' => $mailFeedback,
             'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),
             'showServiceInvoices' => !$this->app->auth()->inCustomerSupport(),
+            'savedConnectionObservation' => $savedConnectionObservation,
             'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply((array) ($service['dns_records'] ?? []), $request->input('dns_type'), $request->input('dns_host')),
             'domain_check_feedback' => $this->takeDomainCheckFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']),
             'service' => $service,
@@ -940,6 +972,66 @@ class CustomerController
         return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'success', 'Forwarder created.');
     }
 
+    /**
+     * Mailbox forwarder pause and resume route, called by the customer controller dispatcher.
+     * @psalm-api
+     */
+    public function updateForwarderStatus(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !\App\Support\CsrfToken::verify($token)) {
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', 'Your session expired. Please try again.');
+        }
+        $action = $request->bodyInput('forwarder_action');
+        if (!in_array($action, ['pause', 'resume'], true)) {
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', 'Choose Pause or Resume on the saved forwarder.');
+        }
+        try {
+            $this->app->email()->setForwarderPaused((int)$user['customer_id'], (int)$request->route('id'),
+                (int)$request->route('forwarderId'), $action === 'pause', (int)$user['id']);
+        } catch (\DomainException $error) {
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', $error->getMessage());
+        } catch (\Throwable) {
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', 'We could not confirm the change. Check the saved status before trying again.');
+        }
+        return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'success',
+            $action === 'pause' ? 'Forwarder paused.' : 'Forwarder resumed.');
+    }
+
+    /**
+     * Mailbox forwarder destination replacement route, called by the customer controller dispatcher.
+     * @psalm-api
+     */
+    public function updateForwarderDestination(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !\App\Support\CsrfToken::verify($token)) {
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', 'Your session expired. Please try again.');
+        }
+        $previous = $request->bodyInput('saved_destination');
+        $destination = $request->bodyInput('destination_address');
+        if (!is_string($previous) || !is_string($destination)) {
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', 'Choose a valid destination inbox on this email service.');
+        }
+        try {
+            $this->app->email()->changeForwarderDestination((int)$user['customer_id'], (int)$request->route('id'),
+                (int)$request->route('forwarderId'), $previous, $destination, (int)$user['id']);
+        } catch (\DomainException $error) {
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', $error->getMessage());
+        } catch (\Throwable) {
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', 'We could not confirm the change. Check the saved destination before trying again.');
+        }
+        return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'success', 'Forwarder destination saved.');
+    }
+
     /** @param array<mixed> $user */
     private function domainCheckFeedbackRedirect(array $user, int $serviceId, int $domainId, string $type, string $message): Response
     {
@@ -980,7 +1072,8 @@ class CustomerController
         $mailboxId = filter_var($request->route('mailboxId'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $target = $section;
         $params = [];
-        if ($section === 'business-email' && $mailboxId !== false) {
+        $forwarderId = filter_var($request->route('forwarderId'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (($section === 'business-email' && $mailboxId !== false) || ($section === 'forwarders' && $forwarderId !== false)) {
             foreach (['mailbox_search', 'forwarder_search'] as $key) {
                 $query = DashboardServiceSearch::query($request->bodyInput($key));
                 if ($query !== '') {
@@ -996,9 +1089,12 @@ class CustomerController
             $domain = \App\Services\EmailDirectorySearch::mailboxDomain($request->bodyInput('mailbox_domain'));
             if ($domain !== '') $params['mailbox_domain'] = $domain;
             // A successful operation has already established ownership of this mailbox.
-            if ($type === 'success') {
+            if ($type === 'success' && $mailboxId !== false && $section === 'business-email') {
                 $_SESSION['customer_mail_feedback']['mailbox_id'] = $mailboxId;
                 $target = 'mailbox-address-' . $mailboxId;
+            }
+            if ($type === 'success' && $forwarderId !== false && $section === 'forwarders') {
+                $target = 'forwarder-address-' . $forwarderId;
             }
         }
         $queryString = $params === [] ? '' : '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);

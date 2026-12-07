@@ -17,6 +17,8 @@ class FormService
     public const INPUT_LENGTH_ERROR = 'One or more fields are too long. Check the character limits in the form.';
     public const UNEXPECTED_FIELD_ERROR = 'This form could not be submitted.';
     public const TARGET_CHANGED_ERROR = 'The form changed before your message was saved.';
+    /** @var int */
+    public const INBOX_PAGE_SIZE = 25;
 
     /** Uses m for the receipt and p for its same-site, left-joined live page. */
     public const RECEIPT_SCOPE = '((p.id IS NOT NULL AND ((m.source_page_id IS NULL AND m.source_page_title IS NULL)
@@ -29,6 +31,39 @@ class FormService
     {
     }
 
+    public function changeReviewStatus(int $customer, int $service, int $submission, int $actor, int $revision, bool $reviewed): string
+    {
+        $pdo = $this->app->db()->pdo();
+        return FormSubmissionTransaction::run($pdo, function () use ($pdo, $customer, $service, $submission, $actor, $revision, $reviewed): string {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            try { PaidAccessActor::requireCurrent($pdo, $actor, $customer, $lock); }
+            catch (DomainException) { return 'unavailable'; }
+            $site = $pdo->prepare("SELECT w.id FROM services s JOIN websites w ON w.service_id=s.id
+                WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting'" . $lock);
+            $site->execute(['service'=>$service,'customer'=>$customer]);
+            $websiteRow = $site->fetch(PDO::FETCH_ASSOC);
+            if ($websiteRow === false || (int)($websiteRow['id'] ?? 0) < 1) { return 'unavailable'; }
+            $website = (int)$websiteRow['id'];
+            $identity = ['submission'=>$submission,'website'=>$website];
+            $message = $pdo->prepare('SELECT m.inbox_revision,m.inbox_reviewed_at FROM website_form_submissions m'
+                . self::RECEIPT_PAGE_JOIN . ' WHERE m.id=:submission AND m.website_id=:website AND ' . self::RECEIPT_SCOPE . $lock);
+            $message->execute($identity);
+            $current = $message->fetch(PDO::FETCH_ASSOC);
+            if ($current === false) { return 'unavailable'; }
+            if ((int)$current['inbox_revision'] !== $revision || ($current['inbox_reviewed_at'] !== null) === $reviewed) {
+                return 'stale';
+            }
+            $stamp = $reviewed ? 'NOW()' : 'NULL';
+            $update = $pdo->prepare('UPDATE website_form_submissions SET inbox_reviewed_at=' . $stamp . ', inbox_revision=inbox_revision+1
+                WHERE id=:submission AND website_id=:website AND inbox_revision=:revision');
+            $update->execute($identity + ['revision'=>$revision]);
+            if ($update->rowCount() !== 1) { return 'stale'; }
+            $this->app->audit()->log($actor, $reviewed ? 'forms.message_reviewed' : 'forms.message_review_reopened',
+                'website_form_submission', $submission, ['website_id'=>$website, 'service_id'=>$service, 'revision'=>$revision+1]);
+            return 'saved';
+        }, inboxChange: true);
+    }
+
     /** @param array<mixed> $section */
     public static function collectsPhone(array $section): bool
     {
@@ -38,13 +73,14 @@ class FormService
     /** Standalone workspace, including sites not enrolled in the builder.
      * @return array<mixed>
      */
-    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null, ?FormInboxDateRange $dates = null): array
+    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null, ?FormInboxDateRange $dates = null, string $review = ''): array
     {
         if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1) || ($submissionId !== null && $submissionId < 1) || ($sourcePage !== null && $sourcePage < 1)) {
             throw new RuntimeException('Website messages are unavailable.');
         }
         $messageSearch = self::messageSearch($messageSearch);
         if ($messageSearch === null) { throw new RuntimeException('Invalid message search.'); }
+        if (self::reviewFilter($review) === null) { throw new RuntimeException('Invalid message review filter.'); }
         $service = $this->app->services()->forCustomer($customerId, $serviceId);
         if (!$service || ($service['service_type'] ?? null) !== 'website_hosting'
             || !is_array($service['website'] ?? null)) {
@@ -69,7 +105,7 @@ class FormService
             ? 'm.submitted_email, m.submitted_phone, m.submitted_message, COALESCE(m.source_page_id,m.page_id) AS recorded_page_id'
             : 'SUBSTR(m.submitted_message, 1, 121) AS message_opening';
         $sql = "SELECT m.id, m.submitted_name, " . $content . ",
-                       m.created_at, m.inbox_archived_at, m.inbox_revision,
+                       m.created_at, m.inbox_archived_at, m.inbox_revision, m.inbox_reviewed_at,
                        m.page_id IS NULL AS page_removed, " . self::RECEIPT_TITLE . ",
                        d.id AS email_intent_id,d.state AS email_state,d.attempts AS email_attempts,d.updated_at AS email_updated_at,
                        d.config_revision,d.recipient
@@ -82,6 +118,9 @@ class FormService
         if ($submissionId !== null) { $sql .= ' AND m.id=:submission'; }
         else {
             $sql .= $archiveView ? ' AND m.inbox_archived_at IS NOT NULL' : ' AND m.inbox_archived_at IS NULL';
+            if ($review !== '') {
+                $sql .= $review === 'reviewed' ? ' AND m.inbox_reviewed_at IS NOT NULL' : ' AND m.inbox_reviewed_at IS NULL';
+            }
             if ($alertAttention) { $sql .= " AND d.state IN ('failed_preflight', 'unknown')"; }
             if ($before !== null) { $sql .= ' AND m.id<:before'; }
             if ($sourcePage !== null) { $sql .= ' AND COALESCE(m.source_page_id,m.page_id)=:source_page'; }
@@ -91,7 +130,7 @@ class FormService
                 $sql .= " AND (m.submitted_name LIKE :search_name ESCAPE '!' OR m.submitted_email LIKE :search_email ESCAPE '!' OR m.submitted_message LIKE :search_body ESCAPE '!')";
             }
         }
-        $sql .= ' ORDER BY m.id DESC LIMIT ' . ($submissionId !== null ? '1' : '26');
+        $sql .= ' ORDER BY m.id DESC LIMIT ' . ($submissionId !== null ? '1' : (string) (self::INBOX_PAGE_SIZE + 1));
         $query = $this->app->db()->pdo()->prepare($sql);
         $parameters = ['service'=>$serviceId, 'customer'=>$customerId, 'website'=>$websiteId];
         if ($submissionId !== null) { $parameters['submission']=$submissionId; }
@@ -122,7 +161,7 @@ class FormService
             }
         }
         unset($entry);
-        $hasOlder = count($messages) > 25;
+        $hasOlder = count($messages) > self::INBOX_PAGE_SIZE;
         if ($hasOlder) { array_pop($messages); }
         return ['service'=>['id'=>$serviceId, 'name'=>(string)$service['name']],
             'website'=>['id'=>$websiteId, 'name'=>(string)$service['website']['name']],
@@ -130,7 +169,12 @@ class FormService
             'message'=>$submissionId !== null ? $messages[0] : null,
             'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null,
             'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention, 'messageSearch'=>$messageSearch, 'messageSourcePage'=>$sourcePage,
-            'folderCounts'=>$folderCounts, 'messageDates'=>$dates];
+            'folderCounts'=>$folderCounts, 'messageDates'=>$dates, 'messageReview'=>$review];
+    }
+
+    public static function reviewFilter(mixed $value): ?string
+    {
+        return in_array($value, ['', 'needs', 'reviewed'], true) ? $value : null;
     }
 
     public static function messageSearch(mixed $value): ?string
@@ -152,8 +196,29 @@ class FormService
 
     public function changeInboxStatus(int $customer, int $service, int $submission, int $actor, int $revision, bool $archive): string
     {
+        return $this->changeInboxBatch($customer, $service, [$submission => $revision], $actor, $archive);
+    }
+
+    /**
+     * Validate every selected receipt before writing any of them. Audit writes
+     * and the selected folder changes commit together or roll back together.
+     *
+     * @param array<int,int> $revisions Map of receipt ID to expected inbox revision
+     * @return 'saved'|'stale'|'unavailable'
+     */
+    public function changeInboxBatch(int $customer, int $service, array $revisions, int $actor, bool $archive): string
+    {
+        if ($revisions === [] || count($revisions) > self::INBOX_PAGE_SIZE) {
+            throw new DomainException('Select messages from one inbox page.');
+        }
+        foreach ($revisions as $submission => $revision) {
+            if ($submission < 1 || $revision < 0 || $revision === PHP_INT_MAX) {
+                throw new DomainException('Invalid message selection.');
+            }
+        }
+        ksort($revisions, SORT_NUMERIC);
         $pdo = $this->app->db()->pdo();
-        return FormSubmissionTransaction::run($pdo, function () use ($pdo, $customer, $service, $submission, $actor, $revision, $archive): string {
+        return FormSubmissionTransaction::run($pdo, function () use ($pdo, $customer, $service, $revisions, $actor, $archive): string {
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             try {
                 PaidAccessActor::requireCurrent($pdo, $actor, $customer, $lock);
@@ -168,27 +233,33 @@ class FormService
             if ($websiteId === false) {
                 return 'unavailable';
             }
+            $id = (int) $websiteId;
             $message = $pdo->prepare('SELECT m.inbox_revision, m.inbox_archived_at FROM website_form_submissions m'
                 . self::RECEIPT_PAGE_JOIN . ' WHERE m.id=:submission AND m.website_id=:website AND ' . self::RECEIPT_SCOPE . $lock);
-            $identity = ['submission'=>$submission, 'website'=>(int)$websiteId];
-            $message->execute($identity);
-            $current = $message->fetch(PDO::FETCH_ASSOC);
-            if ($current === false) {
-                return 'unavailable';
-            }
-            if ((int)$current['inbox_revision'] !== $revision || ($current['inbox_archived_at'] !== null) === $archive) {
-                return 'stale';
+            foreach ($revisions as $submission => $revision) {
+                $message->execute(['submission'=>$submission, 'website'=>$id]);
+                $current = $message->fetch(PDO::FETCH_ASSOC);
+                $message->closeCursor();
+                if ($current === false) {
+                    return 'unavailable';
+                }
+                if ((int) $current['inbox_revision'] !== $revision || ($current['inbox_archived_at'] !== null) === $archive) {
+                    return 'stale';
+                }
             }
 
             $stamp = $archive ? 'NOW()' : 'NULL';
             $change = $pdo->prepare('UPDATE website_form_submissions SET inbox_archived_at=' . $stamp . ', inbox_revision=inbox_revision+1
                 WHERE id=:submission AND website_id=:website AND inbox_revision=:revision');
-            $change->execute($identity + ['revision'=>$revision]);
-            if ($change->rowCount() !== 1) {
-                return 'stale';
+            foreach ($revisions as $submission => $revision) {
+                $change->execute(['submission'=>$submission, 'website'=>$id, 'revision'=>$revision]);
+                if ($change->rowCount() !== 1) {
+                    // Returning normally here would commit earlier messages.
+                    throw new RuntimeException('A selected message changed during the inbox update.');
+                }
+                $this->app->audit()->log($actor, $archive ? 'forms.message_archived' : 'forms.message_restored', 'website_form_submission', $submission,
+                    ['website_id'=>$id, 'service_id'=>$service, 'revision'=>$revision + 1]);
             }
-            $this->app->audit()->log($actor, $archive ? 'forms.message_archived' : 'forms.message_restored', 'website_form_submission', $submission,
-                ['website_id'=>(int)$websiteId, 'service_id'=>$service, 'revision'=>$revision + 1]);
             return 'saved';
         }, inboxChange: true);
     }

@@ -16,6 +16,7 @@ final class StoreCatalogUrls
         }
         $base = '/store/' . $key;
         if ($kind === 'index' && $id === null) { return $base; }
+        if ($kind === 'shopping-list' && $id === null) { return $base . '/list'; }
         if ($kind === 'product' && $id !== null && $id > 0) { return $base . '/products/' . $id; }
         throw new InvalidArgumentException('The catalog page is unavailable.');
     }

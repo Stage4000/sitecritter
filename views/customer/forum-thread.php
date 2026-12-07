@@ -63,6 +63,27 @@ $threadPath = $thread === null
         <?php if ($thread !== null): ?></details><?php endif; ?>
     <?php endif; ?>
 
+    <?php if ($thread !== null && array_key_exists('followupComplete',$thread)): ?>
+        <section class="card card-body mb-4" aria-labelledby="forum-followup-heading">
+            <h2 class="h5" id="forum-followup-heading">Thread follow-up</h2>
+            <p><strong><?= $thread['followupComplete'] ? 'Follow-up done' : 'Needs follow-up' ?></strong></p>
+            <p class="small">Only your team sees this status. It does not lock the thread, change replies, save unsaved edits, or publish content.</p>
+            <?php if (!$category['archived'] && !$reloadRequired && $notice === ''): ?>
+                <?php $followupActionPath=$threadPath . (!empty($followupReturnQuery) ? '?' . $followupReturnQuery : ''); ?>
+                <form method="post" action="<?= e($followupActionPath) ?>">
+                    <?= csrf_input() ?>
+                    <input type="hidden" name="thread_revision" value="<?= (int) $thread['revision'] ?>">
+                    <input type="hidden" name="category_revision" value="<?= (int) $category['revision'] ?>">
+                    <input type="hidden" name="followup_revision" value="<?= (int) $thread['followupRevision'] ?>">
+                    <button class="btn btn-outline-primary" style="min-height:44px" type="submit" name="action"
+                            value="<?= $thread['followupComplete'] ? 'reopen-followup' : 'finish-followup' ?>">
+                        <?= $thread['followupComplete'] ? 'Mark as needing follow-up' : 'Mark follow-up done' ?>
+                    </button>
+                </form>
+            <?php endif; ?>
+        </section>
+    <?php endif; ?>
+
     <?php if ($thread !== null && $notice === ''): ?>
         <section class="card card-body mb-4" aria-labelledby="forum-thread-settings">
             <h2 class="h5" id="forum-thread-settings">Thread actions</h2>

@@ -295,6 +295,40 @@ test('uncertain support reply retries the same identity, account switching clear
     assert.deepEqual(await agent.evaluate(() => caches.keys()), []);
 });
 
+test('Support app relaunches offline without revealing private data or replaying a draft', { timeout: 45000 }, async t => {
+    const { context, visitor, agent, origin, fixture } = await environment(t, 320, false, false);
+    await create(visitor); await open(agent, origin);
+    await agent.evaluate(() => navigator.serviceWorker.ready);
+    await agent.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+    await agent.getByLabel('Reply', { exact: true }).fill('Private reply remains in its original tab');
+    const originalCounts = JSON.parse(fixture('counts'));
+    await context.setOffline(true);
+    const launch = await context.newPage();
+    await launch.emulateMedia({ colorScheme: 'dark' });
+    const response = await launch.goto(origin + '/support/');
+    assert.equal(response.fromServiceWorker(), true);
+    assert.equal(response.status(), 503);
+    assert.equal(response.headers()['cache-control'], 'private, no-store');
+    await launch.getByRole('heading', { name: 'Support is offline', exact: true }).waitFor();
+    assert.equal(await launch.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.doesNotMatch(await launch.locator('body').innerText(), /Synthetic browser ticket|Private reply remains/);
+    assert.equal(await launch.locator('script,form,input,textarea').count(), 0);
+    assert.deepEqual(await launch.evaluate(() => caches.keys()), []);
+    const privateLink = await context.newPage();
+    await assert.rejects(privateLink.goto(origin + '/support/?workspace=1'), /ERR_INTERNET_DISCONNECTED/);
+    await privateLink.close();
+    assert.equal(await agent.getByLabel('Reply', { exact: true }).inputValue(), 'Private reply remains in its original tab');
+    await context.setOffline(false);
+    const online = launch.waitForResponse(response => response.url() === origin + '/support/');
+    await keyboard(launch, launch.getByRole('link', { name: 'Try opening Support again', exact: true }));
+    assert.equal((await online).status(), 200);
+    await launch.getByRole('button', { name: /Synthetic browser ticket/ }).waitFor({ timeout: 10000 });
+    assert.equal(await agent.getByLabel('Reply', { exact: true }).inputValue(), 'Private reply remains in its original tab');
+    assert.equal(await launch.getByRole('heading', { name: 'Support is offline', exact: true }).count(), 0);
+    assert.deepEqual(JSON.parse(fixture('counts')), originalCounts);
+    assert.deepEqual(await launch.evaluate(() => caches.keys()), []);
+});
+
 test('offline visitor reply stays visible and reconnect never silently resends it', { timeout: 60000 }, async t => {
     const { context, visitor, agent, origin, fixture } = await environment(t, 390);
     await create(visitor); await open(agent, origin);
@@ -485,7 +519,10 @@ test('fresh enrollment sets protected bounded cookies and sign-out-others revoke
 
 test('switching accounts in a shared workspace refuses old device commands and clears password and private draft', { timeout: 60000 }, async t => {
     const {visitor,agent,origin,fixture}=await environment(t,1280);
-    await create(visitor);await open(agent,origin);fixture('device');fixture('shared-workspace');
+    // Seed the synthetic device before the inbox poller can start a concurrent
+    // SQLite write. This case exercises account switching, not device issuance.
+    fixture('device');
+    await create(visitor);await open(agent,origin);fixture('shared-workspace');
     await agent.getByRole('button',{name:'Manage remembered devices',exact:true}).click();
     await agent.getByText(/Device .*Created/).first().waitFor();
     await agent.getByLabel('Reply',{exact:true}).fill('Private account-one draft');
@@ -504,17 +541,34 @@ test('uncertain enrollment never resends and history snapshots clear private con
     const {context,agent,origin,fixture}=await environment(t,1280,true);
     await agent.goto(origin+'/support/?workspace=1');
     await agent.waitForFunction(()=>!document.getElementById('remember').disabled);
-    await agent.getByRole('button',{name:'Remember this device',exact:true}).click();
-    let attempts=0;
-    await context.route('**/support-api.php',async route=>{
-        if(route.request().method()==='POST' && route.request().postDataJSON().action==='remember'){
+    let attempts=0, captured=false, sawInitialRead, releaseInitialRead;
+    const initialRead=new Promise(resolve=>{sawInitialRead=resolve;});
+    const allowInitialRead=new Promise(resolve=>{releaseInitialRead=resolve;});
+    t.after(()=>releaseInitialRead());
+    const isDeviceRead=url=>url.pathname==='/support-api.php'&&url.searchParams.get('action')==='devices';
+    await context.route(url=>url.pathname==='/support-api.php',async route=>{
+        const request=route.request();
+        if(!captured && request.method()==='GET' && isDeviceRead(new URL(request.url()))){
+            captured=true;const stale=await route.fetch();sawInitialRead();
+            await allowInitialRead;await route.fulfill({response:stale});return;
+        }
+        if(request.method()==='POST' && request.postDataJSON().action==='remember'){
             attempts++;await route.fetch();await route.abort('failed');return;
         }
         await route.continue();
     });
+    await agent.getByRole('button',{name:'Remember this device',exact:true}).click();
+    await initialRead;
     await agent.getByLabel('Current password',{exact:true}).fill('synthetic-device-password');
     await agent.getByRole('button',{name:'Confirm remember device'}).click();
-    await agent.locator('#device-status').filter({hasText:'Device change could not be confirmed'}).waitFor();
+    const status=agent.locator('#device-status');
+    await status.filter({hasText:'Device change could not be confirmed'}).waitFor();
+    const staleDelivered=agent.waitForResponse(response=>isDeviceRead(new URL(response.url())));
+    releaseInitialRead();
+    await (await staleDelivered).finished();
+    await agent.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.match(await status.innerText(),/Device change could not be confirmed/,
+        'A late list read must not erase the newer uncertain write result');
     assert.equal(await agent.getByLabel('Current password',{exact:true}).inputValue(),'');
     await agent.getByRole('button',{name:'Refresh device list',exact:true}).click();
     await agent.locator('#device-list li').waitFor();assert.equal(attempts,1);assert.equal(JSON.parse(fixture('device-counts')).total,1);
@@ -553,7 +607,20 @@ test('manager setup saves brand origin and team access and preserves stale input
     await agent.getByRole('button',{name:'Save widget site',exact:true}).click();
     await agent.getByRole('link',{name:'Preview widget in a new tab'}).waitFor();
     const href=await agent.getByRole('link',{name:'Preview widget in a new tab'}).getAttribute('href');
-    assert.match(await agent.getByLabel('Custom-site embed code',{exact:true}).inputValue(),/data-site="[a-f0-9]{48}"/);
+    const embedCode=agent.getByLabel('Custom-site embed code',{exact:true});
+    const launcherMode=agent.getByLabel('Support launcher on your website',{exact:true});
+    const defaultEmbed=await embedCode.inputValue();
+    assert.match(defaultEmbed,/data-site="[a-f0-9]{48}"/);
+    assert.doesNotMatch(defaultEmbed,/data-launcher/);
+    const settingsWrites=[];
+    agent.on('request',request=>{if(request.method()==='POST')settingsWrites.push(request.url())});
+    await agent.getByLabel('Site display name',{exact:true}).fill('Unsent display name');
+    await launcherMode.selectOption('links-only');
+    assert.match(await embedCode.inputValue(),/data-launcher="links-only"/);
+    assert.equal(await agent.getByLabel('Site display name',{exact:true}).inputValue(),'Unsent display name');
+    await launcherMode.selectOption('floating');
+    assert.equal(await embedCode.inputValue(),defaultEmbed);
+    assert.deepEqual(settingsWrites,[]);
     const widgetResponse=await visitor.goto(origin+href);
     assert.match(widgetResponse.headers()['content-security-policy'],/frame-ancestors https:\/\/client.example$/);
     await visitor.getByRole('heading',{name:'Brand <script>safe text</script> support',exact:true}).waitFor();
@@ -1056,6 +1123,51 @@ test('my assignment queue pages combine with status and subject search while ret
  assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
 
+test('latest activity promotes an older ticket, pages through timestamp ties and preserves a reply draft',{timeout:30000},async t=>{
+ const {agent,origin,fixture,context}=await environment(t,390);fixture('activity-tickets');
+ await agent.addInitScript(()=>{const interval=window.setInterval.bind(window);window.setInterval=(callback,delay,...args)=>delay===5000?0:interval(callback,delay,...args)});
+ const base=origin+'/support-api.php?action=inbox&workspace=1';
+ await agent.goto(origin+'/support/?workspace=1');
+ const queue=agent.locator('#inbox button'),order=agent.getByLabel('Ticket order',{exact:true}),apply=agent.getByRole('button',{name:'Filter tickets',exact:true});
+ const initial=agent.getByRole('button',{name:/Activity ticket 120 ·/});
+ await initial.waitFor();assert.match(await queue.first().textContent(),/Activity ticket 120 ·/);
+ await initial.press('Enter');
+ await agent.getByRole('heading',{name:'Activity ticket 120',exact:true}).waitFor();
+ await agent.getByLabel('Reply',{exact:true}).fill('Preserve this unsent reply');
+ await order.selectOption('activity');
+ await apply.press('Enter');
+ await agent.waitForFunction(()=>document.querySelector('#inbox button')?.textContent.includes('Activity ticket 0 ·'));
+ const first=await queue.evaluateAll(rows=>rows.map(r=>r.dataset.ticketId));
+ assert.equal(first.length,100);
+ await agent.getByRole('button',{name:'Next page',exact:true}).press('Enter');
+ await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===21);
+ const second=await queue.evaluateAll(rows=>rows.map(r=>r.dataset.ticketId));
+ assert.equal(new Set([...first,...second]).size,121);
+ assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Preserve this unsent reply');
+ assert.equal(await agent.getByRole('heading',{name:'Activity ticket 120',exact:true}).count(),1);
+ await agent.getByRole('button',{name:'First page',exact:true}).press('Enter');
+ await agent.waitForFunction(()=>document.querySelector('#inbox button')?.textContent.includes('Activity ticket 0 ·'));
+ await agent.getByLabel('Search by subject or ticket number',{exact:true}).fill('Activity ticket 0');
+ await agent.getByRole('button',{name:'Search',exact:true}).press('Enter');
+ await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===1);
+ assert.match(await queue.first().textContent(),/Activity ticket 0 ·/);
+ const failedOrder=route=>{
+  const url=new URL(route.request().url());
+  return url.searchParams.get('action')==='inbox'&&!url.searchParams.has('order')
+   ?route.fulfill({status:503,json:{error:'Synthetic queue interruption'}}):route.continue();
+ };
+ await agent.route('**/support-api.php?**',failedOrder);
+ await order.selectOption('');await apply.press('Enter');
+ await agent.locator('#status').filter({hasText:'Synthetic queue interruption'}).waitFor();
+ assert.equal(await order.inputValue(),'activity');
+ assert.match(await queue.first().textContent(),/Activity ticket 0 ·/);
+ await agent.unroute('**/support-api.php?**',failedOrder);
+ for(const query of ['order=activity&before=70','order=activity&before_activity=120','before=70&before_activity=120','order[]=activity','order=other']){
+  assert.equal((await context.request.get(base+'&'+query)).status(),400);
+ }
+ assert.equal((await context.request.get(origin+'/support-api.php?action=inbox&workspace=2&order=activity')).status(),403);
+ assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
 test('unassigned queue pages restore their filter on transient failure and clear it on revoked access',{timeout:30000},async t=>{
  const {agent,origin,fixture,context}=await environment(t,1280);fixture('assignment-tickets');
  await agent.goto(origin+'/support/?workspace=1');await agent.getByRole('button',{name:/Assignment ticket 362 ·/}).waitFor();

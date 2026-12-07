@@ -38,7 +38,7 @@ $currentListPath = $filteredPath . ($before === null ? '' : ($filterQuery === ''
         <summary>Filter articles</summary>
         <form class="site-filter-toolbar" method="get" action="<?= e($articlesPath) ?>" role="search" aria-label="Filter article drafts">
             <div class="site-filter-field">
-                <label for="article-title-search">Search saved titles</label>
+                <label for="article-title-search">Search saved titles or summaries</label>
                 <input class="form-control" id="article-title-search" type="search" name="q" maxlength="80" value="<?= e($titleSearch) ?>">
             </div>
             <div class="site-filter-field">
@@ -59,7 +59,7 @@ $currentListPath = $filteredPath . ($before === null ? '' : ($filterQuery === ''
         <p class="site-module-help" id="article-topic-filter-help"><?= !empty($savedTopics) ? 'Choose a suggestion or enter an exact saved topic, including capitalization.' : 'Enter an exact saved topic, including capitalization.' ?><?= !empty($savedTopicsLimited) ? ' Suggestions show the first 50 saved topics; you can enter another topic.' : '' ?> Leave Topic blank for all topics.</p>
         <?php if ($titleSearch !== '' || $topic !== null): ?>
             <div class="site-module-actions mb-3" role="group" aria-label="Applied article filters">
-                <?php if ($titleSearch !== ''): ?><a class="site-link" href="<?= e($topic === null ? $articlesPath : $articlesPath . '?topic=' . rawurlencode($topic)) ?>">Clear title search</a><?php endif; ?>
+                <?php if ($titleSearch !== ''): ?><a class="site-link" href="<?= e($topic === null ? $articlesPath : $articlesPath . '?topic=' . rawurlencode($topic)) ?>">Clear search</a><?php endif; ?>
                 <?php if ($topic !== null): ?><a class="site-link" href="<?= e($titleSearch === '' ? $articlesPath : $articlesPath . '?q=' . rawurlencode($titleSearch)) ?>">Clear topic</a><?php endif; ?>
             </div>
         <?php endif; ?>
@@ -69,11 +69,11 @@ $currentListPath = $filteredPath . ($before === null ? '' : ($filterQuery === ''
         <section class="site-empty-state" aria-label="Article results">
         <?php if ($titleSearch !== '' && $topic !== null): ?>
             <h2><?= $before !== null ? 'No older matching drafts' : 'No drafts match your filters' ?></h2>
-            <p>Try another title or remove the title search to see drafts for this topic.</p>
-            <a class="btn btn-outline-primary" href="<?= e($newestForTopic) ?>">Browse this topic without a title search</a>
+            <p>Try another title or summary, or clear the search to see drafts for this topic.</p>
+            <a class="btn btn-outline-primary" href="<?= e($newestForTopic) ?>">Browse this topic without the search</a>
         <?php elseif ($titleSearch !== ''): ?>
-            <h2>No matching saved titles</h2>
-            <p>Try a shorter title search or return to your newest saved drafts.</p>
+            <h2>No matching draft titles or summaries</h2>
+            <p>Try a shorter title or summary search or return to your newest saved drafts.</p>
             <a class="btn btn-outline-primary" href="<?= e($articlesPath) ?>">Return to all saved drafts</a>
         <?php elseif ($before !== null): ?>
             <h2>No older articles</h2>
