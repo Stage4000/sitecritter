@@ -61,6 +61,54 @@ final class DashboardInvoiceFilter
             'service'=>$service, 'notice'=>implode(' ', $notices)];
     }
 
+    /** @param array<mixed> $rows Already filtered and tenant-authorized invoice records. */
+    public static function downloadCsv(array $rows): string
+    {
+        $stream = fopen('php://temp', 'w+');
+        if ($stream === false) {
+            throw new \RuntimeException('Invoice export is unavailable.');
+        }
+        try {
+            /** @param list<string> $cells */
+            $write = static function (array $cells) use ($stream): void {
+                if (fputcsv($stream, $cells, ',', '"', '', "\r\n") === false) {
+                    throw new \RuntimeException('Invoice export is unavailable.');
+                }
+            };
+            $write(['Invoice','Service','Charge type','Status','Total','Currency','Due','Paid']);
+            foreach ($rows as $row) {
+                if (!is_array($row)) {
+                    throw new \RuntimeException('Invoice export is unavailable.');
+                }
+                $write(array_map(self::csvCell(...), [$row['id'] ?? null, $row['billed_service_name'] ?? null,
+                    $row['order_type'] ?? null, $row['status'] ?? null, $row['total_amount'] ?? null,
+                    $row['currency'] ?? null, $row['due_at'] ?? null, $row['paid_at'] ?? null]));
+            }
+            rewind($stream);
+            $csv = stream_get_contents($stream);
+            if ($csv === false) {
+                throw new \RuntimeException('Invoice export is unavailable.');
+            }
+            return $csv;
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    private static function csvCell(mixed $value): string
+    {
+        if ($value === null) { return ''; }
+        if (!is_string($value) && !is_int($value) && !is_float($value)) {
+            throw new \RuntimeException('Invoice export is unavailable.');
+        }
+        $text = (string) $value;
+        if (!mb_check_encoding($text, 'UTF-8')) {
+            throw new \RuntimeException('Invoice export is unavailable.');
+        }
+        return preg_match('/\A(?:[\p{Z}\p{Cc}\p{Cf}]*[=+\-@]|[\t\r\n])/u', $text) === 1
+            ? "'" . $text : $text;
+    }
+
     private static function serviceId(mixed $input): ?string
     {
         if ($input === null || $input === '') { return ''; }

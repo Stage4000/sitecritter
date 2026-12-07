@@ -21,6 +21,9 @@ class CustomerController
 
     public function dashboard(Request $request): Response
     {
+        if ($request->input('download_invoices') === '1') {
+            return $this->downloadInvoiceRegister($request);
+        }
         $user = $this->requireCustomer();
         if ($user instanceof Response) {
             return $user;
@@ -312,6 +315,33 @@ class CustomerController
 
             return $this->app->redirect('/dashboard');
         }
+    }
+
+    private function downloadInvoiceRegister(Request $request): Response
+    {
+        $this->app->auth()->refreshUser();
+        $user = $this->requireCustomer();
+        $headers = ['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer',
+            'X-Content-Type-Options'=>'nosniff', 'X-Robots-Tag'=>'noindex, nofollow'];
+        if ($user instanceof Response) {
+            return $user->withHeaders($headers);
+        }
+        if ($this->app->auth()->inCustomerSupport() || !\App\Services\PlatformSuperAdmin::isDirectSession()) {
+            return new Response('Invoice downloads require a direct customer session.', 403, $headers);
+        }
+        $filter = \App\Services\DashboardInvoiceFilter::apply($this->customerInvoices((int) $user['customer_id']),
+            $request->input('invoice_status'), $request->input('invoice_search'), $request->input('invoice_due_from'),
+            $request->input('invoice_due_through'), $request->input('invoice_service'));
+        if ($filter['notice'] !== '' || count($filter['rows']) > 5000) {
+            return new Response('Return to Invoices and use a valid, narrower filter before downloading.', 422, $headers);
+        }
+        try {
+            $csv = \App\Services\DashboardInvoiceFilter::downloadCsv($filter['rows']);
+        } catch (RuntimeException) {
+            return new Response('The invoice export is currently unavailable.', 503, $headers);
+        }
+        return new Response($csv, 200, $headers + ['Content-Type'=>'text/csv; charset=utf-8',
+            'Content-Disposition'=>'attachment; filename="sitecritter-invoices.csv"']);
     }
 
     /** @return list<array<mixed>> */
