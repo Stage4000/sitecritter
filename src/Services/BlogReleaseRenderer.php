@@ -131,11 +131,12 @@ final class BlogReleaseRenderer
                 : $heading . $image;
             if ($magazine) $intro = '<div class="blog-magazine-intro"><div>' . $heading . '</div>' . $image . '</div>';
             $summary = '<p>' . $this->e($content['summary']) . '</p>';
+            $related = $topicPath === null ? '' : $this->moreInTopic($topics[$topicPath], $articles, $article['id']);
             $body = ($magazine ? '<article class="blog-article-magazine">' : '<article>') . $intro . $summary . '<div class="'.(is_array($content['body'])?'article-body-structured':'article-body').'">' . BlogArticleBody::html($content['body'],array_map(static fn(array $image):string=>$image['path'],$article['inline_media']),true)
-                . '</div></article><p><a href="/blog/">All articles</a></p>';
+                . '</div></article>' . $related . '<p><a href="/blog/">All articles</a></p>';
             $files[$prefix . $slug . '/index.html'] = $this->page(
                 $name, $content['seo_title'] ?: $content['title'], $content['seo_description'] ?: $content['summary'],
-                $body, $accent, $footer, $navigation, $origin === null ? null : $origin . '/blog/' . $slug . '/', $layout !== null, is_array($content['body']), $magazine
+                $body, $accent, $footer, $navigation, $origin === null ? null : $origin . '/blog/' . $slug . '/', $layout !== null, is_array($content['body']), $magazine, $related !== ''
             );
             $card = '<article><h2><a href="/blog/' . $slug . '/">' . $title . '</a></h2>'
                 . $image . ($layout === null ? '' : $author);
@@ -212,6 +213,24 @@ final class BlogReleaseRenderer
         return $topics;
     }
 
+    /**
+     * @param array{label:string,article_ids:list<int>} $topic
+     * @param array<int,array<mixed>> $articles already validated checked release only
+     */
+    private function moreInTopic(array $topic, array $articles, int $articleId): string
+    {
+        $links = '';
+        foreach (array_slice(array_values(array_diff($topic['article_ids'], [$articleId])), 0, 3) as $id) {
+            $content = $articles[$id]['content'];
+            $links .= '<li><a href="/blog/' . $this->e($content['slug']) . '/">' . $this->e($content['title']) . '</a></li>';
+        }
+        if ($links === '') {
+            return '';
+        }
+        return '<section class="blog-related" aria-labelledby="blog-related-heading"><h2 id="blog-related-heading">More in '
+            . $this->e($topic['label']) . '</h2><ul>' . $links . '</ul></section>';
+    }
+
     private function topicPath(string $label): string
     {
         $stem = trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($label)), '-');
@@ -266,12 +285,13 @@ final class BlogReleaseRenderer
         $result=[];foreach($images as $id=>$image)$result[]=['asset_id'=>$id,'sha256'=>$image['sha256']];return $result;
     }
     /** @param list<array<mixed>> $navigation */
-    private function page(string $name,string $title,string $description,string $body,string $accent,string $footer,array $navigation,?string $canonical,bool $withLayout,bool $structured=false,bool $magazine=false):string
+    private function page(string $name,string $title,string $description,string $body,string $accent,string $footer,array $navigation,?string $canonical,bool $withLayout,bool $structured=false,bool $magazine=false,bool $related=false):string
     {
         $nav='';foreach($navigation as $link){$nav.='<a href="'.$this->e($link['path']).'">'.$this->e($link['label']).'</a>';}
         $canonicalTag = $canonical === null ? '' : '<link rel="canonical" href="'.$this->e($canonical).'">';
         $layoutStyles = $withLayout ? self::LAYOUT_STYLES : '';
         if ($magazine) $layoutStyles .= BlogMagazineLayout::styles();
+        if ($related) $layoutStyles .= '.blog-related{margin-block:2rem 1rem;padding:1rem 1.25rem;border:1px solid #d0d5dd;border-radius:12px}.blog-related h2{margin:0 0 .5rem;line-height:1.3}.blog-related ul{padding-inline-start:1.25rem;margin:.25rem 0}.blog-related li{padding:.16rem 0}.blog-related a{display:inline-flex;align-items:center;min-height:44px;max-width:100%}';
         if($structured)$layoutStyles.='.article-body-structured img{display:block;width:100%;max-width:100%;height:auto;max-height:576px;object-fit:contain}.article-body-structured figure{margin:24px 0}.article-body-structured figcaption{margin-top:8px;color:#40596b}.article-body-structured li{margin-block:8px}.article-body-structured :is(h2,h3){line-height:1.35}';
         return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.$this->e($title).'</title><meta name="description" content="'.$this->e($description).'">'.$canonicalTag.'<style>body{font:18px/1.6 system-ui,sans-serif;color:#182230;background:#fff;overflow-wrap:anywhere;max-width:960px;margin:auto;padding:24px}a{color:#124a83}a:focus-visible{outline:3px solid #182230;outline-offset:3px}nav{display:flex;flex-wrap:wrap;gap:16px}nav a{display:inline-flex;min-height:44px;align-items:center}header{border-bottom:4px solid '.$accent.'}img{max-width:100%;height:auto;max-height:480px;object-fit:contain}.article-body{white-space:pre-wrap;overflow-wrap:anywhere}article{margin:32px 0}footer{margin-top:40px}'
             . $layoutStyles . '</style></head><body><header><p>'.$this->e($name).'</p><nav aria-label="Website navigation">'.$nav.'</nav></header><main>'.$body.'</main><footer>'.$this->e($footer).'</footer></body></html>';
