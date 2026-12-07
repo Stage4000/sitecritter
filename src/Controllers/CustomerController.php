@@ -369,6 +369,11 @@ class CustomerController
             return $this->app->redirect('/login');
         }
 
+        $noteInput = $request->input('download_backup_note');
+        if ($noteInput !== null) {
+            return $this->savedBackupNote($user, $request, $noteInput);
+        }
+
         $service = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $request->route('id'));
 
         if (!$service) {
@@ -397,6 +402,7 @@ class CustomerController
 
         return $this->app->render('customer/service-detail', [
             'mail_action_feedback' => $mailFeedback,
+            'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),
             'showServiceInvoices' => !$this->app->auth()->inCustomerSupport(),
             'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply($service['dns_records'] ?? [], $request->input('dns_type'), $request->input('dns_host')),
             'domain_check_feedback' => $this->takeDomainCheckFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']),
@@ -409,6 +415,28 @@ class CustomerController
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
         ]);
+    }
+
+    /** @param array<mixed> $user */
+    private function savedBackupNote(array $user, Request $request, mixed $input): Response
+    {
+        $headers = ['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer',
+            'X-Content-Type-Options'=>'nosniff','X-Robots-Tag'=>'noindex, nofollow'];
+        if (!SiteConnectionController::canOfferWorkspace($user)) {
+            return new Response('Backup summaries require a direct customer session.', 403, $headers);
+        }
+        $serviceId = CustomerSupportGrants::id($request->route('id'));
+        $reference = CustomerSupportGrants::id($input);
+        if ($reference === null || $serviceId === null) {
+            return new Response('Saved backup record not found.', 404, $headers);
+        }
+        $service = $this->app->services()->forCustomer((int) $user['customer_id'], $serviceId);
+        $body = $service === null ? null : \App\Services\BackupRecoveryScope::savedRecordNote($service, $reference);
+        if ($body === null) {
+            return new Response('Saved backup record not found.', 404, $headers);
+        }
+        return new Response($body, 200, $headers + ['Content-Type'=>'text/plain; charset=utf-8',
+            'Content-Disposition'=>'attachment; filename="sitecritter-backup-' . $reference . '.txt"']);
     }
 
     public function enrollBuilder(Request $request): Response

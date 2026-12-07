@@ -32,6 +32,56 @@ final class BackupRecoveryScope
         return is_string($id) && preg_match('/\A[a-f0-9]{64}\z/', $id) === 1 ? $id : null;
     }
 
+    public static function savedCoverageLabel(mixed $summary): string
+    {
+        $coverage = is_array($summary) ? ($summary['coverage'] ?? null) : null;
+        $scope = is_array($coverage) ? ($coverage['scope'] ?? null) : null;
+        return match ($scope) {
+            self::BUILDER_METADATA => match ($coverage['builder_metadata'] ?? null) {
+                true => self::DESCRIPTION,
+                false => self::SERVICE_ONLY_DESCRIPTION,
+                default => 'Coverage for this backup is not recorded. Ask support before relying on it for recovery.',
+            },
+            CheckedBuilderReleaseBackup::SCOPE => self::CHECKED_DESCRIPTION,
+            default => 'Coverage for this backup is not recorded. Ask support before relying on it for recovery.',
+        };
+    }
+
+    /** @param array<mixed> $service The already authorized service record. */
+    public static function savedRecordNote(array $service, int $reference): ?string
+    {
+        $entries = is_array($service['backups'] ?? null) ? $service['backups'] : [];
+        foreach ($entries as $entry) {
+            if (!is_array($entry) || CustomerSupportGrants::id($entry['id'] ?? null) !== $reference) {
+                continue;
+            }
+            $status = match ($entry['status'] ?? null) {
+                'completed' => 'Completed on record',
+                'failed' => 'Failed',
+                'queued' => 'Queued',
+                'running' => 'Running',
+                default => 'Unavailable',
+            };
+            $lines = ['SiteCritter saved backup summary', 'Backup reference #' . $reference, 'Status: ' . $status];
+            $recorded = \App\Support\SavedTimestamp::parse($entry['created_at'] ?? null);
+            if ($recorded !== null) {
+                $lines[] = 'Recorded: ' . $recorded->format('Y-m-d H:i:s') . ' UTC';
+            }
+            if ($status === 'Completed on record') {
+                $summary = $entry['content_summary'] ?? null;
+                $lines[] = 'Recorded coverage: ' . self::savedCoverageLabel($summary);
+                $hasIntegrity = is_array($summary) && BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null);
+                $lines[] = $hasIntegrity ? 'Integrity metadata: on record; not checked by this download.'
+                    : 'Integrity metadata: no usable record.';
+            } else {
+                $lines[] = 'No completed backup is confirmed by this record.';
+            }
+            $lines[] = 'This summary does not check backup files, perform a restore, or verify live recovery.';
+            return implode("\n", $lines) . "\n";
+        }
+        return null;
+    }
+
     /** @return array<string, bool|string> */
     public static function coverage(bool $hasWebsite): array
     {

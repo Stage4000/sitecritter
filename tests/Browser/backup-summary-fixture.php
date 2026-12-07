@@ -15,6 +15,7 @@ $older = ['id' => 41, 'status' => 'completed', 'created_at' => '2026-12-01 05:00
 $failed = ['id' => 42, 'status' => 'failed', 'created_at' => '2026-12-02 05:00:00', 'last_error' => 'SQL error: /private/fixture/site.backup'] + $base;
 $queued = ['status' => 'queued', 'created_at' => '2026-12-02 05:00:00'] + $base;
 $manual_backup_pending = $scenario === 'pending';
+$showSavedBackupDownloads = $scenario !== 'email';
 $older['content_summary'] = ['coverage' => \App\Services\BackupRecoveryScope::coverage(true)];
 $serviceOnly = ['id' => 40, 'content_summary' => ['coverage' => \App\Services\BackupRecoveryScope::coverage(false)]] + $older;
 $unknown = ['id' => 39, 'content_summary' => []] + $older;
