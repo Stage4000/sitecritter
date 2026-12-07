@@ -682,7 +682,7 @@ class CustomerController
         try {
             $service = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $request->route('id'));
 
-            if (!$service) {
+            if ($service === null) {
                 throw new RuntimeException('Service not found.');
             }
 
