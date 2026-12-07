@@ -5,6 +5,7 @@ require dirname(__DIR__) . '/bootstrap.php';
 
 $scenario = $argv[1] ?? '';
 $backupReferenceInput = $argv[2] ?? null;
+$restoreReferenceInput = $argv[3] ?? null;
 if (!in_array($scenario, ['failure', 'pending', 'completed', 'custom', 'email'], true)) { exit(1); }
 
 $_SESSION = ['_csrf_token' => 'synthetic-backup-summary'];
