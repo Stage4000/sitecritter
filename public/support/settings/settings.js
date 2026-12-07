@@ -5,7 +5,7 @@ function clear(){epoch++;user=0;csrf='';workspace=0;version=0;detail=null;loaded
  for(const id of ['setup','detail'])$(id).hidden=true;
  for(const id of ['name','create-name','site-name','origin','embed'])$(id).value='';
  for(const id of ['workspace','member','site','members'])$(id).replaceChildren();
- $('preview').hidden=true;$('workspace-title').textContent='Workspace settings';
+ $('preview').hidden=true;$('launcher-mode').value='floating';$('launcher-mode').disabled=true;$('workspace-title').textContent='Workspace settings';
 }
 function option(value,text){const e=document.createElement('option');e.value=String(value);e.textContent=text;return e}
 async function api(action,data={},get=false){
@@ -36,11 +36,17 @@ async function load(keep=false){
 }
 function siteFields(){const s=detail?.sites.find(s=>String(s.id)===$('site').value);
  $('site-name').value=s?.name||'';$('origin').value=s?.origin||'';$('color').value=s?.color||'#17654b';$('site-enabled').checked=Boolean(Number(s?.enabled));
- $('embed').value=s?'<a data-sitecritter-support="'+s.public_key+'" href="'+location.origin+'/support-widget.php?site='+s.public_key+'" target="_blank" rel="noopener noreferrer">Contact support</a>\n<script async src="'+location.origin+'/support/embed.js" data-site="'+s.public_key+'"></script>':'';
+ embedCode(s);
  $('preview').hidden=!s||!Number(s.enabled)||!detail.workspace.enabled;
  if(s)$('preview').href='/support-widget.php?site='+encodeURIComponent(s.public_key);
  $('preview-note').textContent=s&&Number(s.enabled)&&detail.workspace.enabled?'This preview uses the same public widget as the embed.':'Enable both the workspace and the selected site before previewing the widget.';
 }
+function embedCode(s=detail?.sites.find(s=>String(s.id)===$('site').value)){
+ $('launcher-mode').disabled=!s;
+ const launcher=$('launcher-mode').value==='links-only'?' data-launcher="links-only"':'';
+ $('embed').value=s?'<a data-sitecritter-support="'+s.public_key+'" href="'+location.origin+'/support-widget.php?site='+s.public_key+'" target="_blank" rel="noopener noreferrer">Contact support</a>\n<script async src="'+location.origin+'/support/embed.js" data-site="'+s.public_key+'"' + launcher + '></script>':'';
+}
+$('launcher-mode').onchange=()=>embedCode();
 async function digest(value){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value))))].map(n=>n.toString(16).padStart(2,'0')).join('')}
 async function change(action,data,form){
  if(saving)return;if(action!=='create-workspace'&&(!workspace||loadedWorkspace!==workspace||$('detail').hidden)){say('Open the selected workspace before saving its settings.',true);return}if(needsReload){say('Reload current settings before saving again. Your inputs are kept.',true);return}if(!$('password').reportValidity())return;

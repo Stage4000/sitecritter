@@ -172,6 +172,19 @@ final class StoreCatalogPublicationService
         });
     }
 
+    /** Return an existing approved visitor address for the current owner. Never prepares a publication. */
+    public function approvedLinkForBuilder(int $customer, int $service, int $actor): ?string
+    {
+        $site = $this->owned($customer, $service, $actor, '', true);
+        if (!$this->canPublish($site)) { return null; }
+        // Metadata-only first: private/draft keys are never returned to the Builder.
+        $key = $this->query('SELECT public_key FROM store_catalog_publications
+            WHERE website_id=:website AND service_id=:service AND customer_id=:customer AND state=\'published\'',
+            ['website'=>(int)$site['id'],'service'=>$service,'customer'=>$customer])->fetchColumn();
+        if (!is_string($key) || $this->publicCatalog($key) === null) { return null; }
+        return StoreCatalogUrls::publicUrl($this->app->config('url'), $key);
+    }
+
     /** @return array<mixed>|null */
     public function publicCatalog(string $key): ?array
     {

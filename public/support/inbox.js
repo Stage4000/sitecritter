@@ -6,12 +6,12 @@ const isTicketNumberSearch=value=>/^#[1-9][0-9]*$/.test(value);
 const panelSurface=document.querySelector('[data-support-surface=admin-panel]')!==null;
 let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch=0,notify=false,quiet=false,known=new Map(),booted=false,pending=null,activeUser=0,rendered=new Set();
 let ticketDirty=false,ticketConflict=false,editVersion=0;
-let notificationProblem=false,deviceCursor='',deviceBusy=false;
+let notificationProblem=false,deviceCursor='',deviceBusy=false,deviceReadVersion=0;
 let notificationGeneration=0,visibleNotification=null;
 let hoursScope=null,scheduledHours=null;
 let filterScope=null,savedQueueFilters=null;
 let moreHistoryRequest=null;
-let inboxBefore=0,nextInboxBefore=0,inboxStatus='',inboxSearch='',inboxAssignment='',inboxReading='';
+let inboxBefore=0,nextInboxBefore=0,inboxStatus='',inboxSearch='',inboxAssignment='',inboxReading='',inboxOrder='';
 const batchTriage=$('support-batch')?new SupportBatchTriage({api,reload:loadInbox,canMutate:()=>!busy&&!pending}):{sync(){},clearPrivate(){}};
 const pendingGuidance='Reply confirmation is pending. Use Send with the original text and Internal note setting to retry safely. Polling does not resend replies.';
 const state=(text,error=false)=>{
@@ -52,7 +52,7 @@ function choices(id,rows,empty,force=false){
  select.value=selected;
 }
 async function loadInbox(){
- const generation=epoch,result=await api('inbox',{...(inboxBefore?{before:inboxBefore}:{}),status:inboxStatus,assignment:inboxAssignment,reading:inboxReading,...(inboxSearch?{search:inboxSearch}:{})},true);
+ const generation=epoch,result=await api('inbox',{...(inboxBefore||{}),...(inboxOrder?{order:inboxOrder}:{}),status:inboxStatus,assignment:inboxAssignment,reading:inboxReading,...(inboxSearch?{search:inboxSearch}:{})},true);
  if(generation!==epoch)return;
  const changedUser=activeUser&&activeUser!==Number(result.user_id);
  if(changedUser)clearPrivate('Select a ticket');
@@ -64,9 +64,12 @@ async function loadInbox(){
  selfAssignmentControl();
  deviceControls(result);
  $('inbox-empty').hidden=result.tickets.length>0||Boolean(inboxSearch);
- $('inbox-empty').textContent=inboxBefore?'No older tickets match this filter.':'No tickets match this filter.';
- nextInboxBefore=result.tickets.length===100?Math.min(...result.tickets.map(ticket=>Number(ticket.id))):0;
+ $('inbox-empty').textContent=inboxBefore?(inboxOrder==='activity'?'No more tickets match this filter.':'No older tickets match this filter.'):'No tickets match this filter.';
+ const last=result.tickets.at(-1);
+ nextInboxBefore=result.tickets.length===100?{before:last.id,...(inboxOrder==='activity'?{before_activity:last.updated_at}:{})}:0;
  $('older-tickets').disabled=!nextInboxBefore;$('newest-tickets').disabled=!inboxBefore;
+ $('older-tickets').textContent=inboxOrder==='activity'?'Next page':'Older tickets';
+ $('newest-tickets').textContent=inboxOrder==='activity'?'First page':'Newest tickets';
  csrf=result.csrf;batchTriage.sync(workspace+':'+activeUser,result.tickets,result.agents);let unreadTickets=0,newUnreadTickets=0;const previousButtons=new Map([...$('inbox').children].map(button=>[button.dataset.ticketId,button])),buttons=[];
  for(const ticket of result.tickets){
   const key=String(ticket.id),button=previousButtons.get(key)||node('button','');
@@ -103,11 +106,15 @@ async function loadInbox(){
  booted=true;
  // Insert new tickets without replacing a focused existing control. Skipping
  // the whole list while focused would hide incoming tickets indefinitely.
+ const focusedTicket=document.activeElement?.parentElement===$('inbox')?document.activeElement:null;
  for(let index=0;index<buttons.length;index++){
   const current=$('inbox').children[index];if(current!==buttons[index])$('inbox').insertBefore(buttons[index],current||null);
  }
  for(const old of [...$('inbox').children])if(!buttons.includes(old)){
   const focused=old===document.activeElement;old.remove();if(focused)buttons[0]?.focus();
+ }
+ if(focusedTicket&&buttons.includes(focusedTicket)&&document.activeElement!==focusedTicket){
+  focusedTicket.focus({preventScroll:true});
  }
  if(pending)state(pendingGuidance,true);
  else if(ticketConflict)state('Ticket changed. Reload ticket settings before trying again. Your reply draft is kept.',true);
@@ -216,11 +223,11 @@ async function poll(){
  if(!workspace||busy)return;busy=true;
  try{await loadInbox();await loadHistory()}catch(e){state(e.message+(pending?' '+pendingGuidance:''),true)}finally{busy=false}
 }
-async function ticketPage(before,status=inboxStatus,assignment=inboxAssignment,reading=inboxReading){
- if(busy)return;busy=true;const previous=inboxBefore,previousStatus=inboxStatus,previousAssignment=inboxAssignment,previousReading=inboxReading,wasBooted=booted;inboxBefore=before;inboxStatus=status;inboxAssignment=assignment;inboxReading=reading;booted=false;const generation=++epoch;
- try{await loadInbox();return generation===epoch}catch(error){if(generation===epoch){inboxBefore=previous;inboxStatus=previousStatus;inboxAssignment=previousAssignment;inboxReading=previousReading;$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;$('ticket-filter-reading').value=inboxReading;booted=wasBooted;state(error.message,true)}}finally{busy=false}
+async function ticketPage(before,status=inboxStatus,assignment=inboxAssignment,reading=inboxReading,order=inboxOrder){
+ if(busy)return;busy=true;const previous=inboxBefore,previousStatus=inboxStatus,previousAssignment=inboxAssignment,previousReading=inboxReading,previousOrder=inboxOrder,wasBooted=booted;inboxBefore=before;inboxStatus=status;inboxAssignment=assignment;inboxReading=reading;inboxOrder=order;booted=false;const generation=++epoch;
+ try{await loadInbox();return generation===epoch}catch(error){if(generation===epoch){inboxBefore=previous;inboxStatus=previousStatus;inboxAssignment=previousAssignment;inboxReading=previousReading;inboxOrder=previousOrder;$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;$('ticket-filter-reading').value=inboxReading;$('ticket-order').value=inboxOrder;booted=wasBooted;state(error.message,true)}}finally{busy=false}
 }
-$('ticket-filter-form').onsubmit=e=>{e.preventDefault();if(busy){$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;$('ticket-filter-reading').value=inboxReading;state('Inbox updates are loading. Try the filter again in a moment.');return}ticketPage(0,$('ticket-filter-status').value,$('ticket-filter-assignment').value,$('ticket-filter-reading').value)};
+$('ticket-filter-form').onsubmit=e=>{e.preventDefault();if(busy){$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;$('ticket-filter-reading').value=inboxReading;$('ticket-order').value=inboxOrder;state('Inbox updates are loading. Try the filter again in a moment.');return}ticketPage(0,$('ticket-filter-status').value,$('ticket-filter-assignment').value,$('ticket-filter-reading').value,$('ticket-order').value)};
 $('older-tickets').onclick=()=>{if(nextInboxBefore)ticketPage(nextInboxBefore)};
 $('newest-tickets').onclick=()=>ticketPage(0);
 async function searchTickets(value,resetFilters=false){
@@ -228,8 +235,8 @@ async function searchTickets(value,resetFilters=false){
  const search=value.trim();
  if(new TextEncoder().encode(search).length>160){state('Search text must be at most 160 UTF-8 bytes.',true);return}
  const previous=inboxSearch,previousBefore=inboxBefore,wasBooted=booted;
- const previousFilters=[inboxStatus,inboxAssignment,inboxReading];
- if(resetFilters){inboxStatus="";inboxAssignment="";inboxReading=""}
+ const previousFilters=[inboxStatus,inboxAssignment,inboxReading,inboxOrder];
+ if(resetFilters){inboxStatus="";inboxAssignment="";inboxReading="";inboxOrder=""}
  busy=true;inboxSearch=search;inboxBefore=0;booted=false;epoch++;const generation=epoch;
  $('apply-search').disabled=true;$('clear-search').disabled=true;
  try{
@@ -237,13 +244,13 @@ async function searchTickets(value,resetFilters=false){
   if(generation===epoch){
    $('ticket-search').value=inboxSearch;
    if(resetFilters){
-    for(const id of ['ticket-filter-status','ticket-filter-assignment','ticket-filter-reading'])$(id).value='';
+    for(const id of ['ticket-filter-status','ticket-filter-assignment','ticket-filter-reading','ticket-order'])$(id).value='';
     if(document.activeElement===$('reset-staff-queue'))$('ticket-search').focus();
    }
    state((resetFilters?'Queue filters reset. ':inboxSearch?'Ticket search applied. ':'Search cleared. ')+count+' tickets on this page.');
   }
  }catch(error){
-  if(generation===epoch){inboxSearch=previous;inboxBefore=previousBefore;[inboxStatus,inboxAssignment,inboxReading]=previousFilters;booted=wasBooted;$('ticket-search').value=previous;state(error.message,true)}
+  if(generation===epoch){inboxSearch=previous;inboxBefore=previousBefore;[inboxStatus,inboxAssignment,inboxReading,inboxOrder]=previousFilters;booted=wasBooted;$('ticket-search').value=previous;state(error.message,true)}
  }finally{
   busy=false;$('apply-search').disabled=false;$('clear-search').disabled=!inboxSearch;
  }
@@ -261,7 +268,7 @@ $('workspace-form').onsubmit=async e=>{
  batchTriage.clearPrivate();
  stopNotifications();clearUnreadState();clearSavedQueueFilterView();
  clearQuietHoursView();
- clearSearch();clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
+ clearSearch();clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';inboxOrder='';$('ticket-order').value='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();clearHistoryPage();$('body').value='';$('internal').checked=false;updateReplyMode();$('subject').textContent='Select a ticket';$('ticket-reference').textContent='';$('ticket-reference').hidden=true;resetTicketHandoff();
  workspace=Number($('workspace').value);if(!Number.isSafeInteger(workspace)||workspace<1)return;
@@ -350,19 +357,24 @@ function clearPrivate(heading,forgetLink=true){
  if(forgetLink)clearTicketLink();
  if($('support-configuration'))$('support-configuration').hidden=true;
  $('reply').querySelector('button').disabled=false;
- clearSearch();epoch++;conversation=0;cursor=0;pending=null;known.clear();rendered.clear();booted=false;activeUser=0;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
+ clearSearch();epoch++;conversation=0;cursor=0;pending=null;known.clear();rendered.clear();booted=false;activeUser=0;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';inboxOrder='';$('ticket-order').value='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();clearHistoryPage();$('body').value='';$('subject').textContent=heading;$('internal').checked=false;updateReplyMode();$('ticket-reference').textContent='';$('ticket-reference').hidden=true;resetTicketHandoff();
  $('workspace').replaceChildren(option('','Choose a support workspace'));$('assigned').replaceChildren(option('','Unassigned'));
  clearDeviceView();$('remember').disabled=true;$('manage-devices').disabled=true;$('support-signin').hidden=false;
 }
 function clearDeviceView(){
+ deviceReadVersion++;
  $('device-password').value='';$('device-list').replaceChildren();$('devices').hidden=true;
  $('device-status').textContent='';deviceCursor='';$('more-devices').hidden=true;
 }
-async function loadDevices(before=''){
- const generation=epoch,result=await api('devices',{before},true);
- if(generation!==epoch)return;
+async function loadDevices(before='',afterWrite=false){
+ if(deviceBusy&&!afterWrite)return;
+ const generation=epoch,read=++deviceReadVersion;
+ let result;
+ try{result=await api('devices',{before},true)}
+ catch(error){if(generation!==epoch||read!==deviceReadVersion)return;throw error}
+ if(generation!==epoch||read!==deviceReadVersion)return;
  if(Number(result.user_id)!==activeUser){clearPrivate('Account changed. Reload support to continue.');state('Account changed. Reload support to continue.',true);return}
  $('device-list').replaceChildren();deviceCursor=result.cursor;$('more-devices').hidden=!result.has_more;
  for(const device of result.devices){
@@ -382,14 +394,15 @@ async function deviceChange(action,data={}){
  if(deviceBusy)return;
  if(!$('device-form').reportValidity())return;
  const password=$('device-password').value;$('device-password').value='';
- const generation=epoch;deviceBusy=true;
+ const generation=epoch,write=++deviceReadVersion;deviceBusy=true;
  try{
   await api(action,{...data,password});
-  if(generation!==epoch)return;
-  await loadDevices();
+  if(generation!==epoch||write!==deviceReadVersion)return;
+  await loadDevices('',true);
+  if(generation!==epoch||$('devices').hidden)return;
   $('device-status').textContent=action==='remember'?'This private device is remembered.':
    action==='revoke-other-devices'?'Other remembered support devices are signed out. Your SiteCritter login continues.':'Remembered support device signed out. Your SiteCritter login continues.';
- }catch(error){if(generation===epoch)$('device-status').textContent=error.status?error.message:'Device change could not be confirmed. Refresh your device list before trying again.'}
+ }catch(error){if(generation===epoch&&!$('devices').hidden)$('device-status').textContent=error.status?error.message:'Device change could not be confirmed. Refresh your device list before trying again.'}
  finally{deviceBusy=false}
 }
 $('manage-devices').onclick=showDevices;

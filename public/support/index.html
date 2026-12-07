@@ -82,6 +82,9 @@
                     <select id="ticket-filter-assignment"><option value="">All assignments</option><option value="mine">Assigned to me</option><option value="unassigned">Unassigned</option></select>
                     <label for="ticket-filter-reading">Ticket reading state</label>
                     <select id="ticket-filter-reading"><option value="">All reading states</option><option value="unread">Unread for me</option><option value="read">Read for me</option></select>
+                    <label for="ticket-order">Ticket order</label>
+                    <select id="ticket-order" aria-describedby="ticket-order-help"><option value="">Newest tickets first</option><option value="activity">Latest activity first</option></select>
+                    <p id="ticket-order-help" class="support-hint">Latest activity includes replies and updates to the ticket.</p>
                     <button type="submit">Filter tickets</button>
                 </form>
                 <div id="saved-queue-filters" hidden>
@@ -207,6 +210,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=queue-filters-1"></script>
+    <script type="module" src="inbox.js?v=queue-filters-activity-1"></script>
 </body>
 </html>
