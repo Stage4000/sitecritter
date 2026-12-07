@@ -491,6 +491,7 @@ class CustomerController
             'service' => $service,
             'domainSearch' => $domainSearch,
             'connectedDomains' => $connectedDomains,
+            'backupPageInput' => $request->input('backup_page'),
             'backupReferenceInput' => $request->input('backup_reference'),
             'restoreReferenceInput' => $request->input('restore_reference'),
             'emailDirectoryFilters' => \App\Services\EmailDirectorySearch::apply($service, $request->input('mailbox_search'), $request->input('forwarder_search'), $request->input('mailbox_state'), $request->input('mailbox_domain')),

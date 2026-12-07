@@ -6,7 +6,8 @@ require dirname(__DIR__) . '/bootstrap.php';
 $scenario = $argv[1] ?? '';
 $backupReferenceInput = $argv[2] ?? null;
 $restoreReferenceInput = $argv[3] ?? null;
-if (!in_array($scenario, ['failure', 'pending', 'completed', 'custom', 'email'], true)) { exit(1); }
+$backupPageInput = $argv[4] ?? null;
+if (!in_array($scenario, ['failure', 'pending', 'completed', 'custom', 'email', 'paged'], true)) { exit(1); }
 
 $_SESSION = ['_csrf_token' => 'synthetic-backup-summary'];
 $base = ['backup_type' => 'manual', 'storage_path' => null, 'size_bytes' => null, 'last_error' => null];
@@ -29,6 +30,13 @@ $service = ['id' => 10, 'website' => $recordOnly ? null : ['id' => 11],
         ['id' => 8, 'backup_id' => 999, 'status' => 'completed', 'created_at' => '2026-12-01 08:00:00'],
         ['id' => 6, 'backup_id' => 38, 'status' => 'completed', 'created_at' => '2026-11-30 08:00:00'],
     ]];
+if ($scenario === 'paged') {
+    $recentFailures = [];
+    foreach (range(65, 48) as $reference) {
+        $recentFailures[] = ['id' => $reference] + $failed;
+    }
+    $service['backups'] = [...$recentFailures, ...$service['backups']];
+}
 ?>
 <!doctype html>
 <html lang="en">
