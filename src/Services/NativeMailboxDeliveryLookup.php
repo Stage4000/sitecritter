@@ -80,7 +80,7 @@ final class NativeMailboxDeliveryLookup
         $recipient = $local . '@' . $host;
         $credentialColumn = $readCredential ? ', m.password_hash' : '';
         $lookup = $this->primary->prepare(
-            "SELECT m.id AS mailbox_id, m.email_address, m.local_part, m.quota_mb${credentialColumn},
+            "SELECT m.id AS mailbox_id, m.email_address, m.local_part, m.quota_mb{$credentialColumn},
                     e.id AS email_service_id, e.customer_id, d.id AS domain_id, d.domain_name
              FROM mailboxes m
              JOIN services e ON e.id = m.service_id
