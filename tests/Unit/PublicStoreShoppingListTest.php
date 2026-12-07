@@ -18,7 +18,7 @@ return [
             $query = ['version'=>$version, 'qty'=>[100=>'2',101=>'1',102=>'99'], 'choice'=>[100=>'200']];
             [$status,$headers,$body] = $f->dispatch('GET',$path,[],$query);
             test_assert_same(200,$status);
-            foreach (['Option &lt;200&gt;', 'Quantity: 2', 'Option price not listed', 'Priced items subtotal: 9899999999.01 USD',
+            foreach (['Option &lt;200&gt;', 'Quantity: 2', 'Merchandise subtotal: 9900000023.69 USD', '12.34 USD each for any listed option',
                 '0.00 USD', 'No payment is taken', 'value="99"'] as $text) {
                 test_assert_true(str_contains($body,$text), 'Expected shopping list text ' . $text);
             }
@@ -31,7 +31,12 @@ return [
             test_assert_same($status,$head);
             test_assert_same($headers,$headHeaders);
             test_assert_same('', $empty);
-            $f->pdo->exec("UPDATE website_store_products SET name='PRIVATE_FUTURE',price_usd=1.00,revision=2 WHERE id=102");
+            $variantOnly = ['version'=>$version, 'qty'=>[100=>'2'], 'choice'=>[100=>'200']];
+            [$variantCode,,$variantBody] = $f->dispatch('GET',$path,[],$variantOnly);
+            test_assert_same(200,$variantCode);
+            test_assert_true(str_contains($variantBody,'Merchandise subtotal: 24.68 USD'));
+            $f->pdo->exec("UPDATE website_store_products SET name='PRIVATE_FUTURE',price_usd=1.00,revision=2 WHERE id IN (100,102)");
+            test_assert_same($variantBody,$f->dispatch('GET',$path,[],$variantOnly)[2]);
             test_assert_same($body,$f->dispatch('GET',$path,[],$query)[2]);
             test_assert_same(0,$f->identityRefreshes);
             test_assert_same($before,[$f->rows('store_catalog_publications'), $f->rows('store_catalog_publication_media'), $f->rows('audit_logs')]);

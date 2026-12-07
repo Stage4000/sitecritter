@@ -9,7 +9,7 @@ final class StoreCatalogShoppingListRenderer
 {
     /**
      * @param list<array<string,mixed>> $products
-     * @param array{quantities:array<int,int>,options:array<int,int>,problemIds:list<int>,lines:list<array{name:string,quantity:int,option:?string,amount:?string}>,subtotal:?string,unpriced:bool} $list
+     * @param array{quantities:array<int,int>,options:array<int,int>,problemIds:list<int>,lines:list<array{name:string,quantity:int,option:?string,amount:string}>,subtotal:?string} $list
      */
     public function render(string $key, int $revision, string $site, array $products, array $list, ?string $notice): string
     {
@@ -59,11 +59,10 @@ final class StoreCatalogShoppingListRenderer
                 <?php foreach ($list['lines'] as $line): ?><li>
                     <strong><?= $e($line['name']) ?></strong>
                     <span>Quantity: <?= $line['quantity'] ?><?= $line['option'] === null ? '' : ' · ' . $e($line['option']) ?></span>
-                    <span><?= $line['amount'] === null ? 'Option price not listed' : $e($line['amount']) . ' USD' ?></span>
+                    <span><?= $e($line['amount']) ?> USD</span>
                 </li><?php endforeach; ?>
             </ul>
-            <?php if ($list['subtotal'] !== null): ?><p class="subtotal"><strong><?= $list['unpriced'] ? 'Priced items subtotal' : 'Merchandise subtotal' ?>: <?= $e($list['subtotal']) ?> USD</strong></p><?php endif; ?>
-            <?php if ($list['unpriced']): ?><p>Option prices aren’t listed in this catalog and aren’t included in the estimate.</p><?php endif; ?>
+            <?php if ($list['subtotal'] !== null): ?><p class="subtotal"><strong>Merchandise subtotal: <?= $e($list['subtotal']) ?> USD</strong></p><?php endif; ?>
             <p class="muted">Prices shown are from the approved catalog. No payment is taken.</p>
         </section>
     <?php endif; ?>
@@ -76,7 +75,8 @@ final class StoreCatalogShoppingListRenderer
             ?>
             <fieldset class="card">
                 <legend><?= $e($product['name']) ?></legend>
-                <?php if ($product['options'] === []): ?><p><?= $e($product['price']) ?> USD each</p><?php else: ?>
+                <p><?= $e($product['price']) ?> USD each<?= $product['options'] === [] ? '' : ' for any listed option' ?></p>
+                <?php if ($product['options'] !== []): ?>
                     <label for="choice-<?= $id ?>">Option</label>
                     <select id="choice-<?= $id ?>" name="choice[<?= $id ?>]"<?= $problem ? ' aria-invalid="true" aria-describedby="choice-note-' . $id . '"' : '' ?>>
                         <option value="">Choose an option</option>

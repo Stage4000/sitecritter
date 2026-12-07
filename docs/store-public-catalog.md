@@ -24,10 +24,10 @@ StoreCatalogOwnerTest.php and StoreCatalogPublicationTest.mjs use actual applica
 
 The approved public catalog links to a script-free shopping-list planner. A
 visitor can enter quantities of up to 99 units per published item and choose
-among its published options. The estimate uses integer USD cents for simple
-products; the approved publication does not contain option-level prices, so
-those lines are explicitly left unpriced and excluded from the subtotal. No
-tax, shipping, stock or availability is inferred.
+among its published options. Options inherit their product's approved price,
+as in the panel, and the planner calculates the entire subtotal in integer USD
+cents. A private edit cannot change an approved estimate. No tax, shipping,
+stock or availability is inferred.
 
 The form carries the current public revision and only catalog item/option
 IDs and quantities. It has no name, contact, account or payment inputs;

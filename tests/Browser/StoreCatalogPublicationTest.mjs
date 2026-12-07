@@ -116,9 +116,9 @@ for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])tes
     await option.selectOption('200');
     await activate(visitor,calculate);
     const estimate=visitor.getByRole('region',{name:'Your merchandise estimate',exact:true});
-    await estimate.getByText('Priced items subtotal: 199999999.98 USD',{exact:true}).waitFor();
+    await estimate.getByText('Merchandise subtotal: 200000012.32 USD',{exact:true}).waitFor();
     await estimate.getByText('Quantity: 1 · Option <200>',{exact:true}).waitFor();
-    await estimate.getByText('Option price not listed',{exact:true}).waitFor();
+    await estimate.getByText('12.34 USD',{exact:true}).waitFor();
     assert.equal(await option.inputValue(),'200');
     assert.deepEqual(responses.at(-1).publications,beforeList);
     const savedListUrl=visitor.url();
@@ -154,7 +154,7 @@ for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])tes
     assert.equal(await visitor.locator('img').count(),0);assert.equal((await fixture({path:approvedPhoto,actor:null})).status,404);
     const replacedList=await fixture({path:savedListUrl.replace(origin,''),actor:null});
     assert.equal(replacedList.status,409);assert.match(replacedList.body,/catalog version changed/);
-    assert.doesNotMatch(replacedList.body,/Your merchandise estimate|199999999\.98/);
+    assert.doesNotMatch(replacedList.body,/Your merchandise estimate|200000012\.32/);
 
     await page.locator('.store-catalog-help>summary').filter({hasText:'Withdraw public catalog'}).press('Enter');
     await page.getByRole('checkbox',{name:/Remove this public copy from visitor access/}).check();

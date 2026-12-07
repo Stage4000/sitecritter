@@ -11,7 +11,7 @@ final class StoreCatalogShoppingList
 {
     /**
      * @param list<array<string,mixed>> $products validated public snapshot only
-     * @return array{quantities:array<int,int>,options:array<int,int>,problemIds:list<int>,lines:list<array{name:string,quantity:int,option:?string,amount:?string}>,subtotal:?string,unpriced:bool}
+     * @return array{quantities:array<int,int>,options:array<int,int>,problemIds:list<int>,lines:list<array{name:string,quantity:int,option:?string,amount:string}>,subtotal:?string}
      */
     public static function calculate(array $products, mixed $rawQuantities, mixed $rawOptions): array
     {
@@ -21,8 +21,6 @@ final class StoreCatalogShoppingList
         $problemIds = [];
         $lines = [];
         $subtotal = 0;
-        $priced = false;
-        $unpriced = false;
         foreach ($products as $product) {
             $id = $product['id'];
             $quantity = $quantities[$id] ?? 0;
@@ -47,24 +45,17 @@ final class StoreCatalogShoppingList
             if ($quantity === 0) {
                 continue;
             }
-            $amount = null;
-            if ($optionName === null) {
-                [$dollars, $cents] = explode('.', UsdAmount::decimal($product['price']));
-                // A nonnegative decimal(10,2) times at most 99 × 50 fits 64-bit integer cents.
-                $line = ((int)$dollars * 100 + (int)$cents) * $quantity;
-                $subtotal += $line;
-                $amount = self::decimal($line);
-                $priced = true;
-            } else {
-                // The public snapshot intentionally contains no option-specific prices.
-                $unpriced = true;
-            }
-            $lines[] = ['name'=>$product['name'], 'quantity'=>$quantity, 'option'=>$optionName, 'amount'=>$amount];
+            // Approved variants inherit the approved product price. Validate the
+            // chosen option first, and never fetch a newer private draft price.
+            [$dollars, $cents] = explode('.', UsdAmount::decimal($product['price']));
+            // A nonnegative decimal(10,2) times at most 99 × 50 fits 64-bit integer cents.
+            $line = ((int)$dollars * 100 + (int)$cents) * $quantity;
+            $subtotal += $line;
+            $lines[] = ['name'=>$product['name'], 'quantity'=>$quantity, 'option'=>$optionName, 'amount'=>self::decimal($line)];
         }
         return ['quantities'=>$quantities, 'options'=>$options, 'problemIds'=>$problemIds,
             'lines'=>$problemIds === [] ? $lines : [],
-            'subtotal'=>$priced && $problemIds === [] ? self::decimal($subtotal) : null,
-            'unpriced'=>$unpriced && $problemIds === []];
+            'subtotal'=>$lines !== [] && $problemIds === [] ? self::decimal($subtotal) : null];
     }
 
     /**
