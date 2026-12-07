@@ -103,6 +103,10 @@ final class BlogReleaseRenderer
         $archiveCards = [];
         $slugs=[];$files=[];$bindings=[];$index='';
         foreach ($articles as $article) {
+            if (!is_int($article['id'] ?? null) || !is_array($article['content'] ?? null)
+                || !is_string($article['content']['slug'] ?? null)) {
+                throw new DomainException('Invalid approved article identity.');
+            }
             $content = $article['content'];
             $slug = $content['slug'];
             if (isset($slugs[$slug]) || self::isReservedArticleSlug($slug) || ($prepared && $slug === 'media')) {
@@ -131,7 +135,8 @@ final class BlogReleaseRenderer
                 : $heading . $image;
             if ($magazine) $intro = '<div class="blog-magazine-intro"><div>' . $heading . '</div>' . $image . '</div>';
             $summary = '<p>' . $this->e($content['summary']) . '</p>';
-            $related = $topicPath === null ? '' : $this->moreInTopic($topics[$topicPath], $articles, $article['id']);
+            $related = $topicPath === null || !isset($topics[$topicPath]) ? ''
+                : $this->moreInTopic($topics[$topicPath], $articles, $article['id']);
             $body = ($magazine ? '<article class="blog-article-magazine">' : '<article>') . $intro . $summary . '<div class="'.(is_array($content['body'])?'article-body-structured':'article-body').'">' . BlogArticleBody::html($content['body'],array_map(static fn(array $image):string=>$image['path'],$article['inline_media']),true)
                 . '</div></article>' . $related . '<p><a href="/blog/">All articles</a></p>';
             $files[$prefix . $slug . '/index.html'] = $this->page(
@@ -215,14 +220,26 @@ final class BlogReleaseRenderer
 
     /**
      * @param array{label:string,article_ids:list<int>} $topic
-     * @param array<int,array<mixed>> $articles already validated checked release only
+     * @param array<array-key,array<mixed>> $articles already validated checked release only
      */
     private function moreInTopic(array $topic, array $articles, int $articleId): string
     {
         $links = '';
-        foreach (array_slice(array_values(array_diff($topic['article_ids'], [$articleId])), 0, 3) as $id) {
+        $count = 0;
+        foreach ($topic['article_ids'] as $id) {
+            if ($id === $articleId) {
+                continue;
+            }
+            if (!is_array($articles[$id]['content'] ?? null)
+                || !is_string($articles[$id]['content']['slug'] ?? null)
+                || !is_string($articles[$id]['content']['title'] ?? null)) {
+                throw new DomainException('Invalid approved related article.');
+            }
             $content = $articles[$id]['content'];
             $links .= '<li><a href="/blog/' . $this->e($content['slug']) . '/">' . $this->e($content['title']) . '</a></li>';
+            if (++$count === 3) {
+                break;
+            }
         }
         if ($links === '') {
             return '';
