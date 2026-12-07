@@ -1,0 +1,95 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\NativeMailboxDeliveryLookup;
+
+$fixture = static function (): array {
+    // Fail loudly if fixture SQL drifts. There are no live recipients or credentials.
+    $pdo = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY, customer_id INTEGER, service_type TEXT, status TEXT,
+        parent_service_id INTEGER NULL, parent_hold_service_id INTEGER NULL);
+        CREATE TABLE domains(id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER, domain_name TEXT, status TEXT);
+        CREATE TABLE mailboxes(id INTEGER PRIMARY KEY, service_id INTEGER, domain_id INTEGER, local_part TEXT,
+        email_address TEXT COLLATE NOCASE UNIQUE, quota_mb INTEGER, password_hash TEXT, status TEXT, service_hold INTEGER,
+        provisioned_at TEXT NULL, mailbox_path TEXT);
+        INSERT INTO services VALUES (10, 1, 'website_hosting', 'active', NULL, NULL), (11, 1, 'email_service', 'active', 10, NULL),
+        (20, 2, 'website_hosting', 'active', NULL, NULL), (21, 2, 'email_service', 'active', 20, NULL);
+        INSERT INTO domains VALUES (110, 10, 1, 'one.example', 'dns_ready'), (220, 20, 2, 'two.example', 'ssl_active');
+        INSERT INTO mailboxes VALUES
+        (1,11,110,'billing','billing@one.example',256,'fixture-not-a-secret','active',0,'2026-01-01','/untrusted/path'),
+        (2,21,220,'billing','billing@two.example',512,'fixture-not-a-secret','active',0,'2026-01-01','/other/path')");
+    return [$pdo, new NativeMailboxDeliveryLookup($pdo)];
+};
+
+return [
+    'native mail recipient lookup keeps similarly named tenants separate and derives its own relative path' => static function () use ($fixture): void {
+        [, $lookup] = $fixture();
+        test_assert_same(['mailboxId'=>1,'customerId'=>1,'serviceId'=>11,'domainId'=>110,'recipient'=>'billing@one.example',
+            'relativeMaildir'=>'service-11/domains/one.example/mailboxes/billing/Maildir','quotaMb'=>256],
+            $lookup->recipient('Billing@ONE.example'));
+        test_assert_same(2, $lookup->recipient('billing@two.example')['customerId'] ?? null);
+        foreach (['billing@unknown.example','billing+tag@one.example','../billing@one.example','billing@one.example.',
+                  "billing@one.example\r\n", "billing@one.example\0", 'billing@localhost', 'b..lling@one.example'] as $address) {
+            test_assert_same(null, $lookup->recipient($address));
+        }
+    },
+    'native mail denies foreign or stale domain ownership and does not use input or stored paths as authority' => static function () use ($fixture): void {
+        foreach (["UPDATE mailboxes SET domain_id=220 WHERE id=1",
+                  "UPDATE domains SET customer_id=2 WHERE id=110",
+                  "UPDATE domains SET service_id=20 WHERE id=110",
+                  "UPDATE services SET parent_service_id=20 WHERE id=11",
+                  "UPDATE services SET parent_service_id=NULL WHERE id=11",
+                  "UPDATE domains SET domain_name='changed.example' WHERE id=110",
+                  "UPDATE mailboxes SET local_part='different' WHERE id=1",
+                  "UPDATE mailboxes SET email_address='BILLING@one.example' WHERE id=1",
+                  "UPDATE services SET service_type='domain' WHERE id=11",
+                  "UPDATE services SET service_type='email_service' WHERE id=10"] as $change) {
+            [$pdo, $lookup] = $fixture();
+            $pdo->exec($change);
+            test_assert_same(null, $lookup->recipient('billing@one.example'));
+            test_assert_same(2, $lookup->recipient('billing@two.example')['customerId'] ?? null);
+        }
+    },
+    'native mail denies held, inactive, unprovisioned and zero-quota records without caching a previous allow' => static function () use ($fixture): void {
+        foreach (["UPDATE mailboxes SET service_hold=1 WHERE id=1",
+                  "UPDATE mailboxes SET status='suspended' WHERE id=1",
+                  "UPDATE mailboxes SET status='queued' WHERE id=1",
+                  "UPDATE mailboxes SET provisioned_at=NULL WHERE id=1",
+                  "UPDATE mailboxes SET mailbox_path='' WHERE id=1",
+                  "UPDATE mailboxes SET quota_mb=0 WHERE id=1",
+                  "UPDATE services SET status='suspended' WHERE id=11",
+                  "UPDATE services SET status='runtime_ready' WHERE id=10",
+                  "UPDATE services SET parent_hold_service_id=10 WHERE id=11",
+                  "UPDATE domains SET status='pending_dns' WHERE id=110"] as $change) {
+            [$pdo, $lookup] = $fixture();
+            test_assert_same(1, $lookup->recipient('billing@one.example')['mailboxId'] ?? null);
+            $pdo->exec($change);
+            test_assert_same(null, $lookup->recipient('billing@one.example'));
+            test_assert_same(2, $lookup->recipient('billing@two.example')['mailboxId'] ?? null);
+        }
+        [$pdo, $lookup] = $fixture();
+        $pdo->exec('UPDATE mailboxes SET service_hold=1 WHERE id=1');
+        test_assert_same(null, $lookup->recipient('billing@one.example'));
+        $pdo->exec('UPDATE mailboxes SET service_hold=0 WHERE id=1');
+        test_assert_same(1, $lookup->recipient('billing@one.example')['mailboxId'] ?? null);
+    },
+    'native mail never uses an existing transaction snapshot as fresh authority' => static function () use ($fixture): void {
+        [$pdo, $lookup] = $fixture();
+        $pdo->beginTransaction();
+        try {
+            test_assert_throws(static fn () => $lookup->recipient('billing@one.example'), RuntimeException::class,
+                'fresh primary statement');
+        } finally {
+            $pdo->rollBack();
+        }
+        test_assert_same(1, $lookup->recipient('billing@one.example')['mailboxId'] ?? null);
+    },
+    'mail recipient database outage is not a permanent unknown-recipient decision' => static function () use ($fixture): void {
+        [$pdo,$lookup] = $fixture();
+        $pdo->exec('DROP TABLE mailboxes');
+        test_assert_throws(static fn () => $lookup->recipient('billing@one.example'), PDOException::class);
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_SILENT);
+        test_assert_throws(static fn () => $lookup->recipient('billing@one.example'), RuntimeException::class, 'unavailable');
+    },
+];
