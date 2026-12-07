@@ -24,6 +24,13 @@ class FormService
         OR (m.page_id IS NULL AND m.source_page_id > 0 AND m.source_page_title IS NOT NULL))';
     private const RECEIPT_PAGE_JOIN = ' LEFT JOIN website_pages p ON p.id=m.page_id AND p.website_id=m.website_id ';
     private const RECEIPT_TITLE = 'COALESCE(m.source_page_title, p.title) AS page_title';
+    private const FOLDER_COUNT_JOIN = ' INNER JOIN websites w ON w.id=m.website_id
+        INNER JOIN services s ON s.id=w.service_id
+        LEFT JOIN form_delivery_intents d ON d.submission_id=m.id AND d.website_id=w.id
+            AND d.service_id=s.id AND d.customer_id=s.customer_id ';
+    private const FOLDER_COUNT_SCOPE = "s.id=:service AND s.customer_id=:customer AND w.id=:website
+        AND s.service_type='website_hosting' AND " . self::RECEIPT_SCOPE;
+    private const ATTENTION_STATE = "d.state IN ('failed_preflight', 'unknown')";
 
     public function __construct(private readonly Application $app)
     {
@@ -51,18 +58,26 @@ class FormService
             throw new RuntimeException('Website messages are unavailable.');
         }
         $websiteId = (int) $service['website']['id'];
+        $scope = ['service'=>$serviceId, 'customer'=>$customerId, 'website'=>$websiteId];
+        $alertAttentionCounts = ['inbox'=>0, 'archive'=>0];
         // Folder totals are independent of paging and filters, but retain the same
         // website and valid-receipt boundary as the message list.
+        // The unique intent is optional; alert counts use the filter's saved states.
         $folderCounts = ['inbox'=>0, 'archive'=>0];
         if ($submissionId === null) {
             $countQuery = $this->app->db()->pdo()->prepare('SELECT
                 COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NULL THEN 1 ELSE 0 END), 0) AS inbox_count,
-                COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS archive_count
-                FROM website_form_submissions m ' . self::RECEIPT_PAGE_JOIN . '
-                WHERE m.website_id=:website AND ' . self::RECEIPT_SCOPE);
-            $countQuery->execute(['website'=>$websiteId]);
+                COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS archive_count,
+                COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NULL AND ' . self::ATTENTION_STATE . '
+                    THEN 1 ELSE 0 END), 0) AS inbox_attention,
+                COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NOT NULL AND ' . self::ATTENTION_STATE . '
+                    THEN 1 ELSE 0 END), 0) AS archive_attention
+                FROM website_form_submissions m' . self::RECEIPT_PAGE_JOIN . self::FOLDER_COUNT_JOIN
+                . ' WHERE ' . self::FOLDER_COUNT_SCOPE);
+            $countQuery->execute($scope);
             $counts = $countQuery->fetch(PDO::FETCH_ASSOC);
             $folderCounts = ['inbox'=>(int)($counts['inbox_count'] ?? 0), 'archive'=>(int)($counts['archive_count'] ?? 0)];
+            $alertAttentionCounts = ['inbox'=>(int)($counts['inbox_attention'] ?? 0), 'archive'=>(int)($counts['archive_attention'] ?? 0)];
         }
         // Keep the full visitor message and contact fields on detail only.
         $content = $submissionId !== null
@@ -128,6 +143,7 @@ class FormService
             'website'=>['id'=>$websiteId, 'name'=>(string)$service['website']['name']],
             'canEdit'=>BuilderEnrollmentPolicy::allows($service), 'messages'=>$messages, 'delivery_settings'=>$deliverySettings,
             'message'=>$submissionId !== null ? $messages[0] : null,
+            'alertAttentionCounts'=>$alertAttentionCounts,
             'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null,
             'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention, 'messageSearch'=>$messageSearch, 'messageSourcePage'=>$sourcePage,
             'folderCounts'=>$folderCounts, 'messageDates'=>$dates];

@@ -2,6 +2,7 @@
 $messageWorkspacePath = '/services/' . (string)$service['id'] . '/forms';
 $messageArchiveView = !empty($archiveView);
 $messageAttention = !empty($alertAttention);
+$attentionCount = (int)($alertAttentionCounts[$messageArchiveView ? 'archive' : 'inbox'] ?? 0);
 $messageSearch = $messageSearch ?? '';
 $messageSourcePage = $messageSourcePage ?? null;
 $messageDates = $messageDates ?? null;
@@ -40,7 +41,8 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
     </nav>
     <nav class="site-inbox-alert-filter" aria-label="Email alert filter">
         <a class="site-link" href="<?= e($messageListUrl($messageFolder, false)) ?>"<?= !$messageAttention ? ' aria-current="true"' : '' ?>>All messages</a>
-        <a class="site-link" href="<?= e($messageListUrl($messageFolder, true)) ?>"<?= $messageAttention ? ' aria-current="true"' : '' ?>>Failed or unconfirmed alerts</a>
+        <a class="site-link" href="<?= e($messageListUrl($messageFolder, true)) ?>"<?= $messageAttention ? ' aria-current="true"' : '' ?> aria-describedby="message-alert-attention-total">Failed or unconfirmed alerts <span aria-hidden="true">(<?= $attentionCount ?>)</span></a>
+        <span id="message-alert-attention-total" hidden><?= $attentionCount ?> <?= $attentionCount === 1 ? 'message' : 'messages' ?> in this entire folder.</span>
     </nav>
     <?php if ($messageAttention): ?><p class="small text-muted">Saved messages with failed or unconfirmed email alerts. Viewing this list does not resend.</p><?php endif; ?>
     <?php if (!empty($messageNotice)): ?><p class="alert alert-warning" role="alert"><?= e($messageNotice) ?></p><?php endif; ?>
@@ -81,7 +83,7 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         <summary>About this inbox</summary>
         <p>Contact form messages are saved here even if an email alert is delayed, turned off, or not sent.</p>
         <p>Keep messages that need attention in the inbox. You can restore archived messages at any time.</p>
-        <p>Folder totals include all saved messages for this website, not just the current search or filter.</p>
+        <p>Folder and email alert totals include the entire folder for this website, not just the current search or filter.</p>
         <p>Times are shown as recorded. This screen does not show a timezone.</p>
     </details>
     <?php if ($messages === []): ?>
