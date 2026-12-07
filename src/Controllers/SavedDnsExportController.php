@@ -12,6 +12,11 @@ use App\Services\SavedDnsRecordFilter;
 use PDO;
 use RuntimeException;
 
+/**
+ * Routes the private saved DNS download for a directly authenticated owner.
+ *
+ * @psalm-api
+ */
 final class SavedDnsExportController
 {
     private const LIMIT = 1000;
@@ -34,7 +39,7 @@ final class SavedDnsExportController
             }
             $customer=CustomerSupportGrants::id($user['customer_id']??null);
             $service=CustomerSupportGrants::id($request->route('id'));
-            if (!$customer || !$service) { return $this->message('Saved DNS records are unavailable.',404); }
+            if ($customer===null || $service===null) { return $this->message('Saved DNS records are unavailable.',404); }
             $pdo=$this->app->db()->pdo();
             $scope=$pdo->prepare("SELECT id FROM services
                 WHERE id=:service AND customer_id=:customer AND service_type='website_hosting'");
@@ -75,9 +80,14 @@ final class SavedDnsExportController
             if (fputcsv($stream,['Zone','Type','Host','Value','TTL seconds','Priority'],',','"','',"\r\n")===false) {
                 throw new RuntimeException('Could not write the DNS download.');
             }
-            foreach ($rows as $row) {
+            foreach (array_keys($rows) as $index) {
+                if (!is_array($rows[$index])) { throw new RuntimeException('Invalid saved DNS row.'); }
+                $row=$rows[$index];
                 $cells=[];
                 foreach (['zone_name','type','host','value','ttl','priority'] as $field) {
+                    if (isset($row[$field]) && !is_string($row[$field]) && !is_int($row[$field])) {
+                        throw new RuntimeException('Invalid saved DNS text.');
+                    }
                     $value=(string)($row[$field]??'');
                     if (preg_match('//u',$value)!==1) { throw new RuntimeException('Invalid saved DNS text.'); }
                     $cells[]=preg_match('/\A(?:[\p{Z}\p{Cc}\p{Cf}]*[=+\-@＝＋－＠]|[\t\r\n])/u',$value)===1 ? "'".$value : $value;
