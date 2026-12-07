@@ -447,7 +447,6 @@ class CustomerController
             'connectedDomains' => $connectedDomains,
             'backupReferenceInput' => $request->input('backup_reference'),
             'restoreReferenceInput' => $request->input('restore_reference'),
-            'restoreFocusRequested' => $request->input('restore_focus') === '1',
             'emailDirectoryFilters' => \App\Services\EmailDirectorySearch::apply($service, $request->input('mailbox_search'), $request->input('forwarder_search'), $request->input('mailbox_state'), $request->input('mailbox_domain')),
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),

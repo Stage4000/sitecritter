@@ -129,8 +129,7 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
         if(url.origin!==origin||request.method()!=='GET'){unexpected.push(request.method()+' '+url.href);return route.abort();}
         if(url.pathname==='/services/10'){
             const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),
-                'failure',url.searchParams.get('backup_reference')??'',url.searchParams.get('restore_reference')??'',
-                url.searchParams.get('restore_focus')??''],{encoding:'utf8'});
+                'failure',url.searchParams.get('backup_reference')??'',url.searchParams.get('restore_reference')??''],{encoding:'utf8'});
             assert.equal(php.status,0,php.stderr);assert.equal(php.stderr,'');
             return route.fulfill({contentType:'text/html',body:php.stdout});
         }
@@ -188,10 +187,15 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     assert.equal(await page.locator('#backup-record-41').count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await page.getByRole('link',{name:'View restore request #7',exact:true}).press('Enter');
-    await page.waitForURL(origin+'/services/10?restore_reference=7&restore_focus=1');
+    await page.waitForURL(origin+'/services/10?backup_reference=%230042#restore-request-7');
     await page.waitForFunction(id=>document.activeElement?.id===id,'restore-request-7',{timeout:5000});
-    assert.equal(await status.textContent(),'Showing restore request #7 on backup #41.');
-    assert.equal(await page.locator('#backup-record-42').count(),0);
+    const exactRestore=page.getByRole('region',{name:'Restore request #7',exact:true});
+    assert.match(await exactRestore.innerText(),/on backup #41, outside the current filter/);
+    assert.equal(await exactRestore.getByRole('link',{name:'Show backup #41',exact:true}).getAttribute('href'),
+        '/services/10?backup_reference=41#backup-history');
+    assert.equal(await status.textContent(),'Showing backup #42 for this service.');
+    assert.equal(await page.locator('#backup-record-42').count(),1);
+    assert.equal(await page.locator('#backup-record-41').count(),0);
     await submitReference('999','999');
     assert.match(await status.textContent(),/No saved backup with that reference/);
     assert.equal(await page.locator('[id^="backup-record-"]').count(),0);
