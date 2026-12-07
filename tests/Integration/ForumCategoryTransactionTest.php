@@ -193,6 +193,12 @@ try {
     test_assert_same([],$second->forumReports()->queue(1,10,false,null,\App\Services\ForumReportSearch::fromInput('100xZ!'))['reports']);
     test_assert_same([],$second->forumReports()->queue(1,10,false,null,\App\Services\ForumReportSearch::fromInput('Reopened for search fixture'))['reports']);
     test_assert_true(count($second->forumReports()->queue(1,10,false,null,\App\Services\ForumReportSearch::fromInput('Original opening'))['reports'])>0);
+    $oldest=$second->forumReports()->queue(1,10,false,null,$literal,null,true);
+    test_assert_same(array_slice($reportIds,0,25),array_map('intval',array_column($oldest['reports'],'id')));
+    test_assert_same($reportIds[24],$oldest['nextBefore']);
+    test_assert_same(array_slice($reportIds,25),array_map('intval',array_column(
+        $second->forumReports()->queue(1,10,false,$oldest['nextBefore'],$literal,null,true)['reports'],'id')));
+    test_assert_same([], $second->forumReports()->queue(1,11,false,null,$literal,null,true)['reports']);
     test_assert_same($before,$state());
     echo "[PASS] MariaDB literal report search preserves latest decision state tenant scope paging and saved rows\n";++$passed;
     echo 'Passed: ' . $passed . "; Failed: 0\n";
