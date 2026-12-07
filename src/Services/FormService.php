@@ -64,7 +64,10 @@ class FormService
         }, inboxChange: true);
     }
 
-    /** @param array<mixed> $section */
+    /** Resolve the phone-field policy shared by the form renderer and Builder.
+     * @param array<mixed> $section
+     * @psalm-api
+     */
     public static function collectsPhone(array $section): bool
     {
         return ($section['collect_phone'] ?? true) !== false;
