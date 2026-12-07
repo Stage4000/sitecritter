@@ -12,7 +12,9 @@ $copySettings = implode("\n", [
 ]);
 if (array_key_exists('imap_security', $connection) || array_key_exists('smtp_security', $connection)
     || array_key_exists('pop_enabled', $connection)) {
-    $copySettings = \App\Services\MailAppSetupNote::text($connection, $mailSetupMailbox['email_address'] ?? null);
+    $copySettings = ($mailSetupMailbox['email_address'] ?? null) === null && isset($connection['setup_note'])
+        ? $connection['setup_note']
+        : \App\Services\MailAppSetupNote::text($connection, $mailSetupMailbox['email_address'] ?? null);
 }
 ?>
 <details class="mt-3" data-mail-settings-copy>

@@ -621,6 +621,7 @@ class EmailService
             'pop_enabled' => $this->app->config('mail.pop_enabled', true) === true,
         ];
         $settings['connection_lines'] = MailAppSetupNote::connectionLines($settings);
+        $settings['setup_note'] = MailAppSetupNote::text($settings);
         return $settings;
     }
 
