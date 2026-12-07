@@ -3,13 +3,19 @@ use App\Services\PaidAccessOffers;
 
 $offerPath = $offersPath . '/' . ($offer['id'] ?? 'new');
 $selectedPages = array_map('strval', $values['pages']);
-$hasMissing = array_diff($offer['pages'] ?? [], array_column($pages, 'id')) !== [];
+$copiedOffer ??= null;
+$hasMissing = array_diff($offer['pages'] ?? $copiedOffer['pages'] ?? [], array_column($pages, 'id')) !== [];
+$cancelPath = $copiedOffer !== null ? $offersPath . '/' . (int) $copiedOffer['id'] . '/review'
+    : ($offer === null ? $offersPath : $offerPath . '/review');
 ?>
 <div class="site-workspace" data-paid-offer-draft data-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>" data-paused="<?= $recovery ? 'true' : 'false' ?>">
     <p class="text-muted mb-1"><?= e((string) $website['name']) ?></p>
-    <h1><?= $offer === null ? 'New offer' : 'Edit offer draft' ?></h1>
+    <h1><?= $copiedOffer !== null ? 'Copy offer draft' : ($offer === null ? 'New offer' : 'Edit offer draft') ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <p>Choose the price, how often members would pay, and the pages the offer would cover. A draft stays private.</p>
+    <?php if ($copiedOffer !== null): ?>
+        <p>Started from <strong class="text-break"><?= e((string) $copiedOffer['name']) ?></strong>. Saving creates a separate private draft and leaves the original unchanged.</p>
+    <?php endif; ?>
     <?php if ($notice !== ''): ?><p class="alert alert-warning" role="alert"><?= e($notice) ?></p><?php endif; ?>
     <?php if ($hasMissing): ?><p class="alert alert-warning">A page in the saved offer is unavailable. Review the page choices before saving.</p><?php endif; ?>
     <?php if ($pages === []): ?>
@@ -61,7 +67,7 @@ $hasMissing = array_diff($offer['pages'] ?? [], array_column($pages, 'id')) !== 
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <?php if ($pages !== []): ?><button type="submit" class="btn btn-primary" style="min-height:48px">Save and review draft</button><?php endif; ?>
                 <?php if ($offer !== null): ?><a class="site-link" href="<?= e($offerPath . '/review') ?>" target="_blank" rel="noopener">Preview saved draft (new tab)</a><?php endif; ?>
-                <a class="site-link" href="<?= e($offer === null ? $offersPath : $offerPath . '/review') ?>">Cancel</a>
+                <a class="site-link" href="<?= e($cancelPath) ?>">Cancel</a>
             </div>
         </form>
         <?php endif; ?>

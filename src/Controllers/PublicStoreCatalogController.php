@@ -11,12 +11,18 @@ use App\Services\BlogReleaseMedia;
 use App\Services\StoreCatalogPublicationService;
 use App\Services\StoreCatalogQuery;
 use App\Services\StoreCatalogRenderer;
+use App\Services\StoreCatalogShoppingList;
+use App\Services\StoreCatalogShoppingListRenderer;
 use App\Services\StoreCatalogUrls;
 use DomainException;
 use InvalidArgumentException;
 use Throwable;
 
 /** Anonymous delivery of the approved catalog and pinned photos; no app layout or private catalog read. */
+/**
+ * @psalm-import-type ShoppingProduct from StoreCatalogShoppingList
+ * @phpstan-import-type ShoppingProduct from StoreCatalogShoppingList
+ */
 final class PublicStoreCatalogController
 {
     private const HEADERS = [
@@ -30,6 +36,69 @@ final class PublicStoreCatalogController
 
     public function index(Request $request): Response { return $this->document($request, 'index'); }
     public function product(Request $request): Response { return $this->document($request, 'product'); }
+
+    /**
+     * Routed public shopping-list request.
+     *
+     * @psalm-api
+     */
+    public function shoppingList(Request $request): Response
+    {
+        if (!$this->readMethod($request)) { return $this->methodUnavailable(); }
+        $key = $this->key($request);
+        if ($key === null) { return $this->unavailable($request, 404); }
+        try {
+            $catalog = (new StoreCatalogPublicationService($this->app))->publicCatalog($key);
+            if ($catalog === null) { return $this->unavailable($request, 404); }
+
+            if (!is_array($catalog['publication'] ?? null) || !is_int($catalog['publication']['revision'] ?? null)
+                || $catalog['publication']['revision'] < 1 || !is_array($catalog['snapshot'] ?? null)) {
+                return $this->unavailable($request, 503);
+            }
+            $saved = $catalog['snapshot'];
+            if (!is_array($saved['site'] ?? null) || !is_string($saved['site']['name'] ?? null)
+                || !is_array($saved['products'] ?? null)) {
+                return $this->unavailable($request, 503);
+            }
+
+            return $this->renderShoppingList($request, $key, $catalog['publication']['revision'], $saved['site']['name'],
+                StoreCatalogShoppingList::products($saved['products']), $request->input('version'),
+                $request->input('qty'), $request->input('choice'));
+        } catch (Throwable) {
+            return $this->unavailable($request, 503);
+        }
+    }
+
+    /** @param list<ShoppingProduct> $products */
+    private function renderShoppingList(Request $request, string $key, int $revision, string $site,
+        array $products, mixed $submitted, mixed $quantities, mixed $options): Response
+    {
+        $status = 200;
+        $notice = null;
+        $list = StoreCatalogShoppingList::calculate($products, null, null);
+        if ($submitted !== null || $quantities !== null || $options !== null) {
+            if ($submitted !== (string)$revision) {
+                $status = 409;
+                $notice = 'The catalog version changed or was missing. Start a fresh list from the products shown below.';
+            } else {
+                try {
+                    $list = StoreCatalogShoppingList::calculate($products, $quantities, $options);
+                    if ($list['problemIds'] !== []) {
+                        $status = 422;
+                        $notice = 'Choose an available option for each marked product before calculating the list.';
+                    } elseif ($list['lines'] === []) {
+                        $notice = 'Your list is empty. Enter a quantity to add a product.';
+                    }
+                } catch (InvalidArgumentException $error) {
+                    $status = 422;
+                    $notice = $error->getMessage();
+                }
+            }
+        }
+
+        return $this->response($request, (new StoreCatalogShoppingListRenderer())->render(
+            $key, $revision, $site, $products, $list, $notice), $status, ['X-Robots-Tag'=>'noindex, nofollow']);
+    }
 
     public function media(Request $request): Response
     {
@@ -71,7 +140,7 @@ final class PublicStoreCatalogController
             }
         }
         try {
-            $query = StoreCatalogQuery::normalize($request->input('q'), $request->input('page'));
+            $query = StoreCatalogQuery::normalize($request->input('q'), $request->input('page'), $request->input('sort'));
         } catch (InvalidArgumentException) { return $this->unavailable($request, 422, $key); }
         try {
             $catalog = (new StoreCatalogPublicationService($this->app))->publicCatalog($key);
@@ -81,9 +150,10 @@ final class PublicStoreCatalogController
             }
             $link = static function (string $page, ?int $product = null, array $input = []) use ($key): string {
                 $path = StoreCatalogUrls::path($key, $page, $product);
-                $normalized = StoreCatalogQuery::normalize($input['q'] ?? null, $input['page'] ?? null);
+                $normalized = StoreCatalogQuery::normalize($input['q'] ?? null, $input['page'] ?? null, $input['sort'] ?? null);
                 $parameters = ($normalized['q'] === '' ? [] : ['q' => $normalized['q']])
-                    + ($normalized['page'] === 1 ? [] : ['page' => $normalized['page']]);
+                    + ($normalized['page'] === 1 ? [] : ['page' => $normalized['page']])
+                    + ($normalized['sort'] === 'catalog' ? [] : ['sort' => $normalized['sort']]);
                 return $path . ($parameters === [] ? '' : '?' . http_build_query($parameters, '', '&', PHP_QUERY_RFC3986));
             };
             $photoLink = static fn (array $photo): string => StoreCatalogUrls::mediaPath($key, $photo['sha256'], $photo['extension']);

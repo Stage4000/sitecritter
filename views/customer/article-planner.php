@@ -73,6 +73,9 @@ $plannerMonthName = (new DateTimeImmutable($query->month . '-01', new DateTimeZo
 <section id="planner-plans" aria-labelledby="planner-month-heading">
 <h2 id="planner-month-heading"><?= e($plannerMonthName) ?> in <?= e($query->timezone) ?></h2>
 <nav class="article-actions" aria-label="Planner months">
+<?php if (($todayUrl = $query->todayUrl((int)$service['id'])) !== null): ?>
+<a class="site-link" href="<?= e($todayUrl) ?>">Go to today</a>
+<?php endif; ?>
 <?php foreach ([-1=>'Previous month', 1=>'Next month'] as $direction=>$label): ?>
 <?php $adjacent = $query->adjacentMonth($direction); if ($adjacent !== null): ?><a class="site-link" href="<?= e($query->url((int)$service['id'], ['month'=>$adjacent, 'day'=>$adjacent.'-01', 'after'=>null, 'draft_before'=>null])) ?>"><?= e($label) ?></a><?php endif; ?>
 <?php endforeach; ?>
@@ -92,8 +95,9 @@ $plannerMonthName = (new DateTimeImmutable($query->month . '-01', new DateTimeZo
 <div class="planner-days planner-<?= e($query->view) ?>">
 <?php foreach ($query->days() as $calendarDay): ?>
 <?php $dayPlans = $plannerGroups[$calendarDay['date']] ?? []; ?>
-<section class="planner-day<?= $dayPlans === [] ? ' planner-empty-day' : '' ?><?= $calendarDay['date'] === $query->day ? ' planner-selected-day' : '' ?>"<?= $query->view === 'calendar' && $calendarDay['day'] === 1 ? ' style="grid-column:'.(int)$calendarDay['weekday'].'"' : '' ?>>
-<h3><a class="site-link" href="<?= e($query->url((int)$service['id'], ['day'=>$calendarDay['date']])) ?>#planner-drafts"><time datetime="<?= e($calendarDay['date']) ?>"><?= e((new DateTimeImmutable($calendarDay['date'], new DateTimeZone('UTC')))->format('D j')) ?></time></a></h3>
+<?php $isToday = $calendarDay['date'] === $query->today; ?>
+<section id="planner-day-<?= e($calendarDay['date']) ?>" tabindex="-1" class="planner-day<?= $dayPlans === [] ? ' planner-empty-day' : '' ?><?= $calendarDay['date'] === $query->day ? ' planner-selected-day' : '' ?>"<?= $query->view === 'calendar' && $calendarDay['day'] === 1 ? ' style="grid-column:'.(int)$calendarDay['weekday'].'"' : '' ?>>
+<h3><a class="site-link" href="<?= e($query->url((int)$service['id'], ['day'=>$calendarDay['date']])) ?>#planner-drafts"<?= $isToday ? ' aria-current="date"' : '' ?>><time datetime="<?= e($calendarDay['date']) ?>"><?= e((new DateTimeImmutable($calendarDay['date'], new DateTimeZone('UTC')))->format('D j')) ?></time><?= $isToday ? ' · Today' : '' ?></a></h3>
 <?php foreach ($dayPlans as $entry): ?>
 <article class="planner-plan" aria-labelledby="planner-title-<?= (int)$entry['id'] ?>">
 <h4 id="planner-title-<?= (int)$entry['id'] ?>"><?= e($entry['title']) ?></h4>

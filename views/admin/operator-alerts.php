@@ -1,3 +1,42 @@
+<?php if (isset($requestReferenceLookup)): ?>
+<div class="container py-4 site-admin operator-alerts">
+    <link rel="stylesheet" href="/assets/operator-alerts.css">
+    <header class="site-module-header">
+        <div><p class="site-module-eyebrow">Operations</p><h1>Look up an error reference</h1>
+        <p class="site-module-description">Find the time and category saved for a SiteCritter error. This does not show what the person entered or repair the error.</p></div>
+        <a class="btn btn-outline-secondary" href="/admin/alerts">Back to operator alerts</a>
+    </header>
+    <form method="get" action="/admin/alerts" class="site-filter-toolbar">
+        <div class="site-filter-field">
+            <label for="request-error-reference">Error reference</label>
+            <input id="request-error-reference" class="form-control font-monospace" name="request_ref" type="text" maxlength="24" pattern="[A-Fa-f0-9]{24}" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="reference-help" value="<?= e($requestReferenceValue) ?>">
+            <div id="reference-help" class="form-text">Enter the 24-character reference shown on the error page.</div>
+        </div>
+        <div class="operator-alert-filter-actions"><button class="btn btn-primary" type="submit">Find reference</button></div>
+    </form>
+    <?php if ($requestReferenceLookup['status'] === 'found' && $requestReferenceLookup['record'] !== null): ?>
+        <?php $saved = $requestReferenceLookup['record']; ?>
+        <section class="card card-body mt-3" aria-labelledby="recorded-request-error">
+            <h2 class="h5" id="recorded-request-error">Saved error reference</h2>
+            <dl class="mb-0">
+                <dt>Reference</dt><dd class="text-break font-monospace"><?= e($saved['reference']) ?></dd>
+                <dt>Recorded in UTC</dt><dd><time datetime="<?= e($saved['time']) ?>"><?= e(str_replace(['T','Z'], [' ', ' UTC'], $saved['time'])) ?></time></dd>
+                <dt>Category</dt><dd><?= e(match ($saved['category']) {'database'=>'Database error','type'=>'Application type error',default=>'Application error'}) ?></dd>
+            </dl>
+        </section>
+    <?php elseif ($requestReferenceLookup['status'] !== 'start'): ?>
+        <section class="site-empty-state mt-3" aria-live="polite">
+            <?php if ($requestReferenceLookup['status'] === 'missing'): ?>
+                <h2 class="h5">Reference not found</h2><p>Check the code. The error may not be in the current saved log.</p>
+            <?php elseif ($requestReferenceLookup['status'] === 'invalid'): ?>
+                <h2 class="h5">Check the reference</h2><p>Use all 24 characters, using letters A–F and digits only.</p>
+            <?php else: ?>
+                <h2 class="h5">Saved references are unavailable</h2><p>Try again shortly. No saved records were changed.</p>
+            <?php endif; ?>
+        </section>
+    <?php endif; ?>
+</div>
+<?php return; endif; ?>
 <?php
 $queueStateLink = static function (string $state) use ($filters): string {
     $query=$filters; $query['state']=$state;
@@ -12,6 +51,7 @@ $recordedTime = static function (?string $value): string {
 <div class="container py-4 site-admin operator-alerts">
     <link rel="stylesheet" href="/assets/operator-alerts.css">
     <header class="site-module-header"><div><p class="site-module-eyebrow">Operations</p><h1>Operator alerts</h1><p class="site-module-description">Review recorded failures and keep a clear history of operator decisions.</p></div><a class="btn btn-outline-secondary" href="/admin">Back to overview</a></header>
+    <?php if (!empty($requestReferencesEnabled)): ?><p><a href="/admin/alerts?request_ref=">Look up an error reference</a></p><?php endif; ?>
     <nav class="site-module-tabs" aria-label="Alert queue views">
         <a href="<?= e($queueStateLink('unresolved')) ?>"<?= in_array($filters['state'],['unresolved','open','acknowledged'],true)?' aria-current="page"':'' ?>>Unresolved</a>
         <a href="<?= e($queueStateLink('resolved')) ?>"<?= $filters['state']==='resolved'?' aria-current="page"':'' ?>>Resolved</a>
@@ -28,6 +68,21 @@ $recordedTime = static function (?string $value): string {
             <div class="operator-alert-filter-actions"><button class="btn btn-outline-primary" type="submit">Apply filters</button><?php if($filtersActive): ?><a class="site-link" href="/admin/alerts">Clear filters</a><?php endif; ?></div>
         </form>
     </details>
+    <?php if (($patterns ?? []) !== []): ?>
+        <section class="card card-body mb-3" aria-labelledby="operator-alert-patterns">
+            <h2 class="h5" id="operator-alert-patterns">Recurring job alerts on this page</h2>
+            <p class="small text-muted">Records share a job type and severity, not necessarily the same cause. Counts include only this filtered page.</p>
+            <ul class="list-unstyled mb-0">
+                <?php foreach ($patterns as $pattern): ?>
+                    <li class="border-top py-2">
+                        <strong><?= e($pattern['label']) ?></strong> · <?= e(ucfirst($pattern['severity'])) ?> · <?= (int)$pattern['count'] ?> alerts
+                        <p class="small mb-1">First recorded: <?= e($recordedTime($pattern['first'])) ?> · Last recorded: <?= e($recordedTime($pattern['last'])) ?></p>
+                        <a class="site-link" href="/admin/alerts/<?= (int)$pattern['highestAlertId'] ?><?= e($detailSuffix) ?>">Review alert #<?= (int)$pattern['highestAlertId'] ?></a>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </section>
+    <?php endif; ?>
     <div class="operator-alert-list-heading"><h2 class="h5"><?= $filters['state']==='unresolved'?'Open and acknowledged alerts':match($filters['state']){'open'=>'Open alerts','acknowledged'=>'Acknowledged alerts','resolved'=>'Resolved alerts',default=>'Recorded alerts'} ?></h2><p class="text-muted small">Newest records first · <?= count($alerts) ?> on this page</p></div>
     <?php if($alerts===[]): ?>
         <section class="site-empty-state"><h3 class="h5"><?= $before!==null?'No older matching alerts':'No matching recorded alerts' ?></h3><p>This view has no matching records. It does not establish whether new errors are being captured.</p><a class="site-link" href="<?= e($before!==null?'/admin/alerts'.$filterSuffix:$queueStateLink('all')) ?>"><?= $before!==null?'Newest matching alerts':'View all recorded alerts' ?></a></section>

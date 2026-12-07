@@ -188,22 +188,31 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     assert.notEqual(await backupNote.getAttribute('download'),null);
     assert.equal(await page.locator('#backup-record-41').count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    await Promise.all([
-        page.waitForURL(origin+'/services/10#restore-request-7',{waitUntil:'load'}),
-        page.getByRole('link',{name:'View restore request #7',exact:true}).press('Enter'),
-    ]);
+    await page.getByRole('link',{name:'View restore request #7',exact:true}).press('Enter');
+    await page.waitForURL(origin+'/services/10?backup_reference=%230042#restore-request-7');
     await page.locator('#restore-request-7:focus').waitFor({state:'visible'});
+    const exactRestore=page.getByRole('region',{name:'Restore request #7',exact:true});
+    assert.match(await exactRestore.innerText(),/on backup #41, outside the current filter/);
+    assert.equal(await exactRestore.getByRole('link',{name:'Show backup #41',exact:true}).getAttribute('href'),
+        '/services/10?backup_reference=41#backup-history');
+    assert.equal(await status.textContent(),'Showing backup #42 for this service.');
+    assert.equal(await page.locator('#backup-record-42').count(),1);
+    assert.equal(await page.locator('#backup-record-41').count(),0);
     await submitReference('999','999');
     assert.match(await status.textContent(),/No saved backup with that reference/);
     assert.equal(await page.locator('[id^="backup-record-"]').count(),0);
     await submitReference('<script>','%3Cscript%3E');
     assert.match(await status.textContent(),/Enter a backup reference as a number/);
     assert.equal(await field.inputValue(),'');
+    // The invalid search loaded a new document; wait for its native hash focus.
+    await page.locator('#backup-history:focus').waitFor({state:'visible'});
     const showAll=finder.getByRole('link',{name:'Show all backups'});
     assert.equal(await showAll.getAttribute('href'),'/services/10#backup-history');
+    // Activate the current native link from the keyboard and wait for the
+    // replacement history, rather than sampling focus during page layout.
     await Promise.all([
         page.waitForURL(url=>url.pathname==='/services/10'&&url.search===''&&url.hash==='#backup-history',
-            {waitUntil:'domcontentloaded'}),
+            {waitUntil:'load'}),
         showAll.press('Enter'),
     ]);
     // Assert the native navigation actually loaded the unfiltered record list.

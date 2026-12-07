@@ -246,6 +246,27 @@ try {
     test_assert_same('saved', $app->forms()->changeInboxStatus(1,10,1,1,1,false));
     test_assert_same([], $app->forms()->workspace(1,10,null,null,true)['messages']);
     echo "[PASS] MariaDB archive/restore checks current owner and preserves delivery state\n";$passed++;
+    $reviewWorker = new Application($app->config());
+    test_assert_true($reviewWorker->db()->pdo() !== $pdo);
+    $oldJobs = $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn();
+    test_assert_same('saved', $app->forms()->changeReviewStatus(1,10,1,1,2,true));
+    test_assert_same('stale', $reviewWorker->forms()->changeReviewStatus(1,10,1,1,2,false));
+    test_assert_same('stale', $reviewWorker->forms()->changeInboxStatus(1,10,1,1,2,true));
+    $reviewed = $reviewWorker->forms()->workspace(1,10,review:'reviewed')['messages'];
+    test_assert_same([1], array_map('intval', array_column($reviewed,'id')));
+    test_assert_same('accepted', $reviewed[0]['email_state']);
+    test_assert_same(null, $reviewed[0]['inbox_archived_at']);
+    $pdo->exec("CREATE TRIGGER reject_review_audit BEFORE INSERT ON audit_logs FOR EACH ROW
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic review audit failure'");
+    try {
+        test_assert_throws(fn()=>$app->forms()->changeReviewStatus(1,10,1,1,3,false), RuntimeException::class);
+        test_assert_same(3,(int)$reviewWorker->forms()->workspace(1,10,submissionId:1)['message']['inbox_revision']);
+        test_assert_true($reviewWorker->forms()->workspace(1,10,submissionId:1)['message']['inbox_reviewed_at']!==null);
+    } finally { $pdo->exec('DROP TRIGGER reject_review_audit'); }
+    test_assert_same('saved', $reviewWorker->forms()->changeReviewStatus(1,10,1,1,3,false));
+    test_assert_same([1], array_map('intval', array_column($app->forms()->workspace(1,10,review:'needs')['messages'],'id')));
+    test_assert_same($oldJobs,$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+    echo "[PASS] MariaDB review filters and shared revision prevent stale changes; failed audit rolls back without mail or folder changes\n"; $passed++;
     $builder = $app->builder();
     $gatedPage = $builder->createPage(1, 10, ['title' => 'Workshop draft', 'slug' => '/workshop-draft'], 1);
     $offerId = $app->paidAccessOffers()->save(1, 10, null, 0, ['name' => 'Workshop offer', 'price' => '5.00',

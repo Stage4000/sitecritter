@@ -25,9 +25,43 @@
     <?php endif; ?>
     <div class="vstack gap-3">
         <?php foreach ($visibleForwarders as $forwarder): ?>
+            <?php $forwarderState = $forwarder['status'] ?? null; ?>
             <div class="border rounded p-3 bg-white" id="forwarder-address-<?= (int) $forwarder['id'] ?>" tabindex="-1">
-                <div class="fw-semibold text-break"><?= e($forwarder['source_address']) ?></div>
-                <div class="small text-muted text-break">Forwards to <?= e($forwarder['destination_address']) ?></div>
+                <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
+                    <strong class="text-break"><?= e($forwarder['source_address']) ?></strong>
+                    <?php if ($forwarderState === 'active' || $forwarderState === 'paused'): ?>
+                        <span class="badge <?= $forwarderState === 'paused' ? 'text-bg-secondary' : 'text-bg-success' ?>"><?= $forwarderState === 'paused' ? 'Paused' : 'Enabled' ?></span>
+                    <?php endif; ?>
+                </div>
+                <div class="small text-muted text-break">Saved destination: <?= e($forwarder['destination_address']) ?></div>
+                <?php if (!empty($canManageForwarders) && isset($service['id']) && ($forwarderState === 'active'
+                    || ($forwarderState === 'paused' && ($service['status'] ?? null) === 'active'))): ?>
+                    <form class="mt-2" method="post" action="/services/<?= (int)$service['id'] ?>/forwarders/<?= (int)$forwarder['id'] ?>/status">
+                        <?= csrf_input() ?>
+                        <?php if (isset($emailDirectory)) require __DIR__ . '/mailbox-return-fields.php'; ?>
+                        <?php $forwarderAction = $forwarderState === 'active' ? 'Pause' : 'Resume'; ?>
+                        <button class="btn btn-sm btn-outline-secondary" type="submit" name="forwarder_action" value="<?= strtolower($forwarderAction) ?>"
+                                aria-label="<?= e($forwarderAction . ' forwarding for ' . $forwarder['source_address']) ?>" style="min-height:44px"><?= $forwarderAction ?> forwarding</button>
+                    </form>
+                <?php endif; ?>
+                <?php if (!empty($canManageForwarders) && isset($service['id'])
+                    && (int)($service['parent_service_id'] ?? 0) > 0 && ($service['status'] ?? null) === 'active'
+                    && in_array($forwarderState, ['active', 'paused'], true)): ?>
+                    <details class="mt-2">
+                        <summary class="py-2">Change destination</summary>
+                        <form class="vstack gap-2 py-2" method="post" action="/services/<?= (int)$service['id'] ?>/forwarders/<?= (int)$forwarder['id'] ?>/destination">
+                            <?= csrf_input() ?>
+                            <?php if (isset($emailDirectory)) require __DIR__ . '/mailbox-return-fields.php'; ?>
+                            <input type="hidden" name="saved_destination" value="<?= e($forwarder['destination_address']) ?>">
+                            <label class="form-label mb-0">New destination inbox
+                                <input class="form-control mt-1" type="email" name="destination_address" maxlength="254" required
+                                       aria-describedby="forwarder-edit-help-<?= (int)$forwarder['id'] ?>" style="min-height:44px">
+                            </label>
+                            <p class="small text-muted mb-0" id="forwarder-edit-help-<?= (int)$forwarder['id'] ?>">Use an active inbox on this email service. This does not change the forwarding address or its enabled or paused status.</p>
+                            <div><button class="btn btn-sm btn-outline-secondary" type="submit" style="min-height:44px">Save destination</button></div>
+                        </form>
+                    </details>
+                <?php endif; ?>
             </div>
         <?php endforeach; ?>
     </div>

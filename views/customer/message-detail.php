@@ -4,6 +4,8 @@ $messageSearch = $messageSearch ?? '';
 $messageSourcePage = $messageSourcePage ?? null;
 $messageDates = $messageDates ?? null;
 $messageIsArchived = !empty($message['inbox_archived_at']);
+$messageIsReviewed = !empty($message['inbox_reviewed_at']);
+$messageReview = $messageReview ?? '';
 $messageReplyAddress = (string)($message['submitted_email'] ?? '');
 $messageCanReplyByEmail = filter_var($messageReplyAddress, FILTER_VALIDATE_EMAIL) !== false;
 $messagePhone = trim((string)($message['submitted_phone'] ?? ''));
@@ -15,10 +17,11 @@ $messageArchiveView = !empty($archiveView);
 $messageEmailState = (string)($message['email_state'] ?? 'not_recorded');
 $emailAlertFailedBeforeSending = $messageEmailState === 'failed_preflight';
 $messageListQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null, 'before'=>$before,
-    'alerts'=>!empty($alertAttention) ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch, 'source_page'=>$messageSourcePage, 'received_from'=>$messageDates?->from, 'received_through'=>$messageDates?->through]);
+    'alerts'=>!empty($alertAttention) ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch, 'source_page'=>$messageSourcePage, 'received_from'=>$messageDates?->from, 'received_through'=>$messageDates?->through, 'review'=>$messageReview ?: null]);
 $messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
 // Do not target the row when a move or alert-state change excluded it from these results.
 $messageMatchesList = $messageSearch === '' && $messageIsArchived === $messageArchiveView
+    && ($messageReview === '' || ($messageReview === 'reviewed') === $messageIsReviewed)
     && (empty($alertAttention) || in_array($message['email_state'] ?? '', ['failed_preflight', 'unknown'], true))
     && ($before === null || (int)$message['id'] < $before)
     && ($messageSourcePage === null || (int)($message['recorded_page_id'] ?? 0) === $messageSourcePage)
@@ -33,6 +36,7 @@ $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <article class="site-message-reader">
         <p class="site-message-folder"><?= $messageIsArchived ? 'This message is saved in your archive.' : 'This message is saved in your inbox.' ?></p>
+        <p class="site-message-folder">Review status: <strong><?= $messageIsReviewed ? 'Reviewed' : 'Needs review' ?></strong></p>
     <section class="mb-3" aria-labelledby="submitted-website-message">
         <h2 id="submitted-website-message">Message</h2>
         <div class="message-body"><?= e($message['submitted_message']) ?></div>
@@ -54,7 +58,7 @@ $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message
     <?php if ((int)($message['recorded_page_id'] ?? 0) > 0): ?>
         <?php $samePageQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null,
             'alerts'=>!empty($alertAttention) ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch,
-            'source_page'=>(int)$message['recorded_page_id'], 'received_from'=>$messageDates?->from, 'received_through'=>$messageDates?->through]); ?>
+            'source_page'=>(int)$message['recorded_page_id'], 'received_from'=>$messageDates?->from, 'received_through'=>$messageDates?->through, 'review'=>$messageReview ?: null]); ?>
         <a class="site-link" href="<?= e($messageWorkspacePath . '?' . $samePageQuery) ?>">Messages from this page in this folder</a>
     <?php endif; ?>
     <?php if ($messageCanReplyByEmail): ?>
@@ -64,6 +68,13 @@ $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message
     <?php endif; ?>
     <?php if ($canChangeInbox ?? false): ?>
     <p class="mb-3"><a class="site-link" href="<?= e($messageWorkspacePath . '/' . (int)$message['id'] . '/download') ?>">Download message text (.txt)</a></p>
+    <form method="post" action="<?= e($messageWorkspacePath . '/' . $message['id'] . '/review-status' . $messageListSuffix) ?>">
+        <?= csrf_input() ?>
+        <input type="hidden" name="revision" value="<?= e((string)($message['inbox_revision'] ?? 0)) ?>">
+        <button class="btn btn-outline-primary mb-3" type="submit" name="action" value="<?= $messageIsReviewed ? 'needs' : 'reviewed' ?>" style="min-height:44px">
+            <?= $messageIsReviewed ? 'Mark as needing review' : 'Mark as reviewed' ?>
+        </button>
+    </form>
     <form method="post" action="<?= e($messageWorkspacePath . '/' . $message['id'] . '/inbox-status' . $messageListSuffix) ?>">
         <?= csrf_input() ?>
         <input type="hidden" name="revision" value="<?= e((string)($message['inbox_revision'] ?? 0)) ?>">

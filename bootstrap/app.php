@@ -79,6 +79,8 @@ $app->router()->post('/services/{id}/mailboxes/{mailboxId}/password', [App\Contr
 $app->router()->post('/services/{id}/mailboxes/{mailboxId}/status', [App\Controllers\CustomerController::class, 'updateMailboxStatus']);
 $app->router()->post('/services/{id}/mailboxes/{mailboxId}/responder', [App\Controllers\CustomerController::class, 'updateMailboxResponder']);
 $app->router()->post('/services/{id}/forwarders', [App\Controllers\CustomerController::class, 'createForwarder']);
+$app->router()->post('/services/{id}/forwarders/{forwarderId}/status', [App\Controllers\CustomerController::class, 'updateForwarderStatus']);
+$app->router()->post('/services/{id}/forwarders/{forwarderId}/destination', [App\Controllers\CustomerController::class, 'updateForwarderDestination']);
 $app->router()->get('/services/{id}/builder', [App\Controllers\BuilderController::class, 'index']);
 $app->router()->post('/services/{id}/builder', [App\Controllers\BuilderController::class, 'reviewLinks']);
 $app->router()->get('/services/{id}/builder/content-export', [App\Controllers\BuilderController::class, 'downloadContent']);
@@ -226,9 +228,11 @@ $app->router()->get('/services/{id}/store/publication/preview', [App\Controllers
 $app->router()->get('/services/{id}/store/publication/preview/media/{mediaFilename}', [App\Controllers\StoreCatalogPublicationController::class, 'previewMedia']);
 $app->router()->add('HEAD', '/services/{id}/store/publication/preview/media/{mediaFilename}', [App\Controllers\StoreCatalogPublicationController::class, 'previewMedia']);
 $app->router()->get('/store/{publicationKey}', [App\Controllers\PublicStoreCatalogController::class, 'index']);
+$app->router()->get('/store/{publicationKey}/list', [App\Controllers\PublicStoreCatalogController::class, 'shoppingList']);
 $app->router()->get('/store/{publicationKey}/products/{productId}', [App\Controllers\PublicStoreCatalogController::class, 'product']);
 $app->router()->get('/store/{publicationKey}/media/{mediaFilename}', [App\Controllers\PublicStoreCatalogController::class, 'media']);
 $app->router()->add('HEAD', '/store/{publicationKey}', [App\Controllers\PublicStoreCatalogController::class, 'index']);
+$app->router()->add('HEAD', '/store/{publicationKey}/list', [App\Controllers\PublicStoreCatalogController::class, 'shoppingList']);
 $app->router()->add('HEAD', '/store/{publicationKey}/products/{productId}', [App\Controllers\PublicStoreCatalogController::class, 'product']);
 $app->router()->add('HEAD', '/store/{publicationKey}/media/{mediaFilename}', [App\Controllers\PublicStoreCatalogController::class, 'media']);
 $app->router()->get('/services/{id}/store/products/new', [App\Controllers\StoreProductsController::class, 'create']);
@@ -305,9 +309,11 @@ $app->router()->get('/services/{id}/forms', [App\Controllers\SiteWorkspaceContro
 $app->router()->get('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'emailSettings']);
 $app->router()->post('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'saveEmailSettings']);
 $app->router()->post('/services/{id}/forms/{submissionId}/retry-email', [App\Controllers\SiteWorkspaceController::class, 'retryEmail']);
+$app->router()->post('/services/{id}/forms/inbox-status', [App\Controllers\SiteWorkspaceController::class, 'changeInboxBatch']);
 $app->router()->post('/services/{id}/forms/{submissionId}/inbox-status', [App\Controllers\SiteWorkspaceController::class, 'changeInboxStatus']);
 $app->router()->get('/services/{id}/forms/{submissionId}', [App\Controllers\SiteWorkspaceController::class, 'message']);
 $app->router()->get('/services/{id}/forms/{submissionId}/download', [App\Controllers\SiteWorkspaceController::class, 'downloadMessage']);
+$app->router()->post('/services/{id}/forms/{submissionId}/review-status', [App\Controllers\SiteWorkspaceController::class, 'changeReviewStatus']);
 
 $app->router()->get('/services/{id}/statistics', [App\Controllers\StatisticsController::class, 'index']);
 

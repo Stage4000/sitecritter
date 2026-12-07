@@ -26,7 +26,94 @@ test('phone keyboard can jump to a saved forwarder without JavaScript', async ()
         await page.keyboard.press('Enter');
         await page.waitForURL(url + '#forwarder-address-8');
         assert.equal(await page.locator(':focus').getAttribute('id'), 'forwarder-address-8');
-        assert.match(await page.locator(':focus').innerText(), /Forwards to staff@example.test/);
+        assert.match(await page.locator(':focus').innerText(), /Saved destination: staff@example.test/);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    } finally {
+        await browser.close();
+    }
+});
+
+test('phone keyboard submits an explicit pause or resume from its saved forwarder', async () => {
+    const css = readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8');
+    const fixture = fileURLToPath(new URL('./forwarder-directory-fixture.php', import.meta.url));
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/google-chrome' });
+    let state = 'active';
+    const seen = [];
+    try {
+        const page = await browser.newPage({ viewport: { width: 320, height: 640 }, javaScriptEnabled: false });
+        const origin = 'https://platform.example.test';
+        await page.route(origin + '/**', route => {
+            const request = route.request();
+            if (request.method() === 'POST') {
+                assert.equal(new URL(request.url()).pathname,'/services/10/forwarders/7/status');
+                const body = new URLSearchParams(request.postData());
+                assert.equal(body.get('_csrf'),'synthetic-forwarder-token');
+                assert.equal(body.get('destination_address'),null);
+                const action=body.get('forwarder_action');
+                assert.equal(action,state==='active'?'pause':'resume');
+                seen.push(action);
+                state = action === 'pause' ? 'paused' : 'active';
+            }
+            const html = execFileSync(process.env.PHP_BINARY || 'php', [fixture,'manage',state], { encoding: 'utf8' });
+            return route.fulfill({contentType:'text/html',body:html.replace('<main','<style>' + css + '</style><main')});
+        });
+        await page.goto(origin + '/services/10');
+        for(const [label,next] of [['Pause','Paused'],['Resume','Enabled']]){
+            const button=page.getByRole('button',{name:label+' forwarding for sales@example.test',exact:true});
+            assert.ok((await button.boundingBox()).height>=44);
+            await button.press('Enter');
+            await page.getByText(next,{exact:true}).waitFor();
+            assert.equal(await page.locator('#forwarder-address-7').getByText('Saved destination: owner@example.test',{exact:true}).count(),1);
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        }
+        assert.deepEqual(seen,['pause','resume']);
+    } finally {
+        await browser.close();
+    }
+});
+
+test('changing a paused forwarder destination submits only the explicit owned action at phone width', async () => {
+    const css = readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8');
+    const fixture = fileURLToPath(new URL('./forwarder-directory-fixture.php', import.meta.url));
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/google-chrome' });
+    const origin = 'https://platform.example.test';
+    let destination = 'owner@example.test';
+    let posts = 0;
+    try {
+        const page = await browser.newPage({ viewport: { width: 320, height: 640 }, javaScriptEnabled: false });
+        await page.route(origin + '/**', route => {
+            const request = route.request();
+            if (request.method() === 'POST') {
+                assert.equal(new URL(request.url()).pathname, '/services/10/forwarders/7/destination');
+                const body = new URLSearchParams(request.postData());
+                assert.equal(body.get('_csrf'), 'synthetic-forwarder-token');
+                assert.equal(body.get('saved_destination'), destination);
+                assert.equal(body.get('destination_address'), 'new-inbox@example.test');
+                assert.equal(body.get('forwarder_action'), null);
+                destination = body.get('destination_address');
+                posts++;
+            }
+            const mode = new URL(request.url()).pathname === '/readonly' ? '' : 'manage';
+            const html = execFileSync(process.env.PHP_BINARY || 'php', [fixture, mode, 'paused', destination], { encoding: 'utf8' });
+            return route.fulfill({ contentType: 'text/html', body: html.replace('<main', '<style>' + css + '</style><main') });
+        });
+        await page.goto(origin + '/readonly');
+        assert.equal(await page.getByText('Change destination', { exact: true }).count(), 0);
+        await page.goto(origin + '/services/10');
+        const row = page.locator('#forwarder-address-7');
+        await row.getByText('Change destination', { exact: true }).press('Enter');
+        await page.keyboard.press('Tab');
+        const input = row.getByLabel('New destination inbox');
+        assert.equal(await input.evaluate(el => el === document.activeElement), true);
+        await page.keyboard.type('new-inbox@example.test');
+        await page.keyboard.press('Tab');
+        const save = row.getByRole('button', { name: 'Save destination', exact: true });
+        assert.equal(await save.evaluate(el => el === document.activeElement), true);
+        assert.ok((await save.boundingBox()).height >= 44);
+        await page.keyboard.press('Enter');
+        await row.getByText('Saved destination: new-inbox@example.test', { exact: true }).waitFor();
+        assert.ok(await row.getByText('Paused', { exact: true }).isVisible());
+        assert.equal(posts, 1);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     } finally {
         await browser.close();

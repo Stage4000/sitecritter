@@ -15,7 +15,8 @@ original form can keep unsaved text.
 
 The display timezone changes the month boundaries and displayed date/time.
 Each plan still displays its original local time, named timezone and UTC
-instant. Calendar day labels describe the display timezone. A new draft's
+instant. **Go to today** uses the displayed timezone, selects that date, and
+resets both page cursors while keeping the view and search filters. Calendar day labels describe the display timezone. A new draft's
 initial time uses that timezone; an existing plan's individual time check
 uses its original timezone. Nothing saves when opening a date or time check.
 

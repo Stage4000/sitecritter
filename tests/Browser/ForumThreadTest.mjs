@@ -813,3 +813,56 @@ test('stale and failed opening restores keep the inspected copy and never repeat
     await page.getByRole('link', { name: 'Check latest saved versions (new tab)', exact: true }).waitFor();
     assert.equal(responses.filter(r => r.status === 503).length, posts); await fits(page);
 });
+
+test('private Forum follow-up works by keyboard without changing locks or losing filters',{timeout:30000},async t=>{
+    const {page,context,fixture,responses}=await environment(t,390,false);
+    await fixture({method:'POST',path:root+'/categories/1/threads/new',form:{
+        _csrf:'forum-browser-token',action:'save',category_revision:'1',create_key:'e'.repeat(32),title:'Check this customer question',body:'Still private.'
+    }});
+    await page.goto(origin+root+'/threads?category=1&lock=unlocked&follow_up=needs&q=Check');
+    await page.getByRole('link',{name:'Check this customer question',exact:true}).press('Enter');
+    await page.getByRole('heading',{name:'Thread follow-up',exact:true}).waitFor();
+    const stale=await context.newPage();await stale.goto(page.url());
+    await page.getByRole('button',{name:'Mark follow-up done',exact:true}).press('Enter');
+    await page.getByRole('button',{name:'Mark as needing follow-up',exact:true}).waitFor();
+    await stale.getByRole('button',{name:'Mark follow-up done',exact:true}).press('Enter');
+    await stale.getByRole('alert').getByText(/follow-up state changed/).waitFor();
+    await stale.close();
+    assert.equal(await page.getByRole('button',{name:'Lock thread',exact:true}).count(),1);
+    const back=page.getByRole('link',{name:'Back to thread results',exact:true});
+    const results=new URL(await back.getAttribute('href'),origin);
+    assert.equal(results.searchParams.get('q'),'Check');
+    assert.equal(results.searchParams.get('lock'),'unlocked');
+    assert.equal(results.searchParams.get('follow_up'),'needs');
+    await back.press('Enter');
+    await page.getByRole('heading',{name:'No matching threads',exact:true}).waitFor();
+    await page.getByRole('navigation',{name:'Thread follow-up',exact:true}).getByRole('link',{name:'Follow-up done',exact:true}).press('Enter');
+    await page.getByRole('link',{name:'Check this customer question',exact:true}).press('Enter');
+    await page.getByRole('button',{name:'Mark as needing follow-up',exact:true}).press('Enter');
+    await page.getByRole('button',{name:'Mark follow-up done',exact:true}).waitFor();
+    assert.ok(responses.some(r=>r.status===409));
+    await fits(page);
+});
+
+test('canceling a Forum follow-up action keeps the unsaved opening draft',{timeout:30000},async t=>{
+    const {page,fixture,responses}=await environment(t,390,true);
+    await fixture({method:'POST',path:root+'/categories/1/threads/new',form:{
+        _csrf:'forum-browser-token',action:'save',category_revision:'1',create_key:'f'.repeat(32),title:'Original opening',body:'Original saved message'
+    }});
+    await page.goto(origin+root+'/threads/1');
+    await page.getByText('Edit thread',{exact:true}).filter({visible:true}).first().press('Enter');
+    const title=page.getByRole('textbox',{name:'Title',exact:true});
+    await title.fill('Keep this unsaved opening');
+    const count=responses.length;
+    const dismissed=page.waitForEvent('dialog').then(async dialog=>{
+        assert.match(dialog.message(),/unsaved thread edits will not be saved/);await dialog.dismiss();
+    });
+    const finish=page.getByRole('button',{name:'Mark follow-up done',exact:true});
+    await finish.press('Enter');await dismissed;
+    assert.equal(await title.inputValue(),'Keep this unsaved opening');
+    assert.equal(responses.length,count);
+    assert.equal(await finish.isVisible(),true);
+    await fits(page);
+    // Discard only the synthetic draft on test teardown.
+    page.on('dialog',dialog=>dialog.accept());
+});

@@ -1,0 +1,12 @@
+# Saved email DNS checklist
+
+The email service shows a per-domain checklist of saved MX, SPF, DKIM and DMARC
+entries for the same linked website. It compares only domain-bound records
+already saved in SiteCritter and never calls a DNS resolver or mail server.
+“Saved” does not mean a record is well-formed, authoritative, propagated or
+usable for actual mail. A provider can have records not listed here.
+
+The guide points out multiple saved SPF/DMARC entries, saved no-mail MX values
+and missing or sample DKIM keys. Selector CNAME delegations are labelled without
+following them. No DNS settings, authentication, delivery or sender policy
+are changed by opening the checklist.

@@ -61,3 +61,14 @@ The assisted novice session remains open. Ask a site owner to find Inbox, open a
 new and an older message, explain the delivery status, copy the sender address,
 and demonstrate Archive and Restore without guidance. Record where the owner
 hesitates and whether they can recover from an unavailable link.
+
+## Review saved messages
+
+Review is an explicit team-visible status on a saved website receipt. Opening
+a message, reading an email, or browsing the list never changes it. Customers
+can mark a receipt reviewed or return it to Needs review; the selected folder,
+email delivery status, and saved customer message stay the same. The review
+filter combines with the existing date, source page, search and email alert
+filters before pagination. Folder totals remain unfiltered. A stale open tab
+can never silently overwrite an intervening review or folder change: both use
+the same inbox revision, and the change and its audit record commit together.

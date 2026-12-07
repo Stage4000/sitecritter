@@ -26,7 +26,11 @@ final class Desk
     private function run(string $sql, array $args): void
     { $s = $this->db->prepare($sql); $s->execute($args); }
 
-    /** @param list<string> $tables */
+    /** @template T
+     * @param callable(): T $action
+     * @param list<string> $tables
+     * @return T
+     */
     private function transaction(callable $action, array $tables=Transaction::TABLES): mixed
     {
         return Transaction::run($this->db, $action, $tables);
@@ -272,6 +276,37 @@ final class Desk
         $result = $this->summary($c);
         if ($actor->kind === 'visitor') { unset($result['assigned_user_id']); }
         return ['ticket'=>$result,'messages'=>$messages,'cursor'=>$cursor,'has_more'=>count($messages)===100];
+    }
+
+    /**
+     * Export an authorized ticket's complete public messages, or no file at all.
+     * @return array{ticket_id:int,format:'text',transcript:string}
+     */
+    public function publicTranscript(int $workspace, int $id, Actor $actor): array
+    {
+        if ($actor->kind !== 'agent') { throw new SupportError('Agent required.', 403); }
+        return $this->transaction(function () use ($workspace, $id, $actor): array {
+            $ticket = $this->access($workspace, $id, $actor);
+            $query = $this->db->prepare(
+                "SELECT author_kind,body,created_at FROM support_messages
+                 WHERE workspace_id=? AND conversation_id=? AND visibility='public' ORDER BY id LIMIT 251"
+            );
+            $query->execute([$workspace, $id]);
+            $text = "SiteCritter support ticket #{$id}\n"
+                . 'Subject: ' . (string)$ticket['subject'] . "\n"
+                . "Customer-visible conversation only. Times are UTC.\n";
+            $count = 0;
+            while (($row = $query->fetch(PDO::FETCH_ASSOC)) !== false) {
+                $author = $row['author_kind'] === 'visitor' ? 'Customer' : 'Support';
+                $entry = "\n[" . gmdate('Y-m-d H:i:s', (int)$row['created_at']) . ' UTC] '
+                    . $author . "\n" . (string)$row['body'] . "\n";
+                if (++$count > 250 || strlen($text) + strlen($entry) > 524288) {
+                    throw new SupportError('This conversation is too large to save as one file. Use the inbox to review its complete history.', 413);
+                }
+                $text .= $entry;
+            }
+            return ['ticket_id'=>$id, 'format'=>'text', 'transcript'=>$text];
+        });
     }
 
     /** @return list<array<mixed>> */

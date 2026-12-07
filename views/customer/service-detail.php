@@ -515,7 +515,8 @@
                                 <div class="site-service-fields">
                                     <div class="col-md-4">
                                         <label class="form-label" for="new-mailbox-name">Mailbox name</label>
-                                        <input class="form-control" id="new-mailbox-name" type="text" name="local_part" placeholder="info" required>
+                                        <input class="form-control" id="new-mailbox-name" type="text" name="local_part" maxlength="64" aria-describedby="email-mailbox-name-format" placeholder="info" required>
+                                        <small class="form-text" id="email-mailbox-name-format">Start and end with an English letter or number. Use single periods, underscores or hyphens between them.</small>
                                     </div>
                                     <div class="col-md-4">
                                         <?php $emailDomainField = 'new-mailbox-domain'; require __DIR__ . '/partials/email-domain-select.php'; ?>
@@ -549,6 +550,25 @@
                             <?php require __DIR__ . '/partials/mail-settings-copy.php'; ?>
                             <?php require __DIR__ . '/partials/mail-connection-guide.php'; ?>
                         </section>
+
+                        <?php $savedMailDnsGuide = \App\Services\SavedMailDnsGuide::summarize($service['domains'] ?? [], $service['dns_records'] ?? []); ?>
+                        <?php if ($savedMailDnsGuide !== []): ?>
+                        <details class="border rounded p-3 bg-white mb-4" id="saved-mail-dns-checklist">
+                            <summary class="site-link d-inline-flex align-items-center" style="min-height:44px">Saved email DNS checklist</summary>
+                            <p class="small mb-2 mt-2">This checks only what is saved in SiteCritter. It does not check live DNS, sign-in, or mail delivery.</p>
+                            <?php foreach ($savedMailDnsGuide as $mailZone): ?>
+                                <section class="mt-3">
+                                    <h3 class="h6 text-break"><?= e($mailZone['domain']) ?></h3>
+                                    <dl class="row g-2 mb-0">
+                                        <?php foreach ($mailZone['entries'] as $label=>$state): ?>
+                                            <div class="col-12 col-sm-6"><dt><?= e($label) ?></dt><dd class="mb-0"><?= e($state) ?></dd></div>
+                                        <?php endforeach; ?>
+                                    </dl>
+                                </section>
+                            <?php endforeach; ?>
+                            <a class="site-link d-inline-flex align-items-center mt-2" style="min-height:44px" href="/services/<?= (int)($parentId > 0 ? $parentId : $service['id']) ?>#dns-records">Review all saved DNS records</a>
+                        </details>
+                        <?php endif; ?>
 
                         <div class="vstack gap-3">
                             <h3 class="h6 mb-0" id="saved-mailboxes" tabindex="-1">Saved mailboxes</h3>
@@ -649,7 +669,8 @@
                             <div class="site-service-fields">
                                 <div class="col-md-4">
                                     <label class="form-label" for="new-forwarder-name">Forwarder name</label>
-                                    <input class="form-control" id="new-forwarder-name" type="text" name="source_local_part" placeholder="sales" required>
+                                    <input class="form-control" id="new-forwarder-name" type="text" name="source_local_part" maxlength="64" aria-describedby="email-forwarder-name-format" placeholder="sales" required>
+                                    <small class="form-text" id="email-forwarder-name-format">Start and end with an English letter or number. Use single periods, underscores or hyphens between them.</small>
                                 </div>
                                 <div class="col-md-4">
                                     <?php $emailDomainField = 'new-forwarder-domain'; require __DIR__ . '/partials/email-domain-select.php'; ?>
@@ -662,7 +683,8 @@
                             <button class="btn btn-primary btn-sm mt-3" type="submit">Create forwarder</button>
                         </form>
                     <?php endif; ?>
-                    <?php require __DIR__ . '/partials/forwarder-directory.php'; ?>
+                    <p class="small text-muted mb-3">Pausing keeps the saved destination but stops routing new messages. It does not recall mail already sent.</p>
+                    <?php $canManageForwarders = true; require __DIR__ . '/partials/forwarder-directory.php'; ?>
                 </div>
             </div>
             <?php endif; ?>

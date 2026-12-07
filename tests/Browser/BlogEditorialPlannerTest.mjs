@@ -249,3 +249,25 @@ test('native invalid navigation recovers to an explicit UTC month without applyi
 });
 
 registerPlannerCalendarTests({environment, origin, planner});
+
+test('go to today keeps planner filters and puts the selected day on screen by keyboard',async t=>{
+    const {page,posts}=await environment(t,{width:390,theme:'dark'});
+    const start='/services/10/articles/planner?month=2030-03&timezone=America%2FLos_Angeles&view=calendar&q=Garden&topic=Garden&day=2030-03-07&draft_before=88';
+    await page.goto(origin+start);
+    const today=page.getByRole('link',{name:'Go to today',exact:true});
+    await today.press('Enter');
+    await page.waitForURL(url=>url.hash==='#planner-day-2030-04-05');
+    const url=new URL(page.url());
+    assert.equal(url.searchParams.get('month'),'2030-04');
+    assert.equal(url.searchParams.get('day'),'2030-04-05');
+    assert.equal(url.searchParams.get('timezone'),'America/Los_Angeles');
+    assert.equal(url.searchParams.get('view'),'calendar');
+    assert.equal(url.searchParams.get('topic'),'Garden');
+    assert.equal(url.searchParams.get('q'),'Garden');
+    assert.equal(url.searchParams.has('draft_before'),false);
+    const day=page.locator('#planner-day-2030-04-05');
+    assert.equal(await day.getByRole('link',{name:/Today/}).getAttribute('aria-current'),'date');
+    assert.ok(await day.evaluate(el=>el.classList.contains('planner-selected-day')&&el.getBoundingClientRect().top<innerHeight));
+    assert.equal(await page.getByLabel('Day to start the time check',{exact:true}).inputValue(),'2030-04-05');
+    assert.deepEqual(posts,[]);
+});

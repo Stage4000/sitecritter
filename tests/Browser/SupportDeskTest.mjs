@@ -165,8 +165,19 @@ test('older support tickets remain reachable and newest navigation returns to th
     await agent.getByRole('button',{name:/Paged ticket 0 ·/}).waitFor();
     assert.equal(await agent.locator('#inbox button').count(),1);
     assert.deepEqual(await agent.evaluate(()=>window.supportNotices),[]);
+    assert.equal(await agent.locator('#inbox-new-activity').textContent(),'');
     fixture('page-reply');
     await agent.waitForFunction(()=>window.supportNotices.length===1);
+    assert.equal(await agent.locator('#inbox-new-activity').getAttribute('role'),'status');
+    assert.equal(await agent.locator('#inbox-new-activity').textContent(),'New unread activity in 1 ticket.');
+    assert.equal(await agent.locator('#inbox-unread-count').innerText(),'1 ticket with unread activity on this page.');
+    await agent.evaluate(()=>{
+        window.unreadMutations=0;
+        const watch=new MutationObserver(changes=>window.unreadMutations+=changes.length);
+        watch.observe(document.querySelector('#inbox-new-activity'),{childList:true,subtree:true});
+    });
+    await agent.waitForResponse(response=>response.url().includes('action=inbox')&&response.ok());
+    assert.equal(await agent.evaluate(()=>window.unreadMutations),0);
     await keyboard(agent,agent.getByRole('button',{name:'Disable notifications',exact:true}));
     await agent.locator('#notification-status').filter({hasText:'Notifications are off for this window.'}).waitFor();
     assert.equal(await agent.evaluate(()=>window.supportNoticeCloses),1);
@@ -411,6 +422,76 @@ test('an unsent reply cannot follow a switch to another conversation', { timeout
     await agent.getByRole('button', { name: /Different conversation/ }).click();
     await agent.getByRole('heading', { name: 'Different conversation' }).waitFor();
     assert.equal(await agent.getByLabel('Reply', { exact: true }).inputValue(), '');
+});
+
+test('scheduled quiet hours silence only browser notices and never replay them', {timeout:60000}, async t=>{
+    const {context,visitor,agent,origin}=await environment(t,390,false,true,null,'UTC');
+    await create(visitor);
+    await agent.clock.setFixedTime(new Date('2026-12-07T02:30:00Z'));
+    await agent.addInitScript(()=>{
+        window.quietNotices=[];window.quietNoticeCloses=0;window.quietPermissionRequests=0;
+        class FixtureNotification {
+            static permission='default';
+            static async requestPermission(){window.quietPermissionRequests++;this.permission='granted';return 'granted'}
+            constructor(title,options){window.quietNotices.push([title,options.body])}
+            close(){window.quietNoticeCloses++}
+        }
+        Object.defineProperty(window,'Notification',{value:FixtureNotification,configurable:true});
+    });
+    await open(agent,origin);
+    agent.setDefaultTimeout(8000);
+    const reveal=async()=>{
+        const summary=agent.locator('#quiet-hours summary');
+        await summary.waitFor();
+        if(!await summary.evaluate(el=>el.parentElement.open))await summary.press('Enter');
+    };
+    await reveal();
+    const start=agent.getByLabel('Quiet hours start',{exact:true});
+    const end=agent.getByLabel('Quiet hours end',{exact:true});
+    const save=agent.getByRole('button',{name:'Save quiet hours',exact:true});
+    await start.fill('22:00');await end.fill('22:00');await save.press('Enter');
+    await agent.locator('#quiet-hours-error').filter({hasText:'Choose different start and end times.'}).waitFor();
+    await end.fill('07:00');await save.press('Enter');
+    await agent.locator('#quiet-hours-status').filter({hasText:/Quiet hours are on now/}).waitFor();
+    assert.equal(await agent.evaluate(()=>window.quietPermissionRequests),0);
+    await agent.getByRole('button',{name:'Enable notifications',exact:true}).press('Enter');
+    await agent.getByRole('button',{name:'Disable notifications',exact:true}).waitFor();
+    assert.equal(await agent.evaluate(()=>window.quietPermissionRequests),1);
+
+    async function receive(message){
+        await visitor.getByLabel('Message',{exact:true}).fill(message);
+        await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+        await agent.getByText(message,{exact:true}).waitFor();
+    }
+    await receive('Saved while notification hours were quiet');
+    const waiting=await context.request.post(origin+'/support-api.php',{headers:{Origin:origin},data:{
+        action:'start',site:'browser-site-000001',capability:'b'.repeat(64),client_id:'quiet-inbox-snapshot-01',
+        subject:'Another queued support conversation',body:'Synthetic second ticket that remains unread',
+    }});
+    assert.equal(waiting.status(),201);
+    await agent.getByRole('button',{name:/Another queued support conversation.*1 unread/}).waitFor();
+    await agent.locator('#inbox-new-activity span').filter({hasText:'New unread activity in 1 ticket.'}).waitFor({state:'attached'});
+    assert.deepEqual(await agent.evaluate(()=>window.quietNotices),[]);
+    await agent.clock.setFixedTime(new Date('2026-12-07T07:00:00Z'));
+    await agent.locator('#quiet-hours-status').filter({hasText:/Quiet hours are set for 22:00 to 07:00/}).waitFor();
+    assert.deepEqual(await agent.evaluate(()=>window.quietNotices),[]);
+    await receive('Saved after the end of quiet hours');
+    await agent.waitForFunction(()=>window.quietNotices.length===1);
+    assert.deepEqual(await agent.evaluate(()=>window.quietNotices),[['SiteCritter support','Your support inbox has new activity.']]);
+    await agent.clock.setFixedTime(new Date('2026-12-07T22:00:00Z'));
+    await agent.waitForFunction(()=>window.quietNoticeCloses===1);
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+
+    await agent.reload();
+    await reveal();
+    await agent.locator('#quiet-hours-status').filter({hasText:/Quiet hours are on now/}).waitFor();
+    assert.equal(await start.inputValue(),'22:00');
+    assert.equal(await end.inputValue(),'07:00');
+    assert.equal(await agent.evaluate(()=>window.quietPermissionRequests),0);
+    await agent.getByRole('button',{name:'Enable notifications',exact:true}).waitFor();
+    await agent.getByRole('button',{name:'Clear quiet hours',exact:true}).press('Enter');
+    await agent.locator('#quiet-hours-status').filter({hasText:'No quiet hours set.'}).waitFor();
+    assert.equal(await start.inputValue(),'');
 });
 
 test('a browser notification failure leaves durable messages and the active inbox working', { timeout: 60000 }, async t => {
@@ -783,6 +864,90 @@ test('default assigned inbox isolates in-house staff and both clients without wo
   const result=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1');
   assert.equal(result.status(),403);
  }
+});
+
+test('saved Support queue filters reload only for the current agent and inbox', {timeout:60000}, async t=>{
+    const {agent,origin,fixture}=await environment(t,390,false,false);
+    fixture('status-tickets');
+    const count=JSON.parse(fixture('counts'));
+    await agent.goto(origin+'/support/?workspace=1');
+    agent.setDefaultTimeout(9000);
+    const status=agent.getByLabel('Ticket status',{exact:true}).first();
+    const assignment=agent.getByLabel('Ticket assignment',{exact:true}).first();
+    const reading=agent.getByLabel('Ticket reading state',{exact:true});
+    const search=agent.getByRole('searchbox',{name:'Search by subject or ticket number',exact:true});
+    const prefs=agent.locator('#saved-queue-filters');
+    const feedback=agent.locator('#saved-queue-filter-status');
+    const show=async()=>{
+        const summary=prefs.locator('summary');
+        await summary.waitFor();
+        if(!await summary.evaluate(el=>el.parentElement.open))await summary.press('Enter');
+    };
+    const loadQueue=(criteria={})=>agent.waitForResponse(r=>{
+        const u=new URL(r.url());
+        return u.pathname==='/support-api.php'&&u.searchParams.get('action')==='inbox'&&r.ok()
+            &&Object.entries(criteria).every(([key,value])=>u.searchParams.get(key)===value);
+    });
+    await show();
+    await status.selectOption('pending');await assignment.selectOption('unassigned');await reading.selectOption('read');
+    const applied=loadQueue({status:'pending',assignment:'unassigned',reading:'read'});
+    await agent.getByRole('button',{name:'Filter tickets',exact:true}).press('Enter');
+    await applied;
+    await agent.getByRole('button',{name:/Status ticket 240/}).waitFor();
+    await search.fill('Status ticket 20');
+    const searched=loadQueue({search:'Status ticket 20'});
+    await agent.getByRole('button',{name:'Search',exact:true}).press('Enter');
+    await searched;
+    await agent.locator('#ticket-search-summary').filter({hasText:'Status ticket 20'}).waitFor();
+    await status.selectOption('resolved'); // This choice was not applied.
+    await agent.getByRole('button',{name:'Save applied filters',exact:true}).press('Enter');
+    await feedback.filter({hasText:'Saved the applied filters'}).waitFor();
+    const values=await agent.evaluate(()=>Object.entries(sessionStorage).filter(([key])=>key.startsWith('sc-support:queue-filters:')));
+    assert.deepEqual(values,[['sc-support:queue-filters:v1:1:1',JSON.stringify(['pending','unassigned','read'])]]);
+
+    const restored=loadQueue({status:'pending',assignment:'unassigned',reading:'read'});
+    await agent.goto(origin+'/support/?workspace=1&ticket=2');
+    await restored;
+    await agent.getByRole('heading',{name:'Status ticket 1',exact:true}).waitFor();
+    assert.equal(await status.inputValue(),'pending');
+    assert.equal(await assignment.inputValue(),'unassigned');
+    assert.equal(await reading.inputValue(),'read');
+    assert.equal(await search.inputValue(),'');
+    await show();
+    assert.equal(await agent.locator('#inbox-new-activity').textContent(),'');
+    await status.selectOption('open');
+    const temporary=loadQueue({status:'open'});
+    await agent.getByRole('button',{name:'Filter tickets',exact:true}).press('Enter');
+    await temporary;
+    await agent.getByRole('button',{name:/Status ticket 239/}).waitFor();
+    const reapplied=loadQueue({status:'pending'});
+    await agent.getByRole('button',{name:'Use saved filters',exact:true}).press('Enter');
+    await reapplied;
+    await feedback.filter({hasText:'Saved filters are applied'}).waitFor();
+
+    fixture('switch');
+    await agent.reload();
+    await agent.waitForURL(origin+'/support/?workspace=2');
+    await show();
+    await feedback.filter({hasText:'No default filters saved.'}).waitFor();
+    assert.equal(await status.inputValue(),'');
+    assert.equal(await assignment.inputValue(),'');
+    assert.equal(await reading.inputValue(),'');
+    fixture('signin');
+    const original=loadQueue({status:'pending',assignment:'unassigned',reading:'read'});
+    await agent.reload();
+    await agent.waitForURL(origin+'/support/?workspace=1');
+    await original;
+    await show();
+    await agent.getByRole('button',{name:'Forget saved filters',exact:true}).press('Enter');
+    await feedback.filter({hasText:'Your current view is unchanged.'}).waitFor();
+    assert.equal(await status.inputValue(),'pending');
+    await agent.reload();
+    await show();
+    await feedback.filter({hasText:'No default filters saved.'}).waitFor();
+    assert.equal(await status.inputValue(),'');
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.deepEqual(JSON.parse(fixture('counts')),count);
 });
 
 for(const ambiguous of [false,true]){
@@ -1584,7 +1749,7 @@ if (shard) {
     // compatibility shard also runs the existing non-SupportDesk browser files.
     const weights = [
         [/^support visitor\/agent keyboard|: (validation|recovery|pending)$/, 21],
-        [/^a browser notification failure|^saved visitor recovery/, 16],
+        [/^a browser notification failure|^saved visitor recovery|^scheduled quiet hours|^saved Support queue filters/, 16],
         [/^late reply |^uncertain support reply|: polling$/, 11],
         [/^fixture retries|^visitor message saved times|^recovering a conversation/, 9],
         [/^older support tickets|^rejected message drafts|^offline visitor reply|^polling preserves|^an unsent reply|^manager setup|^default assigned inbox|^ticket links|^stable ticket references|^choosing yourself|^saved visitor conversation topic|^replaced visitor conversation/, 6],

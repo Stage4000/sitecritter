@@ -56,6 +56,19 @@ try {
     $pass('committed immutable selection is visible across connections and bound replay creates no duplicate audit');
 
     $approved=$other->publicReading($key);$next=$s->review(1,10,1,[100],1);
+    $beforeFollowup=$s->publicReading($review['publication']['key']);
+    $f->app->forumThreads()->setFollowup(1,10,1,100,1,1,0,true);
+    test_assert_same($beforeFollowup,$other->publicReading($review['publication']['key']));
+    test_assert_same([100],array_column($peer->app->forumThreads()->workspace(1,10,followupFilter:'done')['threads'],'id'));
+    test_assert_throws(fn()=>$peer->app->forumThreads()->setFollowup(1,10,1,100,1,1,0,false),App\Services\ForumThreadConflict::class);
+    $pdo->exec("CREATE TRIGGER deny_followup_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic follow-up audit failure'");
+    try {
+        test_assert_throws(fn()=>$peer->app->forumThreads()->setFollowup(1,10,1,100,1,1,1,false),PDOException::class);
+        test_assert_true($f->app->forumThreads()->workspace(1,10,threadId:100)['thread']['followupComplete']);
+    } finally {$pdo->exec('DROP TRIGGER deny_followup_audit');}
+    $peer->app->forumThreads()->setFollowup(1,10,1,100,1,1,1,false);
+    test_assert_same(1,$f->app->forumThreads()->workspace(1,10,threadId:100)['thread']['revision']);
+    $pass('private follow-up is stale-safe, audit-atomic and does not affect public reading bytes');
     $peerPdo->exec("UPDATE forum_threads SET body_text='New private opening',revision=2 WHERE id=100");
     test_assert_same($approved,$s->publicReading($key));
     test_assert_throws(fn()=>$s->publish(1,10,1,[100],1,$next['fingerprint'],true),ForumPublicationConflict::class);

@@ -64,7 +64,7 @@ for (const width of [390, 1440]) {
         await request({ op: 'website-settings', name: 'Unselected Harbor', accent: '#4e6aa0', footer: 'Private draft footer' });
         const first = await request({ op: 'draft', title: 'Spring notes', body: 'The original saved article text. <mark>Literal text</mark>',
             asset: 1, author: 'Alex Rivera', topic: 'Field notes', revision: 0 });
-        const second = await request({ op: 'draft', title: 'Summer notes', body: 'The second article.', revision: 0 });
+        const second = await request({ op: 'draft', title: 'Summer notes', body: 'The second article.', topic: 'Field notes', revision: 0 });
         browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
         context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled: false });
         const posts = [];
@@ -194,6 +194,7 @@ for (const width of [390, 1440]) {
         assert.equal(await intro.evaluate(el => getComputedStyle(el).display), tracks === 2 ? 'grid' : 'block');
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         assert.equal(await main.getByRole('link', { name: 'Field notes' }).count(), 0);
+        assert.equal(await main.getByRole('region', { name: 'More in Field notes' }).count(), 0);
         assert.equal((await page.goto(origin + archivePath)).status(), 404);
         await page.goto(`${origin}/services/10/articles/${second}/release`);
 
@@ -217,7 +218,16 @@ for (const width of [390, 1440]) {
         await main.getByRole('heading', { name: 'Preview saved draft' }).waitFor();
         assert.match(await main.locator('article').innerText(), /The second article\./);
 
-        const scheduled = await request({ op: 'draft', title: 'Scheduled story', body: 'Held until the reviewed time.', revision: 0 });
+        await page.goto(`${origin}/services/10/builder/blog-layout`);
+        const showTopicAgain = main.getByRole('checkbox', { name: 'Show author and topic' });
+        assert.equal(await showTopicAgain.isChecked(), false);
+        await tabTo(page, showTopicAgain);
+        await page.keyboard.press('Space');
+        await tabTo(page, main.getByRole('button', { name: 'Save layout' }));
+        await page.keyboard.press('Enter');
+        await main.getByRole('status').filter({ hasText: 'Blog layout saved. Open an article preview to see it.' }).waitFor();
+        assert.deepEqual(await request({ op: 'delivery' }), initialDelivery);
+        const scheduled = await request({ op: 'draft', title: 'Scheduled story', body: 'Held until the reviewed time.', topic: 'Field notes', revision: 0 });
         const plan = await request({ op: 'route', path: `/services/10/articles/${scheduled}/publication-plan`, method: 'POST',
             form: { _csrf: 'synthetic-blog-release-review', action: 'save', article_revision: '1', plan_version: '0',
                 local_time: '2099-05-05T10:05', timezone: 'UTC', checked_utc: '2099-05-05T10:05:00Z' } });
@@ -240,6 +250,15 @@ for (const width of [390, 1440]) {
         assert.deepEqual(await request({ op: 'publish-due', clock: '2099-05-05T10:05:00Z' }), { selected: 1, review: 0 });
         await page.goto(`${origin}/blog/scheduled-story/`);
         await main.getByRole('heading', { name: 'Scheduled story' }).waitFor();
+        const more = main.getByRole('region', { name: 'More in Field notes', exact: true });
+        const spring = more.getByRole('link', { name: 'Spring notes', exact: true });
+        assert.equal(await more.getByRole('link').count(), 1, 'The rolled-back summer article is not a related link.');
+        assert.equal(await spring.getAttribute('href'), '/blog/spring-notes/');
+        await tabTo(page, spring);
+        assert.ok((await spring.boundingBox()).height >= 44);
+        await page.keyboard.press('Enter');
+        await main.getByRole('heading', { name: 'Spring notes', exact: true }).waitFor();
+        await main.getByRole('region', { name: 'More in Field notes', exact: true }).getByRole('link', { name: 'Scheduled story', exact: true }).waitFor();
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     });
 }

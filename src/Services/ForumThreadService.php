@@ -20,9 +20,10 @@ final class ForumThreadService
     }
 
     /** @return array<mixed> */
-    public function workspace(int $customerId, int $serviceId, ?int $categoryId = null, ?int $threadId = null, ?int $before = null, string $titleSearch = '', string $lockFilter = ''): array
+    public function workspace(int $customerId, int $serviceId, ?int $categoryId = null, ?int $threadId = null, ?int $before = null, string $titleSearch = '', string $lockFilter = '', string $followupFilter = ''): array
     {
         if (!in_array($lockFilter, ['', 'locked', 'unlocked'], true)) throw new DomainException('Choose a thread lock status.');
+        if (!in_array($followupFilter, ['', 'needs', 'done'], true)) throw new DomainException('Choose a follow-up state.');
         $params = ['service' => $serviceId, 'customer' => $customerId];
         $categories = ' LEFT JOIN forum_categories c ON c.website_id = w.id';
         if ($categoryId !== null) {
@@ -48,10 +49,14 @@ final class ForumThreadService
             $params['lock_filter'] = $lockFilter === 'locked' ? 1 : 0;
         }
 
+        if ($threadId === null && $followupFilter !== '') {
+            $threads .= $followupFilter === 'done' ? ' AND t.followup_completed_at IS NOT NULL' : ' AND t.followup_completed_at IS NULL';
+        }
+
         $body = $threadId === null ? '' : ', t.body_text';
         $rows = $this->query(
             'SELECT w.name AS website_name, w.theme_json, c.id AS category_id, c.name AS category_name, c.revision AS category_revision,
-                    c.is_archived, t.id, t.title, t.is_locked, t.revision' . $body
+                    c.is_archived, t.id, t.title, t.is_locked, t.revision, t.followup_completed_at, t.followup_revision' . $body
             . ForumWorkspaceRules::SITE_JOINS . $categories . $threads . ' WHERE ' . ForumWorkspaceRules::SITE_SCOPE
             . ' ORDER BY t.id DESC LIMIT ' . (self::PAGE_SIZE + 1),
             $params
@@ -69,6 +74,7 @@ final class ForumThreadService
             $items[] = [
                 'id' => (int) $row['id'], 'title' => (string) $row['title'], 'locked' => (bool) $row['is_locked'],
                 'revision' => (int) $row['revision'], 'category' => $this->category($row),
+                'followupComplete' => $row['followup_completed_at'] !== null, 'followupRevision' => (int) $row['followup_revision'],
             ];
         }
         $hasOlder = count($items) > self::PAGE_SIZE;
@@ -130,6 +136,28 @@ final class ForumThreadService
     public function setLocked(int $customerId, int $serviceId, int $actorId, int $threadId, int $revision, int $categoryRevision, bool $locked): void
     {
         $this->update($customerId, $serviceId, $actorId, $threadId, $revision, $categoryRevision, 'is_locked = :locked', ['locked' => (int) $locked]);
+    }
+
+    public function setFollowup(int $customer, int $service, int $actor, int $thread, int $revision,
+        int $categoryRevision, int $followupRevision, bool $done): void
+    {
+        if ($revision < 1 || $categoryRevision < 1 || $followupRevision < 0 || $followupRevision >= self::MAX_REVISION) {
+            throw new ForumThreadConflict('Open a fresh thread before changing its follow-up state.');
+        }
+        $params=['service'=>$service,'customer'=>$customer,'thread'=>$thread,'revision'=>$revision,
+            'category_revision'=>$categoryRevision,'followup_revision'=>$followupRevision];
+        ForumWriteAuthority::run($this->app->db()->pdo(), $customer, $actor, function () use ($params,$actor,$thread,$service,$done): void {
+            $stamp=$done ? 'CURRENT_TIMESTAMP' : 'NULL';
+            $prior=$done ? 'IS NULL' : 'IS NOT NULL';
+            $rows=$this->query('UPDATE forum_threads SET followup_completed_at=' . $stamp . ', followup_revision=followup_revision+1
+                WHERE id=:thread AND revision=:revision AND followup_revision=:followup_revision AND followup_completed_at ' . $prior
+                . ' AND EXISTS (SELECT 1' . ForumWorkspaceRules::SITE_JOINS . '
+                    INNER JOIN forum_categories c ON c.website_id=w.id WHERE ' . ForumWorkspaceRules::SITE_SCOPE . '
+                    AND c.id=forum_threads.category_id AND c.revision=:category_revision AND c.is_archived=0)', $params)->rowCount();
+            if ($rows !== 1) { throw new ForumThreadConflict('The thread or its follow-up state changed. Open a fresh copy.'); }
+            $this->app->audit()->log($actor,$done ? 'forum.thread_followup_completed' : 'forum.thread_followup_reopened',
+                'forum_thread',$thread,['service_id'=>$service,'followup_revision'=>$params['followup_revision']+1]);
+        }, withThread:true, withAudit:true);
     }
 
     public function move(int $customerId, int $serviceId, int $actorId, int $threadId, int $revision, int $categoryRevision, int $targetId, int $targetRevision): void

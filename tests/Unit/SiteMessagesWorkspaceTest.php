@@ -80,6 +80,46 @@ return [
             test_assert_same('unavailable', $forms->changeInboxStatus(1, 10, 56, 1, 0, true));
         } finally { $fixture->cleanup(); }
     },
+    'Selected inbox messages validate the entire batch and roll back a later audit failure' => static function (): void {
+        [$fixture, $app, $pdo] = site_messages_fixture();
+        try {
+            $pdo->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER;
+                ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+                CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
+                CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER, PRIMARY KEY (user_id, role_id));
+                INSERT INTO users (id,name,customer_id) VALUES (1,'Owner',1),(2,'Neighbor',2);
+                INSERT INTO roles VALUES (1,'customer'),(2,'admin');
+                INSERT INTO user_roles VALUES (1,1),(2,1);
+                INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,created_at,updated_at)
+                    VALUES (57,20,10,1,'fixture@example.test',1,'unknown',NOW(),NOW());");
+            $forms = $app->forms();
+            $untouched = static fn (): array => $pdo->query('SELECT inbox_revision,inbox_archived_at,submitted_message
+                FROM website_form_submissions WHERE id IN (56,57) ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+            $before = $untouched();
+            test_assert_same('unavailable', $forms->changeInboxBatch(2, 10, [56=>0,57=>0], 2, true));
+            test_assert_same('unavailable', $forms->changeInboxBatch(1, 10, [56=>0,900=>0], 1, true));
+            test_assert_same('stale', $forms->changeInboxBatch(1, 10, [56=>0,57=>1], 1, true));
+            $pdo->exec('INSERT INTO user_roles VALUES (1,2)');
+            test_assert_same('unavailable', $forms->changeInboxBatch(1, 10, [56=>0,57=>0], 1, true));
+            $pdo->exec('DELETE FROM user_roles WHERE user_id=1 AND role_id=2');
+            test_assert_throws(static fn () => $forms->changeInboxBatch(1, 10, array_fill_keys(range(1, 26), 0), 1, true), DomainException::class);
+            test_assert_same($before, $untouched());
+            $pdo->exec("CREATE TRIGGER reject_second_archive_audit BEFORE INSERT ON audit_logs
+                WHEN NEW.entity_id = 57 BEGIN SELECT RAISE(ABORT, 'fixture second audit fault'); END");
+            test_assert_throws(static fn () => $forms->changeInboxBatch(1, 10, [57=>0,56=>0], 1, true), RuntimeException::class);
+            test_assert_same($before, $untouched());
+            test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action IN ('forms.message_archived','forms.message_restored')")->fetchColumn());
+            $pdo->exec('DROP TRIGGER reject_second_archive_audit');
+            test_assert_same('saved', $forms->changeInboxBatch(1, 10, [57=>0,56=>0], 1, true));
+            test_assert_same([57,56], array_map('intval', array_column($forms->workspace(1, 10, archiveView:true)['messages'], 'id')));
+            test_assert_same('stale', $forms->changeInboxBatch(1, 10, [56=>1,57=>0], 1, false));
+            test_assert_same('saved', $forms->changeInboxBatch(1, 10, [56=>1,57=>1], 1, false));
+            test_assert_same([2,2], array_map('intval', array_column($untouched(), 'inbox_revision')));
+            test_assert_same(array_column($before, 'submitted_message'), array_column($untouched(), 'submitted_message'));
+            test_assert_same('unknown', $pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
+            test_assert_same(4, (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action IN ('forms.message_archived','forms.message_restored')")->fetchColumn());
+        } finally { $fixture->cleanup(); }
+    },
     'Standalone messages page through all 57 records without writes or builder enrollment' => static function (): void {
         [$fixture,$app,$pdo]=site_messages_fixture();try {
             $pdo->exec('UPDATE websites SET builder_enrolled=0');$before=$pdo->query('SELECT total_changes()')->fetchColumn();
@@ -99,11 +139,20 @@ return [
             $insert=$pdo->prepare("INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,created_at,updated_at) VALUES (?,20,10,1,'fixture@example.test',1,?,NOW(),NOW())");
             for($id=1;$id<=30;$id++) { $insert->execute([$id,$id % 2 === 0 ? 'unknown' : 'failed_preflight']); }
             $insert->execute([57,'accepted']);
-            $pdo->exec("UPDATE website_form_submissions SET inbox_archived_at='2026-12-01 00:00:00' WHERE id=30");
+            $insert->execute([56,'unknown']);
+            $pdo->exec("UPDATE form_delivery_intents SET customer_id=2 WHERE submission_id=56;
+                UPDATE website_form_submissions SET inbox_archived_at='2026-12-01 00:00:00' WHERE id=30");
+            $writes = (int)$pdo->query('SELECT total_changes()')->fetchColumn();
             $forms=$app->forms();
             $page=$forms->workspace(1,10, null, null, false, true);
             test_assert_same(range(29,5), array_map('intval',array_column($page['messages'],'id')));
             test_assert_same(5,$page['nextBefore']);
+            test_assert_same(['inbox'=>56,'archive'=>1],$page['folderCounts']);
+            test_assert_same(['inbox'=>29,'archive'=>1],$page['alertAttentionCounts']);
+            $emptyFilter=$forms->workspace(1,10,1,null,false,true,'no match');
+            test_assert_same([],$emptyFilter['messages']);
+            test_assert_same($page['alertAttentionCounts'],$emptyFilter['alertAttentionCounts']);
+            test_assert_same($writes,(int)$pdo->query('SELECT total_changes()')->fetchColumn());
             test_assert_same(range(4,1),array_map('intval',array_column($forms->workspace(1,10,5,null,false,true)['messages'],'id')));
             test_assert_same([30],array_map('intval',array_column($forms->workspace(1,10,null,null,true,true)['messages'],'id')));
             test_assert_same(57,(int)$forms->workspace(1,10,null,57,false,true)['message']['id']);
@@ -113,6 +162,8 @@ return [
             test_assert_true(str_contains($html,'before=5&amp;alerts=attention'));
             test_assert_true(str_contains($html,'view=archived&amp;alerts=attention'));
             test_assert_true(str_contains($html,'/forms/29?alerts=attention'));
+            test_assert_true(str_contains($html,'Failed or unconfirmed alerts <span aria-hidden="true">(29)</span>'));
+            test_assert_true(str_contains($html,'29 messages in this entire folder.'));
         } finally {$fixture->cleanup();}
     },
     'Messages refuse foreign revoked absent and malformed page ownership without exposing submissions' => static function (): void {
@@ -273,5 +324,51 @@ return [
             test_assert_throws(fn()=>$forms->workspace(2,10,null,null,true,true,'',999),RuntimeException::class);
             test_assert_throws(fn()=>$forms->workspace(1,10,null,null,false,false,'',0),RuntimeException::class);
         } finally {$fixture->cleanup();}
+    },
+    'Review is explicit, filterable before paging, and separate from archive and delivery' => static function (): void {
+        [$fixture,$app,$db]=site_messages_fixture();
+        try {
+            $db->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER;
+                ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+                CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
+                CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER, PRIMARY KEY (user_id,role_id));
+                INSERT INTO users (id,name,customer_id) VALUES (1,'Owner',1),(2,'Other customer',2);
+                INSERT INTO roles VALUES (1,'customer'),(2,'admin');
+                INSERT INTO user_roles VALUES (1,1),(2,1);
+                INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,created_at,updated_at)
+                    VALUES (57,20,10,1,'fixture@example.test',1,'unknown',NOW(),NOW());");
+            $forms=$app->forms();
+            $detail=$forms->workspace(1,10,submissionId:57);
+            test_assert_same(null,$detail['message']['inbox_reviewed_at'],'GET does not mark anything reviewed.');
+            test_assert_same('unavailable',$forms->changeReviewStatus(2,10,57,2,0,true));
+            $db->exec('INSERT INTO user_roles VALUES (1,2)');
+            test_assert_same('unavailable',$forms->changeReviewStatus(1,10,57,1,0,true));
+            $db->exec('DELETE FROM user_roles WHERE role_id=2');
+            test_assert_same('saved',$forms->changeReviewStatus(1,10,57,1,0,true));
+            test_assert_same('stale',$forms->changeReviewStatus(1,10,57,1,0,false));
+            test_assert_same('stale',$forms->changeInboxStatus(1,10,57,1,0,true));
+            test_assert_same('unknown',$forms->workspace(1,10,submissionId:57)['message']['email_state']);
+            test_assert_same('unknown',$db->query('SELECT state FROM form_delivery_intents WHERE submission_id=57')->fetchColumn());
+            $db->exec("UPDATE website_form_submissions SET inbox_reviewed_at=NOW() WHERE id<=30");
+            $reviewed=$forms->workspace(1,10,review:'reviewed');
+            test_assert_same([57,...range(30,7)],array_map('intval',array_column($reviewed['messages'],'id')));
+            test_assert_same(7,$reviewed['nextBefore']);
+            test_assert_same(range(6,1),array_map('intval',array_column($forms->workspace(1,10,before:7,review:'reviewed')['messages'],'id')));
+            test_assert_same(56,(int)$forms->workspace(1,10,review:'needs')['messages'][0]['id']);
+            test_assert_same(57,$reviewed['folderCounts']['inbox'],'Folder totals do not change when filtered.');
+            test_assert_same('saved',$forms->changeInboxStatus(1,10,57,1,1,true));
+            test_assert_same([57],array_map('intval',array_column($forms->workspace(1,10,archiveView:true,alertAttention:true,review:'reviewed')['messages'],'id')));
+            $db->exec("CREATE TRIGGER reject_review_audit BEFORE INSERT ON audit_logs WHEN NEW.action='forms.message_review_reopened'
+                BEGIN SELECT RAISE(ABORT,'fixture audit fault'); END");
+            test_assert_throws(fn()=>$forms->changeReviewStatus(1,10,57,1,2,false),RuntimeException::class);
+            $current=$forms->workspace(1,10,submissionId:57)['message'];
+            test_assert_true($current['inbox_reviewed_at']!==null && $current['inbox_archived_at']!==null);
+            test_assert_same(2,(int)$current['inbox_revision']);
+            $db->exec('DROP TRIGGER reject_review_audit');
+            test_assert_same('saved',$forms->changeReviewStatus(1,10,57,1,2,false));
+            test_assert_same([57],array_map('intval',array_column($forms->workspace(1,10,archiveView:true,review:'needs')['messages'],'id')));
+            test_assert_same(2,(int)$db->query("SELECT COUNT(*) FROM audit_logs WHERE action IN ('forms.message_reviewed','forms.message_review_reopened')")->fetchColumn());
+            test_assert_same(0,(int)$db->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+        } finally { $fixture->cleanup(); }
     },
 ];

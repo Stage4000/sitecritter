@@ -103,9 +103,13 @@ for (const mode of [{ width: 390, js: false, theme: 'light' }, { width: 1280, js
         const source = await fixture({ path: base + '/1/download?format=json' }); const data = JSON.parse(source.body);
         assert.equal(source.headers['Content-Type'], 'application/json; charset=utf-8'); assert.equal(data.content.body.format, 1);
         assert.equal(data.content.body.blocks[3].caption, 'Keep this exact caption.');
-        const downloadWait=page.waitForEvent('download');
-        await keyboard(page,page.getByRole('link',{name:'Download saved article source (JSON)',exact:true}));
-        const download=await downloadWait;assert.equal(download.suggestedFilename(),'article-1-version-2.json');
+        // The preview opened in its own foreground tab. Switch back just as a keyboard user would.
+        await page.bringToFront();
+        const [download] = await Promise.all([
+            page.waitForEvent('download'),
+            keyboard(page, page.getByRole('link', { name: 'Download saved article source (JSON)', exact: true })),
+        ]);
+        assert.equal(download.suggestedFilename(), 'article-1-version-2.json');
         assert.deepEqual(JSON.parse(readFileSync(await download.path(),'utf8')).content.body,data.content.body);
         assert.equal(await page.getByLabel('Paragraph text for section 1',{exact:true}).inputValue(),'A newer private paragraph.');
         await page.goto(origin + base + '/1/versions/1'); await page.getByRole('heading', { name: 'Review saved version 1', exact: true }).waitFor();
