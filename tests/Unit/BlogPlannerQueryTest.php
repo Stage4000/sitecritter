@@ -15,6 +15,20 @@ return [
         $fraction=BlogPlannerQuery::fromInput(['month'=>'2030-04','timezone'=>'Asia/Kathmandu'],$now);
         test_assert_same(['start'=>'2030-03-31 18:15:00','end'=>'2030-04-30 18:15:00'],$fraction->utcRange());
     },
+    'go to today keeps the displayed timezone and resets both planner cursors' => static function (): void {
+        $now = new DateTimeImmutable('2030-04-01T00:15:00Z');
+        $west = BlogPlannerQuery::fromInput(['month'=>'2030-02', 'day'=>'2030-02-09',
+            'timezone'=>'America/Los_Angeles', 'view'=>'calendar', 'q'=>'Café', 'topic'=>'Tools & Tips',
+            'cancelled'=>'1', 'after'=>BlogPlannerQuery::cursor('2030-02-02 12:00:00',8), 'draft_before'=>'24'], $now);
+        test_assert_same('2030-03-31', $west->today);
+        $url = $west->todayUrl(10);
+        test_assert_true(is_string($url));
+        test_assert_same('#planner-day-2030-03-31', substr($url, strpos($url, '#')));
+        parse_str((string)parse_url($url, PHP_URL_QUERY), $params);
+        test_assert_same(['month'=>'2030-03','timezone'=>'America/Los_Angeles','view'=>'calendar',
+            'q'=>'Café','topic'=>'Tools & Tips','cancelled'=>'1','day'=>'2030-03-31'],$params);
+        test_assert_same(null, BlogPlannerQuery::fromInput(['month'=>'9998-12'], new DateTimeImmutable('9999-01-01T12:00:00Z'))->todayUrl(10));
+    },
     'month ends are constructed independently after a normalized midnight and skipped day' => static function (): void {
         $now=new DateTimeImmutable('2030-01-01Z');
         $midnight=BlogPlannerQuery::fromInput(['month'=>'2017-10','timezone'=>'America/Asuncion'],$now);

@@ -13,13 +13,19 @@ $compare = static function ($current, $previous): string {
     return $absolute . ' vs previous period (' . $relative . ($difference > 0 ? ' increase)' : ' decrease)');
 };
 $state = $report['state'];
+$savedPilot = !empty($report['savedPilot']);
+$blankChart = in_array($state, ['unavailable','noSavedDays','savedDaysError','savedZoneMismatch'], true);
 $messages = [
     'unavailable'=>['Collection not connected', 'Visitor statistics are not being collected by this feature. No historical traffic has been imported. The dashes below mean there is no data to report, not that your site received zero visits.'],
+    'noSavedDays'=>['No saved totals for these dates', 'No finalized daily totals match this date range. Try a different period. Missing data is not zero traffic.'],
+    'savedZoneMismatch'=>['Choose the source reporting timezone', 'Saved totals use ' . ($statisticsSourceZone ?? '') . ' calendar days. Totals cannot be converted from one timezone to another.'],
+    'savedDaysError'=>['Saved totals are temporarily unavailable', 'Reload this page to try again. Your website is unaffected; no traffic figures are shown while the saved report cannot be verified.'],
     'partial'=>['History incomplete', 'Some days are missing or unverified. Totals, comparison and rankings are withheld until the whole selected period is complete.'],
     'stale'=>['Update overdue', 'These are the last available figures. The source has not updated for more than 24 hours.'],
     'ready'=>['Completed-day report', 'Figures cover completed calendar days. Today is excluded.'],
 ];
 [$stateTitle, $stateText] = $messages[$state];
+if ($savedPilot && $state === 'stale') { $stateTitle = 'Historical saved totals'; $stateText = 'The newest selected daily total was finalized more than 24 hours ago. This can be normal for a historical period.'; }
 $selectedDays = count($report['daily']);
 $daysWithData = count(array_filter($report['daily'], static fn (array $day): bool => $day['views'] !== null));
 $coverage = sprintf('%d of %d selected %s %s verified data.',
@@ -77,7 +83,7 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
     <?php if (isset($workspaceHasSiteRecord) && !$workspaceHasSiteRecord): ?>
     <section class="stats-state" id="statistics-custom-hosting" aria-labelledby="statistics-custom-hosting-title">
         <h2 id="statistics-custom-hosting-title">Statistics for your custom website</h2>
-        <p>You can keep your existing website; using Builder is not required. Visitor collection is not connected, so this screen cannot show traffic yet.</p>
+        <p>You can keep your existing website; using Builder is not required. <?= $savedPilot ? 'This pilot can show verified saved daily totals without installing anything on your website.' : 'Visitor collection is not connected, so this screen cannot show traffic yet.' ?></p>
         <p>Domain and HTTPS checks are separate from visitor statistics. Review your hosting setup or open the connection checks for this website.</p>
         <p class="d-flex flex-wrap gap-3 mb-0"><a href="/services/<?= e($site['id']) ?>#site-health">Review hosting setup</a><a href="/services/<?= e($site['id']) ?>/connection">Check website connection</a></p>
     </section>
@@ -102,10 +108,13 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
             <span>No later completed period</span>
         <?php endif; ?>
     </nav>
-    <p class="stats-dates"><?= e($period->start->format('d M Y')) ?> – <?= e($period->end->format('d M Y')) ?> · <?= e($period->timezone) ?> calendar days (1–31 completed days). Reporting timezone is not a saved site setting.<br>Previous period: <?= e($period->previousStart->format('d M Y')) ?> – <?= e($period->start->modify('-1 day')->format('d M Y')) ?>.<br>Last update: <?= $report['updated'] === null ? 'Not available' : e($report['updated']) . ' (UTC)' ?> · Sampling: <?= $state === 'unavailable' ? 'Unknown' : 'None in this contract' ?></p>
+    <p class="stats-dates"><?= e($period->start->format('d M Y')) ?> – <?= e($period->end->format('d M Y')) ?> · <?= e($period->timezone) ?> calendar days (1–31 completed days). Reporting timezone is not a saved site setting.<br>Previous period: <?= e($period->previousStart->format('d M Y')) ?> – <?= e($period->start->modify('-1 day')->format('d M Y')) ?>.<br>Last update: <?= $report['updated'] === null ? 'Not available' : e($report['updated']) . ' (UTC)' ?> · Sampling: <?= $savedPilot ? 'Not supplied' : ($state === 'unavailable' ? 'Unknown' : 'None in this contract') ?></p>
     <section class="stats-state" aria-labelledby="statistics-status">
         <h2 id="statistics-status"><?= e($stateTitle) ?></h2>
         <p><?= e($stateText) ?></p>
+        <?php if ($state === 'savedZoneMismatch' && isset($statisticsSourceZone)): ?>
+            <p><a href="/services/<?= e($site['id']) ?>/statistics?<?= e(http_build_query(['timezone'=>$statisticsSourceZone], '', '&', PHP_QUERY_RFC3986)) ?>">Show the last 7 days in <?= e($statisticsSourceZone) ?></a></p>
+        <?php endif; ?>
         <p id="statistics-coverage"><strong>Data coverage:</strong> <?= e($coverage) ?></p>
     </section>
     <section class="stats-cards" aria-label="Traffic summaries">
@@ -114,14 +123,14 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
     </section>
     <div class="stats-grid">
         <section class="stats-card" aria-labelledby="statistics-trend"><h2 id="statistics-trend">Traffic over time</h2><p>Page views by local date.</p>
-            <?php if ($state === 'unavailable'): ?>
-                <div class="stats-empty-chart"><strong>No traffic history to chart</strong><p>Traffic has not been collected for this website. Changing the dates only changes which days are shown; it does not import data.</p></div>
+            <?php if ($blankChart): ?>
+                <div class="stats-empty-chart"><strong>No traffic history to chart</strong><p><?= $savedPilot ? 'No verified figures are available for this view.' : 'Traffic has not been collected for this website. Changing the dates only changes which days are shown; it does not import data.' ?></p></div>
             <?php else: ?>
                 <p class="stats-note">Hatched bars indicate unavailable days.</p>
                 <div class="stats-chart" role="img" aria-label="Page views by day. Exact values and missing days are in the Traffic data table below."><?php foreach ($report['daily'] as $row): ?><div class="stats-day"><?php if ($row['views'] === null): ?><div class="stats-missing"></div><?php else: ?><div class="stats-bar" style="height:<?= (int) round($row['views'] / $maximum * 100) ?>%"></div><?php endif; ?></div><?php endforeach; ?></div>
                 <div class="stats-range"><span><?= e($period->start->format('d M')) ?></span><span><?= e($period->end->format('d M')) ?></span></div>
             <?php endif; ?>
-            <details<?= $state === 'unavailable' ? '' : ' open' ?>><summary>Traffic data table</summary><table><caption>Daily totals · <?= e($period->timezone) ?>. — means unavailable.</caption><thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead><tbody><?php foreach ($report['daily'] as $row): ?><tr><th scope="row"><?= e($row['date']) ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody></table></details>
+            <details<?= $blankChart ? '' : ' open' ?>><summary>Traffic data table</summary><table><caption>Daily totals · <?= e($period->timezone) ?>. — means unavailable.</caption><thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead><tbody><?php foreach ($report['daily'] as $row): ?><tr><th scope="row"><?= e($row['date']) ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody></table></details>
             <?php $previousDaily = $report['previousDaily'] ?? []; ?>
             <?php if (array_filter($previousDaily, static fn (array $row): bool => $row['views'] !== null) !== []): ?>
                 <details id="statistics-previous-daily">
@@ -134,7 +143,7 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
                 </details>
             <?php endif; ?>
         </section>
-        <section class="stats-card" aria-labelledby="statistics-pages"><h2 id="statistics-pages">Popular pages</h2><p>Ranked by eligible page views.</p><?php if ($report['pages'] === []): ?><p class="stats-note" style="margin-top:24px"><?= $report['views'] === 0 ? 'No eligible page views in this completed period.' : 'Page rankings are unavailable until complete traffic history is connected.' ?></p><?php else: ?><ol><?php foreach ($report['pages'] as $page): ?><li><div class="stats-page"><span>Public page <?= e($page['page']) ?></span><strong><?= $number($page['views']) ?> views</strong></div></li><?php endforeach; ?></ol><p class="stats-note">Only approved public page identifiers are shown. No URLs, queries or private page paths.</p><?php endif; ?></section>
+        <section class="stats-card" aria-labelledby="statistics-pages"><h2 id="statistics-pages">Popular pages</h2><p><?= $savedPilot ? 'Not included in saved daily totals.' : 'Ranked by eligible page views.' ?></p><?php if ($report['pages'] === []): ?><p class="stats-note" style="margin-top:24px"><?= $savedPilot ? 'This pilot saves only daily totals, not individual pages.' : ($report['views'] === 0 ? 'No eligible page views in this completed period.' : 'Page rankings are unavailable until complete traffic history is connected.') ?></p><?php else: ?><ol><?php foreach ($report['pages'] as $page): ?><li><div class="stats-page"><span>Public page <?= e($page['page']) ?></span><strong><?= $number($page['views']) ?> views</strong></div></li><?php endforeach; ?></ol><p class="stats-note">Only approved public page identifiers are shown. No URLs, queries or private page paths.</p><?php endif; ?></section>
     </div>
-    <details class="stats-method"><summary>How these figures are defined</summary><p>A view is one distinct eligible event for an approved public page. Repeated event IDs count once; conflicting duplicates invalidate the report. Known bots and internal traffic are excluded according to trusted source flags, not inferred by this dashboard.</p><p>Estimated visitors count distinct site-local, day-scoped tokens each day, then sum the daily counts. Tokens do not identify people. Missing source coverage is unknown, even when no events were supplied. A verified complete day with no eligible events is zero. Rankings and totals use the same filtered events.</p><p>No tracker, cookies, visitor logs or provider are enabled here. Actual filtering accuracy, retention, consent/privacy notice, custom-site and builder-site collection, abuse limits and runtime acceptance remain unverified before any live collection is approved.</p></details>
+    <details class="stats-method"><summary>How these figures are defined</summary><?php if ($savedPilot): ?><p>The pilot reads finalized daily totals from a separate source; this screen does not collect or verify individual visits. Daily visitor estimates are added together, so the same visitor may count on several dates. A missing date is not zero.</p><p>No tracker, URL, page path, visitor identifier or cookie is written by the dashboard. Sampling and filtering details are not available in these saved totals.</p><?php else: ?><p>A view is one distinct eligible event for an approved public page. Repeated event IDs count once; conflicting duplicates invalidate the report. Known bots and internal traffic are excluded according to trusted source flags, not inferred by this dashboard.</p><p>Estimated visitors count distinct site-local, day-scoped tokens each day, then sum the daily counts. Tokens do not identify people. Missing source coverage is unknown, even when no events were supplied. A verified complete day with no eligible events is zero. Rankings and totals use the same filtered events.</p><p>No tracker, cookies, visitor logs or provider are enabled here. Actual filtering accuracy, retention, consent/privacy notice, custom-site and builder-site collection, abuse limits and runtime acceptance remain unverified before any live collection is approved.</p><?php endif; ?></details>
 </section>

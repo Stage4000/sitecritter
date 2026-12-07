@@ -8,7 +8,9 @@ $queueQuery = $queueQuery ?? [];
 $originState = $queueQuery['queue_state'] ?? ($resolved ? 'resolved' : 'open');
 $queueQueryString = $queueQuery === [] ? '' : '?' . http_build_query($queueQuery);
 $reportPagePath = $reportPath . $queueQueryString;
-$backQuery = $originState === 'resolved' || isset($queueQuery['queue_before']) ? ['state' => $originState] : [];
+$oldestFirst = ($queueQuery['queue_sort'] ?? '') === 'oldest';
+$backQuery = $originState === 'resolved' || isset($queueQuery['queue_before']) || isset($queueQuery['queue_after'])
+    ? ['state' => $originState] : [];
 if (isset($queueQuery['queue_before'])) {
     $backQuery['before'] = $queueQuery['queue_before'];
 }
@@ -16,6 +18,10 @@ if (isset($queueQuery['queue_q'])) {
     $backQuery['q'] = $queueQuery['queue_q'];
 }
 if (isset($queueQuery['queue_category'])) $backQuery['category'] = $queueQuery['queue_category'];
+if ($oldestFirst) {
+    $backQuery['sort'] = 'oldest';
+    if (isset($queueQuery['queue_after'])) $backQuery['after'] = $queueQuery['queue_after'];
+}
 $queueReturnPath = $queuePath . ($backQuery === [] ? '' : '?' . http_build_query($backQuery));
 $submittedDecision = match ($submittedAction) {
     'resolve' => 'Resolve report',

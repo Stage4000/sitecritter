@@ -15,3 +15,16 @@ Held websites can still prepare and preview privately, with publishing disabled.
 The schema is introduced by migration 082_forum_public_reading.sql. It must be applied before these routes are enabled on a deployed release. Publication does not modify private Forum categories, threads, replies or reports.
 
 Verification uses production application routes and services on disposable SQL fixtures. ForumPublicationOwnerTest.php covers chooser retention, body-only mutation fields, private preview GETs, stale and unconfirmed outcomes, and held/de-enrolled management. ForumPublicationTest.mjs exercises the native phone and desktop owner-to-visitor journey, snapshot replacement, withdrawal, privacy, and the selection bound. Independent backend, privacy and native transaction checks cover the publication service and anonymous delivery separately.
+
+## Search published discussions
+
+The visitor index and category pages offer a native search form. Searches
+match literal text, case-insensitively, in the titles and opening messages
+already present in the approved snapshot. Category searches do not cross
+categories. Opening a result and returning through its breadcrumb keeps the
+search, while Clear search and the community name offer unfiltered views.
+
+Searches cannot access unpublished edits, replies, reports or other private
+records. They do not create records, use a session or change the public copy.
+Invalid search input gets a recoverable input error. Public search pages permit
+only same-origin form navigation; the read-only opening message page has no form.

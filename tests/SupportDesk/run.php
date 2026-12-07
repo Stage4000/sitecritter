@@ -40,6 +40,23 @@ $h=$desk->history(1,$id,$visitor);support_check(count($h['messages'])===2,'visit
 support_check(!str_contains(json_encode($h),'Private note'),'no private text');
 support_check(!isset($h['ticket']['assigned_user_id']),'no agent identity');
 support_check(count($desk->history(1,$id,$agent)['messages'])===3,'agent notes');
+$beforeTranscript=$desk->history(1,$id,$agent);
+$beforeReads=$db->query('SELECT COUNT(*) FROM support_reads')->fetchColumn();
+$doc=$desk->publicTranscript(1,$id,$agent);
+support_check($doc['ticket_id']===$id && $doc['format']==='text','transcript identifies only the requested ticket');
+support_check(str_contains($doc['transcript'],'Subject: Need help'),'transcript includes the saved subject');
+support_check(str_contains($doc['transcript'],'Hello <script>alert(1)</script>') && str_contains($doc['transcript'],"Support\nHi"),'transcript includes public messages in plain text');
+support_check(strpos($doc['transcript'],'Hello <script>')<strpos($doc['transcript'],"Support\nHi"),'transcript preserves message order');
+support_check(!str_contains($doc['transcript'],'Private note') && !str_contains($doc['transcript'],$token),'transcript omits notes and requester capability');
+support_check($beforeTranscript===$desk->history(1,$id,$agent) && $beforeReads===$db->query('SELECT COUNT(*) FROM support_reads')->fetchColumn(),'transcript creates no changes or read receipts');
+support_denied(fn()=>$desk->publicTranscript(1,$id,$visitor),403);
+support_denied(fn()=>$desk->publicTranscript(2,$id,Actor::agent(2)),404);
+support_denied(fn()=>$desk->publicTranscript(1,$id,Actor::agent(2)),403);
+support_denied(fn()=>$desk->publicTranscript(1,$id,Actor::agent(3)),403);
+$db->exec('UPDATE support_members SET active=0 WHERE user_id=1');
+support_denied(fn()=>$desk->publicTranscript(1,$id,$agent),403);
+$db->exec('UPDATE support_members SET active=1 WHERE user_id=1');
+
 support_denied(fn()=>$desk->send(1,$id,$visitor,'visitor-note-001','Bad',true),403);
 $last=$h['cursor'];support_check(count($desk->history(1,$id,$visitor,$last)['messages'])===0,'reconnect cursor');
 $version=(int)$desk->history(1,$id,$agent)['ticket']['version'];
@@ -169,4 +186,14 @@ support_denied(fn()=>$desk->inbox(1,$visitor,PHP_INT_MAX,'','','','','activity')
 $db->exec('UPDATE support_members SET active=0 WHERE user_id=1');
 support_denied(fn()=>$desk->inbox(1,$agent,PHP_INT_MAX,'','','','unread'),403);
 $db->exec('UPDATE support_members SET active=1 WHERE user_id=1');
+$db->exec('UPDATE support_workspaces SET enabled=1 WHERE id=1;UPDATE support_members SET active=1 WHERE user_id=1;UPDATE users SET is_active=1 WHERE id=1');
+$sizeToken=bin2hex(random_bytes(32));
+$sizeTicket=(int)$desk->start('site-a','transcript-file-size',$sizeToken,'Export file size','Synthetic content')['id'];
+$rowsToken=bin2hex(random_bytes(32));
+$rowsTicket=(int)$desk->start('site-a','transcript-row-limit',$rowsToken,'Export row limit','Synthetic content')['id'];
+$populate=$db->prepare("INSERT INTO support_messages(workspace_id,conversation_id,author_kind,author_id,client_id,visibility,body,created_at) VALUES(1,?,'agent',1,?,'public',?,1000000)");
+for($i=0;$i<44;$i++){$populate->execute([$sizeTicket,'transcript-byte-'.sprintf('%04d',$i),str_repeat('x',12000)]);}
+for($i=0;$i<250;$i++){$populate->execute([$rowsTicket,'transcript-row-'.sprintf('%04d',$i),'a']);}
+support_denied(fn()=>$desk->publicTranscript(1,$sizeTicket,$agent),413);
+support_denied(fn()=>$desk->publicTranscript(1,$rowsTicket,$agent),413);
 echo "PASS: ".$GLOBALS['support_assertions']." support security/lifecycle assertions\n";

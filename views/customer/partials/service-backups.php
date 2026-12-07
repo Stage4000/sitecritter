@@ -64,6 +64,8 @@
                 : $service['backups'];
             $backupHistoryPath = '/services/' . (int) $service['id'];
             $backupJumpBase = $historyFiltered ? $backupHistoryPath : '';
+            $latestRestoreBackup = $latestRestoreReference !== false ? $backupByRestore[$latestRestoreReference] : false;
+            $restoreOutsideFilter = $historyFiltered && $latestRestoreBackup !== false && $selectedBackup !== $latestRestoreBackup;
             $recentReference = $backupReference($latestBackupEntry['id'] ?? null);
             $completedReference = $backupReference($latestCompletedEntry['id'] ?? null);
             ?>
@@ -126,7 +128,7 @@
                                                     default => 'Contact support if you need help confirming this result.',
                                                 }) ?>
                                             </div>
-                                            <a class="site-link site-backup-jump" href="<?= e($backupJumpBase) ?>#restore-request-<?= $latestRestoreReference ?>">View restore request #<?= $latestRestoreReference ?></a>
+                                            <a class="site-link site-backup-jump" href="#restore-request-<?= $latestRestoreReference ?>">View restore request #<?= $latestRestoreReference ?></a>
                                         </dd>
                                     </div>
                                 <?php endif; ?>
@@ -186,6 +188,19 @@
                             }) ?></p>
                         <?php elseif (!$service['backups']): ?>
                             <p class="site-backup-muted mb-0">No backups yet.</p>
+                        <?php endif; ?>
+                        <?php if ($restoreOutsideFilter): ?>
+                            <section class="site-backup-record site-backup-restore-target rounded p-3"
+                                     id="restore-request-<?= $latestRestoreReference ?>" tabindex="-1"
+                                     aria-labelledby="outside-restore-heading">
+                                <h3 class="h6 mb-2" id="outside-restore-heading">Restore request #<?= $latestRestoreReference ?></h3>
+                                <p class="small site-backup-muted mb-2">This request is on backup #<?= $latestRestoreBackup ?>, outside the current filter.</p>
+                                <p class="small mb-2">
+                                    Status: <?= e($restoreStatusLabel($latestRestore['status'] ?? null)) ?>
+                                    <?php if (!empty($latestRestore['created_at'])): ?> · Requested <?= e((string) $latestRestore['created_at']) ?><?php endif; ?>
+                                </p>
+                                <a class="site-link site-backup-jump" href="<?= e($backupHistoryPath) ?>?backup_reference=<?= $latestRestoreBackup ?>#backup-history">Show backup #<?= $latestRestoreBackup ?></a>
+                            </section>
                         <?php endif; ?>
                         <?php foreach ($backupHistory as $backup): ?>
                             <?php $reference = $backupReference($backup['id'] ?? null); ?>

@@ -279,7 +279,11 @@ test('an owner can filter saved messages with failed or unconfirmed alerts witho
     const { page, fixture, unexpected } = await environment(t, { width: 390, javascript: false });
     await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, seedInbox: true, seedAlertAttention: true });
     await page.goto(inbox);
-    await page.getByRole('link', { name: 'Failed or unconfirmed alerts', exact: true }).press('Enter');
+    const attention = page.getByRole('link', { name: 'Failed or unconfirmed alerts', exact: true });
+    assert.equal(await attention.locator('[aria-hidden=true]').innerText(), '(1)');
+    assert.equal(await attention.getAttribute('aria-describedby'), 'message-alert-attention-total');
+    assert.equal(await page.locator('#message-alert-attention-total').textContent(), '1 message in this entire folder.');
+    await attention.press('Enter');
     await page.waitForURL(inbox + '?alerts=attention');
     await page.getByRole('link', { name: /Sample visitor 27/ }).press('Enter');
     await page.waitForURL(inbox + '/27?alerts=attention');
@@ -300,6 +304,7 @@ test('an owner can filter saved messages with failed or unconfirmed alerts witho
     await page.getByRole('link', { name: /^Archive \(\d+\)$/ }).press('Enter');
     await page.waitForURL(inbox + '?view=archived&alerts=attention');
     await page.getByRole('link', { name: /Archived sample visitor/ }).waitFor();
+    assert.equal(await attention.locator('[aria-hidden=true]').innerText(), '(1)');
     const shortcuts = page.getByRole('navigation', { name: 'Message page shortcuts', exact: true });
     assert.equal(await shortcuts.count(), 0, 'A single page has no paging controls');
     await page.goto(inbox + '?view=archived&before=29&alerts=attention');

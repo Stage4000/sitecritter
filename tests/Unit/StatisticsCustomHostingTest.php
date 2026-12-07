@@ -6,9 +6,9 @@ require_once dirname(__DIR__) . '/Support/SiteConnectionFixture.php';
 use Tests\Support\SiteConnectionFixture;
 
 /** Real current identity, SQLite, production routes and views; no website row. */
-function statistics_custom_hosting_fixture(callable $test): void
+function statistics_custom_hosting_fixture(callable $test, array $config = []): void
 {
-    $fixture = new SiteConnectionFixture();
+    $fixture = new SiteConnectionFixture(config: $config);
     try {
         $fixture->pdo->exec('CREATE TABLE plans(id INTEGER PRIMARY KEY,builder_enabled INTEGER);
             INSERT INTO plans VALUES(1,0);

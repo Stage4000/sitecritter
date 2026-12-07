@@ -50,7 +50,7 @@ final class OperatorAlertQueueFixture
     private readonly bool $hadUri;
     private readonly mixed $priorUri;
 
-    public function __construct(?PDO $pdo=null,bool $createSchema=true)
+    public function __construct(?PDO $pdo=null,bool $createSchema=true,private readonly ?string $requestJournalRoot=null)
     {
         $this->hadSession=array_key_exists('_SESSION',$GLOBALS);$this->priorSession=$GLOBALS['_SESSION']??null;
         $this->hadUri=array_key_exists('REQUEST_URI',$_SERVER);$this->priorUri=$_SERVER['REQUEST_URI']??null;
@@ -65,12 +65,12 @@ final class OperatorAlertQueueFixture
                 else {$this->pdo->sqliteCreateFunction($name,$function);}
             }
         }
-        $this->app=new class($this) extends Application {
+        $this->app=new class($this,$this->requestJournalRoot) extends Application {
             private readonly Database $fixtureDatabase;
             private readonly AuthService $fixtureAuth;
-            public function __construct(private readonly OperatorAlertQueueFixture $fixture)
+            public function __construct(private readonly OperatorAlertQueueFixture $fixture,?string $requestJournalRoot)
             {
-                parent::__construct(['name'=>'SiteCritter','url'=>'https://panel.example.invalid','paths'=>['views'=>dirname(__DIR__,2).'/views']]);
+                parent::__construct(['name'=>'SiteCritter','url'=>'https://panel.example.invalid','platform_failure_capture'=>$requestJournalRoot!==null,'paths'=>['views'=>dirname(__DIR__,2).'/views','root'=>$requestJournalRoot??'']]);
                 $this->fixtureDatabase=new class($fixture->pdo) extends Database {
                     public function __construct(private readonly PDO $connection) {parent::__construct([]);}
                     public function pdo():PDO {return $this->connection;}
@@ -92,6 +92,24 @@ final class OperatorAlertQueueFixture
             public function auth():AuthService {return $this->fixtureAuth;}
         };
         if ($createSchema) {$this->schema();$this->seed();}
+    }
+    /** @return array{root:string,file:string,reference:string} */
+    public static function referenceFixture(): array
+    {
+        $root=sys_get_temp_dir().'/sc-alert-request-reference-'.bin2hex(random_bytes(8));
+        mkdir($root,0700); mkdir($root.'/public',0700); mkdir($root.'/storage/platform-diagnostics',0700,true);
+        $file=$root.'/storage/platform-diagnostics/requests.jsonl';
+        file_put_contents($file,json_encode([
+            'version'=>1,'reference'=>'1a2b3c4d5e6f101112131415','time'=>'2026-12-07T08:00:00Z',
+            'source'=>'platform_request','category'=>'database',
+        ],JSON_THROW_ON_ERROR)."\n");
+        chmod($file,0600);
+        return ['root'=>$root,'file'=>$file,'reference'=>'1a2b3c4d5e6f101112131415'];
+    }
+    public static function closeReferenceFixture(string $root,string $file): void
+    {
+        unlink($file);
+        foreach (['/storage/platform-diagnostics','/storage','/public',''] as $path) {rmdir($root.$path);}
     }
     public function service():OperatorAlertQueueService {return new OperatorAlertQueueService($this->app);}
     public function dispatch(string $method,string $path,array $body=[],array $query=[],array $server=[]):array

@@ -11,8 +11,8 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS),origin='https://pa
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>{await browser?.close();});
-async function environment(t,width,javascript,theme) {
-    const child=spawn('php',[fileURLToPath(new URL('./operator-alert-triage-fixture.php',import.meta.url))]);
+async function environment(t,width,javascript,theme,withJournal=false) {
+    const child=spawn('php',[fileURLToPath(new URL('./operator-alert-triage-fixture.php',import.meta.url))],{env:{...process.env,SC_OPERATOR_JOURNAL_FIXTURE:withJournal?'1':'0'}});
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();
     let pending=Promise.resolve(),stderr='';child.stderr.on('data',data=>stderr+=data);const completed=once(child,'exit');
     assert.equal(JSON.parse((await lines.next()).value).ready,true,stderr);
@@ -133,4 +133,30 @@ test('invalid filters do not reveal an unfiltered list and read access stays pri
     await activate(page,page.getByRole('link',{name:'Clear filters and open the queue',exact:true}));assert.equal(responses.at(-1).status,200);
     for(const actor of [null,3,4,5,6]){const denied=await fixture({path:queue+'/100',actor});assert.equal(denied.status,403);assert.equal(denied.headers['Cache-Control'],'private, no-store, max-age=0');assert.ok(!denied.body.includes('Current recorded state'));}
     assert.deepEqual(responses.at(-1).heads,[]);assert.deepEqual(responses.at(-1).events,[]);await fits(page);
+});
+
+for(const [width,javascript,theme] of [[320,false,'light'],[1440,true,'dark']])test('direct owner looks up a saved request error at '+width+'px '+theme,{timeout:45000},async t=>{
+    const {page,fixture,responses,posts}=await environment(t,width,javascript,theme,true);
+    const ref='1a2b3c4d5e6f101112131415';
+    await page.goto(origin+queue);
+    const link=page.getByRole('link',{name:'Look up an error reference',exact:true});
+    await Promise.all([page.waitForURL('**/admin/alerts?request_ref='),link.press('Enter')]);
+    assert.equal(await page.getByRole('heading',{name:'Look up an error reference',exact:true}).count(),1);
+    const entry=page.getByRole('textbox',{name:'Error reference',exact:true});
+    await entry.fill(ref.toUpperCase());
+    await activate(page,page.getByRole('button',{name:'Find reference',exact:true}));
+    assert.equal(await page.getByRole('heading',{name:'Saved error reference',exact:true}).count(),1);
+    assert.equal(await page.getByText('Database error',{exact:true}).count(),1);
+    assert.equal(await page.locator('time').getAttribute('datetime'),'2026-12-07T08:00:00Z');
+    assert.equal(responses.at(-1).headers['Cache-Control'],'private, no-store, max-age=0');
+    assert.deepEqual(responses.at(-1).audits,[]);
+    await capture(page,'request-reference-found',width,theme);
+    await entry.fill('f'.repeat(24));
+    await activate(page,page.getByRole('button',{name:'Find reference',exact:true}));
+    assert.equal(await page.getByRole('heading',{name:'Reference not found',exact:true}).count(),1);
+    assert.equal(responses.at(-1).status,404);
+    assert.equal(posts.length,0);
+    const denied=await fixture({path:queue+'?request_ref='+ref,actor:3});
+    assert.equal(denied.status,403);
+    assert.ok(!denied.body.includes('Database error'));
 });

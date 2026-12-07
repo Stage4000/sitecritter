@@ -146,3 +146,40 @@ test('offer saving and review work without JavaScript', { timeout: 30000 }, asyn
     assert.equal(await start.count(), 0);
     assert.equal(await page.getByRole('link', { name: 'New offer', exact: true }).count(), 1);
 });
+
+test('a mobile keyboard can copy offer pricing into a separate private draft', { timeout: 45000 }, async t => {
+    const { page, ready, fixture, responses } = await environment(t, 390, false);
+    const original = await fixture({ method: 'POST', path: base + '/new', form: {
+        _csrf: 'paid-access-fixture', revision: '0', create_key: 'a'.repeat(32), name: 'Original <offer>',
+        price: '24.50', term: 'monthly', pages: [String(ready.contact)],
+    } });
+    assert.equal(original.status, 302);
+    await page.goto(origin + base + '/1/review');
+    const start = page.getByRole('link', { name: 'Make a copy', exact: true });
+    await keyboard(page, start);
+    await page.getByRole('heading', { name: 'Copy offer draft', exact: true }).waitFor();
+    assert.deepEqual(responses.at(-1).state, original.state);
+    assert.equal(await page.getByRole('link', { name: 'Cancel', exact: true }).getAttribute('href'), base + '/1/review');
+    const name = page.getByLabel('Offer name', { exact: true });
+    const price = page.getByLabel('Price in USD', { exact: true });
+    const term = page.getByLabel('How often members pay', { exact: true });
+    assert.equal(await name.inputValue(), 'Copy of Original <offer>');
+    assert.equal(await price.inputValue(), '24.50');
+    assert.equal(await term.inputValue(), 'monthly');
+    assert.ok(await page.locator('input[name="pages[]"][value="' + ready.contact + '"]').isChecked());
+    await name.fill('A separate yearly offer');
+    await price.fill('30.75');
+    await term.selectOption('yearly');
+    await fits(page);
+    await keyboard(page, page.getByRole('button', { name: 'Save and review draft', exact: true }));
+    await page.waitForURL(origin + base + '/2/review');
+    await page.getByText('30.75 USD', { exact: true }).waitFor();
+    await page.getByText('Yearly subscription', { exact: true }).waitFor();
+    await page.getByText(/Checkout is unavailable/).waitFor();
+    const state = responses.at(-1).state;
+    assert.equal(state.offers.length, 2);
+    assert.equal(state.revisions.length, 2);
+    assert.deepEqual(state.offers[0], original.state.offers[0]);
+    assert.deepEqual(state.revisions[0], original.state.revisions[0]);
+    assert.deepEqual(state.publication, original.state.publication);
+});

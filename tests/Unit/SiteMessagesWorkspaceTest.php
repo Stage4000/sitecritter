@@ -139,11 +139,20 @@ return [
             $insert=$pdo->prepare("INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,created_at,updated_at) VALUES (?,20,10,1,'fixture@example.test',1,?,NOW(),NOW())");
             for($id=1;$id<=30;$id++) { $insert->execute([$id,$id % 2 === 0 ? 'unknown' : 'failed_preflight']); }
             $insert->execute([57,'accepted']);
-            $pdo->exec("UPDATE website_form_submissions SET inbox_archived_at='2026-12-01 00:00:00' WHERE id=30");
+            $insert->execute([56,'unknown']);
+            $pdo->exec("UPDATE form_delivery_intents SET customer_id=2 WHERE submission_id=56;
+                UPDATE website_form_submissions SET inbox_archived_at='2026-12-01 00:00:00' WHERE id=30");
+            $writes = (int)$pdo->query('SELECT total_changes()')->fetchColumn();
             $forms=$app->forms();
             $page=$forms->workspace(1,10, null, null, false, true);
             test_assert_same(range(29,5), array_map('intval',array_column($page['messages'],'id')));
             test_assert_same(5,$page['nextBefore']);
+            test_assert_same(['inbox'=>56,'archive'=>1],$page['folderCounts']);
+            test_assert_same(['inbox'=>29,'archive'=>1],$page['alertAttentionCounts']);
+            $emptyFilter=$forms->workspace(1,10,1,null,false,true,'no match');
+            test_assert_same([],$emptyFilter['messages']);
+            test_assert_same($page['alertAttentionCounts'],$emptyFilter['alertAttentionCounts']);
+            test_assert_same($writes,(int)$pdo->query('SELECT total_changes()')->fetchColumn());
             test_assert_same(range(4,1),array_map('intval',array_column($forms->workspace(1,10,5,null,false,true)['messages'],'id')));
             test_assert_same([30],array_map('intval',array_column($forms->workspace(1,10,null,null,true,true)['messages'],'id')));
             test_assert_same(57,(int)$forms->workspace(1,10,null,57,false,true)['message']['id']);
@@ -153,6 +162,8 @@ return [
             test_assert_true(str_contains($html,'before=5&amp;alerts=attention'));
             test_assert_true(str_contains($html,'view=archived&amp;alerts=attention'));
             test_assert_true(str_contains($html,'/forms/29?alerts=attention'));
+            test_assert_true(str_contains($html,'Failed or unconfirmed alerts <span aria-hidden="true">(29)</span>'));
+            test_assert_true(str_contains($html,'29 messages in this entire folder.'));
         } finally {$fixture->cleanup();}
     },
     'Messages refuse foreign revoked absent and malformed page ownership without exposing submissions' => static function (): void {

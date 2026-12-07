@@ -52,7 +52,6 @@ final class ForumReportController
             $operator = $this->id($user['id'] ?? null);
             $customerId = $this->id($user['customer_id'] ?? null);
             $serviceId = $this->id($request->route('id'));
-            $before = $request->input('before') === null ? null : $this->id($request->input('before'));
             $reports = $this->app->forumReports();
             $navigation = ['workspaceSection' => 'forum', 'workspaceForumEditor' => true];
             if ($screen === 'queue') {
@@ -60,13 +59,21 @@ final class ForumReportController
                 if (!in_array($state, ['open', 'resolved'], true)) {
                     return $this->unavailable(404);
                 }
+                $sort = $request->input('sort', 'newest');
+                if (!in_array($sort, ['newest', 'oldest'], true)) {
+                    return $this->unavailable(404);
+                }
+                $oldestFirst = $sort === 'oldest';
+                $cursor = $this->reportCursor($request->input($oldestFirst ? 'after' : 'before'), true);
                 $search = ForumReportSearch::fromInput($request->input('q'));
                 $category = $this->optionalCategory($request->input('category'));
                 return $this->app->render('customer/forum-reports',
-                    $reports->queue($customerId, $serviceId, $state === 'resolved', $before, $search, $category) + $navigation,
+                    $reports->queue($customerId, $serviceId, $state === 'resolved', $cursor,
+                        $search, $category, $oldestFirst) + $navigation,
                     $search->error === '' ? 200 : 422)->withHeaders(['Cache-Control' => 'private, no-store']);
             }
 
+            $before = $request->input('before') === null ? null : $this->id($request->input('before'));
             $new = $screen === 'new';
             $id = $this->id($request->route($new ? 'threadId' : 'reportId'));
             $context = $new
@@ -183,15 +190,16 @@ final class ForumReportController
             return [];
         }
 
-        $cursor = $request->input('queue_before');
-        $before = (is_string($cursor) || is_int($cursor))
-            ? filter_var($cursor, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+        $oldestFirst = $request->input('queue_sort') === 'oldest';
+        $cursorKey = $oldestFirst ? 'queue_after' : 'queue_before';
+        $before = $this->reportCursor($request->input($cursorKey));
 
-        $query = $before === false ? ['queue_state' => $state] : ['queue_state' => $state, 'queue_before' => $before];
+        $query = $before === null ? ['queue_state' => $state] : ['queue_state' => $state, $cursorKey => $before];
         $search = ForumReportSearch::fromInput($request->input('queue_q'));
         if ($search->error === '' && $search->term !== '') $query['queue_q'] = $search->term;
         $category = $this->optionalCategory($request->input('queue_category'), false);
         if ($category !== null) $query['queue_category'] = $category;
+        if ($oldestFirst) $query['queue_sort'] = 'oldest';
         return $query;
     }
 
@@ -233,4 +241,13 @@ final class ForumReportController
     {
         return $this->app->render('customer/forum-unavailable', ['temporary' => $status === 503], $status);
     }
+    private function reportCursor(mixed $value, bool $strict = false): ?int
+    {
+        if ($value === null) { return null; }
+        if ($strict) { return $this->id($value); }
+        if (!is_string($value) && !is_int($value)) { return null; }
+        $number = filter_var($value, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        return is_int($number) ? $number : null;
+    }
+
 }
