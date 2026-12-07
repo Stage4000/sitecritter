@@ -295,8 +295,21 @@ test('invoice due dates retain search and status without JavaScript or payment a
     assert.equal(await page.locator('#invoice-6').count(),1);
     await page.goto(origin+'/dashboard?service_search=tools&invoice_search=workshop&invoice_status=paid&invoice_due_from=2026-04-25#invoices');
     await page.getByText('No invoices match this filter.',{exact:true}).waitFor();
-    await form.getByRole('link',{name:'Clear due dates',exact:true}).press('Enter');
-    await page.waitForURL(url=>!url.searchParams.has('invoice_due_from')&&url.hash==='#invoices');
+    const clearDates=form.getByRole('link',{name:'Clear due dates',exact:true});
+    const resetHref=await clearDates.getAttribute('href');
+    assert.ok(resetHref);
+    const expectedReset=new URL(resetHref,origin);
+    assert.equal(expectedReset.pathname,'/dashboard');
+    assert.equal(expectedReset.hash,'#invoices');
+    assert.equal(expectedReset.searchParams.has('invoice_due_from'),false);
+    assert.equal(expectedReset.searchParams.has('invoice_due_through'),false);
+    await clearDates.focus();
+    assert.equal(await clearDates.evaluate(link=>link===document.activeElement),true);
+    await Promise.all([
+        page.waitForURL(url=>url.href===expectedReset.href,{waitUntil:'domcontentloaded'}),
+        page.keyboard.press('Enter'),
+    ]);
+    await page.locator('#invoice-6').waitFor({state:'attached'});
     const query=new URL(page.url()).searchParams;
     assert.equal(query.get('service_search'),'tools');
     assert.equal(query.get('invoice_search'),'workshop');
