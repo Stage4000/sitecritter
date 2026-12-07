@@ -20,6 +20,7 @@ final readonly class BlogPlannerQuery
         public ?string $after,
         public ?int $draftBefore,
         public string $day,
+        public string $today,
     ) {}
 
     /** @param array<mixed> $input */
@@ -30,7 +31,8 @@ final readonly class BlogPlannerQuery
             || !in_array($timezone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true)) {
             throw new DomainException('Choose UTC or a named timezone for the planner.');
         }
-        $month = $input['month'] ?? $now->setTimezone(new DateTimeZone($timezone))->format('Y-m');
+        $today = $now->setTimezone(new DateTimeZone($timezone))->format('Y-m-d');
+        $month = $input['month'] ?? substr($today, 0, 7);
         if (!is_string($month) || !preg_match('/\A[2-9][0-9]{3}-(?:0[1-9]|1[0-2])\z/D', $month)
             || $month > '9998-12') {
             throw new DomainException('Choose a real month between January 2000 and December 9998.');
@@ -60,7 +62,7 @@ final readonly class BlogPlannerQuery
             $draftBefore = PlatformSuperAdmin::id($draftBefore);
             if ($draftBefore === null) throw new DomainException('Reopen the first page of saved drafts.');
         }
-        $query = new self($month, $timezone, $view, $title, $topic, $cancelled === '1', $after, $draftBefore, $day);
+        $query = new self($month, $timezone, $view, $title, $topic, $cancelled === '1', $after, $draftBefore, $day, $today);
         if ($after !== null) {
             [$utc] = self::decodeCursor($after);
             $range = $query->utcRange();
@@ -111,6 +113,15 @@ final readonly class BlogPlannerQuery
         }
         return '/services/' . $service . '/articles/planner?' . http_build_query(
             array_filter($values, static fn($value): bool=>$value !== null && $value !== ''), '', '&', PHP_QUERY_RFC3986);
+    }
+
+    public function todayUrl(int $service): ?string
+    {
+        if ($this->today < '2000-01-01' || $this->today > '9998-12-31' || !self::realDate($this->today)) {
+            return null;
+        }
+        return $this->url($service, ['month'=>substr($this->today, 0, 7), 'day'=>$this->today,
+            'after'=>null, 'draft_before'=>null]) . '#planner-day-' . $this->today;
     }
 
     /** @return array<string,string> */
