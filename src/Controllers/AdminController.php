@@ -383,9 +383,10 @@ class AdminController
             'verification' => 'Waiting for public-access verification',
             'failed' => 'Setup needs attention',
         ];
+        /** @var mixed $rawLaunch */
         $rawLaunch = $request->input('launch_stage', '');
-        $invalidLaunch = !is_string($rawLaunch) || ($rawLaunch !== '' && !isset($launchLabels[$rawLaunch]));
-        $launch = $invalidLaunch ? '' : $rawLaunch;
+        $launch = is_string($rawLaunch) && isset($launchLabels[$rawLaunch]) ? $rawLaunch : '';
+        $invalidLaunch = $rawLaunch !== '' && $launch === '';
         $launchPredicate = match ($launch) {
             'payment' => "s.status = 'awaiting_payment'",
             'preparing' => "s.status IN ('queued', 'provisioning', 'reactivating')",
