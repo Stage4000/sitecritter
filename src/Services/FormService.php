@@ -17,6 +17,8 @@ class FormService
     public const INPUT_LENGTH_ERROR = 'One or more fields are too long. Check the character limits in the form.';
     public const UNEXPECTED_FIELD_ERROR = 'This form could not be submitted.';
     public const TARGET_CHANGED_ERROR = 'The form changed before your message was saved.';
+    /** @var int */
+    public const INBOX_PAGE_SIZE = 25;
 
     /** Uses m for the receipt and p for its same-site, left-joined live page. */
     public const RECEIPT_SCOPE = '((p.id IS NOT NULL AND ((m.source_page_id IS NULL AND m.source_page_title IS NULL)
@@ -91,7 +93,7 @@ class FormService
                 $sql .= " AND (m.submitted_name LIKE :search_name ESCAPE '!' OR m.submitted_email LIKE :search_email ESCAPE '!' OR m.submitted_message LIKE :search_body ESCAPE '!')";
             }
         }
-        $sql .= ' ORDER BY m.id DESC LIMIT ' . ($submissionId !== null ? '1' : '26');
+        $sql .= ' ORDER BY m.id DESC LIMIT ' . ($submissionId !== null ? '1' : (string) (self::INBOX_PAGE_SIZE + 1));
         $query = $this->app->db()->pdo()->prepare($sql);
         $parameters = ['service'=>$serviceId, 'customer'=>$customerId, 'website'=>$websiteId];
         if ($submissionId !== null) { $parameters['submission']=$submissionId; }
@@ -122,7 +124,7 @@ class FormService
             }
         }
         unset($entry);
-        $hasOlder = count($messages) > 25;
+        $hasOlder = count($messages) > self::INBOX_PAGE_SIZE;
         if ($hasOlder) { array_pop($messages); }
         return ['service'=>['id'=>$serviceId, 'name'=>(string)$service['name']],
             'website'=>['id'=>$websiteId, 'name'=>(string)$service['website']['name']],
@@ -152,8 +154,29 @@ class FormService
 
     public function changeInboxStatus(int $customer, int $service, int $submission, int $actor, int $revision, bool $archive): string
     {
+        return $this->changeInboxBatch($customer, $service, [$submission => $revision], $actor, $archive);
+    }
+
+    /**
+     * Validate every selected receipt before writing any of them. Audit writes
+     * and the selected folder changes commit together or roll back together.
+     *
+     * @param array<int,int> $revisions Map of receipt ID to expected inbox revision
+     * @return 'saved'|'stale'|'unavailable'
+     */
+    public function changeInboxBatch(int $customer, int $service, array $revisions, int $actor, bool $archive): string
+    {
+        if ($revisions === [] || count($revisions) > self::INBOX_PAGE_SIZE) {
+            throw new DomainException('Select messages from one inbox page.');
+        }
+        foreach ($revisions as $submission => $revision) {
+            if ($submission < 1 || $revision < 0 || $revision === PHP_INT_MAX) {
+                throw new DomainException('Invalid message selection.');
+            }
+        }
+        ksort($revisions, SORT_NUMERIC);
         $pdo = $this->app->db()->pdo();
-        return FormSubmissionTransaction::run($pdo, function () use ($pdo, $customer, $service, $submission, $actor, $revision, $archive): string {
+        return FormSubmissionTransaction::run($pdo, function () use ($pdo, $customer, $service, $revisions, $actor, $archive): string {
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             try {
                 PaidAccessActor::requireCurrent($pdo, $actor, $customer, $lock);
@@ -168,27 +191,33 @@ class FormService
             if ($websiteId === false) {
                 return 'unavailable';
             }
+            $id = (int) $websiteId;
             $message = $pdo->prepare('SELECT m.inbox_revision, m.inbox_archived_at FROM website_form_submissions m'
                 . self::RECEIPT_PAGE_JOIN . ' WHERE m.id=:submission AND m.website_id=:website AND ' . self::RECEIPT_SCOPE . $lock);
-            $identity = ['submission'=>$submission, 'website'=>(int)$websiteId];
-            $message->execute($identity);
-            $current = $message->fetch(PDO::FETCH_ASSOC);
-            if ($current === false) {
-                return 'unavailable';
-            }
-            if ((int)$current['inbox_revision'] !== $revision || ($current['inbox_archived_at'] !== null) === $archive) {
-                return 'stale';
+            foreach ($revisions as $submission => $revision) {
+                $message->execute(['submission'=>$submission, 'website'=>$id]);
+                $current = $message->fetch(PDO::FETCH_ASSOC);
+                $message->closeCursor();
+                if ($current === false) {
+                    return 'unavailable';
+                }
+                if ((int) $current['inbox_revision'] !== $revision || ($current['inbox_archived_at'] !== null) === $archive) {
+                    return 'stale';
+                }
             }
 
             $stamp = $archive ? 'NOW()' : 'NULL';
             $change = $pdo->prepare('UPDATE website_form_submissions SET inbox_archived_at=' . $stamp . ', inbox_revision=inbox_revision+1
                 WHERE id=:submission AND website_id=:website AND inbox_revision=:revision');
-            $change->execute($identity + ['revision'=>$revision]);
-            if ($change->rowCount() !== 1) {
-                return 'stale';
+            foreach ($revisions as $submission => $revision) {
+                $change->execute(['submission'=>$submission, 'website'=>$id, 'revision'=>$revision]);
+                if ($change->rowCount() !== 1) {
+                    // Returning normally here would commit earlier messages.
+                    throw new RuntimeException('A selected message changed during the inbox update.');
+                }
+                $this->app->audit()->log($actor, $archive ? 'forms.message_archived' : 'forms.message_restored', 'website_form_submission', $submission,
+                    ['website_id'=>$id, 'service_id'=>$service, 'revision'=>$revision + 1]);
             }
-            $this->app->audit()->log($actor, $archive ? 'forms.message_archived' : 'forms.message_restored', 'website_form_submission', $submission,
-                ['website_id'=>(int)$websiteId, 'service_id'=>$service, 'revision'=>$revision + 1]);
             return 'saved';
         }, inboxChange: true);
     }
