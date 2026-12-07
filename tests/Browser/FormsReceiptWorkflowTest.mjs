@@ -92,10 +92,11 @@ async function environment(t, { width, javascript }) {
         const settingsSave = url.origin === platformOrigin && url.pathname === '/services/10/forms/email-settings' && request.method() === 'POST';
         const submitting = url.origin === platformOrigin && /^\/forms\/submit\/20\/\d+$/.test(url.pathname) && request.method() === 'POST';
         const saving = url.origin === platformOrigin && /^\/services\/10\/builder\/pages\/\d+$/.test(url.pathname) && request.method() === 'POST';
+        const exporting = url.origin === platformOrigin && url.pathname === '/services/10/forms/export' && request.method() === 'POST';
         const archiving = url.origin === platformOrigin && /^\/services\/10\/forms(?:\/\d+)?\/inbox-status$/.test(url.pathname) && request.method() === 'POST';
         const visiting = request.method() === 'GET' && ((url.origin === siteOrigin && url.pathname === '/contact')
             || (url.origin === platformOrigin && /^\/services\/10(?:\/builder(?:\/pages\/\d+(?:\/preview)?)?|\/forms(?:\/(?:\d+(?:\/download)?|email-settings))?)?$/.test(url.pathname)));
-        if (!submitting && !visiting && !saving && !archiving && !settingsSave) {
+        if (!submitting && !visiting && !saving && !archiving && !settingsSave && !exporting) {
             unexpected.push(url.href);
             return route.abort();
         }
@@ -106,7 +107,7 @@ async function environment(t, { width, javascript }) {
             delete form['selection[]'];
         }
         const result = await fixture({
-            method: request.method(), path: url.pathname, customer: visiting || saving || archiving || settingsSave ? controls.customer : null,
+            method: request.method(), path: url.pathname, customer: visiting || saving || archiving || settingsSave || exporting ? controls.customer : null,
             queryString: url.search.slice(1),
             form,
             failAudit: (submitting || settingsSave) && controls.failAudit,
@@ -121,7 +122,7 @@ async function environment(t, { width, javascript }) {
             return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8',
                 headers: { refresh: `0; url=${destination.href}`, 'cache-control': 'no-store' }, body: '' });
         }
-        if (url.pathname.endsWith('/download') && result.status === 200) {
+        if ((url.pathname.endsWith('/download') || exporting) && result.status === 200) {
             return route.fulfill({ status:result.status, headers:result.headers, body:result.body });
         }
         const headers = result.location ? { location: result.location } : {};
@@ -980,6 +981,72 @@ test('saved Forms phone numbers offer a native call link without JavaScript or d
     assert.equal((await page.goto(inbox+'/27')).status(),404);
     assert.equal(await page.locator('a[href^="tel:"]').count(),0);
     assert.deepEqual(unexpected,[]);
+});
+
+test('a phone owner downloads only matching saved messages without JavaScript', { timeout: 30000 }, async t => {
+    const { page, fixture, unexpected } = await environment(t, { width: 320, javascript: false });
+    await fixture({method:'GET', path:'/services/10/forms', customer:1, seedInbox:true, seedInboxDates:true, seedAlertAttention:true,
+        seedInboxNames:{27:'  =Sample Visitor, "quoted"'}});
+    const link = inbox + '?alerts=attention&received_from=2026-12-05&received_through=2026-12-05&review=needs';
+    assert.equal((await page.goto(link)).status(), 200);
+    await page.locator('.site-module-tools > summary').press('Enter');
+    const button = page.getByRole('button', {name:'Download matching messages (CSV)'});
+    await button.waitFor();
+    assert.match(await page.getByText('The file includes private contact details', {exact:false}).innerText(), /100 messages/);
+    await checkWidth(page);
+    assert.equal(await button.locator('xpath=..').locator('input[name=review]').inputValue(), 'needs');
+    const download = page.waitForEvent('download');
+    await button.press('Enter');
+    const result = await download;
+    assert.equal(result.suggestedFilename(), 'website-messages-10.csv');
+    const file = readFileSync(await result.path(), 'utf8');
+    assert.match(file, /^"Message ID","Received \(as saved\)",Page,Name,Email,Phone,Message\r\n27,/);
+    assert.ok(file.includes('\'  =Sample Visitor, ""quoted""'));
+    assert.ok(file.includes('sample-visitor@example.test'));
+    assert.doesNotMatch(file, /fixture@example\.test|Archived sample visitor|Sample visitor 26|config_revision|recipient/);
+    assert.deepEqual(unexpected, []);
+});
+
+test('Forms export rejects invalid requests and an oversized selection without changing state', { timeout: 30000 }, async t => {
+    const fixture = startFixture(t);
+    const path = '/services/10/forms/export';
+    const form = {_csrf:'fixture-forms-token',view:'',alerts:'',q:'',source_page:'',received_from:'',received_through:''};
+    const initial = await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedExportRows:105,seedOneReviewed:true});
+    const post = (customer, options={}) => fixture({method:'POST',path,customer,form,...options});
+    const tooMany = await post(1);
+    assert.equal(tooMany.status, 422);
+    assert.match(tooMany.body, /No messages were downloaded/);
+    const malformed = await post(1,{form:{...form,received_from:'not-a-date'}});
+    assert.equal(malformed.status, 422);
+    const foreign = await post(2);
+    assert.equal(foreign.status, 404);
+    assert.doesNotMatch(foreign.body, /sample-visitor@example\.test/);
+    const missingBodyToken = await post(1,{form:{...form,_csrf:''},query:{_csrf:'fixture-forms-token'}});
+    assert.equal(missingBodyToken.status, 403);
+    assert.equal((await post(1,{administrator:true})).location, '/admin');
+    const empty = await post(1,{form:{...form,q:'No such saved sample'}});
+    assert.equal(empty.status, 422);
+    assert.match(empty.body, /no saved messages matching those filters now/);
+    assert.match(empty.body, /href="\/services\/10\/forms\?q=No\+such\+saved\+sample"/);
+    const malformedReview = await post(1,{form:{...form,review:'typo'}});
+    assert.equal(malformedReview.status, 422);
+    assert.equal(malformedReview.headers['Content-Disposition'], undefined);
+    const reviewed = await post(1,{form:{...form,review:'reviewed'}});
+    assert.equal(reviewed.status, 200);
+    assert.match(reviewed.body, /^27,/m);
+    assert.doesNotMatch(reviewed.body, /^26,/m);
+    const noNeedsMatch = await post(1,{form:{...form,q:'Sample visitor 27',review:'needs'}});
+    assert.equal(noNeedsMatch.status, 422);
+    assert.match(noNeedsMatch.body, /review=needs/);
+    const narrowed = await post(1,{form:{...form,view:'archived'}});
+    assert.equal(narrowed.status, 200);
+    assert.match(narrowed.headers['Cache-Control'], /private, no-store/);
+    assert.match(narrowed.body, /Archived sample visitor/);
+    assert.doesNotMatch(narrowed.body, /Sample visitor 27/);
+    for (const reply of [tooMany, malformed, foreign, missingBodyToken, empty, malformedReview, noNeedsMatch, narrowed]) {
+        assert.deepEqual(reply.state, initial.state);
+        if (reply !== narrowed) assert.equal(reply.headers['Content-Disposition'], undefined);
+    }
 });
 
 test('a Forms owner reviews a message and resets it without archiving, sending or losing filter context',{timeout:30000},async t=>{

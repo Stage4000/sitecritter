@@ -306,6 +306,7 @@ $app->router()->add('HEAD', '/my-access/{portalKey}/pages/{pageId}', [App\Contro
 $app->router()->get('/my-access/{portalKey}/pages/{pageId}/attachments/{generation}', [App\Controllers\MemberDownloadController::class, 'pageAttachment']);
 $app->router()->add('HEAD', '/my-access/{portalKey}/pages/{pageId}/attachments/{generation}', [App\Controllers\MemberDownloadController::class, 'pageAttachment']);
 $app->router()->get('/services/{id}/forms', [App\Controllers\SiteWorkspaceController::class, 'messages']);
+$app->router()->post('/services/{id}/forms/export', [App\Controllers\SiteWorkspaceController::class, 'exportInbox']);
 $app->router()->get('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'emailSettings']);
 $app->router()->post('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'saveEmailSettings']);
 $app->router()->post('/services/{id}/forms/{submissionId}/retry-email', [App\Controllers\SiteWorkspaceController::class, 'retryEmail']);

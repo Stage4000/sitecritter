@@ -470,6 +470,11 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $view = 'customer/' . $name;
         $save('state-' . $name, $render($view, screenshot_workspace_context($view, '', $base), 'customer'), ['kind'=>'error','view'=>$view,'role'=>'customer']);
     }
+    $formsExportUnavailable = 'customer/messages-export-unavailable';
+    $save('state-forms-export-unavailable', $render($formsExportUnavailable, [
+        'back' => '/services/10/forms?received_from=2026-12-01',
+        'notice' => 'This selection is too large. Narrow it by date or search, then download again. No messages were downloaded.',
+    ], 'customer'), ['kind' => 'error', 'view' => $formsExportUnavailable, 'role' => 'customer']);
     $templateInventory = [];
     foreach ($app->templates()->activeTemplates() as $template) {
         $id = (int) $template['id'];$builder->applyTemplate(1, 10, $id, null);

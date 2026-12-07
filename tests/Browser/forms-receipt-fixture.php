@@ -107,6 +107,7 @@ try {
     $router->post('/services/{id}/builder/pages/{pageId}', [BuilderController::class, 'updatePage']);
     $router->get('/services/{id}/builder/pages/{pageId}/preview', [BuilderController::class, 'previewPage']);
     $router->get('/services/{id}/forms', [SiteWorkspaceController::class, 'messages']);
+    $router->post('/services/{id}/forms/export', [SiteWorkspaceController::class, 'exportInbox']);
     $router->get('/services/{id}/forms/email-settings', [SiteWorkspaceController::class, 'emailSettings']);
     $router->post('/services/{id}/forms/email-settings', [SiteWorkspaceController::class, 'saveEmailSettings']);
     $router->get('/services/{id}/forms/{submissionId}', [SiteWorkspaceController::class, 'message']);
@@ -141,11 +142,14 @@ try {
             $submission = $database->prepare('INSERT INTO website_form_submissions
                 (id,website_id,page_id,submitted_name,submitted_email,submitted_phone,submitted_message,created_at)
                 VALUES (:id,20,:page,:name,:email,:phone,:message,NOW())');
-            for ($id = 1; $id <= 28; $id++) {
+            for ($id = 1; $id <= (int)($input['seedExportRows'] ?? 28); $id++) {
                 $submission->execute(['id' => $id, 'page' => $fixture->contactPageId,
-                    'name' => $id === 28 ? 'Archived sample visitor' : 'Sample visitor ' . $id,
+                    'name' => (string)($input['seedInboxNames'][$id] ?? ($id === 28 ? 'Archived sample visitor' : 'Sample visitor ' . $id)),
                     'email' => 'sample-visitor@example.test', 'phone' => (string)($input['seedInboxPhones'][$id] ?? '555-0100'),
                     'message' => "First message line\n" . str_repeat('LongMessageWord', 32)]);
+            }
+            if ($input['seedOneReviewed'] ?? false) {
+                $database->exec('UPDATE website_form_submissions SET inbox_reviewed_at=NOW() WHERE id=27');
             }
             if ($input['seedInboxDates'] ?? false) {
                 $database->exec("UPDATE website_form_submissions SET created_at = CASE
