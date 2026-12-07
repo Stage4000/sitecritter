@@ -844,6 +844,7 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: |
           php tests/Integration/BillingSettlementTest.php
+          php tests/Integration/CertificateRequestQueueTest.php
           php tests/Integration/RawHostingBillingTest.php
           php tests/Integration/InitialInvoiceWaiverTest.php
 

@@ -18,85 +18,94 @@ class SslService
         $this->acme = $acme;
     }
 
+    /** @psalm-api Called by the authorized customer HTTPS request route. */
     public function queueCertificateRequest(int $serviceId, int $domainId, ?int $actorUserId): int
     {
         $pdo = $this->app->db()->pdo();
-        $serviceStatement = $pdo->prepare(
-            'SELECT service_type FROM services WHERE id = :id LIMIT 1'
-        );
-        $serviceStatement->execute(['id' => $serviceId]);
-        $serviceType = $serviceStatement->fetchColumn();
-
-        if ($serviceType !== 'website_hosting') {
-            throw new RuntimeException('SSL can only be requested by the parent website hosting service.');
+        $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        if ($mysql) {
+            $query = $pdo->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+                AND TABLE_NAME IN ('services','domains','certificates','jobs','service_events','audit_logs')");
+            $engines = $query === false ? [] : $query->fetchAll(PDO::FETCH_COLUMN);
+            if (count($engines) !== 6 || array_filter($engines, static fn ($engine): bool => strtoupper((string) $engine) !== 'INNODB') !== []) {
+                throw new RuntimeException('Certificate requests require transactional InnoDB tables.');
+            }
         }
+        return ServiceLifecycleTransaction::run($pdo, $serviceId, function (array $service) use ($pdo, $mysql, $serviceId, $domainId, $actorUserId): int {
+            if (($service['service_type'] ?? null) !== 'website_hosting') {
+                throw new RuntimeException('SSL can only be requested by the parent website hosting service.');
+            }
+            $domainStatement = $pdo->prepare(
+                'SELECT domain_name, status FROM domains WHERE id = :id AND service_id = :service_id AND customer_id = :customer_id'
+                . ($mysql ? ' FOR UPDATE' : '')
+            );
+            $domainStatement->execute(['id' => $domainId, 'service_id' => $serviceId, 'customer_id' => $service['customer_id']]);
+            $domain = $domainStatement->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($domain) || !is_string($domain['domain_name'] ?? null)) {
+                throw new RuntimeException('Domain not found.');
+            }
+            if (!in_array($domain['status'], ['dns_ready', 'ssl_active'], true)) {
+                throw new RuntimeException('The domain must be DNS-ready before requesting SSL.');
+            }
+            $certificateLookup = $pdo->prepare("SELECT id, service_id, common_name, status FROM certificates
+                WHERE domain_id = ? AND status IN ('pending','active') ORDER BY id LIMIT 2");
+            $certificateLookup->execute([$domainId]);
+            $existing = $certificateLookup->fetchAll(PDO::FETCH_ASSOC);
+            if ($existing !== []) {
+                if (count($existing) === 1 && $existing[0]['status'] === 'pending'
+                    && CustomerSupportGrants::id($existing[0]['service_id']) === $serviceId
+                    && $existing[0]['common_name'] === $domain['domain_name']) {
+                    $certificateId = CustomerSupportGrants::id($existing[0]['id']);
+                    if ($certificateId !== null) {
+                        $jobId = $this->existingCertificateRequestJob($pdo, $serviceId, $domainId, $certificateId);
+                        if ($jobId !== null) {
+                            return $jobId;
+                        }
+                    }
+                }
+                throw new RuntimeException('An SSL request already exists for this domain.');
+            }
 
-        $domainStatement = $pdo->prepare(
-            'SELECT * FROM domains WHERE id = :id AND service_id = :service_id LIMIT 1'
-        );
-        $domainStatement->execute([
-            'id' => $domainId,
-            'service_id' => $serviceId,
-        ]);
-        $domain = $domainStatement->fetch(PDO::FETCH_ASSOC);
-
-        if (!$domain) {
-            throw new RuntimeException('Domain not found.');
-        }
-
-        if ($domain['status'] !== 'dns_ready' && $domain['status'] !== 'ssl_active') {
-            throw new RuntimeException('The domain must be DNS-ready before requesting SSL.');
-        }
-
-        $certificateLookup = $pdo->prepare(
-            'SELECT id FROM certificates WHERE domain_id = :domain_id AND status IN (:pending, :active)'
-        );
-        $certificateLookup->execute([
-            'domain_id' => $domainId,
-            'pending' => 'pending',
-            'active' => 'active',
-        ]);
-
-        if ($certificateLookup->fetchColumn()) {
-            throw new RuntimeException('An SSL request already exists for this domain.');
-        }
-
-        $insert = $pdo->prepare(
-            'INSERT INTO certificates
+            $insert = $pdo->prepare("INSERT INTO certificates
                 (service_id, domain_id, common_name, status, provider, created_at, updated_at)
-             VALUES
-                (:service_id, :domain_id, :common_name, :status, :provider, NOW(), NOW())'
-        );
-        $insert->execute([
-            'service_id' => $serviceId,
-            'domain_id' => $domainId,
-            'common_name' => $domain['domain_name'],
-            'status' => 'pending',
-            'provider' => $this->certificateProvider(),
-        ]);
+                VALUES (?, ?, ?, 'pending', ?, NOW(), NOW())");
+            $insert->execute([$serviceId, $domainId, $domain['domain_name'], $this->certificateProvider()]);
+            $certificateId = CustomerSupportGrants::id($pdo->lastInsertId());
+            if ($certificateId === null) {
+                throw new RuntimeException('Certificate request could not be saved.');
+            }
 
-        $certificateId = (int) $pdo->lastInsertId();
+            $event = $pdo->prepare("INSERT INTO service_events (service_id, event_type, message, created_at)
+                VALUES (?, 'ssl_requested', ?, NOW())");
+            $event->execute([$serviceId, 'SSL request queued for ' . $domain['domain_name']]);
+            $this->app->audit()->log($actorUserId, 'ssl.requested', 'certificate', $certificateId, [
+                'service_id' => $serviceId, 'domain_id' => $domainId,
+            ]);
+            $jobId = $this->app->queue()->dispatch('ssl.request', [
+                'service_id' => $serviceId, 'domain_id' => $domainId, 'certificate_id' => $certificateId,
+            ], $actorUserId);
+            if ($jobId < 1) {
+                throw new RuntimeException('Certificate request could not be queued.');
+            }
+            return $jobId;
+        });
+    }
 
-        $event = $pdo->prepare(
-            'INSERT INTO service_events (service_id, event_type, message, created_at)
-             VALUES (:service_id, :event_type, :message, NOW())'
-        );
-        $event->execute([
-            'service_id' => $serviceId,
-            'event_type' => 'ssl_requested',
-            'message' => 'SSL request queued for ' . $domain['domain_name'],
-        ]);
-
-        $this->app->audit()->log($actorUserId, 'ssl.requested', 'certificate', $certificateId, [
-            'service_id' => $serviceId,
-            'domain_id' => $domainId,
-        ]);
-
-        return $this->app->queue()->dispatch('ssl.request', [
-            'service_id' => $serviceId,
-            'domain_id' => $domainId,
-            'certificate_id' => $certificateId,
-        ], $actorUserId);
+    private function existingCertificateRequestJob(PDO $pdo, int $serviceId, int $domainId, int $certificateId): ?int
+    {
+        // Treat malformed historical payloads as non-matches without interrupting an otherwise valid retry.
+        $query = $pdo->prepare("SELECT id FROM jobs WHERE type='ssl.request' AND status IN ('queued','running')
+            AND CASE WHEN JSON_VALID(payload_json) THEN
+                JSON_EXTRACT(payload_json, '$.service_id')=:service_id
+                AND JSON_EXTRACT(payload_json, '$.domain_id')=:domain_id
+                AND JSON_EXTRACT(payload_json, '$.certificate_id')=:certificate_id
+                ELSE 0 END
+            ORDER BY id LIMIT 1");
+        $query->bindValue('service_id', $serviceId, PDO::PARAM_INT);
+        $query->bindValue('domain_id', $domainId, PDO::PARAM_INT);
+        $query->bindValue('certificate_id', $certificateId, PDO::PARAM_INT);
+        $query->execute();
+        return CustomerSupportGrants::id($query->fetchColumn());
     }
 
     public function queueRenewalSweep(?int $actorUserId): int
