@@ -441,6 +441,63 @@ class AdminController
         ]);
     }
 
+    /** @psalm-api Read-only administration route for saved mailbox failures. */
+    public function failedMailboxes(Request $request): Response
+    {
+        $guard = $this->requireAdmin();
+        if ($guard instanceof Response) {
+            return $guard;
+        }
+
+        $headers = ['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer'];
+        /** @var mixed $rawBefore */
+        $rawBefore = $request->input('before', '');
+        $before = \App\Services\CustomerSupportGrants::id($rawBefore);
+        if ($rawBefore !== '' && $before === null) {
+            return $this->app->render('admin/failed-mailboxes', [
+                'rows' => [], 'nextBefore' => null, 'before' => null, 'invalidCursor' => true,
+            ], 422)->withHeaders($headers);
+        }
+        $rows = [];
+        $nextBefore = null;
+        $hasOlder = $before !== null ? ' AND m.id < :before' : '';
+        $statement = $this->app->db()->pdo()->prepare(
+            "SELECT m.id, m.email_address, m.updated_at, s.id AS service_id, s.name AS service_name, c.name AS customer_name
+               FROM mailboxes m
+               INNER JOIN services s ON s.id = m.service_id AND s.service_type = 'email_service'
+               INNER JOIN customers c ON c.id = s.customer_id
+              WHERE m.status = 'failed'$hasOlder
+              ORDER BY m.id DESC LIMIT 31"
+        );
+        if ($before !== null) {
+            $statement->bindValue('before', $before, \PDO::PARAM_INT);
+        }
+        $statement->execute();
+        while (($row = $statement->fetch(\PDO::FETCH_ASSOC)) !== false) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $id = \App\Services\CustomerSupportGrants::id($row['id'] ?? null);
+            $serviceId = \App\Services\CustomerSupportGrants::id($row['service_id'] ?? null);
+            if ($id === null || $serviceId === null
+                || !is_string($row['email_address'] ?? null) || !is_string($row['updated_at'] ?? null)
+                || !is_string($row['service_name'] ?? null) || !is_string($row['customer_name'] ?? null)) {
+                continue;
+            }
+            if (count($rows) === 30) {
+                $nextBefore = $rows[29]['id'];
+                break;
+            }
+            $rows[] = [
+                'id' => $id, 'serviceId' => $serviceId, 'address' => $row['email_address'],
+                'updated' => $row['updated_at'], 'service' => $row['service_name'], 'customer' => $row['customer_name'],
+            ];
+        }
+        return $this->app->render('admin/failed-mailboxes', [
+            'rows' => $rows, 'nextBefore' => $nextBefore, 'before' => $before, 'invalidCursor' => false,
+        ])->withHeaders($headers);
+    }
+
     public function serviceDetail(Request $request): Response
     {
         $guard = $this->requireAdmin();

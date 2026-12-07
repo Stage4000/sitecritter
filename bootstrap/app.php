@@ -121,6 +121,7 @@ $app->router()->post('/admin/domains/delegation/run', [App\Controllers\AdminCont
 $app->router()->post('/admin/domains/registrar-sync/run', [App\Controllers\AdminController::class, 'runRegistrarSyncSweep']);
 $app->router()->post('/admin/ssl/renewals/run', [App\Controllers\AdminController::class, 'runSslRenewalSweep']);
 $app->router()->post('/admin/dns/reconcile/run', [App\Controllers\AdminController::class, 'runDnsReconciliationSweep']);
+$app->router()->get('/admin/mail/failed-mailboxes', [App\Controllers\AdminController::class, 'failedMailboxes']);
 $app->router()->post('/admin/mail/reconcile/run', [App\Controllers\AdminController::class, 'runMailboxReconciliationSweep']);
 $app->router()->get('/admin/alerts', [App\Controllers\AdminOperatorAlertsController::class, 'index']);
 $app->router()->get('/admin/alerts/{id}', [App\Controllers\AdminOperatorAlertsController::class, 'show']);
