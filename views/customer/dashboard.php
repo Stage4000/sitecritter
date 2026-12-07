@@ -1,4 +1,6 @@
 <?php
+use App\Services\DashboardWebsiteFilter;
+
 $inCustomerSupport = !empty($inCustomerSupport);
 $canOrder = !$inCustomerSupport || !empty($support_ordering_enabled);
 $websiteServices = array_filter($services, static fn (array $service): bool => ($service['service_type'] ?? '') === 'website_hosting');
@@ -11,6 +13,10 @@ $serviceGroups = $canNavigate ? [
     ['other-services', 'Other services', $otherServices, ''],
 ] : [['service-overviews', 'Service overviews', $services, 'No services yet.']];
 $serviceSearch = $inCustomerSupport ? '' : ($serviceSearch ?? '');
+$websiteStatus = $inCustomerSupport ? '' : DashboardWebsiteFilter::query($websiteStatus ?? null);
+$serviceSearchParams = $serviceSearch === '' ? [] : ['service_search'=>$serviceSearch];
+$websiteStatusParams = $websiteStatus === '' ? [] : ['website_status'=>$websiteStatus];
+$serviceParams = $serviceSearchParams + $websiteStatusParams;
 $invoiceFilter = \App\Services\DashboardInvoiceFilter::apply(
     $invoices,
     $invoiceFilterInput ?? null,
@@ -24,21 +30,33 @@ $invoiceParams = array_filter(['invoice_status' => $invoiceFilter['type'], 'invo
     'invoice_service' => $invoiceFilter['service']],
     static fn (string $value): bool => $value !== '');
 $invoiceDueActive = $invoiceFilter['dueFrom'] !== '' || $invoiceFilter['dueThrough'] !== '';
-$invoiceWithoutDates = array_filter(['service_search'=>$serviceSearch, 'invoice_status'=>$invoiceFilter['type'], 'invoice_search'=>$invoiceFilter['search'],
+$invoiceWithoutDates = $serviceParams + array_filter(['invoice_status'=>$invoiceFilter['type'], 'invoice_search'=>$invoiceFilter['search'],
     'invoice_service'=>$invoiceFilter['service']],
     static fn (string $value): bool => $value !== '');
 $clearInvoiceDatesUrl = '/dashboard' . ($invoiceWithoutDates === [] ? '' : '?' . http_build_query($invoiceWithoutDates, '', '&', PHP_QUERY_RFC3986)) . '#invoices';
-$invoiceWithoutService = array_diff_key($invoiceParams, ['invoice_service' => true]);
-if ($serviceSearch !== '') { $invoiceWithoutService['service_search'] = $serviceSearch; }
+$invoiceWithoutService = array_diff_key($invoiceParams, ['invoice_service' => true]) + $serviceParams;
 $clearInvoiceServiceUrl = '/dashboard' . ($invoiceWithoutService === [] ? '' : '?' . http_build_query($invoiceWithoutService, '', '&', PHP_QUERY_RFC3986)) . '#invoices';
-$clearServiceUrl = '/dashboard' . ($invoiceParams === [] ? '' : '?' . http_build_query($invoiceParams, '', '&', PHP_QUERY_RFC3986)) . '#services';
-$searchMatches = static fn (array $service): bool => \App\Services\DashboardServiceSearch::matches($service, $serviceSearch);
-$visibleWebsites = $serviceSearch === '' ? $websiteServices : array_filter($websiteServices, $searchMatches);
-$matchedServiceCount = $serviceSearch === '' ? count($services) : count(array_filter($services, $searchMatches));
+$clearAllInvoiceUrl = '/dashboard' . ($serviceParams === [] ? '' : '?' . http_build_query($serviceParams, '', '&', PHP_QUERY_RFC3986)) . '#invoices';
+$withoutServiceSearch = $invoiceParams + $websiteStatusParams;
+$clearServiceUrl = '/dashboard' . ($withoutServiceSearch === [] ? '' : '?' . http_build_query($withoutServiceSearch, '', '&', PHP_QUERY_RFC3986)) . '#services';
+$websiteFilterUrl = static function (string $value, bool $keepSearch = true) use ($invoiceParams, $serviceSearchParams): string {
+    $query = $invoiceParams + ($keepSearch ? $serviceSearchParams : []) + ($value === '' ? [] : ['website_status'=>$value]);
+    return '/dashboard' . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986)) . '#websites';
+};
+$matchesService = static fn (array $service): bool => \App\Services\DashboardServiceSearch::matches($service, $serviceSearch)
+    && ($websiteStatus === '' || ($service['service_type'] ?? '') !== 'website_hosting'
+        || DashboardWebsiteFilter::bucket($service['status'] ?? null) === $websiteStatus);
+$visibleWebsites = array_filter($websiteServices, $matchesService);
+$matchedServiceCount = count(array_filter($services, $matchesService));
 $domainCount = array_sum(array_map(static fn (array $service): int => count($service['dashboard_domains'] ?? []), $websiteServices));
-$activeWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => ($service['status'] ?? '') === 'active'));
-$attentionWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => in_array($service['status'] ?? '', ['failed', 'suspended'], true)));
-$settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => in_array($service['status'] ?? '', ['pending', 'awaiting_payment', 'queued', 'provisioning', 'runtime_ready'], true)));
+$websiteCounts = ['active'=>0, 'setup'=>0, 'attention'=>0];
+foreach ($websiteServices as $websiteService) {
+    $bucket = DashboardWebsiteFilter::bucket($websiteService['status'] ?? null);
+    if ($bucket !== '') { $websiteCounts[$bucket]++; }
+}
+$activeWebsiteCount = $websiteCounts['active'];
+$attentionWebsiteCount = $websiteCounts['attention'];
+$settingUpWebsiteCount = $websiteCounts['setup'];
 $isNewWorkspace = !$inCustomerSupport && $services === [] && $invoices === [] && empty($subscriptions) && empty($notifications);
 $fallbackService = null;
 foreach ($services as $candidateService) {
@@ -98,7 +116,7 @@ $nextAction += [
     <?php endif; ?>
     <?php if ($canNavigate && !$isNewWorkspace): ?>
         <dl class="site-dashboard-snapshot" aria-label="Workspace summary">
-            <div><dt><a href="#websites"><svg class="site-dashboard-metric-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M3 9h18m-14 4h4m-4 3h8"/></svg><span>Websites</span></a></dt><dd><?= count($websiteServices) ?><span><?= $activeWebsiteCount ?> active · <?= $settingUpWebsiteCount ?> in setup · <?= $attentionWebsiteCount ?> need attention</span></dd></div>
+            <div><dt><a href="#websites"><svg class="site-dashboard-metric-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M3 9h18m-14 4h4m-4 3h8"/></svg><span>Websites</span></a></dt><dd><?= count($websiteServices) ?><span><?= $activeWebsiteCount ?> active · <?= $settingUpWebsiteCount ?> in setup · <?php if (!$inCustomerSupport && $attentionWebsiteCount > 0): ?><a class="site-link" href="<?= e($websiteFilterUrl('attention', false)) ?>" aria-label="<?= $attentionWebsiteCount === 1 ? 'Show the website that needs attention' : 'Show ' . $attentionWebsiteCount . ' websites that need attention' ?>"><?= $attentionWebsiteCount ?> <?= $attentionWebsiteCount === 1 ? 'needs' : 'need' ?> attention</a><?php else: ?><?= $attentionWebsiteCount ?> need attention<?php endif; ?></span></dd></div>
             <div><dt><a href="#domains"><svg class="site-dashboard-metric-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="3.8" ry="8.5"/><path d="M4 12h16"/></svg><span>Connected domains</span></a></dt><dd><?= $domainCount ?><span>Across your websites</span></dd></div>
             <div><dt><a href="#email"><svg class="site-dashboard-metric-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4.5 7 7.5 6 7.5-6"/></svg><span>Email services</span></a></dt><dd><?= count($emailServices) ?><span><?= e((string) ($mailbox_metrics['active_mailboxes'] ?? 0)) ?> active mailboxes</span></dd></div>
         </dl>
@@ -114,7 +132,7 @@ $nextAction += [
                     </div>
                     <?php if (!$inCustomerSupport && $services): ?>
                         <form method="get" action="/dashboard#services" role="search" aria-label="Find a service" class="mb-3">
-                            <?php foreach ($invoiceParams as $name => $value): ?>
+                            <?php foreach ($invoiceParams + $websiteStatusParams as $name => $value): ?>
                                 <input type="hidden" name="<?= e($name) ?>" value="<?= e($value) ?>">
                             <?php endforeach; ?>
                             <label class="form-label" for="dashboard-service-search">Find by service name or connected domain</label>
@@ -130,12 +148,24 @@ $nextAction += [
                     <?php endif; ?>
                     <?php foreach ($serviceGroups as [$sectionId, $sectionTitle, $sectionServices, $emptyCopy]): ?>
                     <?php if ($sectionId === 'other-services' && !$sectionServices) { continue; } ?>
-                    <?php if ($serviceSearch !== '' && $sectionServices): ?>
-                        <?php $sectionServices = array_filter($sectionServices, $searchMatches); ?>
-                        <?php $emptyCopy = 'No matching services in this section.'; ?>
+                    <?php if (($serviceSearch !== '' || ($sectionId === 'websites' && $websiteStatus !== '')) && $sectionServices): ?>
+                        <?php $sectionServices = array_filter($sectionServices, $matchesService); ?>
+                        <?php $emptyCopy = $sectionId === 'websites' && $websiteStatus !== ''
+                            ? ($serviceSearch === '' ? 'No websites have this status.' : 'No websites match this status and search.')
+                            : 'No matching services in this section.'; ?>
                     <?php endif; ?>
                     <section class="site-dashboard-group" aria-labelledby="<?= e($sectionId) ?>">
                     <h3 class="h6 mb-2" id="<?= e($sectionId) ?>" tabindex="-1"><?= e($sectionTitle) ?></h3>
+                    <?php if ($sectionId === 'websites' && !$inCustomerSupport && $websiteServices): ?>
+                        <nav class="site-dashboard-tabs site-dashboard-website-filter mb-2" aria-label="Website status">
+                            <?php foreach (DashboardWebsiteFilter::OPTIONS as $state => $label): ?>
+                                <a class="site-link" href="<?= e($websiteFilterUrl($state)) ?>"<?= $websiteStatus === $state ? ' aria-current="true"' : '' ?>><?= e($label) ?></a>
+                            <?php endforeach; ?>
+                        </nav>
+                        <?php if ($websiteStatus !== ''): ?>
+                            <p class="small text-muted mb-2"><?= count($visibleWebsites) ?> matching <?= count($visibleWebsites) === 1 ? 'website' : 'websites' ?></p>
+                        <?php endif; ?>
+                    <?php endif; ?>
                     <?php if (!$sectionServices): ?>
                         <p class="text-muted mb-2"><?= e($emptyCopy) ?></p>
                     <?php endif; ?>
@@ -291,7 +321,7 @@ $nextAction += [
                     ?>
                     <?php if ($invoices !== [] || $invoiceParams !== [] || $invoiceFilter['notice'] !== ''): ?>
                         <form method="get" action="/dashboard#invoices" class="mb-3" aria-label="Filter invoices">
-                            <?php if (($serviceSearch ?? '') !== ''): ?><input type="hidden" name="service_search" value="<?= e($serviceSearch) ?>"><?php endif; ?>
+                            <?php foreach ($serviceParams as $name => $value): ?><input type="hidden" name="<?= e($name) ?>" value="<?= e($value) ?>"><?php endforeach; ?>
                             <?php if (!$inCustomerSupport): ?>
                                 <?php if ($invoiceFilter['service'] !== ''): ?>
                                     <input type="hidden" name="invoice_service" value="<?= e($invoiceFilter['service']) ?>">
@@ -326,7 +356,7 @@ $nextAction += [
                                     <?php foreach (\App\Services\DashboardInvoiceFilter::OPTIONS as $value=>$label): ?><option value="<?= e($value) ?>"<?= $invoiceFilter['type'] === $value ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
                                 </select>
                                 <button class="btn btn-outline-secondary" type="submit">Filter invoices</button>
-                                <?php if ($invoiceParams !== []): ?><a href="<?= e('/dashboard' . (($serviceSearch ?? '') !== '' ? '?service_search=' . rawurlencode($serviceSearch) : '') . '#invoices') ?>">Show all invoices</a><?php endif; ?>
+                                <?php if ($invoiceParams !== []): ?><a href="<?= e($clearAllInvoiceUrl) ?>">Show all invoices</a><?php endif; ?>
                             </div>
                         </form>
                     <?php endif; ?>

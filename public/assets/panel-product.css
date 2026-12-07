@@ -59,6 +59,7 @@
 .site-dashboard-tabs { display: flex; flex-wrap: wrap; gap: .25rem 1.6rem; border-bottom: 1px solid var(--dash-edge); margin-bottom: 1.5rem; }
 .site-dashboard-tabs a { padding: .6rem 0; min-height: 44px; font-size: .85rem; text-decoration: none; color: var(--dash-muted) !important; border-bottom: 2px solid transparent; }
 .site-dashboard-tabs a:hover, .site-dashboard-tabs a:focus-visible { border-bottom-color: var(--dash-action); color: var(--dash-action) !important; }
+.site-dashboard-website-filter a[aria-current="true"] { border-bottom-color: var(--dash-action); color: var(--dash-action) !important; font-weight: 700; }
 .site-dashboard-snapshot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 1.5rem; padding: 1.25rem 1.5rem; border: 1px solid var(--dash-edge); border-radius: .85rem; background: var(--dash-surface); }
 .site-dashboard-snapshot > div + div { padding-left: 1.5rem; border-left: 1px solid var(--dash-edge); }
 .site-dashboard-snapshot dt { font-size: .8rem; font-weight: 500; color: var(--dash-muted); }

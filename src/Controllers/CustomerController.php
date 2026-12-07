@@ -10,6 +10,7 @@ use App\Http\Response;
 use App\Services\BuilderEnrollmentService;
 use App\Services\CustomerSupportGrants;
 use App\Services\DashboardServiceSearch;
+use App\Services\DashboardWebsiteFilter;
 use App\Services\RawHostingCoverageSummary;
 use PDO;
 use RuntimeException;
@@ -20,6 +21,10 @@ class CustomerController
     {
     }
 
+    /**
+     * Customer dashboard route, dispatched through the router.
+     * @psalm-api
+     */
     public function dashboard(Request $request): Response
     {
         if ($request->input('download_invoices') === '1') {
@@ -110,6 +115,7 @@ class CustomerController
             'invoiceDueThroughInput' => $request->input('invoice_due_through'),
             'checkoutReturn' => $checkoutReturn,
             'serviceSearch' => DashboardServiceSearch::query($request->input('service_search')),
+            'websiteStatus' => DashboardWebsiteFilter::query($request->input('website_status')),
             'services' => $services,
             'invoices' => $this->customerInvoices((int) $user['customer_id']),
             'subscriptions' => $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),
