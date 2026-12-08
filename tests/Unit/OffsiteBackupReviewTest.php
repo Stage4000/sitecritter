@@ -55,6 +55,7 @@ function offsite_review_fixture(string $root = '', array $service = []): array
         INSERT INTO platform_owner VALUES(1,1);
         INSERT INTO platform_super_admin_grants VALUES(2),(4);
         INSERT INTO backups VALUES(12,5),(13,6);
+        ALTER TABLE backups ADD COLUMN status TEXT DEFAULT 'completed';
         INSERT INTO backup_offsite_replications VALUES
             (1,5,12,'needs_review','2026-12-07 02:00:00','2099-01-01 00:00:00','/private/remote','PRIVATE_ERROR','PRIVATE_CHECKSUM'),
             (2,5,12,'running','invalid',NULL,'/private/remote','PRIVATE_ERROR','PRIVATE_CHECKSUM'),
@@ -209,6 +210,41 @@ return [
             $html = offsite_review_html($missing);
             test_assert_true(str_contains($html, 'records are unavailable'));
             test_assert_true(!str_contains($html, 'No offsite copy is recorded'));
+        } finally {
+            $_SESSION = $previous;
+        }
+    },
+    'Latest completed backup matches its own saved copy even when attention rows fill the table' => static function (): void {
+        $previous = $_SESSION ?? [];
+        $_SESSION = [];
+        try {
+            [$pdo, $review] = offsite_review_fixture();
+            $pdo->exec("INSERT INTO backups VALUES(14,5,'completed'),(15,5,'queued')");
+            $insert = $pdo->prepare("INSERT INTO backup_offsite_replications VALUES(?,?,?,?,'2026-12-07 02:00:00',?,'/private/remote','PRIVATE_ERROR','PRIVATE_CHECKSUM')");
+            foreach (range(100, 121) as $id) {
+                $insert->execute([$id, 5, 12, 'needs_review', null]);
+            }
+            $insert->execute([50, 5, 12, 'completed', '2026-12-07 02:15:00']);
+            $insert->execute([51, 6, 14, 'completed', '2026-12-07 02:18:00']);
+            $insert->execute([52, 5, 15, 'completed', '2026-12-07 02:19:00']);
+            $summary = $review->forService(5);
+            test_assert_same(['backup_id' => 14, 'copy_id' => null, 'label' => 'No offsite copy recorded', 'completed_at' => null], $summary['latest']);
+            $html = offsite_review_html($summary, [14 => true]);
+            test_assert_true(str_contains($html, 'Latest completed backup:'));
+            test_assert_true(str_contains($html, 'href="#saved-backup-14"'));
+            test_assert_true(str_contains($html, 'No offsite copy recorded.'));
+            $insert->execute([53, 5, 14, 'failed', null]);
+            test_assert_same('Copy failed', $review->forService(5)['latest']['label']);
+            $insert->execute([54, 5, 14, 'completed', '2026-12-07 02:30:00']);
+            $insert->execute([55, 5, 14, 'running', null]);
+            $summary = $review->forService(5);
+            test_assert_same(['backup_id' => 14, 'copy_id' => 54, 'label' => 'Copy recorded', 'completed_at' => '2026-12-07 02:30 UTC'], $summary['latest']);
+            test_assert_true(!in_array(54, array_column($summary['rows'], 'id'), true));
+            $html = offsite_review_html($summary);
+            test_assert_true(str_contains($html, 'Copy recorded (#54).'));
+            test_assert_true(!str_contains($html, 'href="#saved-backup-14"'));
+            test_assert_same(null, $review->forService(46)['latest']);
+            test_assert_true(str_contains(offsite_review_html($review->forService(46)), 'No completed backup is recorded'));
         } finally {
             $_SESSION = $previous;
         }
