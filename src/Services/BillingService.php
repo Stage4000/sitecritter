@@ -71,12 +71,6 @@ class BillingService
             $description .= sprintf(' (%d × $%s per inbox/month)', $price['quantity'], $price['unit']);
         }
 
-        $parentService = $this->resolveOrderParentService(
-            $customerId,
-            (string) $plan['service_type'],
-            $parentServiceId
-        );
-
         $pdo->beginTransaction();
 
         try {
@@ -109,6 +103,12 @@ class BillingService
                 }
                 $rawPilot->assertMayOrder($pdo, $lockedPlan, $customerId, $lock);
             }
+            // Read the owned website under the purchase transaction, after
+            // replay handling, so a committed parent hold can stop a new order.
+            $parentService = $this->resolveOrderParentService(
+                $pdo, $customerId, (string) $lockedPlan['service_type'], $parentServiceId
+            );
+
             $orderStatement = $pdo->prepare(
                 'INSERT INTO orders (customer_id, order_type, status, total_amount, currency, created_at, updated_at)
                  VALUES (:customer_id, :order_type, :status, :total_amount, :currency, NOW(), NOW())'
@@ -247,16 +247,17 @@ class BillingService
     /**
      * @return array<mixed>
      */
-    private function resolveOrderParentService(int $customerId, string $serviceType, ?int $parentServiceId): ?array
+    private function resolveOrderParentService(PDO $pdo, int $customerId, string $serviceType, ?int $parentServiceId): ?array
     {
         $parentService = null;
 
         if ($parentServiceId !== null && $parentServiceId > 0) {
-            $statement = $this->app->db()->pdo()->prepare(
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $statement = $pdo->prepare(
                 'SELECT id, customer_id, name, service_type, status
                  FROM services
                  WHERE id = :id AND customer_id = :customer_id
-                 LIMIT 1'
+                 LIMIT 1' . $lock
             );
             $statement->execute([
                 'id' => $parentServiceId,
