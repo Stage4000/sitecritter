@@ -485,6 +485,7 @@ class CustomerController
             'domainSearch' => $domainSearch,
             'connectedDomains' => $connectedDomains,
             'backupPageInput' => $request->input('backup_page'),
+            'backupStatusInput' => $request->input('backup_status'),
             'backupReferenceInput' => $request->input('backup_reference'),
             'restoreReferenceInput' => $request->input('restore_reference'),
             'activityCategoryInput' => $request->input('activity_category'),

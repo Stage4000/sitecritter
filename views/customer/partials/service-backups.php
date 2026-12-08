@@ -58,8 +58,19 @@
             $selectedBackup = $restoreSearchActive && $restoreTarget !== false
                 ? ($backupByRestore[$restoreTarget] ?? false) : $lookupReference;
             $historyFiltered = $backupSearchActive || $restoreSearchActive;
+            $statusOptions = [''=>'All statuses','completed'=>'Completed','failed'=>'Failed','pending'=>'Queued or running'];
+            $statusInput = $backupStatusInput ?? '';
+            $validBackupStatus = is_string($statusInput) && array_key_exists($statusInput, $statusOptions);
+            // Exact reference lookups always search across all statuses.
+            $savedStatusFilter = !$historyFiltered && $validBackupStatus ? $statusInput : '';
+            $statusRows = $savedStatusFilter === '' ? $service['backups'] : array_values(array_filter(
+                $service['backups'],
+                static fn (array $entry): bool => $savedStatusFilter === 'pending'
+                    ? in_array($entry['status'] ?? null, ['queued','running'], true)
+                    : ($entry['status'] ?? null) === $savedStatusFilter
+            ));
             $perPage = 10;
-            $backupCount = count($service['backups']);
+            $backupCount = count($statusRows);
             $pageCount = max(1, (int) ceil($backupCount / $perPage));
             $pageInput = $backupPageInput ?? null;
             $requestedPage = is_string($pageInput) && preg_match('/^[1-9][0-9]{0,8}$/D', $pageInput) === 1 ? (int) $pageInput : 1;
@@ -68,21 +79,26 @@
             $backupHistory = $historyFiltered
                 ? array_values(array_filter($service['backups'], static fn (array $entry): bool =>
                     $selectedBackup !== false && $backupReference($entry['id'] ?? null) === $selectedBackup))
-                : array_slice($service['backups'], $offset, $perPage);
+                : array_slice($statusRows, $offset, $perPage);
             $backupHistoryPath = '/services/' . (int) $service['id'];
-            $pageUrl = static fn (int $number): string => $backupHistoryPath . ($number > 1 ? '?backup_page=' . $number : '');
+            $pageUrl = static function (int $number) use ($backupHistoryPath, $savedStatusFilter): string {
+                $query = ($savedStatusFilter !== '' ? ['backup_status'=>$savedStatusFilter] : [])
+                    + ($number > 1 ? ['backup_page'=>$number] : []);
+                return $backupHistoryPath . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
+            };
             $visibleHistoryIds = array_map(static fn (array $entry): int|false => $backupReference($entry['id'] ?? null), $backupHistory);
-            $backupLink = static function (int $id) use ($historyFiltered, $visibleHistoryIds, $service, $backupReference, $perPage, $pageUrl): string {
+            $backupLink = static function (int $id) use ($historyFiltered, $visibleHistoryIds, $statusRows, $backupReference, $perPage, $pageUrl, $savedStatusFilter, $backupHistoryPath): string {
                 if (!$historyFiltered && in_array($id, $visibleHistoryIds, true)) {
                     return '#backup-record-' . $id;
                 }
-                foreach (array_values($service['backups']) as $position => $entry) {
+                foreach (array_values($statusRows) as $position => $entry) {
                     if ($backupReference($entry['id'] ?? null) === $id) {
                         return $pageUrl(intdiv($position, $perPage) + 1) . '#backup-record-' . $id;
                     }
                 }
 
-                return $pageUrl(1) . '#backup-history';
+                return $savedStatusFilter !== '' ? $backupHistoryPath . '?backup_reference=' . $id . '#backup-record-' . $id
+                    : $pageUrl(1) . '#backup-history';
             };
             $latestRestoreBackup = $latestRestoreReference !== false ? $backupByRestore[$latestRestoreReference] : false;
             $restoreOutsideHistory = $latestRestoreBackup !== false && !in_array($latestRestoreBackup, $visibleHistoryIds, true);
@@ -171,6 +187,22 @@
                         </div>
                     </details>
                     <div class="vstack gap-3" id="backup-history" tabindex="-1">
+                        <?php if (!$historyFiltered && ($service['backups'] !== [] || !$validBackupStatus)): ?>
+                            <form method="get" aria-label="Filter backup history" action="<?= e($backupHistoryPath) ?>#backup-history">
+                                <label for="backup-status" class="form-label">Backup status</label>
+                                <div class="d-flex flex-wrap gap-2 align-items-center">
+                                    <select name="backup_status" id="backup-status" class="form-select w-auto" style="min-height:44px">
+                                        <?php foreach ($statusOptions as $value => $label): ?>
+                                            <option value="<?= e($value) ?>"<?= $savedStatusFilter === $value ? ' selected' : '' ?>><?= e($label) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <button type="submit" class="btn btn-outline-primary" style="min-height:44px">Filter backups</button>
+                                    <?php if ($savedStatusFilter !== ''): ?><a class="site-link site-backup-jump" href="<?= e($backupHistoryPath) ?>#backup-history">Clear backup status</a><?php endif; ?>
+                                </div>
+                            </form>
+                            <?php if (!$validBackupStatus): ?><p class="small site-backup-muted mb-0" role="status">That backup status isn’t available. Showing all statuses.</p><?php endif; ?>
+                            <?php if ($savedStatusFilter !== ''): ?><p class="small site-backup-muted mb-0" role="status"><?= $backupCount ?> of <?= count($service['backups']) ?> saved backups match this status.</p><?php endif; ?>
+                        <?php endif; ?>
                         <?php if (count($service['backups']) > 1 || $backupSearchActive): ?>
                             <form method="get" role="search" aria-label="Find a saved backup" action="<?= e($backupHistoryPath) ?>#backup-history">
                                 <label for="lookup-backup-reference" class="form-label">Find by backup reference</label>
@@ -210,13 +242,15 @@
                             }) ?></p>
                         <?php elseif (!$service['backups']): ?>
                             <p class="site-backup-muted mb-0">No backups yet.</p>
+                        <?php elseif ($backupHistory === []): ?>
+                            <p class="site-backup-muted mb-0">No saved backups match this status.</p>
                         <?php endif; ?>
                         <?php if ($restoreOutsideHistory): ?>
                             <section class="site-backup-record site-backup-restore-target rounded p-3"
                                      id="restore-request-<?= $latestRestoreReference ?>" tabindex="-1"
                                      aria-labelledby="outside-restore-heading">
                                 <h3 class="h6 mb-2" id="outside-restore-heading">Restore request #<?= $latestRestoreReference ?></h3>
-                                <p class="small site-backup-muted mb-2">This request is on backup #<?= $latestRestoreBackup ?>, outside the current <?= $historyFiltered ? 'filter' : 'page' ?>.</p>
+                                <p class="small site-backup-muted mb-2">This request is on backup #<?= $latestRestoreBackup ?>, outside the current <?= $historyFiltered || $savedStatusFilter !== '' ? 'filter' : 'page' ?>.</p>
                                 <p class="small mb-2">
                                     Status: <?= e($restoreStatusLabel($latestRestore['status'] ?? null)) ?>
                                     <?php if (!empty($latestRestore['created_at'])): ?> · Requested <?= e((string) $latestRestore['created_at']) ?><?php endif; ?>

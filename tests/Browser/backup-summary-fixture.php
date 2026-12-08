@@ -7,6 +7,7 @@ $scenario = $argv[1] ?? '';
 $backupReferenceInput = $argv[2] ?? null;
 $restoreReferenceInput = $argv[3] ?? null;
 $backupPageInput = $argv[4] ?? null;
+$backupStatusInput = $argv[5] ?? null;
 if (!in_array($scenario, ['failure', 'pending', 'completed', 'custom', 'email', 'paged', 'withdrawn'], true)) { exit(1); }
 
 $_SESSION = ['_csrf_token' => 'synthetic-backup-summary'];
