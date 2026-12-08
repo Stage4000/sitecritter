@@ -61,6 +61,37 @@ final class DashboardInvoiceFilter
             'service'=>$service, 'notice'=>implode(' ', $notices)];
     }
 
+    /**
+     * Page only the already authorized and filtered history. A valid checkout
+     * return can locate its saved invoice, never confirm a payment.
+     *
+     * @psalm-api Called by the customer dashboard view.
+     * @template T of array<mixed>
+     * @param list<T> $history
+     * @return array{rows:list<T>,page:int,pages:int,first:int,last:int,total:int}
+     */
+    public static function historyPage(array $history, mixed $requested, mixed $returnedInvoice = null): array
+    {
+        $size = 10;
+        $total = count($history);
+        $pages = max(1, intdiv($total + $size - 1, $size));
+        $page = is_string($requested) && preg_match('/\A[1-9][0-9]{0,8}\z/D', $requested) === 1
+            ? min($pages, (int) $requested) : 1;
+        if ($requested === null && is_string($returnedInvoice) && $returnedInvoice !== ''
+            && self::serviceId($returnedInvoice) === $returnedInvoice) {
+            foreach ($history as $index => $invoice) {
+                if (self::serviceId($invoice['id'] ?? null) === $returnedInvoice) {
+                    $page = intdiv($index, $size) + 1;
+                    break;
+                }
+            }
+        }
+        $offset = ($page - 1) * $size;
+        $rows = array_slice($history, $offset, $size);
+        return ['rows'=>$rows,'page'=>$page,'pages'=>$pages,
+            'first'=>$total === 0 ? 0 : $offset + 1,'last'=>$offset + count($rows),'total'=>$total];
+    }
+
     /** @param array<mixed> $rows Already filtered and tenant-authorized invoice records. */
     public static function downloadCsv(array $rows): string
     {

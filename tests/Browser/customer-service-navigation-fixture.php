@@ -78,6 +78,18 @@ while (($line = fgets(STDIN)) !== false) {
                 ['id' => 44, 'status' => 'waived'] + $invoice,
             ];
         }
+        if (($input['invoiceHistory'] ?? false) === true) {
+            $invoice = ['order_type'=>'renewal','due_at'=>'2026-12-10','total_amount'=>19.00,'paid_at'=>'2026-12-01',
+                'billed_service_id'=>10,'billed_service_name'=>'Studio hosting'];
+            $data['invoices'] = [['id'=>130,'status'=>'unpaid'] + $invoice, ['id'=>129,'status'=>'overdue'] + $invoice];
+            for ($id=125;$id>=101;--$id) {
+                $data['invoices'][] = ['id'=>$id,'status'=>'paid'] + $invoice;
+            }
+            $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
+            $data['invoiceHistoryPageInput'] = $query['invoice_history_page'] ?? null;
+            $data['invoiceDueFromInput'] = $query['invoice_due_from'] ?? null;
+            $data['checkoutReturn'] = array_intersect_key($query, ['checkout_invoice'=>true,'payment'=>true]);
+        }
         $data['serviceSearch'] = App\Services\DashboardServiceSearch::query($query['service_search'] ?? null);
         $data['websiteStatus'] = App\Services\DashboardWebsiteFilter::query($query['website_status'] ?? null);
         if ($websiteStates) $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;

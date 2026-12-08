@@ -318,6 +318,17 @@ $nextAction += [
                         $group = in_array($invoice['status'], ['unpaid', 'overdue'], true) ? 'payment' : 'history';
                         $invoiceGroups[$group][] = $invoice;
                     }
+                    $historyPage = $inCustomerSupport ? null : \App\Services\DashboardInvoiceFilter::historyPage(
+                        $invoiceGroups['history'],
+                        $invoiceHistoryPageInput ?? null,
+                        in_array($checkoutReturn['payment'] ?? null, ['success', 'cancelled'], true)
+                            ? ($checkoutReturn['checkout_invoice'] ?? null) : null
+                    );
+                    $historyUrl = static function (int $page) use ($invoiceParams, $serviceParams): string {
+                        $params = $invoiceParams + $serviceParams + ($page > 1 ? ['invoice_history_page'=>$page] : []);
+                        return '/dashboard' . ($params === [] ? '' : '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986))
+                            . '#invoices-history-heading';
+                    };
                     ?>
                     <?php if ($invoices !== [] || $invoiceParams !== [] || $invoiceFilter['notice'] !== ''): ?>
                         <form method="get" action="/dashboard#invoices" class="mb-3" aria-label="Filter invoices">
@@ -362,7 +373,11 @@ $nextAction += [
                     <?php endif; ?>
                     <?php if ($invoiceFilter['notice'] !== ''): ?><p class="alert alert-warning" role="alert"><?= e($invoiceFilter['notice']) ?></p><?php endif; ?>
                     <?php if ($invoiceParams !== [] && $invoices !== []): ?>
-                        <p class="small text-muted" role="status">Showing <?= count($invoiceFilter['rows']) ?> of <?= count($invoices) ?> saved invoices.</p>
+                        <p class="small text-muted" role="status"><?php if ($historyPage !== null && $historyPage['pages'] > 1): ?>
+                            <?= count($invoiceFilter['rows']) ?> of <?= count($invoices) ?> saved invoices match your filters.
+                        <?php else: ?>
+                            Showing <?= count($invoiceFilter['rows']) ?> of <?= count($invoices) ?> saved invoices.
+                        <?php endif; ?></p>
                     <?php endif; ?>
                     <?php if (!$invoiceFilter['rows']): ?>
                         <p class="text-muted mb-0"><?= $invoices === [] ? 'No invoices yet.' : 'No invoices match this filter.' ?></p>
@@ -381,8 +396,11 @@ $nextAction += [
                             <?php if (!$groupInvoices) continue; ?>
                             <section aria-labelledby="invoices-<?= e($group) ?>-heading">
                                 <h3 class="h6 mb-2" id="invoices-<?= e($group) ?>-heading" tabindex="-1" style="scroll-margin-top:5rem"><?= $group === 'payment' ? 'Needs payment' : 'Invoice history' ?></h3>
+                                <?php if ($group === 'history' && $historyPage !== null && $historyPage['pages'] > 1): ?>
+                                    <p class="small text-muted" role="status">Past invoices <?= $historyPage['first'] ?> to <?= $historyPage['last'] ?> of <?= $historyPage['total'] ?> matching records.</p>
+                                <?php endif; ?>
                                 <div class="vstack gap-3">
-                                    <?php foreach ($groupInvoices as $invoice): ?>
+                                    <?php foreach ($group === 'history' && $historyPage !== null ? $historyPage['rows'] : $groupInvoices as $invoice): ?>
                                         <div class="border rounded p-3 site-dashboard-record" id="invoice-<?= (int) $invoice['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem">
                                             <div class="site-invoice-heading">
                                                 <div>
@@ -441,6 +459,16 @@ $nextAction += [
                                         </div>
                                     <?php endforeach; ?>
                                 </div>
+                                <?php if ($group === 'history' && $historyPage !== null && $historyPage['pages'] > 1): ?>
+                                    <nav class="d-flex flex-wrap gap-2 mt-3" aria-label="Invoice history pages">
+                                        <?php if ($historyPage['page'] > 1): ?>
+                                            <a class="btn btn-outline-secondary" style="min-height:44px" href="<?= e($historyUrl($historyPage['page'] - 1)) ?>">Newer past invoices</a>
+                                        <?php endif; ?>
+                                        <?php if ($historyPage['page'] < $historyPage['pages']): ?>
+                                            <a class="btn btn-outline-secondary" style="min-height:44px" href="<?= e($historyUrl($historyPage['page'] + 1)) ?>">Older past invoices</a>
+                                        <?php endif; ?>
+                                    </nav>
+                                <?php endif; ?>
                             </section>
                         <?php endforeach; ?>
                     </div>
