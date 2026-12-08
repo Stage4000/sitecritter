@@ -285,7 +285,16 @@ for (const width of [320, 1280]) {
         await Promise.all([page.waitForURL('**/services/10?backup_status=failed#backup-history'),filters.getByRole('button',{name:'Filter backups'}).press('Enter')]);
         assert.equal(await filters.getByLabel('Backup status').inputValue(),'failed');
         assert.equal(await status.textContent(),'Showing backups 1–10 of 19. Page 1 of 2.');
-        await Promise.all([page.waitForURL('**/services/10?backup_status=failed&backup_page=2#backup-history'),nav.getByRole('link',{name:'Older backups'}).press('Enter')]);
+        const olderFailures = nav.getByRole('link',{name:'Older backups'});
+        assert.equal(await olderFailures.getAttribute('href'),'/services/10?backup_status=failed&backup_page=2#backup-history');
+        await olderFailures.focus();
+        assert.equal(await olderFailures.evaluate(el=>el===document.activeElement),true,'filtered older-page link has keyboard focus');
+        await Promise.all([
+            page.waitForURL(url=>url.pathname==='/services/10' && url.searchParams.get('backup_status')==='failed'
+                && url.searchParams.get('backup_page')==='2' && url.hash==='#backup-history'),
+            page.keyboard.press('Enter'),
+        ]);
+        assert.equal(await status.textContent(),'Showing backups 11–19 of 19. Page 2 of 2.');
         assert.equal(await records.count(),9);
         const completed=page.getByRole('link',{name:'View last completed backup (#41)'});
         assert.equal(await completed.getAttribute('href'),'/services/10?backup_reference=41#backup-record-41');
