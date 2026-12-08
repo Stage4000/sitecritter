@@ -35,3 +35,11 @@ This does not add visitor reporting, membership, runtime moderator permissions,
 public Forum publication or staff Support tickets. Human novice, assistive-tech,
 physical-device and live-host acceptance remain separate. No schema, provider,
 service, migration or deployment change is required.
+
+Each saved report shows its reference on the queue and detail. Enter a reference
+such as #42 into the existing search box to match one exact report ID rather
+than matching its words. Exact lookup ignores old page cursors, but still
+honors the current owner, website, category and open/resolved status. The
+status tabs retain the search so the other status can be checked without
+revealing other websites' records. A malformed numeric reference is refused;
+non-numeric hash terms are still literal text searches.

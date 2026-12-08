@@ -61,11 +61,36 @@ $selectedId = $redirect_state['selected_release_id'] ?? null;
             </ol>
         </nav>
     </section>
-    <section aria-labelledby="release-saved-pages"><h2 id="release-saved-pages">Saved pages in this review</h2><p>Open a saved preview before selecting. Saving another edit will require a fresh release review.</p>
+    <section aria-labelledby="release-saved-pages">
+        <h2 id="release-saved-pages">Saved pages in this review</h2>
+        <p>Open a saved preview before selecting. Saving another edit will require a fresh release review.</p>
+        <?php if (isset($selected_page_bindings)): ?><p>The selected release is shown separately from the next review. This does not check what a public server is serving.</p><?php endif; ?>
         <?php if ($website['pages'] === []): ?><p>No saved pages yet. Start in Builder to add your first page.</p><?php else: ?>
         <ul class="release-review-pages">
-            <?php foreach ($website['pages'] as $page): $leftOut = in_array((int) $page['id'], json_decode($redirect_state['omitted_json'], true), true); $pageBinding = $reviewPageBindings[(int) $page['id']] ?? null; ?>
-            <li><div><strong><?= e($page['title']) ?></strong><p><code><?= e($page['slug']) ?></code> · <?= $leftOut ? 'Left out of the next release' : 'Included saved page' ?></p><?php if ($pageBinding !== null): ?><p class="small text-muted">Saved revision <?= e((string) $pageBinding['revision_id']) ?></p><?php endif; ?></div><a href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>/preview" target="_blank" rel="noopener noreferrer">Preview saved <?= e($page['title']) ?><span class="visually-hidden"> (new tab)</span></a></li>
+            <?php foreach ($website['pages'] as $page):
+                $id = (int) $page['id'];
+                $leftOut = in_array($id, json_decode($redirect_state['omitted_json'], true), true);
+                $pageBinding = $reviewPageBindings[$id] ?? null;
+                $selectedPage = $selected_page_bindings[$id] ?? null;
+                $savedMatches = $selectedPage !== null && $selectedPage['revision'] === (int) ($page['current_revision_id'] ?? 0)
+                    && $selectedPage['path'] === $page['slug'];
+            ?>
+            <li>
+                <div>
+                    <strong><?= e($page['title']) ?></strong>
+                    <p><code><?= e($page['slug']) ?></code> · <?= $leftOut ? 'Left out of the next release' : 'Included saved page' ?></p>
+                    <?php if ($pageBinding !== null): ?><p class="small text-muted">Saved revision <?= e((string) $pageBinding['revision_id']) ?></p><?php endif; ?>
+                    <?php if (isset($selected_page_bindings)): ?>
+                        <p class="small" data-release-page-state="<?= $selectedPage === null ? 'absent' : ($savedMatches ? 'matches' : 'different') ?>">
+                            <?php if ($selectedPage === null): ?>Not in the selected release.
+                            <?php elseif ($savedMatches): ?>This saved draft matches the selected release.
+                            <?php else: ?>The selected release uses a different saved version at <code><?= e($selectedPage['path']) ?></code>.
+                            <?php endif; ?>
+                        </p>
+                    <?php endif; ?>
+                </div>
+                <a href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= $id ?>/preview" target="_blank" rel="noopener noreferrer">Preview saved <?= e($page['title']) ?><span class="visually-hidden"> (new tab)</span></a>
+            </li>
             <?php endforeach; ?>
         </ul><?php endif; ?>
     </section>

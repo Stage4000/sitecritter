@@ -1118,3 +1118,23 @@ test('a Forms owner reviews a message and resets it without archiving, sending o
     assert.deepEqual(reviewWrites[0],reviewWrites[2]);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+test('a long-unconfirmed Forms alert appears for review without a resend at 320px', async t => {
+    const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
+    const input={method:'GET',path:'/services/10/forms',customer:1};
+    await fixture({...input,seedInbox:true,seedInterruptedAlert:true});
+    await page.goto(inbox);
+    const attention=page.getByRole('link',{name:'Failed or unconfirmed alerts',exact:true});
+    assert.equal(await attention.locator('[aria-hidden=true]').innerText(),'(1)');
+    await attention.press('Enter');
+    await page.waitForURL(inbox+'?alerts=attention');
+    assert.equal(await page.getByRole('link',{name:/Sample visitor 26/}).count(),0);
+    await page.getByRole('link',{name:/Sample visitor 27/}).press('Enter');
+    await page.waitForURL(inbox+'/27?alerts=attention');
+    await page.getByText(/started at least 15 minutes ago/).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Try this email alert'}).count(),0);
+    await page.getByRole('link',{name:'Back to messages',exact:true}).press('Enter');
+    await page.waitForURL(inbox+'?alerts=attention#website-message-27');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.deepEqual(unexpected,[]);
+});

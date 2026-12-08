@@ -18,14 +18,19 @@ $makeApp = static fn (string $fixtureDsn): Application => new Application(['db' 
     'dsn' => $fixtureDsn, 'user' => $user, 'pass' => $password, 'options' => $options,
 ]]);
 
-if (($argv[1] ?? '') === '--worker') {
+if (in_array($argv[1] ?? '', ['--worker','--renewal-worker'], true)) {
     $database = (string) ($argv[2] ?? '');
     test_assert_true(preg_match('/^sitecritter_certificate_test_[a-f0-9]{16}$/D', $database) === 1);
     $app = $makeApp($dsn . ';dbname=' . $database);
     $app->db()->pdo()->exec('SET SESSION innodb_lock_wait_timeout=10');
     echo "READY\n";
     fflush(STDOUT);
-    echo $app->ssl()->queueCertificateRequest(1, 1, null) . "\n";
+    if ($argv[1] === '--renewal-worker') {
+        $app->ssl()->handleRenewalSweep([]);
+        echo "DONE\n";
+    } else {
+        echo $app->ssl()->queueCertificateRequest(1, 1, null) . "\n";
+    }
     exit(0);
 }
 
@@ -109,6 +114,58 @@ try {
     $pdo->exec('DROP TRIGGER reject_ssl_queue');
     test_assert_true($app->ssl()->queueCertificateRequest(1, 3, null) > 0);
     echo "[PASS] Queue write failure rolls back certificate, service event and audit; retry works.\n";
+
+    $pdo->exec("UPDATE certificates SET status='active',issued_at=DATE_SUB(NOW(),INTERVAL 88 DAY),
+        expires_at=DATE_ADD(NOW(),INTERVAL 2 DAY) WHERE domain_id IN (1,2,3);
+        UPDATE domains SET status='pending_dns' WHERE id=3;
+        UPDATE services SET status='suspended' WHERE id=2;
+        INSERT INTO certificates (service_id,domain_id,common_name,status,provider,issued_at,expires_at,created_at,updated_at)
+          VALUES (1,4,'mismatch.example.invalid','active','internal-simulated',DATE_SUB(NOW(),INTERVAL 88 DAY),
+            DATE_ADD(NOW(),INTERVAL 2 DAY),NOW(),NOW())");
+    $locker->beginTransaction();
+    $locker->query('SELECT id FROM services WHERE id=1 FOR UPDATE')->fetchColumn();
+    for ($i = 0; $i < 4; ++$i) {
+        $process = proc_open([PHP_BINARY, __FILE__, '--renewal-worker', $database], [['pipe','r'],['pipe','w'],['pipe','w']], $pipes);
+        test_assert_true(is_resource($process));
+        fclose($pipes[0]);
+        stream_set_timeout($pipes[1], 12);stream_set_timeout($pipes[2], 12);
+        $workers[] = [$process,$pipes];
+        test_assert_same("READY\n", fgets($pipes[1]));
+    }
+    test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM jobs WHERE type='ssl.renew_certificate'")->fetchColumn());
+    $locker->commit();
+    foreach ($workers as [$process,$pipes]) {
+        $output=stream_get_contents($pipes[1]);$error=stream_get_contents($pipes[2]);
+        test_assert_same("DONE\n",$output,(string)$error);
+        fclose($pipes[1]);fclose($pipes[2]);test_assert_same(0,proc_close($process));
+    }
+    $workers=[];
+    $counts=static fn():array=>[
+        (int)$pdo->query("SELECT COUNT(*) FROM jobs WHERE type='ssl.renew_certificate'")->fetchColumn(),
+        (int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_renewal_queued'")->fetchColumn(),
+        (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='ssl.renewal_queued'")->fetchColumn(),
+    ];
+    test_assert_same([1,1,1],$counts());
+    $renewal=$pdo->query("SELECT payload_json FROM jobs WHERE type='ssl.renew_certificate'")->fetchColumn();
+    test_assert_same((int)$pdo->query("SELECT id FROM certificates WHERE domain_id=1")->fetchColumn(),json_decode($renewal,true)['certificate_id']);
+    $app->ssl()->handleRenewalSweep([]);
+    test_assert_same([1,1,1],$counts());
+    echo "[PASS] Concurrent sweeps queue exactly one renewal and matching records; foreign, held and DNS-unready targets are skipped.\n";
+
+    $pdo->exec("UPDATE services SET status='active' WHERE id=2;
+        CREATE TRIGGER reject_renewal_audit BEFORE INSERT ON audit_logs FOR EACH ROW
+        BEGIN
+          IF NEW.action='ssl.renewal_queued' THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Fixture renewal audit unavailable';
+          END IF;
+        END");
+    test_assert_throws(static fn()=>$app->ssl()->handleRenewalSweep([]),PDOException::class);
+    test_assert_same([1,1,1],$counts());
+    $pdo->exec("DROP TRIGGER reject_renewal_audit");
+    $app->ssl()->handleRenewalSweep([]);
+    test_assert_same([2,2,2],$counts());
+    echo "[PASS] Audit failure rolls back the new job and event, and the next sweep can queue it normally.\n";
+
 } finally {
     if ($locker !== null && $locker->inTransaction()) {
         $locker->rollBack();

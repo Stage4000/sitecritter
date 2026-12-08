@@ -416,6 +416,9 @@ class CustomerController
         if ($request->input('download_dns') === '1') {
             return (new SavedDnsExportController($this->app))->download($request);
         }
+        if ($request->input('download_email_inventory') === '1') {
+            return (new SavedEmailInventoryController($this->app))->download($request);
+        }
 
         $this->app->auth()->refreshUser();
         $user = $this->requireCustomer();
@@ -483,6 +486,7 @@ class CustomerController
         return $this->app->render('customer/service-detail', [
             'mail_action_feedback' => $mailFeedback,
             'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),
+            'showSavedEmailInventory' => !$this->app->auth()->inCustomerSupport() && SiteConnectionController::canOfferWorkspace($user),
             'showServiceInvoices' => !$this->app->auth()->inCustomerSupport(),
             'savedConnectionObservation' => $savedConnectionObservation,
             'managedRenewalWindow' => $managedRenewalWindow,

@@ -277,6 +277,41 @@ test('one Builder library mixes industry starters without replacing prior editab
  assert.equal(e.posts.length,0,'Inserting from the shared catalog stays in the current unsaved draft.');
 });
 
+test('starter blocks fit filter is keyboard reversible and never edits or saves the draft',async t=>{
+ const e=await environment(t,320,'light',true);
+ await e.page.goto(origin+builder+'/pages/'+e.ready.contact);
+ const studio=e.page.locator('#block-studio'),payload=studio.locator('[data-stack-input]');
+ const start=JSON.parse(await payload.inputValue());
+ if(!start.some(block=>block.type==='form')){
+  await keyboard(e.page,e.page.getByRole('button',{name:'Add block',exact:true}));
+  await studio.locator('[data-palette-search]').fill('contact form');
+  const formChoice=studio.locator('[data-palette-options] [data-insert="form"]:enabled').first();
+  await keyboard(e.page,formChoice);
+ }
+ const draft=await payload.inputValue();
+ assert.equal(JSON.parse(draft).filter(block=>block.type==='form').length,1);
+ await keyboard(e.page,e.page.getByRole('button',{name:'Add block',exact:true}));
+ const search=studio.getByRole('searchbox',{name:'Search blocks'});
+ await search.fill('contact form');
+ const forms=studio.locator('[data-palette-options] [data-insert="form"]');
+ assert.ok(await forms.count()>0);assert.equal(await forms.first().isDisabled(),true);
+ const filter=studio.getByRole('button',{name:'Only blocks that fit',exact:true});
+ await keyboard(e.page,filter);
+ assert.equal(await filter.getAttribute('aria-pressed'),'true');
+ assert.equal(await forms.count(),0);
+ await search.fill('nonexistent option for fitting fixture');
+ await studio.getByText(/No matching starter blocks fit this draft/).waitFor();
+ await search.fill('');
+ assert.ok(await studio.locator('[data-palette-options] [data-insert]:enabled').count()>0);
+ await search.fill('contact form');
+ await keyboard(e.page,filter);
+ assert.equal(await filter.getAttribute('aria-pressed'),'false');
+ assert.ok(await forms.count()>0);
+ assert.equal(await payload.inputValue(),draft);
+ assert.equal(e.posts.length,0);
+ await shot(e,'starter-block-fit');
+});
+
 test('the shared picker renders only 24 of 1000 matching blocks and stays keyboard usable',async t=>{
  const e=await environment(t,320,'light',true,true);
  await e.page.goto(origin+builder+'/pages/'+e.ready.contact);

@@ -88,7 +88,7 @@ for (const width of [390, 1440]) {
                 return route.fulfill({ contentType: suffix ? 'text/html' : 'image/png', body: Buffer.from(encoded, 'base64') });
             }
             const method = nativeRequest.method();
-            assert.match(url.pathname, /^\/services\/10\/(articles\/[1-9][0-9]*\/(preview|release)|builder\/blog-layout)$/);
+            assert.match(url.pathname, /^\/services\/10\/(articles(?:\/[1-9][0-9]*\/(preview|release))?|builder\/blog-layout)$/);
             const response = await request({ op: 'route', method, path: url.pathname,
                 query: Object.fromEntries(url.searchParams), form: Object.fromEntries(new URLSearchParams(nativeRequest.postData() || '')) });
             if (method === 'POST') posts.push(response.status);
@@ -143,6 +143,18 @@ for (const width of [390, 1440]) {
         assert.equal(posts.length, 0);
         await confirm('Select checked release', 'Checked Blog release selected.');
         const initialDelivery = await request({ op: 'delivery' });
+        await page.goto(origin + '/services/10/articles?q=notes');
+        const check = main.getByRole('link', {name:'Check selected release',exact:true});
+        await tabTo(page, check);
+        await page.keyboard.press('Enter');
+        await main.getByText('This saved version (1) is in the selected release.',{exact:true}).waitFor();
+        assert.equal(await main.getByText('Not in the selected release.',{exact:true}).count(),1);
+        assert.equal(new URL(page.url()).searchParams.get('q'),'notes');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        await tabTo(page, main.getByRole('link', {name:'Hide release details',exact:true}));
+        await page.keyboard.press('Enter');
+        await check.waitFor();
+        assert.equal(posts.length,1);
 
         await page.goto(`${origin}/blog/`);
         assert.equal(await page.locator('header').evaluate(el => getComputedStyle(el).borderBottomColor), 'rgb(136, 102, 51)');

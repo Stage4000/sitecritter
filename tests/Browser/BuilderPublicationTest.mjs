@@ -69,9 +69,13 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
   await link.press('Enter');await page.waitForURL(url=>url.hash==='#'+id);
   assert.equal(await page.locator('#'+id).evaluate(el=>el===document.activeElement),true);
  }
+ const contactSelection=page.locator('.release-review-pages li').filter({has:page.getByText('Contact',{exact:true})}).locator('[data-release-page-state]');
+ assert.equal(await contactSelection.count(),0);
  assert.equal(results.at(-1).selected,null,'Navigating between review stages did not select a release.');
  await page.getByLabel('I approve selecting this reviewed release.').check();await submit(page.getByRole('button',{name:'Publish checked release'}),true);
  await page.getByRole('status').waitFor();const first=results.at(-1).selected;assert.ok(first);
+ assert.equal(await contactSelection.getAttribute('data-release-page-state'),'matches');
+ assert.match(await contactSelection.innerText(),/matches the selected release/);
  await liveRenameState('/contact','/reach',false);
  await page.goto(base+'/pages/2');await page.locator('[name=slug]').fill('/reach');
  // The fixture's redirect GET must commit before the next navigation.
@@ -87,18 +91,25 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  },previousRevision);
  assert.equal(await page.locator('[name=slug]').inputValue(),'/reach');
  await page.goto(base+'/releases');await page.getByText('/contact -> /reach',{exact:true}).waitFor();
+ assert.equal(await contactSelection.getAttribute('data-release-page-state'),'different');
+ assert.match(await contactSelection.innerText(),/different saved version at \/contact/);
  await openRedirects();await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /reach');await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}),true);await page.getByRole('status').waitFor();
  assert.equal(results.at(-1).selected.id,first.id);
  await liveRenameState('/contact','/reach',false);
  await page.getByLabel('I approve selecting this reviewed release.').check();await submit(page.getByRole('button',{name:'Publish checked release'}));await page.getByRole('status').waitFor();const second=results.at(-1).selected;assert.notEqual(second.id,first.id);
+ assert.equal(await contactSelection.getAttribute('data-release-page-state'),'matches');
  assert.ok(second.files['reach/index.html']);assert.ok(!second.files['contact/index.html']);
  await liveRenameState('/reach','/contact',true);
  await openRedirects();await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /');await page.getByLabel('Leave out Contact (/reach)',{exact:true}).check();await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}));await page.getByRole('status').waitFor();assert.equal(results.at(-1).selected.id,second.id);
  await openRedirects();await submit(page.getByRole('button',{name:'Restore selected redirect draft'}));await page.getByRole('status').waitFor();await openRedirects();assert.equal(await page.getByLabel('Same-site redirects',{exact:true}).inputValue(),'/contact -> /reach');
  await openRedirects();await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /\n/reach -> /');await page.getByLabel('Leave out Contact (/reach)',{exact:true}).check();await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}));await page.getByRole('status').waitFor();
  await page.getByLabel('I approve selecting this reviewed release.').check();await submit(page.getByRole('button',{name:'Publish checked release'}));await page.getByRole('status').waitFor();assert.ok(!results.at(-1).selected.files['reach/index.html']);assert.ok(!results.at(-1).selected.files['sitemap.xml'].includes('/reach'));
+ assert.equal(await contactSelection.getAttribute('data-release-page-state'),'absent');
+ assert.match(await contactSelection.innerText(),/Not in the selected release/);
  const removed=await publicGet('/reach/');assert.equal(removed.status,308);assert.equal(removed.headers.Location,publicOrigin+'/');
  await page.getByText('Previous releases and withdrawal',{exact:true}).click();await page.getByLabel('Release',{exact:true}).selectOption(first.id);await page.getByLabel('I approve selecting this previous release.').check();await submit(page.getByRole('button',{name:'Select previous release'}),true);await page.getByRole('status').waitFor();assert.equal(results.at(-1).selected.id,first.id);
+ assert.equal(await contactSelection.getAttribute('data-release-page-state'),'different');
+ assert.match(await contactSelection.innerText(),/different saved version at \/contact/);
  await liveRenameState('/contact','/reach',false);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const dir=process.env.BUILDER_RELEASE_SCREENSHOTS;if(dir){mkdirSync(dir,{recursive:true});await page.screenshot({path:resolve(dir,`publication-${width}.png`),fullPage:true});}
@@ -278,4 +289,45 @@ test('Builder page filters reset from an empty result without navigation', async
  assert.equal(await clear.isDisabled(),true);
  assert.equal(reads,1);
  assert.equal(page.url(),url);
+});
+
+test('Builder page filters submit and reopen the same private results on a phone without JavaScript', async t=>{
+ const call=bridge(t),ctx=await browser.newContext({viewport:{width:320,height:850},javaScriptEnabled:false});
+ t.after(()=>ctx.close());
+ const base='https://platform.example.test/services/10/builder';
+ const seen=[];
+ await ctx.route('**/*',async route=>{
+   const request=route.request(),url=new URL(request.url());
+   if(url.hostname==='cdn.jsdelivr.net')return route.fulfill({contentType:'text/css',body:bootstrap});
+   if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:styles});
+   if(['block-studio.css','panel-product.css'].includes(url.pathname.split('/').pop())){
+     return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url),'utf8')});
+   }
+   if(url.pathname.startsWith('/assets/')||url.pathname==='/favicon.ico')return route.fulfill({status:204});
+   assert.equal(url.origin+url.pathname,base);assert.equal(request.method(),'GET');
+   const result=await call({method:'GET',path:url.pathname,query:Object.fromEntries(url.searchParams)});
+   seen.push(result);return route.fulfill({status:result.status,contentType:'text/html',body:result.body});
+ });
+ const page=await ctx.newPage();await page.goto(base);
+ const initial=seen[0], rows=page.locator('.builder-page-row:visible');
+ assert.ok(await rows.count()>1);
+ const search=page.getByLabel('Find by title or slug',{exact:true});
+ const quality=page.getByLabel('Draft quality',{exact:true});
+ await search.fill('contact');await quality.selectOption('warnings');
+ const expected=base+'?page_search=contact&page_quality=warnings#builder-pages-heading';
+ await Promise.all([page.waitForURL(expected),page.getByRole('button',{name:'Apply page filters'}).press('Enter')]);
+ assert.equal(await rows.count(),1);assert.match(await rows.first().innerText(),/Contact/);
+ assert.equal(await page.locator('#builder-pages-heading').evaluate(el=>el===document.activeElement),true);
+ await page.reload();
+ assert.equal(await search.inputValue(),'contact');assert.equal(await quality.inputValue(),'warnings');assert.equal(await rows.count(),1);
+ await search.fill('unknown-page');
+ await page.getByRole('button',{name:'Apply page filters'}).press('Enter');
+ await page.getByRole('status').filter({hasText:'No pages match these filters.'}).waitFor();
+ assert.equal(await rows.count(),0);
+ await Promise.all([page.waitForURL(base+'#builder-pages-heading'),page.getByRole('link',{name:'Clear filters',exact:true}).press('Enter')]);
+ assert.equal(await search.inputValue(),'');assert.ok(await rows.count()>1);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ for(const result of seen){assert.deepEqual(result.pages,initial.pages);assert.equal(result.audits,initial.audits);assert.deepEqual(result.selected,initial.selected);}
+ const denied=await call({method:'GET',path:'/services/10/builder',query:{page_search:'contact',page_quality:'warnings'},customer:2});
+ assert.notEqual(denied.status,200);
 });

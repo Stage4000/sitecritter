@@ -146,6 +146,9 @@ test('cross-origin keyboard dialog closes from the frame and retains an unsent d
  }
  await frame.getByLabel('Message',{exact:true}).focus();
  await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('dialog').open);
+ // The asynchronous native close event completes parent focus and ARIA independently of dialog.open.
+ await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-expanded')==='false'
+    && document.activeElement?.textContent.includes('Contact support'));
  assert.equal(await launcher.evaluate(x=>x===document.activeElement),true);assert.equal(await launcher.getAttribute('aria-expanded'),'false');
  await launcher.click();await frame.getByLabel('Message',{exact:true}).waitFor();assert.equal(await frame.getByLabel('Message',{exact:true}).inputValue(),'Keep this unsent draft');
  assert.equal(e.traffic.filter(x=>x.path==='/support-widget.php').length,1);
@@ -172,13 +175,18 @@ test('embedded recovery download works inside the restricted frame and messages 
 test('offline and lost creation response retain one durable ticket after reconnect and reopening',{timeout:45000},async t=>{
  const e=await environment(t),{page,context}=await e.client(),frame=await e.open(page);
  await frame.getByLabel('Topic',{exact:true}).fill('Offline unique ticket');await frame.getByLabel('Message',{exact:true}).fill('Keep offline message');
- await context.setOffline(true);await frame.getByRole('button',{name:'Send message',exact:true}).click();await frame.locator('#status').filter({hasText:'offline'}).waitFor();
+ await context.setOffline(true);await frame.locator('#connection-status').filter({hasText:'Your browser is offline.'}).waitFor();
+ await frame.getByRole('button',{name:'Send message',exact:true}).click();
  assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);assert.equal(await frame.getByLabel('Message',{exact:true}).inputValue(),'Keep offline message');
- await context.setOffline(false);const lost=e.loseStart();await frame.getByRole('button',{name:'Send message',exact:true}).click();await lost;
+ await frame.getByLabel('Message',{exact:true}).fill('Edited before reconnect');
+ await context.setOffline(false);
+ await frame.locator('#connection-status').filter({hasText:'nothing is sent automatically'}).waitFor();
+ assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);
+ const lost=e.loseStart();await frame.getByRole('button',{name:'Send message',exact:true}).click();await lost;
  await frame.locator('#status').filter({hasText:'Your message remains here.'}).waitFor();assert.equal(JSON.parse(e.fixture('counts')).messages,1);
  await frame.getByRole('button',{name:'Close support',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('dialog').open);
- await page.getByRole('button',{name:'Contact support',exact:true}).click();assert.equal(await frame.getByLabel('Message',{exact:true}).inputValue(),'Keep offline message');
- await frame.getByRole('button',{name:'Send message',exact:true}).click();await frame.getByText('You: Keep offline message',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Contact support',exact:true}).click();assert.equal(await frame.getByLabel('Message',{exact:true}).inputValue(),'Edited before reconnect');
+ await frame.getByRole('button',{name:'Send message',exact:true}).click();await frame.getByText('You: Edited before reconnect',{exact:true}).waitFor();
  assert.equal(JSON.parse(e.fixture('counts')).messages,1);assert.deepEqual(JSON.parse(e.fixture('counts')).conversations.map(x=>Number(x.total)),[1]);
 });
 

@@ -74,11 +74,13 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
         </label>
         <p id="block-category-help" class="studio-item-guidance" data-starter-control>Categories help you browse. Mix and match blocks from any category on the same page.</p>
         <div class="studio-actions studio-favorites-toolbar" data-starter-control>
+            <button class="studio-button" type="button" data-palette-fit aria-pressed="false" aria-describedby="block-fit-help" aria-controls="block-palette-results">Only blocks that fit</button>
             <button class="studio-button" type="button" data-palette-favorites aria-pressed="false" aria-describedby="block-favorites-help" aria-controls="block-palette-results">Favorites</button>
             <button class="studio-button" type="button" data-palette-recent aria-pressed="false" aria-describedby="block-favorites-help" aria-controls="block-palette-results">Recent blocks</button>
             <button class="studio-button" type="button" data-clear-palette-recent aria-controls="block-palette-results" hidden>Clear recent blocks</button>
             <p id="block-favorites-help" class="studio-item-guidance mb-0">Favorites stay in this browser. Recent blocks show the last 12 starter layouts you added to this website in this tab.</p>
         </div>
+        <p id="block-fit-help" class="studio-item-guidance" data-starter-control>Only blocks that fit hides extra contact forms, public-only starters on members-only drafts, and all starters if the draft is full.</p>
         <p class="studio-item-guidance" role="status" data-palette-favorite-status data-starter-control></p>
         <p hidden data-palette-empty>No blocks match. Try a different search.</p>
         <p role="status" aria-live="polite" tabindex="-1" data-palette-result-status></p>
@@ -117,7 +119,7 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=builder-recent-1" defer></script>
+<script src="/assets/block-studio.js?v=builder-fit-1" defer></script>
 <?php require __DIR__ . '/builder-outline-search.php'; ?>
 
 <script src="/assets/builder-starter-reset.js?v=1" defer></script>
