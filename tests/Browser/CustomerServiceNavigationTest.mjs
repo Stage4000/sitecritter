@@ -42,6 +42,22 @@ async function openPanelMenu(page){
     if(await menu.count()&&!await menu.evaluate(el=>el.open))await menu.locator('summary').press('Enter');
 }
 
+test('subscription opens its exact saved invoice and billed service without checkout',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
+    const overview=origin+'/dashboard?subscription_fixture=1#subscriptions';
+    await page.goto(overview);
+    const invoice=page.getByRole('link',{name:'Review invoice #105',exact:true});
+    await invoice.waitFor();
+    assert.ok((await invoice.boundingBox()).height>=44);
+    assert.equal(await invoice.getAttribute('href'),'/dashboard?invoice_search=%23105#invoice-105');
+    await fits(page);
+    await follow(page,invoice,origin+'/dashboard?invoice_search=%23105#invoice-105');
+    assert.equal(await page.locator('#invoice-105').count(),1);
+    assert.equal(await page.locator('[id^="invoice-"].site-dashboard-record').count(),1);
+    await page.goto(overview);
+    await follow(page,page.getByRole('link',{name:'Open billed service #10',exact:true}),origin+'/services/10');
+    assert.equal(await page.getByRole('heading',{name:'First website',exact:true}).count(),1);
+});
 for(const [width,theme,javascript] of [[390,'dark',false],[1440,'light',true]])test(`connected-domain search keeps all setup context at ${width}px`,async t=>{
     const {page}=await environment(t,{width,theme,javascript});
     await page.goto(origin+'/services/17#domains');
