@@ -252,3 +252,30 @@ test('working text and quantities keep their leave warning until an explicit suc
     await keyboard(page,page.getByRole('link',{name:'Add an item',exact:true}));await page.getByRole('heading',{name:'Choose a saved product'}).waitFor();
     assert.equal(responses.at(-1).state.website_store_estimate_copies.length,0);await fits(page);
 });
+
+test('Find private working estimates by name and return to the same results without JavaScript', async t=>{
+    const {page,fixture,responses,posts}=await environment(t,320,false);
+    for(const [i,title,site] of [[1,'On-site estimate','10'],[2,'New office plan','10'],[3,'On-site private estimate','11']]){
+        const result=await fixture({method:'POST',path:'/services/'+site+'/store/estimates/new',
+            form:{...csrf,title,notes:'Private notes',operation_key:String(i).repeat(64)}});
+        assert.equal(result.status,302);
+    }
+    await page.goto(origin+estimates);
+    const saved=responses.at(-1).state;
+    await page.getByRole('searchbox',{name:'Find by estimate name'}).fill('On-site');
+    await keyboard(page,page.getByRole('button',{name:'Search estimates'}));
+    await page.waitForURL('**/estimates?q=On-site');
+    const link=page.getByRole('link',{name:'On-site estimate',exact:true});
+    assert.equal(await page.getByRole('link',{name:'New office plan',exact:true}).count(),0);
+    assert.equal(await page.getByText('On-site private estimate',{exact:true}).count(),0);
+    await keyboard(page,link);
+    await page.getByRole('heading',{name:'Working estimate 1',exact:true}).waitFor();
+    await keyboard(page,page.getByRole('link',{name:'Back to estimate results'}));
+    await page.waitForURL('**/estimates?q=On-site');
+    assert.equal(await page.getByRole('searchbox').inputValue(),'On-site');
+    await fits(page);
+    await keyboard(page,page.getByRole('link',{name:'Clear search'}));
+    await page.getByRole('link',{name:'New office plan',exact:true}).waitFor();
+    assert.deepEqual(responses.at(-1).state,saved);
+    assert.equal(posts.length,0);
+});

@@ -20,7 +20,7 @@ final class StoreEstimates
     public function __construct(private readonly Application $app) {}
 
     /** @return array<mixed> */
-    public function workspace(int $customer, int $service, ?int $id = null, ?int $before = null, ?int $copyBefore = null): array
+    public function workspace(int $customer, int $service, ?int $id = null, ?int $before = null, ?int $copyBefore = null, string $search = ''): array
     {
         $catalog = $this->app->storeProducts()->workspace($customer, $service);
         $site = (int) $catalog['website']['id'];
@@ -28,6 +28,10 @@ final class StoreEstimates
             $parameters = $this->scope($site, $customer);
             $cursor = '';
             if ($before !== null) { $cursor = ' AND id < :before'; $parameters['before'] = $before; }
+            if ($search !== '') {
+                $cursor .= " AND title LIKE :title_pattern ESCAPE '!'";
+                $parameters['title_pattern'] = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+            }
             $items = $this->rows('SELECT id, revision, title, created_at, updated_at FROM website_store_estimates
                 WHERE website_id=:website AND customer_id=:customer' . $cursor . ' ORDER BY id DESC LIMIT 26', $parameters);
             $next = count($items) > self::PAGE_SIZE ? (int) $items[self::PAGE_SIZE - 1]['id'] : null;

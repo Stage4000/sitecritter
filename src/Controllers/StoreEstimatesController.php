@@ -61,16 +61,28 @@ final class StoreEstimatesController
         if ($mode === 'review' || $mode === 'remove') {
             return $estimates->review($customer, $service, $id ?? 0, $this->identifier($request->route('lineId'))) + $links;
         }
-        $context = $estimates->workspace($customer, $service, $id,
-            $this->optionalId($request->input('before')), $this->optionalId($request->input('copy_before')));
+        $before = $this->optionalId($request->input('before'));
+        $search = '';
+        if (in_array($mode, ['index', 'detail', 'add'], true)) {
+            $value = $request->input('q', '');
+            if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value, 'UTF-8') > 80
+                || preg_match('/[\x00-\x1F\x7F]/', $value) === 1) {
+                throw new DomainException('Search could not be verified.');
+            }
+            $search = trim($value);
+        }
+        $context = $estimates->workspace($customer, $service, $id, $before,
+            $this->optionalId($request->input('copy_before')), $search);
+        if ($mode === 'index' || $mode === 'detail') {
+            $listParams = [];
+            if ($search !== '') { $listParams['q'] = $search; }
+            if ($before !== null) { $listParams['before'] = $before; }
+            $listSuffix = $listParams === [] ? '' : '?' . http_build_query($listParams, '', '&', PHP_QUERY_RFC3986);
+            return $context + $links + ['listSearch' => $search, 'listSuffix' => $listSuffix];
+        }
         if ($mode !== 'add') { return $context + $links; }
         $product = $this->optionalId($request->input('product') ?? $request->input('product_id'));
         $variant = $this->optionalId($request->input('variant') ?? $request->input('variant_id'));
-        $search = $request->input('q', '');
-        if (!is_string($search) || !mb_check_encoding($search, 'UTF-8') || mb_strlen($search, 'UTF-8') > 80
-            || preg_match('/[\x00-\x1F\x7F]/', $search) === 1) { throw new DomainException('Search could not be verified.'); }
-        $search = trim($search);
-        $before = $this->optionalId($request->input('before'));
         if ($product === null) {
             if ($variant !== null) { throw new DomainException('Choose a product first.'); }
             $catalog = $this->app->storeProducts()->workspace($customer, $service, null, $before, true, $search, 'available');
