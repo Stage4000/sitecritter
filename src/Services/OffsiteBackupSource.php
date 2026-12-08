@@ -15,6 +15,30 @@ final class OffsiteBackupSource
 {
     private const MAX_BYTES = 40 * 1024 * 1024;
 
+    /**
+     * Inspect one record from the already authorized service detail, without exposing its bytes.
+     * This does not open a remote connection or prove that the snapshot can be restored.
+     * @param array<mixed> $backups
+     * @return array{reference:int,status:'matched'|'unverified'|'not_eligible'}
+     */
+    public static function reviewLocal(string $root, int $serviceId, int $backupId, array $backups): array
+    {
+        foreach ($backups as $backup) {
+            if (!is_array($backup) || PlatformSuperAdmin::id($backup['id'] ?? null) !== $backupId
+                || PlatformSuperAdmin::id($backup['service_id'] ?? null) !== $serviceId
+                || ($backup['status'] ?? null) !== 'completed') {
+                continue;
+            }
+            try {
+                self::read($root, $serviceId, $backupId, $backup['storage_path'] ?? null, $backup['content_summary_json'] ?? null);
+                return ['reference'=>$backupId, 'status'=>'matched'];
+            } catch (RuntimeException) {
+                return ['reference'=>$backupId, 'status'=>'unverified'];
+            }
+        }
+        return ['reference'=>$backupId, 'status'=>'not_eligible'];
+    }
+
     public static function read(string $root, int $serviceId, int $backupId, mixed $path, mixed $summaryJson): string
     {
         if ($root === '' || !is_string($path) || $path === '') {
