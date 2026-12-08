@@ -76,6 +76,20 @@
                     <p id="quiet-hours-error" role="alert"></p>
                     <p id="quiet-hours-status" class="support-hint" role="status"></p>
                 </details>
+                <details id="support-browser-readiness" class="support-quiet-hours">
+                    <summary>Troubleshoot this browser</summary>
+                    <p class="support-hint">Check the connection, permission and app information this browser reports. This cannot prove that an alert will appear or that Support works with the app closed.</p>
+                    <button type="button">Check this browser</button>
+                    <p class="support-hint" role="status">No browser check has run.</p>
+                    <dl hidden>
+                        <dt>Notification permission</dt><dd data-readiness="permission"></dd>
+                        <dt>Connection</dt><dd data-readiness="network"></dd>
+                        <dt>Current window</dt><dd data-readiness="window"></dd>
+                        <dt>Offline support shell</dt><dd data-readiness="worker"></dd>
+                    </dl>
+                    <noscript><p class="support-hint">JavaScript is needed to read browser capabilities.</p></noscript>
+                </details>
+                <script type="module" src="/support/browser-readiness.js?v=1"></script>
             </div>
         </div>
         <div class="support-grid">
