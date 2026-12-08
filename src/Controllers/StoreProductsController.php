@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\StoreProductConflict;
+use App\Services\StoreProducts;
 use App\Services\StoreWritePermissionChanged;
 use App\Services\StoreSettingsConflict;
 use App\Services\StoreSettingsSnapshot;
@@ -35,10 +36,11 @@ final class StoreProductsController
             $serviceId = $this->number($request->route('id'), 1);
             $search = $request->input('q', '');
             $availability = $request->input('availability', '');
-            if (!is_string($search) || !is_string($availability)) {
+            $optionStock = $request->input('option_stock', '');
+            if (!is_string($search) || !is_string($availability) || !is_string($optionStock)) {
                 throw new \App\Services\StoreProductValidation('Choose valid catalog filters.');
             }
-            $data = $this->app->storeProducts()->catalogWorksheet($customerId, $serviceId, $search, $availability);
+            $data = $this->app->storeProducts()->catalogWorksheet($customerId, $serviceId, $search, $availability, $optionStock);
             return new Response(self::renderCatalogWorksheet($data), 200, [
                 'Content-Type'=>'text/csv; charset=utf-8',
                 'Content-Disposition'=>'attachment; filename="sitecritter-product-drafts-' . $serviceId . '.csv"',
@@ -143,11 +145,14 @@ final class StoreProductsController
             $rawAvailability = $productListQuery ? $request->input('availability') : null;
             $invalidAvailability = $rawAvailability !== null && !in_array($rawAvailability, ['', 'available', 'unavailable'], true);
             $availability = !$invalidAvailability && is_string($rawAvailability) ? $rawAvailability : '';
+            $rawOptionStock = $productListQuery ? $request->input('option_stock') : null;
+            $invalidOptionStock = $rawOptionStock !== null && !StoreProducts::allowsProductStockFilter($rawOptionStock);
+            $optionStock = !$invalidOptionStock && is_string($rawOptionStock) ? $rawOptionStock : '';
             $products = $this->app->storeProducts();
             $context = $action === 'preview'
                 ? $products->previewWorkspace($customerId, $serviceId, $productId ?? throw new DomainException('Product unavailable.'), $before)
                 : $products->workspace($customerId, $serviceId, $productId, $before, $action === 'list',
-                    $action === 'list' ? $search : '', $action === 'list' ? $availability : '');
+                    $action === 'list' ? $search : '', $action === 'list' ? $availability : '', $action === 'list' ? $optionStock : '');
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {
@@ -168,13 +173,16 @@ final class StoreProductsController
             $context['productSearchInvalid'] = $invalidSearch;
             $context['productAvailability'] = $availability;
             $context['productAvailabilityInvalid'] = $invalidAvailability;
-            return $this->app->render('customer/store-product-' . $action, $context, $invalidSearch || $invalidAvailability ? 422 : 200);
+            $context['productOptionStock'] = $optionStock;
+            $context['productOptionStockInvalid'] = $invalidOptionStock;
+            return $this->app->render('customer/store-product-' . $action, $context, $invalidSearch || $invalidAvailability || $invalidOptionStock ? 422 : 200);
         }
         // The editor's list context never selects a site, draft, or return URL.
         $listQuery = [];
-        if (in_array($action, ['edit', 'update'], true) && !$invalidSearch && !$invalidAvailability) {
+        if (in_array($action, ['edit', 'update'], true) && !$invalidSearch && !$invalidAvailability && !$invalidOptionStock) {
             if ($search !== '') { $listQuery['q'] = $search; }
             if ($availability !== '') { $listQuery['availability'] = $availability; }
+            if ($optionStock !== '') { $listQuery['option_stock'] = $optionStock; }
             $rawListBefore = $request->input('before');
             if ($rawListBefore !== null) {
                 try { $listQuery['before'] = $this->number($rawListBefore, 1); }
@@ -183,7 +191,7 @@ final class StoreProductsController
         }
         $listSuffix = $listQuery === [] ? '' : '?' . http_build_query($listQuery);
         $context['productListSuffix'] = $listSuffix;
-        $context['productListLabel'] = isset($listQuery['q']) || isset($listQuery['availability'])
+        $context['productListLabel'] = isset($listQuery['q']) || isset($listQuery['availability']) || isset($listQuery['option_stock'])
             ? 'Back to filtered products' : (isset($listQuery['before']) ? 'Back to older products' : 'Back to products');
 
         $values = $product ?? ['name' => '', 'sku' => '', 'description' => '', 'available' => 0];

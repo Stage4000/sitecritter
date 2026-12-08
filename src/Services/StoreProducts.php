@@ -23,7 +23,7 @@ final class StoreProducts
     }
 
     /** @return array<mixed> */
-    public function workspace(int $customerId, int $serviceId, ?int $productId = null, ?int $before = null, bool $list = false, string $search = '', string $availability = ''): array
+    public function workspace(int $customerId, int $serviceId, ?int $productId = null, ?int $before = null, bool $list = false, string $search = '', string $availability = '', string $productStock = ''): array
     {
         $site = $this->ownedSite($customerId, $serviceId);
         $websiteId = (int) $site['id'];
@@ -55,6 +55,7 @@ final class StoreProducts
                     $sql .= ' AND d.available = :available';
                     $parameters['available'] = $availability === 'available' ? 1 : 0;
                 }
+                $sql .= self::productStockCondition($productStock);
                 if ($before !== null) {
                     $sql .= ' AND d.id < :before';
                     $parameters['before'] = $before;
@@ -81,12 +82,13 @@ final class StoreProducts
     /** Export a bounded, private view of saved product drafts across every list page.
      * @return array<mixed>
      */
-    public function catalogWorksheet(int $customerId, int $serviceId, string $search = '', string $availability = ''): array
+    public function catalogWorksheet(int $customerId, int $serviceId, string $search = '', string $availability = '', string $productStock = ''): array
     {
         if (!mb_check_encoding($search, 'UTF-8') || mb_strlen($search, 'UTF-8') > 80
             || preg_match('/[\x00-\x1F\x7F]/', $search) === 1
-            || !in_array($availability, ['', 'available', 'unavailable'], true)) {
-            throw new StoreProductValidation('Choose a valid name, SKU or availability filter.');
+            || !in_array($availability, ['', 'available', 'unavailable'], true)
+            || !self::allowsProductStockFilter($productStock)) {
+            throw new StoreProductValidation('Choose a valid name, SKU, availability or option stock filter.');
         }
         $site = $this->ownedSite($customerId, $serviceId);
         $websiteId = (int) $site['id'];
@@ -108,11 +110,33 @@ final class StoreProducts
             $sql .= ' AND d.available = :available';
             $parameters['available'] = $availability === 'available' ? 1 : 0;
         }
-        $products = $this->rows($sql . ' ORDER BY d.id DESC LIMIT 5001', $parameters);
+        $products = $this->rows($sql . self::productStockCondition($productStock) . ' ORDER BY d.id DESC LIMIT 5001', $parameters);
         if (count($products) > 5000) {
             throw new StoreProductValidation('More than 5,000 product drafts match. Narrow your filters before downloading.');
         }
         return ['website'=>$site, 'products'=>$products, 'recordedAt'=>gmdate('Y-m-d H:i:s') . ' UTC'];
+    }
+
+    public static function allowsProductStockFilter(mixed $value): bool
+    {
+        return in_array($value, ['', 'out', 'low'], true);
+    }
+
+    private static function productStockCondition(string $filter): string
+    {
+        // Rooted in the already authorized product/site query; correlate both
+        // keys even if a stale option references the wrong website.
+        $predicate = match ($filter) {
+            '' => '',
+            'out' => 'v.stock_quantity = 0',
+            'low' => 'v.stock_quantity > 0 AND v.stock_quantity <= COALESCE((
+                SELECT o.low_stock_threshold FROM website_store_settings o WHERE o.website_id = d.website_id
+            ), 0)',
+            default => throw new DomainException('Unknown option stock filter.'),
+        };
+        return $predicate === '' ? '' : ' AND EXISTS (
+            SELECT 1 FROM website_store_variants v
+            WHERE v.website_id = d.website_id AND v.product_id = d.id AND v.available = 1 AND ' . $predicate . ')';
     }
 
     /** Saved product presentation only; all data retains the existing owner/site scope.

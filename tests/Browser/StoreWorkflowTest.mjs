@@ -144,6 +144,47 @@ test('availability filter combines with search and clears independently without 
     assert.equal(await page.getByRole('link', { name: 'Paper pouch', exact: true }).count(), 0);
 });
 
+test('find stock exceptions across products and return to the filtered list on a phone', async t=>{
+    const {page,fixture,responses}=await environment(t,320,false);
+    const list=base+'/products';
+    for(const [index,name,quantity,enabled] of [
+        [1,'Low stock mug',3,'1'],[2,'Sold out mug',0,'1'],[3,'Hidden option mug',0,'0'],[4,'No option mug',null,'1'],
+    ]){
+        assert.equal((await fixture({method:'POST',path:list+'/new',form:{...productFields,name,sku:'MUG-'+index}})).status,302);
+        if(quantity!==null)assert.equal((await fixture({method:'POST',path:list+'/'+index+'/variants/new',form:{
+            ...variantFields,name:'Small mug',sku:'OPTION-'+index,available:enabled,stock_quantity:String(quantity),
+        }})).status,302);
+    }
+    assert.equal((await fixture({method:'POST',path:base+'/settings',form:{
+        ...csrf,settings_identity:'1:1:10:20',revision:'0',low_stock_threshold:'3',
+    }})).status,302);
+    await page.goto(origin+list);
+    await page.getByRole('searchbox',{name:'Find a product draft by name or SKU'}).fill('mug');
+    const stock=page.getByLabel('Stock in product options',{exact:true});
+    await stock.selectOption('low');
+    await keyboard(page,page.getByRole('button',{name:'Search',exact:true}));
+    await page.waitForURL(url=>url.pathname===list&&url.searchParams.get('option_stock')==='low');
+    const low=page.getByRole('link',{name:'Low stock mug',exact:true});
+    await low.waitFor();
+    assert.equal(await page.getByRole('link',{name:'Sold out mug',exact:true}).count(),0);
+    assert.match(await page.getByRole('link',{name:'Download matching product drafts (CSV)'}).getAttribute('href'),/q=mug&option_stock=low/);
+    await keyboard(page,low);
+    await page.waitForURL(url=>url.pathname===product&&url.searchParams.get('option_stock')==='low');
+    await keyboard(page,page.getByRole('link',{name:'Back to filtered products',exact:true}));
+    await page.waitForURL(url=>url.pathname===list&&url.searchParams.get('option_stock')==='low');
+    await stock.selectOption('out');
+    await keyboard(page,page.getByRole('button',{name:'Search',exact:true}));
+    await page.waitForURL(url=>url.pathname===list&&url.searchParams.get('option_stock')==='out');
+    const sold=page.getByRole('link',{name:'Review matching options for Sold out mug',exact:true});
+    await sold.waitFor();
+    assert.equal(await page.getByRole('link',{name:'Hidden option mug',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'No option mug',exact:true}).count(),0);
+    await fits(page);
+    await keyboard(page,sold);
+    await page.waitForURL(url=>url.pathname===list+'/2/variants'&&url.searchParams.get('stock')==='out');
+    await page.getByText('Out of stock',{exact:true}).filter({visible:true}).first().waitFor();
+    assert.ok(responses.every(r=>r.status===200));
+});
 test('edit and return to the same older filtered drafts without JavaScript', async t => {
     const { page, fixture, responses } = await environment(t, 390, false);
     for (let i = 1; i <= 26; ++i) {
