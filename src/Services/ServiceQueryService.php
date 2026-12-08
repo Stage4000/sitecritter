@@ -9,6 +9,19 @@ use PDO;
 
 class ServiceQueryService
 {
+    // An invoice can point to a service only when every item points to that
+    // same service and it belongs to the invoice customer.
+    public static function billedInvoiceServiceJoin(): string
+    {
+        return ' LEFT JOIN services s ON s.customer_id = i.customer_id
+        AND s.id = (
+            SELECT MIN(oi.service_id)
+            FROM order_items oi
+            WHERE oi.order_id = o.id
+            HAVING COUNT(*) = COUNT(oi.service_id) AND COUNT(DISTINCT oi.service_id) = 1
+        )';
+    }
+
     public function __construct(private readonly Application $app)
     {
     }
@@ -135,9 +148,10 @@ class ServiceQueryService
         $serviceStatement->execute(['customer_id' => $customerId]);
 
         $invoiceStatement = $this->app->db()->pdo()->prepare(
-            'SELECT i.id, i.status, i.total_amount, i.due_at, i.paid_at, o.order_type
+            'SELECT i.id, i.status, i.total_amount, i.due_at, i.paid_at, o.order_type,
+                    s.id AS billed_service_id, s.name AS billed_service_name
              FROM invoices i
-             INNER JOIN orders o ON o.id = i.order_id
+             INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id' . self::billedInvoiceServiceJoin() . '
              WHERE i.customer_id = :customer_id
              ORDER BY i.id DESC'
         );

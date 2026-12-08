@@ -98,16 +98,27 @@
             <div class="card table-card mb-4">
                 <div class="card-body">
                     <h2 class="h5 mb-2">Invoices</h2>
-                    <p class="small text-muted">Invoice status is the saved billing state. No payment is taken from this view.</p>
+                    <p class="small text-muted">Open the linked service to investigate an invoice. A link is shown only when the saved invoice identifies one service for this customer. No payment is taken from this view.</p>
                     <div class="table-responsive" tabindex="0" role="region" aria-label="Customer invoices table">
                         <table class="table align-middle mb-0">
-                            <thead><tr><th>ID</th><th>Type</th><th>Status</th><th>Total</th><th>Due</th></tr></thead>
+                            <thead><tr><th scope="col">ID</th><th scope="col">Type</th><th scope="col">Billed service</th><th scope="col">Status</th><th scope="col">Total</th><th scope="col">Due</th></tr></thead>
                             <tbody>
-                                <?php if ($customer['invoices'] === []): ?><tr><td colspan="5" class="text-muted">No invoice records for this customer.</td></tr><?php endif; ?>
+                                <?php if ($customer['invoices'] === []): ?><tr><td colspan="6" class="text-muted">No invoice records for this customer.</td></tr><?php endif; ?>
                                 <?php foreach ($customer['invoices'] as $invoice): ?>
                                     <tr>
                                         <td>#<?= e((string) $invoice['id']) ?></td>
                                         <td><?= e($invoice['order_type']) ?></td>
+                                        <td>
+                                            <?php
+                                            $billedServiceId = \App\Services\CustomerSupportGrants::id($invoice['billed_service_id'] ?? null);
+                                            $billedServiceName = $invoice['billed_service_name'] ?? '';
+                                            ?>
+                                            <?php if ($billedServiceId !== null && is_string($billedServiceName) && trim($billedServiceName) !== ''): ?>
+                                                <a class="d-inline-flex align-items-center text-break" style="min-height:44px" href="/admin/services/<?= $billedServiceId ?>"><?= e($billedServiceName) ?></a>
+                                            <?php else: ?>
+                                                <span class="text-muted">No single service on record</span>
+                                            <?php endif; ?>
+                                        </td>
                                         <td><span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status']) ?></span></td>
                                         <td><?= format_money($invoice['total_amount']) ?></td>
                                         <td><?= e((string) $invoice['due_at']) ?></td>
