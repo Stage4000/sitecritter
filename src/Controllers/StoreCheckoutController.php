@@ -252,9 +252,10 @@ final class StoreCheckoutController
     /**
      * Optional, independently validated navigation hints; never influence the
      * saved quote, its source, or the authorization check.
+     * @psalm-api Normalized navigation inputs for the Store quote HTTP routes.
      * @return array<string,string|int>
      */
-    private static function productListContext(Request $request): array
+    public static function productListContext(Request $request): array
     {
         $query = [];
         /** @var mixed $search */
@@ -285,8 +286,10 @@ final class StoreCheckoutController
         return $query;
     }
 
-    /** @param array<string,string|int> $context */
-    private static function productListReturnPath(string $path, array $context): ?string
+    /** @param array<string,string|int> $context
+     * @psalm-api Same-site return URLs for the Store quote HTTP routes.
+     */
+    public static function productListReturnPath(string $path, array $context): ?string
     {
         if ($context === []) {
             return null;
