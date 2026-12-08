@@ -84,6 +84,17 @@ final class BackupRecoveryScope
         return null;
     }
 
+    /** @param array<mixed> $entry An already authorized saved restore record. */
+    public static function savedWithdrawalExplanation(array $entry): ?string
+    {
+        if (($entry['status'] ?? null) !== 'cancelled') {
+            return null;
+        }
+        return array_key_exists('started_at', $entry) && $entry['started_at'] === null
+            ? 'This request was withdrawn before the restore started.'
+            : 'This restore request was withdrawn.';
+    }
+
     /** @param array<mixed> $service The already authorized service record. */
     public static function savedRestoreNote(array $service, int $reference): ?string
     {
@@ -101,6 +112,7 @@ final class BackupRecoveryScope
                 'failed' => 'Failed',
                 'queued' => 'Queued',
                 'running' => 'Running',
+                'cancelled' => 'Withdrawn',
                 default => 'Unavailable',
             };
             $lines = ['SiteCritter saved restore request summary', 'Restore request #' . $reference,
@@ -110,8 +122,13 @@ final class BackupRecoveryScope
                 $lines[] = 'Requested: ' . $requested->format('Y-m-d H:i:s') . ' UTC';
             }
             $completed = \App\Support\SavedTimestamp::parse($entry['completed_at'] ?? null);
-            if (in_array($status, ['Completed on record', 'Failed'], true) && $completed !== null) {
+            if (in_array($status, ['Completed on record', 'Failed', 'Withdrawn'], true) && $completed !== null) {
                 $lines[] = 'Outcome recorded: ' . $completed->format('Y-m-d H:i:s') . ' UTC';
+            }
+            $withdrawn = self::savedWithdrawalExplanation($entry);
+            if ($withdrawn !== null) {
+                $lines[] = $withdrawn;
+                $lines[] = 'If you still need recovery, contact support with this request and backup reference.';
             }
             $lines[] = 'This summary does not perform a restore or verify live recovery.';
             return implode("\n", $lines) . "\n";
