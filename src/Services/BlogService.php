@@ -33,7 +33,15 @@ final class BlogService
             $where .= " AND HEX($category) = :topic";
             $params['topic'] = strtoupper(bin2hex($topic));
         }
-        if ($titleSearch !== '') {
+        if (preg_match('/\A#[1-9][0-9]*\z/D', $titleSearch) === 1) {
+            $reference = filter_var(substr($titleSearch, 1), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+            if ($reference === false) {
+                $where .= ' AND 1=0';
+            } else {
+                $where .= ' AND a.id=:article_reference';
+                $params['article_reference'] = $reference;
+            }
+        } elseif ($titleSearch !== '') {
             $mysql = $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
             $title = "JSON_EXTRACT(r.content_json, '$.title')";
             $summaryJson = "JSON_EXTRACT(r.content_json, '$.summary')";

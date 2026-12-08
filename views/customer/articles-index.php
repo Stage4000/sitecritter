@@ -39,7 +39,8 @@ $currentListPath = $filteredPath . ($before === null ? '' : ($filterQuery === ''
         <form class="site-filter-toolbar" method="get" action="<?= e($articlesPath) ?>" role="search" aria-label="Filter article drafts">
             <div class="site-filter-field">
                 <label for="article-title-search">Search saved titles or summaries</label>
-                <input class="form-control" id="article-title-search" type="search" name="q" maxlength="80" value="<?= e($titleSearch) ?>">
+                <input class="form-control" id="article-title-search" type="search" name="q" maxlength="80" value="<?= e($titleSearch) ?>" aria-describedby="article-reference-help">
+                <p class="small mb-0" id="article-reference-help">For an exact article number, enter # followed by its number, for example #123.</p>
             </div>
             <div class="site-filter-field">
                 <label for="article-topic-filter">Topic</label>
@@ -114,6 +115,7 @@ $currentListPath = $filteredPath . ($before === null ? '' : ($filterQuery === ''
                         <a class="site-link" href="<?= e($articlesPath . '/time-preview?article=' . (int)$item['id']) ?>" aria-label="Review saved time plan: <?= e($draftTitle) ?>">Review saved time plan</a>
                     </section>
                 <?php endif; ?>
+                <p class="small text-muted mb-0 mt-2">Article #<?= (int) $item['id'] ?></p>
                 <?php if ($savedSummary !== ''): ?>
                     <p class="mt-2 mb-1 text-break"><?= e($savedSummary) ?></p>
                 <?php endif; ?>
