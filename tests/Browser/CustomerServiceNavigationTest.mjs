@@ -1276,3 +1276,18 @@ test('review saved invoice charges and return to the exact invoice without JavaS
     assert.equal(await page.locator('#invoice-130').count(),1);
     assert.equal(await page.locator('#invoice-129').count(),0);
 });
+
+
+test('paid renewal keeps invoice and service restoration separate at 320px without JavaScript',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
+    await page.goto(origin+'/billing/invoices/131');
+    await page.getByRole('heading',{name:'Invoice #131',exact:true}).waitFor();
+    const service=page.getByRole('region',{name:'Service after renewal'});
+    assert.match(await service.innerText(),/Restoration is in progress.*may still be unavailable/);
+    const link=service.getByRole('link',{name:'Open service #11',exact:true});
+    assert.equal(await link.getAttribute('href'),'/services/11');
+    assert.equal(await page.locator('main form').count(),0);
+    await fits(page);
+    await follow(page,link,origin+'/services/11');
+    await page.getByRole('heading',{name:'First email service',exact:true}).first().waitFor();
+});
