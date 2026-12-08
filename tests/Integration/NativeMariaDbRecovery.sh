@@ -53,4 +53,4 @@ export RECOVERY_TEST_PASSWORD=recovery-fixture-only
 export PYTHONDONTWRITEBYTECODE=1
 python3 -I /source/tests/Integration/NativeMariaDbRecoveryTest.py
 test "$(ss -ltnH | awk '{print $4}')" = 127.0.0.1:3307
-echo 'PASS: five MariaDB recovery cases with real Apache/FPM HTTP, separate fixture UIDs, grant denials and no automatic replay; no platform activation'
+echo 'PASS: six MariaDB recovery cases with real Apache/FPM HTTP, separate fixture UIDs, grant denials and no automatic replay; no platform activation'

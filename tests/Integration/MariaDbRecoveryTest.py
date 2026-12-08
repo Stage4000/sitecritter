@@ -58,6 +58,17 @@ def kill_checkpoint(package, receipt, attempt, credentials, database, expected, 
                      lambda: assert_rows(credentials, database, expected), checkpoint)
 
 
+def hold_before_import(package, receipt, attempt, credentials, database, expected, ready, release):
+    def checkpoint(phase):
+        if phase == "files_staged":
+            ready.set()
+            if not release.wait(20):
+                raise TimeoutError("Restore fixture was not released")
+
+    recovery.restore(package, receipt, recovery.TENANT, attempt, credentials, database,
+                     lambda: assert_rows(credentials, database, expected), checkpoint)
+
+
 def assert_rows(credentials, database, expected):
     if rows(credentials, database) != expected:
         raise ValueError("Database differs from pre-backup checkpoint")
@@ -296,6 +307,59 @@ class MariaDbRecoveryTest(unittest.TestCase):
             self.restore()
         self.assertEqual([], sql(self.target_user, "SHOW TABLES", self.target_db))
         self.assertFalse((self.attempt / "published").exists())
+
+    def test_second_worker_cannot_change_claimed_files_or_database(self):
+        ready = multiprocessing.Event()
+        release = multiprocessing.Event()
+        worker = multiprocessing.Process(target=hold_before_import, args=(
+            self.package, self.receipt, self.attempt, self.target_user, self.target_db,
+            self.expected, ready, release))
+
+        def snapshot():
+            return {
+                path.relative_to(self.attempt).as_posix(): path.read_bytes()
+                for path in self.attempt.rglob("*") if path.is_file()
+            }
+
+        worker.start()
+        try:
+            self.assertTrue(ready.wait(15), "First worker did not stage restore files")
+            self.assertTrue(worker.is_alive())
+            original = snapshot()
+            self.assertEqual(self.source_bytes, {
+                name: integrity.digest(original["stage/" + name]) for name in self.source_bytes
+            })
+            self.assertEqual({"state": "staging", "automatic_retry": False}, self.state())
+
+            # Use the real restore entry point, not restore(), whose test wrapper
+            # checks SQL first. The claimant must refuse before any effects.
+            with self.assertRaises(FileExistsError) as rejected:
+                recovery.restore(self.package, self.receipt, recovery.TENANT, self.attempt,
+                                 self.target_user, self.target_db,
+                                 lambda: self.fail("Second worker verified the database"))
+            self.assertEqual(self.attempt, Path(rejected.exception.filename))
+            self.assertEqual(original, snapshot())
+            self.assertFalse((self.attempt / "published").exists())
+            self.assertEqual([], sql(self.target_user, "SHOW TABLES", self.target_db))
+
+            release.set()
+            worker.join(15)
+            self.assertEqual(0, worker.exitcode)
+        finally:
+            release.set()
+            if worker.is_alive():
+                worker.kill()
+                worker.join(5)
+            if not worker.is_alive():
+                worker.close()
+
+        self.assertEqual(self.expected, rows(self.target_user, self.target_db))
+        self.assertEqual("verified_synthetic_mariadb_fixture", self.state()["state"])
+        self.assertEqual(self.source_bytes, {
+            name: integrity.digest((self.attempt / "published" / name).read_bytes())
+            for name in self.source_bytes
+        })
+        self.assertFalse((self.attempt / "stage").exists())
 
     def test_killed_after_database_commit_stays_uncertain_without_replay(self):
         parent, child = multiprocessing.Pipe()

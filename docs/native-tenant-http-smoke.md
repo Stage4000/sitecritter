@@ -8,10 +8,11 @@ The first smoke step is a native **component** test, not a clean-host/systemd in
 
 ## Apache/FPM recovery component rehearsal
 
-The same workflow also runs the five existing `MariaDbRecoveryTest.py` cases in a
+The same workflow also runs the six `MariaDbRecoveryTest.py` cases in a
 second fresh network-none container. Capture/import, receipt/archive validation,
 relational checkpoint comparisons, corrupt/missing/truncated archives, partial SQL,
-foreign-schema denial and SIGKILL-after-import/no-replay assertions are reused.
+foreign-schema denial, live-claim contention and SIGKILL-after-import/no-replay
+assertions are reused.
 The HTTP adapter serves the verified original and restored application copies
 through the repository's unchanged FPM pool and Apache vhost renderers, with only
 the outer vhost address translated to loopback. Source and restored requests run
