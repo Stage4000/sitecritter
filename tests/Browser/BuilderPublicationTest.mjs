@@ -279,3 +279,44 @@ test('Builder page filters reset from an empty result without navigation', async
  assert.equal(reads,1);
  assert.equal(page.url(),url);
 });
+
+test('Builder page filters submit and reopen the same private results on a phone without JavaScript', async t=>{
+ const call=bridge(t),ctx=await browser.newContext({viewport:{width:320,height:850},javaScriptEnabled:false});
+ t.after(()=>ctx.close());
+ const base='https://platform.example.test/services/10/builder';
+ const seen=[];
+ await ctx.route('**/*',async route=>{
+   const request=route.request(),url=new URL(request.url());
+   if(url.hostname==='cdn.jsdelivr.net')return route.fulfill({contentType:'text/css',body:bootstrap});
+   if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:styles});
+   if(['block-studio.css','panel-product.css'].includes(url.pathname.split('/').pop())){
+     return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url),'utf8')});
+   }
+   if(url.pathname.startsWith('/assets/')||url.pathname==='/favicon.ico')return route.fulfill({status:204});
+   assert.equal(url.origin+url.pathname,base);assert.equal(request.method(),'GET');
+   const result=await call({method:'GET',path:url.pathname,query:Object.fromEntries(url.searchParams)});
+   seen.push(result);return route.fulfill({status:result.status,contentType:'text/html',body:result.body});
+ });
+ const page=await ctx.newPage();await page.goto(base);
+ const initial=seen[0], rows=page.locator('.builder-page-row:visible');
+ assert.ok(await rows.count()>1);
+ const search=page.getByLabel('Find by title or slug',{exact:true});
+ const quality=page.getByLabel('Draft quality',{exact:true});
+ await search.fill('contact');await quality.selectOption('warnings');
+ const expected=base+'?page_search=contact&page_quality=warnings#builder-pages-heading';
+ await Promise.all([page.waitForURL(expected),page.getByRole('button',{name:'Apply page filters'}).press('Enter')]);
+ assert.equal(await rows.count(),1);assert.match(await rows.first().innerText(),/Contact/);
+ assert.equal(await page.locator('#builder-pages-heading').evaluate(el=>el===document.activeElement),true);
+ await page.reload();
+ assert.equal(await search.inputValue(),'contact');assert.equal(await quality.inputValue(),'warnings');assert.equal(await rows.count(),1);
+ await search.fill('unknown-page');
+ await page.getByRole('button',{name:'Apply page filters'}).press('Enter');
+ await page.getByRole('status').filter({hasText:'No pages match these filters.'}).waitFor();
+ assert.equal(await rows.count(),0);
+ await Promise.all([page.waitForURL(base+'#builder-pages-heading'),page.getByRole('link',{name:'Clear filters',exact:true}).press('Enter')]);
+ assert.equal(await search.inputValue(),'');assert.ok(await rows.count()>1);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ for(const result of seen){assert.deepEqual(result.pages,initial.pages);assert.equal(result.audits,initial.audits);assert.deepEqual(result.selected,initial.selected);}
+ const denied=await call({method:'GET',path:'/services/10/builder',query:{page_search:'contact',page_quality:'warnings'},customer:2});
+ assert.notEqual(denied.status,200);
+});
