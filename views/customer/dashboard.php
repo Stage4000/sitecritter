@@ -439,7 +439,23 @@ $nextAction += [
                                             }
                                             ?>
                                             <?php if ($checkoutNotice !== null): ?>
+                                                <?php
+                                                $savedSetup = null;
+                                                if (!$inCustomerSupport && $invoice['status'] === 'paid' && $invoice['order_type'] === 'initial'
+                                                    && (int) ($invoice['billed_service_id'] ?? 0) > 0) {
+                                                    $savedSetup = match ($invoice['billed_service_status'] ?? null) {
+                                                        'queued' => 'Service setup is queued. There is no need to pay this invoice again.',
+                                                        'provisioning' => 'Service setup is in progress.',
+                                                        'runtime_ready' => 'Setup is prepared, but public access is still on hold.',
+                                                        'active' => 'The service is marked active. Open the service to see its current access details.',
+                                                        'suspending', 'suspended', 'reactivating' => 'Service access is on hold. Open the service to review its status.',
+                                                        'failed' => 'Setup needs attention. Contact support with this invoice number before placing another order.',
+                                                        default => 'The saved service status does not confirm that setup has started yet.',
+                                                    };
+                                                }
+                                                ?>
                                                 <p class="small bg-body-tertiary border rounded p-2 mb-0" role="status"><?= e($checkoutNotice) ?></p>
+                                                <?php if ($savedSetup !== null): ?><p class="small mb-0"><?= e($savedSetup) ?></p><?php endif; ?>
                                             <?php endif; ?>
                                             <?php if ($invoice['status'] === 'waived'): ?>
                                                 <p class="small mb-0">No payment was collected for this invoice. Future invoices follow your normal plan terms.</p>

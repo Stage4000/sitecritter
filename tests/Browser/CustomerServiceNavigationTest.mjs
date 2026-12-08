@@ -726,6 +726,26 @@ test('a Stripe return finds an older saved invoice without treating the URL as p
     await fits(page);
 });
 
+test('a paid initial invoice explains the exact saved setup stage at 320px without JavaScript', async t => {
+    const {page} = await environment(t, {width:320,javascript:false,invoiceHistory:true});
+    for (const [state,message] of [
+        ['queued','Service setup is queued. There is no need to pay this invoice again.'],
+        ['runtime_ready','Setup is prepared, but public access is still on hold.'],
+        ['failed','Setup needs attention. Contact support with this invoice number before placing another order.'],
+    ]) {
+        await page.goto(origin+'/dashboard?checkout_invoice=101&payment=success&checkout_setup_fixture='+state+'#invoice-101');
+        const row = page.locator('#invoice-101');
+        assert.equal(await row.getByRole('status').innerText(),'Payment confirmed. This invoice is paid.');
+        assert.equal(await row.getByText(message,{exact:true}).count(),1);
+        assert.equal(await row.getByRole('link',{name:'Studio hosting',exact:true}).getAttribute('href'),'/services/10');
+        assert.equal(await row.getByRole('button',{name:'Pay with Stripe'}).count(),0);
+        await fits(page);
+    }
+    await page.goto(origin+'/dashboard?checkout_invoice=130&payment=success&checkout_setup_fixture=failed#invoice-130');
+    assert.equal(await page.locator('#invoice-130').getByText(/Payment has not been confirmed yet/).count(),1);
+    assert.equal(await page.getByText(/Setup needs attention/).count(),0);
+});
+
 test('active custom hosting links to recorded health without implying a live site or requiring Builder',async t=>{
     const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
     await page.goto(origin+'/services/13?domain_search=FIRST#website');
