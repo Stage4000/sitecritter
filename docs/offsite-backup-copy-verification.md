@@ -7,6 +7,14 @@ retrieve a production backup or a successful restore. A verified copy does
 not change the receipt's status; a copy marked **Needs review** still needs
 operator reconciliation.
 
+## Encrypted envelope format
+
+The existing uploader writes a version 1 AES-256-GCM envelope. Unlocking an
+envelope requires the exact version and algorithm, the expected backup context,
+a 12-byte IV and the complete 16-byte authentication tag. Fields use canonical
+base64. Uploads already use this format; validating it does not change the
+encryption key, rewrite saved copies, or enable any decrypt/restore command.
+
 Keep `SITECRITTER_PRIVATE_OFFSITE_COPY_VERIFY` off by default. For a disposable
 fixture, use a local MariaDB Unix socket and a dedicated account with
 `SELECT` only on `backups` and `backup_offsite_replications`. Set

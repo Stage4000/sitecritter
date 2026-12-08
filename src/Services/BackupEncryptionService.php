@@ -9,6 +9,10 @@ use RuntimeException;
 class BackupEncryptionService
 {
     private const CIPHER = 'aes-256-gcm';
+    private const VERSION = 1;
+    private const AAD = 'unified-hosting-backup';
+    private const IV_BYTES = 12;
+    private const TAG_BYTES = 16;
 
     public function __construct(private readonly string $rawKey)
     {
@@ -22,9 +26,8 @@ class BackupEncryptionService
         self::assertSupported();
 
         $key = $this->normalizedKey();
-        $iv = \random_bytes(12);
+        $iv = \random_bytes(self::IV_BYTES);
         $tag = '';
-        $aad = 'unified-hosting-backup';
         $ciphertext = \openssl_encrypt(
             $plaintext,
             self::CIPHER,
@@ -32,7 +35,8 @@ class BackupEncryptionService
             OPENSSL_RAW_DATA,
             $iv,
             $tag,
-            $aad
+            self::AAD,
+            self::TAG_BYTES
         );
 
         if ($ciphertext === false) {
@@ -40,9 +44,9 @@ class BackupEncryptionService
         }
 
         return [
-            'version' => 1,
+            'version' => self::VERSION,
             'algorithm' => self::CIPHER,
-            'aad' => \base64_encode($aad),
+            'aad' => \base64_encode(self::AAD),
             'iv' => \base64_encode($iv),
             'tag' => \base64_encode((string) $tag),
             'ciphertext' => \base64_encode($ciphertext),
@@ -56,24 +60,28 @@ class BackupEncryptionService
     {
         self::assertSupported();
 
-        $key = $this->normalizedKey();
-        $iv = \base64_decode((string) ($payload['iv'] ?? ''), true);
-        $tag = \base64_decode((string) ($payload['tag'] ?? ''), true);
-        $aad = \base64_decode((string) ($payload['aad'] ?? ''), true);
-        $ciphertext = \base64_decode((string) ($payload['ciphertext'] ?? ''), true);
+        if (count($payload) !== 6 || ($payload['version'] ?? null) !== self::VERSION
+            || ($payload['algorithm'] ?? null) !== self::CIPHER) {
+            throw new RuntimeException('Encrypted backup payload is invalid.');
+        }
 
-        if (!is_string($iv) || !is_string($tag) || !is_string($aad) || !is_string($ciphertext)) {
+        $iv = self::decodeField($payload['iv'] ?? null);
+        $tag = self::decodeField($payload['tag'] ?? null);
+        $aad = self::decodeField($payload['aad'] ?? null);
+        $ciphertext = self::decodeField($payload['ciphertext'] ?? null);
+
+        if (strlen($iv) !== self::IV_BYTES || strlen($tag) !== self::TAG_BYTES || $aad !== self::AAD) {
             throw new RuntimeException('Encrypted backup payload is invalid.');
         }
 
         $plaintext = \openssl_decrypt(
             $ciphertext,
             self::CIPHER,
-            $key,
+            $this->normalizedKey(),
             OPENSSL_RAW_DATA,
             $iv,
             $tag,
-            $aad
+            self::AAD
         );
 
         if ($plaintext === false) {
@@ -81,6 +89,15 @@ class BackupEncryptionService
         }
 
         return $plaintext;
+    }
+
+    private static function decodeField(mixed $value): string
+    {
+        $decoded = is_string($value) ? \base64_decode($value, true) : false;
+        if ($decoded === false || \base64_encode($decoded) !== $value) {
+            throw new RuntimeException('Encrypted backup payload is invalid.');
+        }
+        return $decoded;
     }
 
     public static function isSupported(): bool
