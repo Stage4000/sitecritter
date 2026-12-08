@@ -813,9 +813,35 @@ class AdminController
             return $guard;
         }
 
+        if ($request->input('view') === 'registrar-holds') {
+            return $this->registrarHoldQueue($request);
+        }
         return $this->app->render('admin/jobs', [
             'jobs' => $this->app->queue()->recent(50),
         ]);
+    }
+
+    /** Read-only; reached after the admin guard on the existing jobs route. */
+    private function registrarHoldQueue(Request $request): Response
+    {
+        $before = \App\Services\CustomerSupportGrants::id($request->input('before'));
+        $status = 200;
+        $notice = '';
+        $holds = ['rows'=>[], 'nextBefore'=>null];
+        if ($request->input('before') !== null && $before === null) {
+            $status = 422;
+            $notice = 'That page link is invalid. Open the newest registrar holds.';
+        } else {
+            try {
+                $holds = (new RegistrarOperationLedger($this->app->db()->pdo()))->unresolvedPage($before);
+            } catch (\RuntimeException) {
+                $status = 503;
+                $notice = 'Saved registrar holds are unavailable. Try again later before relying on this list.';
+            }
+        }
+        return $this->app->render('admin/jobs', ['jobs'=>[], 'registrarHolds'=>$holds,
+            'registrarHoldBefore'=>$before, 'registrarHoldNotice'=>$notice], $status)
+            ->withHeaders(['Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer']);
     }
 
     /**

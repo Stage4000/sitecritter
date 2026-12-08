@@ -153,4 +153,22 @@ $run('Service deletion retains history and the unresolved global hold for operat
     $ledger = new RegistrarOperationLedger($pdo);$ledger->hold(registrar_ledger_claim($app));$pdo->exec('DELETE FROM services WHERE id=1');
     test_assert_throws(static fn () => $ledger->hold(registrar_ledger_claim($app, registrar_ledger_payload(service: 2))), RuntimeException::class, 'domain already held');test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM domain_registrar_operations')->fetchColumn());
 });
+$run('Retained registrar triage pages exact saved rows and withholds an orphan on a real ledger', static function ($app, PDO $pdo): void {
+    $ledger = new RegistrarOperationLedger($pdo);
+    for ($id=1; $id<=14; $id++) {
+        $name = 'triage-' . $id . '.example.test';
+        $ledger->hold(registrar_ledger_claim($app, registrar_ledger_payload('domain.register', $name)));
+    }
+    $pdo->exec("UPDATE domain_registrar_operations SET state='uncertain' WHERE id=13; DELETE FROM jobs WHERE id=14");
+    $select = 'SELECT id,job_id,state,active_domain,revision FROM domain_registrar_operations ORDER BY id';
+    $before = $pdo->query($select)->fetchAll(PDO::FETCH_ASSOC);
+    $page = $ledger->unresolvedPage(null);
+    test_assert_same(range(14,3),array_column($page['rows'],'operationId'));
+    test_assert_same(['operationId'=>14,'state'=>'unverified','jobId'=>null,'domain'=>null],$page['rows'][0]);
+    test_assert_same(['operationId'=>13,'state'=>'uncertain','jobId'=>13,'domain'=>'triage-13.example.test'],$page['rows'][1]);
+    test_assert_same(3,$page['nextBefore']);
+    test_assert_same([2,1],array_column($ledger->unresolvedPage(3)['rows'],'operationId'));
+    test_assert_same($before,$pdo->query($select)->fetchAll(PDO::FETCH_ASSOC));
+    test_assert_same([], $app->messages->notifications);
+});
 echo 'Passed: ' . $passed . "; Failed: 0 (real disposable MariaDB ledger locks; no registrar calls or account/grant creation)\n";
