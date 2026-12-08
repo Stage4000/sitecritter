@@ -48,6 +48,22 @@ return [
         test_assert_same('all',CertificateExpiryQueue::filter('unknown'));
         test_assert_true(!str_contains(json_encode($listing, JSON_THROW_ON_ERROR),'never disclose'));
     },
+    'Near-term expiry review separates expired records and caps the exact UTC ten-day window' => static function () use ($fixture): void {
+        $pdo = $fixture();
+        $insert = $pdo->prepare("INSERT INTO certificates VALUES (?,1,11,'right.example','active','acme-dns01-certbot','2026-11-01 00:00:00',?,NULL)");
+        foreach (['2026-12-07 21:59:59','2026-12-07 22:00:00','2026-12-07 22:00:01','2026-12-17 22:00:00','2026-12-17 22:00:01'] as $i => $expires) {
+            $insert->execute([$i+1,$expires]);
+        }
+        $pdo->exec('PRAGMA query_only=ON');
+        $now = new DateTimeImmutable('2026-12-07 14:00:00-08:00');
+        $filter = CertificateExpiryQueue::filter('next-10-days');
+        test_assert_same('next-10-days',$filter);
+        $near = CertificateExpiryQueue::listing($pdo,$now,1,$filter);
+        test_assert_same([3,4],array_column($near['records'],'id'));
+        test_assert_same(2,CertificateExpiryQueue::count($pdo,$now,$filter));
+        test_assert_same([false,false],array_column($near['records'],'expired'));
+        test_assert_same([1,2],array_column(CertificateExpiryQueue::listing($pdo,$now,1,'expired')['records'],'id'));
+    },
     'Expiry review shows the latest failed renewal from the exact job and clears it after success' => static function () use ($fixture): void {
         $pdo = $fixture();
         $pdo->exec("INSERT INTO certificates VALUES
@@ -192,6 +208,11 @@ return [
             test_assert_true(str_contains($filteredHtml,'view=renewal-failed" aria-current="page">Latest renewal failed'));
             test_assert_true(str_contains($filteredHtml,'/admin/jobs/33'));
             test_assert_true(!str_contains($html,'PRIVATE DIAGNOSTIC') && !str_contains($html,'<form'));
+            $urgent = $controller->index(new App\Http\Request('GET','/admin/certificates/expiring',['view'=>'next-10-days'],[],'',[],[],[]));
+            $urgentHtml = (new ReflectionProperty($urgent,'body'))->getValue($urgent);
+            test_assert_true(str_contains($urgentHtml,'view=next-10-days" aria-current="page">Expiring within 10 days'));
+            test_assert_true(str_contains($urgentHtml,'not a renewal schedule'));
+            test_assert_true(!str_contains($urgentHtml,'/admin/services/1#certificate-9'));
             test_assert_same('private, no-store',(new ReflectionProperty($response,'headers'))->getValue($response)['Cache-Control']);
         } finally {
             if ($original===null) {unset($_SESSION);}
