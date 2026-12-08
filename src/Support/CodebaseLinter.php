@@ -27,7 +27,7 @@ class CodebaseLinter
     }
 
     /**
-     * @return array<mixed>
+     * @return list<array{type:'php'|'shell',path:string,relative_path:string}>
      */
     public function discoverTargets(): array
     {
@@ -122,7 +122,7 @@ class CodebaseLinter
         $phpTargets = array_filter($targets, static fn (array $target): bool => $target['type'] === 'php');
         $batchResults = [];
         foreach (array_chunk($phpTargets, 48, true) as $chunk) {
-            $paths = array_column($chunk, 'path');
+            $paths = array_values(array_map(static fn (array $target): string => $target['path'], $chunk));
             if (array_sum(array_map(strlen(...), $paths)) > 12000) {
                 continue; // Bound command length, including on Windows.
             }
@@ -132,8 +132,9 @@ class CodebaseLinter
             if (!$batch['success'] || $lines !== $expected) {
                 continue;
             }
-            foreach (array_keys($chunk) as $line => $key) {
-                $batchResults[$key] = ['success'=>true, 'relative_path'=>$chunk[$key]['relative_path'], 'output'=>$expected[$line]];
+            foreach ($chunk as $key => $target) {
+                $batchResults[$key] = ['success'=>true, 'relative_path'=>$target['relative_path'],
+                    'output'=>'No syntax errors detected in ' . $target['path']];
             }
         }
 
