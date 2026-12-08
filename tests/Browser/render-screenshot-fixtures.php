@@ -62,6 +62,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $metrics = array_fill_keys(['customers','services','unpaid_invoices','overdue_invoices','queued_jobs','mailboxes','subscriptions','pending_domains','expiring_registered_domains','failed_mailboxes','queued_notifications','failed_notifications','unconfirmed_notifications','expiring_certificates','open_operator_alerts'], 0);
     $base = ['app' => $app, 'service' => $service, 'services' => [], 'plans' => [$plan], 'email_parent_services' => [],
         'jobs' => [$job], 'job' => $job, 'alerts' => [], 'entries' => [], 'customers' => [],
+        'jobStatuses' => ['queued'=>'Queued','running'=>'Running','completed'=>'Completed','failed'=>'Failed'],
         'customer' => ['name' => 'Synthetic Customer', 'billing_email' => 'billing@example.invalid', 'services' => [], 'domains' => [], 'invoices' => [], 'subscriptions' => []],
         'metrics' => $metrics, 'invoices' => [], 'notifications' => [], 'subscriptions' => [], 'mailbox_metrics' => [], 'stripe_checkout_enabled' => false,
         'onboarding' => ['completed' => 0, 'total' => 1, 'progress' => 0, 'status_label' => 'Fixture: public delivery held', 'steps' => []],
