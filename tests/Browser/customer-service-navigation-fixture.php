@@ -254,6 +254,7 @@ while (($line = fgets(STDIN)) !== false) {
                 $data['mail_action_feedback'] = ['section'=>'business-email','type'=>'success','message'=>'Mailbox password updated.','mailbox_id'=>128];
             }
         }
+        $data['showSavedEmailInventory'] = ($query['inventory_fixture'] ?? null) === 'owner';
         $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null, $query['mailbox_state'] ?? null, $query['mailbox_domain'] ?? null, $query['mailbox_page'] ?? null, $data['mail_action_feedback']['mailbox_id'] ?? null);
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
             'domainSearch' => $domainSearch, 'connectedDomains' => $connectedDomains,

@@ -856,6 +856,27 @@ test('domain tasks show saved state first and keep DNS and HTTPS tools directly 
     await fits(page);
 });
 
+test('direct owners can open the saved email inventory download on a 320px no-JavaScript screen',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11?inventory_fixture=owner#business-email');
+    const summary=page.locator('summary').filter({hasText:'Download saved email inventory'});
+    const download=page.getByRole('link',{name:'Download email inventory (JSON)',exact:true});
+    assert.equal(await download.count(),0);
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await summary.locator('..').evaluate(el=>el.open),true);
+    assert.ok((await download.boundingBox()).height>=44);
+    assert.equal(await download.getAttribute('href'),'/services/11?download_email_inventory=1');
+    assert.match(await summary.locator('..').innerText(),/does not include messages or passwords/);
+    await page.keyboard.press('Tab');
+    assert.equal(await download.evaluate(el=>el===document.activeElement),true);
+    await fits(page);
+    await page.goto(origin+'/services/11#business-email');
+    assert.equal(await summary.count(),0);
+    await page.goto(origin+'/services/10?inventory_fixture=owner#business-email');
+    assert.equal(await summary.count(),0);
+});
+
 test('mailbox shortcuts guide a first setup and bypass setup for experienced customers',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/12#business-email');
