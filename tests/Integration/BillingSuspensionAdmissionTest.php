@@ -109,6 +109,15 @@ try {
     $app->billing()->handleCollectionsSweep();
     test_assert_same('suspending',$status(8)); test_assert_same(2,$jobs());
     echo "[PASS] The actual collections sweep queues its qualifying email fixture only once\n";
+    $seed(9);
+    $pdo->exec("UPDATE services SET service_type='website_hosting',status='runtime_ready' WHERE id=9");
+    test_assert_same(true,$admit($app,9,9));
+    test_assert_same(false,$admit($other,9,9));
+    test_assert_same('suspending',$status(9)); test_assert_same(3,$jobs());
+    $heldJob = json_decode((string)$pdo->query("SELECT payload_json FROM jobs WHERE type='service.suspend' ORDER BY id DESC LIMIT 1")->fetchColumn(),true,16,JSON_THROW_ON_ERROR);
+    test_assert_same(['service_id'=>9,'expected_customer_id'=>1,
+        'reason'=>'Automatic billing suspension for overdue invoice #9.','overdue_invoice_id'=>9],$heldJob);
+    echo "[PASS] A runtime-ready website queues one exact overdue suspension without invoking a runtime worker\n";
 } finally {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     if (isset($second) && $second->inTransaction()) { $second->rollBack(); }

@@ -1372,6 +1372,12 @@ class BillingService
 
     private function queueBillingSuspensions(): void
     {
+        $this->collectBillingSuspensions($this->admitBillingSuspension(...));
+    }
+
+    /** @param callable(int, int, int, int): bool $admit */
+    private function collectBillingSuspensions(callable $admit): void
+    {
         $graceDays = max(0, (int) $this->app->config('billing.suspension_grace_days', 7));
         $statement = $this->app->db()->query(
             "SELECT DISTINCT i.id AS invoice_id, oi.service_id
@@ -1412,7 +1418,7 @@ class BillingService
                 }
             }
 
-            if ($this->admitBillingSuspension($serviceId, (int) $candidate['invoice_id'], (int) $service['customer_id'], $graceDays)) {
+            if ($admit($serviceId, (int) $candidate['invoice_id'], (int) $service['customer_id'], $graceDays)) {
                 $queuedServiceIds[$serviceId] = true;
             }
         }
