@@ -59,6 +59,15 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
                             }) ?></dd>
                         <?php endforeach; ?>
                     </dl>
+                    <?php if (is_string($savedConnectionObservation['tlsExpiresAt'] ?? null)): ?>
+                        <p class="small mb-2">The certificate seen during this check expires
+                            <time datetime="<?= e($savedConnectionObservation['tlsExpiresAt']) ?>"><?= e(str_replace(['T','Z'], [' ',' UTC'], $savedConnectionObservation['tlsExpiresAt'])) ?></time>.
+                            This does not confirm which certificate visitors get now.</p>
+                        <?php if ($savedConnectionObservation['tlsExpiryAttention'] ?? false): ?>
+                            <p class="small mb-2"><strong>Review HTTPS now.</strong> The date is within a day or has passed.
+                                <a class="health-next" href="<?= e($connectionUrl) ?>">Check website connection again</a></p>
+                        <?php endif; ?>
+                    <?php endif; ?>
                     <?php if ($connectionRecordUrl !== null): ?>
                         <a class="health-next" href="<?= e($connectionRecordUrl) ?>">Review saved check #<?= (int) $connectionRecordId ?></a>
                     <?php endif; ?>

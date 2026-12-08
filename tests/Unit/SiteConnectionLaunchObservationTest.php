@@ -30,6 +30,26 @@ return [
             test_assert_same(1, $fixture->observer->calls);
         } finally { $fixture->close(); }
     },
+    'launch overview flags a fresh observed HTTPS expiry at one day but not stale observations' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            $fixture->prepare();
+            $fixture->observer->mode('passed');
+            $fixture->observer->result['tlsExpiresAt'] = '2030-04-11T10:00:01Z';
+            $fixture->check();
+            $before = $fixture->service()->launchObservation(1, 10, 1);
+            test_assert_same('2030-04-11T10:00:01Z', $before['tlsExpiresAt']);
+            test_assert_same(false, $before['tlsExpiryAttention']);
+            $fixture->advance(1);
+            test_assert_same(true, $fixture->service()->launchObservation(1, 10, 1)['tlsExpiryAttention']);
+            $fixture->advance(900);
+            $stale = $fixture->service()->launchObservation(1, 10, 1);
+            test_assert_same(true, $stale['stale']);
+            test_assert_same($before['tlsExpiresAt'], $stale['tlsExpiresAt']);
+            test_assert_same(false, $stale['tlsExpiryAttention']);
+            test_assert_same(1, $fixture->observer->calls);
+        } finally { $fixture->close(); }
+    },
     'launch overview rejects foreign service and old domain, holds and replaced file' => static function (): void {
         $fixture = new SiteConnectionFixture();
         try {
