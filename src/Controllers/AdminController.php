@@ -977,7 +977,7 @@ class AdminController
     }
 
     /**
-     * @return array<mixed>
+     * @return array<mixed>|Response
      */
     private function requireAdmin(): array|Response
     {
