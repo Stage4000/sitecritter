@@ -29,9 +29,14 @@ outside this read-only screen and their live-provider acceptance is not claimed.
   as a record time, never as a successful HTTPS connection. Simulated issuance
   cannot establish live health. Issuance older than 24 hours is stale unless a more
   urgent saved certificate condition applies. A matching active primary-domain
-  certificate expiring within the same 30-day window as the staff queue shows its
-  saved UTC expiry and links directly to the certificate for renewal review.
-  A saved expiry date is not evidence of the certificate served to visitors.
+  certificate expiring within 30 days shows its saved UTC expiry and exact
+  record. For active certificates managed by the configured ACME provider,
+  that notice explains whether the configured renewal window has opened.
+  Routine expiry information is not a launch blocker. A saved failure, expired
+  record, or at most one day remaining still warrants review. If automatic
+  management cannot be established from configuration, the early reminder
+  remains. This does not establish a running worker, successful renewal, or
+  the certificate served to visitors. The staff review window is unchanged.
 - Publication shows saved drafts, pending work, failures and explicit withdrawal.
   The withdrawal record carries its own label and timestamp. A saved published
   flag leaves live delivery unknown. A saved publication over 24 hours old is stale.
