@@ -481,10 +481,25 @@ class CustomerController
             : null;
 
         $showServiceInvoices = !$this->app->auth()->inCustomerSupport();
-        $rawPaidCoverage = $showServiceInvoices && \App\Services\PlatformSuperAdmin::isDirectSession()
-            && $service['service_type'] === 'website_hosting'
-            ? RawHostingCoverageSummary::latestForWebsite($this->app->db()->pdo(), (int) $user['customer_id'], (int) $service['id'])
-            : null;
+        $rawPaidCoverage = null;
+        if ($showServiceInvoices && \App\Services\PlatformSuperAdmin::isDirectSession()
+            && $service['service_type'] === 'website_hosting') {
+            // Only raw prepaid websites need a second billing lookup. The
+            // scoped ledger query also rechecks this marker before displaying anything.
+            $events = $service['events'] ?? null;
+            $rawMarkers = 0;
+            if (is_array($events)) {
+                foreach ($events as $event) {
+                    if (is_array($event) && ($event['event_type'] ?? null) === 'raw_hosting_prepaid') {
+                        $rawMarkers++;
+                    }
+                }
+            }
+            if ($rawMarkers === 1) {
+                $rawPaidCoverage = RawHostingCoverageSummary::latestForWebsite(
+                    $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
+            }
+        }
 
         $response = $this->app->render('customer/service-detail', [
             'rawPaidCoverage' => $rawPaidCoverage,
