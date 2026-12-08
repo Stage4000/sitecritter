@@ -144,7 +144,7 @@ final class SiteConnectionController
 
     private function service(): SiteConnectionService { return $this->connection ?? new SiteConnectionService($this->app); }
 
-    /** @param array<string,mixed> $workspace */
+    /** @param array<array-key,mixed> $workspace */
     private function screen(array $workspace, int $status = 200, ?string $notice = null, bool $paused = false, bool $historyOpen = false): Response
     {
         return new Response($this->app->view()->render('customer/site-connection', ['connectionWorkspace' => $workspace, 'connectionNotice' => $notice, 'connectionPaused' => $paused, 'connectionHistoryOpen' => $historyOpen]), $status, self::HEADERS + ['Content-Type' => 'text/html; charset=utf-8']);

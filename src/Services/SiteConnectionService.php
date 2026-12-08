@@ -120,20 +120,20 @@ final class SiteConnectionService
             if ($blocked === null && $active !== null && $active['state'] === 'checking') { $blocked = 'check_in_progress'; }
             if ($blocked === null && $limited) { $blocked = 'rate_limit'; }
             if ($blocked === null && $next !== null && $next > $now) { $blocked = 'cooldown'; }
-            $history = [];
-            if (!$currentHistory || $matching) {
-                $historySql = "SELECT * FROM site_connection_operations WHERE service_id=? AND customer_id=? AND operation='check'";
-                $historyParameters = [$service,$customer];
-                if ($currentHistory) {
-                    $historySql .= ' AND target_binding=? AND challenge_id=? AND challenge_version=? AND domain_id=? AND hostname=?';
-                    array_push($historyParameters, $scope['binding'], $head['challenge_id'], $head['challenge_version'], $head['domain_id'], $head['hostname']);
-                }
-                if ($before !== null) {
-                    $historySql .= ' AND id<?';
-                    $historyParameters[] = $before;
-                }
-                $history = $this->query($historySql . ' ORDER BY id DESC LIMIT 21', $historyParameters)->fetchAll(PDO::FETCH_ASSOC);
+            $historySql = "SELECT * FROM site_connection_operations WHERE service_id=? AND customer_id=? AND operation='check'";
+            $historyParameters = [$service,$customer];
+            if ($currentHistory && $head !== null && $matching) {
+                $historySql .= ' AND target_binding=? AND challenge_id=? AND challenge_version=? AND domain_id=? AND hostname=?';
+                array_push($historyParameters, $scope['binding'], $head['challenge_id'], $head['challenge_version'], $head['domain_id'], $head['hostname']);
+            } elseif ($currentHistory) {
+                // No current matching file: do not fall back to historical results.
+                $historySql .= ' AND 1=0';
             }
+            if ($before !== null) {
+                $historySql .= ' AND id<?';
+                $historyParameters[] = $before;
+            }
+            $history = $this->query($historySql . ' ORDER BY id DESC LIMIT 21', $historyParameters)->fetchAll(PDO::FETCH_ASSOC);
             $nextBefore = count($history)>20 ? (int)$history[19]['id'] : null;
             $history = array_map(fn (array $row): array => $this->observation($row,$scope['binding'],$head),array_slice($history,0,20));
             $finished = $matching ? $this->query(
