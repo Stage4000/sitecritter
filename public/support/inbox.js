@@ -8,8 +8,11 @@ let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch
 let transcriptMayDownload=false;
 let ticketDirty=false,ticketConflict=false,editVersion=0;
 let notificationProblem=false,deviceCursor='',deviceBusy=false,deviceReadVersion=0;
-let notificationGeneration=0,visibleNotification=null;
+let notificationGeneration=0,visibleNotification=null,visibleNotificationTicket=null;
+let alertAudience='all',alertAudienceScope=null;
 let hoursScope=null,scheduledHours=null;
+const notificationPauseMilliseconds=30*60*1000;
+let notificationPauseUntil=0;
 let filterScope=null,savedQueueFilters=null;
 let moreHistoryRequest=null;
 let inboxBefore=0,nextInboxBefore=0,inboxStatus='',inboxSearch='',inboxAssignment='',inboxReading='',inboxOrder='';
@@ -57,12 +60,13 @@ async function loadInbox(){
  if(generation!==epoch)return;
  const changedUser=activeUser&&activeUser!==Number(result.user_id);
  if(changedUser)clearPrivate('Select a ticket');
- activeUser=Number(result.user_id);loadQuietHours();
+ activeUser=Number(result.user_id);loadQuietHours();loadAlertAudience();
  if(loadSavedQueueFilters())return loadInbox();
  transcriptMayDownload=result.persistent===false;
  $('download-ticket-transcript').hidden=!transcriptMayDownload;
  $('ticket-transcript-help').hidden=!transcriptMayDownload;
  if(notify&&Notification.permission!=='granted')stopNotifications('Browser permission was removed. The inbox still receives updates.');
+ if(visibleNotificationTicket!==null&&alertAudience==='mine'&&!result.tickets.some(ticket=>ticket.id===visibleNotificationTicket&&mayAlertFor(ticket)))closeNotification();
  choices('workspace',result.workspaces,'Choose a support workspace',changedUser);if(changedUser)$('workspace').value=String(workspace);
  choices('assigned',result.agents,'Unassigned',changedUser);
  selfAssignmentControl();
@@ -85,13 +89,13 @@ async function loadInbox(){
   const arrived=booted&&isUnread&&unread>Number(previous??0);
   if(isUnread)unreadTickets++;
   if(arrived)newUnreadTickets++;
-  if(arrived&&!notificationsQuiet()&&notify&&Notification.permission==='granted'){
+  if(arrived&&mayAlertFor(ticket)&&!notificationsQuiet()&&notify&&Notification.permission==='granted'){
    // No message body, requester name or subject on the lock screen.
    try{
     closeNotification();
     const boundWorkspace=workspace,boundUser=activeUser,boundGeneration=notificationGeneration;
     const n=new Notification('SiteCritter support',{body:'Your support inbox has new activity.',tag:'sc-support-inbox'});
-    visibleNotification=n;
+    visibleNotification=n;visibleNotificationTicket=ticket.id;
     n.onclick=()=>{
      if(visibleNotification!==n||!notify||notificationsQuiet()||Notification.permission!=='granted'||workspace!==boundWorkspace||
       activeUser!==boundUser||notificationGeneration!==boundGeneration)return;
@@ -291,7 +295,7 @@ $('workspace-form').onsubmit=async e=>{
  if(!canLeave()){$('workspace').value=workspace?String(workspace):'';return}
  batchTriage.clearPrivate();
  stopNotifications();clearUnreadState();clearSavedQueueFilterView();
- clearQuietHoursView();
+ clearQuietHoursView();clearAlertAudience();
  clearSearch();clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';inboxOrder='';$('ticket-order').value='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();clearHistoryPage();$('body').value='';$('internal').checked=false;updateReplyMode();$('subject').textContent='Select a ticket';$('ticket-reference').textContent='';$('ticket-reference').hidden=true;resetTicketHandoff();
@@ -376,7 +380,7 @@ function deviceControls(result){
 }
 function clearPrivate(heading,forgetLink=true){
  stopNotifications();clearUnreadState();clearSavedQueueFilterView();
- clearQuietHoursView();
+ clearQuietHoursView();clearAlertAudience();
  batchTriage.clearPrivate();
  if(forgetLink)clearTicketLink();
  if($('support-configuration'))$('support-configuration').hidden=true;
@@ -500,9 +504,29 @@ function scheduledQuiet(){
  const local=new Date();
  return inQuietHours(scheduledHours,local.getHours()*60+local.getMinutes());
 }
-function notificationsQuiet(){return quiet||scheduledQuiet()}
+function temporarilyPaused(){return notificationPauseUntil>Date.now()}
+function notificationsQuiet(){return quiet||temporarilyPaused()||scheduledQuiet()}
+function renderNotificationPause(){
+ const paused=temporarilyPaused();
+ if(!paused)notificationPauseUntil=0;
+ const container=$('temporary-alert-pause'),button=$('pause-browser-alerts'),status=$('pause-browser-alerts-status');
+ if(!container||!button||!status)return;
+ container.hidden=!hoursScope;
+ const label=paused?'End 30-minute pause':'Pause alerts for 30 minutes';
+ const message=paused?'Browser alerts are paused. Inbox updates and unread counts still arrive.':'No temporary pause. Quiet mode and scheduled quiet hours still apply.';
+ if(button.textContent!==label)button.textContent=label;
+ if(status.textContent!==message)status.textContent=message;
+}
+const alertPauseButton=$('pause-browser-alerts');
+if(alertPauseButton)alertPauseButton.onclick=()=>{
+ if(!hoursScope)return;
+ if(temporarilyPaused()){notificationPauseUntil=0}
+ else{notificationPauseUntil=Date.now()+notificationPauseMilliseconds;closeNotification()}
+ renderNotificationPause();
+};
 function refreshQuietHours(){
  if(!hoursScope)return;
+ renderNotificationPause();
  const muted=scheduledQuiet();
  if(muted)closeNotification();
  const text=!scheduledHours?'No quiet hours set.':muted
@@ -512,7 +536,8 @@ function refreshQuietHours(){
  if(status.textContent!==text)status.textContent=text;
 }
 function clearQuietHoursView(){
- hoursScope=null;scheduledHours=null;
+ hoursScope=null;scheduledHours=null;notificationPauseUntil=0;
+ renderNotificationPause();
  $('quiet-hours').hidden=true;$('quiet-hours-start').value='';$('quiet-hours-end').value='';
  $('quiet-hours-status').textContent='';$('quiet-hours-error').textContent='';
 }
@@ -550,8 +575,31 @@ $('clear-quiet-hours').onclick=()=>{
  $('quiet-hours-error').textContent='';
  refreshQuietHours();
 };
+function mayAlertFor(ticket){
+ return alertAudience==='all'||(activeUser>0&&Number(ticket.assigned_user_id)===activeUser);
+}
+function clearAlertAudience(){
+ alertAudienceScope=null;alertAudience='all';
+ $('alert-audience').hidden=true;$('alert-audience-choice').value='all';
+}
+function loadAlertAudience(){
+ if(!Number.isSafeInteger(workspace)||workspace<1||!Number.isSafeInteger(activeUser)||activeUser<1){
+  clearAlertAudience();return;
+ }
+ const scope='sc-support:alert-audience:v1:'+activeUser+':'+workspace;
+ if(alertAudienceScope===scope)return;
+ clearAlertAudience();alertAudienceScope=scope;
+ try{if(sessionStorage.getItem(scope)==='mine')alertAudience='mine'}catch{/* The in-memory default remains available. */}
+ $('alert-audience-choice').value=alertAudience;$('alert-audience').hidden=false;
+}
+$('alert-audience-choice').onchange=()=>{
+ if(!alertAudienceScope)return;
+ alertAudience=$('alert-audience-choice').value==='mine'?'mine':'all';
+ closeNotification();
+ try{sessionStorage.setItem(alertAudienceScope,alertAudience)}catch{/* The current window still uses the choice. */}
+};
 function closeNotification(){
- const previous=visibleNotification;visibleNotification=null;
+ const previous=visibleNotification;visibleNotification=null;visibleNotificationTicket=null;
  if(previous){try{previous.close()}catch{/* The inbox remains the fallback. */}}
 }
 function stopNotifications(message='Notifications are off for this window.'){

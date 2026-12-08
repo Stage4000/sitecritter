@@ -7,43 +7,73 @@ namespace App\Services;
 /** Deliberately small projection of one recorded observation, not a live check. */
 final class SiteConnectionSummary
 {
+    /**
+     * @param array<string,mixed> $observation
+     * @return array{hostname:string,recorded:string,prior:bool,stale:bool,steps:list<array{label:string,status:string,next:?string,anchor:string}>}
+     */
+    public static function details(array $observation): array
+    {
+        $hostname = is_string($observation['hostname'] ?? null) ? $observation['hostname'] : '';
+        $steps = [];
+        foreach ([
+            'dns' => ['Public DNS', 'Review the primary domain setup and nameservers.', '#domains'],
+            'tls' => ['HTTPS connection', 'Review the certificate and hostname in HTTPS details.', '#ssl'],
+            'content' => ['Verification file', 'Review the current file instructions and make the file directly available over HTTPS.', '/connection#connection-file-instructions'],
+        ] as $kind => [$label, $next, $anchor]) {
+            $state = self::stepState($observation[$kind] ?? null);
+            $steps[] = [
+                'label' => $label,
+                'status' => match ($state) {
+                    'passed' => 'Passed',
+                    'failed' => 'Needs attention',
+                    'not_checked' => 'Not checked',
+                    default => 'Unavailable',
+                },
+                'next' => $state !== 'passed' ? $next : null,
+                'anchor' => $anchor,
+            ];
+        }
+        return [
+            'hostname' => preg_match('/\A[a-z0-9.-]{1,253}\z/D', $hostname) === 1 ? $hostname : 'Unavailable',
+            'recorded' => self::time($observation['completedAt'] ?? null),
+            'prior' => ($observation['matchesCurrentTarget'] ?? false) !== true,
+            'stale' => ($observation['isStale'] ?? false) === true,
+            'steps' => $steps,
+        ];
+    }
+
     /** @param array<string,mixed> $observation */
     public static function text(array $observation): string
     {
-        $hostname = $observation['hostname'] ?? null;
-        $target = is_string($hostname) && preg_match('/\A[a-z0-9.-]{1,253}\z/D', $hostname) === 1
-            ? $hostname : 'Unavailable';
+        $summary = self::details($observation);
         $lines = [
             'SiteCritter website connection summary',
-            'Website: ' . $target,
-            'Recorded: ' . self::time($observation['completedAt'] ?? null),
+            'Website: ' . $summary['hostname'],
+            'Recorded: ' . $summary['recorded'],
             'Saved observation only; this does not confirm current availability or launch readiness.',
         ];
-        if (($observation['matchesCurrentTarget'] ?? false) !== true) {
+        if ($summary['prior']) {
             $lines[] = 'This check belongs to an earlier target or verification file.';
         }
-        if (($observation['isStale'] ?? false) === true) {
+        if ($summary['stale']) {
             $lines[] = 'This observation is over 15 minutes old. Check again when ready.';
         }
         $lines[] = '';
-        foreach ([
-            'dns' => ['Public DNS', 'Review the primary domain setup and nameservers.'],
-            'tls' => ['HTTPS connection', 'Review the certificate and hostname in HTTPS details.'],
-            'content' => ['Verification file', 'Review the current file instructions and make the file directly available over HTTPS.'],
-        ] as $kind => [$label, $next]) {
-            $part = $observation[$kind] ?? [];
-            $state = is_array($part) ? ($part['state'] ?? null) : null;
-            $lines[] = $label . ': ' . match ($state) {
-                'passed' => 'Passed',
-                'failed' => 'Needs attention',
-                'not_checked' => 'Not checked',
-                default => 'Unavailable',
-            };
-            if ($state !== 'passed') {
-                $lines[] = 'Next step: ' . $next;
+        foreach ($summary['steps'] as $step) {
+            $lines[] = $step['label'] . ': ' . $step['status'];
+            if ($step['next'] !== null) {
+                $lines[] = 'Next step: ' . $step['next'];
             }
         }
         return implode("\n", $lines) . "\n";
+    }
+
+    private static function stepState(mixed $part): string
+    {
+        if (!is_array($part) || !is_string($part['state'] ?? null)) {
+            return '';
+        }
+        return $part['state'];
     }
 
     private static function time(mixed $value): string

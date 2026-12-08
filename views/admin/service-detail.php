@@ -214,24 +214,51 @@
             <div class="card table-card mt-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3">SSL certificates</h2>
+                    <p class="small text-muted">These are saved certificate records, not a check of live HTTPS.</p>
+                    <?php $certificateNow = new DateTimeImmutable('now', new DateTimeZone('UTC')); ?>
                     <div class="vstack gap-3">
                         <?php if (!$service['certificates']): ?>
                             <p class="text-muted mb-0">No certificates requested.</p>
                         <?php endif; ?>
                         <?php foreach ($service['certificates'] as $certificate): ?>
-                            <div id="certificate-<?= (int) ($certificate['id'] ?? 0) ?>" class="border rounded p-3 bg-white">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
+                            <?php
+                            $certificateId = \App\Services\CustomerSupportGrants::id($certificate['id'] ?? null);
+                            $certificateName = $certificate['common_name'] ?? null;
+                            $certificateName = is_string($certificateName) && filter_var($certificateName, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) !== false
+                                ? $certificateName : 'Hostname unavailable';
+                            $certificateIssuer = \App\Services\CertificateEvidence::issuer($certificate['provider'] ?? null);
+                            $issued = \App\Support\SavedTimestamp::parse($certificate['issued_at'] ?? null);
+                            $expires = \App\Support\SavedTimestamp::parse($certificate['expires_at'] ?? null);
+                            $issuedWindow = $certificateIssuer === 'issued' && $issued !== null && $expires !== null && $expires > $issued;
+                            $certificateState = match ($certificate['status'] ?? null) {
+                                'pending' => 'Pending', 'failed' => 'Failed', 'expired' => 'Expired on record',
+                                'active' => match (true) {
+                                    $certificateIssuer === 'simulated' => 'Simulation only',
+                                    $certificateIssuer !== 'issued' => 'Issuer unverified',
+                                    !$issuedWindow => 'Expiry unknown',
+                                    $expires <= $certificateNow => 'Expired on record',
+                                    default => 'Recorded active',
+                                },
+                                default => 'Status unavailable',
+                            };
+                            $certificateStyle = match ($certificateState) {'Recorded active'=>'active','Failed','Expired on record'=>'failed',default=>'pending'};
+                            $certificateFailure = \App\Services\CertificateEvidence::staffFailure($certificate['status'] ?? null, $certificate['last_error'] ?? null);
+                            ?>
+                            <div<?= $certificateId !== null ? ' id="certificate-' . $certificateId . '" tabindex="-1"' : '' ?> class="border rounded p-3 bg-white">
+                                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
                                     <div>
-                                        <div class="fw-semibold"><?= e($certificate['common_name']) ?></div>
-                                        <div class="small text-muted"><?= e($certificate['provider']) ?></div>
+                                        <div class="fw-semibold text-break"><?= e($certificateName) ?></div>
+                                        <div class="small text-muted"><?= $certificateId === null ? 'Certificate reference unavailable' : 'Certificate #' . $certificateId ?></div>
                                     </div>
-                                    <span class="<?= e(status_class($certificate['status'])) ?>"><?= e($certificate['status']) ?></span>
+                                    <span class="<?= e(status_class($certificateStyle)) ?>"><?= e($certificateState) ?></span>
                                 </div>
-                                <?php if ($certificate['issued_at']): ?>
-                                    <div class="small text-muted">Issued <?= e((string) $certificate['issued_at']) ?>, expires <?= e((string) $certificate['expires_at']) ?></div>
+                                <?php if ($issuedWindow): ?>
+                                    <p class="small mb-2">Saved issuance: <?= e($issued->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC') ?>.
+                                        Saved expiry: <?= e($expires->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC') ?>.</p>
                                 <?php endif; ?>
-                                <?php if ($certificate['last_error']): ?>
-                                    <div class="small text-danger"><?= e($certificate['last_error']) ?></div>
+                                <?php if ($certificateFailure !== null): ?>
+                                    <p class="small mb-1"><strong><?= $certificateState === 'Failed' ? 'Certificate request needs review.' : 'Latest certificate update needs review.' ?></strong> <?= e($certificateFailure['reason']) ?></p>
+                                    <p class="small mb-0"><?= e($certificateFailure['next']) ?> Saved records do not verify live HTTPS.</p>
                                 <?php endif; ?>
                             </div>
                         <?php endforeach; ?>
@@ -241,7 +268,18 @@
 
             <div class="card table-card mt-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Backups</h2>
+                    <h2 class="h5 mb-3" id="saved-backups" tabindex="-1">Backups</h2>
+                    <?php if (isset($localBackupVerification)): ?>
+                        <section class="border rounded p-3 mb-3" aria-labelledby="local-backup-verification">
+                            <h3 class="h6" id="local-backup-verification" tabindex="-1">Local check for backup #<?= (int) $localBackupVerification['reference'] ?></h3>
+                            <p class="mb-1"><?= e(match ($localBackupVerification['status']) {
+                                'matched' => 'The local file matches the saved size and checksum.',
+                                'unverified' => 'The local file could not be verified. It may be missing, changed, or lack usable verification details.',
+                                default => 'No completed backup with that reference is available in this service history.',
+                            }) ?></p>
+                            <p class="small text-muted mb-0">Read-only check. This does not test a restore, verify a remote copy, or change the website.</p>
+                        </section>
+                    <?php endif; ?>
                     <p class="small text-muted"><?= e(\App\Services\BackupRecoveryScope::DESCRIPTION) ?></p>
                     <?php
                     $offsiteVisibleBackupIds = array_fill_keys(array_column($service['backups'], 'id'), true);
@@ -289,6 +327,11 @@
                                 <?php endif; ?>
                                 <?php if ($backup['last_error']): ?>
                                     <div class="small text-danger"><?= e($backup['last_error']) ?></div>
+                                <?php endif; ?>
+                                <?php if (isset($offsiteCopyReview) && $backup['status'] === 'completed'): ?>
+                                    <p class="mb-2 mt-2"><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
+                                        href="/admin/services/<?= (int) $service['id'] ?>?verify_saved_backup=<?= (int) $backup['id'] ?>#local-backup-verification"
+                                        aria-label="Verify local file for backup #<?= (int) $backup['id'] ?>">Verify local backup file</a></p>
                                 <?php endif; ?>
                                 <?php if ($legacyRestore && $backup['status'] === 'completed' && !\App\Services\BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)): ?>
                                     <p class="small text-warning mt-2 mb-0">Verification metadata unavailable. Create a new backup before restoring.</p>

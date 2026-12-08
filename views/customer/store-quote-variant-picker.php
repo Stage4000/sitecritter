@@ -1,7 +1,8 @@
 <?php
 $choiceSearch = $choiceSearch ?? '';
 $choiceSearchInvalid = $choiceSearchInvalid ?? false;
-$quotePrefillQuery = isset($quotePrefillQuantity) ? ['quantity' => $quotePrefillQuantity] : [];
+$productListContext = $productListContext ?? [];
+$quotePrefillQuery = (isset($quotePrefillQuantity) ? ['quantity' => $quotePrefillQuantity] : []) + $productListContext;
 $choiceSearchQuery = ($choiceSearch === '' ? [] : ['q'=>$choiceSearch]) + $quotePrefillQuery;
 $choiceFormQuery = array_filter(['choices_before'=>$before, 'choices_q'=>$choiceSearch === '' ? null : $choiceSearch], static fn ($value): bool => $value !== null) + $quotePrefillQuery;
 $choiceQuery = $choiceFormQuery === [] ? '' : '?' . http_build_query($choiceFormQuery, '', '&', PHP_QUERY_RFC3986);
@@ -13,11 +14,15 @@ $newestChoices = $productPath . '/quote' . ($choiceSearchQuery === [] ? '' : '?'
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <div class="d-flex flex-wrap gap-2 mb-3">
         <a class="site-link" href="<?= e($productPath) ?>">Back to product draft</a>
+        <?php if (isset($productListReturnPath)): ?><a class="site-link" href="<?= e($productListReturnPath) ?>">Back to product results</a><?php endif; ?>
         <a class="site-link" href="<?= e($quotesPath) ?>">Checkout drafts</a>
     </div>
     <h2 class="h4 mb-1"><?= e($product['name']) ?></h2>
     <p class="text-muted"><?= e($product['price_usd']) ?> USD per unit</p>
     <form method="get" action="<?= e($productPath . '/quote') ?>" class="card card-body mb-3" role="search" aria-label="Find quote variants">
+        <?php foreach ($productListContext as $key => $value): ?>
+            <input type="hidden" name="<?= e($key) ?>" value="<?= e((string) $value) ?>">
+        <?php endforeach; ?>
         <?php if (isset($quotePrefillQuantity)): ?><input type="hidden" name="quantity" value="<?= e($quotePrefillQuantity) ?>"><?php endif; ?>
         <label class="form-label" for="quote-choice-search">Find an available variant by name or SKU</label>
         <input class="form-control mb-2" style="min-height:44px" type="search" id="quote-choice-search" name="q" maxlength="80" value="<?= e($choiceSearch) ?>"<?= $choiceSearchInvalid ? ' aria-invalid="true"' : '' ?>>

@@ -4,10 +4,21 @@
 <h2>Choose up to 24 existing images</h2><p>Search and browse while keeping your selection. The next step captures the current defaults before you start editing.</p>
 <form method="post" action="<?= e($basePath) ?>"><?= csrf_input() ?>
 <?php foreach($selectedIds as $descriptionId): if(!in_array($descriptionId,$visibleIds,true)): ?><input type="hidden" name="selected[]" value="<?= (int)$descriptionId ?>"><?php endif;endforeach; ?>
-<div class="description-search"><label for="description-search">Search image names and descriptions</label><input class="form-control" id="description-search" name="q" value="<?= e($search) ?>"><button class="btn btn-outline-primary" name="action" value="browse">Find images</button></div>
+<div class="description-search">
+    <label for="description-search">Search image names and descriptions</label>
+    <input class="form-control" id="description-search" name="q" value="<?= e($search) ?>">
+    <label for="description-default-filter">Default description</label>
+    <select class="form-select" id="description-default-filter" name="default_description" aria-describedby="description-default-filter-help">
+        <?php foreach ([''=>'All defaults','blank'=>'Blank defaults','written'=>'Written defaults'] as $filterValue=>$filterLabel): ?>
+            <option value="<?= e($filterValue) ?>"<?= ($defaultDescription??'')===$filterValue?' selected':'' ?>><?= e($filterLabel) ?></option>
+        <?php endforeach; ?>
+    </select>
+    <p class="small mb-0" id="description-default-filter-help">This checks the library default, not every use of an image. A blank default can be right for a decorative image.</p>
+    <button class="btn btn-outline-primary" name="action" value="browse">Find images</button>
+</div>
 <p role="status"><?= count($selectedIds) ?> selected on this website.</p>
 <ul class="description-grid"><?php foreach($assets as $descriptionAsset): ?><li class="description-card"><?php if($descriptionAsset['available']): ?><img src="<?= e('/services/'.(int)$service['id'].'/media/'.(int)$descriptionAsset['id'].'/image') ?>" width="320" height="200" alt="" loading="lazy"><?php else: ?><p>Image preview unavailable</p><?php endif; ?><label class="description-select"><input type="checkbox" name="selected[]" value="<?= (int)$descriptionAsset['id'] ?>"<?= in_array($descriptionAsset['id'],$selectedIds,true)?' checked':'' ?>> <?= e($descriptionAsset['original_name']) ?></label><p>Default: <?= e($descriptionAsset['alt_text']!==''?$descriptionAsset['alt_text']:'Blank (decorative default)') ?></p></li><?php endforeach; ?></ul>
-<?php if($assets===[]): ?><p>No images match this search. Try a shorter name or return to the newest images.</p><?php endif; ?>
+<?php if($assets===[]): ?><p>No images match these filters. Try a shorter search or choose All defaults.</p><?php endif; ?>
 <div class="description-actions"><button class="btn btn-primary" name="action" value="edit">Edit selected descriptions</button><?php if($nextBefore!==null): ?><button class="btn btn-outline-secondary" name="before" value="<?= (int)$nextBefore ?>">Older images</button><?php endif; ?><button class="btn btn-outline-secondary" name="action" value="browse">Newest images</button></div>
 </form>
 <?php else: ?>

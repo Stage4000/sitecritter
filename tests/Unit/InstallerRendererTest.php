@@ -33,6 +33,7 @@ return [
             'ssl_provider' => 'acme_dns01',
             'ssl_acme_email' => 'ops@company.test',
             'ssl_dns_credentials_file' => '/etc/letsencrypt/rfc2136.ini',
+            'backup_offsite_sftp_known_hosts' => '/etc/sitecritter/offsite_known_hosts',
             'seed_admin_email' => 'admin@company.test',
             'seed_admin_password' => 'ChangeMe123!',
             'stripe_secret_key' => 'sk_test_123',
@@ -48,6 +49,7 @@ return [
         test_assert_true(str_contains($env, 'SSL_ACME_EMAIL="ops@company.test"'));
         test_assert_true(str_contains($env, 'SSL_DNS_CREDENTIALS_FILE="/etc/letsencrypt/rfc2136.ini"'));
         test_assert_true(str_contains($env, 'DB_DSN="mysql:host=127.0.0.1;port=3306;dbname=unified_hosting;charset=utf8mb4"'));
+        test_assert_true(str_contains($env, 'BACKUP_OFFSITE_SFTP_KNOWN_HOSTS="/etc/sitecritter/offsite_known_hosts"'));
         test_assert_true(!str_contains($env, 'SEED_'));
         test_assert_true(!str_contains($env, 'ChangeMe123!'));
         test_assert_true(str_contains($env, 'STRIPE_SECRET_KEY="sk_test_123"'));

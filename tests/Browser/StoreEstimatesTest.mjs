@@ -76,6 +76,37 @@ function noCommerce(state){
     assert.equal(Number(state.website_store_variants[0].stock_quantity),8);
 }
 
+test('quantity preview keeps exact cents separate from saved totals and performs no write',{timeout:45000},async t=>{
+    const {page,fixture,posts}=await environment(t,320,true,true);
+    await seed(fixture); await create(page);
+    await add(page,'Office mug','Blue','2'); await add(page,'Pen',null,'3');
+    const counter=posts.length;
+    const preview=page.locator('#estimate-quantity-preview');
+    const saved=page.getByRole('region',{name:'Saved working item total',exact:true});
+    await saved.getByText('40.10 USD',{exact:true}).waitFor();
+    const mug=page.getByLabel('Quantity for Office mug · Blue',{exact:true});
+    const pen=page.getByLabel('Quantity for Pen',{exact:true});
+    await mug.fill('3'); await pen.fill('4');
+    await preview.getByText(/Unsaved quantity preview: 60.10 USD/).waitFor();
+    await saved.getByText('40.10 USD',{exact:true}).waitFor();
+    assert.equal(posts.length,counter);
+    await pen.fill('1.5');
+    assert.match(await preview.innerText(),/positive whole quantity/);
+    const max=BigInt(await page.locator('[data-estimate-preview]').getAttribute('data-maximum-quantity'));
+    await pen.fill((max + 1n).toString());
+    assert.match(await preview.innerText(),/within the supported limits/);
+    await mug.fill('0003'); await pen.fill('4');
+    await preview.getByText(/Unsaved quantity preview: 60.10 USD/).waitFor();
+    await mug.fill('2'); await pen.fill('3');
+    assert.ok(await preview.isHidden());
+    await fits(page);
+    const savedCatalog=await fixture({method:'POST',path:base+'/products/2',form:{...product,name:'Pen',sku:'PEN',price:'0.20',revision:'1'}});
+    assert.equal(savedCatalog.status,302);
+    await page.reload();
+    await pen.fill('4');
+    assert.match(await preview.innerText(),/Review changed or unavailable item terms/);
+    assert.equal(posts.length,counter);
+});
 for(const [width,javascript,dark] of [[390,false,false],[1440,true,true]])test(`guided multi-item working and immutable copy workflow at ${width}px JS ${javascript}`,{timeout:90000},async t=>{
     const {page,fixture,responses}=await environment(t,width,javascript,dark);await seed(fixture);await create(page);
     await add(page,'Office mug','Blue','2');await add(page,'Pen',null,'3');

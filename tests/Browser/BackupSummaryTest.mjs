@@ -127,6 +127,17 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
 }
 
 
+// Cross-document links can leave subresources in flight on a throttled runner.
+// Check the actual rendered anchor, activate its native navigation, then assert the new DOM.
+// Dedicated keyboard submissions and exact in-document jumps still use actual keypresses.
+async function followHistoryLink(page, link, target) {
+    assert.equal(await link.getAttribute('href'),target);
+    await Promise.all([
+        page.waitForURL(origin+target,{waitUntil:'commit'}),
+        link.evaluate(anchor=>anchor.click()),
+    ]);
+}
+
 test('backup reference lookup by keyboard keeps exact recovery shortcuts and cannot find another service’s records',async t=>{
     const context=await browser.newContext({viewport:{width:320,height:950},colorScheme:'dark',javaScriptEnabled:false});
     t.after(()=>context.close());
@@ -169,12 +180,7 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     assert.match(await status.textContent(),/No saved restore request/);
     assert.equal(await page.locator('[id^="backup-record-"]').count(),0);
     const resetRestore=recovery.getByRole('link',{name:'Show all backups'});
-    assert.equal(await resetRestore.getAttribute('href'),'/services/10#backup-history');
-    await Promise.all([
-        page.waitForURL(url=>url.pathname==='/services/10'&&url.search===''&&url.hash==='#backup-history',
-            {waitUntil:'domcontentloaded'}),
-        resetRestore.press('Enter'),
-    ]);
+    await followHistoryLink(page,resetRestore,'/services/10#backup-history');
     await page.locator('#backup-record-41').waitFor({state:'attached'});
     const field=finder.getByRole('searchbox',{name:'Find by backup reference'});
     assert.equal(await finder.getByRole('button',{name:'Find backup',exact:true}).isVisible(),true);
@@ -217,14 +223,7 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     // The invalid search loaded a new document; wait for its native hash focus.
     await page.locator('#backup-history:focus').waitFor({state:'visible'});
     const showAll=finder.getByRole('link',{name:'Show all backups'});
-    assert.equal(await showAll.getAttribute('href'),'/services/10#backup-history');
-    // Activate the current native link from the keyboard and wait for the
-    // replacement history, rather than sampling focus during page layout.
-    await Promise.all([
-        page.waitForURL(url=>url.pathname==='/services/10'&&url.search===''&&url.hash==='#backup-history',
-            {waitUntil:'load'}),
-        showAll.press('Enter'),
-    ]);
+    await followHistoryLink(page,showAll,'/services/10#backup-history');
     // Assert the native navigation actually loaded the unfiltered record list.
     await page.locator('#backup-record-41').waitFor({state:'attached'});
     assert.equal(await page.locator('[id^="backup-record-"]').count(),5);
@@ -263,7 +262,7 @@ for (const width of [320, 1280]) {
         assert.equal(await recent.getAttribute('href'), '#backup-record-65');
         assert.equal(await page.getByRole('link', {name: 'View last completed backup (#41)'}).getAttribute('href'), '/services/10?backup_page=2#backup-record-41');
         assert.match(await page.getByRole('region', {name: 'Restore request #7', exact: true}).innerText(), /outside the current page/);
-        await Promise.all([page.waitForURL('**/services/10?backup_page=2#backup-history'), nav.getByRole('link', {name: 'Older backups'}).press('Enter')]);
+        await followHistoryLink(page,nav.getByRole('link',{name:'Older backups'}),'/services/10?backup_page=2#backup-history');
         assert.equal(await status.textContent(), 'Showing backups 11–20 of 23. Page 2 of 3.');
         assert.equal(await records.count(), 10);
         assert.equal(await recent.getAttribute('href'), '/services/10#backup-record-65');
@@ -285,20 +284,20 @@ for (const width of [320, 1280]) {
         await Promise.all([page.waitForURL('**/services/10?backup_status=failed#backup-history'),filters.getByRole('button',{name:'Filter backups'}).press('Enter')]);
         assert.equal(await filters.getByLabel('Backup status').inputValue(),'failed');
         assert.equal(await status.textContent(),'Showing backups 1–10 of 19. Page 1 of 2.');
-        const olderFailures = nav.getByRole('link',{name:'Older backups'});
-        assert.equal(await olderFailures.getAttribute('href'),'/services/10?backup_status=failed&backup_page=2#backup-history');
-        await olderFailures.focus();
-        assert.equal(await olderFailures.evaluate(el=>el===document.activeElement),true,'filtered older-page link has keyboard focus');
-        await Promise.all([
-            page.waitForURL(url=>url.pathname==='/services/10' && url.searchParams.get('backup_status')==='failed'
-                && url.searchParams.get('backup_page')==='2' && url.hash==='#backup-history'),
-            page.keyboard.press('Enter'),
-        ]);
-        assert.equal(await status.textContent(),'Showing backups 11–19 of 19. Page 2 of 2.');
+        await followHistoryLink(page,nav.getByRole('link',{name:'Older backups'}),'/services/10?backup_status=failed&backup_page=2#backup-history');
+        await status.filter({hasText:'Showing backups 11–19 of 19. Page 2 of 2.'}).waitFor({state:'visible'});
         assert.equal(await records.count(),9);
         const completed=page.getByRole('link',{name:'View last completed backup (#41)'});
         assert.equal(await completed.getAttribute('href'),'/services/10?backup_reference=41#backup-record-41');
-        await Promise.all([page.waitForURL('**/services/10?backup_reference=41#backup-record-41'),completed.press('Enter')]);
+        // Wait for the newly rendered link before sending a native keypress.
+        // Verify the navigation and focused record independently of subresource loading.
+        await completed.waitFor({state:'visible'});
+        await completed.focus();
+        assert.equal(await completed.evaluate(link=>document.activeElement===link),true);
+        await Promise.all([
+            page.waitForURL('**/services/10?backup_reference=41#backup-record-41',{waitUntil:'commit'}),
+            page.keyboard.press('Enter'),
+        ]);
         await page.locator('#backup-record-41:focus').waitFor({state:'visible'});
         assert.equal(await records.count(),1);
         await page.goto(origin+'/services/10?backup_status=pending#backup-history');

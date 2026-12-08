@@ -13,6 +13,21 @@ use InvalidArgumentException;
  */
 final class ForumReadingSearch
 {
+    public const PAGE_SIZE = 12;
+
+    public static function page(mixed $input): int
+    {
+        if ($input === null) {
+            return 1;
+        }
+        $maximum = (int) ceil(ForumPublicationSnapshot::MAX_THREADS / self::PAGE_SIZE);
+        if (!is_string($input) || strlen($input) > strlen((string) $maximum)
+            || preg_match('/\A[1-9][0-9]*\z/', $input) !== 1 || (int) $input > $maximum) {
+            throw new InvalidArgumentException('This discussion page is not available. Start again from the first page.');
+        }
+        return (int) $input;
+    }
+
     public static function normalize(mixed $input): string
     {
         if ($input === null) {

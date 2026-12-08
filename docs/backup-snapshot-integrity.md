@@ -15,3 +15,27 @@ The [restore execution claim](restore-execution-admission.md) serializes coopera
 An unkeyed checksum detects corruption relative to trusted database metadata. It is not authentication against an attacker who can change both the file and database. Trusted backup directory ownership and database permissions remain required. Offsite transport encryption is a separate existing mechanism.
 
 This increment does not expand backup coverage. Existing snapshots contain builder metadata/revisions, not complete custom PHP files, application databases, uploaded assets or mailboxes. Full hosting recovery, tenant/path checks, workload isolation and isolated appliance acceptance remain separate release gates. No live backup, restore or infrastructure activation is performed by publishing this source.
+
+## Offsite SFTP server identity
+
+Offsite replication remains disabled by default. Before an approved pilot,
+set `BACKUP_OFFSITE_SFTP_KNOWN_HOSTS` to an absolute path readable by the
+worker. The installer accepts the corresponding
+`INSTALLER_BACKUP_OFFSITE_SFTP_KNOWN_HOSTS` setting. Keep the file outside the
+web root, managed by operators and not writable by the worker. It must contain
+one plain OpenSSH known-host entry for the configured storage host: use
+`hostname key-type public-key` for TCP port 22 or
+`[hostname]:port key-type public-key` for a nondefault port. Blank lines and
+comments are fine. Do not use a general-purpose known-hosts file or a wildcard.
+Obtain the public host key through a trusted provider or administrator channel
+and verify its fingerprint independently; the application does not learn or
+replace host keys automatically.
+
+The worker refuses absent or wrong-endpoint trust before retaining a transfer
+receipt. A fresh SFTP connection verifies the configured key before sending
+credentials and payload. A transfer failure after receipt creation still
+requires operator review, even if a mismatch is suspected. A planned key
+rotation needs independently verified replacement key material; it does not
+make an ambiguous prior upload safe to retry. No live transport, offsite
+read-back or restore acceptance is implied. See
+[libcurl's SSH known-hosts option](https://curl.se/libcurl/c/CURLOPT_SSH_KNOWNHOSTS.html).

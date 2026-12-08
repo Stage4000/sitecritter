@@ -295,8 +295,7 @@ $nextAction += [
                                     <span class="<?= e(status_class($subscription['status'])) ?>"><?= e($subscription['status']) ?></span>
                                 </div>
                                 <?php require __DIR__ . '/partials/subscription-billing-rate.php'; ?>
-                                <div class="small text-muted">Current period ends <?= e((string) ($subscription['current_period_ends_at'] ?: 'not active yet')) ?></div>
-                                <div class="small text-muted">Next renewal <?= e((string) ($subscription['next_invoice_at'] ?: 'not scheduled yet')) ?></div>
+                                <?php require __DIR__ . '/partials/subscription-record-links.php'; ?>
                             </div>
                         <?php endforeach; ?>
                     </div>
@@ -399,6 +398,14 @@ $nextAction += [
                                 <?php if ($group === 'history' && $historyPage !== null && $historyPage['pages'] > 1): ?>
                                     <p class="small text-muted" role="status">Past invoices <?= $historyPage['first'] ?> to <?= $historyPage['last'] ?> of <?= $historyPage['total'] ?> matching records.</p>
                                 <?php endif; ?>
+                                <?php if ($group === 'payment' && !$inCustomerSupport && $invoiceFilter['notice'] === ''): ?>
+                                    <?php $amountsDue = \App\Services\DashboardInvoiceFilter::amountsDue($groupInvoices); ?>
+                                    <?php if ($amountsDue === null): ?>
+                                        <p class="small text-muted">A total is unavailable because a matching invoice is missing a usable saved amount or currency.</p>
+                                    <?php elseif ($amountsDue !== []): ?>
+                                        <p class="small">Total on matching unpaid and overdue invoices: <strong><?= e(implode(' · ', $amountsDue)) ?></strong></p>
+                                    <?php endif; ?>
+                                <?php endif; ?>
                                 <div class="vstack gap-3">
                                     <?php foreach ($group === 'history' && $historyPage !== null ? $historyPage['rows'] : $groupInvoices as $invoice): ?>
                                         <div class="border rounded p-3 site-dashboard-record" id="invoice-<?= (int) $invoice['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem">
@@ -413,7 +420,7 @@ $nextAction += [
                                                 </div>
                                                 <div class="site-invoice-amount">
                                                     <span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status'] === 'waived' ? 'Payment waived' : $invoice['status']) ?></span>
-                                                    <div class="fw-bold"><?= format_money($invoice['total_amount']) ?></div>
+                                                    <div class="fw-bold"><?= e(\App\Services\DashboardInvoiceFilter::invoiceAmount($invoice['total_amount'] ?? null, $invoice['currency'] ?? null) ?? 'Saved amount unavailable') ?></div>
                                                 </div>
                                             </div>
                                             <?php
@@ -432,7 +439,23 @@ $nextAction += [
                                             }
                                             ?>
                                             <?php if ($checkoutNotice !== null): ?>
+                                                <?php
+                                                $savedSetup = null;
+                                                if (!$inCustomerSupport && $invoice['status'] === 'paid' && $invoice['order_type'] === 'initial'
+                                                    && (int) ($invoice['billed_service_id'] ?? 0) > 0) {
+                                                    $savedSetup = match ($invoice['billed_service_status'] ?? null) {
+                                                        'queued' => 'Service setup is queued. There is no need to pay this invoice again.',
+                                                        'provisioning' => 'Service setup is in progress.',
+                                                        'runtime_ready' => 'Setup is prepared, but public access is still on hold.',
+                                                        'active' => 'The service is marked active. Open the service to see its current access details.',
+                                                        'suspending', 'suspended', 'reactivating' => 'Service access is on hold. Open the service to review its status.',
+                                                        'failed' => 'Setup needs attention. Contact support with this invoice number before placing another order.',
+                                                        default => 'The saved service status does not confirm that setup has started yet.',
+                                                    };
+                                                }
+                                                ?>
                                                 <p class="small bg-body-tertiary border rounded p-2 mb-0" role="status"><?= e($checkoutNotice) ?></p>
+                                                <?php if ($savedSetup !== null): ?><p class="small mb-0"><?= e($savedSetup) ?></p><?php endif; ?>
                                             <?php endif; ?>
                                             <?php if ($invoice['status'] === 'waived'): ?>
                                                 <p class="small mb-0">No payment was collected for this invoice. Future invoices follow your normal plan terms.</p>
@@ -450,6 +473,11 @@ $nextAction += [
                                                 <?php endif; ?>
                                             <?php elseif ($invoice['status'] === 'paid'): ?>
                                                 <div class="small text-muted">Paid <?= e((string) $invoice['paid_at']) ?></div>
+                                            <?php endif; ?>
+                                            <?php if (!$inCustomerSupport && \App\Services\PlatformSuperAdmin::isDirectSession()): ?>
+                                                <a class="btn btn-outline-secondary btn-sm mt-1 align-self-start" style="min-height:44px"
+                                                   href="/billing/invoices/<?= (int) $invoice['id'] ?>"
+                                                   aria-label="Review charges for invoice #<?= (int) $invoice['id'] ?>">Review charges</a>
                                             <?php endif; ?>
                                             <?php if (!$inCustomerSupport && in_array($invoice['status'], ['paid', 'waived'], true)): ?>
                                                 <a class="btn btn-outline-secondary btn-sm mt-1 align-self-start"

@@ -45,6 +45,47 @@ return [
             }
         }
     },
+    'checkout describes service setup only for a matching initial paid invoice with an exact linked service' => static function (): void {
+        $_SESSION = [];
+        $services = $subscriptions = $notifications = [];
+        $stripe_checkout_enabled = true;
+        $defaults = ['id'=>62,'order_type'=>'initial','status'=>'paid','due_at'=>'2026-12-10','total_amount'=>'19.00',
+            'paid_at'=>'2026-12-05','billed_service_id'=>10,'billed_service_name'=>'Fixture site'];
+        foreach ([
+            ['queued', 'Service setup is queued.'],
+            ['provisioning', 'Service setup is in progress.'],
+            ['runtime_ready', 'Setup is prepared, but public access is still on hold.'],
+            ['active', 'The service is marked active.'],
+            ['suspended', 'Service access is on hold.'],
+            ['failed', 'Setup needs attention.'],
+            ['PRIVATE RAW STATE', 'The saved service status does not confirm that setup has started yet.'],
+        ] as [$state, $expected]) {
+            $invoices = [['billed_service_status'=>$state] + $defaults, ['id'=>63,'billed_service_status'=>'failed'] + $defaults];
+            $checkoutReturn = ['checkout_invoice'=>'62','payment'=>'success'];
+            ob_start();
+            try { require dirname(__DIR__,2).'/views/customer/dashboard.php'; $html=(string) ob_get_contents(); }
+            finally { ob_end_clean(); }
+            test_assert_true(str_contains(strtolower($html),strtolower($expected)), $expected);
+            test_assert_true(!str_contains($html,'PRIVATE RAW STATE') && !str_contains($html,'service is live'));
+            test_assert_same($state==='failed'?1:0,substr_count($html,'Setup needs attention.'));
+        }
+        foreach ([
+            [['order_type'=>'renewal'],false,'62'],
+            [['status'=>'unpaid'],false,'62'],
+            [['status'=>'waived'],false,'62'],
+            [['billed_service_id'=>null],false,'62'],
+            [[],true,'62'],
+            [[],false,'61'],
+        ] as [$changes,$support,$returnedId]) {
+            $invoices = [$changes + ['billed_service_status'=>'failed'] + $defaults];
+            $inCustomerSupport = $support;
+            $checkoutReturn = ['checkout_invoice'=>$returnedId,'payment'=>'success'];
+            ob_start();
+            try { require dirname(__DIR__,2).'/views/customer/dashboard.php'; $html=(string) ob_get_contents(); }
+            finally { ob_end_clean(); }
+            test_assert_true(!str_contains($html,'Setup needs attention.'));
+        }
+    },
     'customer dashboard summarizes hosting service state without counting email or claiming public delivery' => static function (): void {
         $_SESSION = [];
         $subscriptions = $notifications = $invoices = $dashboard_onboarding = [];

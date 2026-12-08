@@ -492,6 +492,14 @@
                             <?php endif; ?>
                             <a class="btn btn-outline-secondary d-inline-flex align-items-center" href="#mail-connection">Mail app settings</a>
                         </div>
+                        <?php if (!empty($showSavedEmailInventory)): ?>
+                            <details class="mb-3">
+                                <summary class="d-inline-flex align-items-center" style="min-height:44px">Download saved email inventory</summary>
+                                <p class="small text-muted">The file lists saved mailbox addresses, quotas and forwarder destinations. It does not include messages or passwords. Keep it private.</p>
+                                <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
+                                   href="/services/<?= (int) $service['id'] ?>?download_email_inventory=1">Download email inventory (JSON)</a>
+                            </details>
+                        <?php endif; ?>
                         <?php require __DIR__ . '/partials/mailbox-directory.php'; ?>
                         <?php if (!$emailActive): ?>
                             <p class="text-muted mb-3">This email service must be active before you can create mailboxes. <a href="#email-setup">Review setup and billing steps</a>.</p>
@@ -578,7 +586,9 @@
 
                         <div class="vstack gap-3">
                             <h3 class="h6 mb-0" id="saved-mailboxes" tabindex="-1">Saved mailboxes</h3>
-                            <?php if (!$service['mailboxes']): ?>
+                            <?php if (!empty($emailDirectory['exactMailbox']) && !$emailDirectory['mailboxes']): ?>
+                                <p class="text-muted mb-0">No saved mailbox matches that reference on this email service.</p>
+                            <?php elseif (!$service['mailboxes']): ?>
                                 <p class="text-muted mb-0">No mailboxes created yet.</p>
                             <?php elseif (!$emailDirectory['mailboxes']): ?>
                                 <p class="text-muted mb-0">No mailboxes match these filters. Try another address or status, or show all.</p>

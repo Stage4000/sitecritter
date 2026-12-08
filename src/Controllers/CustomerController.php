@@ -376,7 +376,7 @@ class CustomerController
     /** @return list<array<mixed>> */
     private function customerInvoices(int $customer, bool $includeBilledService = true): array
     {
-        $serviceColumns = $includeBilledService ? ', s.id AS billed_service_id, s.name AS billed_service_name' : '';
+        $serviceColumns = $includeBilledService ? ', s.id AS billed_service_id, s.name AS billed_service_name, s.status AS billed_service_status' : '';
         $serviceJoin = $includeBilledService ? \App\Services\ServiceQueryService::billedInvoiceServiceJoin() : '';
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT i.*, o.order_type' . $serviceColumns . '
@@ -415,6 +415,9 @@ class CustomerController
     {
         if ($request->input('download_dns') === '1') {
             return (new SavedDnsExportController($this->app))->download($request);
+        }
+        if ($request->input('download_email_inventory') === '1') {
+            return (new SavedEmailInventoryController($this->app))->download($request);
         }
 
         $this->app->auth()->refreshUser();
@@ -483,6 +486,7 @@ class CustomerController
         return $this->app->render('customer/service-detail', [
             'mail_action_feedback' => $mailFeedback,
             'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),
+            'showSavedEmailInventory' => !$this->app->auth()->inCustomerSupport() && SiteConnectionController::canOfferWorkspace($user),
             'showServiceInvoices' => !$this->app->auth()->inCustomerSupport(),
             'savedConnectionObservation' => $savedConnectionObservation,
             'managedRenewalWindow' => $managedRenewalWindow,
@@ -498,7 +502,7 @@ class CustomerController
             'activityCategoryInput' => $request->input('activity_category'),
             'activityPageInput' => $request->input('activity_page'),
             'emailDirectoryFilters' => \App\Services\EmailDirectorySearch::apply($service, $request->input('mailbox_search'), $request->input('forwarder_search'), $request->input('mailbox_state'), $request->input('mailbox_domain'),
-                $request->input('mailbox_page'), $mailFeedback['mailbox_id'] ?? null),
+                $request->input('mailbox_page'), $mailFeedback['mailbox_id'] ?? null, $request->input('mailbox_reference')),
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
         ]);

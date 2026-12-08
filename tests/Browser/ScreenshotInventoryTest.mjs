@@ -25,13 +25,17 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     const actual = sourceInventory(root);
     const addedHtmlGets = (existsSync(resolve(root, 'src/Controllers/MediaDescriptionsController.php')) ? 2 : 0)
         + (existsSync(resolve(root, 'views/admin/certificate-expiry.php')) ? 1 : 0)
+        + (existsSync(resolve(root, 'views/admin/registrar-holds.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'src/Controllers/StoreVariantBatchesController.php')) ? 2 : 0)
         + (existsSync(resolve(root, 'src/Controllers/StoreStockCountsController.php')) ? 2 : 0)
         + (existsSync(resolve(root, 'src/Controllers/BuilderSectionsController.php')) ? 5 : 0)
-        + (existsSync(resolve(root, 'views/admin/failed-mailboxes.php')) ? 1 : 0);
+        + (existsSync(resolve(root, 'views/admin/failed-mailboxes.php')) ? 1 : 0)
+        + (existsSync(resolve(root, 'views/customer/invoice-details.php')) ? 1 : 0);
     assert.equal(actual.routes.filter(r => r.method === 'GET').length, 124 + addedHtmlGets);
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/store/products/catalog.csv' && !isHtmlRoute(r)));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/billing/invoices/{id}/summary' && !isHtmlRoute(r)));
+    assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/billing/invoices/{id}' && isHtmlRoute(r)));
+    assert.ok(actual.views.includes('customer/invoice-details'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forms/{submissionId}/download' && !isHtmlRoute(r)));
     assert.equal(actual.routes.filter(isHtmlRoute).length, 109 + addedHtmlGets);
     for (const suffix of ['', '/{memberId}', '/{memberId}/access', '/{memberId}/code', '/{memberId}/remove']) {
@@ -44,6 +48,7 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/connection/challenge/{challengeId}' && !isHtmlRoute(r)));
     assert.ok(actual.views.includes('customer/site-connection'));
     assert.ok(actual.views.includes('customer/site-connection-unavailable'));
+    assert.ok(actual.views.includes('customer/site-connection-record'));
     for (const route of ['/store/{publicationKey}', '/store/{publicationKey}/list', '/store/{publicationKey}/products/{productId}', '/services/{id}/store/publication', '/services/{id}/store/publication/preview']) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));
     }
@@ -56,6 +61,9 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     }
     if (actual.views.includes('admin/certificate-expiry')) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/admin/certificates/expiring' && isHtmlRoute(r)));
+    }
+    if (actual.views.includes('admin/registrar-holds')) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/admin/registrar-holds' && isHtmlRoute(r)));
     }
     for (const route of ['/admin/alerts', '/admin/alerts/{id}']) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));

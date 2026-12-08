@@ -36,6 +36,24 @@ return [
             test_assert_throws(fn()=>$app->blog()->workspace(2,10,titleSearch:'greenhouse'),DomainException::class);
         }finally{$fixture->cleanup();}
     },
+    'Exact article reference bypasses title matches but retains ownership, topic and cursor scope' => static function (): void {
+        [$fixture,$app,$db]=blog_fixture();
+        try {
+            $older=$app->blog()->saveDraft(1,10,null,['title'=>'Older story','category'=>'News'],0,1);
+            $decoy=$app->blog()->saveDraft(1,10,null,['title'=>'Reference #' . $older . ' in the headline','category'=>'News'],0,1);
+            for ($i=0;$i<29;$i++) { $app->blog()->saveDraft(1,10,null,['title'=>'More recent draft '.$i,'category'=>'News'],0,1); }
+            $nonReference=$app->blog()->saveDraft(1,10,null,['title'=>'Literal #001 example','category'=>'Other'],0,1);
+            $before=(int)$db->query('SELECT total_changes()')->fetchColumn();
+            test_assert_same([$older],array_column($app->blog()->workspace(1,10,topic:'News',titleSearch:'#'.$older)['articles'],'id'));
+            test_assert_same([$decoy],array_column($app->blog()->workspace(1,10,titleSearch:'Reference #'.$older)['articles'],'id'));
+            test_assert_same([$nonReference],array_column($app->blog()->workspace(1,10,titleSearch:'#001')['articles'],'id'));
+            test_assert_same([], $app->blog()->workspace(1,10,topic:'Other',titleSearch:'#'.$older)['articles']);
+            test_assert_same([], $app->blog()->workspace(1,10,before:$older,titleSearch:'#'.$older)['articles']);
+            test_assert_same([], $app->blog()->workspace(1,10,titleSearch:'#'.str_repeat('9',30))['articles']);
+            test_assert_throws(fn()=>$app->blog()->workspace(2,10,titleSearch:'#'.$older),DomainException::class);
+            test_assert_same($before,(int)$db->query('SELECT total_changes()')->fetchColumn());
+        } finally { $fixture->cleanup(); }
+    },
     'Saved title search validates bounded single-line UTF8 and keeps the term zero' => static function (): void {
         foreach([[],null,42,str_repeat('é',81),"\xff","title\nbreak"] as $bad)test_assert_same(null,App\Services\BlogService::titleSearch($bad));
         test_assert_same('0',App\Services\BlogService::titleSearch(' 0 '));

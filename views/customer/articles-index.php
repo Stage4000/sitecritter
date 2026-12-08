@@ -2,15 +2,24 @@
 $articlesPath = '/services/' . (int) $service['id'] . '/articles';
 $topic = $topic ?? null;
 $titleSearch = $titleSearch ?? '';
+$selectedBlogState = $selectedBlogState ?? '';
+$selectedBlogVersions = $selectedBlogVersions ?? [];
+$releaseQuery = $selectedBlogState === '' ? [] : ['check_release'=>'1'];
 $previewQuery = '?' . http_build_query(array_filter([
-    'from_drafts' => '1', 'topic' => $topic, 'q' => $titleSearch === '' ? null : $titleSearch, 'before' => $before,
+    'from_drafts' => '1', 'topic' => $topic, 'q' => $titleSearch === '' ? null : $titleSearch,
+    'check_release' => $releaseQuery['check_release'] ?? null, 'before' => $before,
 ], static fn ($value): bool => $value !== null), '', '&', PHP_QUERY_RFC3986);
-$filterQuery = http_build_query(['topic'=>$topic, 'q'=>$titleSearch === '' ? null : $titleSearch], '', '&', PHP_QUERY_RFC3986);
+$filterQuery = http_build_query(['topic'=>$topic, 'q'=>$titleSearch === '' ? null : $titleSearch] + $releaseQuery, '', '&', PHP_QUERY_RFC3986);
 $editQuery = ($filterQuery !== '' || $before !== null) ? $previewQuery : '';
 $filteredPath = $articlesPath . ($filterQuery !== '' ? '?' . $filterQuery : '');
 $newestForTopic = $articlesPath . ($topic === null ? '' : '?topic=' . rawurlencode($topic));
 $olderArticlesPath = $nextBefore === null ? null : $filteredPath . ($filterQuery === '' ? '?' : '&') . 'before=' . (int)$nextBefore;
 $currentListPath = $filteredPath . ($before === null ? '' : ($filterQuery === '' ? '?' : '&') . 'before=' . (int)$before);
+$releaseToggleQuery = http_build_query(array_filter([
+    'topic'=>$topic, 'q'=>$titleSearch === '' ? null : $titleSearch, 'before'=>$before,
+    'check_release'=>$selectedBlogState === '' ? '1' : null,
+], static fn ($value): bool => $value !== null), '', '&', PHP_QUERY_RFC3986);
+$releaseTogglePath = $articlesPath . ($releaseToggleQuery === '' ? '' : '?' . $releaseToggleQuery);
 ?>
 <div class="site-workspace">
     <header class="site-module-header">
@@ -33,13 +42,28 @@ $currentListPath = $filteredPath . ($before === null ? '' : ($filterQuery === ''
         <a class="site-link" href="<?= e('/services/' . (int)$service['id'] . '/builder/blog-layout') ?>" aria-label="Change Blog layout">Blog layout</a>
     </nav>
 
+    <section class="card card-body mt-3 mb-3" aria-labelledby="article-selected-release">
+        <h2 id="article-selected-release" class="h5">Selected Blog release</h2>
+        <?php if ($selectedBlogState === 'verified'): ?>
+            <p>These labels compare each saved draft with the verified selected release. They don’t check what a visitor can reach right now.</p>
+        <?php elseif ($selectedBlogState === 'none'): ?>
+            <p>No checked Blog release is selected. Your saved drafts are still available below.</p>
+        <?php elseif ($selectedBlogState === 'unavailable'): ?>
+            <p>The selected release couldn’t be verified. Its article versions are unknown. Your saved drafts are still available below.</p>
+        <?php else: ?>
+            <p>Check which saved versions are in the currently selected release. Nothing is published or changed.</p>
+        <?php endif; ?>
+        <div><a class="site-link" href="<?= e($releaseTogglePath) ?>"><?= $selectedBlogState === '' ? 'Check selected release' : 'Hide release details' ?></a></div>
+    </section>
     <?php if (!empty($notice)): ?><p class="article-notice" role="alert"><?= e($notice) ?></p><?php endif; ?>
     <details class="site-module-help site-filter-disclosure"<?= ($titleSearch !== '' || $topic !== null || !empty($notice)) ? ' open' : '' ?>>
         <summary>Filter articles</summary>
         <form class="site-filter-toolbar" method="get" action="<?= e($articlesPath) ?>" role="search" aria-label="Filter article drafts">
+            <?php if ($selectedBlogState !== ''): ?><input type="hidden" name="check_release" value="1"><?php endif; ?>
             <div class="site-filter-field">
                 <label for="article-title-search">Search saved titles or summaries</label>
-                <input class="form-control" id="article-title-search" type="search" name="q" maxlength="80" value="<?= e($titleSearch) ?>">
+                <input class="form-control" id="article-title-search" type="search" name="q" maxlength="80" value="<?= e($titleSearch) ?>" aria-describedby="article-reference-help">
+                <p class="small mb-0" id="article-reference-help">For an exact article number, enter # followed by its number, for example #123.</p>
             </div>
             <div class="site-filter-field">
                 <label for="article-topic-filter">Topic</label>
@@ -101,7 +125,14 @@ $currentListPath = $filteredPath . ($before === null ? '' : ($filterQuery === ''
             ?>
             <article class="message-card">
                 <h3 class="h5 text-break" id="article-draft-<?= (int) $item['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem"><?= e($draftTitle) ?></h3>
-                <span>Draft · Not published</span>
+                <span>Saved draft</span>
+                <?php if ($selectedBlogState === 'verified'): ?>
+                    <?php $selectedVersion = $selectedBlogVersions[(int)$item['id']] ?? null; ?>
+                    <p class="small mb-1"><?php if ($selectedVersion === null): ?>Not in the selected release.
+                    <?php elseif ($selectedVersion === (int)$item['revision']): ?>This saved version (<?= $selectedVersion ?>) is in the selected release.
+                    <?php else: ?>Version <?= $selectedVersion ?> is in the selected release. The saved draft is version <?= (int)$item['revision'] ?>.
+                    <?php endif; ?></p>
+                <?php endif; ?>
                 <span>Saved <?= e((string) $item['updated_at']) ?> (server time)</span>
                 <?php if (isset($articlePlans[(int)$item['id']])): ?>
                     <?php $savedPlan = $articlePlans[(int)$item['id']]; ?>
@@ -114,6 +145,7 @@ $currentListPath = $filteredPath . ($before === null ? '' : ($filterQuery === ''
                         <a class="site-link" href="<?= e($articlesPath . '/time-preview?article=' . (int)$item['id']) ?>" aria-label="Review saved time plan: <?= e($draftTitle) ?>">Review saved time plan</a>
                     </section>
                 <?php endif; ?>
+                <p class="small text-muted mb-0 mt-2">Article #<?= (int) $item['id'] ?></p>
                 <?php if ($savedSummary !== ''): ?>
                     <p class="mt-2 mb-1 text-break"><?= e($savedSummary) ?></p>
                 <?php endif; ?>

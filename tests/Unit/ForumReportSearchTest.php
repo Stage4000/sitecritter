@@ -114,6 +114,36 @@ return [
         test_assert_same(404, $send('GET', $reportPath, [], ['sort'=>['oldest']])[0]);
         test_assert_same(404, $send('GET', $reportPath, [], ['sort'=>'oldest', 'after'=>'-1'])[0]);
     },
+    'A report reference matches one exact current-site record without widening status or category scope' => static function (): void {
+        $app = forum_report_search_seed();
+        $send = forum_fixture_dispatch($app);
+        $path = '/services/10/forum/reports';
+        $reports = $app->forumReports();
+        $exact = ForumReportSearch::fromInput(' #2 ');
+        test_assert_same(2, $exact->reportId);
+        test_assert_same([2], array_column($reports->queue(1, 10, false, 1, $exact)['reports'], 'id'));
+        test_assert_same([], $reports->queue(1, 10, true, null, $exact)['reports']);
+        test_assert_same([], $reports->queue(1, 10, false, null, ForumReportSearch::fromInput('#30'))['reports']);
+        test_assert_same([], $reports->queue(1, 10, false, null, ForumReportSearch::fromInput('#31'))['reports']);
+        $other = $app->forumCategories()->save(1, 10, 1, null, null, 'Other category', '');
+        test_assert_same([], $reports->queue(1, 10, false, null, $exact, (int) $other['id'])['reports']);
+        [$status, $headers, $body] = $send('GET', $path, [], ['q'=>'#2','before'=>'1']);
+        test_assert_same(200, $status);
+        test_assert_same('private, no-store', $headers['Cache-Control']);
+        test_assert_true(str_contains($body, 'Report #2</p>'));
+        test_assert_true(!str_contains($body, 'Report #22</p>'));
+        test_assert_true(str_contains($body, 'queue_q=%232'));
+        test_assert_true(str_contains($body, 'state=resolved&amp;q=%232'));
+        test_assert_true(!str_contains($body, 'queue_before='));
+        [, , $detail] = $send('GET', $path . '/2', [], ['queue_state'=>'open', 'queue_q'=>'#2']);
+        test_assert_true(str_contains($detail, 'Report #2'));
+        test_assert_true(str_contains($detail, $path . '?q=%232">Back to owner reports'));
+        foreach (['#0', '#002', '#' . str_repeat('9', 25)] as $bad) {
+            test_assert_same(422, $send('GET', $path, [], ['q'=>$bad])[0]);
+        }
+        test_assert_same(null, ForumReportSearch::fromInput('#topic')->reportId);
+        test_assert_same(404, $send('GET', '/services/12/forum/reports', [], ['q'=>'#31'])[0]);
+    },
     'Invalid report searches refuse broad or false empty results and offer correction' => static function (): void {
         $app = forum_report_search_seed(); $send = forum_fixture_dispatch($app);
         foreach ([['Queue'],str_repeat('a',121),"Queue\nneedle","Queue\0", "\xC3\x28", 7] as $bad) {

@@ -295,3 +295,55 @@ for(const width of [320,1440])test(`owner report returns to the originating queu
     await page.locator('html').evaluate(el=>el.style.fontSize='200%');
     await fits(page);
 });
+
+test('reply moderation preserves visibility and older-page context with no JavaScript',{timeout:30000},async t=>{
+    const {page,fixture,responses}=await environment(t,320,false);
+    const token={_csrf:'forum-browser-token'};
+    const replies=root+'/threads/1/replies';
+    const visible=replies+'?before=3&visibility=visible';
+    await fixture({method:'POST',path:root+'/categories/1/threads/new',form:{
+        ...token,action:'save',category_revision:'1',create_key:'a'.repeat(32),title:'Reply queue',body:'Opening message'}});
+    for(let i=1;i<=3;i++){
+        const added=await fixture({method:'POST',path:replies,form:{...token,thread_revision:'1',
+            category_revision:'1',create_key:String(i).repeat(32),body:'Saved reply '+i}});
+        assert.equal(added.status,303);
+    }
+    const decide=replies+'/2/moderation?reply_before=3&visibility=visible';
+    await page.goto(origin+visible);
+    const selected=page.getByRole('listitem').filter({hasText:'Saved reply 2'}).getByRole('link',{name:'Review reply visibility'});
+    assert.equal(await selected.getAttribute('href'),decide);
+    await keyboard(page,selected);
+    await page.getByText('Visible',{exact:true}).waitFor();
+    const cancel=page.getByRole('link',{name:'Cancel and return to replies',exact:true});
+    assert.equal(await cancel.getAttribute('href'),visible);
+    await keyboard(page,cancel);
+    await page.getByRole('heading',{name:'Saved replies'}).waitFor();
+    assert.equal(page.url(),origin+visible);
+    await keyboard(page,selected);
+    await page.getByLabel('Decision reason',{exact:true}).fill('Review this privately');
+    await keyboard(page,page.getByRole('button',{name:'Hide reply',exact:true}));
+    await page.getByText(/no longer appears in the Visible replies list/).waitFor();
+    assert.equal(responses.find(x=>x.headers.Location===decide)?.status,303);
+    assert.equal(page.url(),origin+decide);
+    await keyboard(page,page.getByRole('link',{name:'Back to private replies',exact:true}));
+    await page.getByRole('heading',{name:'Saved replies'}).waitFor();
+    assert.equal(page.url(),origin+visible);
+    assert.equal(await page.getByText('Saved reply 2',{exact:true}).count(),0);
+    await page.getByText('Saved reply 1',{exact:true}).waitFor();
+
+    const hidden=replies+'?before=3&visibility=hidden';
+    await page.goto(origin+hidden);
+    await keyboard(page,page.getByRole('link',{name:'Review reply visibility',exact:true}));
+    await page.getByLabel('Decision reason',{exact:true}).fill('Ready to show again');
+    await keyboard(page,page.getByRole('button',{name:'Restore reply',exact:true}));
+    await page.getByText(/no longer appears in the Hidden replies list/).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Back to private replies',exact:true}).getAttribute('href'),hidden);
+    const all=page.getByRole('link',{name:'Open all replies',exact:true});
+    await keyboard(page,all);
+    await page.getByText('Saved reply 2',{exact:true}).waitFor();
+    await fits(page);
+    const untrusted=await fixture({path:replies+'/2/moderation?reply_before=3&visibility[]=not-valid'});
+    assert.equal(untrusted.status,200);
+    assert.match(untrusted.body,/href="\/services\/10\/forum\/threads\/1\/replies\?before=3"/);
+    assert.equal((await fixture({path:decide.replace('/services/10','/services/11')})).status,404);
+});

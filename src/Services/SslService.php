@@ -24,14 +24,7 @@ class SslService
     {
         $pdo = $this->app->db()->pdo();
         $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
-        if ($mysql) {
-            $query = $pdo->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
-                AND TABLE_NAME IN ('services','domains','certificates','jobs','service_events','audit_logs')");
-            $engines = $query === false ? [] : $query->fetchAll(PDO::FETCH_COLUMN);
-            if (count($engines) !== 6 || array_filter($engines, static fn ($engine): bool => strtoupper((string) $engine) !== 'INNODB') !== []) {
-                throw new RuntimeException('Certificate requests require transactional InnoDB tables.');
-            }
-        }
+        $this->requireCertificateTransactionTables($pdo, $mysql);
         return ServiceLifecycleTransaction::run($pdo, $serviceId, function (array $service) use ($pdo, $mysql, $serviceId, $domainId, $actorUserId): int {
             if (($service['service_type'] ?? null) !== 'website_hosting') {
                 throw new RuntimeException('SSL can only be requested by the parent website hosting service.');
@@ -176,12 +169,20 @@ class SslService
      */
     public function handleRenewalSweep(array $job): void
     {
-        $statement = $this->app->db()->query(
-            "SELECT cert.*, d.domain_name, d.status AS domain_status
-             FROM certificates cert
-             INNER JOIN domains d ON d.id = cert.domain_id
-             WHERE cert.status = 'active'"
+        $pdo = $this->app->db()->pdo();
+        $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        $this->requireCertificateTransactionTables($pdo, $mysql);
+        $statement = $pdo->query(
+            "SELECT c.id, c.service_id, c.status, c.issued_at, c.expires_at
+             FROM certificates c
+             JOIN domains d ON d.id=c.domain_id AND d.service_id=c.service_id
+             JOIN services s ON s.id=c.service_id AND s.customer_id=d.customer_id
+             WHERE c.status='active' AND s.service_type='website_hosting'
+               AND s.status IN ('active','runtime_ready') AND s.parent_hold_service_id IS NULL"
         );
+        if ($statement === false) {
+            throw new RuntimeException('Certificate renewal candidates are unavailable.');
+        }
         $certificates = $statement->fetchAll(PDO::FETCH_ASSOC);
         $policy = new CertificateRenewalPolicy();
         /** @var mixed $configuredWindow */
@@ -190,19 +191,55 @@ class SslService
         $now = new DateTimeImmutable();
 
         foreach ($certificates as $certificate) {
-            if (!$policy->shouldQueueRenewal($certificate, $now, $windowDays)) {
+            $serviceId = CustomerSupportGrants::id($certificate['service_id'] ?? null);
+            $id = CustomerSupportGrants::id($certificate['id'] ?? null);
+            if ($serviceId === null || $id === null || !$policy->shouldQueueRenewal($certificate, $now, $windowDays)) {
                 continue;
             }
+            ServiceLifecycleTransaction::run($pdo, $serviceId, function (array $service) use (
+                $pdo, $mysql, $serviceId, $id, $policy, $windowDays, $now
+            ): void {
+                if (($service['service_type'] ?? null) !== 'website_hosting'
+                    || !in_array($service['status'] ?? null, ['active','runtime_ready'], true)
+                    || ($service['parent_hold_service_id'] ?? null) !== null) {
+                    return;
+                }
+                // The service mutex fences another sweep and rechecks the current
+                // domain, owner, provider and recorded issuance before enqueuing.
+                $query = $pdo->prepare(
+                    "SELECT c.status,c.issued_at,c.expires_at,c.provider,c.common_name,d.domain_name
+                     FROM certificates c JOIN domains d ON d.id=c.domain_id AND d.service_id=c.service_id
+                     WHERE c.id=? AND c.service_id=? AND d.customer_id=?
+                       AND d.status IN ('dns_ready','ssl_active')" . ($mysql ? ' FOR UPDATE' : '')
+                );
+                $query->execute([$id, $serviceId, $service['customer_id']]);
+                $current = $query->fetch(PDO::FETCH_ASSOC);
+                if (!is_array($current) || !is_string($current['domain_name'] ?? null) || $current['domain_name'] === ''
+                    || ($current['provider'] ?? null) !== $this->certificateProvider()
+                    || ($current['common_name'] ?? null) !== $current['domain_name']
+                    || !$policy->shouldQueueRenewal($current, $now, $windowDays)
+                    || $this->hasQueuedRenewalJob($id)) {
+                    return;
+                }
+                $jobId = $this->app->queue()->dispatch('ssl.renew_certificate', ['certificate_id'=>$id], null);
+                if ($jobId < 1) {
+                    throw new RuntimeException('Certificate renewal could not be queued.');
+                }
+                $this->recordRenewalQueued($serviceId, $id, $current['domain_name']);
+            });
+        }
+    }
 
-            if ($this->hasQueuedRenewalJob((int) $certificate['id'])) {
-                continue;
-            }
-
-            $this->recordRenewalQueued((int) $certificate['service_id'], (int) $certificate['id'], (string) $certificate['domain_name']);
-
-            $this->app->queue()->dispatch('ssl.renew_certificate', [
-                'certificate_id' => (int) $certificate['id'],
-            ], null);
+    private function requireCertificateTransactionTables(PDO $pdo, bool $mysql): void
+    {
+        if (!$mysql) {
+            return;
+        }
+        $query = $pdo->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+            AND TABLE_NAME IN ('services','domains','certificates','jobs','service_events','audit_logs')");
+        $engines = $query === false ? [] : $query->fetchAll(PDO::FETCH_COLUMN);
+        if (count($engines) !== 6 || array_filter($engines, static fn ($engine): bool => strtoupper((string) $engine) !== 'INNODB') !== []) {
+            throw new RuntimeException('Certificate requests require transactional InnoDB tables.');
         }
     }
 
@@ -357,10 +394,11 @@ class SslService
              FROM jobs
              WHERE type = 'ssl.renew_certificate'
                AND status IN ('queued', 'running')
-               AND JSON_EXTRACT(payload_json, '$.certificate_id') = :certificate_id
+               AND CASE WHEN JSON_VALID(payload_json) THEN JSON_EXTRACT(payload_json, '$.certificate_id') = :certificate_id ELSE 0 END
              LIMIT 1"
         );
-        $statement->execute(['certificate_id' => $certificateId]);
+        $statement->bindValue('certificate_id', $certificateId, PDO::PARAM_INT);
+        $statement->execute();
 
         return (bool) $statement->fetchColumn();
     }

@@ -144,7 +144,11 @@ for(const [width,javascript,theme] of [[320,false,'light'],[1440,true,'dark']])t
     assert.equal(await page.getByRole('heading',{name:'Look up an error reference',exact:true}).count(),1);
     const summary=page.getByRole('region',{name:'Saved platform errors'});
     assert.equal(await summary.getByText('Database errors',{exact:true}).count(),1);
-    assert.equal(await summary.getByText('1',{exact:true}).count(),1);
+    const counts=summary.locator('dl[aria-label="Saved platform error counts by category"]');
+    assert.deepEqual(await counts.locator('dt').allTextContents(),['Application errors','Database errors','Application type errors']);
+    const database=counts.locator('dt').filter({hasText:'Database errors'}).locator('..');
+    assert.match(await database.locator('dd').innerText(),/Last 24 hours: [01]/);
+    assert.equal(await database.getByText('All retained: 1',{exact:true}).count(),1);
     assert.equal(await summary.locator('time').getAttribute('datetime'),'2026-12-07T08:00:00Z');
     assert.ok(!(await summary.innerText()).includes(ref));
     await fits(page);

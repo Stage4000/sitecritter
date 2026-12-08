@@ -1,0 +1,44 @@
+<?php
+$back = '/dashboard?invoice_search=%23' . (int) $invoiceNumber . '#invoice-' . (int) $invoiceNumber;
+$statusLabel = match ($invoiceStatus) {
+    'paid'=>'Paid', 'unpaid'=>'Unpaid', 'overdue'=>'Overdue',
+    'waived'=>'Payment waived', 'void'=>'Void', 'cancelled'=>'Cancelled',
+    default=>'Other saved status',
+};
+?>
+<div class="site-workspace">
+    <header class="site-module-header">
+        <div>
+            <a class="site-workspace-home" href="<?= e($back) ?>">Back to this invoice on the dashboard</a>
+            <h1>Invoice #<?= (int) $invoiceNumber ?></h1>
+            <p class="site-module-description">Review the amounts recorded on this invoice. This page does not take a payment.</p>
+        </div>
+    </header>
+    <section class="card card-body mb-3" aria-labelledby="invoice-record-heading">
+        <h2 class="h5" id="invoice-record-heading">Saved invoice</h2>
+        <dl class="mb-0">
+            <dt>Status</dt><dd><?= e($statusLabel) ?></dd>
+            <dt>Invoice total</dt><dd><?= e($invoiceTotal . ' ' . $currency) ?></dd>
+            <dt>Due date</dt><dd><?= e($dueAt) ?></dd>
+            <?php if ($invoiceStatus === 'paid' && $paidAt !== ''): ?><dt>Paid</dt><dd><?= e($paidAt) ?></dd><?php endif; ?>
+        </dl>
+        <?php if ($invoiceStatus === 'waived'): ?><p class="mb-0">No payment was collected for this invoice.</p><?php endif; ?>
+    </section>
+    <section class="card card-body" aria-labelledby="invoice-lines-heading">
+        <h2 class="h5" id="invoice-lines-heading">Saved charges</h2>
+        <?php if ($linesLimited): ?>
+            <p class="mb-0">This invoice has more saved charges than this page can safely show. Contact support with the invoice number for a complete breakdown.</p>
+        <?php elseif ($lines === []): ?>
+            <p class="mb-0">No item breakdown is recorded. The total above is the saved invoice total.</p>
+        <?php else: ?>
+            <ul class="list-unstyled mb-0">
+                <?php foreach ($lines as $line): ?>
+                    <li class="d-flex flex-wrap justify-content-between gap-2 border-bottom py-2">
+                        <span class="text-break"><?= e($line['description']) ?></span>
+                        <strong><?= e($line['amount'] . ' ' . $currency) ?></strong>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+    </section>
+</div>

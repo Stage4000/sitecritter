@@ -25,6 +25,7 @@ final class SiteConnectionProbe implements SiteConnectionObserver
             $result['addressCount'] = count($resolved['addresses']);
             $observed = ($this->https ?? new SiteConnectionHttps())->request($hostname, $resolved['addresses'][0], $challengeId, $expectedBytes);
             $result['tls'] = $observed['tls']; $result['content'] = $observed['content']; $result['httpStatus'] = $observed['httpStatus'];
+            if (isset($observed['tlsExpiresAt'])) { $result['tlsExpiresAt'] = $observed['tlsExpiresAt']; }
         }
         return SiteConnectionObservation::validate($result);
     }

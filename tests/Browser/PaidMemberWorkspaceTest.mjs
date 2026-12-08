@@ -30,6 +30,33 @@ async function add(e,name='Maya <member>'){await e.page.goto(e.origin+base);awai
 async function choose(e,path,ids=['page:100:1','pdf:101']){await e.page.goto(e.origin+path+'/access');for(const id of ids)await e.page.locator(`input[name="picked[]"][value="${id}"]`).check();await keyboard(e.page,e.page.getByRole('button',{name:'Review changes',exact:true}));await e.page.getByRole('heading',{name:'Review access changes',exact:true}).waitFor();}
 async function confirm(e){await e.page.getByLabel(/I confirm these access changes/).check();await keyboard(e.page,e.page.getByRole('button',{name:'Confirm access changes',exact:true}));await e.page.getByRole('heading',{name:'Maya <member>',exact:true}).waitFor();assert.equal(e.responses.at(-1).status,303);}
 async function formData(page,selector='form'){return page.locator(selector).first().evaluate(form=>Object.fromEntries(new FormData(form)));}
+test('owner can search a member’s current and past access without changing it at 320px',{timeout:45000},async t=>{
+ const e=await environment(t,320,'light',false),{page,origin,fixture}=e;
+ const path=await add(e);await choose(e,path);await confirm(e);
+ const search=page.getByRole('searchbox',{name:'Find a saved page or PDF by title',exact:true});
+ const submit=page.getByRole('button',{name:'Search access',exact:true});
+ await search.fill('Standalone practice');
+ await keyboard(page,submit);await page.waitForURL(u=>u.searchParams.get('q')==='Standalone practice');
+ await page.getByText('Standalone practice guide',{exact:true}).waitFor();
+ assert.equal(await page.getByText('Published drawing lesson',{exact:true}).count(),0);
+ assert.equal(await page.locator('main').getByText(/Nothing changes when you search/).count(),1);
+ fixture('expire');
+ const before=JSON.parse(fixture('stats')),posts=e.responses.length;
+ await search.fill('Published drawing');
+ await keyboard(page,submit);await page.waitForURL(u=>u.searchParams.get('q')==='Published drawing');
+ await page.getByText('Published drawing lesson',{exact:true}).waitFor({state:'visible'});
+ assert.equal(await page.locator('details').filter({hasText:'Past and removed access'}).evaluate(el=>el.open),true);
+ assert.equal(await page.getByText('Standalone practice guide',{exact:true}).count(),0);
+ await search.fill('No such title');
+ await keyboard(page,submit);await page.getByRole('status').filter({hasText:'No saved access matches this title.'}).waitFor();
+ await keyboard(page,page.getByRole('link',{name:'Clear access search',exact:true}));
+ await page.waitForURL(origin+path);
+ assert.equal(await search.inputValue(),'');
+ assert.deepEqual(JSON.parse(fixture('stats')),before);
+ assert.equal(e.responses.length,posts);
+ await capture(e,'search-saved-access');
+});
+
 for(const [width,theme,js]of [[390,'light',false],[1440,'dark',true]])test(`guided member invite uses actual sessions and protected page/PDF delivery ${width}px ${theme} JS=${js}`,{timeout:90000},async t=>{
  const e=await environment(t,width,theme,js),{page,context,origin,fixture}=e;await page.goto(origin+base);await page.getByRole('heading',{name:'Add your first member',exact:true}).waitFor();await capture(e,'empty');const path=await add(e);await capture(e,'member-empty');
  await choose(e,path);assert.doesNotMatch(await page.locator('main').innerText(),/UNPUBLISHED PRIVATE DRAFT|PRIVATE DRAFT MUST STAY PRIVATE/);await page.getByText('Includes PDF: Lesson worksheet',{exact:false}).waitFor();await capture(e,'review');await confirm(e);const state=JSON.parse(fixture('stats'));assert.equal(state.members.length,1);assert.equal(state.pages.length,1);assert.equal(state.pdfs.length,1);assert.equal(state.pdfs[0].asset_id,101);await capture(e,'member-access');
@@ -93,4 +120,26 @@ test('uncertain code issuance keeps one operation and a replay requires a fresh 
  await page.getByRole('button',{name:'Retry the same request',exact:true}).click();const first=await page.getByLabel('New sign-in code',{exact:true}).inputValue();const portal=await page.getByLabel('My access link',{exact:true}).inputValue();const saved=JSON.parse(fixture('stats'));const replay=await context.request.post(origin+path+'/code',{form:original});assert.equal(replay.status(),200);assert.match(await replay.text(),/cannot be shown again/);assert.ok(!(await replay.text()).includes(first));assert.deepEqual(JSON.parse(fixture('stats')),saved);
  await page.goto(origin+path+'/code');await page.getByRole('heading',{name:'Replace the unused code',exact:true}).waitFor();const attempted=e.responses.length;await page.getByRole('button',{name:'Replace sign-in code',exact:true}).click();assert.equal(e.responses.length,attempted,'native required replacement acknowledgement prevents submission');await page.getByLabel('I understand the previous unused code will stop working.',{exact:true}).check();await page.getByRole('button',{name:'Replace sign-in code',exact:true}).click();const replacement=await page.getByLabel('New sign-in code',{exact:true}).inputValue();assert.notEqual(replacement,first);assert.ok(!readFileSync(join(e.directory,'fixture.sqlite')).includes(Buffer.from(first)));assert.ok(!readFileSync(join(e.directory,'fixture.sqlite')).includes(Buffer.from(replacement)));
  const memberContext=await e.fresh(),member=await memberContext.newPage();await member.goto(portal);await member.getByLabel('Sign-in code',{exact:true}).fill(first);await member.getByRole('button',{name:'Sign in',exact:true}).click();await member.getByRole('alert').filter({hasText:'That code is unavailable'}).waitFor();await member.getByLabel('Sign-in code',{exact:true}).fill(replacement);await member.getByRole('button',{name:'Sign in',exact:true}).click();await member.getByRole('button',{name:'Sign out',exact:true}).waitFor();await capture(e,'code-replaced');
+});
+
+
+test('owners can find active members without grants by keyboard without changing their access', {timeout:45000}, async t=>{
+ const e=await environment(t,320,'dark',false),{page,origin,fixture}=e;
+ const path=await add(e); await choose(e,path); await confirm(e);
+ await page.goto(origin+base);
+ await page.getByLabel('Member name',{exact:true}).filter({visible:true}).last().fill('Lena');
+ await keyboard(page,page.getByRole('button',{name:'Add member',exact:true}));
+ await page.getByRole('heading',{name:'Lena',exact:true}).waitFor();
+ const before=JSON.parse(fixture('stats'));
+ await page.goto(origin+base);
+ await keyboard(page,page.locator('summary').filter({hasText:'Find members'}));
+ await page.getByLabel('Members shown',{exact:true}).selectOption('no-access');
+ await keyboard(page,page.getByRole('button',{name:'Find members',exact:true}));
+ await page.waitForURL(url=>url.searchParams.get('state')==='no-access');
+ const members=page.getByRole('list',{name:'Members',exact:true});
+ assert.equal(await members.getByRole('link',{name:'Lena',exact:true}).count(),1);
+ assert.equal(await members.getByRole('link',{name:'Maya <member>',exact:true}).count(),0);
+ assert.match(await members.innerText(),/0 current access items/);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.deepEqual(JSON.parse(fixture('stats')),before);
 });

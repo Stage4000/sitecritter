@@ -40,6 +40,29 @@ async function capture(page,name){
 }
 
 
+test('an exact article number finds an older private draft and preserves the return filter',async t=>{
+    const page=await open(t,320,'dark');
+    await page.goto(origin+list+'?topic=Tips%20%26%20Tools');
+    assert.equal(await page.getByRole('heading',{name:'Tip 1',exact:true}).count(),0);
+    const form=page.getByRole('search',{name:'Filter article drafts',exact:true});
+    const search=form.getByRole('searchbox',{name:'Search saved titles or summaries',exact:true});
+    assert.equal(await search.getAttribute('aria-describedby'),'article-reference-help');
+    await search.fill('#1');
+    await Promise.all([page.waitForURL(url=>url.searchParams.get('q')==='#1'),form.getByRole('button',{name:'Filter drafts',exact:true}).press('Enter')]);
+    assert.equal(new URL(page.url()).searchParams.get('topic'),'Tips & Tools');
+    assert.deepEqual(await page.locator('.message-card h3').allTextContents(),['Tip 1']);
+    assert.equal(await page.getByText('Article #1',{exact:true}).count(),1);
+    const preview=page.getByRole('link',{name:'Preview saved draft: Tip 1',exact:true});
+    const url=new URL(await preview.getAttribute('href'),origin);
+    assert.equal(url.pathname,list+'/1/preview');
+    assert.equal(url.searchParams.get('q'),'#1');
+    assert.equal(url.searchParams.get('topic'),'Tips & Tools');
+    await fits(page);
+    await page.goto(origin+list+'?topic=News&q=%231');
+    assert.equal(await page.locator('.message-card').count(),0);
+    assert.equal(await page.getByRole('heading',{name:'No drafts match your filters',exact:true}).count(),1);
+});
+
 for(const [width,theme] of [[390,'light'],[1440,'dark']]){
     test(`one native Blog toolbar combines saved titles and custom topics at ${width}px`,async t=>{
         const page=await open(t,width,theme);
