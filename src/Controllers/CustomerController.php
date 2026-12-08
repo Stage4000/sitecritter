@@ -216,7 +216,7 @@ class CustomerController
         // A repeated form can return the original invoice after it has moved
         // to an older page of paid history. Show that exact owned invoice, not
         // a checkout-return banner or a request to pay it again.
-        flash('success', 'Order saved. Your invoice shows whether payment is needed.');
+        \App\Support\FlashMessages::add('success', 'Order saved. Your invoice shows whether payment is needed.');
         $invoiceFocus = $this->app->auth()->inCustomerSupport() ? '' : '?invoice_search=%23' . $invoiceId;
 
         return $this->app->redirect('/dashboard' . $invoiceFocus . '#invoice-' . $invoiceId, 303);
