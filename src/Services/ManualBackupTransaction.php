@@ -8,7 +8,7 @@ use PDOStatement;
 use RuntimeException;
 use Throwable;
 
-/** One SQL-only backup request, including every job, notification, event and audit row. */
+/** SQL-only backup transactions with explicit participating tables. */
 final class ManualBackupTransaction
 {
     private const TABLES = ['services', 'users', 'backups', 'service_events', 'notifications', 'audit_logs', 'jobs'];
@@ -20,6 +20,23 @@ final class ManualBackupTransaction
      */
     public static function run(PDO $pdo, callable $write, array $additionalTables = []): mixed
     {
+        return self::runForTables($pdo, $write, array_values(array_unique([...self::TABLES, ...$additionalTables])));
+    }
+
+    /** @param callable(): void $write */
+    public static function runDaily(PDO $pdo, callable $write): void
+    {
+        self::runForTables($pdo, $write, ['services', 'backups', 'jobs']);
+    }
+
+    /**
+     * @template T
+     * @param callable(): T $write
+     * @param list<string> $tables
+     * @return T
+     */
+    private static function runForTables(PDO $pdo, callable $write, array $tables): mixed
+    {
         if ($pdo->inTransaction()) { throw new RuntimeException('Backup request cannot join an existing transaction.'); }
         $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         if (!in_array($driver, ['mysql', 'sqlite'], true) || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
@@ -28,7 +45,6 @@ final class ManualBackupTransaction
         try {
             if (!$pdo->beginTransaction()) { throw new RuntimeException('Backup request transaction could not begin.'); }
             // Hold metadata locks until commit so table engines cannot change after verification.
-            $tables = array_values(array_unique([...self::TABLES, ...$additionalTables]));
             foreach ($tables as $table) {
                 if (preg_match('/\A[a-z_]+\z/', $table) !== 1) { throw new RuntimeException('Invalid backup table binding.'); }
                 $query = $pdo->query('SELECT * FROM ' . $table . ' LIMIT 0');
