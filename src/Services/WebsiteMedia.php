@@ -21,7 +21,7 @@ final class WebsiteMedia
     public function __construct(private readonly Application $app) {}
 
     /** @return array<mixed> */
-    public function workspace(int $customer, int $service, int $actor, string $search = '', ?int $before = null): array
+    public function workspace(int $customer, int $service, int $actor, string $search = '', ?int $before = null, string $defaultDescription = ''): array
     {
         $pdo = $this->app->db()->pdo();
         PaidAccessActor::requireCurrent($pdo, $actor, $customer, '');
@@ -32,7 +32,12 @@ final class WebsiteMedia
         }
         $search = trim($search);
         $parameters = ['website' => (int) $site['id']];
-        $where = '';
+        $where = match ($defaultDescription) {
+            '' => '',
+            'blank' => " AND LENGTH(COALESCE(alt_text, '')) = 0",
+            'written' => " AND LENGTH(COALESCE(alt_text, '')) > 0",
+            default => throw new DomainException('Choose a valid default description filter.'),
+        };
         if ($search !== '') {
             $match = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search) . '%';
             $where .= " AND (original_name LIKE :name ESCAPE '!' OR alt_text LIKE :description ESCAPE '!')";
