@@ -52,8 +52,11 @@ final class ForumReplyModerationController
             'threadRevision'=>$posted?$this->retained($request->bodyInput('thread_revision'),10):(string)$context['thread']['revision'],
             'categoryRevision'=>$posted?$this->retained($request->bodyInput('category_revision'),10):(string)$context['category']['revision']];
         $repliesPath='/services/'.$service.'/forum/threads/'.$thread.'/replies';
-        $requestedVisibility=$request->input('visibility');
-        $visibility=in_array($requestedVisibility,['visible','hidden'],true) ? $requestedVisibility : null;
+        $visibility=match ($request->input('visibility')) {
+            'visible'=>'visible',
+            'hidden'=>'hidden',
+            default=>null,
+        };
         $reviewContext=http_build_query(['reply_before'=>$replyBefore,'visibility'=>$visibility]);
         $listContext=http_build_query(['before'=>$replyBefore,'visibility'=>$visibility]);
         $path=$repliesPath.'/'.$reply.'/moderation'.($reviewContext!==''?'?'.$reviewContext:'');
