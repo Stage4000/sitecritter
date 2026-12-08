@@ -378,7 +378,8 @@ final class ForumPublicationService
                 'category' => $category, 'categoryRevision' => $this->sourceRevision($row['category_revision'])];
         }
         ksort($categories, SORT_NUMERIC);
-        $savedTheme = (new BuilderSiteSettings())->hydrate(is_string($site['theme_json']) ? $site['theme_json'] : null);
+        $storedTheme = is_string($site['theme_json']) ? json_decode($site['theme_json'], true) : null;
+        $savedTheme = (new BuilderSiteSettings())->hydrate(is_array($storedTheme) ? $storedTheme : null);
         $fontPair = BuilderTypography::normalize($savedTheme['font_pair'] ?? null);
         $publicSite = ['name' => (string) $site['name'], 'accent' => ForumWorkspaceRules::themeAccent($site['theme_json'])];
         if ($fontPair !== 'original') { $publicSite['fontPair'] = $fontPair; }
