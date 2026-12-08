@@ -32,6 +32,9 @@ $coverage = sprintf('%d of %d selected %s %s verified data.',
     $daysWithData, $selectedDays, $selectedDays === 1 ? 'day' : 'days', $daysWithData === 1 ? 'has' : 'have');
 $previousDaily = $report['previousDaily'] ?? [];
 $hasPreviousDaily = array_filter($previousDaily, static fn (array $day): bool => $day['views'] !== null) !== [];
+$canPairDays = $report['views'] !== null && $report['previousViews'] !== null && $previousDaily !== []
+    && count($previousDaily) === count($report['daily']);
+
 $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views'] ?? 0), [...$report['daily'], ...$previousDaily]));
 ?>
 <style>
@@ -79,6 +82,10 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
 
 .stats-chart.stats-chart-prior{height:180px;margin-top:12px}.stats-chart-prior .stats-bar{background:#6656a3}.stats-chart .stats-zero{width:100%;border-top:2px solid currentColor}.stats-chart-label{margin-top:18px;font-weight:650}
 .stats-periods{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;margin:12px 0}.stats-periods a{color:inherit}
+.stats-grid > .stats-card{min-width:0}
+#statistics-paired-days table{table-layout:fixed}
+#statistics-paired-days :is(th,td,caption,time){white-space:normal;overflow-wrap:anywhere}
+
 </style>
 <section class="stats" id="statistics" aria-labelledby="statistics-title">
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
@@ -164,6 +171,26 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
                         <caption><?= e($period->previousStart->format('d M Y')) ?> – <?= e($period->start->modify('-1 day')->format('d M Y')) ?> · <?= e($period->timezone) ?>. — means unavailable, not zero.</caption>
                         <thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead>
                         <tbody><?php foreach ($previousDaily as $row): ?><tr><th scope="row"><?= e($row['date']) ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody>
+                    </table>
+                </details>
+            <?php endif; ?>
+            <?php if ($canPairDays): ?>
+                <details id="statistics-paired-days">
+                    <summary>Compare page views day by day</summary>
+                    <table>
+                        <caption>Views for the first day of each period, then the second, and so on. Dates use <?= e($period->timezone) ?>.</caption>
+                        <thead><tr><th scope="col">Selected day</th><th scope="col">Previous day</th><th scope="col">View change</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($report['daily'] as $index => $day):
+                            $prior = $previousDaily[$index] ?? null;
+                            $difference = is_int($day['views']) && is_int($prior['views'] ?? null) ? $day['views'] - $prior['views'] : null; ?>
+                            <tr>
+                                <th scope="row"><time datetime="<?= e($day['date']) ?>"><?= e($day['date']) ?></time><br><?= $number($day['views']) ?> views</th>
+                                <td><?php if ($prior !== null): ?><time datetime="<?= e($prior['date']) ?>"><?= e($prior['date']) ?></time><br><?= $number($prior['views']) ?> views<?php else: ?>Unavailable<?php endif; ?></td>
+                                <td><?= $difference === null ? 'Unavailable' : ($difference === 0 ? 'No change' : $number(abs($difference)) . ($difference > 0 ? ' more' : ' fewer')) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
                     </table>
                 </details>
             <?php endif; ?>

@@ -324,12 +324,28 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
                 assert.ok(await largest(charts.nth(1)) < 100);
                 assert.equal(await charts.nth(0).locator('.stats-day').count(),7);
                 assert.equal(await charts.nth(1).locator('.stats-day').count(),7);
+                const paired=page.locator('#statistics-paired-days');
+                assert.equal(await paired.getAttribute('open'),null);
+                const pairedToggle=paired.locator('summary');
+                await pairedToggle.focus();
+                assert.ok((await pairedToggle.boundingBox()).height>=44);
+                await pairedToggle.press('Enter');
+                const pairedRows=paired.getByRole('table').locator('tbody tr');
+                assert.equal(await pairedRows.count(),7);
+                assert.deepEqual(await pairedRows.first().locator('time').allTextContents(),['2026-11-01','2026-10-25']);
+                assert.deepEqual(await pairedRows.locator('td:last-child').allTextContents(),
+                    ['1 more','3 more','2 more','6 more','5 more','9 more','7 more']);
 
             }
             if(state==='empty') {assert.deepEqual(await page.locator('.stats-value').allTextContents(),['0','0']);assert.match(await page.locator('#statistics-pages + p').innerText(),/Ranked/);assert.match(await page.locator('#statistics').innerText(),/No eligible page views/);}
-            if(state==='partial') {assert.equal(await page.locator('.stats-chart:not(.stats-chart-prior) .stats-missing').count(),1);assert.match(await page.locator('#statistics-status').innerText(),/History incomplete/);}
+            if(state==='partial') {assert.equal(await page.locator('.stats-chart:not(.stats-chart-prior) .stats-missing').count(),1);assert.match(await page.locator('#statistics-status').innerText(),/History incomplete/);assert.equal(await page.locator('#statistics-paired-days').count(),0,'Do not compare when a source day is unavailable.');}
+            if(state==='empty') {
+                const paired=page.locator('#statistics-paired-days');
+                await paired.locator('summary').press('Enter');
+                assert.deepEqual(await paired.locator('tbody tr td:last-child').allTextContents(),Array(7).fill('No change'));
+            }
             if(state==='stale') assert.match(await page.locator('#statistics-status').innerText(),/Update overdue/);
-            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,state+' should fit the viewport');
             await assertTextContrast(page,'#statistics',state,contrastEvidence);
             // Shared navigation supplies its inline leave guard; statistics must
             // still introduce no writes, collection scripts or script downloads.
