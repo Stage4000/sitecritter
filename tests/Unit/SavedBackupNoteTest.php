@@ -31,6 +31,26 @@ return [
         test_assert_same(null, BackupRecoveryScope::savedRecordNote($service,77));
         test_assert_true(str_contains(BackupRecoveryScope::savedCoverageLabel(['coverage'=>['scope'=>'builder_metadata']]), 'not recorded'));
     },
+    'saved Builder page counts distinguish exact coverage and intentionally recorded zero' => static function (): void {
+        $metadata = ['version'=>1,'has_website'=>true,'page_count'=>0,
+            'coverage'=>BackupRecoveryScope::coverage(true),
+            'integrity'=>['sha256'=>str_repeat('a',64),'size_bytes'=>12]];
+        test_assert_same(['kind'=>'builder','count'=>0],BackupRecoveryScope::savedBuilderPageCount($metadata));
+        foreach ([
+            ['page_count'=>'2'], ['page_count'=>-1], ['integrity'=>null],
+            ['has_website'=>false], ['coverage'=>BackupRecoveryScope::coverage(false)],
+        ] as $invalid) {
+            test_assert_same(null,BackupRecoveryScope::savedBuilderPageCount(array_replace($metadata,$invalid)));
+        }
+        $checked = array_replace($metadata,['version'=>2,'page_count'=>4,'release_id'=>str_repeat('b',64),
+            'coverage'=>['scope'=>\App\Services\CheckedBuilderReleaseBackup::SCOPE,'checked_release'=>true]]);
+        test_assert_same(['kind'=>'checked','count'=>4],BackupRecoveryScope::savedBuilderPageCount($checked));
+        test_assert_same(null,BackupRecoveryScope::savedBuilderPageCount(array_replace($checked,['release_id'=>'unbound'])));
+        $note=BackupRecoveryScope::savedRecordNote(['backups'=>[['id'=>41,'status'=>'completed','content_summary'=>$checked,
+            'storage_path'=>'/private/not-opened']]],41);
+        test_assert_true(is_string($note) && str_contains($note,'Recorded published page revisions: 4'));
+        test_assert_true(!str_contains((string)$note,str_repeat('b',64)) && !str_contains((string)$note,'/private/'));
+    },
     'saved restore time uses validated start and completion only for completed requests' => static function (): void {
         $row = ['status'=>'completed','created_at'=>'2026-12-07 12:00:00','started_at'=>'2026-12-07 12:21:00',
             'completed_at'=>'2026-12-07 13:24:09'];
