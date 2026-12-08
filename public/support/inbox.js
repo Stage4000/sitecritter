@@ -390,13 +390,14 @@ function clearPrivate(heading,forgetLink=true){
 function clearDeviceView(){
  deviceReadVersion++;
  $('device-password').value='';$('device-list').replaceChildren();$('devices').hidden=true;
- $('device-status').textContent='';deviceCursor='';$('more-devices').hidden=true;
+ $('device-status').textContent='';$('device-expiry').value='all';deviceCursor='';$('more-devices').hidden=true;
 }
 async function loadDevices(before='',afterWrite=false){
  if(deviceBusy&&!afterWrite)return;
  const generation=epoch,read=++deviceReadVersion;
  let result;
- try{result=await api('devices',{before},true)}
+ const expiry=$('device-expiry').value;
+ try{result=await api('devices',{before,expiry},true)}
  catch(error){if(generation!==epoch||read!==deviceReadVersion)return;throw error}
  if(generation!==epoch||read!==deviceReadVersion)return;
  if(Number(result.user_id)!==activeUser){clearPrivate('Account changed. Reload support to continue.');state('Account changed. Reload support to continue.',true);return}
@@ -408,7 +409,9 @@ async function loadDevices(before='',afterWrite=false){
   const row=node('li',text),button=node('button','Sign out device '+device.id.slice(-8));button.type='button';
   button.onclick=()=>deviceChange('revoke-device',{device:device.id});row.append(button);$('device-list').append(row);
  }
- $('device-status').textContent=result.devices.length?'Showing your remembered support devices.':'No remembered support devices on this page.';
+ const description=expiry==='unexpired'?'not expired by date':(expiry==='expired'?'expired by date':'of any expiration');
+ $('device-status').textContent=result.devices.length?'Showing your remembered support devices '+description+'.':
+  (expiry==='all'?'No remembered support devices on this page.':'No remembered devices '+description+' on this page.');
 }
 async function showDevices(){
  $('devices').hidden=false;$('devices-title').focus();
@@ -418,7 +421,7 @@ async function deviceChange(action,data={}){
  if(deviceBusy)return;
  if(!$('device-form').reportValidity())return;
  const password=$('device-password').value;$('device-password').value='';
- const generation=epoch,write=++deviceReadVersion;deviceBusy=true;
+ const generation=epoch,write=++deviceReadVersion;deviceBusy=true;$('device-expiry').disabled=true;
  try{
   await api(action,{...data,password});
   if(generation!==epoch||write!==deviceReadVersion)return;
@@ -427,12 +430,17 @@ async function deviceChange(action,data={}){
   $('device-status').textContent=action==='remember'?'This private device is remembered.':
    action==='revoke-other-devices'?'Other remembered support devices are signed out. Your SiteCritter login continues.':'Remembered support device signed out. Your SiteCritter login continues.';
  }catch(error){if(generation===epoch&&!$('devices').hidden)$('device-status').textContent=error.status?error.message:'Device change could not be confirmed. Refresh your device list before trying again.'}
- finally{deviceBusy=false}
+ finally{deviceBusy=false;$('device-expiry').disabled=false}
 }
 $('manage-devices').onclick=showDevices;
 $('remember').onclick=async()=>{await showDevices();$('device-password').focus()};
 $('device-form').onsubmit=e=>{e.preventDefault();deviceChange('remember')};
 $('other-devices').onclick=()=>deviceChange('revoke-other-devices');
+$('device-expiry').onchange=()=>{
+ deviceCursor='';$('more-devices').hidden=true;$('device-list').replaceChildren();
+ $('device-status').textContent='Loading matching remembered devices…';
+ loadDevices().catch(error=>{$('device-status').textContent=error.message});
+};
 $('first-devices').onclick=()=>loadDevices().catch(error=>{$('device-status').textContent=error.message});
 $('more-devices').onclick=()=>loadDevices(deviceCursor).catch(error=>{$('device-status').textContent=error.message});
 $('close-devices').onclick=()=>{clearDeviceView();$('manage-devices').focus()};

@@ -201,6 +201,15 @@
                 </div>
                 <button id="enroll-device" class="support-primary" type="submit" disabled>Confirm remember device</button>
             </form>
+            <div class="support-field">
+                <label for="device-expiry">Filter remembered devices by expiration</label>
+                <select id="device-expiry" aria-describedby="device-expiry-help">
+                    <option value="all">All saved devices</option>
+                    <option value="unexpired">Not expired by date</option>
+                    <option value="expired">Expired by date</option>
+                </select>
+                <p id="device-expiry-help" class="support-hint">Both idle and final expiration count. A device that hasn’t expired may still lack permission to sign in.</p>
+            </div>
             <p id="device-status" role="status" aria-live="polite"></p>
             <ul id="device-list"></ul>
             <button id="other-devices" type="button">Sign out other remembered devices</button>
@@ -213,6 +222,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=queue-filters-transcript-1"></script>
+    <script type="module" src="inbox.js?v=device-expiry-filter-1"></script>
 </body>
 </html>

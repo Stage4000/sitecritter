@@ -90,20 +90,34 @@ final class DeviceSessions
     /** Public handles and timestamps only; no secrets, hashes, user IDs or foreign workspace names.
      * @return array{devices:list<array<string,mixed>>,has_more:bool,cursor:string}
      */
-    public function listing(int $user, string $currentToken = '', string $before = ''): array
+    public function listing(int $user, string $currentToken = '', string $before = '', string $expiry = 'all'): array
     {
         if ($before !== '' && !preg_match('/\A[a-f0-9]{32}\z/D', $before)) { throw new SupportError('Invalid device cursor.'); }
-        return Transaction::run($this->db, function () use ($user, $currentToken, $before): array {
+        $whereExpiry = match ($expiry) {
+            'all' => '',
+            'unexpired' => ' AND d.expires_at>? AND d.idle_until>?',
+            'expired' => ' AND (d.expires_at<=? OR d.idle_until<=?)',
+            default => throw new SupportError('Invalid device expiry filter.', 400),
+        };
+        return Transaction::run($this->db, function () use ($user, $currentToken, $before, $whereExpiry): array {
             $this->lockUser($user);
             $current = $this->currentSelector($user, $currentToken);
+            $now = ($this->clock)();
             $s = $this->db->prepare("SELECT d.selector,d.created_at,d.expires_at,d.idle_until,
                 CASE WHEN m.active=1 AND m.role IN ('agent','manager') AND w.enabled=1 THEN w.name
                      ELSE 'Unavailable workspace' END AS workspace_name
                 FROM support_devices d LEFT JOIN support_members m ON m.workspace_id=d.workspace_id AND m.user_id=d.user_id
                 LEFT JOIN support_workspaces w ON w.id=d.workspace_id
-                WHERE d.user_id=? AND d.revoked=0 AND (?='' OR d.selector<?) ORDER BY d.selector DESC LIMIT 101");
-            $s->execute([$user, $before, $before]); $rows = $s->fetchAll(PDO::FETCH_ASSOC);
-            $more = count($rows) > 100; $rows = array_values(array_slice($rows, 0, 100)); $now = ($this->clock)();
+                WHERE d.user_id=? AND d.revoked=0 AND (?='' OR d.selector<?)" . $whereExpiry . " ORDER BY d.selector DESC LIMIT 101");
+            $s->bindValue(1, $user, PDO::PARAM_INT);
+            $s->bindValue(2, $before, PDO::PARAM_STR);
+            $s->bindValue(3, $before, PDO::PARAM_STR);
+            if ($whereExpiry !== '') {
+                $s->bindValue(4, $now, PDO::PARAM_INT);
+                $s->bindValue(5, $now, PDO::PARAM_INT);
+            }
+            $s->execute(); $rows = $s->fetchAll(PDO::FETCH_ASSOC);
+            $more = count($rows) > 100; $rows = array_values(array_slice($rows, 0, 100));
             $devices = array_map(static fn (array $d): array => ['id' => (string) $d['selector'],
                 'workspace' => (string) $d['workspace_name'], 'created_at' => (int) $d['created_at'],
                 'expires_at' => (int) $d['expires_at'], 'idle_until' => (int) $d['idle_until'],
