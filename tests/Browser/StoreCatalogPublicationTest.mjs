@@ -27,7 +27,7 @@ async function environment(t,width,javascript,theme) {
         assert.equal(url.origin,origin,'No provider, upload URL or external fetch.');
         if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
         if(url.pathname.startsWith('/assets/'))return route.fulfill({body:readFileSync(new URL('../../public'+url.pathname,import.meta.url)),contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp'});
-        assert.match(url.pathname,/^\/(?:services\/10\/store\/publication(?:\/preview(?:\/media\/[a-f0-9]{64}\.(?:png|jpg|gif|webp))?)?|store\/[a-f0-9]{32}(?:\/list|\/products\/[1-9][0-9]*|\/media\/[a-f0-9]{64}\.(?:png|jpg|gif|webp))?)$/);
+        assert.match(url.pathname,/^\/(?:services\/10\/store\/(?:publication(?:\/preview(?:\/media\/[a-f0-9]{64}\.(?:png|jpg|gif|webp))?)?|products\/100)|store\/[a-f0-9]{32}(?:\/list|\/products\/[1-9][0-9]*|\/media\/[a-f0-9]{64}\.(?:png|jpg|gif|webp))?)$/);
         if(request.method()==='POST')posts.push(new URLSearchParams(request.postData()).get('action'));
         const result=await fixture({method:request.method(),path:url.pathname+url.search,formEncoded:request.postData()||'',actor:url.pathname.startsWith('/store/')?null:1});responses.push(result);
         if(result.headers.Location)return route.fulfill({status:200,contentType:'text/html',headers:{refresh:'0; url='+new URL(result.headers.Location,origin).href},body:''});
@@ -242,6 +242,34 @@ for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])tes
     await capture(page,'owner-withdrawn',width,theme);
 });
 
+test('catalog photo review opens the exact private draft without changing the saved public copy',{timeout:45000},async t=>{
+    const {page,context,fixture,responses,posts}=await environment(t,320,false,'dark');
+    await fixture({clearPhotoBinding:true});
+    await page.goto(origin+path);
+    await page.locator('input[name="checked[]"][value="100"]').check();
+    await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
+    const before=responses.at(-1).publications;
+    const photoReview=page.getByRole('region',{name:'Products without photos',exact:true});
+    assert.match(await photoReview.innerText(),/Photos are optional[.] Missing photos: 1 of 1 selected[.]/);
+    const jump=photoReview.getByRole('link',{name:'Review the first product without a photo',exact:true});
+    await jump.focus();
+    assert.ok((await jump.boundingBox()).height>=44);
+    await Promise.all([page.waitForURL(/#catalog-review-product-100$/),jump.press('Enter')]);
+    const heading=page.getByRole('heading',{name:'Handmade <bowl>',exact:true});
+    assert.equal(await heading.evaluate(el=>el===document.activeElement),true);
+    const product=page.getByRole('article',{name:'Handmade <bowl>',exact:true});
+    const edit=product.getByRole('link',{name:'Edit draft: Handmade <bowl> (new tab)',exact:true});
+    assert.equal(await edit.getAttribute('href'),'/services/10/store/products/100');
+    const popup=context.waitForEvent('page');await activate(page,edit);const editor=await popup;
+    await editor.waitForURL(origin+'/services/10/store/products/100');
+    await editor.getByRole('heading',{name:'Edit product draft',exact:true}).waitFor();
+    assert.equal(await editor.evaluate(()=>window.opener),null);
+    assert.ok(await page.getByRole('heading',{name:'Review public catalog',exact:true}).isVisible());
+    assert.deepEqual(responses.at(-1).publications,before);
+    assert.deepEqual(posts,['review']);
+    await capture(page,'photo-review-missing',320,'dark');
+});
+
 test('stale photo source and committed unknown outcome retain selection and require a fresh review',{timeout:60000},async t=>{
     const{page,context,fixture,responses,posts}=await environment(t,390,true,'dark');await page.goto(origin+path);
     await page.locator('input[name="checked[]"][value="100"]').check();await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
@@ -265,6 +293,7 @@ test('held sites permit private review and de-enrolled owners can withdraw witho
     await page.locator('input[name="checked[]"][value="100"]').check();await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));await confirmPublish(page);
     await fixture({held:true});await page.goto(origin+path);await page.getByText(/Public reading is paused/).waitFor();
     await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));assert.equal(await page.getByRole('button',{name:'Publish public catalog',exact:true}).isDisabled(),true);
+    assert.equal(await page.getByRole('link',{name:/^Edit draft:/}).count(),0);
     await fixture({enrolled:false});await page.goto(origin+path);assert.equal(await page.getByRole('navigation',{name:'Store navigation',exact:true}).count(),0);
     assert.equal(await page.locator('input[name="checked[]"]').count(),0);
     await page.locator('.store-catalog-help>summary').filter({hasText:'Withdraw public catalog'}).press('Enter');
