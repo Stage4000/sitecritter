@@ -118,6 +118,23 @@ return [
             test_assert_same(array_column($before, 'submitted_message'), array_column($untouched(), 'submitted_message'));
             test_assert_same('unknown', $pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
             test_assert_same(4, (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action IN ('forms.message_archived','forms.message_restored')")->fetchColumn());
+            test_assert_same('unavailable', $forms->changeReviewBatch(1, 10, [56=>2,900=>0], 1, true));
+            test_assert_same('stale', $forms->changeReviewBatch(1, 10, [56=>2,57=>1], 1, true));
+            $pdo->exec("CREATE TRIGGER reject_second_review_audit BEFORE INSERT ON audit_logs
+                WHEN NEW.entity_id=57 AND NEW.action='forms.message_reviewed' BEGIN SELECT RAISE(ABORT,'second review audit fault'); END");
+            test_assert_throws(static fn () => $forms->changeReviewBatch(1, 10, [57=>2,56=>2], 1, true), RuntimeException::class);
+            test_assert_same([], $forms->workspace(1, 10, review:'reviewed')['messages']);
+            test_assert_same([2,2], array_map('intval', array_column($untouched(), 'inbox_revision')));
+            $pdo->exec('DROP TRIGGER reject_second_review_audit');
+            test_assert_same('saved', $forms->changeReviewStatus(1, 10, 56, 1, 2, true));
+            test_assert_same('saved', $forms->changeReviewBatch(1, 10, [57=>2,56=>3], 1, true));
+            test_assert_same([57,56], array_map('intval',array_column($forms->workspace(1,10,review:'reviewed')['messages'],'id')));
+            test_assert_same('saved', $forms->changeReviewBatch(1, 10, [57=>3,56=>3], 1, false));
+            test_assert_same([], $forms->workspace(1, 10, review:'reviewed')['messages']);
+            test_assert_same([4,4], array_map('intval', array_column($untouched(), 'inbox_revision')));
+            test_assert_same([null,null], array_column($untouched(),'inbox_archived_at'));
+            test_assert_same('unknown', $pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
+            test_assert_same(4,(int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action IN ('forms.message_reviewed','forms.message_review_reopened')")->fetchColumn());
         } finally { $fixture->cleanup(); }
     },
     'Standalone messages page through all 57 records without writes or builder enrollment' => static function (): void {

@@ -452,6 +452,29 @@ test('chosen inbox rows archive and restore together by keyboard with no JavaScr
     assert.deepEqual(unexpected, []);
 });
 
+test('organize mode marks several saved messages reviewed without moving them or needing JavaScript', { timeout: 30000 }, async t => {
+    const { page, fixture, unexpected } = await environment(t, { width: 390, javascript: false });
+    await fixture({ method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedAlertAttention:true });
+    await page.goto(inbox+'?q=Sample+visitor');
+    await page.locator('.site-module-tools > summary').press('Enter');
+    await page.getByRole('link',{name:'Organize messages',exact:true}).press('Enter');
+    const names=['Select message 27 from Sample visitor 27','Select message 26 from Sample visitor 26'];
+    for (const name of names) await page.getByRole('checkbox',{name,exact:true}).press('Space');
+    await page.getByRole('button',{name:'Mark selected as reviewed',exact:true}).press('Enter');
+    await page.getByText('Success: Marked 2 selected messages as reviewed.',{exact:true}).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('q'),'Sample visitor');
+    assert.equal(new URL(page.url()).searchParams.get('view'),null);
+    for (const id of [26,27]) await page.locator('#website-message-'+id).getByText('Review: Reviewed',{exact:true}).waitFor();
+    await checkWidth(page);
+    for (const name of names) await page.getByRole('checkbox',{name,exact:true}).press('Space');
+    await page.getByRole('button',{name:'Mark selected as needing review',exact:true}).press('Enter');
+    await page.getByText('Success: Marked 2 selected messages as needing review.',{exact:true}).waitFor();
+    for (const id of [26,27]) await page.locator('#website-message-'+id).getByText('Review: Needs review',{exact:true}).waitFor();
+    const result=await fixture({method:'GET',path:'/services/10/forms',customer:1});
+    assert.deepEqual(result.state,{messages:28,events:0,audits:0,alerts:['unknown','failed_preflight'],jobs:0});
+    assert.deepEqual(unexpected,[]);
+});
+
 test('desktop keyboard journey saves once, explains validation or uncertainty, and displays the stored message', { timeout: 30000 }, async t => {
     const { page, context, fixture, submissions, controls, unexpected } = await environment(t, { width: 1440, javascript: true });
     const owner = await context.newPage();
