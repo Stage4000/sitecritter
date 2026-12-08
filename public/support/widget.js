@@ -12,6 +12,19 @@ if(embedded){
 }
 let noticeRevision=0,historyNotice=null;
 const say=(s,error=false)=>{noticeRevision++;historyNotice=null;$('status').textContent=s;$('status').dataset.error=String(error)};
+const connectionNotice=$('connection-status');
+let browserWasOffline=false;
+function syncBrowserConnection(){
+ const offline=navigator.onLine===false;
+ if(connectionNotice){
+  if(offline)connectionNotice.textContent='Your browser is offline. Keep this tab open to keep your draft, then reconnect to send it.';
+  else if(browserWasOffline)connectionNotice.textContent='Your browser is back online. Use Send message when ready; nothing is sent automatically.';
+ }
+ browserWasOffline=offline;
+}
+window.addEventListener('offline',syncBrowserConnection);
+window.addEventListener('online',syncBrowserConnection);
+syncBrowserConnection();
 const hex=bytes=>Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join(''),secret=()=>hex(crypto.getRandomValues(new Uint8Array(32)));
 const bytes=s=>{if(typeof s!=='string'||s.length%2||!s.match(/^[a-f0-9]+$/))throw Error('Recovery retry data is unavailable.');return Uint8Array.from(s.match(/../g),n=>parseInt(n,16))};
 const sha=async s=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))));
@@ -55,7 +68,7 @@ function messageTime(value){
  const time=document.createElement('time');time.className='meta';time.textContent='Saved '+label;time.dateTime=date.toISOString();time.title='Saved '+date.toISOString();return time;
 }
 async function refresh(){
- if(!saved?.conversation||busy||!embedVisible)return;busy=true;const g=generation,revision=noticeRevision;
+ if(!saved?.conversation||busy||!embedVisible||navigator.onLine===false)return;busy=true;const g=generation,revision=noticeRevision;
  try{
   const h=await api('visitor-history',{after:cursor});if(g!==generation)return;
   showConversationTopic(h.ticket?.subject);
@@ -73,10 +86,14 @@ async function refresh(){
  }finally{busy=false}
 }
 $('message-form').onsubmit=async e=>{
- e.preventDefault();if(factorBusy){say('Wait for the recovery request to finish before sending. Your draft stays here.',true);return}const body=$('body').value,subject=$('subject').value,draft={body,subject};
+ e.preventDefault();
+ if(factorBusy){say('Wait for the recovery request to finish before sending. Your draft stays here.',true);return}
+ const body=$('body').value,subject=$('subject').value,draft={body,subject};
  if(!body.trim()||new TextEncoder().encode(body.trim()).length>12000){say('Enter a message of at most 12,000 UTF-8 bytes.',true);return}
  if(!saved?.conversation&&(!subject.trim()||new TextEncoder().encode(subject.trim()).length>160)){say('Enter a subject of at most 160 UTF-8 bytes.',true);return}
+ if(navigator.onLine===false){syncBrowserConnection();return}
  if(pending&&JSON.stringify(pending.draft)!==JSON.stringify(draft)){say('Retry the unchanged message before composing another.',true);return}
+ if(connectionNotice)connectionNotice.textContent='';
  const retrying=pending!==null;
  ensureSaved();pending??={draft,id:saved.conversation?crypto.randomUUID():saved.creationId};
  const operation=pending,access=saved,sendGeneration=generation,button=e.submitter;

@@ -344,9 +344,10 @@ test('offline visitor reply stays visible and reconnect never silently resends i
     const { context, visitor, agent, origin, fixture } = await environment(t, 390);
     await create(visitor); await open(agent, origin);
     await context.setOffline(true);
+    await visitor.locator('#connection-status').filter({ hasText: 'Your browser is offline' }).waitFor();
     await visitor.getByLabel('Message', { exact: true }).fill('Keep this offline reply');
     await visitor.getByRole('button', { name: 'Send message' }).click();
-    await visitor.locator('#status').filter({ hasText: 'You are offline' }).waitFor();
+    await visitor.locator('#connection-status').filter({ hasText: 'Your browser is offline' }).waitFor();
     assert.equal(await visitor.getByLabel('Message', { exact: true }).inputValue(), 'Keep this offline reply');
     assert.equal(JSON.parse(fixture('counts')).messages, 1);
     await context.setOffline(false);
@@ -1430,7 +1431,7 @@ for(const mode of ['polling','validation','recovery','pending']){
    await visitor.getByRole('button',{name:'Send message',exact:true}).click();
    await visitor.locator('#status').filter({hasText:'Retry keeps its original ID.'}).waitFor();
   }else await visitor.getByLabel('Message',{exact:true}).fill('Keep this offline message draft');
-  if(mode!=='pending'){await context.setOffline(true);await visitor.locator('#status').filter({hasText:'You are offline.'}).waitFor();}
+  if(mode!=='pending'){await context.setOffline(true);await visitor.locator('#connection-status').filter({hasText:'Your browser is offline.'}).waitFor();}
   let protectedNotice=mode==='pending'?await visitor.locator('#status').innerText():'';
   if(mode==='validation'){
    await visitor.getByLabel('Message',{exact:true}).fill('   ');
@@ -1446,8 +1447,8 @@ for(const mode of ['polling','validation','recovery','pending']){
    await visitor.locator('#status').filter({hasText:'Recovery was not confirmed.'}).waitFor();
    protectedNotice=await visitor.locator('#status').innerText();
   }
-  let failHistory=mode!=='polling';
-  if(failHistory){
+  let failHistory=true;
+  {
    let failures=0;
    await context.route('**/support-api.php',async route=>{
     if(failHistory&&route.request().postDataJSON()?.action==='visitor-history'){
@@ -1464,6 +1465,7 @@ for(const mode of ['polling','validation','recovery','pending']){
   failHistory=false;await context.setOffline(false);
   await visitor.getByText('You: New message on the older page',{exact:true}).waitFor();
   if(mode==='polling'){
+   await visitor.locator('#connection-status').filter({hasText:'Your browser is back online.'}).waitFor();
    await visitor.locator('#status').filter({hasText:'Connected. Your saved conversation is available.'}).waitFor({timeout:2000});
    assert.equal(await visitor.locator('#status').getAttribute('data-error'),'false');
    assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'Keep this offline message draft');
