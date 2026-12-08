@@ -63,7 +63,7 @@ final class PublicStoreCatalogController
 
             return $this->renderShoppingList($request, $key, $catalog['publication']['revision'], $saved['site']['name'],
                 StoreCatalogShoppingList::products($saved['products']), $request->input('version'),
-                $request->input('qty'), $request->input('choice'));
+                $request->input('qty'), $request->input('choice'), $request->input('download'));
         } catch (Throwable) {
             return $this->unavailable($request, 503);
         }
@@ -71,7 +71,7 @@ final class PublicStoreCatalogController
 
     /** @param list<ShoppingProduct> $products */
     private function renderShoppingList(Request $request, string $key, int $revision, string $site,
-        array $products, mixed $submitted, mixed $quantities, mixed $options): Response
+        array $products, mixed $submitted, mixed $quantities, mixed $options, mixed $download): Response
     {
         $status = 200;
         $notice = null;
@@ -96,8 +96,25 @@ final class PublicStoreCatalogController
             }
         }
 
+        $downloadUrl = null;
+        $headers = ['X-Robots-Tag'=>'noindex, nofollow'];
+        if ($status === 200 && $list['subtotal'] !== null && ($download === null || $download === '1')) {
+            if ($download === '1') {
+                return $this->response($request, StoreCatalogShoppingList::estimateText($site, $list['lines'], $list['subtotal']),
+                    200, $headers + ['Content-Type'=>'text/plain; charset=utf-8',
+                        'Content-Disposition'=>'attachment; filename="sitecritter-shopping-estimate.txt"']);
+            }
+            $downloadUrl = StoreCatalogUrls::path($key, 'shopping-list') . '?' . http_build_query([
+                'download'=>'1', 'version'=>$revision, 'qty'=>$list['quantities'],
+                'choice'=>array_intersect_key($list['options'], $list['quantities']),
+            ], '', '&', PHP_QUERY_RFC3986);
+        }
+        if ($download !== null && $status === 200) {
+            $status = 422;
+            $notice = 'Calculate a shopping estimate before downloading it.';
+        }
         return $this->response($request, (new StoreCatalogShoppingListRenderer())->render(
-            $key, $revision, $site, $products, $list, $notice), $status, ['X-Robots-Tag'=>'noindex, nofollow']);
+            $key, $revision, $site, $products, $list, $notice, $downloadUrl), $status, $headers);
     }
 
     public function media(Request $request): Response

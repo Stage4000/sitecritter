@@ -33,7 +33,10 @@ stock or availability is inferred. A published product's detail page can start a
 new estimate for that product with a quantity and, where applicable, an
 explicitly chosen published option. The handoff uses the same public-revision
 check as the full planner, uses a native form without JavaScript, and is not
-available in private previews.
+available in private previews. Visitors can download a completed estimate as
+plain text with its approved items, option names, quantities and merchandise
+subtotal. It carries no checkout, shopper data or order; the download is
+refused if the approved catalog revision changes.
 
 The form carries the current public revision and only catalog item/option
 IDs and quantities. It has no name, contact, account or payment inputs;

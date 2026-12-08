@@ -16,7 +16,7 @@ final class StoreCatalogShoppingListRenderer
      * @param list<ShoppingProduct> $products
      * @param array{quantities:array<int,int>,options:array<int,int>,problemIds:list<int>,lines:list<array{name:string,quantity:int,option:?string,amount:string}>,subtotal:?string} $list
      */
-    public function render(string $key, int $revision, string $site, array $products, array $list, ?string $notice): string
+    public function render(string $key, int $revision, string $site, array $products, array $list, ?string $notice, ?string $downloadUrl = null): string
     {
         $e = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $index = StoreCatalogUrls::path($key);
@@ -38,7 +38,7 @@ final class StoreCatalogShoppingListRenderer
     .notice{border-color:var(--warn);margin:1.25rem 0}.notice p{margin:.25rem 0}.results{margin:1.5rem 0;border-inline-start:.27rem solid var(--action)}.results h2{margin-top:0}.summary-list{padding-inline-start:1.4rem}.summary-list li+li{margin-top:.65rem}.summary-list span{display:block}.subtotal{font-size:1.23rem}
     .products{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1rem}.card{margin:0;width:100%}.card legend{max-width:100%;font-weight:700;padding:0 .25rem;line-height:1.25}.card label{display:block;margin:.6rem 0 .2rem;font-weight:650}.card select,.card input{display:block;min-height:44px;max-width:100%;border:1px solid var(--line);border-radius:.35rem;background:var(--surface);color:var(--ink);padding:.42rem .65rem;font:inherit}.card input{width:7rem}.card select{width:100%}.card .problem{color:var(--warn);margin:.5rem 0}.actions{display:flex;flex-wrap:wrap;gap:.75rem 1rem;margin:1.35rem 0}.actions button{background:var(--action);color:var(--surface);border:1px solid var(--action);border-radius:.45rem;font:inherit;font-weight:700;padding:.65rem 1rem}
     @media(prefers-color-scheme:dark){:root{--paper:#10222c;--surface:#182f3b;--ink:#f1f6fa;--muted:#c1d0da;--line:#506a79;--action:#9ce8db;--warn:#ffad99}}
-    @media print{nav,form,.notice{display:none}body,.intro,.results{background:white;color:black}main{padding:0}}
+    @media print{nav,form,.notice,.estimate-download{display:none}body,.intro,.results{background:white;color:black}main{padding:0}}
     </style>
 </head>
 <body>
@@ -69,6 +69,7 @@ final class StoreCatalogShoppingListRenderer
             </ul>
             <?php if ($list['subtotal'] !== null): ?><p class="subtotal"><strong>Merchandise subtotal: <?= $e($list['subtotal']) ?> USD</strong></p><?php endif; ?>
             <p class="muted">Prices shown are from the approved catalog. No payment is taken.</p>
+            <?php if ($downloadUrl !== null): ?><a class="estimate-download" download="sitecritter-shopping-estimate.txt" href="<?= $e($downloadUrl) ?>">Download estimate (text)</a><?php endif; ?>
         </section>
     <?php endif; ?>
     <form method="get" action="<?= $e($action) ?>" aria-label="Build your shopping list">

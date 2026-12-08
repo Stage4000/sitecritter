@@ -131,6 +131,25 @@ final class StoreCatalogShoppingList
         return $values;
     }
 
+    /** @param list<array{name:string,quantity:int,option:?string,amount:string}> $lines */
+    public static function estimateText(string $site, array $lines, string $subtotal): string
+    {
+        $lineText = static fn(string $value): string => trim(preg_replace('/[\x00-\x1f\x7f]+/', ' ', $value) ?? '');
+        $text = ['Shopping estimate', 'Catalog: ' . $lineText($site), ''];
+        foreach ($lines as $line) {
+            $text[] = 'Item: ' . $lineText($line['name']);
+            $text[] = 'Quantity: ' . $line['quantity'];
+            if ($line['option'] !== null) {
+                $text[] = 'Option: ' . $lineText($line['option']);
+            }
+            $text[] = 'Amount: ' . $line['amount'] . ' USD';
+            $text[] = '';
+        }
+        $text[] = 'Merchandise subtotal: ' . $subtotal . ' USD';
+        $text[] = 'Estimate only. No order was placed or stock reserved. Tax and delivery are not included.';
+        return implode("\n", $text) . "\n";
+    }
+
     private static function decimal(int $cents): string
     {
         return intdiv($cents, 100) . '.' . str_pad((string)($cents % 100), 2, '0', STR_PAD_LEFT);
