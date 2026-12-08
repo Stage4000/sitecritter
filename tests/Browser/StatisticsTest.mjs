@@ -161,6 +161,18 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         assert.equal(await page.getByRole('link',{name:'Download daily totals (CSV)',exact:true}).count(),0);
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        const completeRange = page.getByRole('link',{name:/^Show complete dates:/});
+        assert.equal(await completeRange.count(),0);
+        await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-09-30&end=2026-10-03');
+        assert.equal(await page.locator('#statistics-status').textContent(),'History incomplete');
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
+        assert.equal(await completeRange.textContent(),'Show complete dates: 1 Oct 2026 to 2 Oct 2026');
+        assert.ok((await completeRange.boundingBox()).height>=44);
+        const completeUrl='https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02&timezone=UTC';
+        await activate(completeRange,completeUrl);
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
+        assert.equal(await completeRange.count(),0);
+        assert.equal(await page.getByRole('link',{name:'Download daily totals (CSV)',exact:true}).count(),1);
         fixture='saved-compare';
         await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02');
         const compareCsv=page.getByRole('link',{name:'Download both periods (CSV)',exact:true});

@@ -162,6 +162,13 @@ sampling claim or filtering claim. Publisher integration and genuine collection
 accuracy remain separate.
 
 
+When only part of the selected date range has saved totals, **Show complete
+dates** opens the longest consecutive run inside that range, favoring the newer
+run on ties. It keeps the site's reporting timezone and includes verified zero
+days, but never bridges a missing day or fills it with zero. The normal report
+checks still govern totals, previous-period comparisons and CSV downloads for
+the shorter selection. Nothing is written or collected.
+
 ### Local aggregate batch boundary
 
 The private CLI accepts only aggregate totals on standard input. It is disabled
