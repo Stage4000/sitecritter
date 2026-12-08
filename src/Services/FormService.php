@@ -89,9 +89,9 @@ class FormService
     /** Standalone workspace, including sites not enrolled in the builder.
      * @return array<mixed>
      */
-    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null, ?FormInboxDateRange $dates = null, string $review = ''): array
+    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null, ?FormInboxDateRange $dates = null, string $review = '', bool $includeOlder = false): array
     {
-        return $this->readWorkspace($customerId, $serviceId, $before, $submissionId, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, $review, false);
+        return $this->readWorkspace($customerId, $serviceId, $before, $submissionId, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, $review, false, $includeOlder);
     }
 
     /** One bounded, current snapshot of the selected folder and filters, without internal alert data.
@@ -102,8 +102,8 @@ class FormService
         return $this->readWorkspace($customerId, $serviceId, null, null, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, $review, true)['export'];
     }
 
-    /** @return ($export is true ? array{export:list<array<string,mixed>>} : array<mixed>) */
-    private function readWorkspace(int $customerId, int $serviceId, ?int $before, ?int $submissionId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, ?FormInboxDateRange $dates, string $review, bool $export): array
+    /** @return ($export is true ? array{export:list<array<string,mixed>>} : ($olderOnly is true ? array{olderMessageId:?int} : array<mixed>)) */
+    private function readWorkspace(int $customerId, int $serviceId, ?int $before, ?int $submissionId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, ?FormInboxDateRange $dates, string $review, bool $export, bool $includeOlder = false, bool $olderOnly = false): array
     {
         if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1) || ($submissionId !== null && $submissionId < 1) || ($sourcePage !== null && $sourcePage < 1)) {
             throw new RuntimeException('Website messages are unavailable.');
@@ -138,7 +138,7 @@ class FormService
         // website and valid-receipt boundary as the message list.
         // The unique intent is optional; alert counts use the filter's saved states.
         $folderCounts = ['inbox'=>0, 'archive'=>0];
-        if ($submissionId === null && !$export) {
+        if ($submissionId === null && !$export && !$olderOnly) {
             $countQuery = $this->app->db()->pdo()->prepare('SELECT
                 COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NULL THEN 1 ELSE 0 END), 0) AS inbox_count,
                 COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS archive_count,
@@ -187,7 +187,8 @@ class FormService
                 $sql .= " AND (m.submitted_name LIKE :search_name ESCAPE '!' OR m.submitted_email LIKE :search_email ESCAPE '!' OR m.submitted_message LIKE :search_body ESCAPE '!')";
             }
         }
-        $sql .= ' ORDER BY m.id DESC LIMIT ' . ($export ? (string) (FormsInboxCsv::MAX_MESSAGES + 1) : ($submissionId !== null ? '1' : (string) (self::INBOX_PAGE_SIZE + 1)));
+        $sql .= ' ORDER BY m.id DESC LIMIT ' . ($export ? (string) (FormsInboxCsv::MAX_MESSAGES + 1) : (($submissionId !== null || $olderOnly) ? '1' : (string) (self::INBOX_PAGE_SIZE + 1)));
+        if ($olderOnly) { $sql = 'SELECT inbox_next.id FROM (' . $sql . ') inbox_next'; }
         $query = $this->app->db()->pdo()->prepare($sql);
         $parameters = ['service'=>$serviceId, 'customer'=>$customerId, 'website'=>$websiteId];
         if ($submissionId !== null) { $parameters['submission']=$submissionId; }
@@ -205,9 +206,21 @@ class FormService
             $pattern = '%' . strtr($messageSearch, ['!'=>'!!', '%'=>'!%', '_'=>'!_']) . '%';
             foreach (['search_name','search_email','search_body'] as $key) { $query->bindValue($key, $pattern, PDO::PARAM_STR); }
         }
-        $query->execute();$messages = $query->fetchAll(PDO::FETCH_ASSOC);
+        $query->execute();
+        if ($olderOnly) {
+            return ['olderMessageId'=>CustomerSupportGrants::id($query->fetchColumn())];
+        }
+        $messages = $query->fetchAll(PDO::FETCH_ASSOC);
         if ($export) { return ['export'=>$messages]; }
         if ($submissionId !== null && $messages === []) { throw new RuntimeException('Website message is unavailable.'); }
+        $olderMessage = null;
+        if ($includeOlder && $submissionId !== null) {
+            // Reuse the inbox's scope and filters, but select only the first older ID.
+            // Do not read another visitor's message body just to build a navigation link.
+            $older = $this->readWorkspace($customerId, $serviceId, min($before ?? $submissionId, $submissionId), null,
+                $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, $review, false, false, true);
+            $olderMessage = $older['olderMessageId'];
+        }
         $deliverySettings=$this->app->formDelivery()->settingsForCustomer($customerId,$serviceId);
         foreach ($messages as &$entry) {
             $entry['email_state']=$entry['email_state']??'not_recorded';
@@ -225,7 +238,7 @@ class FormService
         return ['service'=>['id'=>$serviceId, 'name'=>(string)$service['name']],
             'website'=>['id'=>$websiteId, 'name'=>(string)$service['website']['name']],
             'canEdit'=>BuilderEnrollmentPolicy::allows($service), 'messages'=>$messages, 'delivery_settings'=>$deliverySettings,
-            'message'=>$submissionId !== null ? $messages[0] : null,
+            'message'=>$submissionId !== null ? ($messages[0] ?? null) : null, 'olderMessageId'=>$olderMessage,
             'alertAttentionCounts'=>$alertAttentionCounts,
             'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null,
             'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention, 'messageSearch'=>$messageSearch, 'messageSourcePage'=>$sourcePage,
