@@ -22,14 +22,21 @@
             <?php elseif ($requestFailureSummary['latest'] === null): ?>
                 <p class="mb-0">No errors are in the current saved log. This does not mean every request succeeded.</p>
             <?php else: ?>
-                <p>These counts cover only errors kept in the current SiteCritter request log, not worker jobs or customer websites.</p>
-                <dl class="mb-0">
-                    <dt>Application errors</dt><dd><?= (int) $requestFailureSummary['counts']['application'] ?></dd>
-                    <dt>Database errors</dt><dd><?= (int) $requestFailureSummary['counts']['database'] ?></dd>
-                    <dt>Application type errors</dt><dd><?= (int) $requestFailureSummary['counts']['type'] ?></dd>
-                    <dt>Latest saved error</dt>
-                    <dd><time datetime="<?= e($requestFailureSummary['latest']) ?>"><?= e(str_replace(['T','Z'], [' ', ' UTC'], $requestFailureSummary['latest'])) ?></time></dd>
+                <p>These counts cover only errors kept in the current SiteCritter request log, not worker jobs or customer websites. The last 24 hours show only retained records, not all requests in that period.</p>
+                <dl class="mb-2" aria-label="Saved platform error counts by category">
+                    <?php foreach (['application'=>'Application errors', 'database'=>'Database errors', 'type'=>'Application type errors'] as $category => $label): ?>
+                        <div class="border-top py-2">
+                            <dt><?= e($label) ?></dt>
+                            <dd class="mb-0 d-flex flex-wrap column-gap-3">
+                                <span>Last 24 hours: <strong><?= (int) $requestFailureSummary['recentCounts'][$category] ?></strong></span>
+                                <span>All retained: <strong><?= (int) $requestFailureSummary['counts'][$category] ?></strong></span>
+                            </dd>
+                        </div>
+                    <?php endforeach; ?>
                 </dl>
+                <p class="mb-2"><strong>Latest saved error:</strong>
+                    <time datetime="<?= e($requestFailureSummary['latest']) ?>"><?= e(str_replace(['T','Z'], [' ', ' UTC'], $requestFailureSummary['latest'])) ?></time>
+                </p>
                 <?php if ($requestFailureSummary['nearCapacity']): ?>
                     <p class="mb-0">The private error log is nearly full. Ask an operator to rotate it using the approved retention procedure. New errors may not be saved once it fills.</p>
                 <?php endif; ?>
