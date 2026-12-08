@@ -37,6 +37,7 @@ final class PaidAccessMemberWorkspace
         }
         $where=match($state){'active','no-access'=>' AND m.revoked_at IS NULL','removed'=>' AND m.revoked_at IS NOT NULL',default=>''};
         $now=$this->now();
+        /** @var mixed $website */
         $website=$ctx['website']??null;
         $websiteId=is_array($website)?($website['id']??null):null;
         if(!is_int($websiteId)||$websiteId<1){throw new DomainException('Member website unavailable.',404);}
