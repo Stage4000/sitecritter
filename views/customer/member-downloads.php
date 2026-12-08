@@ -1,5 +1,6 @@
 <?php
 $post = e($downloadsPath);
+$memberWorkspace = '/services/' . (int) $service['id'] . '/paid-access/members';
 $activeMembers = array_filter($members, static fn (array $member): bool => $member['revoked_at'] === null);
 $portalPath = $portalKey === null ? null : '/my-access/' . $portalKey;
 $portalUrl = $portalPath === null ? null : rtrim((string) $app->config('url'), '/') . $portalPath;
@@ -59,7 +60,12 @@ $portalUrl = $portalPath === null ? null : rtrim((string) $app->config('url'), '
         <ul class="list-unstyled d-grid gap-2">
             <?php foreach ($members as $member): ?>
                 <li class="card card-body d-flex flex-lg-row gap-2 justify-content-between">
-                    <h3 class="h5 mb-0"><?= e((string) $member['name']) ?><?php if ($member['revoked_at'] !== null): ?> <span class="badge text-bg-secondary">Access removed</span><?php endif; ?></h3>
+                    <div>
+                        <h3 class="h5 mb-0"><?= e((string) $member['name']) ?><?php if ($member['revoked_at'] !== null): ?> <span class="badge text-bg-secondary">Access removed</span><?php endif; ?></h3>
+                        <a class="site-link d-inline-flex align-items-center" style="min-height:44px"
+                            href="<?= e($memberWorkspace . '/' . (int) $member['id']) ?>"
+                            aria-label="<?= e('Review saved access for ' . $member['name'] . ', member #' . (int) $member['id']) ?>">Review saved access · Member #<?= (int) $member['id'] ?></a>
+                    </div>
                     <?php if ($member['revoked_at'] === null): ?>
                         <div class="d-flex gap-2 flex-wrap">
                             <form method="post" action="<?= $post ?>">
