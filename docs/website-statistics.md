@@ -200,3 +200,8 @@ uncertain run before retrying or repurposing the site. Tool output contains only
 the counts of new and unchanged days, not the batch. The approved source,
 actual host collection, attribution, privacy notices/consent and retention
 still require separate acceptance.
+
+**Download both periods** adds the immediately preceding, equal-length period
+to a private CSV and labels every row Selected or Previous. Both periods must
+have verified saved totals for each day in the same source timezone. The existing
+single-period download remains available when only the selected period is complete.
