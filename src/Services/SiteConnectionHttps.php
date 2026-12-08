@@ -15,7 +15,7 @@ final class SiteConnectionHttps
     /** A CA file is a trusted constructor seam for disposable transport acceptance, never a request option. */
     public function __construct(private readonly ?string $caFile = null) {}
 
-    /** @return array{tls:array{state:string,reason:string},content:array{state:string,reason:string},httpStatus:?int} */
+    /** @return array{tls:array{state:string,reason:string},content:array{state:string,reason:string},httpStatus:?int,tlsExpiresAt?:string} */
     public function request(string $hostname, string $address, string $challengeId, string $expectedBytes): array
     {
         $unavailable = static function (string $reason): array {
@@ -56,6 +56,11 @@ final class SiteConnectionHttps
             ];
             if ($this->caFile !== null) { $options[CURLOPT_CAINFO] = $this->caFile; }
             if (!curl_setopt_array($curl, $options)) { return $unavailable('https_unavailable'); }
+            $captureExpiry = false;
+            if (defined('CURLOPT_CERTINFO') && defined('CURLINFO_CERTINFO') && function_exists('openssl_x509_parse')) {
+                try { $captureExpiry = curl_setopt($curl, CURLOPT_CERTINFO, true); }
+                catch (Throwable) { /* Expiry is optional; certificate verification is not. */ }
+            }
             $success = curl_exec($curl);
             $error = curl_errno($curl);
             $primary = curl_getinfo($curl, CURLINFO_PRIMARY_IP);
@@ -80,11 +85,29 @@ final class SiteConnectionHttps
                     : (hash_equals($expectedBytes, $body) ? ['state' => 'passed', 'reason' => 'matched']
                         : ['state' => 'failed', 'reason' => 'challenge_mismatch']));
             if (!$limited && $status === null) { return $unavailable('https_failed'); }
-            return ['tls' => ['state' => 'passed', 'reason' => 'verified'], 'content' => $content, 'httpStatus' => $status];
+            $result = ['tls' => ['state' => 'passed', 'reason' => 'verified'], 'content' => $content, 'httpStatus' => $status];
+            if ($captureExpiry) {
+                try {
+                    $expires = self::leafExpiry(curl_getinfo($curl, CURLINFO_CERTINFO));
+                    if ($expires !== null) { $result['tlsExpiresAt'] = $expires; }
+                } catch (Throwable) { /* Do not downgrade a verified connection if metadata is unavailable. */ }
+            }
+            return $result;
         } catch (Throwable) {
             return $unavailable('https_unavailable');
         } finally {
             unset($curl);
         }
+    }
+
+    private static function leafExpiry(mixed $chain): ?string
+    {
+        $leaf = is_array($chain) && is_array($chain[0] ?? null) ? ($chain[0]['Cert'] ?? null) : null;
+        if (!is_string($leaf) || strlen($leaf) > 16384 || !str_starts_with($leaf, '-----BEGIN CERTIFICATE-----')) {
+            return null;
+        }
+        $parsed = @openssl_x509_parse($leaf, false);
+        $expiry = is_array($parsed) ? ($parsed['validTo_time_t'] ?? null) : null;
+        return is_int($expiry) && $expiry > time() ? gmdate('Y-m-d\TH:i:s\Z', $expiry) : null;
     }
 }

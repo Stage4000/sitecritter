@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\SavedTimestamp;
 use InvalidArgumentException;
 
 /** Only these structural observations may cross the transport/storage/UI boundary. */
@@ -21,13 +22,15 @@ final class SiteConnectionObservation
     ];
 
     /** @param array<mixed> $value
-     * @return array{dns:array{state:string,reason:string},tls:array{state:string,reason:string},content:array{state:string,reason:string},addressCount:int,httpStatus:?int}
+     * @return array{dns:array{state:string,reason:string},tls:array{state:string,reason:string},content:array{state:string,reason:string},addressCount:int,httpStatus:?int,tlsExpiresAt?:string}
      */
     public static function validate(array $value): array
     {
         $invalid = static function (): never { throw new InvalidArgumentException('The connection observation could not be verified.'); };
         $keys = array_keys($value); sort($keys);
-        if ($keys !== ['addressCount', 'content', 'dns', 'httpStatus', 'tls']) { $invalid(); }
+        $hasExpiry = array_key_exists('tlsExpiresAt', $value);
+        if ($keys !== ($hasExpiry ? ['addressCount', 'content', 'dns', 'httpStatus', 'tls', 'tlsExpiresAt']
+            : ['addressCount', 'content', 'dns', 'httpStatus', 'tls'])) { $invalid(); }
         foreach (self::REASONS as $part => $states) {
             $item = $value[$part];
             if (!is_array($item)) { $invalid(); }
@@ -37,10 +40,19 @@ final class SiteConnectionObservation
         }
         if (!is_int($value['addressCount']) || $value['addressCount'] < 0 || $value['addressCount'] > 8
             || ($value['httpStatus'] !== null && (!is_int($value['httpStatus']) || $value['httpStatus'] < 100 || $value['httpStatus'] > 599))) { $invalid(); }
+        /** @var mixed $savedExpiry */
+        $savedExpiry = $value['tlsExpiresAt'] ?? null;
         $value = ['dns' => ['state' => $value['dns']['state'], 'reason' => $value['dns']['reason']],
             'tls' => ['state' => $value['tls']['state'], 'reason' => $value['tls']['reason']],
             'content' => ['state' => $value['content']['state'], 'reason' => $value['content']['reason']],
             'addressCount' => $value['addressCount'], 'httpStatus' => $value['httpStatus']];
+        if ($hasExpiry) {
+            $expiry = $savedExpiry;
+            $stamp = SavedTimestamp::parse($expiry);
+            if ($value['tls']['state'] !== 'passed' || !is_string($expiry) || $stamp === null
+                || $stamp->format('Y-m-d\TH:i:s\Z') !== $expiry || (int)$stamp->format('Y') < 2000) { $invalid(); }
+            $value['tlsExpiresAt'] = $expiry;
+        }
         if ($value === self::unavailable()) { return $value; }
         if ($value['dns']['state'] !== 'passed') {
             if ($value['addressCount'] !== 0 || $value['httpStatus'] !== null
@@ -58,8 +70,7 @@ final class SiteConnectionObservation
                 || ($value['content']['reason'] === 'challenge_mismatch' && $value['httpStatus'] !== 200)
                 || ($value['content']['reason'] === 'http_status' && ($value['httpStatus'] === null || $value['httpStatus'] === 200))) { $invalid(); }
         }
-        return ['dns' => $value['dns'], 'tls' => $value['tls'], 'content' => $value['content'],
-            'addressCount' => $value['addressCount'], 'httpStatus' => $value['httpStatus']];
+        return $value;
     }
 
     /** @return array{dns:array{state:string,reason:string},tls:array{state:string,reason:string},content:array{state:string,reason:string},addressCount:int,httpStatus:null} */
