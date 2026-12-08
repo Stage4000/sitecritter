@@ -135,6 +135,11 @@ test('Previous check keeps its own downloadable result after a newer check', {ti
     await activate(page,page.getByRole('button',{name:'Run check',exact:true}));
     await latest.getByText(/returned the exact current verification file/).waitFor();
     assert.notEqual(await latest.getByRole('link',{name:'Download connection summary',exact:true}).getAttribute('href'),original);
+    const comparison=latest.getByRole('region',{name:'What changed since the previous check?'});
+    assert.equal(await comparison.getByRole('listitem').count(),1);
+    assert.match(await comparison.getByRole('listitem').textContent(),/Verification file:\s+Needs attention to Passed/);
+    assert.match(await comparison.textContent(),/saved observations, not a live status/);
+
     const history=page.locator('#connection-history');
     await activate(page,history.locator(':scope > summary'));
     const earlier=history.locator('.connection-history-entry').filter({hasText:'Observation needs attention'});

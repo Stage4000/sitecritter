@@ -115,3 +115,10 @@ results, and general next steps. It omits account details and verification-file
 credentials. No new check is run, and the attachment is not proof of current
 availability. Only the same authorized customer who can read the workspace can
 request the summary; SiteCritter does not send or share it automatically.
+
+
+When two checks have completed against the same saved target and verification
+file, the latest result lists any steps that changed status since the previous
+saved check. The comparison is hidden while an attempt is unsettled or the
+service is held. Replacing the file starts a new comparison history for that
+file. These are stored observations only; opening the page runs no new check.

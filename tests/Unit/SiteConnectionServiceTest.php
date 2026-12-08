@@ -167,6 +167,27 @@ return [
             $f->prepare();test_assert_true($f->workspace()['canCheck']);
         } finally {$f->close();}
     },
+    'Connection comparison uses only the two saved results for this exact target and file' => static function (): void {
+        $f=new SiteConnectionFixture();
+        try {
+            $f->prepare();$f->observer->mode('mismatch');$earlier=$f->check();
+            test_assert_same(null,$f->workspace()['comparison']);
+            $f->advance(61);$f->observer->mode('passed');$later=$f->check();
+            $before=$f->rows('site_connection_operations');
+            $comparison=$f->workspace()['comparison'];
+            test_assert_same($earlier['id'],$comparison['previousId']);
+            test_assert_same(['content'=>['from'=>'failed','to'=>'passed']],$comparison['changes']);
+            test_assert_same($before,$f->rows('site_connection_operations'));
+            test_assert_same(2,$f->observer->calls);
+            $f->advance(61);$f->check();
+            test_assert_same([],$f->workspace()['comparison']['changes']);
+            $w=$f->workspace();
+            $f->service()->prepare(1,10,1,$w['revision'],$w['targetBinding'],str_repeat('9',32),true,true);
+            test_assert_same(null,$f->workspace()['comparison']);
+            $f->advance(61);$f->check();
+            test_assert_same(null,$f->workspace()['comparison']);
+        } finally {$f->close();}
+    },
     'Connection history preserves failed reasons and bounded keyset pages without raw transport data' => static function():void {
         $f=new SiteConnectionFixture();
         try {
