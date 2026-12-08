@@ -112,3 +112,11 @@ unselected article, or hidden topic is shown. Single-article topics omit the
 section. Previously selected release bytes remain unchanged; restoring a
 release restores its exact original links. Saving a layout or draft does not
 change an already selected release.
+
+In **Articles → Check selected release**, an owner can compare the visible
+drafts with the versions recorded in the verified selected Blog release. The
+check is opt-in and read-only. It distinguishes the current saved version,
+a different selected version, and an article not in that release. If the
+selection cannot be verified, it reports the state as unknown and leaves draft
+editing available. The report is not a public HTTP availability check and
+does not publish or select a release.
