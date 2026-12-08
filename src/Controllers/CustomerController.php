@@ -480,10 +480,17 @@ class CustomerController
             ? (is_string($configuredRenewalWindow) || is_int($configuredRenewalWindow) ? $configuredRenewalWindow : 'auto')
             : null;
 
-        return $this->app->render('customer/service-detail', [
+        $showServiceInvoices = !$this->app->auth()->inCustomerSupport();
+        $rawPaidCoverage = $showServiceInvoices && \App\Services\PlatformSuperAdmin::isDirectSession()
+            && $service['service_type'] === 'website_hosting'
+            ? RawHostingCoverageSummary::latestForWebsite($this->app->db()->pdo(), (int) $user['customer_id'], (int) $service['id'])
+            : null;
+
+        $response = $this->app->render('customer/service-detail', [
+            'rawPaidCoverage' => $rawPaidCoverage,
             'mail_action_feedback' => $mailFeedback,
             'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),
-            'showServiceInvoices' => !$this->app->auth()->inCustomerSupport(),
+            'showServiceInvoices' => $showServiceInvoices,
             'savedConnectionObservation' => $savedConnectionObservation,
             'managedRenewalWindow' => $managedRenewalWindow,
             'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply((array) ($service['dns_records'] ?? []), $request->input('dns_type'), $request->input('dns_host')),
@@ -501,6 +508,9 @@ class CustomerController
                 $request->input('mailbox_page'), $mailFeedback['mailbox_id'] ?? null),
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
+        ]);
+        return $rawPaidCoverage === null ? $response : $response->withHeaders([
+            'Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
         ]);
     }
 

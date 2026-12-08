@@ -629,6 +629,21 @@ test('saved DNS host search combines with type and keeps raw record values priva
     await fits(page);
 });
 
+test('an owned raw hosting period opens the exact older invoice without JavaScript at 320px',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false,invoiceHistory:true});
+    const service=origin+'/services/10';
+    await page.goto(service+'?coverage_fixture=owned');
+    const coverage=page.getByRole('region',{name:'Latest paid hosting period',exact:true});
+    assert.match(await coverage.innerText(),/Prorated period.*2026-11-30 12:00:00 UTC.*2026-12-01 00:00:00 UTC/s);
+    assert.match(await coverage.innerText(),/do not confirm that your site is online/);
+    assert.equal(await coverage.locator('form').count(),0);
+    await follow(page,coverage.getByRole('link',{name:'View invoice #101',exact:true}),origin+'/dashboard?invoice_search=101#invoice-101');
+    assert.equal(await page.locator('#invoice-101:focus').count(),1);
+    assert.equal(await page.locator('#invoice-125').count(),0);
+    await page.goto(service+'?coverage_fixture=support');
+    assert.equal(await coverage.count(),0);
+});
+
 test('invoice group counts lead to the exact section by keyboard without JavaScript',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/dashboard?invoice_fixture=1');
