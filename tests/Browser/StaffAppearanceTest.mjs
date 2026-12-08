@@ -101,6 +101,13 @@ for (const entry of entries) for (const options of [{ width: 360, theme: 'light'
         await page.evaluate(() => { document.activeElement?.blur(); for (const area of document.querySelectorAll('.table-responsive')) area.scrollLeft = 0; window.scrollTo(0, 0); });
         mkdirSync(process.env.STAFF_APPEARANCE_SCREENSHOTS, { recursive: true }); await page.screenshot({ path: resolve(process.env.STAFF_APPEARANCE_SCREENSHOTS, `${entry.id}-${options.width}-${options.theme}.png`), fullPage: true });
     }
+    if (entry.view === 'admin/certificate-expiry') {
+        const job = page.getByRole('link', {name:'Review renewal job #41',exact:true});
+        assert.equal(await job.getAttribute('href'), '/admin/jobs/41');
+        await job.focus();
+        assert.equal(await job.evaluate(el => el === document.activeElement), true);
+        issues.push(...await audit(page, options.theme));
+    }
     reports.push({ id: entry.id, view: entry.view, ...options, issues }); assert.deepEqual([...new Set(issues)], []);
 });
 test('Jobs table is named and scrolls by keyboard without JavaScript on a phone', async t => {
