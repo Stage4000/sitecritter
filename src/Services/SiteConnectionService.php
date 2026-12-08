@@ -430,9 +430,9 @@ final class SiteConnectionService
             if (!is_string($from) || !is_string($to)) { return null; }
             if ($from !== $to) { $changes[$step] = ['from'=>$from,'to'=>$to]; }
         }
-        $earlierExpiry = $before['tlsExpiresAt'] ?? null;
-        $latestExpiry = $after['tlsExpiresAt'] ?? null;
-        $expiryChange = is_string($earlierExpiry) && is_string($latestExpiry) && $earlierExpiry !== $latestExpiry
+        $earlierExpiry = is_string($before['tlsExpiresAt'] ?? null) ? $before['tlsExpiresAt'] : null;
+        $latestExpiry = is_string($after['tlsExpiresAt'] ?? null) ? $after['tlsExpiresAt'] : null;
+        $expiryChange = $earlierExpiry !== null && $latestExpiry !== null && $earlierExpiry !== $latestExpiry
             ? ['from'=>$earlierExpiry,'to'=>$latestExpiry] : null;
         return ['previousId'=>(int)$previous['id'],'previousAt'=>$this->utc($previousTime),'changes'=>$changes,
             'certificateExpiryChange'=>$expiryChange];
