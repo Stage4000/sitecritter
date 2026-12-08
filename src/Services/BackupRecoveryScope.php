@@ -32,20 +32,38 @@ final class BackupRecoveryScope
         return is_string($id) && preg_match('/\A[a-f0-9]{64}\z/', $id) === 1 ? $id : null;
     }
 
-    public static function savedCoverageLabel(mixed $summary): string
+    /**
+     * Interpret the declared scope without borrowing evidence from another record.
+     * Older v1 summaries can declare coverage without an explicit website flag;
+     * a flag that is present must not contradict the declared coverage.
+     *
+     * @return 'checked'|'builder'|'service'|null
+     */
+    public static function recordedCoverage(mixed $summary): ?string
     {
         if (!is_array($summary) || !is_array($summary['coverage'] ?? null)) {
-            return 'Coverage for this backup is not recorded. Ask support before relying on it for recovery.';
+            return null;
+        }
+        $version = array_key_exists('version', $summary) ? $summary['version'] : 1;
+        if ($version === 2) {
+            return self::checkedReleaseId($summary) === null ? null : 'checked';
         }
         $coverage = $summary['coverage'];
-        return match ($coverage['scope'] ?? null) {
-            self::BUILDER_METADATA => match ($coverage['builder_metadata'] ?? null) {
-                true => self::DESCRIPTION,
-                false => self::SERVICE_ONLY_DESCRIPTION,
-                default => 'Coverage for this backup is not recorded. Ask support before relying on it for recovery.',
-            },
-            CheckedBuilderReleaseBackup::SCOPE => self::CHECKED_DESCRIPTION,
-            default => 'Coverage for this backup is not recorded. Ask support before relying on it for recovery.',
+        $builder = $coverage['builder_metadata'] ?? null;
+        if ($version !== 1 || ($coverage['scope'] ?? null) !== self::BUILDER_METADATA
+            || !is_bool($builder) || (array_key_exists('has_website', $summary) && $summary['has_website'] !== $builder)) {
+            return null;
+        }
+        return $builder ? 'builder' : 'service';
+    }
+
+    public static function savedCoverageLabel(mixed $summary): string
+    {
+        return match (self::recordedCoverage($summary)) {
+            'checked' => self::CHECKED_DESCRIPTION,
+            'builder' => self::DESCRIPTION,
+            'service' => self::SERVICE_ONLY_DESCRIPTION,
+            default => 'Coverage for this backup is not recorded or cannot be confirmed. Ask support before relying on it for recovery.',
         };
     }
 

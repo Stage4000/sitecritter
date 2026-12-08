@@ -167,7 +167,7 @@ final class SiteHealthChecklist
         $completed = null;
         $completedBackupId = null;
         $metadataRecorded = false;
-        $checkedRelease = false;
+        $recordedCoverage = null;
         foreach ($backups as $backup) {
             if (is_array($backup) && ($backup['status'] ?? '') === 'completed') {
                 $at = $this->time($backup['completed_at'] ?? null, $now);
@@ -176,13 +176,11 @@ final class SiteHealthChecklist
                     $completedBackupId = CustomerSupportGrants::id($backup['id'] ?? null);
                     $path = $backup['storage_path'] ?? null;
                     $summary = $backup['content_summary'] ?? [];
-                    $checkedRelease = is_array($summary) && ($summary['version'] ?? null) === 2;
+                    $recordedCoverage = BackupRecoveryScope::recordedCoverage($summary);
                     $metadataRecorded = is_string($path) && trim($path) !== '' && is_array($summary)
-                        && ($checkedRelease ? BackupRecoveryScope::checkedReleaseId($summary) !== null
-                            : (($summary['version'] ?? 1) === 1 && ($summary['has_website'] ?? false) === true
-                                && ($summary['coverage']['scope'] ?? '') === BackupRecoveryScope::BUILDER_METADATA
-                                && ($summary['coverage']['builder_metadata'] ?? false) === true
-                                && BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)));
+                        && ($recordedCoverage === 'checked' || ($recordedCoverage === 'builder'
+                            && ($summary['has_website'] ?? false) === true
+                            && BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)));
                 }
             }
         }
@@ -215,8 +213,12 @@ final class SiteHealthChecklist
         } elseif ($backupState === 'stale') {
             $backupText = 'The most recent recorded completed backup is over 48 hours old. Review backup coverage and age.';
         }
-        $coverage = $checkedRelease ? BackupRecoveryScope::CHECKED_DESCRIPTION
-            : BackupRecoveryScope::DESCRIPTION . ' Coverage also excludes checked releases and their redirect rules.';
+        $coverage = match ($recordedCoverage) {
+            'checked' => BackupRecoveryScope::CHECKED_DESCRIPTION,
+            'service' => BackupRecoveryScope::SERVICE_ONLY_DESCRIPTION,
+            'builder' => BackupRecoveryScope::DESCRIPTION . ' Coverage also excludes checked releases and their redirect rules.',
+            default => 'Confirm the scope of the selected backup before relying on it.',
+        };
         if ($customHosting) {
             $coverage = 'SiteCritter backups do not protect this custom website’s files, uploads, or application database. '
                 . 'Before relying on a backup, confirm you have a separate copy and a way to restore it. ' . $coverage;

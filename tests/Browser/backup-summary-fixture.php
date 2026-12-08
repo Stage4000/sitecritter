@@ -23,6 +23,12 @@ $serviceOnly = ['id' => 40, 'content_summary' => ['coverage' => \App\Services\Ba
 $unknown = ['id' => 39, 'content_summary' => []] + $older;
 $checked = ['id' => 38, 'content_summary' => ['coverage' => ['scope' => \App\Services\CheckedBuilderReleaseBackup::SCOPE]]] + $older;
 $recordOnly = in_array($scenario, ['custom', 'email'], true);
+$checked['content_summary'] = [
+    'version'=>2,'has_website'=>true,
+    'coverage'=>['scope'=>\App\Services\CheckedBuilderReleaseBackup::SCOPE,'checked_release'=>true],
+    'release_id'=>str_repeat('a',64),'integrity'=>['sha256'=>str_repeat('b',64),'size_bytes'=>123],
+] + $checked['content_summary'];
+$unknown['content_summary'] = ['release_id'=>'unverified'] + $checked['content_summary'];
 $service = ['id' => 10, 'website' => $recordOnly ? null : ['id' => 11],
     'service_type' => $scenario === 'email' ? 'email_service' : 'website_hosting', 'backups' => $manual_backup_pending ? [$queued] : ($recordOnly ? [] : [$failed, $older, $serviceOnly, $unknown, $checked]),
     'backup_restores' => ($manual_backup_pending || $recordOnly) ? [] : [
