@@ -720,6 +720,33 @@ test('remembered-device controls remain useful while enrollment is disabled and 
     if(process.env.SUPPORT_SCREENSHOT_DIR)await agent.screenshot({path:resolve(process.env.SUPPORT_SCREENSHOT_DIR,'support-device-controls-390.png'),fullPage:true});
 });
 
+test('remembered devices can be filtered by date without changing sign-in on a 320px screen', { timeout: 60000 }, async t => {
+    const {context,visitor,agent,origin,fixture}=await environment(t,320);
+    const ended=fixture('device').split('.')[0];fixture('device-expire',ended);
+    const retained=fixture('device').split('.')[0];
+    await create(visitor);await open(agent,origin);
+    await agent.getByRole('button',{name:'Manage remembered devices'}).press('Enter');
+    const expiry=agent.getByRole('combobox',{name:'Filter remembered devices by expiration'});
+    await agent.locator('#device-list li').first().waitFor();
+    const rows=agent.locator('#device-list li');
+    assert.equal(await rows.count(),2);
+    await expiry.focus();
+    await expiry.press('End');
+    await agent.locator('#device-status').filter({hasText:'expired by date'}).waitFor();
+    assert.equal(await rows.count(),1);assert.match(await rows.first().innerText(),new RegExp(ended.slice(-8)));
+    await expiry.selectOption('unexpired');
+    await agent.locator('#device-status').filter({hasText:'not expired by date'}).waitFor();
+    assert.equal(await rows.count(),1);assert.match(await rows.first().innerText(),new RegExp(retained.slice(-8)));
+    assert.equal((await context.request.get(origin+'/support-api.php?action=devices&workspace=1&expiry=unknown')).status(),400);
+    assert.deepEqual(JSON.parse(fixture('device-counts')),{total:2,revoked:0});
+    await agent.getByRole('button',{name:'Close device controls'}).press('Enter');
+    await agent.getByRole('button',{name:'Manage remembered devices'}).press('Enter');
+    await agent.locator('#device-status').filter({hasText:'of any expiration'}).waitFor();
+    assert.equal(await expiry.inputValue(),'all');
+    assert.equal(await rows.count(),2);
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
 test('fresh enrollment sets protected bounded cookies and sign-out-others revokes a copied older token without expanding device authority', { timeout: 60000 }, async t => {
     const {context,agent,origin,fixture}=await environment(t,1280,true);
     const oldToken=fixture('device');
