@@ -14,6 +14,26 @@
         <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Updated</div><div class="h6 mt-2 mb-0"><?= e((string) $job['updated_at']) ?></div></div></div></div>
     </div>
 
+    <?php if (!empty($restoreWithdrawal)): ?>
+        <section class="card mb-4" aria-labelledby="withdraw-restore-heading">
+            <div class="card-body">
+                <h2 class="h5" id="withdraw-restore-heading">Withdraw unstarted restore</h2>
+                <p>Restore #<?= (int) $restoreWithdrawal['restoreId'] ?> from backup #<?= (int) $restoreWithdrawal['backupId'] ?>
+                    has not started for <a href="/admin/services/<?= (int) $restoreWithdrawal['serviceId'] ?>">service #<?= (int) $restoreWithdrawal['serviceId'] ?></a>.
+                    Withdrawing it keeps the backup and the current website unchanged.</p>
+                <form method="post" action="/admin/jobs/<?= (int) $job['id'] ?>/withdraw-backup-restore">
+                    <?= csrf_input() ?>
+                    <input type="hidden" name="receipt" value="<?= e($restoreWithdrawal['receipt']) ?>">
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" id="confirm-restore-withdrawal" name="confirm" type="checkbox" value="withdraw" required>
+                        <label class="form-check-label" for="confirm-restore-withdrawal">Withdraw this exact queued request.</label>
+                    </div>
+                    <button class="btn btn-outline-danger" type="submit">Withdraw restore</button>
+                </form>
+            </div>
+        </section>
+    <?php endif; ?>
+
     <?php if (!empty($registrarIntent)): ?>
         <section class="card mb-4" aria-labelledby="registrar-intent-heading">
             <div class="card-body">
