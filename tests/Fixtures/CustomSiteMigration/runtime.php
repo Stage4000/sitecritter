@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 // Synthetic runtime for the loopback rehearsal. Delegate only the staged public files.
 $route = $_SERVER['REQUEST_URI'] ?? '';
+if ($route === '/journal.php?chapter=2&view=notes') {
+    header('Location: /notes', true, 302);
+    return true;
+}
 if (in_array($route, ['/', '/harbor.css', '/health.php'], true)) {
     return false;
 }
