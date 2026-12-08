@@ -150,6 +150,7 @@ for (const width of [390, 1280]) {
             await openLaunchChecklist();
             const observation = panel.getByRole('region', {name:'Last saved connection check'});
             assert.equal(await observation.locator('time').getAttribute('datetime'), '2026-12-06T21:30:00Z');
+            assert.equal(await observation.getByRole('link', {name:'Review saved check #'+(900+id)}).getAttribute('href'), '/services/'+id+'/connection?review_check='+(900+id));
             assert.deepEqual(await observation.locator('dt').allTextContents(), ['Public DNS','HTTPS connection','Verification file']);
             assert.deepEqual(await observation.locator('dd').allTextContents(), ['Passed','Unavailable','Not checked']);
             assert.match(await observation.innerText(), /saved observation, not a new test/);
@@ -157,6 +158,8 @@ for (const width of [390, 1280]) {
             assert.equal(await panel.getByRole('link', {name:'Check website connection'}).getAttribute('href'), '/services/'+id+'/connection');
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         }
+        await page.goto('https://health.example.test/services/28#site-health');
+        await panel.waitFor({state:'visible'});
         for (const [id, expectedPriority] of [[30, 'Website connection'], [31, null], [32, 'Publish state']]) {
             await page.goto('https://health.example.test/services/'+id);
             await openLaunchChecklist();
@@ -170,7 +173,7 @@ for (const width of [390, 1280]) {
                 const region = panel.getByRole('region', {name:'Review first: Website connection'});
                 assert.match(await region.innerText(), /Public DNS, Verification file/);
                 assert.doesNotMatch(await region.innerText(), /HTTPS connection/);
-                assert.equal(await region.getByRole('link', {name:'Review website connection'}).getAttribute('href'), '/services/30/connection');
+                assert.equal(await region.getByRole('link', {name:'Review website connection'}).getAttribute('href'), '/services/30/connection?review_check=930');
                 assert.match(await region.innerText(), /This is not a live test/);
             }
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

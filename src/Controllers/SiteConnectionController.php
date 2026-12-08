@@ -26,6 +26,16 @@ final class SiteConnectionController
     {
         try {
             $scope = $this->scope($request);
+            $reviewCheck = $request->input('review_check');
+            if ($reviewCheck !== null) {
+                $check = $this->number($reviewCheck, 1);
+                $observation = $this->service()->savedObservation(...[...$scope, $check]);
+                $document = $this->app->view()->render('customer/site-connection-record', [
+                    'recordServiceId' => $scope[1], 'recordCheckId' => $check,
+                    'recordSummary' => SiteConnectionSummary::details($observation),
+                ]);
+                return new Response($document, 200, self::HEADERS + ['Content-Type' => 'text/html; charset=utf-8']);
+            }
             $savedCheck = $request->input('summary_check');
             if ($savedCheck !== null) {
                 $observation = $this->service()->savedObservation(...[...$scope, $this->number($savedCheck, 1)]);

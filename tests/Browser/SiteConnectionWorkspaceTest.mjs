@@ -78,6 +78,36 @@ for(const [width,theme]of [[390,'light'],[1440,'dark']])test(`custom site connec
     reports.push({width,theme,javascript:false,downloadSha256:createHash('sha256').update(bytes).digest('hex'),requests,observations:calls});
     if(process.env.SITE_CONNECTION_REPORT)writeFileSync(resolve(process.env.SITE_CONNECTION_REPORT),JSON.stringify({scope:'Actual loopback HTTP owner routes, disposable SQL and typed synthetic observer; real DNS/TLS transport is tested separately',reports},null,2)+'\n');
 });
+test('exact stored failure stays readable without JavaScript after a later check passes', {timeout:60000}, async t=>{
+    const {page,call,origin,capture,requests}=await environment(t,320,'dark');
+    await page.goto(origin+path);
+    await activate(page,page.getByRole('button',{name:'Prepare verification file',exact:true}));
+    await waitNotice(page,'Verification file prepared.');
+    await call({op:'observer',mode:'mismatch'});
+    await activate(page,page.getByRole('button',{name:'Run check',exact:true}));
+    const summary=page.getByRole('link',{name:'Download connection summary',exact:true});
+    await summary.waitFor();
+    const id=new URL(origin+await summary.getAttribute('href')).searchParams.get('summary_check');
+    assert.match(id,/^[1-9][0-9]*$/);
+    await call({op:'advance',seconds:61});
+    await call({op:'observer',mode:'passed'});
+    await page.goto(origin+path);
+    await activate(page,page.getByRole('button',{name:'Run check',exact:true}));
+    await page.getByRole('region',{name:'Latest recorded check'}).getByText('Passed',{exact:true}).nth(2).waitFor();
+    const before=requests.filter(r=>r.method==='POST').length;
+    await page.goto(origin+path+'?review_check='+id);
+    await page.getByRole('heading',{name:'Saved connection check #'+id,exact:true}).waitFor();
+    const results=page.getByRole('region',{name:'Recorded results'});
+    assert.deepEqual(await results.locator('dt').allTextContents(),['Public DNS','HTTPS connection','Verification file']);
+    assert.match(await results.locator('dd').nth(2).innerText(),/Needs attention/);
+    assert.equal(await page.getByRole('article',{name:'Saved connection check #'+id}).locator('form').count(),0);
+    assert.equal(await page.getByRole('link',{name:'Back to launch checklist'}).getAttribute('href'),'/services/10#site-health');
+    await capture('saved-record-at-phone-width');
+    const current=page.getByRole('link',{name:'Open current website connection'});
+    await Promise.all([page.waitForURL(origin+path),activate(page,current)]);
+    assert.equal(requests.filter(r=>r.method==='POST').length,before);
+    assert.equal((await call({op:'state'})).calls,2);
+});
 test('uncertain check, expired file, changed domain and held service require explicit fresh recovery without automatic probes',{timeout:45000},async t=>{
     const {page,call,origin,capture}=await environment(t,390,'dark'),main=page.getByRole('main');
     await page.goto(origin+path);await activate(page,main.getByRole('button',{name:'Prepare verification file',exact:true}));await waitNotice(page,'Verification file prepared.');
