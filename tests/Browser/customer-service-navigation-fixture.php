@@ -88,7 +88,7 @@ while (($line = fgets(STDIN)) !== false) {
                 'status' => 'provisioning', 'dashboard_domains' => [], 'onboarding' => []]);
         }
         if (($query['invoice_fixture'] ?? null) === '1' || $websiteStates) {
-            $invoice = ['order_type' => 'renewal', 'due_at' => '2026-12-10', 'total_amount' => 19.00, 'paid_at' => null];
+            $invoice = ['order_type' => 'renewal', 'due_at' => '2026-12-10', 'total_amount' => 19.00, 'currency' => 'USD', 'paid_at' => null];
             $data['invoices'] = [
                 ['id' => 41, 'status' => 'unpaid'] + $invoice,
                 ['id' => 42, 'status' => 'overdue'] + $invoice,
@@ -97,7 +97,7 @@ while (($line = fgets(STDIN)) !== false) {
             ];
         }
         if (($input['invoiceHistory'] ?? false) === true) {
-            $invoice = ['order_type'=>'renewal','due_at'=>'2026-12-10','total_amount'=>19.00,'paid_at'=>'2026-12-01',
+            $invoice = ['order_type'=>'renewal','due_at'=>'2026-12-10','total_amount'=>19.00,'currency'=>'USD','paid_at'=>'2026-12-01',
                 'billed_service_id'=>10,'billed_service_name'=>'Studio hosting'];
             $data['invoices'] = [['id'=>130,'status'=>'unpaid'] + $invoice, ['id'=>129,'status'=>'overdue'] + $invoice];
             for ($id=125;$id>=101;--$id) {
@@ -107,6 +107,20 @@ while (($line = fgets(STDIN)) !== false) {
             $data['invoiceHistoryPageInput'] = $query['invoice_history_page'] ?? null;
             $data['invoiceDueFromInput'] = $query['invoice_due_from'] ?? null;
             $data['checkoutReturn'] = array_intersect_key($query, ['checkout_invoice'=>true,'payment'=>true]);
+        }
+        if (($query['invoice_fixture'] ?? null) === 'currency' || isset($query['invoice_balance_fixture'])) {
+            $base = ['order_type'=>'renewal','due_at'=>'2026-12-10','paid_at'=>null];
+            $data['invoices'] = [
+                ['id'=>45,'status'=>'unpaid','total_amount'=>'19.99','currency'=>'USD','billed_service_name'=>'Studio'] + $base,
+                ['id'=>46,'status'=>'overdue','total_amount'=>'0.01','currency'=>'usd','billed_service_name'=>'Studio'] + $base,
+                ['id'=>47,'status'=>'overdue','total_amount'=>'12.40','currency'=>'EUR','billed_service_name'=>'Workshop'] + $base,
+                ['id'=>48,'status'=>'paid','total_amount'=>'300.00','currency'=>'USD','billed_service_name'=>'Studio','paid_at'=>'2026-12-01'] + $base,
+                ['id'=>49,'status'=>'waived','total_amount'=>'200.00','currency'=>'USD','billed_service_name'=>'Studio'] + $base,
+            ];
+            if (($query['invoice_balance_fixture'] ?? null) === 'invalid') {
+                $data['invoices'][2]['currency'] = null;
+            }
+            $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
         }
         $data['serviceSearch'] = App\Services\DashboardServiceSearch::query($query['service_search'] ?? null);
         $data['websiteStatus'] = App\Services\DashboardWebsiteFilter::query($query['website_status'] ?? null);
