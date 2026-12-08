@@ -7,6 +7,8 @@ namespace App\Services;
 /** Filters only the saved email records already loaded for an authorized service. */
 final class EmailDirectorySearch
 {
+    private const MAILBOXES_PER_PAGE = 12;
+
     public const MAILBOX_STATES = [
         'active' => 'Active', 'queued' => 'Queued for setup',
         'failed' => 'Setup failed', 'suspended' => 'Suspended',
@@ -33,12 +35,12 @@ final class EmailDirectorySearch
 
     /**
      * @param array<mixed> $service
-     * @return array{mailboxQuery: string, forwarderQuery: string, mailboxState: string, mailboxDomain: string, mailboxDomains: list<string>, mailboxes: list<array<mixed>>, forwarders: list<array<mixed>>}
+     * @return array{mailboxQuery: string, forwarderQuery: string, mailboxState: string, mailboxDomain: string, mailboxDomains: list<string>, mailboxPage:int, mailboxPages:int, mailboxMatches:int, mailboxes: list<array<mixed>>, forwarders: list<array<mixed>>}
      */
-    public static function apply(array $service, mixed $mailboxInput, mixed $forwarderInput, mixed $stateInput = null, mixed $domainInput = null): array
+    public static function apply(array $service, mixed $mailboxInput, mixed $forwarderInput, mixed $stateInput = null, mixed $domainInput = null, mixed $pageInput = null, ?int $focusedMailbox = null): array
     {
         if (($service['service_type'] ?? null) !== 'email_service') {
-            return ['mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxState' => '', 'mailboxDomain' => '', 'mailboxDomains' => [], 'mailboxes' => [], 'forwarders' => []];
+            return ['mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxState' => '', 'mailboxDomain' => '', 'mailboxDomains' => [], 'mailboxPage' => 1, 'mailboxPages' => 1, 'mailboxMatches' => 0, 'mailboxes' => [], 'forwarders' => []];
         }
 
         $mailboxQuery = DashboardServiceSearch::query($mailboxInput);
@@ -63,15 +65,35 @@ final class EmailDirectorySearch
                 static fn (array $mailbox): bool => ($mailbox['status'] ?? null) === $mailboxState));
         }
 
+        $matches = count($mailboxes);
+        $pages = max(1, (int)ceil($matches / self::MAILBOXES_PER_PAGE));
+        $page = min(self::mailboxPage($pageInput), $pages);
+        if ($focusedMailbox !== null) {
+            foreach ($mailboxes as $offset => $mailbox) {
+                if (CustomerSupportGrants::id($mailbox['id'] ?? null) === $focusedMailbox) {
+                    $page = intdiv($offset, self::MAILBOXES_PER_PAGE) + 1;
+                    break;
+                }
+            }
+        }
+
         return [
             'mailboxQuery' => $mailboxQuery,
             'forwarderQuery' => $forwarderQuery,
             'mailboxState' => $mailboxState,
             'mailboxDomain' => $mailboxDomain,
             'mailboxDomains' => $domains,
-            'mailboxes' => $mailboxes,
+            'mailboxPage' => $page,
+            'mailboxPages' => $pages,
+            'mailboxMatches' => $matches,
+            'mailboxes' => array_slice($mailboxes, ($page - 1) * self::MAILBOXES_PER_PAGE, self::MAILBOXES_PER_PAGE),
             'forwarders' => self::filter(self::savedRecords($service['mail_forwarders'] ?? null), $forwarderQuery, ['source_address']),
         ];
+    }
+
+    public static function mailboxPage(mixed $input): int
+    {
+        return CustomerSupportGrants::id($input) ?? 1;
     }
 
     /** @return list<array<mixed>> */

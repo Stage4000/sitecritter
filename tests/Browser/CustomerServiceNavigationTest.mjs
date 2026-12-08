@@ -745,6 +745,37 @@ test('mailbox status filter preserves independent forwarder search without JavaS
     await fits(page);
 });
 
+test('mailbox pages keep searches and the exact saved feedback without JavaScript', async t=>{
+    const {page}=await environment(t,{width:320,javascript:false});
+    const path=origin+'/services/38';
+    await page.goto(path+'?mailbox_search=team&mailbox_state=active&forwarder_search=orders');
+    const pager=page.getByRole('navigation',{name:'Mailbox pages',exact:true});
+    await pager.getByText('Page 1 of 3').waitFor();
+    assert.equal(await page.locator('.site-mailbox').count(),12);
+    assert.equal(await page.locator('#mailbox-address-113').count(),0);
+    await pager.getByRole('link',{name:'Next mailboxes',exact:true}).press('Enter');
+    await page.waitForURL(u=>u.searchParams.get('mailbox_page')==='2'&&u.hash==='#saved-mailboxes');
+    await pager.getByText('Page 2 of 3').waitFor();
+    assert.equal(await page.locator('.site-mailbox').count(),12);
+    assert.equal(await page.locator('#mailbox-address-113').count(),1);
+    assert.equal(await page.locator('#mailbox-address-112').count(),0);
+    assert.equal(await page.getByRole('search',{name:'Find a forwarder'}).getByRole('searchbox').inputValue(),'orders');
+    assert.equal(await page.getByRole('region',{name:'team113@first.example.invalid',exact:true})
+        .locator('form[action$="/password"] input[name=mailbox_page]').inputValue(),'2');
+    await fits(page);
+    await page.goto(path+'?mailbox_search=team&mailbox_page=1&feedback_fixture=paged#mailbox-address-128');
+    await pager.getByText('Page 3 of 3').waitFor();
+    const target=page.getByRole('region',{name:'team128@first.example.invalid',exact:true});
+    await target.getByRole('status').getByText('Mailbox password updated.').waitFor();
+    assert.equal(await page.locator('#mailbox-address-128:focus').count(),1);
+    await page.getByRole('search',{name:'Find a mailbox'}).getByRole('searchbox').fill('team101');
+    await page.getByRole('search',{name:'Find a mailbox'}).getByRole('button',{name:'Find'}).press('Enter');
+    await page.waitForURL(u=>u.searchParams.get('mailbox_search')==='team101');
+    assert.equal(new URL(page.url()).searchParams.has('mailbox_page'),false);
+    assert.equal(await pager.count(),0);
+    assert.equal(await page.locator('#mailbox-address-101').count(),1);
+});
+
 test('mailbox feedback stays beside the saved mailbox and preserves both search filters at 320px',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     const path=origin+'/services/11?mailbox_search=billing&forwarder_search=orders%40&feedback_fixture=mailbox';

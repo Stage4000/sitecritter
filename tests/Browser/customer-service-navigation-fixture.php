@@ -56,7 +56,7 @@ while (($line = fgets(STDIN)) !== false) {
     $uri = $input['path'];
     $path = parse_url($uri, PHP_URL_PATH);
     parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
-    if (!in_array($path, ['/dashboard', '/services/10', '/services/11', '/services/12', '/services/13', '/services/14', '/services/15', '/services/16', '/services/17', '/services/18', '/services/19', '/services/20', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25'], true)) { throw new RuntimeException('Read-only fixture route required.'); }
+    if (!in_array($path, ['/dashboard', '/services/10', '/services/11', '/services/12', '/services/13', '/services/14', '/services/15', '/services/16', '/services/17', '/services/18', '/services/19', '/services/20', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/38'], true)) { throw new RuntimeException('Read-only fixture route required.'); }
     $_SERVER['REQUEST_URI'] = $uri;
     $authUser = $app->auth()->user();
     $data = ['app' => $app, 'authUser' => $authUser, 'flashes' => [], 'services' => $services,
@@ -212,7 +212,19 @@ while (($line = fgets(STDIN)) !== false) {
                 'smtp_port' => 587, 'imap_security' => 'SSL/TLS', 'smtp_security' => 'STARTTLS', 'pop_enabled' => false,
             ]);
         }
-        $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null, $query['mailbox_state'] ?? null, $query['mailbox_domain'] ?? null);
+        if ($path === '/services/38') {
+            $service['id'] = 38;
+            $service['email_accounts'] = 32;
+            $service['mail_forwarders'] = [['id'=>71,'source_address'=>'orders@first.example.invalid','destination_address'=>'info@first.example.invalid']];
+            for ($id=101; $id<=130; $id++) {
+                $service['mailboxes'][] = array_replace($email['mailboxes'][0], ['id'=>$id,
+                    'email_address'=>'team'.$id.'@first.example.invalid','last_error'=>null]);
+            }
+            if (($query['feedback_fixture'] ?? null) === 'paged') {
+                $data['mail_action_feedback'] = ['section'=>'business-email','type'=>'success','message'=>'Mailbox password updated.','mailbox_id'=>128];
+            }
+        }
+        $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null, $query['mailbox_state'] ?? null, $query['mailbox_domain'] ?? null, $query['mailbox_page'] ?? null, $data['mail_action_feedback']['mailbox_id'] ?? null);
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
             'domainSearch' => $domainSearch, 'connectedDomains' => $connectedDomains,
             'onboarding' => (new App\Services\OnboardingService())->serviceChecklist($service)]);

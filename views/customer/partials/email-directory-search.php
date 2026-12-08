@@ -25,6 +25,9 @@ $otherDirectoryParam = $isMailboxDirectory ? 'forwarder_search' : 'mailbox_searc
         <?php if (!$isMailboxDirectory && $mailboxDomain !== ''): ?>
             <input type="hidden" name="mailbox_domain" value="<?= e($mailboxDomain) ?>">
         <?php endif; ?>
+        <?php if (!$isMailboxDirectory && $emailDirectory['mailboxPage'] > 1): ?>
+            <input type="hidden" name="mailbox_page" value="<?= $emailDirectory['mailboxPage'] ?>">
+        <?php endif; ?>
         <label class="form-label" for="<?= e($directoryParam) ?>"><?= e($directoryLabel) ?></label>
         <div class="d-flex flex-wrap gap-2">
             <input class="form-control" style="flex:1 1 12rem; min-width:0; min-height:44px" id="<?= e($directoryParam) ?>" type="search"
@@ -55,6 +58,7 @@ $otherDirectoryParam = $isMailboxDirectory ? 'forwarder_search' : 'mailbox_searc
                 $retained = $otherDirectoryQuery === '' ? [] : [$otherDirectoryParam => $otherDirectoryQuery];
                 if (!$isMailboxDirectory && $mailboxState !== '') $retained['mailbox_state'] = $mailboxState;
                 if (!$isMailboxDirectory && $mailboxDomain !== '') $retained['mailbox_domain'] = $mailboxDomain;
+                if (!$isMailboxDirectory && $emailDirectory['mailboxPage'] > 1) $retained['mailbox_page'] = $emailDirectory['mailboxPage'];
                 $otherDirectoryFilter = $retained === [] ? '' : '?' . http_build_query($retained, '', '&', PHP_QUERY_RFC3986);
                 ?>
                 <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
@@ -63,6 +67,6 @@ $otherDirectoryParam = $isMailboxDirectory ? 'forwarder_search' : 'mailbox_searc
         </div>
     </form>
     <?php if ($directoryFiltered): ?>
-        <p class="small text-muted" role="status">Showing <?= count($emailDirectory[$directoryKey]) ?> of <?= $directoryTotal ?> saved <?= e($directoryKey) ?>.</p>
+        <p class="small text-muted" role="status">Showing <?= $isMailboxDirectory ? $emailDirectory['mailboxMatches'] : count($emailDirectory[$directoryKey]) ?> of <?= $directoryTotal ?> saved <?= e($directoryKey) ?>.</p>
     <?php endif; ?>
 <?php endif; ?>

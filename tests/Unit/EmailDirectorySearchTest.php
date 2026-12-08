@@ -5,6 +5,23 @@ declare(strict_types=1);
 use App\Services\EmailDirectorySearch;
 
 return [
+    'Mailbox pages apply after filters and can focus only a matching owned record' => static function (): void {
+        $mailboxes = [];
+        for ($id=1; $id<=30; $id++) {
+            $mailboxes[] = ['id'=>$id,'email_address'=>'team'.$id.'@example.invalid','status'=>$id<=25?'active':'queued'];
+        }
+        $service = ['service_type'=>'email_service','mailboxes'=>$mailboxes,
+            'mail_forwarders'=>[['id'=>71,'source_address'=>'orders@example.invalid']]];
+        $page = EmailDirectorySearch::apply($service,'team','orders','active','example.invalid','2');
+        test_assert_same([2,3,25],[$page['mailboxPage'],$page['mailboxPages'],$page['mailboxMatches']]);
+        test_assert_same(range(13,24),array_column($page['mailboxes'],'id'));
+        test_assert_same([71],array_column($page['forwarders'],'id'));
+        test_assert_same([25],array_column(EmailDirectorySearch::apply($service,'team',null,'active',null,'90000')['mailboxes'],'id'));
+        test_assert_same(1,EmailDirectorySearch::apply($service,'team',null,'active',null,['2'])['mailboxPage']);
+        test_assert_same(3,EmailDirectorySearch::apply($service,'team',null,'active',null,'1',25)['mailboxPage']);
+        test_assert_same(1,EmailDirectorySearch::apply($service,'team',null,'active',null,'1',26)['mailboxPage']);
+        test_assert_same(1,EmailDirectorySearch::apply($service,'team',null,'active',null,'1',200)['mailboxPage']);
+    },
     'Mailbox domain is an exact saved address suffix and combines with status and search' => static function (): void {
         $service = ['service_type'=>'email_service', 'mailboxes'=>[
             ['id'=>1, 'email_address'=>'billing@North.example.invalid', 'status'=>'active'],
@@ -63,6 +80,6 @@ return [
         test_assert_same([31], array_column($result['mailboxes'], 'id'));
         test_assert_same([71], array_column($result['forwarders'], 'id'));
         $result = EmailDirectorySearch::apply(array_replace($service, ['service_type' => 'website_hosting']), 'info', 'sales', 'active');
-        test_assert_same(['mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxState' => '', 'mailboxDomain' => '', 'mailboxDomains' => [], 'mailboxes' => [], 'forwarders' => []], $result);
+        test_assert_same(['mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxState' => '', 'mailboxDomain' => '', 'mailboxDomains' => [], 'mailboxPage' => 1, 'mailboxPages' => 1, 'mailboxMatches' => 0, 'mailboxes' => [], 'forwarders' => []], $result);
     },
 ];
