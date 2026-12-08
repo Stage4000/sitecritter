@@ -90,6 +90,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $routes = [
         ['/', 'home', 'public'], ['/login', 'auth/login', 'public'], ['/register', 'auth/register', 'public'],
         ['/dashboard', 'customer/dashboard', 'customer'], ['/account', 'customer/profile', 'customer'], ['/catalog', 'customer/catalog', 'customer'],
+        ['/billing/invoices/{id}', 'customer/invoice-details', 'customer'],
         ['/trials/{id}', 'customer/signup-trial', 'customer'],
         ['/support/services/{id}', 'support/service', 'customer'],
         ['/support/services/{id}/pages/{pageId}', 'support/draft', 'customer'],
@@ -352,6 +353,14 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 'query' => App\Services\BlogPlannerQuery::fromInput(['month'=>'2030-04', 'timezone'=>'UTC'], new DateTimeImmutable('2030-04-05T00:00:00Z')),
                 'notice'=>'', 'review'=>null, 'plans'=>[], 'total'=>0, 'drafts'=>[], 'nextAfter'=>null,
                 'nextDraftBefore'=>null, 'plannerActionsAllowed'=>true, 'shiftDays'=>'7', 'workspaceSection'=>'articles',
+            ]);
+        }
+        if ($view === 'customer/invoice-details') {
+            $data = array_merge($data, [
+                'invoiceNumber'=>130, 'invoiceStatus'=>'unpaid', 'invoiceTotal'=>'19.00', 'currency'=>'USD',
+                'dueAt'=>'2026-12-10 00:00:00', 'paidAt'=>'', 'linesLimited'=>false,
+                'lines'=>[['description'=>'Synthetic website hosting', 'amount'=>'10.00'],
+                    ['description'=>'Synthetic business email (2 inboxes)', 'amount'=>'9.00']],
             ]);
         }
         if ($view === 'customer/dashboard') {
