@@ -188,8 +188,7 @@ class FormService
         }
         $query->execute();
         if ($olderOnly) {
-            $id = $query->fetchColumn();
-            return ['olderMessageId'=>$id === false ? null : (int)$id];
+            return ['olderMessageId'=>CustomerSupportGrants::id($query->fetchColumn())];
         }
         $messages = $query->fetchAll(PDO::FETCH_ASSOC);
         if ($export) { return ['export'=>$messages]; }
@@ -219,7 +218,7 @@ class FormService
         return ['service'=>['id'=>$serviceId, 'name'=>(string)$service['name']],
             'website'=>['id'=>$websiteId, 'name'=>(string)$service['website']['name']],
             'canEdit'=>BuilderEnrollmentPolicy::allows($service), 'messages'=>$messages, 'delivery_settings'=>$deliverySettings,
-            'message'=>$submissionId !== null ? $messages[0] : null, 'olderMessageId'=>$olderMessage,
+            'message'=>$submissionId !== null ? ($messages[0] ?? null) : null, 'olderMessageId'=>$olderMessage,
             'alertAttentionCounts'=>$alertAttentionCounts,
             'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null,
             'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention, 'messageSearch'=>$messageSearch, 'messageSourcePage'=>$sourcePage,
