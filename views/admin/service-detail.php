@@ -117,7 +117,7 @@
                             <p class="text-muted mb-0">No domains attached.</p>
                         <?php endif; ?>
                         <?php foreach ($service['domains'] as $domain): ?>
-                            <div class="border rounded p-3 bg-white">
+                            <div id="domain-<?= (int) ($domain['id'] ?? 0) ?>" tabindex="-1" class="border rounded p-3 bg-white">
                                 <div class="d-flex justify-content-between align-items-start">
                                     <div>
                                         <div class="fw-semibold"><?= e($domain['domain_name']) ?></div>
@@ -129,7 +129,7 @@
                                             <div class="small text-muted">Registrar expiry: <?= e((string) $domain['expires_at']) ?></div>
                                         <?php endif; ?>
                                         <?php if (!empty($domain['registrar_last_error'])): ?>
-                                            <div class="small text-danger mt-1"><?= e((string) $domain['registrar_last_error']) ?></div>
+                                            <div class="small text-danger mt-1">The last registrar update could not confirm this information.</div>
                                         <?php endif; ?>
                                     </div>
                                     <span class="<?= e(status_class($domain['status'])) ?>"><?= e($domain['status']) ?></span>
