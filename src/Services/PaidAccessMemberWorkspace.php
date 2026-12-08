@@ -28,19 +28,38 @@ final class PaidAccessMemberWorkspace
      */
     public function directory(int$c,int$s,int$a,array$filters=[],?int$before=null):array
     {
-        $ctx=$this->query->context($c,$s,$a);$search=PaidAccessMemberSelection::search($filters['search']??'');$state=$filters['state']??'all';
-        if(array_diff(array_keys($filters),['search','state'])!==[]||!is_string($state)||!in_array($state,['all','active','removed'],true)||$before!==null&&$before<1){throw new InvalidArgumentException('Choose valid member filters.');}
-        $where=match($state){'active'=>' AND revoked_at IS NULL','removed'=>' AND revoked_at IS NOT NULL',default=>''};
-        $params=['website'=>$ctx['website']['id'],'search'=>PaidAccessMemberQuery::like($search)];if($before!==null){$where.=' AND id<:before';$params['before']=$before;}
-        $rows=$this->query->rows('SELECT id,name,revoked_at FROM paid_access_members WHERE website_id=:website AND name LIKE :search ESCAPE \'!\''.$where.' ORDER BY id DESC LIMIT 21',$params);
-        $next=count($rows)>20?(int)$rows[19]['id']:null;$members=[];
+        $ctx=$this->query->context($c,$s,$a);
+        $search=PaidAccessMemberSelection::search($filters['search']??'');
+        $state=$filters['state']??'all';
+        if(array_diff(array_keys($filters),['search','state'])!==[]||!is_string($state)
+            ||!in_array($state,['all','active','removed','no-access'],true)||$before!==null&&$before<1){
+            throw new InvalidArgumentException('Choose valid member filters.');
+        }
+        $where=match($state){'active','no-access'=>' AND m.revoked_at IS NULL','removed'=>' AND m.revoked_at IS NOT NULL',default=>''};
+        $now=$this->now();
+        $params=['website'=>$ctx['website']['id'],'search'=>PaidAccessMemberQuery::like($search),'asset_now'=>$now,'page_now'=>$now];
+        if($before!==null){$where.=' AND m.id<:before';$params['before']=$before;}
+        // Keep the counts and the filter on the same saved access rules and one instant.
+        $rows=$this->query->rows("SELECT id,name,revoked_at,access_count FROM (
+            SELECT m.id,m.name,m.revoked_at,CASE WHEN m.revoked_at IS NULL THEN
+                (SELECT COUNT(*) FROM paid_access_asset_grants g
+                    JOIN paid_access_private_assets asset ON asset.website_id=g.website_id AND asset.id=g.asset_id
+                    WHERE g.website_id=m.website_id AND g.member_id=m.id AND g.revoked_at IS NULL
+                      AND (g.expires_at IS NULL OR g.expires_at>:asset_now))
+                + (SELECT COUNT(*) FROM paid_access_page_grants g
+                    JOIN paid_access_private_pages p ON p.website_id=g.website_id AND p.id=g.page_id AND p.generation=g.generation
+                    JOIN paid_access_private_publications pub ON pub.website_id=p.website_id AND pub.page_id=p.id AND pub.generation=p.generation
+                    WHERE g.website_id=m.website_id AND g.member_id=m.id AND p.is_published=1 AND g.revoked_at IS NULL
+                      AND (g.expires_at IS NULL OR g.expires_at>:page_now))
+                ELSE 0 END AS access_count
+            FROM paid_access_members m
+            WHERE m.website_id=:website AND m.name LIKE :search ESCAPE '!'".$where."
+        ) AS member_rows".($state==='no-access'?' WHERE access_count=0':'').' ORDER BY id DESC LIMIT 21',$params);
+        $next=count($rows)>20?(int)$rows[19]['id']:null;
+        $members=[];
         foreach(array_slice($rows,0,20)as$row){
-            $id=(int)$row['id'];$count=0;
-            if($row['revoked_at']===null){
-                $count+=(int)$this->query->rows('SELECT COUNT(*) AS n FROM paid_access_asset_grants g JOIN paid_access_private_assets asset ON asset.website_id=g.website_id AND asset.id=g.asset_id WHERE g.website_id=:website AND g.member_id=:member AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>:now)',['website'=>$ctx['website']['id'],'member'=>$id,'now'=>$this->now()])[0]['n'];
-                $count+=(int)$this->query->rows('SELECT COUNT(*) AS n FROM paid_access_page_grants g JOIN paid_access_private_pages p ON p.website_id=g.website_id AND p.id=g.page_id AND p.generation=g.generation JOIN paid_access_private_publications pub ON pub.website_id=p.website_id AND pub.page_id=p.id AND pub.generation=p.generation WHERE g.website_id=:website AND g.member_id=:member AND p.is_published=1 AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>:now)',['website'=>$ctx['website']['id'],'member'=>$id,'now'=>$this->now()])[0]['n'];
-            }
-            $members[]=['id'=>$id,'name'=>$row['name'],'removedAt'=>$row['revoked_at']===null?null:(int)$row['revoked_at'],'currentAccessCount'=>$count];
+            $members[]=['id'=>(int)$row['id'],'name'=>$row['name'],
+                'removedAt'=>$row['revoked_at']===null?null:(int)$row['revoked_at'],'currentAccessCount'=>(int)$row['access_count']];
         }
         return$ctx+['search'=>$search,'state'=>$state,'before'=>$before,'nextBefore'=>$next,'members'=>$members];
     }
