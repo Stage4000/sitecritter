@@ -205,7 +205,7 @@ final class BlogController
         $status = 200;
         $now = $this->timePreviewClock ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $plannerReturn = \App\Services\BlogPlannerQuery::returnContext($request->only([
-            'planner_month','planner_timezone','planner_view','planner_q','planner_topic','planner_day','planner_cancelled',
+            'planner_month','planner_timezone','planner_view','planner_q','planner_topic','planner_day','planner_cancelled','planner_timing',
         ]), $now);
         if ($write && $article !== null) {
             try {

@@ -32,23 +32,35 @@ final class BlogEditorialPlanner
     {
         $month = BlogPlannerQuery::fromInput(['month'=>$query->month, 'timezone'=>$query->timezone,
             'view'=>$query->view, 'q'=>$query->title, 'topic'=>$query->topic,
-            'cancelled'=>$query->includeCancelled ? '1' : null, 'day'=>$query->day], $now);
+            'cancelled'=>$query->includeCancelled ? '1' : null, 'day'=>$query->day, 'timing'=>$query->timing], $now);
         $data = $this->overviewData($customer, $service, $month, $now, self::CALENDAR_LIMIT);
         $fresh = $this->owned($customer, $service);
         if ((int)$fresh['id'] !== (int)$data['website']['id']) throw new DomainException('Planner unavailable.');
         $range = $month->utcRange();
+        [$timingWhere, $timingParameters] = self::timingCondition($month, $now);
         // An inner-joined display can omit damaged revisions. A complete file
         // must refuse such a month rather than silently present a partial export.
         $missing = $this->rows('SELECT COUNT(*) AS missing FROM website_blog_publication_plans p
             INNER JOIN website_articles a ON a.id=p.article_id
             WHERE a.website_id=:site AND p.planned_at_utc>=:start AND p.planned_at_utc<:end'
-            . ($month->includeCancelled ? '' : ' AND p.cancelled=0')
+            . ($month->includeCancelled ? '' : ' AND p.cancelled=0') . $timingWhere
             . ' AND (NOT EXISTS (SELECT 1 FROM website_article_revisions r WHERE r.article_id=a.id AND r.revision=a.revision)
                 OR NOT EXISTS (SELECT 1 FROM website_article_revisions v WHERE v.article_id=a.id AND v.revision=p.article_revision))',
-            ['site'=>(int)$fresh['id'], 'start'=>$range['start'], 'end'=>$range['end']])[0]['missing'];
+            ['site'=>(int)$fresh['id'], 'start'=>$range['start'], 'end'=>$range['end']] + $timingParameters)[0]['missing'];
         if ((int)$missing > 0) throw new RuntimeException('Calendar unavailable.');
         $data['calendarComplete'] = $data['nextAfter'] === null && count($data['plans']) === $data['total'];
         return $data;
+    }
+
+    /** @return array{string,array<string,string>} */
+    private static function timingCondition(BlogPlannerQuery $query, DateTimeImmutable $now): array
+    {
+        if ($query->timing === '') {
+            return ['', []];
+        }
+        $operator = $query->timing === 'past' ? '<=' : '>';
+        return [' AND p.planned_at_utc ' . $operator . ' :timing_cutoff',
+            ['timing_cutoff'=>$now->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s')]];
     }
 
     /** @return array<mixed> */
@@ -60,8 +72,10 @@ final class BlogEditorialPlanner
         $range = $query->utcRange();
         $parameters['start'] = $range['start'];
         $parameters['end'] = $range['end'];
+        [$timingWhere, $timingParameters] = self::timingCondition($query, $now);
+        $parameters += $timingParameters;
         $where = 'a.website_id=:site AND p.planned_at_utc>=:start AND p.planned_at_utc<:end'
-            . ($query->includeCancelled ? '' : ' AND p.cancelled=0') . $filters;
+            . ($query->includeCancelled ? '' : ' AND p.cancelled=0') . $filters . $timingWhere;
         $join = ' FROM website_blog_publication_plans p INNER JOIN website_articles a ON a.id=p.article_id
             INNER JOIN website_article_revisions r ON r.article_id=a.id AND r.revision=a.revision';
         $count = $this->rows('SELECT COUNT(*) AS total' . $join . ' WHERE ' . $where, $parameters)[0]['total'];
