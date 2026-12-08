@@ -80,6 +80,14 @@ while (($line = fgets(STDIN)) !== false) {
     $data = ['app' => $app, 'authUser' => $authUser, 'flashes' => [], 'services' => $services,
         'invoices' => [], 'subscriptions' => [], 'notifications' => []];
     if ($path === '/dashboard') {
+        if (($query['subscription_fixture'] ?? null) === '1') {
+            $data['subscriptions'] = [[
+                'product_name'=>'Studio subscription', 'plan_name'=>'Owned website plan', 'status'=>'active',
+                'service_status'=>'active', 'service_id'=>10, 'service_name'=>'First website', 'bound_last_invoice_id'=>105,
+                'current_period_ends_at'=>'2026-12-15 00:00:00', 'next_invoice_at'=>'2026-12-15 00:00:00',
+                'current_amount'=>'19.00', 'currency'=>'USD', 'billing_interval'=>'month', 'interval_count'=>1,
+            ]];
+        }
         $websiteStates = ($input['websiteStates'] ?? false) === true;
         if ($websiteStates) {
             $data['services'][] = array_replace($website, ['id' => 30, 'name' => 'Paused website',
