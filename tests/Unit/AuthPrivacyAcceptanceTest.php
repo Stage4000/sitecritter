@@ -42,6 +42,50 @@ return [
             }
         }, 1);
     },
+    'Support sign-in preserves only allowed fixed destinations across a rejected login' => static function (): void {
+        with_auth_privacy(static function($app): void {
+            foreach (['app','admin'] as $surface) {
+                $view=auth_privacy_response($app,'/login',['support_return'=>$surface],'GET');
+                test_assert_true(str_contains($view['body'],'return to your Support inbox'));
+                test_assert_true(str_contains($view['body'],'name="support_return" value="'.$surface.'"'));
+            }
+            foreach (['other-surface',['app'],'APP',''] as $invalid) {
+                $view=auth_privacy_response($app,'/login',['support_return'=>$invalid],'GET');
+                test_assert_true(!str_contains($view['body'],'name="support_return"'));
+            }
+            $reply=auth_privacy_response($app,'/login',auth_private_input(['support_return'=>'admin','_csrf'=>'wrong']));
+            test_assert_same('/login?support_return=admin',$reply['headers']['Location']);
+            test_assert_same(0,$app->identity->attempts);
+            $reply=auth_privacy_response($app,'/login',auth_private_input(['support_return'=>'app']));
+            test_assert_same('/login?support_return=app',$reply['headers']['Location']);
+            test_assert_same(['email'=>'owner@example.invalid'],$_SESSION['_old_input']);
+            auth_assert_private_session();
+            $view=auth_privacy_response($app,'/login',['support_return'=>'app','plan'=>'42'],'GET');
+            test_assert_true(str_contains($view['body'],'name="plan" value="42"'));
+            test_assert_true(!str_contains($view['body'],'name="support_return"'));
+        });
+    },
+    'Support sign-in navigates only back to a role-appropriate inbox without changing the auth cookie policy' => static function (): void {
+        foreach ([
+            ['admin','app','/support/'], ['customer','app','/support/'], ['admin','admin','/admin/support'],
+            ['customer','admin','/dashboard'], ['customer',['app'],'/dashboard'], ['admin','other-surface','/admin'],
+        ] as [$role,$surface,$path]) {
+            with_auth_privacy(static function($app) use ($role,$surface,$path): void {
+                $app->identity->success=true;
+                $app->identity->admin=$role==='admin';
+                $app->identity->customer=$role==='customer';
+                $reply=auth_privacy_response($app,'/login',auth_private_input(['support_return'=>$surface]));
+                test_assert_same($path,$reply['headers']['Location']);
+                test_assert_same(\App\SupportDesk\DeviceSessions::CLEAR_COOKIE,$reply['headers']['Set-Cookie']);
+                test_assert_same(7,$_SESSION['auth_user_id']);
+                auth_assert_private_session();
+                $app->identity->currentUser=['id'=>7,'roles'=>[$role],'customer_id'=>$role==='customer'?3:null];
+                $reply=auth_privacy_response($app,'/login',['support_return'=>$surface],'GET');
+                test_assert_same($path,$reply['headers']['Location']);
+                test_assert_same(1,$app->identity->attempts);
+            });
+        }
+    },
     'Registration validation duplicate backend errors and lockout preserve identity without secret error text' => static function(): void {
         foreach (['validation', 'conflict', 'runtime', 'error'] as $failure) {
             with_auth_privacy(static function($app) use ($failure): void {

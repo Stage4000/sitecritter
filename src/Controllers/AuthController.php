@@ -19,8 +19,9 @@ class AuthController
     public function showLogin(Request $request): Response
     {
         sanitize_old_input();
-        if (($signedIn = $this->signedInDestination($request)) !== null) return $signedIn;
-        return $this->app->render('auth/login', $this->signupContext($request));
+        if (($signedIn = $this->signedInDestination($request, true)) !== null) return $signedIn;
+        $context = $this->signupContext($request);
+        return $this->app->render('auth/login', $context + ['support_return' => $this->supportReturn($request)]);
     }
 
     public function login(Request $request): Response
@@ -29,9 +30,9 @@ class AuthController
         if (!verify_csrf($this->stringInput($request, '_csrf'))) {
             flash('danger', 'Your session expired. Please try again.');
 
-            return $this->app->redirect($this->signupPath('/login', $request));
+            return $this->app->redirect($this->loginPath($request));
         }
-        if (($signedIn = $this->signedInDestination($request)) !== null) return $signedIn;
+        if (($signedIn = $this->signedInDestination($request, true)) !== null) return $signedIn;
 
         remember_input($request->only(['email']));
         $email = strtolower(trim($this->stringInput($request, 'email')));
@@ -48,14 +49,14 @@ class AuthController
         if ($rateLimitState['limited']) {
             flash('danger', $this->lockoutMessage('sign in', (int) $rateLimitState['retry_after_seconds']));
 
-            return $this->app->redirect($this->signupPath('/login', $request));
+            return $this->app->redirect($this->loginPath($request));
         }
 
         try {
             $success = $this->app->auth()->attempt($email, $this->stringInput($request, 'password'));
         } catch (\Throwable) {
             flash('danger', 'Sign in could not be completed. Please try again.');
-            return $this->app->redirect($this->signupPath('/login', $request));
+            return $this->app->redirect($this->loginPath($request));
         }
 
         if (!$success) {
@@ -68,13 +69,20 @@ class AuthController
             );
             flash('danger', 'Invalid email or password.');
 
-            return $this->app->redirect($this->signupPath('/login', $request));
+            return $this->app->redirect($this->loginPath($request));
         }
 
         $this->app->rateLimiter()->clear('auth.login', $scope);
         clear_old_input();
 
-        return $this->forgetSupportCookie($this->app->auth()->hasRole('admin')
+        $admin = $this->app->auth()->hasRole('admin');
+        $customer = $this->app->auth()->hasRole('customer');
+        $support = $this->supportDestination($request, $admin, $customer);
+        if ($support !== null) {
+            return $this->forgetSupportCookie($this->app->redirect($support));
+        }
+
+        return $this->forgetSupportCookie($admin
             ? $this->app->redirect('/admin')
             : $this->app->redirect(CatalogService::signupPlanId($request->input('plan')) !== null
                 ? $this->signupPath('/catalog', $request, true) : '/dashboard'));
@@ -195,13 +203,45 @@ class AuthController
         return $path . ($id !== null ? '?plan=' . $id . ($fragment ? '#plan-' . $id : '') : '');
     }
 
-    private function signedInDestination(Request $request): ?Response
+    private function supportReturn(Request $request): ?string
+    {
+        if (CatalogService::signupPlanId($request->input('plan')) !== null) {
+            return null;
+        }
+        return match ($request->input('support_return')) {
+            'app' => 'app',
+            'admin' => 'admin',
+            default => null,
+        };
+    }
+
+    private function loginPath(Request $request): string
+    {
+        $support = $this->supportReturn($request);
+        return $support === null ? $this->signupPath('/login', $request) : '/login?support_return=' . $support;
+    }
+
+    /** Only fixed entry points are allowed. Support still checks live inbox membership. */
+    private function supportDestination(Request $request, bool $admin, bool $customer): ?string
+    {
+        return match ($this->supportReturn($request)) {
+            'admin' => $admin ? '/admin/support' : null,
+            'app' => $admin || $customer ? '/support/' : null,
+            default => null,
+        };
+    }
+
+    private function signedInDestination(Request $request, bool $allowSupport = false): ?Response
     {
         $user = $this->app->auth()->user();
         if ($user === null) return null;
         $roles = $user['roles'] ?? [];
-        if (in_array('admin', $roles, true)) { $path = '/admin'; }
-        elseif (in_array('customer', $roles, true) && !empty($user['customer_id'])) {
+        $admin = in_array('admin', $roles, true);
+        $customer = in_array('customer', $roles, true) && !empty($user['customer_id']);
+        $support = $allowSupport ? $this->supportDestination($request, $admin, $customer) : null;
+        if ($support !== null) { $path = $support; }
+        elseif ($admin) { $path = '/admin'; }
+        elseif ($customer) {
             $path = CatalogService::signupPlanId($request->input('plan')) !== null
                 ? $this->signupPath('/catalog', $request, true) : '/dashboard';
         } else return null;
