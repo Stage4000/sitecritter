@@ -37,13 +37,19 @@ final class ForumReportService
         $context = $this->app->forumCategories()->workspace($customerId, $serviceId, $categoryId);
         $search ??= ForumReportSearch::fromInput();
         $params = ['service' => $serviceId, 'customer' => $customerId, 'resolved' => (int) $resolved];
+        if ($search->reportId !== null) {
+            $before = null;
+        }
         $cursor = '';
         if ($before !== null) {
             $cursor = $oldestFirst ? ' AND r.id > :before' : ' AND r.id < :before';
             $params['before'] = $before;
         }
         $matching = '';
-        if ($search->term !== '') {
+        if ($search->reportId !== null) {
+            $matching = ' AND r.id = :exact_report';
+            $params['exact_report'] = $search->reportId;
+        } elseif ($search->term !== '') {
             $matching = " AND (t.title LIKE :title_search ESCAPE '!' OR r.reason LIKE :reason_search ESCAPE '!')";
             $params['title_search'] = $search->pattern();
             $params['reason_search'] = $search->pattern();

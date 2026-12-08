@@ -2,19 +2,42 @@
     <div class="card table-card">
         <div class="card-body">
             <h1 class="h4 mb-3">Jobs</h1>
+            <p class="text-muted">Search for a job by its number, or show the 50 most recent jobs in a status.</p>
+            <?php if (!empty($jobNotice)): ?><p class="alert alert-warning" role="alert"><?= e($jobNotice) ?></p><?php endif; ?>
+            <form method="get" action="/admin/jobs" class="row g-3 mb-4 align-items-end" aria-label="Find background jobs">
+                <div class="col-12 col-sm">
+                    <label class="form-label" for="job-reference">Job number</label>
+                    <input id="job-reference" class="form-control py-2" name="job" maxlength="24" placeholder="125" value="<?= e((string) ($jobReference ?? '')) ?>">
+                </div>
+                <div class="col-12 col-sm">
+                    <label class="form-label" for="job-status">Status</label>
+                    <select id="job-status" class="form-select py-2" name="job_status">
+                        <option value="">Any status</option>
+                        <?php foreach (($jobStatuses ?? []) as $value => $label): ?>
+                            <option value="<?= e($value) ?>"<?= ($jobStatus ?? '') === $value ? ' selected' : '' ?>><?= e($label) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-12 col-sm-auto d-flex flex-wrap gap-2">
+                    <button class="btn btn-primary py-2" type="submit">Find jobs</button>
+                    <?php if (!empty($jobReference) || !empty($jobStatus) || !empty($jobNotice)): ?>
+                        <a class="btn btn-outline-secondary py-2" href="/admin/jobs">Clear filters</a>
+                    <?php endif; ?>
+                </div>
+            </form>
             <div class="table-responsive" tabindex="0" role="region" aria-label="Jobs table">
                 <table class="table align-middle mb-0">
-                    <thead><tr><th>ID</th><th>Type</th><th>Status</th><th>Attempts</th><th>Worker</th><th>Error</th></tr></thead>
+                    <thead><tr><th>ID</th><th>Type</th><th>Status</th><th>Attempts</th><th>Worker</th><th>Updated</th></tr></thead>
                     <tbody>
-                        <?php if ($jobs === []): ?><tr><td colspan="6" class="text-muted">No background job records.</td></tr><?php endif; ?>
+                        <?php if ($jobs === []): ?><tr><td colspan="6" class="text-muted"><?= !empty($jobNotice) ? 'Correct the filter to see results.' : (!empty($jobReference) || !empty($jobStatus) ? 'No jobs match these filters.' : 'No background job records.') ?></td></tr><?php endif; ?>
                         <?php foreach ($jobs as $job): ?>
                             <tr>
-                                <td><?= e((string) $job['id']) ?></td>
+                                <td><a class="d-inline-flex align-items-center py-2 text-nowrap" href="/admin/jobs/<?= (int) $job['id'] ?>">Job #<?= (int) $job['id'] ?></a></td>
                                 <td><?= e($job['type']) ?></td>
                                 <td><span class="<?= e(status_class($job['status'])) ?>"><?= e($job['status']) ?></span></td>
                                 <td><?= e((string) $job['attempts']) ?>/<?= e((string) $job['max_attempts']) ?></td>
-                                <td><a href="/admin/jobs/<?= e((string) $job['id']) ?>"><?= e((string) $job['reserved_by']) ?: 'Open' ?></a></td>
-                                <td class="text-danger small"><?= e((string) $job['last_error']) ?></td>
+                                <td><?= e((string) $job['reserved_by']) ?: 'Unassigned' ?></td>
+                                <td class="small"><?= e((string) ($job['updated_at'] ?? '')) ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>

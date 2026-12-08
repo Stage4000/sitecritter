@@ -48,4 +48,4 @@ $staffInboxMarkup = str_replace('<div class="support-toolbar support-panel">', $
     <a id="support-signin" class="support-button support-primary" href="/login" hidden>Sign in to SiteCritter</a>
     <?= $staffInboxMarkup /* Fixed local markup; all existing controls and client bindings are retained. */ ?>
 </div>
-<script type="module" src="/support/inbox.js?panel=1&v=queue-filters-transcript-1"></script>
+<script type="module" src="/support/inbox.js?panel=1&v=alert-audience-1"></script>

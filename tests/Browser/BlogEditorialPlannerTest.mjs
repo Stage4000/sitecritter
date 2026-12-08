@@ -248,6 +248,32 @@ test('native invalid navigation recovers to an explicit UTC month without applyi
     assert.deepEqual(state(),initial.state);
 });
 
+test('planner applies timing before rendering and downloading without JavaScript',async t=>{
+    const {page,posts,state,initial}=await environment(t,{width:390,javascript:false});
+    await page.goto(origin+planner);
+    const timing=page.getByLabel('Planned time',{exact:true});
+    const plans=page.locator('article.planner-plan');
+    await timing.selectOption('past');
+    await Promise.all([page.waitForURL(url=>url.searchParams.get('timing')==='past'),page.getByRole('button',{name:'Show planner',exact:true}).press('Enter')]);
+    await plans.getByRole('heading',{name:'Past plan',exact:true}).waitFor();
+    assert.equal(await plans.count(),1);
+    const calendar=page.getByRole('link',{name:'Download private calendar (.ics)',exact:true});
+    assert.equal(new URL(await calendar.getAttribute('href'),origin).searchParams.get('timing'),'past');
+    const [download]=await Promise.all([page.waitForEvent('download'),calendar.press('Enter')]);
+    const downloadedPath=await download.path();
+    assert.ok(downloadedPath);
+    const body=readFileSync(downloadedPath,'utf8');
+    assert.match(body,/SUMMARY:Blog plan: Past plan/);assert.doesNotMatch(body,/Garden & Guide|Workshop how-to/);
+    await page.reload();
+    assert.equal(await timing.inputValue(),'past');
+    await timing.selectOption('upcoming');
+    await Promise.all([page.waitForURL(url=>url.searchParams.get('timing')==='upcoming'),page.getByRole('button',{name:'Show planner',exact:true}).press('Enter')]);
+    await plans.getByRole('heading',{name:'Garden & Guide',exact:true}).waitFor();
+    assert.equal(await plans.getByRole('heading',{name:'Past plan',exact:true}).count(),0);
+    assert.equal(await plans.getByRole('heading',{name:'Cancelled plan',exact:true}).count(),0);
+    assert.deepEqual(posts,[]);assert.deepEqual(state(),initial.state);
+});
+
 registerPlannerCalendarTests({environment, origin, planner});
 
 test('go to today keeps planner filters and puts the selected day on screen by keyboard',async t=>{

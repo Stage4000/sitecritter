@@ -192,7 +192,7 @@ class ServiceQueryService
     public function jobDetail(int $jobId): ?array
     {
         $statement = $this->app->db()->pdo()->prepare(
-            'SELECT * FROM jobs WHERE id = :id LIMIT 1'
+            'SELECT id, type, status, attempts, max_attempts, reserved_by, updated_at, payload_json FROM jobs WHERE id = :id LIMIT 1'
         );
         $statement->execute(['id' => $jobId]);
         $job = $statement->fetch(PDO::FETCH_ASSOC);
@@ -202,14 +202,44 @@ class ServiceQueryService
         }
 
         $attemptStatement = $this->app->db()->pdo()->prepare(
-            'SELECT * FROM job_attempts WHERE job_id = :job_id ORDER BY id DESC'
+            'SELECT attempt_number, status, worker_name, error_message, started_at, finished_at
+             FROM job_attempts WHERE job_id = :job_id ORDER BY id DESC LIMIT 50'
         );
         $attemptStatement->execute(['job_id' => $jobId]);
 
-        $job['attempts_log'] = $attemptStatement->fetchAll(PDO::FETCH_ASSOC);
+        $attempts = $attemptStatement->fetchAll(PDO::FETCH_ASSOC);
+        // Keep the worker's known fixed descriptions; a legacy error can contain
+        // arbitrary SQL, provider output or inputs and is never passed to the view.
+        $known = [
+            RegistrarOperationHeld::DESCRIPTION,
+            'The job no longer matches the current hosting request.',
+            'Form delivery state changed and needs review.',
+            'A database operation failed while processing this job.',
+            'The job could not proceed because an operation requirement was not met.',
+            'An application error stopped this job.',
+            'An unexpected error stopped this job.',
+        ];
+        $job['attempts_log'] = array_map(static function (array $attempt) use ($known): array {
+            $message = $attempt['error_message'] ?? null;
+            return ['diagnostic' => match (true) {
+                $message === null, $message === '' => null,
+                in_array($message, $known, true) => $message,
+                default => 'This attempt recorded an error. Private details are withheld.',
+            }] + array_diff_key($attempt, ['error_message'=>true]);
+        }, $attempts);
         $job['provisioning_steps'] = $this->provisioningStepsByJob($jobId);
-        $job['payload'] = json_decode((string) $job['payload_json'], true) ?: [];
-
+        /** @var mixed $payload */
+        $payload = json_decode((string) $job['payload_json'], true, 16);
+        unset($job['payload_json']);
+        $references = [];
+        foreach (['service_id'=>'Service','website_id'=>'Website','mailbox_id'=>'Mailbox','domain_id'=>'Domain',
+            'backup_id'=>'Backup','restore_id'=>'Restore','invoice_id'=>'Invoice','subscription_id'=>'Subscription'] as $key => $label) {
+            $reference = is_array($payload) ? OperatorAlertProjection::positive($payload[$key] ?? null) : null;
+            if ($reference !== null) {
+                $references[$label] = $reference;
+            }
+        }
+        $job['saved_references'] = $references;
         return $job;
     }
 
@@ -224,7 +254,7 @@ class ServiceQueryService
 
         try {
             $statement = $this->app->db()->pdo()->prepare(
-                'SELECT id, service_id, job_id, step_key, status, message, context_json, started_at, completed_at, created_at
+                'SELECT step_key, status, started_at, completed_at
                  FROM provisioning_steps
                  WHERE job_id = :job_id
                  ORDER BY id DESC
@@ -234,19 +264,10 @@ class ServiceQueryService
             $statement->bindValue('limit', $limit, PDO::PARAM_INT);
             $statement->execute();
 
-            $steps = $statement->fetchAll(PDO::FETCH_ASSOC);
+            return $statement->fetchAll(PDO::FETCH_ASSOC);
         } catch (\Throwable) {
             return [];
         }
-
-        foreach ($steps as &$step) {
-            $step['context'] = $step['context_json']
-                ? json_decode((string) $step['context_json'], true) ?: []
-                : [];
-        }
-        unset($step);
-
-        return $steps;
     }
 
     /**
