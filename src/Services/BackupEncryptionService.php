@@ -9,10 +9,6 @@ use RuntimeException;
 class BackupEncryptionService
 {
     private const CIPHER = 'aes-256-gcm';
-    private const VERSION = 1;
-    private const AAD = 'unified-hosting-backup';
-    private const IV_BYTES = 12;
-    private const TAG_BYTES = 16;
 
     public function __construct(private readonly string $rawKey)
     {
@@ -24,9 +20,10 @@ class BackupEncryptionService
     public function encrypt(string $plaintext): array
     {
         self::assertSupported();
+        $format = self::format();
 
         $key = $this->normalizedKey();
-        $iv = \random_bytes(self::IV_BYTES);
+        $iv = \random_bytes($format['ivBytes']);
         $tag = '';
         $ciphertext = \openssl_encrypt(
             $plaintext,
@@ -35,8 +32,8 @@ class BackupEncryptionService
             OPENSSL_RAW_DATA,
             $iv,
             $tag,
-            self::AAD,
-            self::TAG_BYTES
+            $format['context'],
+            $format['tagBytes']
         );
 
         if ($ciphertext === false) {
@@ -44,9 +41,9 @@ class BackupEncryptionService
         }
 
         return [
-            'version' => self::VERSION,
+            'version' => $format['version'],
             'algorithm' => self::CIPHER,
-            'aad' => \base64_encode(self::AAD),
+            'aad' => \base64_encode($format['context']),
             'iv' => \base64_encode($iv),
             'tag' => \base64_encode((string) $tag),
             'ciphertext' => \base64_encode($ciphertext),
@@ -59,18 +56,26 @@ class BackupEncryptionService
     public function decrypt(array $payload): string
     {
         self::assertSupported();
+        $format = self::format();
 
-        if (count($payload) !== 6 || ($payload['version'] ?? null) !== self::VERSION
+        if (count($payload) !== 6 || ($payload['version'] ?? null) !== $format['version']
             || ($payload['algorithm'] ?? null) !== self::CIPHER) {
             throw new RuntimeException('Encrypted backup payload is invalid.');
         }
 
-        $iv = self::decodeField($payload['iv'] ?? null);
-        $tag = self::decodeField($payload['tag'] ?? null);
-        $aad = self::decodeField($payload['aad'] ?? null);
-        $ciphertext = self::decodeField($payload['ciphertext'] ?? null);
+        $decodeField = static function (mixed $value): string {
+            $decoded = is_string($value) ? \base64_decode($value, true) : false;
+            if ($decoded === false || \base64_encode($decoded) !== $value) {
+                throw new RuntimeException('Encrypted backup payload is invalid.');
+            }
+            return $decoded;
+        };
+        $iv = $decodeField($payload['iv'] ?? null);
+        $tag = $decodeField($payload['tag'] ?? null);
+        $aad = $decodeField($payload['aad'] ?? null);
+        $ciphertext = $decodeField($payload['ciphertext'] ?? null);
 
-        if (strlen($iv) !== self::IV_BYTES || strlen($tag) !== self::TAG_BYTES || $aad !== self::AAD) {
+        if (strlen($iv) !== $format['ivBytes'] || strlen($tag) !== $format['tagBytes'] || $aad !== $format['context']) {
             throw new RuntimeException('Encrypted backup payload is invalid.');
         }
 
@@ -81,7 +86,7 @@ class BackupEncryptionService
             OPENSSL_RAW_DATA,
             $iv,
             $tag,
-            self::AAD
+            $format['context']
         );
 
         if ($plaintext === false) {
@@ -91,13 +96,10 @@ class BackupEncryptionService
         return $plaintext;
     }
 
-    private static function decodeField(mixed $value): string
+    /** @return array{version:1,context:string,ivBytes:12,tagBytes:16} */
+    private static function format(): array
     {
-        $decoded = is_string($value) ? \base64_decode($value, true) : false;
-        if ($decoded === false || \base64_encode($decoded) !== $value) {
-            throw new RuntimeException('Encrypted backup payload is invalid.');
-        }
-        return $decoded;
+        return ['version'=>1, 'context'=>'unified-hosting-backup', 'ivBytes'=>12, 'tagBytes'=>16];
     }
 
     public static function isSupported(): bool
