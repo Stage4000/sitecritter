@@ -18,7 +18,8 @@ class AcmeDnsCertificateService
      */
     public function __construct(
         private readonly array $config = [],
-        ?callable $commandRunner = null
+        ?callable $commandRunner = null,
+        private readonly string $certificateRoot = '/etc/letsencrypt/live'
     ) {
         $this->commandRunner = $commandRunner;
     }
@@ -76,6 +77,7 @@ class AcmeDnsCertificateService
      */
     private function runCertbot(string $commonName, array $domains, bool $renewal): array
     {
+        $paths = $this->certificatePaths($commonName);
         $email = trim((string) ($this->config['acme_email'] ?? $this->config['email'] ?? ''));
         $credentialsFile = trim((string) ($this->config['dns_credentials_file'] ?? ''));
 
@@ -140,7 +142,6 @@ class AcmeDnsCertificateService
             throw new RuntimeException($message);
         }
 
-        $paths = $this->extractPathMetadata($result['stdout'], $result['stderr'], $commonName);
         $validity = $this->certificateValidity($paths['fullchain_path']);
 
         return [
@@ -221,40 +222,33 @@ class AcmeDnsCertificateService
         ];
     }
 
-    /**
-     * @return array{certificate_path: string, fullchain_path: string, private_key_path: string}
-     */
-    private function extractPathMetadata(string $stdout, string $stderr, string $commonName): array
+    /** @return array{certificate_path: string, fullchain_path: string, private_key_path: string} */
+    private function certificatePaths(string $commonName): array
     {
-        $output = $stdout . "\n" . $stderr;
-        $certificatePath = $this->matchOutputPath($output, '/Certificate is saved at:\s*(\S+)/i');
-        $privateKeyPath = $this->matchOutputPath($output, '/Key is saved at:\s*(\S+)/i');
-        $basePath = '/etc/letsencrypt/live/' . $commonName;
-
-        if ($certificatePath === '') {
-            $certificatePath = $basePath . '/cert.pem';
+        $label = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+        if (strlen($commonName) > 253 || preg_match('/^' . $label . '(?:\.' . $label . ')+$/D', $commonName) !== 1) {
+            throw new RuntimeException('The certificate name is not a valid DNS hostname.');
         }
-
-        if ($privateKeyPath === '') {
-            $privateKeyPath = $basePath . '/privkey.pem';
+        // --cert-name is fixed above. Never use a file path printed in command output.
+        // The lineage root is local installation configuration, not a request value.
+        $root = rtrim($this->certificateRoot, '/');
+        if (!str_starts_with($root, '/') || preg_match('~(?:^|/)\.\.?(/|$)|[\x00-\x1F\x7F]~', $root) !== 0) {
+            throw new RuntimeException('The Certbot certificate directory is not valid.');
         }
-
-        $fullchainPath = dirname($certificatePath) . '/fullchain.pem';
-
-        return [
-            'certificate_path' => $certificatePath,
-            'fullchain_path' => $fullchainPath,
-            'private_key_path' => $privateKeyPath,
-        ];
+        return $this->localLineagePaths($root, $commonName);
     }
 
-    private function matchOutputPath(string $output, string $pattern): string
+    /**
+     * The caller constrains the name to DNS labels and the root to an absolute local directory.
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     * @return array{certificate_path: string, fullchain_path: string, private_key_path: string}
+     */
+    private function localLineagePaths(string $root, string $hostname): array
     {
-        if (!preg_match($pattern, $output, $matches)) {
-            return '';
-        }
-
-        return trim((string) ($matches[1] ?? ''));
+        $lineage = $root . '/' . $hostname;
+        return ['certificate_path' => $lineage . '/cert.pem', 'fullchain_path' => $lineage . '/fullchain.pem',
+            'private_key_path' => $lineage . '/privkey.pem'];
     }
 
     /** @return array{issued_at: string, expires_at: string} */

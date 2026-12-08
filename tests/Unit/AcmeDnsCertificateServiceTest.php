@@ -11,7 +11,7 @@ return [
         test_assert_true(class_exists(AcmeDnsCertificateService::class), 'AcmeDnsCertificateService class is missing.');
 
         $capturedCommand = '';
-        $fixture = new AcmeCertificateFixture();
+        $fixture = new AcmeCertificateFixture('example.com');
         $leaf = AcmeCertificateFixture::pem(8, 'example.com');
         $fixture->write($leaf . AcmeCertificateFixture::pem(30));
         $service = new AcmeDnsCertificateService([
@@ -24,7 +24,7 @@ return [
             $capturedCommand = $command;
 
             return $fixture->certbotResult();
-        });
+        }, $fixture->directory);
 
         $result = $service->issue('example.com', true);
 
@@ -44,7 +44,7 @@ return [
         test_assert_true(class_exists(AcmeDnsCertificateService::class), 'AcmeDnsCertificateService class is missing.');
 
         $capturedCommand = '';
-        $fixture = new AcmeCertificateFixture();
+        $fixture = new AcmeCertificateFixture('example.com');
         $fixture->write(AcmeCertificateFixture::pem(4, 'example.com'));
         $service = new AcmeDnsCertificateService([
             'acme_email' => 'ops@example.test',
@@ -53,7 +53,7 @@ return [
             $capturedCommand = $command;
 
             return $fixture->certbotResult();
-        });
+        }, $fixture->directory);
 
         $service->renew('example.com', ['example.com', '*.example.com']);
 
@@ -65,7 +65,7 @@ return [
         $fixture = new AcmeCertificateFixture();
         $service = new AcmeDnsCertificateService([
             'acme_email' => 'ops@example.invalid', 'dns_credentials_file' => '/unused-synthetic.ini',
-        ], static fn (string $command): array => $fixture->certbotResult());
+        ], static fn (string $command): array => $fixture->certbotResult(), $fixture->directory);
         test_assert_throws(static fn () => $service->issue('example.invalid', false), RuntimeException::class, 'validity');
         $validOther = AcmeCertificateFixture::pem(7);
         foreach (['', 'not a certificate', "-----BEGIN CERTIFICATE-----\nAAA=\n-----END CERTIFICATE-----\n" . $validOther,
@@ -73,6 +73,21 @@ return [
             $fixture->write($content);
             test_assert_throws(static fn () => $service->renew('example.invalid', ['example.invalid']), RuntimeException::class, 'validity');
         }
+    },
+    'Certbot output cannot select local material outside the requested lineage' => static function (): void {
+        $requested = new AcmeCertificateFixture();
+        $other = new AcmeCertificateFixture();
+        $other->write(AcmeCertificateFixture::pem(10));
+        $calls = 0;
+        $service = new AcmeDnsCertificateService([
+            'acme_email'=>'ops@example.invalid', 'dns_credentials_file'=>'/unused-synthetic.ini',
+        ], static function (string $command) use (&$calls, $other): array {
+            $calls++;
+            return $other->certbotResult();
+        }, $requested->directory);
+        test_assert_throws(static fn () => $service->issue('example.invalid', false), RuntimeException::class, 'validity');
+        test_assert_throws(static fn () => $service->issue('../example.invalid', false), RuntimeException::class, 'valid DNS hostname');
+        test_assert_same(1, $calls);
     },
     'acme dns certificate service requires configured acme email and credentials file' => static function (): void {
         test_assert_true(class_exists(AcmeDnsCertificateService::class), 'AcmeDnsCertificateService class is missing.');

@@ -27,7 +27,7 @@ function initial_ssl_worker_fixture(callable $provider, bool $material = true): 
         INSERT INTO domains VALUES(3,1,11,'one.example.invalid','dns_ready',NULL),(4,2,22,'two.example.invalid','dns_ready',NULL);
         INSERT INTO certificates(id,service_id,domain_id,common_name,status) VALUES
             (5,1,3,'one.example.invalid','pending'),(6,2,4,'two.example.invalid','pending')");
-    $fixture = new AcmeCertificateFixture();
+    $fixture = new AcmeCertificateFixture('one.example.invalid');
     if ($material) { $fixture->write(AcmeCertificateFixture::pem(6, 'one.example.invalid')); }
     $fakeAcme = new AcmeDnsCertificateService(
         ['acme_email' => 'acme@example.invalid', 'dns_credentials_file' => '/unused-synthetic.ini'],
@@ -37,7 +37,8 @@ function initial_ssl_worker_fixture(callable $provider, bool $material = true): 
             test_assert_true(!str_contains($command, 'two.example.invalid'));
             $provider($pdo);
             return $fixture->certbotResult();
-        }
+        },
+        $fixture->directory
     );
     return [$pdo, new SslService($app, $fakeAcme), $fixture];
 }

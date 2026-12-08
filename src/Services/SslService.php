@@ -248,13 +248,15 @@ class SslService
         $pdo = $this->app->db()->pdo();
         $policy = new CertificateRenewalPolicy();
         $material = $this->issueCertificateMaterial($certificate, $renewal);
+        /** @var mixed $issuedAt */
         $issuedAt = $material['issued_at'] ?? null;
+        /** @var mixed $expiresAt */
         $expiresAt = $material['expires_at'] ?? null;
         $provider = $this->certificateProvider();
         $issuedTime = SavedTimestamp::parse($issuedAt);
         $expiryTime = SavedTimestamp::parse($expiresAt);
         if (($material['provider'] ?? null) !== $provider || $issuedTime === null || $expiryTime === null
-            || $expiryTime <= $issuedTime) {
+            || $expiryTime <= $issuedTime || !is_string($issuedAt) || !is_string($expiresAt)) {
             throw new RuntimeException('Certificate validity evidence is missing or invalid.');
         }
 
