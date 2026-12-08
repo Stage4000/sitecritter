@@ -8,7 +8,11 @@ use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
 
-/** An offline parity check on operator-supplied, redacted migration observations. */
+/**
+ * An offline parity check on operator-supplied, redacted migration observations.
+ *
+ * @psalm-api The standalone parity CLI is outside the application scan path.
+ */
 final class LegacyPlanParity
 {
     public const MAX_BYTES = 262144;
@@ -63,16 +67,18 @@ final class LegacyPlanParity
 
         $allowance = self::integer($value['allowance'], 0, self::MAX_RECORDS);
         $mailboxes = [];
-        foreach (self::records($value['mailboxes']) as $item) {
-            $row = self::shape($item, ['reference','quota_mib']);
+        $mailboxRecords = self::records($value['mailboxes']);
+        foreach (array_keys($mailboxRecords) as $index) {
+            $row = self::shape($mailboxRecords[$index], ['reference','quota_mib']);
             $ref = self::integer($row['reference'], 1, 2147483647);
             if (isset($mailboxes[$ref])) { throw self::invalid(); }
             $mailboxes[$ref] = self::integer($row['quota_mib'], 1, 1073741824);
         }
 
         $aliases = [];
-        foreach (self::records($value['aliases']) as $item) {
-            $row = self::shape($item, ['reference','mailbox_reference']);
+        $aliasRecords = self::records($value['aliases']);
+        foreach (array_keys($aliasRecords) as $index) {
+            $row = self::shape($aliasRecords[$index], ['reference','mailbox_reference']);
             $ref = self::integer($row['reference'], 1, 2147483647);
             $target = self::integer($row['mailbox_reference'], 1, 2147483647);
             if (isset($aliases[$ref]) || !isset($mailboxes[$target])) { throw self::invalid(); }
