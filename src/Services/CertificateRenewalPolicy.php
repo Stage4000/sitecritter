@@ -10,9 +10,10 @@ use DateTimeImmutable;
 class CertificateRenewalPolicy
 {
     /**
+     * @psalm-api Used by the scheduled SSL renewal worker.
      * @param array<mixed> $certificate
      */
-    public function shouldQueueRenewal(array $certificate, DateTimeImmutable $now, mixed $windowDays = 'auto'): bool
+    public function shouldQueueRenewal(array $certificate, DateTimeImmutable $now, string|int $windowDays = 'auto'): bool
     {
         if (($certificate['status'] ?? null) !== 'active') {
             return false;
@@ -21,8 +22,7 @@ class CertificateRenewalPolicy
         if ($expiry === null) {
             return false;
         }
-        $override = (is_int($windowDays) || is_string($windowDays))
-            ? filter_var($windowDays, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 366]]) : false;
+        $override = filter_var($windowDays, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 366]]);
         if ($override !== false) {
             $lead = $override * 86400;
         } else {

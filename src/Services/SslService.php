@@ -183,7 +183,9 @@ class SslService
         );
         $certificates = $statement->fetchAll(PDO::FETCH_ASSOC);
         $policy = new CertificateRenewalPolicy();
-        $windowDays = $this->app->config('ssl.renewal_window_days', 'auto');
+        /** @var mixed $configuredWindow */
+        $configuredWindow = $this->app->config('ssl.renewal_window_days', 'auto');
+        $windowDays = is_string($configuredWindow) || is_int($configuredWindow) ? $configuredWindow : 'auto';
         $now = new DateTimeImmutable();
 
         foreach ($certificates as $certificate) {
