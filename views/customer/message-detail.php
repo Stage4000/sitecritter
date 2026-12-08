@@ -22,7 +22,7 @@ $messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
 // Do not target the row when a move or alert-state change excluded it from these results.
 $messageMatchesList = $messageSearch === '' && $messageIsArchived === $messageArchiveView
     && ($messageReview === '' || ($messageReview === 'reviewed') === $messageIsReviewed)
-    && (empty($alertAttention) || in_array($message['email_state'] ?? '', ['failed_preflight', 'unknown'], true))
+    && (empty($alertAttention) || (bool) ($message['email_needs_attention'] ?? in_array($messageEmailState, ['failed_preflight', 'unknown'], true)))
     && ($before === null || (int)$message['id'] < $before)
     && ($messageSourcePage === null || (int)($message['recorded_page_id'] ?? 0) === $messageSourcePage)
     && ($messageDates?->includes((string)$message['created_at']) ?? true);
@@ -104,6 +104,9 @@ $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message
         <?php endif; ?>
     <?php elseif ($messageEmailState === 'held'): ?>
         <p>This alert was held while sending was paused. You can read the saved message and reply directly if the visitor needs an answer now.</p>
+    <?php endif; ?>
+    <?php if ($messageEmailState === 'sending' && !empty($message['email_needs_attention'])): ?>
+        <p>This email alert started at least 15 minutes ago and still has no recorded outcome. This does not mean the visitor’s message failed.</p>
     <?php endif; ?>
     <?php if (!empty($message['email_updated_at'])): ?><p>Last updated: <?= e($message['email_updated_at']) ?></p><?php endif; ?>
     <?php if (in_array($message['email_state'] ?? '', ['unknown', 'sending'], true)): ?><p>We cannot confirm what happened to this email. Check the receiving inbox before sending another message. Automatic retry is off to avoid duplicates.</p><?php endif; ?>

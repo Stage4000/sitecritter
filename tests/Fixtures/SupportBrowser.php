@@ -140,6 +140,22 @@ PHP;
         $read->execute([$id,$i%4===2?4:1,$mid]);
     }
     $db->commit();
+} elseif ($command === 'alert-audience-tickets') {
+    $db->exec("INSERT INTO support_members VALUES (1,4,'agent',1)");
+    $s=$db->prepare("INSERT INTO support_conversations(workspace_id,site_id,requester_hash,requester_expires,creation_key,subject,status,assigned_user_id,created_at,updated_at) VALUES(1,1,?,?,?,?,?,?,?,?)");
+    foreach (['Mine'=>1,'Other'=>4,'Unassigned'=>null] as $label=>$owner) {
+        $s->execute([str_repeat('a',64),time()+86400,'alert-fixture-'.$label,$label.' alert ticket','open',$owner,time(),time()]);
+    }
+} elseif ($command === 'alert-audience-reply') {
+    $target=$argv[3]??'';
+    $nonce=$argv[4]??'';
+    $subject=['mine'=>'Mine alert ticket','other'=>'Other alert ticket','unassigned'=>'Unassigned alert ticket'][$target]??null;
+    if ($subject===null || !in_array($nonce,['first','second'],true)) { exit(2); }
+    $s=$db->prepare("INSERT INTO support_messages(workspace_id,conversation_id,author_kind,author_id,client_id,visibility,body,created_at)
+        SELECT 1,id,'visitor',0,?,'public','Private visitor synthetic reply',? FROM support_conversations WHERE subject=?");
+    $s->execute(['alert-reply-'.$target.'-'.$nonce,time(),$subject]);
+} elseif ($command === 'alert-audience-reassign') {
+    $db->exec("UPDATE support_conversations SET assigned_user_id=4,version=version+1 WHERE subject='Mine alert ticket'");
 } elseif ($command === 'page-reply') {
     $db->exec("INSERT INTO support_messages(workspace_id,conversation_id,author_kind,author_id,client_id,visibility,body,created_at) VALUES(1,1,'visitor',0,'pagination-message-002','public','New message on the older page',2)");
 } elseif ($command === 'counts') {

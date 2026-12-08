@@ -122,8 +122,17 @@ test('Jobs table is named and scrolls by keyboard without JavaScript on a phone'
 test('Phone table headings and numeric IDs remain readable on one line', async t => {
     const page = await open(t, entries.find(e => e.view === 'admin/jobs'), { width: 360, theme: 'light' });
     const fragments = await page.locator('.site-admin .table').evaluate(table => [...table.querySelectorAll('th,td:first-child')].map(el => {
-        const range = document.createRange(); range.selectNodeContents(el);
-        return { text: el.textContent.trim(), lines: new Set([...range.getClientRects()].map(r => Math.round(r.top))).size };
+        // A padded detail link adds its own rectangle at a different height.
+        // Count text baselines, not the link box around that text.
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const positions = new Set();
+        for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+            if (!text.textContent.trim()) continue;
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            for (const rect of range.getClientRects()) positions.add(Math.round(rect.top));
+        }
+        return { text: el.textContent.trim(), lines: positions.size };
     }));
     for (const fragment of fragments) assert.equal(fragment.lines, 1, fragment.text + ' must not split into fragments');
 });
@@ -293,3 +302,20 @@ for (const [from, to] of [['dark', 'light'], ['light', 'dark']]) {
         assert.deepEqual(failures, []);
     });
 }
+
+
+test('Certificate review filters are named same-site GET links reachable by keyboard without JavaScript', async t => {
+    const entry = entries.find(e => e.view === 'admin/certificate-expiry');
+    const page = await open(t, entry, {width: 360, theme: 'dark', javascript: false});
+    const navigation = page.getByRole('navigation', {name: 'Certificate review filters', exact: true});
+    const current = navigation.getByRole('link', {name: 'All to review', exact: true});
+    assert.equal(await current.getAttribute('aria-current'),'page');
+    const expired = navigation.getByRole('link', {name:'Expired on record',exact:true});
+    const failed = navigation.getByRole('link', {name:'Latest renewal failed',exact:true});
+    assert.equal(await expired.getAttribute('href'),'/admin/certificates/expiring?view=expired');
+    assert.equal(await failed.getAttribute('href'),'/admin/certificates/expiring?view=renewal-failed');
+    for (let i=0;i<70 && !(await failed.evaluate(el=>el===document.activeElement));i++) await page.keyboard.press('Tab');
+    assert.equal(await failed.evaluate(el=>el===document.activeElement),true);
+    assert.ok((await failed.boundingBox()).height>=44);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});

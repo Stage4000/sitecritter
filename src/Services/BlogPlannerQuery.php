@@ -17,6 +17,7 @@ final readonly class BlogPlannerQuery
         public string $title,
         public ?string $topic,
         public bool $includeCancelled,
+        public string $timing,
         public ?string $after,
         public ?int $draftBefore,
         public string $day,
@@ -49,6 +50,8 @@ final readonly class BlogPlannerQuery
         }
         $cancelled = $input['cancelled'] ?? null;
         if (!in_array($cancelled, [null, '0', '1'], true)) throw new DomainException('Choose whether to show cancelled plans.');
+        $timing = $input['timing'] ?? '';
+        if (!in_array($timing, ['', 'past', 'upcoming'], true)) throw new DomainException('Choose all, past or upcoming plan times.');
         $day = $input['day'] ?? $month . '-01';
         if (!is_string($day) || !preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z/D', $day)
             || substr($day, 0, 7) !== $month || !self::realDate($day)) {
@@ -62,7 +65,7 @@ final readonly class BlogPlannerQuery
             $draftBefore = PlatformSuperAdmin::id($draftBefore);
             if ($draftBefore === null) throw new DomainException('Reopen the first page of saved drafts.');
         }
-        $query = new self($month, $timezone, $view, $title, $topic, $cancelled === '1', $after, $draftBefore, $day, $today);
+        $query = new self($month, $timezone, $view, $title, $topic, $cancelled === '1', $timing, $after, $draftBefore, $day, $today);
         if ($after !== null) {
             [$utc] = self::decodeCursor($after);
             $range = $query->utcRange();
@@ -106,7 +109,7 @@ final readonly class BlogPlannerQuery
     {
         $values = ['month'=>$this->month, 'timezone'=>$this->timezone, 'view'=>$this->view,
             'q'=>$this->title, 'topic'=>$this->topic, 'cancelled'=>$this->includeCancelled ? '1' : null,
-            'after'=>$this->after, 'draft_before'=>$this->draftBefore, 'day'=>$this->day];
+            'timing'=>$this->timing, 'after'=>$this->after, 'draft_before'=>$this->draftBefore, 'day'=>$this->day];
         foreach ($changes as $key=>$value) {
             if (!array_key_exists($key, $values)) throw new DomainException('Invalid planner navigation field.');
             $values[$key] = $value;
@@ -130,6 +133,7 @@ final readonly class BlogPlannerQuery
         $values = ['planner_month'=>$this->month, 'planner_timezone'=>$this->timezone, 'planner_view'=>$this->view,
             'planner_q'=>$this->title, 'planner_day'=>$this->day, 'planner_cancelled'=>$this->includeCancelled ? '1' : '0'];
         if ($this->topic !== null) $values['planner_topic'] = $this->topic;
+        if ($this->timing !== '') $values['planner_timing'] = $this->timing;
         return $values;
     }
 
@@ -140,7 +144,8 @@ final readonly class BlogPlannerQuery
         try {
             return self::fromInput(['month'=>$input['planner_month'], 'timezone'=>$input['planner_timezone'] ?? '',
                 'view'=>$input['planner_view'] ?? 'agenda', 'q'=>$input['planner_q'] ?? '', 'topic'=>$input['planner_topic'] ?? null,
-                'day'=>$input['planner_day'] ?? null, 'cancelled'=>$input['planner_cancelled'] ?? null], $now);
+                'day'=>$input['planner_day'] ?? null, 'cancelled'=>$input['planner_cancelled'] ?? null,
+                'timing'=>$input['planner_timing'] ?? ''], $now);
         } catch (DomainException) {
             return null;
         }

@@ -416,6 +416,9 @@ class CustomerController
         if ($request->input('download_dns') === '1') {
             return (new SavedDnsExportController($this->app))->download($request);
         }
+        if ($request->input('download_email_inventory') === '1') {
+            return (new SavedEmailInventoryController($this->app))->download($request);
+        }
 
         $this->app->auth()->refreshUser();
         $user = $this->requireCustomer();
@@ -464,7 +467,7 @@ class CustomerController
         $service['connection_workspace_available'] = SiteConnectionController::canOfferWorkspace($user);
         $savedConnectionObservation = null;
         if ($service['connection_workspace_available'] && $service['service_type'] === 'website_hosting'
-            && $service['status'] === 'active') {
+            && ($service['status'] ?? null) === 'active') {
             try {
                 $savedConnectionObservation = (new \App\Services\SiteConnectionService($this->app))
                     ->launchObservation((int) $user['customer_id'], (int) $service['id'], (int) $user['id']);
@@ -498,6 +501,7 @@ class CustomerController
             'rawPaidCoverage' => $rawPaidCoverage,
             'mail_action_feedback' => $mailFeedback,
             'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),
+            'showSavedEmailInventory' => !$this->app->auth()->inCustomerSupport() && SiteConnectionController::canOfferWorkspace($user),
             'showServiceInvoices' => $showServiceInvoices,
             'savedConnectionObservation' => $savedConnectionObservation,
             'managedRenewalWindow' => $managedRenewalWindow,

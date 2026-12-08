@@ -41,6 +41,11 @@ return [
         test_assert_same(2,CertificateExpiryQueue::count($pdo,$now));
         test_assert_same([1,2],array_column($listing['records'],'id'));
         test_assert_same([true,false],array_column($listing['records'],'expired'));
+        $expired = CertificateExpiryQueue::listing($pdo,$now,99,'expired');
+        test_assert_same([1],array_column($expired['records'],'id'));
+        test_assert_same([1,1,1],[$expired['total'],$expired['page'],$expired['lastPage']]);
+        test_assert_same('all',CertificateExpiryQueue::filter(['expired']));
+        test_assert_same('all',CertificateExpiryQueue::filter('unknown'));
         test_assert_true(!str_contains(json_encode($listing, JSON_THROW_ON_ERROR),'never disclose'));
     },
     'Expiry review shows the latest failed renewal from the exact job and clears it after success' => static function () use ($fixture): void {
@@ -60,10 +65,16 @@ return [
         $now = new DateTimeImmutable('2026-12-07T22:00:00Z');
         $records = CertificateExpiryQueue::listing($pdo,$now,1)['records'];
         test_assert_same([3,null],array_column($records,'renewalJobId'));
+        $failed = CertificateExpiryQueue::listing($pdo,$now,1,'renewal-failed');
+        test_assert_same([1],array_column($failed['records'],'id'));
+        test_assert_same(1,$failed['total']);
         test_assert_same(['2026-12-07 02:00:00',null],array_column($records,'renewalFailedAt'));
         test_assert_true(!str_contains(json_encode($records, JSON_THROW_ON_ERROR),'PRIVATE DIAGNOSTIC'));
         $pdo->exec("INSERT INTO job_attempts VALUES (5,3,'completed','2026-12-07 06:00:00',NULL)");
         test_assert_same([null,null],array_column(CertificateExpiryQueue::listing($pdo,$now,1)['records'],'renewalJobId'));
+        $filtered = CertificateExpiryQueue::listing($pdo,$now,1,'renewal-failed');
+        test_assert_same([], $filtered['records']);
+        test_assert_same(0,$filtered['total']);
     },
     'expiry review bounds pages and keeps tied dates in deterministic order' => static function () use ($fixture): void {
         $pdo=$fixture();
@@ -75,6 +86,26 @@ return [
         test_assert_same(range(1,40),array_column($first['records'],'id'));
         test_assert_same(range(41,47),array_column($last['records'],'id'));
         test_assert_same([47,2,2],[$last['total'],$last['page'],$last['lastPage']]);
+    },
+    'Failed-renewal counts and pages use the same filtered scope before pagination' => static function () use ($fixture): void {
+        $pdo=$fixture();
+        $add=$pdo->prepare("INSERT INTO certificates VALUES (?,1,11,'right.example','active','acme-dns01-certbot','2026-11-01 00:00:00','2026-12-10 00:00:00',NULL)");
+        $job=$pdo->prepare("INSERT INTO jobs VALUES (?,'ssl.renew_certificate',?)");
+        $attempt=$pdo->prepare("INSERT INTO job_attempts VALUES (?,?,'failed','2026-12-07 10:00:00',NULL)");
+        for ($id=1;$id<=97;$id++) {
+            $add->execute([$id]);
+            if ($id%2 === 0) {
+                $job->execute([$id,json_encode(['certificate_id'=>$id],JSON_THROW_ON_ERROR)]);
+                $attempt->execute([$id,$id]);
+            }
+        }
+        $pdo->exec('PRAGMA query_only=ON');
+        $now = new DateTimeImmutable('2026-12-07T22:00:00Z');
+        $first = CertificateExpiryQueue::listing($pdo,$now,1,'renewal-failed');
+        $second = CertificateExpiryQueue::listing($pdo,$now,2,'renewal-failed');
+        test_assert_same(range(2,80,2),array_column($first['records'],'id'));
+        test_assert_same(range(82,96,2),array_column($second['records'],'id'));
+        test_assert_same([48,2,2],[$second['total'],$second['page'],$second['lastPage']]);
     },
     'staff expiry route is read-only and preserves the exact service and certificate link' => static function () use ($fixture): void {
         $pdo=$fixture();
@@ -100,7 +131,7 @@ return [
             public function db(): App\Database\Database {$this->reads++; return $this->fixtureDb;}
             public function render(string $template, array $data=[], int $status=200): App\Http\Response {
                 test_assert_same('admin/certificate-expiry',$template);
-                ['records'=>$records,'total'=>$total,'page'=>$page,'lastPage'=>$lastPage]=$data;
+                ['records'=>$records,'total'=>$total,'page'=>$page,'lastPage'=>$lastPage,'certificateFilter'=>$certificateFilter]=$data;
                 ob_start();
                 try {
                     require dirname(__DIR__,2).'/views/admin/certificate-expiry.php';
@@ -124,6 +155,10 @@ return [
             test_assert_true(str_contains($html,'Expired on record'));
             test_assert_true(str_contains($html,'Latest renewal attempt failed'));
             test_assert_true(str_contains($html,'/admin/jobs/33'));
+            $filtered = $controller->index(new App\Http\Request('GET','/admin/certificates/expiring',['view'=>'renewal-failed'],[],'',[],[],[]));
+            $filteredHtml=(new ReflectionProperty($filtered,'body'))->getValue($filtered);
+            test_assert_true(str_contains($filteredHtml,'view=renewal-failed" aria-current="page">Latest renewal failed'));
+            test_assert_true(str_contains($filteredHtml,'/admin/jobs/33'));
             test_assert_true(!str_contains($html,'PRIVATE DIAGNOSTIC') && !str_contains($html,'<form'));
             test_assert_same('private, no-store',(new ReflectionProperty($response,'headers'))->getValue($response)['Cache-Control']);
         } finally {

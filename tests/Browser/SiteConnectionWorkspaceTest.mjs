@@ -60,6 +60,9 @@ for(const [width,theme]of [[390,'light'],[1440,'dark']])test(`custom site connec
     await capture('file-instructions');
     await activate(page,main.getByRole('button',{name:'Run check',exact:true}));await waitNotice(page,'Connection check recorded.');
     const latest=main.getByRole('region',{name:'Latest recorded check',exact:true});await latest.waitFor();assert.equal(await latest.getByText('Passed',{exact:true}).count(),3);
+    const certificate=latest.getByRole('region',{name:'HTTPS connection',exact:true});
+    assert.equal(await certificate.locator('time[datetime="2027-01-01T12:34:56Z"]').textContent(),'2027-01-01 12:34:56 UTC');
+    assert.match(await certificate.innerText(),/Certificate presented at this check expires.*saved observation/);
     assert.equal((await call({op:'state'})).calls,1);assert.equal(await main.getByRole('button',{name:'Run check',exact:true}).isDisabled(),true);await capture('passed-observations');
     await call({op:'advance',seconds:61});await call({op:'observer',mode:'redirect'});await page.goto(origin+path);await activate(page,main.getByRole('button',{name:'Run check',exact:true}));await waitNotice(page,'Connection check recorded.');await latest.getByText(/Redirects are not followed/).waitFor();assert.equal(await latest.getByRole('link',{name:'Review the primary domain',exact:true}).getAttribute('href'),'/services/10#domains');await capture('redirect-guidance');
     await call({op:'advance',seconds:61});await call({op:'observer',mode:'mismatch'});await page.goto(origin+path);await activate(page,main.getByRole('button',{name:'Run check',exact:true}));await waitNotice(page,'Connection check recorded.');

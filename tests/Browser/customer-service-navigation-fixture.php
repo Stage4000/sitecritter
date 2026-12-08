@@ -10,11 +10,21 @@ $app = new class(['name' => 'SiteCritter', 'paths' => ['views' => dirname(__DIR_
         return new class($this) extends App\Services\AuthService {
             public function __construct(App\Application $app) { parent::__construct($app); }
             public function user(): ?array { return ['id' => 7, 'customer_id' => 1, 'name' => 'Synthetic Owner', 'roles' => ['customer']]; }
+            public function refreshUser(): ?array { return $this->user(); }
+            public function hasRole(string $role): bool { return $role === 'customer'; }
             public function inCustomerSupport(): bool { return false; }
         };
     }
 };
 $_SESSION = ['_csrf_token' => 'synthetic-navigation-token'];
+$invoiceRouter = (static fn () => (require dirname(__DIR__, 2) . '/bootstrap/app.php')->router())();
+$app->db()->pdo()->exec("CREATE TABLE orders(id INTEGER PRIMARY KEY,customer_id INTEGER);
+    CREATE TABLE invoices(id INTEGER PRIMARY KEY,customer_id INTEGER,order_id INTEGER,status TEXT,total_amount TEXT,currency TEXT,due_at TEXT,paid_at TEXT);
+    CREATE TABLE invoice_items(id INTEGER PRIMARY KEY,invoice_id INTEGER,description TEXT,amount TEXT);
+    INSERT INTO orders VALUES(99,1);
+    INSERT INTO invoices VALUES(130,1,99,'unpaid','19.00','USD','2026-12-10',NULL);
+    INSERT INTO invoice_items VALUES(1,130,'Website hosting <North>','10.00'),(2,130,'Business email (2 inboxes)','9.00');");
+
 $domain = ['id' => 21, 'is_primary' => 1, 'domain_name' => 'first.example.invalid', 'status' => 'pending_dns',
     'dns_target' => '192.0.2.10', 'delegation_checked_at' => '2026-12-01 15:25:00', 'delegation_error' => 'Expected nameservers: ns1.example.invalid. Observed: ns1.old.example.invalid.',
     'registrar_provider' => null, 'registrar_status' => null, 'expires_at' => null,
@@ -55,6 +65,14 @@ while (($line = fgets(STDIN)) !== false) {
     $input = json_decode($line, true, 8, JSON_THROW_ON_ERROR);
     $uri = $input['path'];
     $path = parse_url($uri, PHP_URL_PATH);
+    if ($path === '/billing/invoices/130') {
+        $_SERVER['REQUEST_URI'] = $uri;
+        $response = $invoiceRouter->dispatch(new App\Http\Request('GET', $path, [], [], '', []), $app);
+        $html = (new ReflectionProperty(App\Http\Response::class, 'body'))->getValue($response);
+        echo json_encode(['html'=>$html], JSON_THROW_ON_ERROR) . "\n";
+        fflush(STDOUT);
+        continue;
+    }
     parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
     if (!in_array($path, ['/dashboard', '/services/10', '/services/11', '/services/12', '/services/13', '/services/14', '/services/15', '/services/16', '/services/17', '/services/18', '/services/19', '/services/20', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/38'], true)) { throw new RuntimeException('Read-only fixture route required.'); }
     $_SERVER['REQUEST_URI'] = $uri;
@@ -70,7 +88,7 @@ while (($line = fgets(STDIN)) !== false) {
                 'status' => 'provisioning', 'dashboard_domains' => [], 'onboarding' => []]);
         }
         if (($query['invoice_fixture'] ?? null) === '1' || $websiteStates) {
-            $invoice = ['order_type' => 'renewal', 'due_at' => '2026-12-10', 'total_amount' => 19.00, 'paid_at' => null];
+            $invoice = ['order_type' => 'renewal', 'due_at' => '2026-12-10', 'total_amount' => 19.00, 'currency' => 'USD', 'paid_at' => null];
             $data['invoices'] = [
                 ['id' => 41, 'status' => 'unpaid'] + $invoice,
                 ['id' => 42, 'status' => 'overdue'] + $invoice,
@@ -79,7 +97,7 @@ while (($line = fgets(STDIN)) !== false) {
             ];
         }
         if (($input['invoiceHistory'] ?? false) === true) {
-            $invoice = ['order_type'=>'renewal','due_at'=>'2026-12-10','total_amount'=>19.00,'paid_at'=>'2026-12-01',
+            $invoice = ['order_type'=>'renewal','due_at'=>'2026-12-10','total_amount'=>19.00,'currency'=>'USD','paid_at'=>'2026-12-01',
                 'billed_service_id'=>10,'billed_service_name'=>'Studio hosting'];
             $data['invoices'] = [['id'=>130,'status'=>'unpaid'] + $invoice, ['id'=>129,'status'=>'overdue'] + $invoice];
             for ($id=125;$id>=101;--$id) {
@@ -89,6 +107,20 @@ while (($line = fgets(STDIN)) !== false) {
             $data['invoiceHistoryPageInput'] = $query['invoice_history_page'] ?? null;
             $data['invoiceDueFromInput'] = $query['invoice_due_from'] ?? null;
             $data['checkoutReturn'] = array_intersect_key($query, ['checkout_invoice'=>true,'payment'=>true]);
+        }
+        if (($query['invoice_fixture'] ?? null) === 'currency' || isset($query['invoice_balance_fixture'])) {
+            $base = ['order_type'=>'renewal','due_at'=>'2026-12-10','paid_at'=>null];
+            $data['invoices'] = [
+                ['id'=>45,'status'=>'unpaid','total_amount'=>'19.99','currency'=>'USD','billed_service_name'=>'Studio'] + $base,
+                ['id'=>46,'status'=>'overdue','total_amount'=>'0.01','currency'=>'usd','billed_service_name'=>'Studio'] + $base,
+                ['id'=>47,'status'=>'overdue','total_amount'=>'12.40','currency'=>'EUR','billed_service_name'=>'Workshop'] + $base,
+                ['id'=>48,'status'=>'paid','total_amount'=>'300.00','currency'=>'USD','billed_service_name'=>'Studio','paid_at'=>'2026-12-01'] + $base,
+                ['id'=>49,'status'=>'waived','total_amount'=>'200.00','currency'=>'USD','billed_service_name'=>'Studio'] + $base,
+            ];
+            if (($query['invoice_balance_fixture'] ?? null) === 'invalid') {
+                $data['invoices'][2]['currency'] = null;
+            }
+            $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
         }
         $data['serviceSearch'] = App\Services\DashboardServiceSearch::query($query['service_search'] ?? null);
         $data['websiteStatus'] = App\Services\DashboardWebsiteFilter::query($query['website_status'] ?? null);
@@ -241,6 +273,7 @@ while (($line = fgets(STDIN)) !== false) {
                 $data['mail_action_feedback'] = ['section'=>'business-email','type'=>'success','message'=>'Mailbox password updated.','mailbox_id'=>128];
             }
         }
+        $data['showSavedEmailInventory'] = ($query['inventory_fixture'] ?? null) === 'owner';
         $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null, $query['mailbox_state'] ?? null, $query['mailbox_domain'] ?? null, $query['mailbox_page'] ?? null, $data['mail_action_feedback']['mailbox_id'] ?? null);
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
             'domainSearch' => $domainSearch, 'connectedDomains' => $connectedDomains,

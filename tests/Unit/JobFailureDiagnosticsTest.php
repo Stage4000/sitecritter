@@ -36,6 +36,37 @@ function jobDiagnosticsFixture(): Application
 }
 
 return [
+    'Admin job details only project numeric references and fixed diagnostics without changing saved records' => static function (): void {
+        $app = jobDiagnosticsFixture();
+        $pdo = $app->db()->pdo();
+        $pdo->exec("CREATE TABLE provisioning_steps(id INTEGER PRIMARY KEY, job_id INTEGER, step_key TEXT, status TEXT, message TEXT,
+            context_json TEXT, started_at TEXT, completed_at TEXT)");
+        $pdo->exec("INSERT INTO provisioning_steps VALUES(1,1,'prepare_files','failed','PRIVATE_STEP_TEXT','PRIVATE_STEP_CONTEXT','2026-12-08',NULL)");
+        $pdo->exec("INSERT INTO job_attempts VALUES(1,1,1,'failed','worker-fixture','PRIVATE_ATTEMPT_PAYLOAD',
+              'PRIVATE_PROVIDER_ERROR','2026-12-08','2026-12-08'),(2,1,2,'failed','worker-fixture','PRIVATE_ATTEMPT_PAYLOAD',
+              'A database operation failed while processing this job.','2026-12-08','2026-12-08')");
+        $payload = json_encode(['service_id'=>17,'backup_id'=>'41','domain_id'=>['id'=>5],
+            'website_id'=>'012','mailbox_id'=>'<script>PRIVATE_BAD_ID</script>',
+            'note'=>'PRIVATE_JOB_INPUT','nested'=>['password'=>'PRIVATE_JOB_NESTED']], JSON_THROW_ON_ERROR);
+        $pdo->prepare('UPDATE jobs SET payload_json=:payload')->execute(['payload'=>$payload]);
+        $before = $pdo->query('SELECT total_changes()')->fetchColumn();
+        $job = $app->services()->jobDetail(1);
+        test_assert_true(is_array($job));
+        test_assert_same(['Service'=>17,'Backup'=>41], $job['saved_references']);
+        test_assert_same('A database operation failed while processing this job.', $job['attempts_log'][0]['diagnostic']);
+        test_assert_same('This attempt recorded an error. Private details are withheld.', $job['attempts_log'][1]['diagnostic']);
+        test_assert_same('prepare_files', $job['provisioning_steps'][0]['step_key']);
+        test_assert_true(!str_contains(json_encode($job, JSON_THROW_ON_ERROR), 'PRIVATE_'));
+        ob_start();
+        try { require dirname(__DIR__, 2) . '/views/admin/job-detail.php'; $view = (string) ob_get_contents(); }
+        finally { ob_end_clean(); }
+        test_assert_true(!str_contains($view, 'PRIVATE_'));
+        test_assert_true(str_contains($view, '<dt>Service</dt><dd>#17</dd>'));
+        test_assert_true(str_contains($view, 'A database operation failed while processing this job.'));
+        test_assert_same($before, $pdo->query('SELECT total_changes()')->fetchColumn());
+        test_assert_same($payload, $pdo->query('SELECT payload_json FROM jobs')->fetchColumn());
+        test_assert_same(null, $app->services()->jobDetail(999));
+    },
     'job failure diagnostics retain attempt fencing and use fixed descriptions' => static function (): void {
         $app = jobDiagnosticsFixture();
         $queue = $app->queue();

@@ -127,7 +127,7 @@ def inside(preconfigured=False):
             hits,result=observe('dual.connection.invalid',{'dns':'public_addresses','tls':'verified','content':'matched'});assert hits==1 and result['addressCount']==2 and REQUESTS[-1]['address']==PUBLIC
             for host,reason in (('mismatch.connection.invalid','challenge_mismatch'),('redirect.connection.invalid','http_status'),('bodylimit.connection.invalid','response_limit'),('headerlimit.connection.invalid','response_limit'),('gzip.connection.invalid','challenge_mismatch')):
                 hits,result=observe(host,{'tls':'verified','content':reason});assert hits==1
-            hits,_=observe('badtls.other.invalid',{'tls':'tls_verification_failed','content':'tls_not_verified'});assert hits==0
+            hits,result=observe('badtls.other.invalid',{'tls':'tls_verification_failed','content':'tls_not_verified'});assert hits==0 and 'tlsExpiresAt' not in result
             hits,_=observe('untrusted.connection.invalid',{'tls':'tls_verification_failed'},False);assert hits==0
             for host,reason in (('private.connection.invalid','unsafe_address'),('mixed.connection.invalid','unsafe_address'),('metadata.connection.invalid','unsafe_address'),('many.connection.invalid','too_many_addresses'),('loop.connection.invalid','dns_error'),('empty.connection.invalid','no_addresses')):
                 hits,_=observe(host,{'dns':reason,'tls':'dns_not_passed','content':'dns_not_passed'});assert hits==0

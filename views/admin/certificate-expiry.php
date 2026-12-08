@@ -1,3 +1,9 @@
+<?php
+$filter = $certificateFilter ?? 'all';
+$certificateQueueUrl = static fn (string $view, int $page = 1): string => '/admin/certificates/expiring'
+    . (($view === 'all' && $page === 1) ? '' : '?' . http_build_query(
+        ($view === 'all' ? [] : ['view'=>$view]) + ($page === 1 ? [] : ['page'=>$page]), '', '&', PHP_QUERY_RFC3986));
+?>
 <div class="container py-4 site-admin">
     <header class="site-module-header mb-4">
         <div>
@@ -7,10 +13,16 @@
         </div>
         <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/admin">Back to admin dashboard</a>
     </header>
+    <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Certificate review filters">
+        <?php foreach (['all'=>'All to review','expired'=>'Expired on record','renewal-failed'=>'Latest renewal failed'] as $option=>$label): ?>
+            <a class="btn <?= $filter === $option ? 'btn-primary' : 'btn-outline-secondary' ?> d-inline-flex align-items-center" style="min-height:44px"
+               href="<?= e($certificateQueueUrl($option)) ?>"<?= $filter === $option ? ' aria-current="page"' : '' ?>><?= e($label) ?></a>
+        <?php endforeach; ?>
+    </nav>
     <section aria-label="Certificates to review">
         <p class="text-muted"><?= e((string) $total) ?> saved certificate<?= $total === 1 ? '' : 's' ?> to review</p>
         <?php if ($records === []): ?>
-            <p>No matching saved certificates were found.</p>
+            <p>No saved certificates match this view.</p>
         <?php else: ?>
             <div class="vstack gap-3">
                 <?php foreach ($records as $record): ?>
@@ -35,9 +47,9 @@
         <?php endif; ?>
         <?php if ($lastPage > 1): ?>
             <nav class="d-flex flex-wrap gap-3 align-items-center mt-3" aria-label="Certificate pages">
-                <?php if ($page > 1): ?><a class="d-inline-flex align-items-center" style="min-height:44px" href="/admin/certificates/expiring?page=<?= $page - 1 ?>">Previous page</a><?php endif; ?>
+                <?php if ($page > 1): ?><a class="d-inline-flex align-items-center" style="min-height:44px" href="<?= e($certificateQueueUrl($filter, $page - 1)) ?>">Previous page</a><?php endif; ?>
                 <span>Page <?= (int) $page ?> of <?= (int) $lastPage ?></span>
-                <?php if ($page < $lastPage): ?><a class="d-inline-flex align-items-center" style="min-height:44px" href="/admin/certificates/expiring?page=<?= $page + 1 ?>">Next page</a><?php endif; ?>
+                <?php if ($page < $lastPage): ?><a class="d-inline-flex align-items-center" style="min-height:44px" href="<?= e($certificateQueueUrl($filter, $page + 1)) ?>">Next page</a><?php endif; ?>
             </nav>
         <?php endif; ?>
     </section>

@@ -44,3 +44,5 @@ header #close-embed:focus-visible{outline-color:currentColor}
 .site-support-visitor #recovery-details>summary { color:var(--accent);font-weight:650 }
 @media(prefers-color-scheme:dark){.site-support-visitor{--visitor-solid:#8cdebb;--visitor-on-solid:#102019;--visitor-muted:#bdd4c7}}
 @media(forced-colors:active){.site-support-visitor #message-form button[type=submit]{border-color:ButtonText}}
+
+.support-connection-status:empty{margin:0}

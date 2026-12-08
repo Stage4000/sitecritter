@@ -362,6 +362,31 @@ final class BlogCheckedPublication
         }
     }
 
+    /** Verified selected versions only, not a live-site availability probe.
+     * @return array<int,int>|null
+     */
+    public function selectedArticleVersions(int $customer, int $service): ?array
+    {
+        $delivery = $this->selectedDelivery($customer, $service);
+        if ($delivery === null) {
+            return null;
+        }
+        /** @var mixed $manifest */
+        $manifest = json_decode($delivery['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($manifest) || !is_array($manifest['articles'] ?? null)) {
+            throw new RuntimeException('The selected article inventory could not be verified.');
+        }
+        $versions = [];
+        foreach ($manifest['articles'] as $entry) {
+            if (!is_array($entry) || !is_int($entry['article_id'] ?? null) || !is_int($entry['revision'] ?? null)
+                || $entry['article_id'] < 1 || $entry['revision'] < 1 || isset($versions[$entry['article_id']])) {
+                throw new RuntimeException('The selected article inventory could not be verified.');
+            }
+            $versions[$entry['article_id']] = $entry['revision'];
+        }
+        return $versions;
+    }
+
     private function rollBackReadIfActive(PDO $pdo): void
     {
         if ($pdo->inTransaction()) {

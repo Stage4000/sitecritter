@@ -40,6 +40,40 @@ export function registerForumReportSearchCases({test, assert, environment, keybo
         await page.locator('html').evaluate(el=>el.style.fontSize='200%');
         await fits(page);
     });
+    test('copy a Forum report reference into private exact search and keep current status',async t=>{
+        const {page,fixture}=await environment(t,320,false);
+        const csrf={_csrf:'forum-browser-token'};
+        assert.equal((await fixture({method:'POST',path:root+'/categories/1/threads/new',form:{
+            ...csrf,action:'save',category_revision:'1',create_key:'a'.repeat(32),title:'Same thread',body:'Opening message',
+        }})).status,303);
+        for(const id of [1,2]){
+            assert.equal((await fixture({method:'POST',path:root+'/threads/1/report',form:{
+                ...csrf,thread_revision:'1',category_revision:'1',create_key:String(id).repeat(32),reason:'Identical report',
+            }})).status,303);
+        }
+        const reports=origin+root+'/reports';
+        await page.goto(reports);
+        const search=page.getByRole('searchbox',{name:'Search thread titles or report reasons',exact:true});
+        await search.fill('#1');
+        await keyboard(page,page.getByRole('button',{name:'Search reports',exact:true}));
+        await page.waitForURL(url=>url.searchParams.get('q')==='#1');
+        const link=page.getByRole('link',{name:'Review report for Same thread',exact:true});
+        assert.equal(await link.count(),1);
+        assert.equal(await link.getAttribute('aria-describedby'),'report-reference-1');
+        assert.equal(await page.locator('#report-reference-2').count(),0);
+        await keyboard(page,link);
+        await page.waitForURL(url=>url.pathname.endsWith('/reports/1'));
+        await page.getByText(/Report #1 · Reported/).waitFor();
+        await keyboard(page,page.getByRole('link',{name:'Back to owner reports',exact:true}));
+        await page.waitForURL(reports+'?q=%231');
+        await keyboard(page,page.getByRole('link',{name:'Resolved reports',exact:true}));
+        await page.getByText(/No report with that reference matches this view/).waitFor();
+        assert.equal(await search.inputValue(),'#1');
+        await keyboard(page,page.getByRole('link',{name:'Open reports',exact:true}));
+        await link.waitFor();
+        assert.equal((await fixture({path:root+'/reports?q=%231',customer:2})).status,404);
+        await fits(page);
+    });
     test('invalid Forum report search recovers without broad results or unsafe result markup',async t=>{
         const {page,fixture}=await environment(t,390);
         const reports=origin+root+'/reports';
