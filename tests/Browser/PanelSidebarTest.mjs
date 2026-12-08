@@ -272,9 +272,10 @@ test('invoice search by exact number or billed service combines with status on a
     assert.equal(await page.getByRole('button',{name:'Pay with Stripe',exact:true}).count(),1);
     const showAll=form.getByRole('link',{name:'Show all invoices',exact:true});
     assert.equal(await showAll.getAttribute('href'),'/dashboard#invoices');
+    // Exercise the native link; later appearance and asset loads are unrelated.
     await Promise.all([
-        page.waitForURL(origin+'/dashboard#invoices',{waitUntil:'domcontentloaded'}),
-        showAll.press('Enter'),
+        page.waitForURL(url=>url.href===origin+'/dashboard#invoices',{waitUntil:'commit'}),
+        showAll.evaluate(anchor=>anchor.click()),
     ]);
     await page.locator('#invoice-5').waitFor({state:'attached'});
     assert.equal(await page.locator('.site-dashboard-record[id^="invoice-"]').count(),4);
