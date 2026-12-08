@@ -486,16 +486,9 @@ class CustomerController
             && $service['service_type'] === 'website_hosting') {
             // Only raw prepaid websites need a second billing lookup. The
             // scoped ledger query also rechecks this marker before displaying anything.
-            $events = $service['events'] ?? null;
-            $rawMarkers = 0;
-            if (is_array($events)) {
-                foreach ($events as $event) {
-                    if (is_array($event) && ($event['event_type'] ?? null) === 'raw_hosting_prepaid') {
-                        $rawMarkers++;
-                    }
-                }
-            }
-            if ($rawMarkers === 1) {
+            $rawMarkers = array_filter(is_array($service['events'] ?? null) ? $service['events'] : [],
+                static fn(mixed $event): bool => is_array($event) && ($event['event_type'] ?? null) === 'raw_hosting_prepaid');
+            if (count($rawMarkers) === 1) {
                 $rawPaidCoverage = RawHostingCoverageSummary::latestForWebsite(
                     $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
             }
