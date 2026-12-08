@@ -14,7 +14,7 @@ $secondaryMetrics = [
     'Domains and HTTPS' => [
         'pending_domains' => 'Pending domains',
         'expiring_registered_domains' => 'Expiring domains (30d)',
-        'expiring_certificates' => 'Expiring certificates',
+        'expiring_certificates' => 'Expiring certificates (30d)',
     ],
     'Email and delivery' => [
         'mailboxes' => 'Mailboxes',
@@ -137,7 +137,13 @@ $secondaryMetrics = [
                         <dl class="mb-0">
                             <?php foreach ($groupMetrics as $key => $label): ?>
                                 <div class="d-flex justify-content-between align-items-baseline gap-3 mb-2">
-                                    <dt class="small fw-normal text-muted"><?= e($label) ?></dt>
+                                    <dt class="small fw-normal text-muted">
+                                        <?php if ($key === 'expiring_certificates'): ?>
+                                            <a href="/admin/certificates/expiring"><?= e($label) ?></a>
+                                        <?php else: ?>
+                                            <?= e($label) ?>
+                                        <?php endif; ?>
+                                    </dt>
                                     <dd class="fw-semibold mb-0"><?= e((string) $metrics[$key]) ?></dd>
                                 </div>
                             <?php endforeach; ?>
