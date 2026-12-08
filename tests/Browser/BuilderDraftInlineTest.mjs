@@ -83,6 +83,32 @@ for (const kind of ['metadata', 'block order']) test(`Builder retains ${kind} ed
     assert.equal(kind === 'metadata' ? await title(page).inputValue() : await page.locator('[data-stack-input]').inputValue(), retained);
     assert.equal(posts.length, 0); await save(page); await waitIdle(page); assert.equal(posts.length, 1);
 });
+test('keep a visual block in the draft only, then restore it for publication by keyboard', async t => {
+    const {page,posts,responses,fixture} = await environment(t,{width:320,theme:'dark'});
+    const block = page.locator('.studio-card').nth(1);
+    const draftText = 'Synthetic draft-only callout, kept for later';
+    await block.locator('summary').first().press('Enter');
+    await block.getByRole('textbox',{name:'Heading',exact:true}).fill(draftText);
+    const hold = block.getByRole('button',{name:'Keep in draft only: block 2',exact:true});
+    await hold.press('Enter');
+    assert.equal(await block.getByText('Draft only · not published',{exact:true}).count(),1);
+    assert.equal(JSON.parse(await page.locator('[data-stack-input]').inputValue())[1].draft_only,true);
+    assert.equal(await page.locator('#builder-save-status').textContent(),'Unsaved changes');
+    await save(page); await waitIdle(page);
+    assert.equal(posts.length,1);
+    const saved = JSON.parse(lastSave(responses).state.page.content_json);
+    assert.equal(saved.sections[1].heading,draftText);
+    assert.equal(saved.sections[1].draft_only,true);
+    const preview = await fixture({method:'GET',path:path+'/preview',form:{},headers:{}});
+    assert.equal(preview.status,200);
+    assert.ok(!preview.body.includes(draftText));
+    await block.getByRole('button',{name:'Include in next publish: block 2',exact:true}).press('Enter');
+    assert.equal(JSON.parse(await page.locator('[data-stack-input]').inputValue())[1].draft_only,undefined);
+    await save(page); await waitIdle(page);
+    assert.equal(posts.length,2);
+    const restored = await fixture({method:'GET',path:path+'/preview',form:{},headers:{}});
+    assert.ok(restored.body.includes(draftText));
+});
 test('Builder legacy fields save inline when the separate block enhancement is unavailable', async t => {
     const { page, responses, documents } = await environment(t, { blocks: false });
     await page.getByRole('textbox', { name: 'Hero body', exact: true }).fill('Legacy inline content');
