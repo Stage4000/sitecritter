@@ -102,6 +102,7 @@ final class DeviceSessions
         return Transaction::run($this->db, function () use ($user, $currentToken, $before, $whereExpiry): array {
             $this->lockUser($user);
             $current = $this->currentSelector($user, $currentToken);
+            /** @var int $now */
             $now = ($this->clock)();
             $s = $this->db->prepare("SELECT d.selector,d.created_at,d.expires_at,d.idle_until,
                 CASE WHEN m.active=1 AND m.role IN ('agent','manager') AND w.enabled=1 THEN w.name
@@ -117,7 +118,7 @@ final class DeviceSessions
                 $s->bindValue(5, $now, PDO::PARAM_INT);
             }
             $s->execute(); $rows = $s->fetchAll(PDO::FETCH_ASSOC);
-            $more = count($rows) > 100; $rows = array_values(array_slice($rows, 0, 100));
+            $more = count($rows) > 100; $rows = array_slice($rows, 0, 100);
             $devices = array_map(static fn (array $d): array => ['id' => (string) $d['selector'],
                 'workspace' => (string) $d['workspace_name'], 'created_at' => (int) $d['created_at'],
                 'expires_at' => (int) $d['expires_at'], 'idle_until' => (int) $d['idle_until'],
