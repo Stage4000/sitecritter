@@ -232,7 +232,7 @@ class AcmeDnsCertificateService
         // --cert-name is fixed above. Never use a file path printed in command output.
         // The lineage root is local installation configuration, not a request value.
         $root = rtrim($this->certificateRoot, '/');
-        if (!str_starts_with($root, '/') || preg_match('~(?:^|/)\.\.?(/|$)|[\x00-\x1F\x7F]~', $root) !== 0) {
+        if (!str_starts_with($root, '/') || preg_match('~(?:^|/)\.\.?(/|$)|[%?#\x00-\x1F\x7F]~', $root) !== 0) {
             throw new RuntimeException('The Certbot certificate directory is not valid.');
         }
         return $this->localLineagePaths($root, $commonName);
@@ -251,11 +251,39 @@ class AcmeDnsCertificateService
             'private_key_path' => $lineage . '/privkey.pem'];
     }
 
+    /**
+     * Resolve only the public fullchain of the validated local lineage. Permit
+     * Certbot's standard live-to-archive link, never a different lineage.
+     *
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     * @psalm-taint-escape url_path
+     */
+    private function localPublicChain(string $fullchainPath): ?string
+    {
+        // Certbot has just run and may have replaced the live symlink.
+        clearstatcache(true, $fullchainPath);
+        $live = realpath(dirname($fullchainPath, 2));
+        $path = realpath($fullchainPath);
+        if ($live === false || $path === false) {
+            return null;
+        }
+        $hostname = basename(dirname($fullchainPath));
+        if ($path === $live . '/' . $hostname . '/fullchain.pem') {
+            return $path;
+        }
+        $archive = dirname($live) . '/archive/' . $hostname;
+        return dirname($path) === $archive && preg_match('/\Afullchain[1-9][0-9]*\.pem\z/D', basename($path)) === 1
+            ? $path
+            : null;
+    }
+
     /** @return array{issued_at: string, expires_at: string} */
     private function certificateValidity(string $fullchainPath): array
     {
         $maxBytes = 131072;
-        $content = is_file($fullchainPath) ? @file_get_contents($fullchainPath, false, null, 0, $maxBytes + 1) : false;
+        $path = $this->localPublicChain($fullchainPath);
+        $content = $path !== null && is_file($path) ? @file_get_contents($path, false, null, 0, $maxBytes + 1) : false;
         if (!is_string($content) || strlen($content) > $maxBytes
             || preg_match('/\A-----BEGIN CERTIFICATE-----\R[A-Za-z0-9+\/=\r\n]+-----END CERTIFICATE-----/', ltrim($content), $leaf) !== 1
             || !function_exists('openssl_x509_parse')) {

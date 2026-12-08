@@ -89,6 +89,44 @@ return [
         test_assert_throws(static fn () => $service->issue('../example.invalid', false), RuntimeException::class, 'valid DNS hostname');
         test_assert_same(1, $calls);
     },
+    'Only a direct public chain or the exact local Certbot archive lineage can supply validity' => static function (): void {
+        $root = sys_get_temp_dir() . '/sc-certbot-link-' . bin2hex(random_bytes(12));
+        $live = $root . '/live/example.invalid';
+        $exactArchive = $root . '/archive/example.invalid';
+        $otherArchive = $root . '/archive/other.invalid';
+        mkdir($live, 0700, true);
+        mkdir($exactArchive, 0700, true);
+        mkdir($otherArchive, 0700, true);
+        $path = $live . '/fullchain.pem';
+        $legitimate = $exactArchive . '/fullchain2.pem';
+        $outside = $otherArchive . '/fullchain2.pem';
+        $pem = AcmeCertificateFixture::pem(7);
+        file_put_contents($legitimate, $pem);
+        file_put_contents($outside, $pem);
+        try {
+            $service = new AcmeDnsCertificateService([
+                'acme_email'=>'ops@example.invalid', 'dns_credentials_file'=>'/unused-synthetic.ini',
+            ], static fn (string $command): array => ['exit_code'=>0,'stdout'=>'','stderr'=>''], $root . '/live');
+            symlink('../../archive/example.invalid/fullchain2.pem', $path);
+            $issued = $service->issue('example.invalid', false);
+            test_assert_same($path, $issued['fullchain_path']);
+            unlink($path);
+            symlink('../../archive/other.invalid/fullchain2.pem', $path);
+            test_assert_throws(static fn () => $service->renew('example.invalid', ['example.invalid']), RuntimeException::class, 'validity');
+
+            $invalidRoot = new AcmeDnsCertificateService([
+                'acme_email'=>'ops@example.invalid', 'dns_credentials_file'=>'/unused-synthetic.ini',
+            ], static fn (string $command): never => throw new LogicException('Must not invoke Certbot'), $root . '/%2e%2e');
+            test_assert_throws(static fn () => $invalidRoot->issue('example.invalid', false), RuntimeException::class, 'directory');
+        } finally {
+            if (is_link($path)) { unlink($path); }
+            unlink($legitimate);
+            unlink($outside);
+            foreach ([$live,$exactArchive,$otherArchive,$root . '/live',$root . '/archive',$root] as $path) {
+                rmdir($path);
+            }
+        }
+    },
     'acme dns certificate service requires configured acme email and credentials file' => static function (): void {
         test_assert_true(class_exists(AcmeDnsCertificateService::class), 'AcmeDnsCertificateService class is missing.');
 
