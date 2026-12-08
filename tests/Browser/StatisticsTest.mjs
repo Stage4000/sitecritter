@@ -140,6 +140,15 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02');
         assert.equal(await page.locator('#statistics-status').textContent(),'Historical saved totals');
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
+        const visitorChart=page.getByRole('region',{name:'Estimated visitors by day',exact:true});
+        await activate(page.getByRole('link',{name:'See the daily visitor chart',exact:true}),url=>url.hash==='#statistics-estimated-visitors');
+        assert.equal(await visitorChart.evaluate(el=>document.activeElement===el),true);
+        assert.match(await visitorChart.innerText(),/0 to 12 estimated visitors/);
+        assert.equal(await visitorChart.locator('.stats-estimate-zero').count(),1);
+        assert.equal(await visitorChart.locator('.stats-estimate-bar').evaluate(el=>el.style.height),'100%');
+        assert.equal(await visitorChart.locator('.stats-estimate-missing').count(),0);
+        await activate(visitorChart.getByRole('link',{name:'Go to the Traffic data table',exact:true}),url=>url.hash==='#statistics-traffic-table');
+        assert.equal(await page.locator('#statistics-traffic-table').evaluate(el=>el===document.activeElement),true);
         assert.deepEqual(await page.getByRole('table').locator('tbody td').allTextContents(),['0','0','12','18']);
         assert.equal(await page.locator('.stats-chart .stats-zero').count(),1);
         assert.equal(await page.locator('.stats-chart-prior').count(),0,'Missing prior history is not a chart of zeros');
@@ -305,6 +314,14 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
             mode=state;
             await page.goto('https://statistics.example.test/services/10/statistics');
             assert.match(await page.locator('#statistics').innerText(),/Synthetic preview — not real traffic/);
+            if(state==='empty') {
+                assert.equal(await page.locator('.stats-estimate-zero').count(),7);
+                assert.equal(await page.locator('.stats-estimate-bar').count(),0);
+            }
+            if(state==='partial') {
+                assert.equal(await page.locator('.stats-estimate-missing').count(),1);
+                assert.equal(await page.locator('.stats-estimate-day').count(),7);
+            }
             if(state==='ready') {
                 assert.deepEqual(await page.locator('.stats-value').allTextContents(),['20','40']);
                 assert.equal(await page.locator('ol li').count(),2);
