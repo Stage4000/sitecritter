@@ -138,7 +138,7 @@ class InstallerConfig
             'backup_offsite_sftp_user' => trim((string) ($input['backup_offsite_sftp_user'] ?? '')),
             'backup_offsite_sftp_password' => trim((string) ($input['backup_offsite_sftp_password'] ?? '')),
             'backup_offsite_sftp_remote_path' => $this->string($input, 'backup_offsite_sftp_remote_path', '/unified-hosting-backups'),
-            'ssl_renewal_window_days' => (int) $this->string($input, 'ssl_renewal_window_days', '30'),
+            'ssl_renewal_window_days' => $this->string($input, 'ssl_renewal_window_days', 'auto'),
             'ssl_provider' => $this->string($input, 'ssl_provider', 'simulated'),
             'ssl_wildcard_enabled' => $this->normalizeBooleanString($this->string($input, 'ssl_wildcard_enabled', '1')),
             'ssl_acme_email' => trim((string) ($input['ssl_acme_email'] ?? '')),

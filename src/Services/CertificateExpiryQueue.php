@@ -13,10 +13,20 @@ final class CertificateExpiryQueue
 {
     public const PAGE_SIZE = 40;
     public const MAX_PAGE = 10000;
-    private const SCOPE = "
+    private const FROM = "
         FROM certificates c
         JOIN domains d ON d.id=c.domain_id AND d.service_id=c.service_id
         JOIN services s ON s.id=d.service_id AND s.customer_id=d.customer_id
+        ";
+    private const RENEWAL = "
+        LEFT JOIN job_attempts latest ON latest.id = (
+            SELECT a.id FROM jobs j JOIN job_attempts a ON a.job_id=j.id
+            WHERE j.type='ssl.renew_certificate'
+              AND CASE WHEN JSON_VALID(j.payload_json) THEN JSON_EXTRACT(j.payload_json, '$.certificate_id')=c.id ELSE 0 END
+              AND a.status IN ('completed','requeued','failed')
+            ORDER BY j.id DESC, a.id DESC LIMIT 1
+        )";
+    private const FILTER = "
         WHERE c.status='active' AND HEX(c.provider)=HEX('acme-dns01-certbot')
           AND s.service_type='website_hosting' AND s.status='active' AND s.parent_hold_service_id IS NULL
           AND d.domain_name <> '' AND HEX(c.common_name)=HEX(d.domain_name)
@@ -24,21 +34,22 @@ final class CertificateExpiryQueue
 
     public static function count(PDO $pdo, DateTimeImmutable $now): int
     {
-        $statement = $pdo->prepare('SELECT COUNT(*) ' . self::SCOPE);
+        $statement = $pdo->prepare('SELECT COUNT(*) ' . self::FROM . self::FILTER);
         if ($statement === false || !$statement->execute([self::cutoff($now)])) {
             throw new RuntimeException('The saved certificate count is unavailable.');
         }
         return (int) $statement->fetchColumn();
     }
 
-    /** @return array{records:list<array{id:int,serviceId:int,domain:string,expiresAt:string,expired:bool}>,total:int,page:int,lastPage:int} */
+    /** @return array{records:list<array{id:int,serviceId:int,domain:string,expiresAt:string,expired:bool,renewalJobId:?int,renewalFailedAt:?string}>,total:int,page:int,lastPage:int} */
     public static function listing(PDO $pdo, DateTimeImmutable $now, int $page): array
     {
         $total = self::count($pdo, $now);
         $lastPage = min(self::MAX_PAGE, max(1, (int) ceil($total / self::PAGE_SIZE)));
         $page = max(1, min($lastPage, $page));
         $offset = ($page - 1) * self::PAGE_SIZE;
-        $statement = $pdo->prepare('SELECT c.id, c.service_id, d.domain_name, c.expires_at ' . self::SCOPE
+        $statement = $pdo->prepare('SELECT c.id, c.service_id, d.domain_name, c.expires_at,
+                latest.job_id AS renewal_job_id, latest.finished_at AS renewal_failed_at, latest.status AS renewal_attempt_status ' . self::FROM . self::RENEWAL . self::FILTER
             . ' ORDER BY c.expires_at ASC, c.id ASC LIMIT ? OFFSET ?');
         if ($statement === false || !$statement->bindValue(1, self::cutoff($now), PDO::PARAM_STR)
             || !$statement->bindValue(2, self::PAGE_SIZE, PDO::PARAM_INT)
@@ -53,8 +64,12 @@ final class CertificateExpiryQueue
             if (!is_string($row['domain_name'] ?? null) || !is_string($row['expires_at'] ?? null)) {
                 continue;
             }
+            $failed = in_array($row['renewal_attempt_status'] ?? null, ['requeued', 'failed'], true)
+                && is_string($row['renewal_failed_at'] ?? null);
             $records[] = ['id'=>(int) ($row['id'] ?? 0), 'serviceId'=>(int) ($row['service_id'] ?? 0),
-                'domain'=>$row['domain_name'], 'expiresAt'=>$row['expires_at'], 'expired'=>$row['expires_at'] <= $utc];
+                'domain'=>$row['domain_name'], 'expiresAt'=>$row['expires_at'], 'expired'=>$row['expires_at'] <= $utc,
+                'renewalJobId'=>$failed ? (int) $row['renewal_job_id'] : null,
+                'renewalFailedAt'=>$failed ? $row['renewal_failed_at'] : null];
         }
         return ['records'=>$records, 'total'=>$total, 'page'=>$page, 'lastPage'=>$lastPage];
     }

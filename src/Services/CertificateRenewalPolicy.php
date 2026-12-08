@@ -4,36 +4,34 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\SavedTimestamp;
 use DateTimeImmutable;
-use Throwable;
 
 class CertificateRenewalPolicy
 {
     /**
      * @param array<mixed> $certificate
      */
-    public function shouldQueueRenewal(array $certificate, DateTimeImmutable $now, int $windowDays = 30): bool
+    public function shouldQueueRenewal(array $certificate, DateTimeImmutable $now, mixed $windowDays = 'auto'): bool
     {
         if (($certificate['status'] ?? null) !== 'active') {
             return false;
         }
-
-        $expiresAt = $certificate['expires_at'] ?? null;
-
-        if (!$expiresAt) {
+        $expiry = SavedTimestamp::parse($certificate['expires_at'] ?? null);
+        if ($expiry === null) {
             return false;
         }
-
-        try {
-            $expiry = new DateTimeImmutable((string) $expiresAt);
-        } catch (Throwable) {
-            return false;
+        $override = (is_int($windowDays) || is_string($windowDays))
+            ? filter_var($windowDays, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 366]]) : false;
+        if ($override !== false) {
+            $lead = $override * 86400;
+        } else {
+            $issued = SavedTimestamp::parse($certificate['issued_at'] ?? null);
+            $lifetime = $issued !== null && $issued <= $now ? $expiry->getTimestamp() - $issued->getTimestamp() : 0;
+            // Older records can have a valid expiry without a usable issuance date.
+            $lead = $lifetime > 0 ? intdiv($lifetime, $lifetime < 10 * 86400 ? 2 : 3) : 10 * 86400;
         }
-
-        $windowDays = max(1, $windowDays);
-        $windowBoundary = $now->modify('+' . $windowDays . ' day');
-
-        return $expiry <= $windowBoundary;
+        return $expiry->getTimestamp() - $now->getTimestamp() <= $lead;
     }
 
     public function failureStatusForAttempt(bool $renewal, string $currentStatus): string

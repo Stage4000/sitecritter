@@ -408,7 +408,7 @@ collect_configuration() {
     prompt_optional INSTALLER_BACKUP_OFFSITE_SFTP_USER "Offsite SFTP username (required when offsite enabled)" ""
     prompt_optional_secret INSTALLER_BACKUP_OFFSITE_SFTP_PASSWORD "Offsite SFTP password (required when offsite enabled)"
     prompt_optional INSTALLER_BACKUP_OFFSITE_SFTP_REMOTE_PATH "Offsite SFTP remote base path" "/unified-hosting-backups"
-    prompt_value INSTALLER_SSL_RENEWAL_WINDOW_DAYS "SSL renewal window (days)" "30"
+    prompt_value INSTALLER_SSL_RENEWAL_WINDOW_DAYS "SSL renewal window (auto or days before expiry)" "auto"
     prompt_optional INSTALLER_SSL_PROVIDER "SSL provider (simulated|acme_dns01)" "simulated"
     prompt_optional INSTALLER_SSL_WILDCARD_ENABLED "Enable wildcard SAN coverage (1|0)" "1"
     prompt_optional INSTALLER_SSL_ACME_EMAIL "ACME account email (required for acme_dns01 provider)" "admin@${INSTALLER_HOSTNAME}"

@@ -21,6 +21,12 @@
                                 <time datetime="<?= e(str_replace(' ', 'T', $record['expiresAt']) . 'Z') ?>"><?= e($record['expiresAt']) ?> UTC</time>
                                 <span class="text-muted"> · Certificate #<?= (int) $record['id'] ?></span>
                             </p>
+                            <?php if (($record['renewalFailedAt'] ?? null) !== null && ($record['renewalJobId'] ?? null) !== null): ?>
+                                <p class="mb-2"><strong>Latest renewal attempt failed.</strong>
+                                    <time datetime="<?= e(str_replace(' ', 'T', $record['renewalFailedAt']) . 'Z') ?>"><?= e($record['renewalFailedAt']) ?> UTC</time>.
+                                    <a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="/admin/jobs/<?= (int) $record['renewalJobId'] ?>">Review renewal job #<?= (int) $record['renewalJobId'] ?></a>
+                                </p>
+                            <?php endif; ?>
                             <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/admin/services/<?= (int) $record['serviceId'] ?>#certificate-<?= (int) $record['id'] ?>">Review service #<?= (int) $record['serviceId'] ?></a>
                         </div>
                     </article>

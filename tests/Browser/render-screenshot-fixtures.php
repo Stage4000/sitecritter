@@ -243,7 +243,8 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         }
         if ($view === 'admin/certificate-expiry') {
             $data += ['total'=>1, 'page'=>1, 'lastPage'=>1, 'records'=>[
-                ['id'=>14,'serviceId'=>10,'domain'=>'demo.example.invalid','expired'=>false,'expiresAt'=>'2026-12-11 10:00:00'],
+                ['id'=>14,'serviceId'=>10,'domain'=>'demo.example.invalid','expired'=>false,'expiresAt'=>'2026-12-11 10:00:00',
+                    'renewalJobId'=>41,'renewalFailedAt'=>'2026-12-08 03:10:00'],
             ]];
         }
         if ($view === 'customer/article-topics') {

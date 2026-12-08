@@ -22,7 +22,7 @@ return [
         'suspension_grace_days' => (int) env('BILLING_SUSPENSION_GRACE_DAYS', '7'),
     ],
     'ssl' => [
-        'renewal_window_days' => (int) env('SSL_RENEWAL_WINDOW_DAYS', '30'),
+        'renewal_window_days' => env('SSL_RENEWAL_WINDOW_DAYS', 'auto'),
         'provider' => env('SSL_PROVIDER', 'simulated'),
         'wildcard_enabled' => env('SSL_WILDCARD_ENABLED', '1') === '1',
         'acme_email' => env('SSL_ACME_EMAIL', ''),

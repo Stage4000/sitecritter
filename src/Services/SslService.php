@@ -183,7 +183,7 @@ class SslService
         );
         $certificates = $statement->fetchAll(PDO::FETCH_ASSOC);
         $policy = new CertificateRenewalPolicy();
-        $windowDays = max(1, (int) $this->app->config('ssl.renewal_window_days', 30));
+        $windowDays = $this->app->config('ssl.renewal_window_days', 'auto');
         $now = new DateTimeImmutable();
 
         foreach ($certificates as $certificate) {
