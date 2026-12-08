@@ -102,7 +102,7 @@ final class StoreCheckoutController
         if ($after !== null) { $query['after'] = $after; }
         $suffix = $query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
         $context['productListReturnPath'] = $detail
-            ? $this->productListReturnPath($links['productsPath'], $this->productListContext($request)) : null;
+            ? self::productListReturnPath($links['productsPath'], self::productListContext($request)) : null;
         $context['quoteListSuffix'] = $suffix;
         $context['quotesReturnPath'] = $links['quotesPath'] . $suffix;
         $context['quoteSearch'] = $search;
@@ -134,8 +134,8 @@ final class StoreCheckoutController
             return $this->app->render('customer/store-products-unavailable', [], 503);
         }
 
-        $productListContext = $this->productListContext($request);
-        $productListReturnPath = $this->productListReturnPath($links['productsPath'], $productListContext);
+        $productListContext = self::productListContext($request);
+        $productListReturnPath = self::productListReturnPath($links['productsPath'], $productListContext);
         $productListSuffix = $productListContext === [] ? '' : '?' . http_build_query($productListContext, '', '&', PHP_QUERY_RFC3986);
         $productPath = $links['productsPath'] . '/' . $product;
         $sourcePath = $variant === null ? $productPath : $productPath . '/variants/' . $variant;
@@ -254,23 +254,27 @@ final class StoreCheckoutController
      * saved quote, its source, or the authorization check.
      * @return array<string,string|int>
      */
-    private function productListContext(Request $request): array
+    private static function productListContext(Request $request): array
     {
         $query = [];
+        /** @var mixed $search */
         $search = $request->input('product_q');
         if (is_string($search) && mb_check_encoding($search, 'UTF-8')
             && mb_strlen($search, 'UTF-8') <= 80 && preg_match('/[\x00-\x1F\x7F]/', $search) === 0
             && trim($search) !== '') {
             $query['product_q'] = trim($search);
         }
+        /** @var mixed $availability */
         $availability = $request->input('product_availability');
         if (is_string($availability) && in_array($availability, ['available', 'unavailable'], true)) {
             $query['product_availability'] = $availability;
         }
+        /** @var mixed $stock */
         $stock = $request->input('product_option_stock');
         if (is_string($stock) && in_array($stock, ['out', 'low'], true)) {
             $query['product_option_stock'] = $stock;
         }
+        /** @var mixed $cursor */
         $cursor = $request->input('product_before');
         if (is_string($cursor) && preg_match('/\A[1-9][0-9]{0,18}\z/D', $cursor) === 1) {
             $before = filter_var($cursor, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1, 'max_range'=>PHP_INT_MAX - 1]]);
@@ -282,7 +286,7 @@ final class StoreCheckoutController
     }
 
     /** @param array<string,string|int> $context */
-    private function productListReturnPath(string $path, array $context): ?string
+    private static function productListReturnPath(string $path, array $context): ?string
     {
         if ($context === []) {
             return null;
