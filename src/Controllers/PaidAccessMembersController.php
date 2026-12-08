@@ -51,7 +51,8 @@ final class PaidAccessMembersController
     {
         try {
             $scope = $this->scope($request);
-            return $this->screen('detail', $this->service()->detail(...[...$scope, $this->member($request), $this->stringCursor($request->input('before'))]));
+            return $this->screen('detail', $this->service()->detail(...[...$scope, $this->member($request),
+                $this->stringCursor($request->input('before')), $this->text($request->input('q') ?? '', 120)]));
         } catch (Throwable $error) { return $this->unavailable($this->status($error)); }
     }
 

@@ -30,6 +30,33 @@ async function add(e,name='Maya <member>'){await e.page.goto(e.origin+base);awai
 async function choose(e,path,ids=['page:100:1','pdf:101']){await e.page.goto(e.origin+path+'/access');for(const id of ids)await e.page.locator(`input[name="picked[]"][value="${id}"]`).check();await keyboard(e.page,e.page.getByRole('button',{name:'Review changes',exact:true}));await e.page.getByRole('heading',{name:'Review access changes',exact:true}).waitFor();}
 async function confirm(e){await e.page.getByLabel(/I confirm these access changes/).check();await keyboard(e.page,e.page.getByRole('button',{name:'Confirm access changes',exact:true}));await e.page.getByRole('heading',{name:'Maya <member>',exact:true}).waitFor();assert.equal(e.responses.at(-1).status,303);}
 async function formData(page,selector='form'){return page.locator(selector).first().evaluate(form=>Object.fromEntries(new FormData(form)));}
+test('owner can search a member’s current and past access without changing it at 320px',{timeout:45000},async t=>{
+ const e=await environment(t,320,'light',false),{page,origin,fixture}=e;
+ const path=await add(e);await choose(e,path);await confirm(e);
+ const search=page.getByRole('searchbox',{name:'Find a saved page or PDF by title',exact:true});
+ const submit=page.getByRole('button',{name:'Search access',exact:true});
+ await search.fill('Standalone practice');
+ await keyboard(page,submit);await page.waitForURL(u=>u.searchParams.get('q')==='Standalone practice');
+ await page.getByText('Standalone practice guide',{exact:true}).waitFor();
+ assert.equal(await page.getByText('Published drawing lesson',{exact:true}).count(),0);
+ assert.equal(await page.locator('main').getByText(/Nothing changes when you search/).count(),1);
+ fixture('expire');
+ const before=JSON.parse(fixture('stats')),posts=e.responses.length;
+ await search.fill('Published drawing');
+ await keyboard(page,submit);await page.waitForURL(u=>u.searchParams.get('q')==='Published drawing');
+ await page.getByText('Published drawing lesson',{exact:true}).waitFor({state:'visible'});
+ assert.equal(await page.locator('details').filter({hasText:'Past and removed access'}).evaluate(el=>el.open),true);
+ assert.equal(await page.getByText('Standalone practice guide',{exact:true}).count(),0);
+ await search.fill('No such title');
+ await keyboard(page,submit);await page.getByRole('status').filter({hasText:'No saved access matches this title.'}).waitFor();
+ await keyboard(page,page.getByRole('link',{name:'Clear access search',exact:true}));
+ await page.waitForURL(origin+path);
+ assert.equal(await search.inputValue(),'');
+ assert.deepEqual(JSON.parse(fixture('stats')),before);
+ assert.equal(e.responses.length,posts);
+ await capture(e,'search-saved-access');
+});
+
 for(const [width,theme,js]of [[390,'light',false],[1440,'dark',true]])test(`guided member invite uses actual sessions and protected page/PDF delivery ${width}px ${theme} JS=${js}`,{timeout:90000},async t=>{
  const e=await environment(t,width,theme,js),{page,context,origin,fixture}=e;await page.goto(origin+base);await page.getByRole('heading',{name:'Add your first member',exact:true}).waitFor();await capture(e,'empty');const path=await add(e);await capture(e,'member-empty');
  await choose(e,path);assert.doesNotMatch(await page.locator('main').innerText(),/UNPUBLISHED PRIVATE DRAFT|PRIVATE DRAFT MUST STAY PRIVATE/);await page.getByText('Includes PDF: Lesson worksheet',{exact:false}).waitFor();await capture(e,'review');await confirm(e);const state=JSON.parse(fixture('stats'));assert.equal(state.members.length,1);assert.equal(state.pages.length,1);assert.equal(state.pdfs.length,1);assert.equal(state.pdfs[0].asset_id,101);await capture(e,'member-access');
