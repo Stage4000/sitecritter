@@ -8,7 +8,7 @@ $certificateNow = new DateTimeImmutable('now', new DateTimeZone('UTC'));
     <?php endif; ?>
     <?php foreach ($service['certificates'] as $certificate): ?>
         <?php
-        $certificateId = (int) ($certificate['id'] ?? 0);
+        $certificateId = \App\Services\CustomerSupportGrants::id($certificate['id'] ?? null) ?? 0;
         $certificateDomainId = (int) ($certificate['domain_id'] ?? 0);
         $certificateDomain = $certificateDomains[$certificateDomainId] ?? null;
         $certificateStatus = (string) $certificate['status'];
@@ -30,7 +30,7 @@ $certificateNow = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $statusStyle = $expired ? 'failed' : (($expiryUnknown || $unverifiedActive) ? 'pending' : $certificateStatus);
         $recordedFailure = $certificateStatus === 'failed' || !empty($certificate['last_error']);
         ?>
-        <div class="border rounded p-3 bg-white">
+        <div class="border rounded p-3 bg-white"<?= $certificateId > 0 && $isWebsiteService ? ' id="saved-certificate-' . $certificateId . '" tabindex="-1"' : '' ?>>
             <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-2">
                 <div>
                     <h3 class="h6 text-break mb-0"><?= e($certificate['common_name']) ?></h3>

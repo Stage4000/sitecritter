@@ -66,6 +66,29 @@ return [
         test_assert_same('stale',$dns['state']);
         test_assert_same('failed',$https['state']);
     },
+    'Website launch actions open only the exact usable records from their current service' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $service = ['id'=>21, 'service_type'=>'website_hosting', 'domains'=>[
+            ['id'=>7, 'is_primary'=>0], ['id'=>'2', 'is_primary'=>1],
+        ], 'certificates'=>[
+            ['id'=>99, 'domain_id'=>7, 'status'=>'active'],
+            ['id'=>70, 'domain_id'=>'02x', 'status'=>'pending'],
+            ['id'=>'32', 'domain_id'=>2, 'status'=>'failed'],
+        ]];
+        [$dns, $cert] = $policy->checks($service);
+        test_assert_same('/services/21#connected-domain-2', $dns['action_url']);
+        test_assert_same('/services/21#saved-certificate-32', $cert['action_url']);
+        $service['certificates'][2]['id'] = '32?x=1';
+        test_assert_same('/services/21#ssl', $policy->checks($service)[1]['action_url']);
+        $service['domains'][0]['is_primary'] = 1;
+        [$dns, $cert] = $policy->checks($service);
+        test_assert_same('/services/21#domains', $dns['action_url']);
+        test_assert_same('/services/21#ssl', $cert['action_url']);
+        $service['domains'] = [['id'=>'2x','is_primary'=>1]];
+        [$dns, $cert] = $policy->checks($service);
+        test_assert_same('/services/21#domains', $dns['action_url']);
+        test_assert_same('/services/21#ssl', $cert['action_url']);
+    },
     'Site health distinguishes stale records pending work failures and real primary domain selection' => static function (): void {
         $policy = new SiteHealthChecklist();$now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
         $service = ['id'=>21,'domains'=>[

@@ -118,7 +118,7 @@ for (const width of [390, 1280]) {
         assert.equal(requests, 1, 'Inspecting the connection entry must not run a check or navigate');
         const links = panel.locator('a:not([href^="#site-health-check-"]):not(.health-dns-guide a):not([href="/services/10/connection"])');
         assert.deepEqual(await links.evaluateAll(items => items.map(link => link.getAttribute('href'))),
-            ['website','domains','ssl','website','backups','domains','ssl','website','backups','website'].map(anchor => '/services/10#' + anchor));
+            ['website','domains','ssl','website','backups','connected-domain-2','saved-certificate-1','website','backups','website'].map(anchor => '/services/10#' + anchor));
         for (let i = 0; i < 10; i++) {
             const link = links.nth(i);
             for (let tabs = 0; tabs < 80 && !await link.evaluate(el => el === document.activeElement); tabs++) await page.keyboard.press('Tab');
@@ -130,12 +130,20 @@ for (const width of [390, 1280]) {
             assert.equal(await page.locator(href.slice(href.indexOf('#'))).count(), 1);
         }
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-        await links.nth(1).focus();
+        await links.nth(5).focus();
         await Promise.all([
-            page.waitForURL('https://health.example.test/services/10#domains'),
+            page.waitForURL('https://health.example.test/services/10#connected-domain-2'),
             page.keyboard.press('Enter'),
         ]);
-        assert.equal(new URL(page.url()).hash, '#domains');
+        assert.ok(await page.locator('#connected-domain-2').isVisible());
+        assert.equal(await page.locator('#connected-domain-2').evaluate(el => el === document.activeElement), true);
+        await links.nth(6).focus();
+        await Promise.all([
+            page.waitForURL('https://health.example.test/services/10#saved-certificate-1'),
+            page.keyboard.press('Enter'),
+        ]);
+        assert.ok(await page.locator('#saved-certificate-1').isVisible());
+        assert.equal(await page.locator('#saved-certificate-1').evaluate(el => el === document.activeElement), true);
         assert.equal(requests, 1, 'Anchor links must not dispatch checks or writes');
         for (const [id, stale] of [[28, false], [29, true]]) {
             await page.goto('https://health.example.test/services/'+id);
