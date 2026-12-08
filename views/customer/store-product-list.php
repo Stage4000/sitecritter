@@ -77,6 +77,11 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
         </div>
     <?php else: ?>
         <ul class="list-unstyled vstack gap-3">
+            <?php
+            $quoteProductListQuery = array_filter(['product_q'=>$productSearch, 'product_availability'=>$productAvailability,
+                'product_option_stock'=>$productOptionStock ?? '', 'product_before'=>$before], static fn ($value): bool => $value !== null && $value !== '');
+            $quoteProductListSuffix = $quoteProductListQuery === [] ? '' : '?' . http_build_query($quoteProductListQuery, '', '&', PHP_QUERY_RFC3986);
+            ?>
             <?php foreach ($products as $draft): ?>
                 <li class="card">
                     <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -88,7 +93,7 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
                         <div class="d-flex flex-wrap align-items-center gap-3">
                             <span class="fw-semibold"><?= e($draft['price_usd']) ?> USD</span>
                             <?php if ($storeWorkspaceOwner && (int) $draft['available'] === 1): ?>
-                                <a class="site-link" href="<?= e($productsPath . '/' . (int) $draft['id'] . '/quote') ?>" aria-label="<?= e('Prepare quote for ' . $draft['name']) ?>">Prepare quote</a>
+                                <a class="site-link" href="<?= e($productsPath . '/' . (int) $draft['id'] . '/quote' . $quoteProductListSuffix) ?>" aria-label="<?= e('Prepare quote for ' . $draft['name']) ?>">Prepare quote</a>
                             <?php endif; ?>
                         </div>
                     </div>

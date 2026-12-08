@@ -9,6 +9,9 @@
     require __DIR__ . '/partials/store-workspace.php';
     ?>
     <a class="site-link mb-3" href="<?= e($quotesReturnPath ?? $quotesPath) ?>">Back to checkout drafts</a>
+    <?php if (isset($productListReturnPath)): ?>
+        <a class="site-link mb-3 store-quote-preview__screen-only" href="<?= e($productListReturnPath) ?>">Back to product results</a>
+    <?php endif; ?>
     <p><strong>Private quote preview — not published.</strong></p>
     <p>Saved <?= e($draft['created_at']) ?> (recorded time)</p>
     <p class="store-quote-preview__screen-only">Use your browser’s Print command to print this saved estimate or save it as a PDF.</p>

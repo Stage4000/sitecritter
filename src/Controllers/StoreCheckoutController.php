@@ -101,6 +101,8 @@ final class StoreCheckoutController
         if ($before !== null) { $query['before'] = $before; }
         if ($after !== null) { $query['after'] = $after; }
         $suffix = $query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+        $context['productListReturnPath'] = $detail
+            ? $this->productListReturnPath($links['productsPath'], $this->productListContext($request)) : null;
         $context['quoteListSuffix'] = $suffix;
         $context['quotesReturnPath'] = $links['quotesPath'] . $suffix;
         $context['quoteSearch'] = $search;
@@ -132,6 +134,9 @@ final class StoreCheckoutController
             return $this->app->render('customer/store-products-unavailable', [], 503);
         }
 
+        $productListContext = $this->productListContext($request);
+        $productListReturnPath = $this->productListReturnPath($links['productsPath'], $productListContext);
+        $productListSuffix = $productListContext === [] ? '' : '?' . http_build_query($productListContext, '', '&', PHP_QUERY_RFC3986);
         $productPath = $links['productsPath'] . '/' . $product;
         $sourcePath = $variant === null ? $productPath : $productPath . '/variants/' . $variant;
         // This optional cursor only controls the return link, never quote eligibility or ownership.
@@ -140,8 +145,8 @@ final class StoreCheckoutController
         $choiceSearchInvalid = $rawChoiceSearch !== null && (!is_string($rawChoiceSearch) || !mb_check_encoding($rawChoiceSearch, 'UTF-8')
             || mb_strlen($rawChoiceSearch, 'UTF-8') > 80 || preg_match('/[\\x00-\\x1F\\x7F]/', $rawChoiceSearch) === 1);
         $choiceSearch = !$choiceSearchInvalid && is_string($rawChoiceSearch) ? trim($rawChoiceSearch) : '';
-        $choiceReturnQuery = array_filter(['before'=>$choicesBefore === false ? null : $choicesBefore, 'q'=>$choiceSearch === '' ? null : $choiceSearch], static fn ($value): bool => $value !== null);
-        $choiceFormQuery = array_filter(['choices_before'=>$choicesBefore === false ? null : $choicesBefore, 'choices_q'=>$choiceSearch === '' ? null : $choiceSearch], static fn ($value): bool => $value !== null);
+        $choiceReturnQuery = array_filter(['before'=>$choicesBefore === false ? null : $choicesBefore, 'q'=>$choiceSearch === '' ? null : $choiceSearch], static fn ($value): bool => $value !== null) + $productListContext;
+        $choiceFormQuery = array_filter(['choices_before'=>$choicesBefore === false ? null : $choicesBefore, 'choices_q'=>$choiceSearch === '' ? null : $choiceSearch], static fn ($value): bool => $value !== null) + $productListContext;
         $variantPickerPath = $productPath . '/quote' . ($choiceReturnQuery === [] ? '' : '?' . http_build_query($choiceReturnQuery, '', '&', PHP_QUERY_RFC3986));
         $quotePath = $sourcePath . '/quote' . ($choiceFormQuery === [] ? '' : '?' . http_build_query($choiceFormQuery, '', '&', PHP_QUERY_RFC3986));
         $notice = '';
@@ -175,7 +180,7 @@ final class StoreCheckoutController
                     throw new DomainException('Your session needs refreshing. Review the estimate and save again.');
                 }
                 $id = $checkout->save($customer, $service, $actor, $product, $variant, $expectedProduct, $expectedVariant, $input, $key);
-                return $this->app->redirect($links['quotesPath'] . '/' . $id);
+                return $this->app->redirect($links['quotesPath'] . '/' . $id . $productListSuffix);
             } catch (StoreProductConflict $error) {
                 $notice = $error->getMessage();
                 $status = 409;
@@ -200,6 +205,7 @@ final class StoreCheckoutController
             'submittedQuantity' => $saving && $quantity !== '' ? $quantity : null,
             'variantRevision' => $expectedVariant, 'quotePath' => $quotePath,
             'sourcePath' => $sourcePath, 'variantPickerPath' => $variantPickerPath,
+            'productListReturnPath' => $productListReturnPath,
             'fromOlderChoices' => $choicesBefore !== false,
             'prefilledQuantity' => $prefillQuantity !== null, 'hasSelectedVariant' => $hasVariant, 'recovery' => $recovery, 'notice' => $notice,
         ];
@@ -215,7 +221,8 @@ final class StoreCheckoutController
                     if ($choiceSearchInvalid) { $choices = array_replace($choices, ['variants'=>[], 'nextBefore'=>null]); }
                     return $this->app->render('customer/store-quote-variant-picker', $choices + $links + [
                         'productPath' => $productPath, 'variantPickerPath' => $form['variantPickerPath'],
-                        'quotePrefillQuantity' => $prefillQuantity,
+                        'quotePrefillQuantity' => $prefillQuantity, 'productListContext' => $productListContext,
+                        'productListReturnPath' => $productListReturnPath,
                         'choiceSearch'=>$choiceSearch, 'choiceSearchInvalid'=>$choiceSearchInvalid,
                     ], $choiceSearchInvalid ? 422 : 200);
                 }
@@ -240,6 +247,54 @@ final class StoreCheckoutController
             }
         }
         return $this->app->render('customer/store-quote-editor', $catalog + $links + $form, $status);
+    }
+
+    /**
+     * Optional, independently validated navigation hints; never influence the
+     * saved quote, its source, or the authorization check.
+     * @return array<string,string|int>
+     */
+    private function productListContext(Request $request): array
+    {
+        $query = [];
+        $search = $request->input('product_q');
+        if (is_string($search) && mb_check_encoding($search, 'UTF-8')
+            && mb_strlen($search, 'UTF-8') <= 80 && preg_match('/[\x00-\x1F\x7F]/', $search) === 0
+            && trim($search) !== '') {
+            $query['product_q'] = trim($search);
+        }
+        $availability = $request->input('product_availability');
+        if (is_string($availability) && in_array($availability, ['available', 'unavailable'], true)) {
+            $query['product_availability'] = $availability;
+        }
+        $stock = $request->input('product_option_stock');
+        if (is_string($stock) && in_array($stock, ['out', 'low'], true)) {
+            $query['product_option_stock'] = $stock;
+        }
+        $cursor = $request->input('product_before');
+        if (is_string($cursor) && preg_match('/\A[1-9][0-9]{0,18}\z/D', $cursor) === 1) {
+            $before = filter_var($cursor, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1, 'max_range'=>PHP_INT_MAX - 1]]);
+            if ($before !== false) {
+                $query['product_before'] = $before;
+            }
+        }
+        return $query;
+    }
+
+    /** @param array<string,string|int> $context */
+    private function productListReturnPath(string $path, array $context): ?string
+    {
+        if ($context === []) {
+            return null;
+        }
+        $query = [];
+        foreach (['product_q'=>'q', 'product_availability'=>'availability',
+            'product_option_stock'=>'option_stock', 'product_before'=>'before'] as $input => $parameter) {
+            if (isset($context[$input])) {
+                $query[$parameter] = $context[$input];
+            }
+        }
+        return $path . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
     }
 
     /** @return array{int,int,int}|Response */

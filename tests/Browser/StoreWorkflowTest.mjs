@@ -607,6 +607,45 @@ test('a quote opened from older options returns to those choices after a native 
     assert.equal(await page.getByRole('form', {name:'Prepare checkout quote'}).getAttribute('action'), variant + '/quote');
 });
 
+test('a saved quote returns to the exact filtered product results without JavaScript', {timeout:30000}, async t => {
+    const {page,fixture,responses}=await environment(t,320,false);
+    await fixture({method:'POST',path:base+'/products/new',form:productFields});
+    await fixture({method:'POST',path:base+'/products/new',form:{...productFields,name:'Another mug',sku:'MUG-02'}});
+    await fixture({method:'POST',path:product+'/variants/new',form:variantFields});
+    const list=origin+base+'/products?q=mug&availability=available&before=2';
+    const backToProducts=()=>page.getByRole('link',{name:'Back to product results',exact:true});
+    await page.goto(list);
+    assert.equal(await page.getByRole('link',{name:'Another mug',exact:true}).count(),0);
+    await keyboard(page,page.getByRole('link',{name:'Prepare quote for '+productFields.name,exact:true}));
+    await page.getByRole('heading',{name:'Choose a variant for your quote',exact:true}).waitFor();
+    assert.equal(new URL(await backToProducts().getAttribute('href'),origin).href,list);
+    const initial=responses.at(-1).state;
+    await page.getByRole('searchbox',{name:'Find an available variant by name or SKU',exact:true}).fill(variantFields.name);
+    await keyboard(page,page.getByRole('button',{name:'Search choices'}));
+    await page.waitForURL(url=>url.searchParams.get('q')===variantFields.name);
+    await keyboard(page,page.getByRole('link',{name:variantFields.name,exact:true}));
+    await page.getByLabel('Quantity',{exact:true}).fill('20');
+    await keyboard(page,page.getByRole('button',{name:'Save quote',exact:true}));
+    await page.getByRole('alert').filter({hasText:'recorded stock'}).waitFor();
+    assert.equal(new URL(await backToProducts().getAttribute('href'),origin).href,list);
+    assert.deepEqual(responses.at(-1).state,initial);
+    await page.getByLabel('Quantity',{exact:true}).fill('2');
+    await keyboard(page,page.getByRole('button',{name:'Save quote',exact:true}));
+    await page.getByRole('heading',{name:'Checkout quote 1',exact:true}).waitFor();
+    assert.equal(new URL(await backToProducts().getAttribute('href'),origin).href,list);
+    await keyboard(page,backToProducts());
+    await page.waitForURL(list);
+    assert.equal(await page.getByRole('link',{name:productFields.name,exact:true}).count(),1);
+    assert.equal(await page.getByRole('link',{name:'Another mug',exact:true}).count(),0);
+    assert.equal(responses.at(-1).state.website_store_checkout_drafts.length,1);
+    assert.equal(responses.at(-1).state.jobs,0);
+    const invalid='?product_q%5B%5D=bad&product_before=https%3A%2F%2Fexample.invalid&product_availability=bogus&product_option_stock=bad';
+    await page.goto(origin+base+'/quotes/1'+invalid);
+    assert.equal(await backToProducts().count(),0);
+    assert.equal((await fixture({path:base+'/quotes/1?product_q=mug',customer:2})).status,404);
+    await fits(page);
+});
+
 test('older variants stay in context after native validation and a successful stock edit', {timeout:30000}, async t => {
     const {page, fixture, responses} = await environment(t, 390, false);
     const variants = product + '/variants';
