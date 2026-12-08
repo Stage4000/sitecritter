@@ -62,6 +62,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $metrics = array_fill_keys(['customers','services','unpaid_invoices','overdue_invoices','queued_jobs','mailboxes','subscriptions','pending_domains','expiring_registered_domains','failed_mailboxes','queued_notifications','failed_notifications','unconfirmed_notifications','expiring_certificates','open_operator_alerts'], 0);
     $base = ['app' => $app, 'service' => $service, 'services' => [], 'plans' => [$plan], 'email_parent_services' => [],
         'jobs' => [$job], 'job' => $job, 'alerts' => [], 'entries' => [], 'customers' => [],
+        'jobStatuses' => ['queued'=>'Queued','running'=>'Running','completed'=>'Completed','failed'=>'Failed'],
         'customer' => ['name' => 'Synthetic Customer', 'billing_email' => 'billing@example.invalid', 'services' => [], 'domains' => [], 'invoices' => [], 'subscriptions' => []],
         'metrics' => $metrics, 'invoices' => [], 'notifications' => [], 'subscriptions' => [], 'mailbox_metrics' => [], 'stripe_checkout_enabled' => false,
         'onboarding' => ['completed' => 0, 'total' => 1, 'progress' => 0, 'status_label' => 'Fixture: public delivery held', 'steps' => []],
@@ -87,9 +88,13 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         if (file_put_contents($directory . '/' . $file, $html, LOCK_EX) === false) { throw new RuntimeException('Fixture write failed.'); }
         $entries[] = ['id' => $id, 'file' => $file, 'sha256' => hash('sha256', $html), 'status' => 'synthetic-rendered-fixture', ...$metadata];
     };
+    $base += ['registrarHolds'=>['rows'=>[['operationId'=>51,'state'=>'unverified','jobId'=>null,'domain'=>null],
+        ['operationId'=>50,'state'=>'uncertain','jobId'=>42,'domain'=>'example.test']], 'nextBefore'=>null],
+        'registrarHoldBefore'=>null, 'registrarHoldNotice'=>''];
     $routes = [
         ['/', 'home', 'public'], ['/login', 'auth/login', 'public'], ['/register', 'auth/register', 'public'],
         ['/dashboard', 'customer/dashboard', 'customer'], ['/account', 'customer/profile', 'customer'], ['/catalog', 'customer/catalog', 'customer'],
+        ['/billing/invoices/{id}', 'customer/invoice-details', 'customer'],
         ['/trials/{id}', 'customer/signup-trial', 'customer'],
         ['/support/services/{id}', 'support/service', 'customer'],
         ['/support/services/{id}/pages/{pageId}', 'support/draft', 'customer'],
@@ -110,6 +115,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/admin/services/{id}', 'admin/service-detail', 'admin'], ['/admin/jobs', 'admin/jobs', 'admin'],
         ['/admin/jobs/{id}', 'admin/job-detail', 'admin'], ['/admin/audit', 'admin/audit', 'admin'],
         ['/admin/certificates/expiring', 'admin/certificate-expiry', 'admin'],
+        ['/admin/registrar-holds', 'admin/registrar-holds', 'admin'],
         ['/services/{id}/builder/blog-layout', 'customer/blog-layout', 'customer'],
         ['/services/{id}/builder/blog-layout/preview', 'customer/blog-index-preview', 'customer'],
         ['/services/{id}/articles', 'customer/articles-index', 'customer'],
@@ -302,6 +308,11 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 ['month'=>'2026-10','label'=>'Oct 2026','payment_count'=>1,'amount_cents'=>1200]]];
         }
         if ($view === 'admin/service-detail') {
+            $data['service']['certificates'] = [[
+                'id'=>47,'common_name'=>'synthetic.example.invalid','provider'=>'acme-dns01-certbot','status'=>'active',
+                'issued_at'=>'2020-01-01 08:00:00','expires_at'=>'2020-04-01 08:00:00',
+                'last_error'=>'SYNTHETIC_PRIVATE_CERTIFICATE_PROVIDER_OUTPUT',
+            ]];
             // Render the held/running restore partial without dispatching any recovery action.
             $data['service']['backup_restores'] = [[
                 'backup_id' => 1, 'status' => 'running', 'created_at' => '2026-10-27 00:00:00',
@@ -357,6 +368,14 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 'query' => App\Services\BlogPlannerQuery::fromInput(['month'=>'2030-04', 'timezone'=>'UTC'], new DateTimeImmutable('2030-04-05T00:00:00Z')),
                 'notice'=>'', 'review'=>null, 'plans'=>[], 'total'=>0, 'drafts'=>[], 'nextAfter'=>null,
                 'nextDraftBefore'=>null, 'plannerActionsAllowed'=>true, 'shiftDays'=>'7', 'workspaceSection'=>'articles',
+            ]);
+        }
+        if ($view === 'customer/invoice-details') {
+            $data = array_merge($data, [
+                'invoiceNumber'=>130, 'invoiceStatus'=>'unpaid', 'invoiceTotal'=>'19.00', 'currency'=>'USD',
+                'dueAt'=>'2026-12-10 00:00:00', 'paidAt'=>'', 'linesLimited'=>false,
+                'lines'=>[['description'=>'Synthetic website hosting', 'amount'=>'10.00'],
+                    ['description'=>'Synthetic business email (2 inboxes)', 'amount'=>'9.00']],
             ]);
         }
         if ($view === 'customer/dashboard') {

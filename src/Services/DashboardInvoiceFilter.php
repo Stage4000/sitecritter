@@ -92,6 +92,60 @@ final class DashboardInvoiceFilter
             'first'=>$total === 0 ? 0 : $offset + 1,'last'=>$offset + count($rows),'total'=>$total];
     }
 
+    /** @psalm-api Called by the customer dashboard view.
+     * @param array<mixed> $rows Already filtered and tenant-authorized invoice records.
+     * @return list<string>|null Null means a saved amount was unusable; never show a partial total.
+     */
+    public static function amountsDue(array $rows): ?array
+    {
+        $totals = [];
+        foreach ($rows as $row) {
+            if (!is_array($row) || !in_array($row['status'] ?? null, ['unpaid', 'overdue'], true)) {
+                continue;
+            }
+            $saved = self::storedAmount($row['total_amount'] ?? null, $row['currency'] ?? null);
+            if ($saved === null) {
+                return null;
+            }
+            [$cents, $code] = $saved;
+            $previous = $totals[$code] ?? 0;
+            if ($cents > PHP_INT_MAX - $previous) {
+                return null;
+            }
+            $totals[$code] = $previous + $cents;
+        }
+        ksort($totals);
+        $labels = [];
+        foreach ($totals as $code => $cents) {
+            $labels[] = self::displayAmount($cents, $code);
+        }
+        return $labels;
+    }
+
+    /** @psalm-api Called by the customer dashboard view. */
+    public static function invoiceAmount(mixed $amount, mixed $currency): ?string
+    {
+        $saved = self::storedAmount($amount, $currency);
+        return $saved === null ? null : self::displayAmount($saved[0], $saved[1]);
+    }
+
+    /** @return array{int,string}|null */
+    private static function storedAmount(mixed $amount, mixed $currency): ?array
+    {
+        if ((!is_string($amount) && !is_int($amount) && !is_float($amount)) || !is_string($currency)
+            || preg_match('/\A[a-zA-Z]{3}\z/D', $currency) !== 1
+            || preg_match('/\A([0-9]{1,8})(?:\.([0-9]{1,2}))?\z/D', (string) $amount, $parts) !== 1) {
+            return null;
+        }
+        // The saved invoice column is DECIMAL(10,2); add integer hundredths, never floating-point values.
+        return [(int) $parts[1] * 100 + (int) str_pad($parts[2] ?? '', 2, '0'), strtoupper($currency)];
+    }
+
+    private static function displayAmount(int $cents, string $code): string
+    {
+        return sprintf('%d.%02d %s', intdiv($cents, 100), $cents % 100, $code);
+    }
+
     /** @param array<mixed> $rows Already filtered and tenant-authorized invoice records. */
     public static function downloadCsv(array $rows): string
     {

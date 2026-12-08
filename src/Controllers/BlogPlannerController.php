@@ -37,7 +37,7 @@ final class BlogPlannerController
         $notice = '';
         $status = 200;
         try {
-            $query = BlogPlannerQuery::fromInput($request->only(['month','timezone','view','q','topic','cancelled','after','draft_before','day']), $now);
+            $query = BlogPlannerQuery::fromInput($request->only(['month','timezone','view','q','topic','cancelled','timing','after','draft_before','day']), $now);
         } catch (DomainException $error) {
             $query = BlogPlannerQuery::fromInput([], $now);
             $notice = $error->getMessage() . ' Showing this month in UTC so you can choose again.';

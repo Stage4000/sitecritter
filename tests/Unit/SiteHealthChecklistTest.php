@@ -201,6 +201,27 @@ return [
         test_assert_same('failed', $checks[2]['state']);
         test_assert_same('/services/23#website', $checks[2]['action_url']);
     },
+    'Launch checklist opens saved Builder pages only for actionable publication states and enrolled access' => static function (): void {
+        $health = new SiteHealthChecklist();
+        $service = ['id'=>29,'service_type'=>'website_hosting','status'=>'active','builder_enabled'=>1,
+            'website'=>['id'=>3,'builder_enrolled'=>1,'published_at'=>null]];
+        foreach (['draft','failed','unpublished','publishing','queued','published','unrecognized'] as $state) {
+            $service['website']['publish_status'] = $state;
+            $check = $health->checks($service)[2];
+            $actionable = in_array($state, ['draft','failed','unpublished'], true);
+            test_assert_same('/services/29' . ($actionable ? '/builder#builder-pages' : '#website'), $check['action_url']);
+            test_assert_same($actionable ? 'Review pages in Builder' : 'Review website details', $check['action_label']);
+            test_assert_same('', $check['verified_at']);
+        }
+        $service['website']['publish_status'] = 'failed';
+        $service['builder_enabled'] = 0;
+        test_assert_same('/services/29#website', $health->checks($service)[2]['action_url']);
+        $service['builder_enabled'] = 1;
+        $service['website']['builder_enrolled'] = 0;
+        $check = $health->checks($service)[2];
+        test_assert_same('Website delivery', $check['title']);
+        test_assert_same('/services/29#website', $check['action_url']);
+    },
     'Site health records DNS checks and withdrawal without implying verified delivery' => static function (): void {
         $policy = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
@@ -248,6 +269,38 @@ return [
         $service['backups'] = [$backup];
         $service['website']['builder_enrolled'] = 1;
         test_assert_same('healthy', $policy->checks($service, $now)[3]['state']);
+    },
+    'Website health links to the exact backup behind its status without leaking private error detail' => static function (): void {
+        $health = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $old = ['id'=>18, 'status'=>'completed', 'completed_at'=>'2026-11-16 10:00:00'];
+        $old['storage_path'] = '/synthetic/earlier-backup';
+        $old['content_summary'] = ['has_website'=>true, 'coverage'=>BackupRecoveryScope::coverage(true),
+            'integrity'=>['sha256'=>str_repeat('a', 64), 'size_bytes'=>123]];
+        $service = ['id'=>29, 'service_type'=>'website_hosting', 'website'=>['builder_enrolled'=>1], 'backups'=>[$old]];
+        foreach ([
+            [['id'=>19, 'status'=>'failed', 'last_error'=>'PRIVATE_BACKUP_PATH'], 'failed', 19],
+            [['id'=>'20', 'status'=>'running'], 'pending', 20],
+            [['id'=>21, 'status'=>'retired'], 'unknown', 21],
+            [['id'=>22, 'status'=>'completed', 'completed_at'=>'invalid'], 'unknown', 22],
+            [['id'=>'../other', 'status'=>'failed'], 'failed', null],
+        ] as [$new, $status, $reference]) {
+            $service['backups'] = [$new, $old];
+            $check = $health->checks($service, $now)[3];
+            test_assert_same($status, $check['state']);
+            test_assert_same('2026-11-16 10:00:00 UTC', $check['recorded_at']);
+            test_assert_same('', $check['verified_at']);
+            test_assert_true(!str_contains($check['description'], 'PRIVATE_BACKUP_PATH'));
+            test_assert_same($reference === null ? 'Review backups' : 'Review backup #' . $reference, $check['action_label']);
+            test_assert_same($reference === null ? '/services/29#backups'
+                : '/services/29?backup_reference=' . $reference . '#backup-record-' . $reference, $check['action_url']);
+        }
+        $service['backups'] = [$old];
+        $check = $health->checks($service, $now)[3];
+        test_assert_same('healthy', $check['state']);
+        test_assert_same('/services/29?backup_reference=18#backup-record-18', $check['action_url']);
+        $service['website']['builder_enrolled'] = 0;
+        test_assert_same('/services/29#backups', $health->checks($service, $now)[3]['action_url']);
     },
     'Site health exposes backup age and limited recorded coverage without claiming a verified restore' => static function (): void {
         $policy=new SiteHealthChecklist();$now=new DateTimeImmutable('2026-11-16 12:00:00 UTC');

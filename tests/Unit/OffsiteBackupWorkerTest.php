@@ -28,17 +28,20 @@ final class OffsiteBackupWorkerFixture extends BackupService
 }
 
 /** @return array{PDO,OffsiteBackupWorkerFixture,string,string} */
-function offsite_worker_setup(): array
+function offsite_worker_setup(?string $trust = "backup.fixture.test ssh-ed25519 AAAA\n"): array
 {
     $directory = sys_get_temp_dir() . '/sc-offsite-worker-' . bin2hex(random_bytes(8));
     mkdir($directory . '/service-1', 0700, true);
     $file = $directory . '/service-1/backup-5.json';
     $bytes = '{"service_id":1,"contents":"synthetic-only"}';
     file_put_contents($file, $bytes);
+    if ($trust !== null) { file_put_contents($directory . '/known_hosts', $trust); }
     $app = new Application([
         'db' => ['dsn' => 'sqlite:' . $directory . '/receipt.sqlite', 'user' => '', 'pass' => '', 'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]],
         'paths' => ['backups' => $directory],
-        'backup' => ['offsite_enabled' => true, 'offsite_encryption_key' => 'synthetic-offsite-key'],
+        'backup' => ['offsite_enabled' => true, 'offsite_encryption_key' => 'synthetic-offsite-key',
+            'sftp_host' => 'backup.fixture.test', 'sftp_user' => 'fixture', 'sftp_password' => 'synthetic-password',
+            'sftp_known_hosts' => $directory . '/known_hosts'],
     ]);
     $pdo = $app->db()->pdo();
     $pdo->sqliteCreateFunction('NOW', static fn (): string => '2026-12-07 02:30:00');
@@ -68,6 +71,7 @@ function offsite_worker_cleanup(string $directory): void
         rmdir($path);
     }
     unlink($directory . '/receipt.sqlite');
+    if (is_file($directory . '/known_hosts')) { unlink($directory . '/known_hosts'); }
     rmdir($directory);
 }
 
@@ -78,6 +82,21 @@ function offsite_worker_job(int $replication = 8): array
 }
 
 return [
+    'Missing or mismatched endpoint trust stops the worker before an upload receipt is saved' => static function (): void {
+        foreach ([null, '', "other.fixture.test ssh-ed25519 AAAA\n",
+            "backup.fixture.test ssh-ed25519 AAAA\nbackup.fixture.test ssh-ed25519 BBBB\n"] as $trust) {
+            [$pdo, $service, $directory] = offsite_worker_setup($trust);
+            try {
+                test_assert_throws(static fn () => $service->handleOffsiteReplication(offsite_worker_job()), RuntimeException::class);
+                $row = $pdo->query('SELECT status,destination_path,checksum_sha256 FROM backup_offsite_replications WHERE id=8')->fetch(PDO::FETCH_ASSOC);
+                test_assert_same(['status'=>'failed', 'destination_path'=>null, 'checksum_sha256'=>null], $row);
+                test_assert_same([], $service->uploads);
+                test_assert_same([], glob($directory . '/offsite-queue/.offsite-*'));
+            } finally {
+                offsite_worker_cleanup($directory);
+            }
+        }
+    },
     'The matching offsite snapshot is copied encrypted and a completed or concurrent job never uploads twice' => static function (): void {
         [$pdo, $service, $directory, $bytes] = offsite_worker_setup();
         try {

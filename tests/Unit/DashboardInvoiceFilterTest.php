@@ -2,6 +2,24 @@
 declare(strict_types=1);
 use App\Services\DashboardInvoiceFilter;
 return [
+    'Invoice balances use exact saved amounts and never mix currencies or include history' => static function (): void {
+        $rows = [
+            ['status'=>'unpaid','total_amount'=>'99999999.99','currency'=>'usd','billed_service_id'=>5],
+            ['status'=>'overdue','total_amount'=>'0.01','currency'=>'USD','billed_service_id'=>5],
+            ['status'=>'overdue','total_amount'=>'14.9','currency'=>'EUR','billed_service_id'=>6],
+            ['status'=>'paid','total_amount'=>'999.00','currency'=>'USD'],
+            ['status'=>'waived','total_amount'=>'999.00','currency'=>'USD'],
+        ];
+        test_assert_same(['14.90 EUR','100000000.00 USD'], DashboardInvoiceFilter::amountsDue($rows));
+        $scoped = DashboardInvoiceFilter::apply($rows, null, null, null, null, '5');
+        test_assert_same(['100000000.00 USD'], DashboardInvoiceFilter::amountsDue($scoped['rows']));
+        test_assert_same([], DashboardInvoiceFilter::amountsDue(array_slice($rows, -2)));
+        test_assert_same('0.01 USD', DashboardInvoiceFilter::invoiceAmount('0.01','USD'));
+        foreach ([['9.001','USD'], ['-9','USD'], ['1e2','USD'], ['NaN','USD'], ['10',null], ['10','<b>']] as [$total,$currency]) {
+            test_assert_same(null, DashboardInvoiceFilter::invoiceAmount($total,$currency));
+            test_assert_same(null, DashboardInvoiceFilter::amountsDue([...$rows,['status'=>'unpaid','total_amount'=>$total,'currency'=>$currency]]));
+        }
+    },
     'History paging runs after filtering and finds the exact settled checkout invoice among visible records' => static function (): void {
         $rows=[];
         for ($id=32;$id>=1;--$id) {

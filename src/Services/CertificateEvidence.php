@@ -29,4 +29,42 @@ final class CertificateEvidence
             default => 'internal-simulated',
         };
     }
+    /**
+     * Fixed operator guidance for saved failures. Provider stderr can contain
+     * internal paths, command details or credentials and must not reach this panel.
+     *
+     * @return array{reason:string,next:string}|null
+     */
+    public static function staffFailure(mixed $status, mixed $error): ?array
+    {
+        if ($status !== 'failed' && (!is_string($error) || trim($error) === '')) {
+            return null;
+        }
+        return match ($error) {
+            'SSL ACME email is required for DNS-01 certificate operations.' => [
+                'reason'=>'The certificate account is not configured.',
+                'next'=>'Check the ACME account settings before retrying.',
+            ],
+            'SSL DNS credentials file is required for DNS-01 certificate operations.' => [
+                'reason'=>'The DNS certificate credentials are not configured.',
+                'next'=>'Ask a platform operator to review the private DNS credential configuration.',
+            ],
+            'The certificate name is not a valid DNS hostname.', 'The SSL request domain changed during issuance.' => [
+                'reason'=>'The saved domain needs review.',
+                'next'=>'Confirm the intended domain and its DNS settings before retrying.',
+            ],
+            'Certbot certificate validity could not be verified.', 'Certificate validity evidence is missing or invalid.' => [
+                'reason'=>'Certificate validity was not confirmed.',
+                'next'=>'Inspect issuance privately and verify the certificate currently served before relying on its dates.',
+            ],
+            'Certificate publication could not start.', 'Certificate publication could not be confirmed.' => [
+                'reason'=>'The application could not confirm that it saved the update.',
+                'next'=>'Check the saved record and the certificate currently served before retrying.',
+            ],
+            default => [
+                'reason'=>'No safe failure detail is available in the panel.',
+                'next'=>'Review private issuance logs using this certificate reference before retrying.',
+            ],
+        };
+    }
 }

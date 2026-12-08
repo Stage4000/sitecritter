@@ -158,7 +158,8 @@ return [
             $insert->execute([57,'accepted']);
             $insert->execute([56,'unknown']);
             $pdo->exec("UPDATE form_delivery_intents SET customer_id=2 WHERE submission_id=56;
-                UPDATE website_form_submissions SET inbox_archived_at='2026-12-01 00:00:00' WHERE id=30");
+                UPDATE website_form_submissions SET inbox_archived_at='2026-12-01 00:00:00' WHERE id=30;
+                UPDATE website_form_submissions SET inbox_reviewed_at=NOW() WHERE id IN (29,30,57)");
             $writes = (int)$pdo->query('SELECT total_changes()')->fetchColumn();
             $forms=$app->forms();
             $page=$forms->workspace(1,10, null, null, false, true);
@@ -166,9 +167,13 @@ return [
             test_assert_same(5,$page['nextBefore']);
             test_assert_same(['inbox'=>56,'archive'=>1],$page['folderCounts']);
             test_assert_same(['inbox'=>29,'archive'=>1],$page['alertAttentionCounts']);
+            test_assert_same(['needs'=>28,'reviewed'=>1],$page['reviewCounts']);
+            test_assert_same(['needs'=>54,'reviewed'=>2],$forms->workspace(1,10)['reviewCounts']);
+            test_assert_same(['needs'=>0,'reviewed'=>1],$forms->workspace(1,10,archiveView:true,alertAttention:true)['reviewCounts']);
             $emptyFilter=$forms->workspace(1,10,1,null,false,true,'no match');
             test_assert_same([],$emptyFilter['messages']);
             test_assert_same($page['alertAttentionCounts'],$emptyFilter['alertAttentionCounts']);
+            test_assert_same($page['reviewCounts'],$emptyFilter['reviewCounts']);
             test_assert_same($writes,(int)$pdo->query('SELECT total_changes()')->fetchColumn());
             test_assert_same(range(4,1),array_map('intval',array_column($forms->workspace(1,10,5,null,false,true)['messages'],'id')));
             test_assert_same([30],array_map('intval',array_column($forms->workspace(1,10,null,null,true,true)['messages'],'id')));
@@ -182,6 +187,41 @@ return [
             test_assert_true(str_contains($html,'Failed or unconfirmed alerts <span aria-hidden="true">(29)</span>'));
             test_assert_true(str_contains($html,'29 messages in this entire folder.'));
         } finally {$fixture->cleanup();}
+    },
+    'Interrupted alert handoffs age into attention consistently without retry or writes' => static function (): void {
+        [$fixture,$app,$pdo] = site_messages_fixture();
+        try {
+            $insert=$pdo->prepare("INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,
+                config_revision,state,attempts,created_at,updated_at) VALUES (?,20,10,1,'fixture@example.test',1,?,1,NOW(),?)");
+            foreach ([[57,'sending','2000-01-01 00:00:00'],[56,'sending','2099-01-01 00:00:00'],
+                [55,'accepted','2000-01-01 00:00:00'],[54,'unknown','2099-01-01 00:00:00'],
+                [53,'sending','2000-01-01 00:00:00'],[52,'sending','2000-01-01 00:00:00']] as [$id,$state,$date]) {
+                $insert->execute([$id,$state,$date]);
+            }
+            $pdo->exec("UPDATE website_form_submissions SET inbox_archived_at=NOW() WHERE id=53;
+                UPDATE form_delivery_intents SET customer_id=2 WHERE submission_id=52");
+            $rowsBefore=$pdo->query('SELECT * FROM form_delivery_intents')->fetchAll(PDO::FETCH_ASSOC);
+            $forms=$app->forms();
+            $attention=$forms->workspace(1,10,alertAttention:true);
+            test_assert_same([57,54],array_map('intval',array_column($attention['messages'],'id')));
+            test_assert_same(['inbox'=>2,'archive'=>1],$attention['alertAttentionCounts']);
+            $archive=$forms->workspace(1,10,archiveView:true,alertAttention:true);
+            test_assert_same([53],array_map('intval',array_column($archive['messages'],'id')));
+            test_assert_same([57,54],array_map('intval',array_column($forms->exportMessages(1,10,false,true,'',null,
+                App\Services\FormInboxDateRange::fromInput('',''),''),'id')));
+            $detail=$forms->workspace(1,10,submissionId:57,alertAttention:true);
+            test_assert_same('sending',$detail['message']['email_state']);
+            test_assert_same(false,$detail['message']['email_can_retry']);
+            extract($detail);
+            ob_start();
+            require dirname(__DIR__,2).'/views/customer/message-detail.php';
+            $html=(string)ob_get_clean();
+            test_assert_true(str_contains($html,'started at least 15 minutes ago'));
+            test_assert_true(str_contains($html,'alerts=attention#website-message-57'));
+            test_assert_same($rowsBefore,$pdo->query('SELECT * FROM form_delivery_intents')->fetchAll(PDO::FETCH_ASSOC));
+        } finally {
+            $fixture->cleanup();
+        }
     },
     'Messages refuse foreign revoked absent and malformed page ownership without exposing submissions' => static function (): void {
         [$fixture,$app,$pdo]=site_messages_fixture();try {

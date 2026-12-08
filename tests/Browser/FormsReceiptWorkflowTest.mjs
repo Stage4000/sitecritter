@@ -150,6 +150,44 @@ async function checkWidth(page) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 }
 
+test('a phone owner reads the next matching website message without losing the filtered queue',{timeout:30000},async t=>{
+    const {page,fixture,controls,unexpected}=await environment(t,{width:320,javascript:false});
+    const initial=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedInboxDates:true,
+        seedAlertAttention:true,seedOneReviewed:true,seedInboxNames:{27:'Queue visitor 27',26:'Queue visitor 26',24:'Queue visitor 24',23:'Queue visitor 23'}});
+    const open=await page.goto(inbox+'/26?before=27&q=Queue&review=needs&received_from=2026-12-04&received_through=2026-12-06');
+    assert.equal(open.status(),200);
+    await page.getByRole('heading',{name:'Message from Queue visitor 26',exact:true}).waitFor();
+    const next=page.getByRole('link',{name:'Next older matching message',exact:true});
+    const target=new URL(await next.getAttribute('href'),platformOrigin);
+    assert.equal(target.pathname,'/services/10/forms/24','The next result skips unmatched messages');
+    assert.equal(target.searchParams.get('before'),'27');
+    assert.equal(target.searchParams.get('q'),'Queue');
+    assert.equal(target.searchParams.get('review'),'needs');
+    assert.equal(target.searchParams.get('received_from'),'2026-12-04');
+    assert.equal(target.searchParams.get('received_through'),'2026-12-06');
+    assert.ok((await next.boundingBox()).height>=44);
+    await next.press('Enter');
+    await page.getByRole('heading',{name:'Message from Queue visitor 24',exact:true}).waitFor();
+    await next.press('Enter');
+    await page.getByRole('heading',{name:'Message from Queue visitor 23',exact:true}).waitFor();
+    assert.equal(await next.count(),0,'The filtered queue ends without a dead link');
+    await checkWidth(page);
+    await page.getByRole('link',{name:'Back to messages',exact:true}).press('Enter');
+    await page.getByRole('heading',{name:'Website messages',exact:true}).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('q'),'Queue');
+    for(const suffix of ['?view=archived','?alerts=attention','?review=reviewed','?received_from=2026-12-07','?q[]=bad']) {
+        const response=await page.goto(inbox+'/26'+suffix);
+        assert.equal(response.status(),suffix.includes('q[]')?422:200);
+        assert.equal(await next.count(),0,'No older message matches '+suffix);
+    }
+    controls.customer=2;
+    assert.equal((await page.goto(target.href)).status(),404);
+    assert.equal(await next.count(),0);
+    const after=await fixture({method:'GET',path:'/services/10/forms',customer:1});
+    assert.deepEqual(after.state,initial.state,'Reading the queue does not review, archive or send');
+    assert.deepEqual(unexpected,[]);
+});
+
 test('an owner finds the inbox from Overview and keeps the older page after reading a message', { timeout: 30000 }, async t => {
     const { page: owner, fixture, controls, unexpected } = await environment(t, { width: 390, javascript: false });
     const overview = platformOrigin + '/services/10';
@@ -1089,7 +1127,12 @@ test('a Forms owner reviews a message and resets it without archiving, sending o
             headers:{refresh:'0; url='+destination.href,'cache-control':'no-store'},body:''});
     });
     await page.goto(inbox+'?q=Sample+visitor');
-    await page.getByRole('navigation',{name:'Review status filter',exact:true}).getByRole('link',{name:'Needs review',exact:true}).press('Enter');
+    const reviewFilter=page.getByRole('navigation',{name:'Review status filter',exact:true});
+    const needs=reviewFilter.getByRole('link',{name:'Needs review',exact:true});
+    assert.equal(await needs.getAttribute('aria-describedby'),'message-review-needs-total');
+    assert.match(await page.locator('#message-review-needs-total').textContent(),/before search, page, or date filters/);
+    assert.match(await page.locator('#message-review-scope').textContent(),/entire folder/);
+    await needs.press('Enter');
     await page.waitForURL(u=>u.searchParams.get('review')==='needs');
     await page.getByRole('link',{name:/Sample visitor 27/}).press('Enter');
     await page.getByRole('heading',{name:'Message from Sample visitor 27',exact:true}).waitFor();
@@ -1117,4 +1160,24 @@ test('a Forms owner reviews a message and resets it without archiving, sending o
     assert.deepEqual(reviewWrites[0],reviewWrites[1]);
     assert.deepEqual(reviewWrites[0],reviewWrites[2]);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+test('a long-unconfirmed Forms alert appears for review without a resend at 320px', async t => {
+    const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
+    const input={method:'GET',path:'/services/10/forms',customer:1};
+    await fixture({...input,seedInbox:true,seedInterruptedAlert:true});
+    await page.goto(inbox);
+    const attention=page.getByRole('link',{name:'Failed or unconfirmed alerts',exact:true});
+    assert.equal(await attention.locator('[aria-hidden=true]').innerText(),'(1)');
+    await attention.press('Enter');
+    await page.waitForURL(inbox+'?alerts=attention');
+    assert.equal(await page.getByRole('link',{name:/Sample visitor 26/}).count(),0);
+    await page.getByRole('link',{name:/Sample visitor 27/}).press('Enter');
+    await page.waitForURL(inbox+'/27?alerts=attention');
+    await page.getByText(/started at least 15 minutes ago/).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Try this email alert'}).count(),0);
+    await page.getByRole('link',{name:'Back to messages',exact:true}).press('Enter');
+    await page.waitForURL(inbox+'?alerts=attention#website-message-27');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.deepEqual(unexpected,[]);
 });

@@ -40,4 +40,22 @@ return [
         test_assert_same('2024-02-29', $query['end']);
         test_assert_same(31, (new StatisticsPeriod($query, $now))->days);
     },
+    'Partial saved statistics offers the longest complete calendar run including known zero and favors later ties' => static function (): void {
+        $now = new DateTimeImmutable('2026-11-15T12:00:00Z');
+        $period = new StatisticsPeriod(['period'=>'custom','start'=>'2026-10-30','end'=>'2026-11-06','timezone'=>'America/New_York'], $now);
+        $make = static fn(array $values): array => array_map(static fn(string $date, ?int $count): array =>
+            ['date'=>$date,'views'=>$count,'visitors'=>$count], $period->dates(), $values);
+        $range = $period->completeSubrange($make([3, null, 0, 0, 4, null, 2, 1]));
+        test_assert_same('1 Nov 2026 to 3 Nov 2026', $range['label'] ?? null);
+        parse_str($range['query'] ?? '', $query);
+        test_assert_same(['period'=>'custom','start'=>'2026-11-01','end'=>'2026-11-03','timezone'=>'America/New_York'], $query);
+        $tie = $period->completeSubrange($make([1,0,null,null,0,2,null,0]));
+        test_assert_same('3 Nov 2026 to 4 Nov 2026', $tie['label'] ?? null);
+        $one = $period->completeSubrange($make([null,null,null,null,null,null,null,0]));
+        test_assert_same('6 Nov 2026', $one['label'] ?? null);
+        test_assert_same(null, $period->completeSubrange($make(array_fill(0, 8, 0))));
+        test_assert_same(null, $period->completeSubrange($make(array_fill(0, 8, null))));
+        test_assert_same(null, $period->completeSubrange(array_reverse($make([3,null,0,0,4,null,2,1]))));
+        test_assert_same(null, $period->completeSubrange([]));
+    },
 ];

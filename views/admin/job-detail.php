@@ -91,15 +91,25 @@
         <div class="col-lg-5">
             <div class="card table-card">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Payload</h2>
-                    <pre class="small mb-0"><?= e(json_encode($job['payload'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: '{}') ?></pre>
+                    <h2 class="h5 mb-3">Saved job references</h2>
+                    <p class="small text-muted">These numbers are saved with the job. They don’t confirm a current service binding or an operation outcome. Private job inputs are withheld.</p>
+                    <?php if (empty($job['saved_references'])): ?>
+                        <p class="mb-0">No supported references were saved.</p>
+                    <?php else: ?>
+                        <dl class="mb-0">
+                            <?php foreach ($job['saved_references'] as $label => $id): ?>
+                                <dt><?= e($label) ?></dt><dd>#<?= (int) $id ?></dd>
+                            <?php endforeach; ?>
+                        </dl>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
         <div class="col-lg-7">
             <div class="card table-card">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Attempt log</h2>
+                    <h2 class="h5 mb-1">Attempt log</h2>
+                    <p class="small text-muted">Up to 50 latest attempts. Private error details are withheld.</p>
                     <div class="vstack gap-3">
                         <?php foreach ($job['attempts_log'] as $attempt): ?>
                             <div class="border rounded p-3 bg-white">
@@ -111,8 +121,8 @@
                                     <span class="<?= e(status_class($attempt['status'])) ?>"><?= e($attempt['status']) ?></span>
                                 </div>
                                 <div class="small text-muted mb-2">Started <?= e((string) $attempt['started_at']) ?><?php if ($attempt['finished_at']): ?>, finished <?= e((string) $attempt['finished_at']) ?><?php endif; ?></div>
-                                <?php if ($attempt['error_message']): ?>
-                                    <div class="small text-danger"><?= e($attempt['error_message']) ?></div>
+                                <?php if (!empty($attempt['diagnostic'])): ?>
+                                    <div class="small text-danger"><?= e($attempt['diagnostic']) ?></div>
                                 <?php endif; ?>
                             </div>
                         <?php endforeach; ?>
@@ -132,9 +142,6 @@
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e((string) $step['step_key']) ?></div>
-                                        <?php if (!empty($step['message'])): ?>
-                                            <div class="small text-muted"><?= e((string) $step['message']) ?></div>
-                                        <?php endif; ?>
                                     </div>
                                     <span class="<?= e(status_class((string) $step['status'])) ?>"><?= e((string) $step['status']) ?></span>
                                 </div>

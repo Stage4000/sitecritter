@@ -147,20 +147,33 @@ final class SiteHealthChecklist
             if ($status === 'published' && $published !== null && $this->stale($published, $now, 86400)) {
                 $publishState = 'stale';
             }
+            $action = 'Review website details';
+            $destination = $base . '#website';
+            if (BuilderEnrollmentPolicy::allows($service) && in_array($status, ['draft', 'failed', 'unpublished'], true)) {
+                $action = 'Review pages in Builder';
+                $destination = $base . '/builder#builder-pages';
+                if ($status === 'failed') {
+                    $publishText = 'The saved publication reports a failure. Open Builder to review the pages and their quality checks before trying again.';
+                }
+            }
             $publicationTimeLabel = $status === 'unpublished' ? 'Withdrawal recorded' : 'Publication recorded';
-            $checks[] = $this->check($now, 'Publish state', $publishState, $publishText, null, 'Review website details', $base . '#website', $published, $publicationTimeLabel);
+            $checks[] = $this->check($now, 'Publish state', $publishState, $publishText, null, $action, $destination, $published, $publicationTimeLabel);
         }
 
         $backups = (array) ($service['backups'] ?? []);
-        $latest = $backups[0] ?? [];
+        /** @var mixed $firstBackup */
+        $firstBackup = $backups[0] ?? null;
+        $latest = is_array($firstBackup) ? $firstBackup : [];
         $completed = null;
+        $completedBackupId = null;
         $metadataRecorded = false;
         $checkedRelease = false;
         foreach ($backups as $backup) {
-            if (($backup['status'] ?? '') === 'completed') {
+            if (is_array($backup) && ($backup['status'] ?? '') === 'completed') {
                 $at = $this->time($backup['completed_at'] ?? null, $now);
                 if ($at !== null && ($completed === null || $at > $completed)) {
                     $completed = $at;
+                    $completedBackupId = CustomerSupportGrants::id($backup['id'] ?? null);
                     $path = $backup['storage_path'] ?? null;
                     $summary = $backup['content_summary'] ?? [];
                     $checkedRelease = is_array($summary) && ($summary['version'] ?? null) === 2;
@@ -182,15 +195,23 @@ final class SiteHealthChecklist
         if ($completed !== null && !$metadataRecorded) {
             $backupText = 'The completed backup record has incomplete storage, website coverage or checksum details. Review backups before relying on it.';
         }
+        $backupReference = $completedBackupId;
         if (($latest['status'] ?? '') === 'failed' || !empty($latest['last_error'])) {
+            $backupReference = CustomerSupportGrants::id($latest['id'] ?? null);
             $backupState = 'failed';
             $backupText = 'The latest backup reports a failure. Review backups, including any earlier completed copy.';
         } elseif (in_array($latest['status'] ?? '', ['queued', 'running', 'pending'], true)) {
+            $backupReference = CustomerSupportGrants::id($latest['id'] ?? null);
             $backupState = 'pending';
             $backupText = 'The latest backup is pending. Review backups for its outcome; an earlier copy may still be available.';
         } elseif (($latest['status'] ?? '') !== 'completed') {
+            $backupReference = CustomerSupportGrants::id($latest['id'] ?? null);
             $backupState = 'unknown';
             $backupText = 'The latest backup outcome is unavailable. Review backups and any earlier completed copy.';
+        } elseif ($this->time($latest['completed_at'] ?? null, $now) === null) {
+            $backupReference = CustomerSupportGrants::id($latest['id'] ?? null);
+            $backupState = 'unknown';
+            $backupText = 'The latest backup is marked completed, but its completion time is unavailable. Review it before relying on it.';
         } elseif ($backupState === 'stale') {
             $backupText = 'The most recent recorded completed backup is over 48 hours old. Review backup coverage and age.';
         }
@@ -201,9 +222,16 @@ final class SiteHealthChecklist
                 . 'Before relying on a backup, confirm you have a separate copy and a way to restore it. ' . $coverage;
             if (!in_array($backupState, ['failed', 'pending'], true)) {
                 $backupState = 'not covered';
+                $backupReference = null;
             }
         }
-        $checks[] = $this->check($now, 'Backup record and coverage', $backupState, $backupText . ' ' . $coverage, null, 'Review backups', $base . '#backups', $completed, 'Latest completion');
+        // Use the existing service-scoped exact lookup so the row remains reachable
+        // even if newer backups push it off the first page after this checklist is loaded.
+        $backupAction = $exactWebsiteRecord && $backupReference !== null ? [
+            'Review backup #' . $backupReference,
+            $base . '?backup_reference=' . $backupReference . '#backup-record-' . $backupReference,
+        ] : ['Review backups', $base . '#backups'];
+        $checks[] = $this->check($now, 'Backup record and coverage', $backupState, $backupText . ' ' . $coverage, null, $backupAction[0], $backupAction[1], $completed, 'Latest completion');
         return $checks;
     }
 

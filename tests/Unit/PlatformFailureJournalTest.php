@@ -44,7 +44,7 @@ return [
         [$root,$file,$journal]=platform_journal_fixture();
         try {
             $empty=['application'=>0,'database'=>0,'type'=>0];
-            test_assert_same(['status'=>'available','counts'=>$empty,'latest'=>null,'nearCapacity'=>false],$journal->summary());
+            test_assert_same(['status'=>'available','counts'=>$empty,'recentCounts'=>$empty,'latest'=>null,'nearCapacity'=>false],$journal->summary());
             $ids=[];
             foreach ([new PDOException('PRIVATE_DATABASE'),new TypeError('PRIVATE_TYPE'),new RuntimeException('PRIVATE_APP')] as $error) {
                 $ids[]=$journal->record($error);
@@ -66,12 +66,13 @@ return [
             file_put_contents($file,$snapshot);
             test_assert_same([
                 'status'=>'available','counts'=>['application'=>$i,'database'=>0,'type'=>0],
+                'recentCounts'=>['application'=>1,'database'=>0,'type'=>0],
                 'latest'=>'2026-12-07T08:00:00Z','nearCapacity'=>true,
-            ],$journal->summary());
+            ],$journal->summary((int) strtotime('2026-12-08T00:00:00Z')));
             test_assert_same($snapshot,file_get_contents($file));
             $blocked=fopen($file,'r+b');
             test_assert_true(flock($blocked,LOCK_EX|LOCK_NB));
-            $unavailable=['status'=>'unavailable','counts'=>$empty,'latest'=>null,'nearCapacity'=>false];
+            $unavailable=['status'=>'unavailable','counts'=>$empty,'recentCounts'=>$empty,'latest'=>null,'nearCapacity'=>false];
             test_assert_same($unavailable,$journal->summary());
             fclose($blocked);
             foreach ([rtrim($snapshot), $snapshot.strtok($snapshot,"\n")."\n",
@@ -80,6 +81,28 @@ return [
                 test_assert_same($unavailable,$journal->summary());
                 test_assert_same($bad,file_get_contents($file));
             }
+        } finally {platform_journal_cleanup($root,$file);}
+    },
+    'recent counts use one exact inclusive UTC window without exposing any references' => static function (): void {
+        [$root,$file,$journal]=platform_journal_fixture();
+        try {
+            $snapshot='';
+            foreach ([
+                ['2026-12-07T11:59:59Z','database'],
+                ['2026-12-07T12:00:00Z','application'],
+                ['2026-12-08T02:00:00Z','database'],
+                ['2026-12-08T12:00:00Z','type'],
+                ['2026-12-08T12:00:01Z','type'],
+            ] as $i => [$time,$category]) {
+                $snapshot.=json_encode(['version'=>1,'reference'=>str_repeat((string) ($i+1),24),
+                    'time'=>$time,'source'=>'platform_request','category'=>$category],JSON_THROW_ON_ERROR)."\n";
+            }
+            file_put_contents($file,$snapshot);
+            $result=$journal->summary((int) strtotime('2026-12-08T12:00:00Z'));
+            test_assert_same(['application'=>1,'database'=>2,'type'=>2],$result['counts']);
+            test_assert_same(['application'=>1,'database'=>1,'type'=>1],$result['recentCounts']);
+            test_assert_true(!str_contains(json_encode($result,JSON_THROW_ON_ERROR),str_repeat('2',24)));
+            test_assert_same($snapshot,file_get_contents($file));
         } finally {platform_journal_cleanup($root,$file);}
     },
     'lookup returns one safe saved record without touching bytes or revealing other references' => static function (): void {

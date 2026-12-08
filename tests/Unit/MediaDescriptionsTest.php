@@ -12,6 +12,25 @@ function media_description_input(array $context,array $values=[]):array
     $out=[];foreach($context['rows'] as $row)$out[$row['id']]=['digest'=>$row['digest'],'before'=>(string)($row['before']??''),'value'=>$values[$row['id']]??$row['value']];return $out;
 }
 return [
+ 'Media worksheet filters saved defaults before paging while preserving independently selected images' => static function():void{
+  with_media_descriptions(static function($f,$s):void{
+   for($n=1;$n<=26;$n++)$f->seed('Batch '.$n.'.webp','');
+   $described=$f->seed('Batch written.webp','0');
+   $f->seed('Other.webp','');
+   $f->seed('Foreign batch.webp','',11);
+   $original=$f->state();
+   $first=$s->workspace(1,10,7,'Batch',selected:[$described['id']],defaultDescription:'blank');
+   test_assert_same(24,count($first['assets']));
+   test_assert_same([$described['id']],array_column($first['selected'],'id'));
+   test_assert_true(!in_array($described['id'],array_column($first['assets'],'id'),true));
+   $older=$s->workspace(1,10,7,'Batch',$first['nextBefore'],defaultDescription:'blank');
+   test_assert_same(2,count($older['assets']));
+   test_assert_same([$described['id']],array_column($s->workspace(1,10,7,'Batch',defaultDescription:'written')['assets'],'id'));
+   test_assert_throws(fn()=>$s->workspace(1,10,7,defaultDescription:'foreign'),DomainException::class);
+   test_assert_same($original,$f->state());
+  });
+ },
+
  'description batches update only exact defaults and record one atomic historical receipt'=>static function():void{
   with_media_descriptions(static function($f,$s):void{$a=$f->seed();$b=$f->seed('Garden.webp','Old garden.');$before=$f->state();$fileHashes=[];foreach(glob($f->root.'/uploads/service-10/*') as $p)$fileHashes[$p]=hash_file('sha256',$p);$c=$s->capture(1,10,7,[$a['id'],$b['id']]);$input=media_description_input($c,[$a['id']=>'0',$b['id']=>'']);$review=$s->review(1,10,7,$input);$r=$s->apply(1,10,7,$input,$review['fingerprint'],str_repeat('a',64),true);test_assert_same(false,$r['replayed']);test_assert_same('0',$r['receipt']['rows'][0]['after']);test_assert_same(null,$r['receipt']['rows'][1]['after']);$after=$f->state();test_assert_same(1,$after['operations']);test_assert_same(1,$after['descriptionAudits']);foreach(['events','jobs','revisions','articles','article_revisions','products','product_audits','files'] as $k)test_assert_same($before[$k],$after[$k]);foreach($fileHashes as $p=>$hash)test_assert_same($hash,hash_file('sha256',$p));$receipt=$s->receipt(1,10,7,str_repeat('a',64));test_assert_same(true,$receipt['comparison'][0]['matches']);test_assert_same(true,$receipt['comparison'][1]['matches']);test_assert_same($after,$f->state());});
  },

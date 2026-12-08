@@ -78,6 +78,12 @@ class BuilderController
             return $this->app->redirect('/services/' . $request->route('id'));
         }
 
+        $context['builderPageSearch'] = \App\Services\DashboardServiceSearch::query($request->input('page_search'));
+        /** @var mixed $pageQuality */
+        $pageQuality = $request->input('page_quality');
+        $context['builderPageQuality'] = is_string($pageQuality) && in_array($pageQuality, ['blocked','warnings','ready'], true)
+            ? $pageQuality : '';
+
         $context['text_style_choices'] = $this->app->builder()->textStyleChoices($context['website']);
         $context['available_google_fonts'] = array_keys($this->app->builder()->availableGoogleFonts($context['website']));
         $context['builder_content_export_allowed'] = !array_key_exists(CustomerSupportGrants::SESSION_KEY, $_SESSION ?? [])

@@ -20,6 +20,35 @@ for(const[width,theme]of[[390,'light'],[1440,'dark']])test(`native description b
  const e=await environment(t,width,theme),a=await seed(e,'Workshop.webp','Before workshop.'),b=await seed(e,'Garden.webp','Before garden.');const before=await e.control({op:'state'});await e.page.goto(e.origin+'/services/10/media');const entry=e.page.getByRole('link',{name:'Review descriptions for existing images (new tab)',exact:true});assert.equal(await entry.getAttribute('target'),'_blank');const original=e.page;const[workbench]=await Promise.all([e.context.waitForEvent('page'),keyboard(e.page,entry)]);e.page=workbench;await e.page.getByRole('heading',{name:'Choose up to 24 existing images',exact:true}).waitFor();assert.equal(await e.page.evaluate(()=>window.opener),null);assert.equal(original.isClosed(),false);for(const asset of[a,b])await check(e.page,e.page.getByRole('checkbox',{name:asset.name,exact:true}));await keyboard(e.page,e.page.getByRole('button',{name:'Edit selected descriptions',exact:true}));await e.page.getByRole('heading',{name:'Edit the captured defaults',exact:true}).waitFor();const image=e.page.locator('.description-card img').first();await image.waitFor();assert.equal(await image.evaluate(i=>i.complete&&i.naturalWidth>=100),true);const photo=await e.context.request.get(e.origin+'/services/10/media/'+a.id+'/image');assert.equal(photo.status(),200);assert.equal(photo.headers()['content-type'],'image/webp');assert.equal(createHash('sha256').update(await photo.body()).digest('hex'),createHash('sha256').update(readFileSync(resolve(root,'public/assets/builder-demos/studio-hero-thumb.webp'))).digest('hex'));
  await review(e,[a,b],['0','']);assert.deepEqual(await e.control({op:'state'}),before,'choosing/editing/reviewing does not write');assert.match(await e.page.locator('main').innerText(),/Before workshop/);assert.match(await e.page.locator('main').innerText(),/Blank \(decorative default\)/);const count=e.posts.length;await keyboard(e.page,e.page.getByRole('button',{name:'Apply reviewed descriptions',exact:true}));assert.equal(e.posts.length,count,'native confirmation prevents apply POST');assert.equal(await e.page.getByRole('checkbox').evaluate(el=>el.validity.valueMissing),true);await appearance(e,'review',theme==='dark'?200:100);const result=await apply(e);assert.equal(result.status(),303);await e.page.getByRole('heading',{name:'Image description request recorded',exact:true}).waitFor();const after=await e.control({op:'state'});assert.equal(after.assets.find(r=>r.id===a.id).alt_text,'0');assert.equal(after.assets.find(r=>r.id===b.id).alt_text,null);assert.equal(after.operations,1);assert.equal(after.descriptionAudits,1);preserved(before,after);await appearance(e,'receipt',theme==='dark'?200:100);const photoAfter=await e.context.request.get(e.origin+'/services/10/media/'+a.id+'/image');assert.deepEqual(await photoAfter.body(),await photo.body());
 });
+test('blank and written default filters keep selected images and do not edit them',async t=>{
+ const e=await environment(t,320,'dark'),{page,origin,control}=e;
+ const blank=await seed(e,'Blank.webp',''),written=await seed(e,'Written.webp','0');
+ const original=await control({op:'state'});
+ await page.goto(origin+base);
+ await check(page,page.getByRole('checkbox',{name:written.name,exact:true}));
+ const filter=page.getByLabel('Default description',{exact:true});
+ await tabTo(page,filter);assert.equal(await filter.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
+ await filter.selectOption('blank');
+ await keyboard(page,page.getByRole('button',{name:'Find images',exact:true}));
+ await page.getByRole('status').filter({hasText:'1 selected on this website.'}).waitFor();
+ assert.equal(await filter.inputValue(),'blank');
+ assert.equal(await page.getByRole('checkbox',{name:written.name,exact:true}).count(),0);
+ await check(page,page.getByRole('checkbox',{name:blank.name,exact:true}));
+ await filter.selectOption('written');
+ await keyboard(page,page.getByRole('button',{name:'Find images',exact:true}));
+ await page.getByRole('status').filter({hasText:'2 selected on this website.'}).waitFor();
+ assert.equal(await filter.inputValue(),'written');
+ assert.equal(await page.getByRole('checkbox',{name:blank.name,exact:true}).count(),0);
+ assert.equal(await page.getByRole('checkbox',{name:written.name,exact:true}).isChecked(),true);
+ await appearance(e,'default-filters');
+ await keyboard(page,page.getByRole('button',{name:'Edit selected descriptions',exact:true}));
+ await page.getByRole('heading',{name:'Edit the captured defaults',exact:true}).waitFor();
+ assert.equal(await page.getByLabel('Default description for '+written.name,{exact:true}).inputValue(),'0');
+ assert.equal(await page.getByLabel('Default description for '+blank.name,{exact:true}).inputValue(),'');
+ assert.deepEqual(await control({op:'state'}),original);
+ const invalid=await e.context.request.get(origin+base+'?default_description%5B%5D=blank');assert.equal(invalid.status(),422);
+});
+
 test('native multibyte validation retains full input and Edit preserves both captured rows',async t=>{
  const e=await environment(t),a=await seed(e,'One.webp','Old one.'),b=await seed(e,'Two.webp','Old two.');await choose(e,[a,b]);const bad='界'.repeat(86);await e.page.getByLabel('Default description for '+a.name,{exact:true}).fill(bad);await e.page.getByLabel('Default description for '+b.name,{exact:true}).fill('Keep this pending value.');await keyboard(e.page,e.page.getByRole('button',{name:'Review description changes',exact:true}));await e.page.getByRole('alert').waitFor();assert.equal(await e.page.getByLabel('Default description for '+a.name,{exact:true}).inputValue(),bad);assert.equal(await e.page.getByLabel('Default description for '+b.name,{exact:true}).inputValue(),'Keep this pending value.');assert.equal((await e.control({op:'state'})).operations,0);await review(e,[a,b],['界'.repeat(85),'Keep this pending value.']);const digest=await e.page.locator(`input[name="rows[${a.id}][digest]"]`).first().inputValue();await keyboard(e.page,e.page.getByRole('button',{name:'Edit these descriptions',exact:true}));await e.page.getByRole('heading',{name:'Edit the captured defaults',exact:true}).waitFor();assert.equal(await e.page.getByLabel('Default description for '+a.name,{exact:true}).inputValue(),'界'.repeat(85));assert.equal(await e.page.locator(`input[name="rows[${a.id}][digest]"]`).inputValue(),digest);await review(e,[a,b],['界'.repeat(85),'Keep this pending value.']);await apply(e);await e.page.getByRole('heading',{name:'Image description request recorded',exact:true}).waitFor();assert.equal((await e.control({op:'state'})).assets.find(r=>r.id===a.id).alt_text,'界'.repeat(85));
 });

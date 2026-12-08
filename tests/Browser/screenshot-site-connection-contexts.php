@@ -41,6 +41,11 @@ function screenshot_site_connection_screens(): array
         $action('check');
         $fixture->advance(901);
         $stale = $screen();
+        $recordId = (int) $fixture->pdo->query("SELECT MAX(id) FROM site_connection_operations WHERE operation='check'")->fetchColumn();
+        [$recordStatus, , $record] = $fixture->dispatch('GET', $path, [], ['review_check' => (string) $recordId]);
+        if ($recordStatus !== 200 || !str_contains($record, 'Saved connection check #' . $recordId)) {
+            throw new RuntimeException('The saved connection record did not render its exact private view.');
+        }
         $fixture->pdo->commitFault = 'after';
         // action() reads the current workspace once before the check's start transaction.
         $fixture->pdo->commitFaultAt = $fixture->pdo->commitCalls + 2;
@@ -58,6 +63,7 @@ function screenshot_site_connection_screens(): array
             'prepared' => $state($prepared), 'completed' => $state($completed), 'stale-failure' => $state($stale),
             'uncertain' => $state($uncertain), 'held' => $state($held), 'missing-domain' => $state($missing),
             'unavailable' => $state($unavailable, 'customer/site-connection-unavailable'),
+            'saved-record' => $state($record, 'customer/site-connection-record'),
         ]];
     } finally { $fixture->close(); }
 }

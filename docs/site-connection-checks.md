@@ -122,3 +122,12 @@ file, the latest result lists any steps that changed status since the previous
 saved check. The comparison is hidden while an attempt is unsettled or the
 service is held. Replacing the file starts a new comparison history for that
 file. These are stored observations only; opening the page runs no new check.
+
+When supported by the current TLS library, a successful HTTPS step saves the
+expiration timestamp of the leaf certificate actually presented during that
+check. It retains no PEM, chain, fingerprint or issuer data. A file check can
+still fail even if the HTTPS connection and observed expiration are trustworthy.
+If the date cannot be extracted, the normal verification result remains
+unchanged and no date is invented. This is a dated observation, not a guarantee
+that the same certificate will be served later or that saved renewal records
+were updated.
