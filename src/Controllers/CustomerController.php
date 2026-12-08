@@ -343,14 +343,16 @@ class CustomerController
         $sum = 0;
         $lines = ['Recorded invoice lines:'];
         foreach ($rows as $item) {
-            $amount = $this->savedInvoiceCents($item['amount']);
+            $recordedAmount = $item['amount'] ?? null;
+            if (!is_string($recordedAmount)) { return []; }
+            $amount = $this->savedInvoiceCents($recordedAmount);
             // Do not allow a saved label to introduce a new receipt line or direction control.
             $label = trim(preg_replace('/[\p{C}\p{Z}]+/u', ' ', (string) $item['description']) ?? '');
             if ($amount === null || $label === '' || mb_strlen($label, 'UTF-8') > 255) {
                 return [];
             }
             $sum += $amount;
-            $lines[] = '- ' . $label . ': ' . $item['amount'] . ' ' . $currency;
+            $lines[] = '- ' . $label . ': ' . $recordedAmount . ' ' . $currency;
         }
         return $sum === $total ? $lines : [];
     }
