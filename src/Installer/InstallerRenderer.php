@@ -64,6 +64,7 @@ class InstallerRenderer
             'BACKUP_OFFSITE_ENCRYPTION_KEY=' . $this->quote($values['backup_offsite_encryption_key']),
             'BACKUP_OFFSITE_SFTP_HOST=' . $this->quote($values['backup_offsite_sftp_host']),
             'BACKUP_OFFSITE_SFTP_PORT=' . $values['backup_offsite_sftp_port'],
+            'BACKUP_OFFSITE_SFTP_KNOWN_HOSTS=' . $this->quote(is_string($values['backup_offsite_sftp_known_hosts'] ?? null) ? $values['backup_offsite_sftp_known_hosts'] : ''),
             'BACKUP_OFFSITE_SFTP_USER=' . $this->quote($values['backup_offsite_sftp_user']),
             'BACKUP_OFFSITE_SFTP_PASSWORD=' . $this->quote($values['backup_offsite_sftp_password']),
             'BACKUP_OFFSITE_SFTP_REMOTE_PATH=' . $this->quote($values['backup_offsite_sftp_remote_path']),
