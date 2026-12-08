@@ -29,6 +29,7 @@ class InstallerConfig
      */
     public function fromEnvironment(): array
     {
+        $backupKnownHosts = getenv('INSTALLER_BACKUP_OFFSITE_SFTP_KNOWN_HOSTS');
         return $this->normalize([
             'quickstart' => getenv('INSTALLER_QUICKSTART') === '1',
             'quickstart_php_backend' => getenv('INSTALLER_QUICKSTART_PHP_BACKEND') ?: 'modphp',
@@ -58,6 +59,7 @@ class InstallerConfig
             'backup_offsite_encryption_key' => (string) (getenv('INSTALLER_BACKUP_OFFSITE_ENCRYPTION_KEY') ?: ''),
             'backup_offsite_sftp_host' => (string) (getenv('INSTALLER_BACKUP_OFFSITE_SFTP_HOST') ?: ''),
             'backup_offsite_sftp_port' => (string) (getenv('INSTALLER_BACKUP_OFFSITE_SFTP_PORT') ?: ''),
+            'backup_offsite_sftp_known_hosts' => is_string($backupKnownHosts) ? $backupKnownHosts : '',
             'backup_offsite_sftp_user' => (string) (getenv('INSTALLER_BACKUP_OFFSITE_SFTP_USER') ?: ''),
             'backup_offsite_sftp_password' => (string) (getenv('INSTALLER_BACKUP_OFFSITE_SFTP_PASSWORD') ?: ''),
             'backup_offsite_sftp_remote_path' => (string) (getenv('INSTALLER_BACKUP_OFFSITE_SFTP_REMOTE_PATH') ?: ''),
@@ -135,6 +137,7 @@ class InstallerConfig
             'backup_offsite_encryption_key' => trim((string) ($input['backup_offsite_encryption_key'] ?? '')),
             'backup_offsite_sftp_host' => trim((string) ($input['backup_offsite_sftp_host'] ?? '')),
             'backup_offsite_sftp_port' => (int) $this->string($input, 'backup_offsite_sftp_port', '22'),
+            'backup_offsite_sftp_known_hosts' => trim((string) ($input['backup_offsite_sftp_known_hosts'] ?? '')),
             'backup_offsite_sftp_user' => trim((string) ($input['backup_offsite_sftp_user'] ?? '')),
             'backup_offsite_sftp_password' => trim((string) ($input['backup_offsite_sftp_password'] ?? '')),
             'backup_offsite_sftp_remote_path' => $this->string($input, 'backup_offsite_sftp_remote_path', '/unified-hosting-backups'),

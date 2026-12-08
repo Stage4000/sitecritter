@@ -23,3 +23,15 @@ Migration `089_store_stock_count_operations.sql` adds one InnoDB receipt ledger.
 The batch shares the existing Store owner-write guard and lock order, with compare-and-set updates for each changed option. Compatible per-option `store.variant_draft_saved` audit events and the immutable receipt commit in the same transaction. Fresh authority is checked for apply and replay. Invalid storage engines, an ambient transaction, stale ownership, malformed receipts and unverified transaction outcomes fail closed.
 
 Safe local verification uses the existing synthetic SQL fixtures, isolated off-network browser adapters and screenshot display DTOs. These are not native MariaDB proof or a hosting/pilot admission result. `tests/Integration/StoreStockCountTransactionTest.php` requires an explicitly owned disposable MariaDB fixture and otherwise refuses before connecting; the existing isolated GitHub Backend profiles provide the native transaction and worker-contention checks. No native daemon, migration against application data, provider operation, checkout activation or deployment is needed for local verification.
+
+## Find affected products first
+
+Products can be filtered by a sold-out or low-stock **available option** across
+saved drafts, without opening every product. Low stock uses the site's current
+saved threshold, and zero is handled by the sold-out filter. Products with
+no options or only unavailable matching options do not qualify. Product-level
+availability and name/SKU remain independent filters. Filtered paging, return
+from the product editor, and matching product CSV use the same saved criteria.
+The matching-options link opens the existing option list with that stock
+filter. No stock changes, publication, sales or checkout availability are
+implied.

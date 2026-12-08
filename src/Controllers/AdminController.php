@@ -516,13 +516,24 @@ class AdminController
 
         $id = (int) $service['id'];
         $checked = BuilderService::usesCheckedReleases($this->app, $id);
+        $offsiteReview = (new \App\Services\OffsiteBackupReview($this->app))->forService($id);
+        $localBackupVerification = null;
+        if ($offsiteReview !== null) {
+            $backupReference = \App\Services\PlatformSuperAdmin::id($request->input('verify_saved_backup'));
+            if ($backupReference !== null) {
+                $localBackupVerification = \App\Services\OffsiteBackupSource::reviewLocal(
+                    (string) $this->app->config('paths.backups', ''), $id, $backupReference, (array) ($service['backups'] ?? [])
+                );
+            }
+        }
         return $this->app->render('admin/service-detail', [
             'service' => $service,
             'legacyBackupRestoreBlocked' => $checked || $this->app->backups()->hasCheckedReleaseHistory($id),
             'checkedReleaseBinding' => $checked,
             'initialWaiverInvoice' => $this->app->billing()->initialWaiverCandidate($id),
             'selectedCheckedRelease' => $checked ? $this->app->backups()->selectedCheckedRelease($id) : null,
-            'offsiteCopyReview' => (new \App\Services\OffsiteBackupReview($this->app))->forService($id),
+            'offsiteCopyReview' => $offsiteReview,
+            'localBackupVerification' => $localBackupVerification,
         ])->withHeaders(['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer']);
     }
 
@@ -806,16 +817,55 @@ class AdminController
         return $this->app->redirect('/admin/services/' . $request->route('id'));
     }
 
+    /** @psalm-api Dispatcher entry point for the authorized Jobs page. */
     public function jobs(Request $request): Response
     {
+        $this->app->auth()->refreshUser();
         $guard = $this->requireAdmin();
         if ($guard instanceof Response) {
             return $guard;
         }
 
+        $statuses = ['queued'=>'Queued', 'running'=>'Running', 'completed'=>'Completed', 'failed'=>'Failed'];
+        $status = $request->input('job_status', '');
+        /** @var mixed $reference */
+        $reference = $request->input('job', '');
+        $id = null;
+        $notice = '';
+        if (!is_string($status) || ($status !== '' && !isset($statuses[$status]))) {
+            $status = '';
+            $notice = 'Choose a job status from the list.';
+        }
+        if ($reference !== '') {
+            if (is_string($reference) && strlen($reference) <= 24
+                && preg_match('/\A#?([1-9][0-9]{0,18})\z/D', trim($reference), $match) === 1) {
+                $parsed = filter_var($match[1], FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+                $id = $parsed === false ? null : $parsed;
+            }
+            if ($id === null) { $notice = 'Enter a positive job number, for example #125.'; }
+        }
+
+        $jobs = [];
+        if ($notice === '') {
+            // The queue list reads bounded operational metadata, not payloads or raw errors.
+            $where = [];
+            if ($status !== '') { $where[] = 'status = :status'; }
+            if ($id !== null) { $where[] = 'id = :id'; }
+            $statement = $this->app->db()->pdo()->prepare(
+                'SELECT id,type,status,attempts,max_attempts,reserved_by,updated_at FROM jobs'
+                . ($where === [] ? '' : ' WHERE ' . implode(' AND ', $where))
+                . ' ORDER BY id DESC LIMIT 50'
+            );
+            if ($status !== '') { $statement->bindValue('status', $status, PDO::PARAM_STR); }
+            if ($id !== null) { $statement->bindValue('id', $id, PDO::PARAM_INT); }
+            $statement->execute();
+            $jobs = $statement->fetchAll(PDO::FETCH_ASSOC);
+        }
+
         return $this->app->render('admin/jobs', [
-            'jobs' => $this->app->queue()->recent(50),
-        ]);
+            'jobs' => $jobs,
+            'jobStatuses' => $statuses, 'jobStatus' => $status, 'jobReference' => $id, 'jobNotice' => $notice,
+        ], $notice === '' ? 200 : 422)->withHeaders(['Cache-Control'=>'private, no-store']);
     }
 
     /**

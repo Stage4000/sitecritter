@@ -31,17 +31,28 @@ final class BuilderRedirectPublication
         $context['releases'] = $q->fetchAll(PDO::FETCH_ASSOC);
         $context['suggestions'] = [];
         $context['selected_error'] = null;
+        $context['selected_page_bindings'] = null;
         if ($context['redirect_state']['selected_release_id'] !== null) {
             try {
                 $selected = $this->release($site, (string) $context['redirect_state']['selected_release_id']);
+                /** @var array{pages:list<array{page_id:int,revision_id:int,path:string}>} $manifest */
                 $manifest = json_decode($selected['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+                /** @var array{pages:list<array{id:int|string,slug:string}>} $website */
+                $website = $context['website'];
+                /** @var array<int,array{path:string,revision:int}> $selectedPages */
+                $selectedPages = [];
                 foreach ($manifest['pages'] as $published) {
-                    foreach ($context['website']['pages'] as $page) {
-                        if ((int) $published['page_id'] === (int) $page['id'] && $published['path'] !== $page['slug']) {
-                            $context['suggestions'][] = $published['path'] . ' -> ' . $page['slug'];
-                        }
+                    $selectedPages[$published['page_id']] = [
+                        'path' => $published['path'], 'revision' => $published['revision_id'],
+                    ];
+                }
+                foreach ($website['pages'] as $page) {
+                    $binding = $selectedPages[(int) $page['id']] ?? null;
+                    if ($binding !== null && $binding['path'] !== $page['slug']) {
+                        $context['suggestions'][] = $binding['path'] . ' -> ' . $page['slug'];
                     }
                 }
+                $context['selected_page_bindings'] = $selectedPages;
             } catch (RuntimeException $error) {
                 // Refuse serving corrupt bytes, but keep recovery to a prior verified release reachable.
                 $context['selected_error'] = $error->getMessage();

@@ -105,3 +105,12 @@ synthetic contact alert. It uses the same fixed subject and plain-text formatter
 as delivery, but never loads customer submissions, sends mail, queues work, or
 saves settings. It does not test deliverability. Contacts and message text in the
 sample are fictional; actual alerts can contain the visitor's contact details.
+
+## Finding interrupted handoffs
+
+**Failed or unconfirmed alerts** includes notices whose recorded handoff began
+at least 15 minutes ago and still has no result. A fresh handoff does not count
+yet. The same database-clock cutoff is used for folder counts, review results,
+the detail return link, and this filter's CSV export. This is a read-only
+triage signal; it does not change delivery status, clear a claim, resend mail,
+or make an unconfirmed handoff safe to retry.

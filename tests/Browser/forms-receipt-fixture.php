@@ -163,6 +163,11 @@ try {
                     VALUES (27,20,10,1,'fixture@example.test',1,'unknown',NOW(),NOW()),
                     (28,20,10,1,'fixture@example.test',1,'failed_preflight',NOW(),NOW())");
             }
+            if ($input['seedInterruptedAlert'] ?? false) {
+                $database->exec("INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,attempts,created_at,updated_at)
+                    VALUES (27,20,10,1,'fixture@example.test',1,'sending',1,NOW(),'2000-01-01 00:00:00'),
+                    (26,20,10,1,'fixture@example.test',1,'sending',1,NOW(),'2099-01-01 00:00:00')");
+            }
             if ($input['seedReadOnlyRetryCases'] ?? false) {
                 $database->exec("UPDATE form_delivery_intents SET recipient='sample-recipient@example.test' WHERE submission_id=28");
                 $database->exec("INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,attempts,created_at,updated_at)

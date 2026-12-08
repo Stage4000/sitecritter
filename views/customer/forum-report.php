@@ -54,7 +54,7 @@ $submittedDecision = match ($submittedAction) {
         <section class="card card-body mb-4" aria-labelledby="forum-report-issue">
             <h2 class="h5" id="forum-report-issue">Reported issue</h2>
             <p><?= $currentStatus ? 'Current saved status' : 'Last known saved status' ?> <span class="badge <?= $resolved ? 'text-bg-secondary' : 'text-bg-primary' ?>"><?= $resolved ? 'Resolved' : 'Open' ?></span></p>
-            <p class="text-body-secondary">Reported <?= e($report['created_at']) ?></p>
+            <p class="text-body-secondary">Report #<?= (int) $report['id'] ?> · Reported <?= e($report['created_at']) ?></p>
             <p class="forum-description mb-0"><?= e($report['reason']) ?></p>
             <?php if ((int) $report['reported_revision'] !== (int) $report['thread_revision']): ?><p class="mt-3 mb-0">The thread has changed since this report was saved.</p><?php endif; ?>
         </section>

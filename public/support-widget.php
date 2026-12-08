@@ -20,9 +20,10 @@ try {
     echo 'Support is currently unavailable.';exit;
 }
 ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</title><link rel="stylesheet" href="/support/support.css?v=visitor-intake-1"><style nonce="<?=$nonce?>">header{background:<?=$color?>;color:<?=$ink?>}</style></head>
+<title><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</title><link rel="stylesheet" href="/support/support.css?v=visitor-offline-1"><style nonce="<?=$nonce?>">header{background:<?=$color?>;color:<?=$ink?>}</style></head>
 <body class="site-support-visitor" data-parent-origin="<?=htmlspecialchars($site['origin'],ENT_QUOTES,'UTF-8')?>" data-recovery-days="<?=(int)$site['recovery_days']?>"><a class="support-skip" href="#support-main">Skip to support</a><header><h1><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</h1><button id="close-embed" type="button" hidden>Close support</button></header>
 <p id="status" role="status" aria-live="polite">Send a message. Your conversation is also saved as a support ticket.</p>
+<p id="connection-status" class="support-hint support-connection-status" role="status" aria-live="polite" aria-atomic="true"></p>
 <noscript><p class="support-widget-note">Turn on JavaScript to send a message or reopen a saved conversation.</p></noscript>
 <main id="support-main" class="support-widget-main" tabindex="-1"><section><h2 id="conversation-topic" hidden></h2><p id="visitor-ticket-state" class="support-hint" aria-live="polite" aria-atomic="true" hidden></p><div id="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
 <form id="message-form" aria-label="Message support"><label id="subject-label">Topic <input id="subject" maxlength="160" required></label>
@@ -63,4 +64,4 @@ try {
 </details>
 <?php endif ?>
 <button id="new" type="button">Start a different conversation</button></section></main>
-<script src="/support/widget.js?v=recovery-enrollment-1" type="module"></script></body></html>
+<script src="/support/widget.js?v=visitor-offline-1" type="module"></script></body></html>

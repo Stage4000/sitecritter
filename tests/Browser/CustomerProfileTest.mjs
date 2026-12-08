@@ -231,7 +231,8 @@ test('billing cards keep each service link and payment action attached to the ma
     assert.equal(await destination.evaluate(el => document.activeElement === el), true);
     assert.equal(await history.getByRole('link', { name: 'Workshop mail', exact: true }).getAttribute('href'), '/services/11');
     assert.equal(await history.getByRole('button', { name: 'Pay with Stripe' }).count(), 0);
-    assert.equal(await unresolved.getByRole('link').count(), 0);
+    assert.equal(await unresolved.locator('a[href^="/services/"]').count(), 0, 'An ambiguous invoice has no guessed service link');
+    assert.equal(await unresolved.getByRole('link', {name:'Review charges for invoice #203',exact:true}).getAttribute('href'),'/billing/invoices/203');
     assert.equal(await unpaid.getByRole('button', { name: 'Pay with Stripe' }).evaluate(el => el.form.elements.invoice_id.value), '201');
     assert.equal(await unresolved.getByRole('button', { name: 'Pay with Stripe' }).evaluate(el => el.form.elements.invoice_id.value), '203');
     assert.equal(posts.length, 0);
