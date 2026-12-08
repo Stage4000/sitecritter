@@ -90,8 +90,8 @@ class BillingService
                 }
             }
 
-            // Serialize final admission with product retirement. An order that has
-            // not reserved the active offer cannot proceed after it leaves sale.
+            // Serialize final admission with edits and retirement. An order
+            // must use the same purchase terms on both sides of this lock.
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $available = $pdo->prepare('SELECT pl.*, p.service_type
                 FROM products p INNER JOIN plans pl ON pl.product_id = p.id
@@ -101,10 +101,20 @@ class BillingService
             if (!is_array($lockedPlan)) {
                 throw new RuntimeException('The selected plan is not available.');
             }
+            $changed = 'The selected plan changed. Review the current details and try again.';
+            try {
+                $lockedPrice = RecurringPrice::forOrder($lockedPlan, $quantity);
+            } catch (RuntimeException $error) {
+                throw new RuntimeException($changed, 0, $error);
+            }
+            if ($lockedPrice !== $price || $lockedPlan['currency'] !== $plan['currency']
+                || $lockedPlan['service_type'] !== $plan['service_type']
+                || ($lockedPlan['billing_model'] ?? null) !== ($plan['billing_model'] ?? null)) {
+                throw new RuntimeException($changed);
+            }
             $rawOnly = $rawPilot->restricted($lockedPlan);
             if ($rawOnly) {
-                if ($quantity !== null || $parentServiceId !== null
-                    || RecurringPrice::forOrder($lockedPlan, null) !== $price || $lockedPlan['currency'] !== $plan['currency']) {
+                if ($quantity !== null || $parentServiceId !== null) {
                     throw new RuntimeException('The selected hosting plan changed or is not available.');
                 }
                 $rawPilot->assertMayOrder($pdo, $lockedPlan, $customerId, $lock);
