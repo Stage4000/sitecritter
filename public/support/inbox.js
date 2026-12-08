@@ -74,7 +74,10 @@ async function loadInbox(){
  $('inbox-empty').hidden=result.tickets.length>0||Boolean(inboxSearch);
  $('inbox-empty').textContent=inboxBefore?(inboxOrder==='activity'?'No more tickets match this filter.':'No older tickets match this filter.'):'No tickets match this filter.';
  const last=result.tickets.at(-1);
- nextInboxBefore=result.tickets.length===100?{before:last.id,...(inboxOrder==='activity'?{before_activity:last.updated_at}:{})}:0;
+ // Old API responses did not include a cursor; retain compatibility during a staged deploy.
+ nextInboxBefore=result.next===undefined
+  ?(result.tickets.length===100?{before:last.id,...(inboxOrder==='activity'?{before_activity:last.updated_at}:{})}:0)
+  :(result.next||0);
  $('older-tickets').disabled=!nextInboxBefore;$('newest-tickets').disabled=!inboxBefore;
  $('older-tickets').textContent=inboxOrder==='activity'?'Next page':'Older tickets';
  $('newest-tickets').textContent=inboxOrder==='activity'?'First page':'Newest tickets';

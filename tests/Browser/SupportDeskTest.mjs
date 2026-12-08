@@ -1472,6 +1472,24 @@ test('my assignment queue pages combine with status and subject search while ret
  assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
 
+test('a full last Support page disables forward navigation in both orders',{timeout:30000},async t=>{
+ const {agent,origin,fixture,context}=await environment(t,390);fixture('activity-tickets-exact');
+ const base=origin+'/support-api.php?action=inbox&workspace=1&search=Activity';
+ await agent.goto(origin+'/support/?workspace=1');
+ const queue=agent.locator('#inbox button'),order=agent.getByLabel('Ticket order',{exact:true});
+ await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===100);
+ assert.equal(await agent.getByRole('button',{name:'Older tickets',exact:true}).isDisabled(),true);
+ const created=(await (await context.request.get(base)).json());
+ assert.equal(created.tickets.length,100);assert.equal(created.next,null);
+ await order.selectOption('activity');
+ await agent.getByRole('button',{name:'Filter tickets',exact:true}).press('Enter');
+ await agent.getByRole('button',{name:'Next page',exact:true}).waitFor();
+ assert.match(await queue.first().textContent(),/Activity ticket 0 ·/);
+ assert.equal(await agent.getByRole('button',{name:'Next page',exact:true}).isDisabled(),true);
+ const active=(await (await context.request.get(base+'&order=activity')).json());
+ assert.equal(active.tickets.length,100);assert.equal(active.next,null);
+});
+
 test('latest activity promotes an older ticket, pages through timestamp ties and preserves a reply draft',{timeout:30000},async t=>{
  const {agent,origin,fixture,context}=await environment(t,390);fixture('activity-tickets');
  await agent.addInitScript(()=>{const interval=window.setInterval.bind(window);window.setInterval=(callback,delay,...args)=>delay===5000?0:interval(callback,delay,...args)});
@@ -1488,6 +1506,8 @@ test('latest activity promotes an older ticket, pages through timestamp ties and
  await agent.waitForFunction(()=>document.querySelector('#inbox button')?.textContent.includes('Activity ticket 0 ·'));
  const first=await queue.evaluateAll(rows=>rows.map(r=>r.dataset.ticketId));
  assert.equal(first.length,100);
+ const firstPage=await (await context.request.get(base+'&order=activity')).json();
+ assert.deepEqual(firstPage.next,{before:Number(first[99]),before_activity:Number(firstPage.tickets[99].updated_at)});
  await agent.getByRole('button',{name:'Next page',exact:true}).press('Enter');
  await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===21);
  const second=await queue.evaluateAll(rows=>rows.map(r=>r.dataset.ticketId));

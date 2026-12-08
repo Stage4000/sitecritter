@@ -299,6 +299,8 @@ try {
     $unread=$desk->inbox(1,Actor::agent(1),PHP_INT_MAX,'pending','Reading MariaDB','mine','unread');
     test_assert_same(100,count($unread));test_assert_same(array_reverse(array_slice($readingIds,0,100)),array_map('intval',array_column($unread,'id')));
     test_assert_same([], $desk->inbox(1,Actor::agent(1),(int)$unread[99]['id'],'pending','Reading MariaDB','mine','unread'));
+    $exactPage=$desk->inboxPage(1,Actor::agent(1),PHP_INT_MAX,'pending','Reading MariaDB','mine','unread','activity');
+    test_assert_same(100,count($exactPage['tickets']));test_assert_same(null,$exactPage['next']);
     $read=$desk->inbox(1,Actor::agent(1),PHP_INT_MAX,'pending','Reading MariaDB','mine','read');
     test_assert_same(array_reverse(array_slice($readingIds,-21)),array_map('intval',array_column($read,'id')));
     test_assert_same(100,count($desk->inbox(1,Actor::agent(4),PHP_INT_MAX,'pending','Reading MariaDB','','unread')));
