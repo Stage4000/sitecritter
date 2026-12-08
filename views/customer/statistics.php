@@ -112,8 +112,36 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
         <?php endif; ?>
     </nav>
     <p class="stats-dates"><?= e($period->start->format('d M Y')) ?> – <?= e($period->end->format('d M Y')) ?> · <?= e($period->timezone) ?> calendar days (1–31 completed days). Reporting timezone is not a saved site setting.<br>Previous period: <?= e($period->previousStart->format('d M Y')) ?> – <?= e($period->start->modify('-1 day')->format('d M Y')) ?>.<br>Last update: <?= $report['updated'] === null ? 'Not available' : e($report['updated']) . ' (UTC)' ?> · Sampling: <?= $savedPilot ? 'Not supplied' : ($state === 'unavailable' ? 'Unknown' : 'None in this contract') ?></p>
+    <?php
+    $missingPeriods = [];
+    if (!$blankChart) {
+        foreach (['Selected period' => $report['daily'], 'Previous period' => $previousDaily] as $label => $rows) {
+            $missingDates = [];
+            foreach ($rows as $day) {
+                if ($day['views'] === null) { $missingDates[] = $day['date']; }
+            }
+            if ($missingDates !== []) { $missingPeriods[$label] = $missingDates; }
+        }
+    }
+    ?>
     <section class="stats-state" aria-labelledby="statistics-status">
         <h2 id="statistics-status"><?= e($stateTitle) ?></h2>
+        <?php if ($missingPeriods !== []): ?>
+            <details class="mt-1">
+                <summary>See dates without verified totals</summary>
+                <p>These dates use <?= e($period->timezone) ?>. A missing total does not mean zero traffic.</p>
+                <?php foreach ($missingPeriods as $label => $missingDates): ?>
+                    <div class="mt-2 mb-2">
+                        <h3 class="h6 mb-1"><?= e($label) ?></h3>
+                        <ul class="list-inline mb-0" aria-label="<?= e($label . ' dates without verified totals') ?>">
+                            <?php foreach ($missingDates as $date): ?>
+                                <li class="list-inline-item my-1"><time datetime="<?= e($date) ?>"><?= e($date) ?></time></li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </div>
+                <?php endforeach; ?>
+            </details>
+        <?php endif; ?>
         <p><?= e($stateText) ?></p>
         <?php if ($state === 'savedZoneMismatch' && isset($statisticsSourceZone)): ?>
             <p><a href="/services/<?= e($site['id']) ?>/statistics?<?= e(http_build_query(['timezone'=>$statisticsSourceZone], '', '&', PHP_QUERY_RFC3986)) ?>">Show the last 7 days in <?= e($statisticsSourceZone) ?></a></p>
