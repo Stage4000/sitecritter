@@ -984,10 +984,13 @@ class AdminController
     /** @psalm-api Dispatcher entry point for GET /admin/registrar-holds. */
     public function registrarHoldQueue(Request $request): Response
     {
-        $this->app->auth()->refreshUser();
-        $guard = $this->requireAdmin();
-        if ($guard instanceof Response) {
-            return $guard;
+        $private = ['Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer'];
+        $auth = $this->app->auth();
+        if ($auth->refreshUser() === null) {
+            return $this->app->redirect('/login')->withHeaders($private);
+        }
+        if (!$auth->hasRole('admin')) {
+            return $this->app->redirect('/dashboard')->withHeaders($private);
         }
         $before = \App\Services\CustomerSupportGrants::id($request->input('before'));
         $status = 200;
@@ -1006,7 +1009,7 @@ class AdminController
         }
         return $this->app->render('admin/registrar-holds', ['registrarHolds'=>$holds,
             'registrarHoldBefore'=>$before, 'registrarHoldNotice'=>$notice], $status)
-            ->withHeaders(['Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer']);
+            ->withHeaders($private);
     }
 
     private function countQuery(string $sql): int
