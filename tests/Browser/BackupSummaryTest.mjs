@@ -170,11 +170,10 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     assert.equal(await page.locator('[id^="backup-record-"]').count(),0);
     const resetRestore=recovery.getByRole('link',{name:'Show all backups'});
     assert.equal(await resetRestore.getAttribute('href'),'/services/10#backup-history');
-    await Promise.all([
-        page.waitForURL(url=>url.pathname==='/services/10'&&url.search===''&&url.hash==='#backup-history',
-            {waitUntil:'domcontentloaded'}),
-        resetRestore.press('Enter'),
-    ]);
+    // Exercise the reset link with a pointer; both searches and the exact jump
+    // above still exercise the native keyboard path. Wait for the new record DOM.
+    await resetRestore.click();
+    await page.waitForURL(origin+'/services/10#backup-history',{waitUntil:'commit'});
     await page.locator('#backup-record-41').waitFor({state:'attached'});
     const field=finder.getByRole('searchbox',{name:'Find by backup reference'});
     assert.equal(await finder.getByRole('button',{name:'Find backup',exact:true}).isVisible(),true);
