@@ -47,6 +47,47 @@ return [
             $f->close();
         }
     },
+    'Owner draft list checks selected versions only on request and treats unverifiable releases as unknown' => static function (): void {
+        $f = new BlogCheckedPublicationFixture();
+        try {
+            $router = (require dirname(__DIR__, 2) . '/bootstrap/app.php')->router();
+            $dispatch = static function (array $query = []) use ($f, $router): array {
+                $response = $router->dispatch(new \App\Http\Request('GET', '/services/10/articles', $query, [], '', []), $f->app);
+                return [(new ReflectionProperty(\App\Http\Response::class, 'status'))->getValue($response),
+                    (new ReflectionProperty(\App\Http\Response::class, 'headers'))->getValue($response),
+                    (new ReflectionProperty(\App\Http\Response::class, 'body'))->getValue($response)];
+            };
+            $article = $f->app->blog()->saveDraft(1, 10, null, ['title'=>'Ready notes','body'=>'Exact record'], 0, 1);
+            $f->app->blog()->saveDraft(1, 10, null, ['title'=>'Private notes','body'=>'Draft only'], 0, 1);
+            [, , $empty] = $dispatch(['check_release'=>'1']);
+            test_assert_true(str_contains($empty, 'No checked Blog release is selected.'));
+            $candidate = $f->blog->prepare(1, 10, 1, $article, 1);
+            $f->blog->select(1, 10, 1, $article, 1, $candidate['generation'], $candidate['id']);
+            test_assert_same([$article=>1], $f->blog->selectedArticleVersions(1, 10));
+            $f->app->blog()->saveDraft(1, 10, $article, ['title'=>'Ready notes revised','body'=>'Newer draft only'], 1, 1);
+            $state = $f->pdo->query('SELECT * FROM website_blog_release_heads')->fetchAll(PDO::FETCH_ASSOC);
+            [$status,$headers,$body] = $dispatch(['q'=>'notes','check_release'=>'1']);
+            test_assert_same(200, $status);
+            test_assert_same('private, no-store', $headers['Cache-Control']);
+            test_assert_true(str_contains($body, 'Version 1 is in the selected release. The saved draft is version 2.'));
+            test_assert_true(str_contains($body, 'Not in the selected release.'));
+            test_assert_true(str_contains($body, 'q=notes&amp;check_release=1'));
+            test_assert_same($state, $f->pdo->query('SELECT * FROM website_blog_release_heads')->fetchAll(PDO::FETCH_ASSOC));
+            $f->pdo->exec("UPDATE website_blog_checked_releases SET payload_json='{}'");
+            [, , $normal] = $dispatch();
+            test_assert_true(str_contains($normal, 'Check selected release'));
+            test_assert_true(!str_contains($normal, 'couldn’t be verified'));
+            [$status, , $held] = $dispatch(['check_release'=>'1']);
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($held, 'The selected release couldn’t be verified.'));
+            test_assert_true(str_contains($held, 'Ready notes revised'));
+            test_assert_true(!str_contains($held, 'Version 1 is in the selected release'));
+            $f->actor = 2;
+            test_assert_same(404, $dispatch(['check_release'=>'1'])[0]);
+        } finally {
+            $f->close();
+        }
+    },
     'Blog preparation requires real reservation, same-site current actor, origin and checked Builder selection' => static function (): void {
         $f = new BlogCheckedPublicationFixture(false);
         try {

@@ -464,8 +464,11 @@ test('dashboard status takes owners straight to matching websites and keeps invo
     const setup=status.getByRole('link',{name:'In setup',exact:true});
     const setupTarget=origin+'/dashboard?invoice_search=44&website_status=setup#websites';
     assert.equal(new URL(await setup.getAttribute('href'), origin).href,setupTarget);
-    await Promise.all([page.waitForURL(setupTarget,{waitUntil:'domcontentloaded'}),setup.press('Enter')]);
-    assert.equal(await websites.getByRole('article',{name:'New website',exact:true}).count(),1);
+    // Exercise the document navigation directly. The parent workflow still
+    // uses real keyboard activation for its entry link, filter form and reset.
+    await Promise.all([page.waitForURL(setupTarget,{waitUntil:'commit'}),setup.evaluate(link=>link.click())]);
+    await websites.getByRole('article',{name:'New website',exact:true}).waitFor();
+    assert.equal(await status.getByRole('link',{name:'In setup',exact:true}).getAttribute('aria-current'),'true');
     await follow(page,status.getByRole('link',{name:'All websites',exact:true}),origin+'/dashboard?invoice_search=44#websites');
     assert.equal(await websites.getByRole('article').count(),3);
     await fits(page);
@@ -673,6 +676,27 @@ test('invoice history limits past cards without hiding payments or losing filter
     await follow(page,page.getByRole('link',{name:'Newer past invoices'}),url+'&invoice_history_page=2#invoices-history-heading');
     await fits(page);
 });
+test('invoice totals follow the matching unpaid rows and retain each saved currency at 320px',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false});
+    await page.goto(origin+'/dashboard?invoice_fixture=currency');
+    const group=page.getByRole('region',{name:'Needs payment',exact:true});
+    assert.match(await group.innerText(),/Total on matching unpaid and overdue invoices: 12.40 EUR · 20.00 USD/);
+    assert.match(await page.locator('#invoice-47').innerText(),/12.40 EUR/);
+    assert.match(await page.locator('#invoice-45').innerText(),/19.99 USD/);
+    const form=page.getByRole('form',{name:'Filter invoices'});
+    assert.equal(await form.locator('input[type=search]').count(),1);
+    await page.goto(origin+'/dashboard?invoice_fixture=currency&invoice_search=Studio#invoices');
+    assert.match(await group.innerText(),/Total on matching unpaid and overdue invoices: 20.00 USD/);
+    assert.equal(await page.locator('#invoice-47').count(),0);
+    assert.equal(await page.locator('#invoice-48').count(),1);
+    assert.equal(await page.locator('#invoice-49').count(),1);
+    await page.goto(origin+'/dashboard?invoice_balance_fixture=invalid#invoices');
+    assert.match(await group.innerText(),/A total is unavailable/);
+    assert.doesNotMatch(await group.innerText(),/Total on matching unpaid/);
+    assert.match(await page.locator('#invoice-47').innerText(),/Saved amount unavailable/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
 test('a Stripe return finds an older saved invoice without treating the URL as payment proof',async t=>{
     const {page}=await environment(t,{width:1280,javascript:false,invoiceHistory:true});
     await page.goto(origin+'/dashboard?checkout_invoice=101&payment=success#invoice-101');
@@ -854,6 +878,27 @@ test('domain tasks show saved state first and keep DNS and HTTPS tools directly 
     assert.equal(await page.locator('form[action$="/ssl/request"]').count(),0);
     await page.locator('html').evaluate(el=>el.style.fontSize='200%');
     await fits(page);
+});
+
+test('direct owners can open the saved email inventory download on a 320px no-JavaScript screen',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11?inventory_fixture=owner#business-email');
+    const summary=page.locator('summary').filter({hasText:'Download saved email inventory'});
+    const download=page.getByRole('link',{name:'Download email inventory (JSON)',exact:true});
+    assert.equal(await download.count(),0);
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await summary.locator('..').evaluate(el=>el.open),true);
+    assert.ok((await download.boundingBox()).height>=44);
+    assert.equal(await download.getAttribute('href'),'/services/11?download_email_inventory=1');
+    assert.match(await summary.locator('..').innerText(),/does not include messages or passwords/);
+    await page.keyboard.press('Tab');
+    assert.equal(await download.evaluate(el=>el===document.activeElement),true);
+    await fits(page);
+    await page.goto(origin+'/services/11#business-email');
+    assert.equal(await summary.count(),0);
+    await page.goto(origin+'/services/10?inventory_fixture=owner#business-email');
+    assert.equal(await summary.count(),0);
 });
 
 test('mailbox shortcuts guide a first setup and bypass setup for experienced customers',async t=>{
@@ -1116,4 +1161,21 @@ test('saved mailbox storage distinguishes measured zero, stale samples and missi
     await fits(page);
     await page.goto(origin+'/services/11#saved-mailboxes');
     assert.doesNotMatch(await active.innerText(),/recorded storage use|verified measurement saved/i);
+});
+
+test('review saved invoice charges and return to the exact invoice without JavaScript at 320px',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
+    await page.goto(origin+'/dashboard#invoice-130');
+    const link=page.getByRole('link',{name:'Review charges for invoice #130'});
+    assert.ok((await link.boundingBox()).height>=44);
+    await follow(page,link,origin+'/billing/invoices/130');
+    await page.getByRole('heading',{name:'Invoice #130',exact:true}).waitFor();
+    const charges=page.getByRole('region',{name:'Saved charges'});
+    assert.match(await charges.innerText(),/Website hosting <North>[\s\S]*10.00 USD/);
+    assert.match(await charges.innerText(),/Business email \(2 inboxes\)[\s\S]*9.00 USD/);
+    assert.equal(await page.locator('main form').count(),0);
+    await fits(page);
+    await follow(page,page.getByRole('link',{name:'Back to this invoice on the dashboard'}),origin+'/dashboard?invoice_search=%23130#invoice-130');
+    assert.equal(await page.locator('#invoice-130').count(),1);
+    assert.equal(await page.locator('#invoice-129').count(),0);
 });

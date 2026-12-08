@@ -103,6 +103,7 @@ return [
         'offsite_encryption_key' => env('BACKUP_OFFSITE_ENCRYPTION_KEY', ''),
         'sftp_host' => env('BACKUP_OFFSITE_SFTP_HOST', ''),
         'sftp_port' => (int) env('BACKUP_OFFSITE_SFTP_PORT', '22'),
+        'sftp_known_hosts' => env('BACKUP_OFFSITE_SFTP_KNOWN_HOSTS', ''),
         'sftp_user' => env('BACKUP_OFFSITE_SFTP_USER', ''),
         'sftp_password' => env('BACKUP_OFFSITE_SFTP_PASSWORD', ''),
         'sftp_remote_path' => env('BACKUP_OFFSITE_SFTP_REMOTE_PATH', '/unified-hosting-backups'),

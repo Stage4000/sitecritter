@@ -138,3 +138,68 @@ for (const width of [390, 1280]) {
         assert.equal(await details.count(),9);
     });
 }
+
+
+for (const width of [390, 1280]) {
+    test(`admin finds an older failed job by its reference at ${width}px without JavaScript`, {timeout: 15000}, async t => {
+        const origin = 'https://jobs-admin.example.test';
+        const context = await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false});
+        t.after(() => context.close());
+        const phpSource = `
+            require "tests/bootstrap.php";
+            require "tests/Unit/AdminJobDetailViewTest.php";
+            $fixture = adminJobsReviewFixture();
+            $fixture->pdo->exec('PRAGMA query_only=ON');
+            [$status, , $html] = $fixture->dispatch('GET','/admin/jobs',query:json_decode($argv[1], true, 32, JSON_THROW_ON_ERROR));
+            echo json_encode(['status'=>$status,'html'=>$html], JSON_THROW_ON_ERROR);
+        `;
+        await context.route('**/*', route => {
+            const request = route.request(), url = new URL(request.url());
+            assert.equal(request.method(), 'GET');
+            if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
+                return route.fulfill({body:bootstrap,contentType:'text/css'});
+            }
+            assert.equal(url.origin,origin);
+            if (url.pathname === '/favicon.ico') return route.fulfill({status:204});
+            if (url.pathname.startsWith('/assets/')) {
+                return route.fulfill({body:readFileSync(new URL('../../public'+url.pathname,import.meta.url)),
+                    contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript'});
+            }
+            assert.equal(url.pathname,'/admin/jobs');
+            const result=spawnSync(process.env.PHP_BINARY||'php',['-r',phpSource,JSON.stringify(Object.fromEntries(url.searchParams))],{encoding:'utf8'});
+            assert.equal(result.status,0,result.stderr);
+            assert.equal(result.stderr,'');
+            const content=JSON.parse(result.stdout);
+            return route.fulfill({status:content.status,contentType:'text/html',body:content.html});
+        });
+        const page=await context.newPage();
+        await page.goto(origin+'/admin/jobs');
+        const exact=page.getByRole('link',{name:'Job #1',exact:true});
+        assert.equal(await exact.count(),0);
+        const field=page.getByLabel('Job number',{exact:true});
+        const status=page.getByLabel('Status',{exact:true});
+        await status.selectOption('failed');
+        await field.fill('#1');
+        await page.keyboard.press('Tab');
+        assert.equal(await status.evaluate(el=>el===document.activeElement),true);
+        await page.keyboard.press('Tab');
+        const submit=page.getByRole('button',{name:'Find jobs',exact:true});
+        assert.equal(await submit.evaluate(el=>el===document.activeElement),true);
+        await Promise.all([
+            page.waitForURL(url=>url.searchParams.get('job')==='#1'&&url.searchParams.get('job_status')==='failed'),
+            page.keyboard.press('Enter'),
+        ]);
+        assert.equal(await exact.getAttribute('href'),'/admin/jobs/1');
+        assert.equal(await page.getByRole('row').count(),2);
+        assert.equal(await status.inputValue(),'failed');
+        assert.equal(await page.getByText('PRIVATE_LEGACY_JOB_ERROR').count(),0);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        const clear=page.getByRole('link',{name:'Clear filters',exact:true});
+        assert.equal(await clear.getAttribute('href'),'/admin/jobs');
+        await clear.click();
+        await page.waitForURL(origin+'/admin/jobs');
+        await page.getByRole('row').nth(50).waitFor({state:'attached'});
+        assert.equal(await exact.count(),0);
+        assert.equal(await page.getByRole('row').count(),51);
+    });
+}

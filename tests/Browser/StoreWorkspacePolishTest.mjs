@@ -188,13 +188,19 @@ for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'd
         await tabs(page, 'Products');
         assert.equal(await page.getByRole('navigation', { name: 'Store navigation' }).getByRole('link', { name: 'Products', exact: true }).getAttribute('href'), base + '/products?q=mug&availability=available');
         await keyboard(page, page.getByRole('link', { name: 'Prepare quote for Studio mug', exact: true }));
-        await page.waitForURL(origin + base + '/products/1/quote'); await tabs(page, 'Quotes');
+        const productContext = '?product_q=mug&product_availability=available';
+        await page.waitForURL(origin + base + '/products/1/quote' + productContext); await tabs(page, 'Quotes');
+        assert.equal(await page.getByRole('link', { name: 'Back to product results' }).getAttribute('href'),
+            base + '/products?q=mug&availability=available');
         await page.getByLabel('Quantity', { exact: true }).fill('2');
         await keyboard(page, page.getByRole('button', { name: 'Save quote', exact: true }));
-        await page.waitForURL(origin + base + '/quotes/1'); await tabs(page, 'Quotes');
+        await page.waitForURL(origin + base + '/quotes/1' + productContext); await tabs(page, 'Quotes');
         await page.getByRole('heading', { name: 'Checkout quote 1', exact: true }).waitFor();
         const saved = responses.at(-1).state.website_store_checkout_drafts;
         assert.equal(saved.length, 1); assert.equal(Number(saved[0].quantity), 2);
+        await keyboard(page, page.getByRole('link', { name: 'Back to product results' }));
+        await page.waitForURL(origin + base + '/products?q=mug&availability=available');
+        assert.deepEqual(responses.at(-1).state.website_store_checkout_drafts, saved);
         await page.goto(origin + base + '/quotes?q=MUG-01&saved_from=2000-01-01');
         assert.equal(await page.locator('details.site-filter-disclosure').getAttribute('open'), '', 'Applied quote filters stay visible on return.');
         await keyboard(page, page.getByRole('link', { name: 'Quote 1', exact: true }));

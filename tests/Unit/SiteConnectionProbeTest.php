@@ -56,6 +56,21 @@ return [
             test_assert_throws(fn()=>SiteConnectionObservation::validate($bad),InvalidArgumentException::class,'observation');
         }
     },
+    'Only a verified hostname observation can carry a canonical certificate expiration timestamp' => static function (): void {
+        $green = ['dns'=>['state'=>'passed','reason'=>'public_addresses'],'tls'=>['state'=>'passed','reason'=>'verified'],
+            'content'=>['state'=>'failed','reason'=>'challenge_mismatch'],'addressCount'=>1,'httpStatus'=>200];
+        $expiry = '2027-01-01T12:34:56Z';
+        test_assert_same($green + ['tlsExpiresAt'=>$expiry], SiteConnectionObservation::validate($green + ['tlsExpiresAt'=>$expiry]));
+        foreach ([null,'2027-02-31T12:34:56Z','2027-01-01T12:34:56+00:00','private cert',true] as $invalid) {
+            test_assert_throws(fn()=>SiteConnectionObservation::validate($green + ['tlsExpiresAt'=>$invalid]),InvalidArgumentException::class);
+        }
+        $failed = $green;
+        $failed['tls'] = ['state'=>'failed','reason'=>'tls_verification_failed'];
+        $failed['content'] = ['state'=>'not_checked','reason'=>'tls_not_verified'];
+        $failed['httpStatus'] = null;
+        test_assert_same($failed,SiteConnectionObservation::validate($failed));
+        test_assert_throws(fn()=>SiteConnectionObservation::validate($failed + ['tlsExpiresAt'=>$expiry]),InvalidArgumentException::class);
+    },
     'Connection resolver bounds child output and validates every answer before deterministic public address selection' => static function (): void {
         foreach ([
             [['ok'=>true,'addresses'=>['8.8.8.8','1.1.1.1','8.8.8.8']], 'passed','public_addresses',['1.1.1.1','8.8.8.8']],

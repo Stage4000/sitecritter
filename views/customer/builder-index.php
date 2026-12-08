@@ -47,7 +47,7 @@
     <section class="card table-card mb-4" id="builder-pages" aria-labelledby="builder-pages-heading">
         <div class="card-body">
             <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-                <h2 class="h5 mb-0" id="builder-pages-heading">Pages</h2>
+                <h2 class="h5 mb-0" id="builder-pages-heading" tabindex="-1">Pages</h2>
                 <?php if ($website['pages'] !== []): ?><div class="d-flex gap-2">
                     <?php if (!empty($website['checked_release_binding'])): ?>
                     <a class="btn btn-primary btn-sm" href="/services/<?= e((string) $service['id']) ?>/builder/releases">Publish reviewed release</a>
@@ -92,39 +92,58 @@
                     </details>
                 </div>
             <?php else: ?>
-            <div id="builder-page-filters" class="mb-3" hidden>
+            <?php
+            $builderPageSearch = $builderPageSearch ?? '';
+            $builderPageQuality = $builderPageQuality ?? '';
+            $builderPagesUrl = '/services/' . (int) $service['id'] . '/builder#builder-pages-heading';
+            $builderVisiblePages = 0;
+            $builderPageRows = [];
+            foreach ($website['pages'] as $page) {
+                $pageQuality = (array) ($page['quality_report'] ?? ['errors'=>[], 'warnings'=>[]]);
+                $errors = count((array) ($pageQuality['errors'] ?? []));
+                $warnings = count((array) ($pageQuality['warnings'] ?? []));
+                $quality = $errors > 0 ? 'blocked' : ($warnings > 0 ? 'warnings' : 'ready');
+                $matchesSearch = $builderPageSearch === '' || mb_stripos((string) $page['title'], $builderPageSearch, 0, 'UTF-8') !== false
+                    || mb_stripos((string) $page['slug'], $builderPageSearch, 0, 'UTF-8') !== false;
+                $matches = $matchesSearch && ($builderPageQuality === '' || $builderPageQuality === $quality);
+                $builderVisiblePages += (int) $matches;
+                $builderPageRows[] = [$page, $errors, $warnings, $quality, $matches];
+            }
+            ?>
+            <form id="builder-page-filters" class="mb-3" method="get" action="<?= e($builderPagesUrl) ?>"
+                  role="search" aria-label="Filter saved Builder pages">
             <div class="row g-2 align-items-end">
                 <div class="col-md-7">
                     <label for="builder-page-filter" class="form-label small mb-1">Find by title or slug</label>
-                    <input id="builder-page-filter" class="form-control form-control-sm" type="search" style="min-height:44px">
+                    <input id="builder-page-filter" class="form-control form-control-sm" type="search" name="page_search" maxlength="120"
+                           value="<?= e($builderPageSearch) ?>" style="min-height:44px">
                 </div>
                 <div class="col-md-5">
                     <label for="builder-page-quality" class="form-label small mb-1">Draft quality</label>
-                    <select id="builder-page-quality" class="form-select form-select-sm" style="min-height:44px">
+                    <select id="builder-page-quality" class="form-select form-select-sm" name="page_quality" style="min-height:44px">
                         <option value="">All quality states</option>
-                        <option value="blocked">Blocked</option>
-                        <option value="warnings">Warnings</option>
-                        <option value="ready">Ready</option>
+                        <option value="blocked"<?= $builderPageQuality === 'blocked' ? ' selected' : '' ?>>Blocked</option>
+                        <option value="warnings"<?= $builderPageQuality === 'warnings' ? ' selected' : '' ?>>Warnings</option>
+                        <option value="ready"<?= $builderPageQuality === 'ready' ? ' selected' : '' ?>>Ready</option>
                     </select>
                 </div>
                 </div>
                 <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
-                    <button id="builder-page-filters-clear" type="button" class="btn btn-sm btn-outline-secondary" style="min-height:44px" disabled>Clear filters</button>
-                    <p class="small text-muted mb-0" id="builder-page-filter-state" role="status"></p>
+                    <button type="submit" class="btn btn-sm btn-outline-primary" style="min-height:44px">Apply page filters</button>
+                    <button id="builder-page-filters-clear" type="button" class="btn btn-sm btn-outline-secondary" style="min-height:44px" hidden disabled>Clear filters</button>
+                    <?php if ($builderPageSearch !== '' || $builderPageQuality !== ''): ?>
+                        <noscript><a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($builderPagesUrl) ?>">Clear filters</a></noscript>
+                    <?php endif; ?>
+                    <p class="small text-muted mb-0" id="builder-page-filter-state" role="status"><?= $builderVisiblePages === 0 ? 'No pages match these filters.'
+                        : $builderVisiblePages . ' of ' . count($builderPageRows) . (count($builderPageRows) === 1 ? ' page' : ' pages') ?></p>
                 </div>
-            </div>
+            </form>
             <div class="table-responsive">
                 <table class="table align-middle mb-0 builder-page-table" role="table" aria-labelledby="builder-pages-heading">
                     <thead role="rowgroup"><tr role="row"><th id="builder-page-column-title" scope="col" role="columnheader">Page</th><th id="builder-page-column-slug" scope="col" role="columnheader">Slug</th><th id="builder-page-column-homepage" scope="col" role="columnheader">Homepage</th><th id="builder-page-column-published" scope="col" role="columnheader">Published</th><th id="builder-page-column-quality" scope="col" role="columnheader">Quality</th><th id="builder-page-column-updated" scope="col" role="columnheader">Updated</th></tr></thead>
                     <tbody role="rowgroup">
-                        <?php foreach ($website['pages'] as $page): ?>
-                            <?php
-                                $pageQuality = (array) ($page['quality_report'] ?? ['errors' => [], 'warnings' => []]);
-                                $pageErrorCount = count((array) ($pageQuality['errors'] ?? []));
-                                $pageWarningCount = count((array) ($pageQuality['warnings'] ?? []));
-                                $quality = $pageErrorCount > 0 ? 'blocked' : ($pageWarningCount > 0 ? 'warnings' : 'ready');
-                            ?>
-                            <tr role="row" class="builder-page-row" data-page-quality="<?= e($quality) ?>">
+                        <?php foreach ($builderPageRows as [$page, $pageErrorCount, $pageWarningCount, $quality, $matches]): ?>
+                            <tr role="row" class="builder-page-row" data-page-quality="<?= e($quality) ?>"<?= $matches ? '' : ' hidden' ?>>
                                 <th id="builder-page-title-<?= (int) $page['id'] ?>" scope="row" role="rowheader" class="fw-normal">
                                     <span data-page-title class="d-block fw-semibold text-break"><?= e($page['title']) ?></span>
                                     <div class="d-flex flex-wrap gap-2 mt-1">
@@ -504,7 +523,7 @@
                     return;
                 }
 
-                const matchesSearch = term === '' || ['[data-page-title]', '[data-page-slug]'].some(selector =>
+                const matchesSearch = term === '' || ['[data-page-title]', '[data-page-slug] code'].some(selector =>
                     row.querySelector(selector)?.textContent?.toLowerCase().includes(term));
                 const matches = matchesSearch && (selected === '' || row.dataset.pageQuality === selected);
                 row.hidden = !matches;
@@ -524,11 +543,17 @@
         clear.addEventListener('click', () => {
             input.value = '';
             quality.value = '';
+            const url = new URL(window.location.href);
+            if (url.searchParams.has('page_search') || url.searchParams.has('page_quality')) {
+                url.searchParams.delete('page_search');
+                url.searchParams.delete('page_quality');
+                window.history.replaceState(window.history.state, '', url);
+            }
             input.focus();
             update();
         });
         update();
-        controls.hidden = false;
+        clear.hidden = false;
     })();
 </script>
 

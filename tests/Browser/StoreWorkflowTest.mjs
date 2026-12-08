@@ -144,6 +144,47 @@ test('availability filter combines with search and clears independently without 
     assert.equal(await page.getByRole('link', { name: 'Paper pouch', exact: true }).count(), 0);
 });
 
+test('find stock exceptions across products and return to the filtered list on a phone', async t=>{
+    const {page,fixture,responses}=await environment(t,320,false);
+    const list=base+'/products';
+    for(const [index,name,quantity,enabled] of [
+        [1,'Low stock mug',3,'1'],[2,'Sold out mug',0,'1'],[3,'Hidden option mug',0,'0'],[4,'No option mug',null,'1'],
+    ]){
+        assert.equal((await fixture({method:'POST',path:list+'/new',form:{...productFields,name,sku:'MUG-'+index}})).status,302);
+        if(quantity!==null)assert.equal((await fixture({method:'POST',path:list+'/'+index+'/variants/new',form:{
+            ...variantFields,name:'Small mug',sku:'OPTION-'+index,available:enabled,stock_quantity:String(quantity),
+        }})).status,302);
+    }
+    assert.equal((await fixture({method:'POST',path:base+'/settings',form:{
+        ...csrf,settings_identity:'1:1:10:20',revision:'0',low_stock_threshold:'3',
+    }})).status,302);
+    await page.goto(origin+list);
+    await page.getByRole('searchbox',{name:'Find a product draft by name or SKU'}).fill('mug');
+    const stock=page.getByLabel('Stock in product options',{exact:true});
+    await stock.selectOption('low');
+    await keyboard(page,page.getByRole('button',{name:'Search',exact:true}));
+    await page.waitForURL(url=>url.pathname===list&&url.searchParams.get('option_stock')==='low');
+    const low=page.getByRole('link',{name:'Low stock mug',exact:true});
+    await low.waitFor();
+    assert.equal(await page.getByRole('link',{name:'Sold out mug',exact:true}).count(),0);
+    assert.match(await page.getByRole('link',{name:'Download matching product drafts (CSV)'}).getAttribute('href'),/q=mug&option_stock=low/);
+    await keyboard(page,low);
+    await page.waitForURL(url=>url.pathname===product&&url.searchParams.get('option_stock')==='low');
+    await keyboard(page,page.getByRole('link',{name:'Back to filtered products',exact:true}));
+    await page.waitForURL(url=>url.pathname===list&&url.searchParams.get('option_stock')==='low');
+    await stock.selectOption('out');
+    await keyboard(page,page.getByRole('button',{name:'Search',exact:true}));
+    await page.waitForURL(url=>url.pathname===list&&url.searchParams.get('option_stock')==='out');
+    const sold=page.getByRole('link',{name:'Review matching options for Sold out mug',exact:true});
+    await sold.waitFor();
+    assert.equal(await page.getByRole('link',{name:'Hidden option mug',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'No option mug',exact:true}).count(),0);
+    await fits(page);
+    await keyboard(page,sold);
+    await page.waitForURL(url=>url.pathname===list+'/2/variants'&&url.searchParams.get('stock')==='out');
+    await page.getByText('Out of stock',{exact:true}).filter({visible:true}).first().waitFor();
+    assert.ok(responses.every(r=>r.status===200));
+});
 test('edit and return to the same older filtered drafts without JavaScript', async t => {
     const { page, fixture, responses } = await environment(t, 390, false);
     for (let i = 1; i <= 26; ++i) {
@@ -605,6 +646,45 @@ test('a quote opened from older options returns to those choices after a native 
     await page.goto(origin + variant + '/quote?choices_before=https%3A%2F%2Fexample.invalid');
     assert.equal(await page.getByRole('link', {name:'Choose variant', exact:true}).getAttribute('href'), product + '/quote');
     assert.equal(await page.getByRole('form', {name:'Prepare checkout quote'}).getAttribute('action'), variant + '/quote');
+});
+
+test('a saved quote returns to the exact filtered product results without JavaScript', {timeout:30000}, async t => {
+    const {page,fixture,responses}=await environment(t,320,false);
+    await fixture({method:'POST',path:base+'/products/new',form:productFields});
+    await fixture({method:'POST',path:base+'/products/new',form:{...productFields,name:'Another mug',sku:'MUG-02'}});
+    await fixture({method:'POST',path:product+'/variants/new',form:variantFields});
+    const list=origin+base+'/products?q=mug&availability=available&before=2';
+    const backToProducts=()=>page.getByRole('link',{name:'Back to product results',exact:true});
+    await page.goto(list);
+    assert.equal(await page.getByRole('link',{name:'Another mug',exact:true}).count(),0);
+    await keyboard(page,page.getByRole('link',{name:'Prepare quote for '+productFields.name,exact:true}));
+    await page.getByRole('heading',{name:'Choose a variant for your quote',exact:true}).waitFor();
+    assert.equal(new URL(await backToProducts().getAttribute('href'),origin).href,list);
+    const initial=responses.at(-1).state;
+    await page.getByRole('searchbox',{name:'Find an available variant by name or SKU',exact:true}).fill(variantFields.name);
+    await keyboard(page,page.getByRole('button',{name:'Search choices'}));
+    await page.waitForURL(url=>url.searchParams.get('q')===variantFields.name);
+    await keyboard(page,page.getByRole('link',{name:variantFields.name,exact:true}));
+    await page.getByLabel('Quantity',{exact:true}).fill('20');
+    await keyboard(page,page.getByRole('button',{name:'Save quote',exact:true}));
+    await page.getByRole('alert').filter({hasText:'recorded stock'}).waitFor();
+    assert.equal(new URL(await backToProducts().getAttribute('href'),origin).href,list);
+    assert.deepEqual(responses.at(-1).state,initial);
+    await page.getByLabel('Quantity',{exact:true}).fill('2');
+    await keyboard(page,page.getByRole('button',{name:'Save quote',exact:true}));
+    await page.getByRole('heading',{name:'Checkout quote 1',exact:true}).waitFor();
+    assert.equal(new URL(await backToProducts().getAttribute('href'),origin).href,list);
+    await keyboard(page,backToProducts());
+    await page.waitForURL(list);
+    assert.equal(await page.getByRole('link',{name:productFields.name,exact:true}).count(),1);
+    assert.equal(await page.getByRole('link',{name:'Another mug',exact:true}).count(),0);
+    assert.equal(responses.at(-1).state.website_store_checkout_drafts.length,1);
+    assert.equal(responses.at(-1).state.jobs,0);
+    const invalid='?product_q%5B%5D=bad&product_before=https%3A%2F%2Fexample.invalid&product_availability=bogus&product_option_stock=bad';
+    await page.goto(origin+base+'/quotes/1'+invalid);
+    assert.equal(await backToProducts().count(),0);
+    assert.equal((await fixture({path:base+'/quotes/1?product_q=mug',customer:2})).status,404);
+    await fits(page);
 });
 
 test('older variants stay in context after native validation and a successful stock edit', {timeout:30000}, async t => {
