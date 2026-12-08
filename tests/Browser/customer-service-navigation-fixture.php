@@ -172,6 +172,11 @@ while (($line = fgets(STDIN)) !== false) {
         if ($path === '/services/24') {
             $data['showServiceInvoices'] = ($query['setup_fixture'] ?? '') !== 'support';
         }
+        if ($path === '/services/10' && in_array($query['coverage_fixture'] ?? null, ['owned','support'], true)) {
+            $data['showServiceInvoices'] = $query['coverage_fixture'] === 'owned';
+            $data['rawPaidCoverage'] = ['invoiceId'=>101,'label'=>'Prorated period to the next billing month',
+                'startsAt'=>'2026-11-30 12:00:00 UTC','endsAt'=>'2026-12-01 00:00:00 UTC'];
+        }
         if ($path === '/services/15') { $service = array_replace($email, ['id' => 15, 'parent_service' => array_replace($website, ['customer_id' => 2])]); }
         if (in_array($path, ['/services/16', '/services/17', '/services/18', '/services/19'], true)) {
             $fixtureId = (int) basename($path);

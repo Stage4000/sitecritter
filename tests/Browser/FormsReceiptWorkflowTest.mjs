@@ -81,7 +81,7 @@ async function environment(t, { width, javascript }) {
             const css = controls.enlargeText ? appCss + '\nhtml { font-size: 200%; }' : appCss;
             return route.fulfill({ contentType: 'text/css', body: css });
         }
-        if (url.origin === platformOrigin && ['/assets/block-studio.js', '/assets/block-studio.css'].includes(url.pathname)) {
+        if (url.origin === platformOrigin && ['/assets/block-studio.js', '/assets/block-studio.css', '/assets/builder-starter-reset.js'].includes(url.pathname)) {
             // These cases exercise native forms with the optional block editor unavailable.
             return route.abort();
         }

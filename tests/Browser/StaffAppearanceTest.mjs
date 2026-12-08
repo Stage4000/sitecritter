@@ -9,7 +9,7 @@ assert.ok(directory, 'Generate the real-view screenshot fixtures first.');
 const manifest = JSON.parse(readFileSync(resolve(directory, 'manifest.json'), 'utf8'));
 const entries = manifest.entries.filter(e => e.role === 'admin' && e.view.startsWith('admin/') && !['admin/support-inbox', 'admin/customer-preview'].includes(e.view));
 const staffViews = new Set(entries.map(entry => entry.view));
-const additionalStaffViews = ['admin/certificate-expiry', 'admin/failed-mailboxes', 'admin/registrar-holds']
+const additionalStaffViews = ['admin/certificate-expiry', 'admin/failed-mailboxes', 'admin/registrar-holds', 'admin/domain-expiry']
     .filter(view => existsSync(new URL('../../views/' + view + '.php', import.meta.url)));
 assert.equal(staffViews.size, 17 + additionalStaffViews.length, 'Cover every standard staff screen and the recorded triage queues.');
 for (const view of additionalStaffViews) {
@@ -135,6 +135,17 @@ test('Jobs table is named and scrolls by keyboard without JavaScript on a phone'
     for (let i = 0; i < 20 && await region.evaluate(el => el.scrollLeft) === 0; i++) await new Promise(r => setTimeout(r, 25));
     assert.ok(await region.evaluate(el => el.scrollLeft) > before); assert.deepEqual(await audit(page, 'dark'), []);
 });
+test('Staff service setup shows a safe next check and exact job link without JavaScript', async t => {
+    const page = await open(t, entries.find(e => e.view === 'admin/service-detail'), { width: 360, theme: 'dark', javascript: false });
+    assert.equal(await page.getByText('Prepare website storage', {exact:true}).count(), 1);
+    assert.equal(await page.getByText('Ask an operator to check website storage availability and permissions.', {exact:true}).count(), 1);
+    assert.equal(await page.getByText('synthetic-private-provisioning-output', {exact:true}).count(), 0);
+    const job = page.getByRole('link', {name:'Review provisioning job #39',exact:true});
+    assert.equal(await job.getAttribute('href'), '/admin/jobs/39#provisioning-step-timeline');
+    await job.focus();
+    assert.equal(await job.evaluate(el => el === document.activeElement), true);
+    assert.deepEqual(await audit(page, 'dark'), []);
+});
 test('Phone table headings and numeric IDs remain readable on one line', async t => {
     const page = await open(t, entries.find(e => e.view === 'admin/jobs'), { width: 360, theme: 'light' });
     const fragments = await page.locator('.site-admin .table').evaluate(table => [...table.querySelectorAll('th,td:first-child')].map(el => {
@@ -163,6 +174,20 @@ test('Staff certificate card keeps the saved failure readable and redacts provid
     assert.doesNotMatch(await page.locator('body').innerText(),/SYNTHETIC_PRIVATE_CERTIFICATE_PROVIDER_OUTPUT/);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+test('Staff domain expiry links to the exact saved record and retains paging on a phone', async t => {
+    const page = await open(t, entries.find(e => e.view === 'admin/domain-expiry'), { width: 320, javascript: false, theme: 'dark' });
+    assert.equal(await page.getByRole('heading', {name:'Domain registration expiry review',exact:true}).count(), 1);
+    assert.equal(await page.getByText('The last registrar update could not confirm this date.', {exact:true}).count(), 1);
+    const record = page.getByRole('link', {name:'Review domain record #31',exact:true});
+    assert.equal(await record.getAttribute('href'), '/admin/services/10#domain-31');
+    assert.equal(await page.getByRole('link', {name:'Next page',exact:true}).getAttribute('href'), '/admin/domains/expiring?page=2');
+    await record.focus();
+    assert.equal(await record.evaluate(el => el === document.activeElement), true);
+    assert.equal(await page.locator('.site-admin form').count(), 0);
+    assert.deepEqual(await audit(page, 'dark'), []);
+});
+
 test('Forced colors preserve staff form focus and named scroll regions', async t => {
     const page = await open(t, entries.find(e => e.view === 'admin/products'), { theme: 'dark', forcedColors: true });
     await page.locator('.site-admin input:not([type=hidden])').first().focus(); assert.deepEqual(await audit(page, 'dark', { forcedColors: true }), []);

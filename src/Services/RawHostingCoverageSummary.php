@@ -6,6 +6,8 @@ namespace App\Services;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use PDO;
+use PDOException;
 use RuntimeException;
 
 /** Read only the verified invoice’s frozen period; never estimate dates from payments or subscriptions. */
@@ -17,6 +19,62 @@ final class RawHostingCoverageSummary
      */
     public static function lines(array $invoice): array
     {
+        $period = self::period($invoice);
+        return $period === null ? [] : [
+            'Recorded hosting period: ' . $period['label'],
+            'Coverage starts: ' . $period['startsAt'],
+            'Coverage ends (exclusive): ' . $period['endsAt'],
+        ];
+    }
+
+    /**
+     * The latest verified paid period for one directly authorized customer website.
+     * Never present an unpaid frozen quote or mutable subscription dates as paid coverage.
+     * @return array{invoiceId:int,label:string,startsAt:string,endsAt:string}|null
+     */
+    public static function latestForWebsite(PDO $pdo, int $customerId, int $serviceId): ?array
+    {
+        if ($customerId < 1 || $serviceId < 1) {
+            return null;
+        }
+        try {
+            $query = $pdo->prepare(
+                "SELECT i.id,i.status,i.paid_at,i.total_amount,i.currency,c.period_kind,c.starts_at_utc,c.ends_at_utc,
+                    c.amount_cents AS coverage_cents,c.currency AS coverage_currency
+                 FROM raw_hosting_invoice_coverage c
+                 JOIN invoices i ON i.id=c.invoice_id
+                 JOIN subscriptions sub ON sub.id=c.subscription_id AND sub.customer_id=i.customer_id
+                 JOIN services s ON s.id=sub.service_id AND s.customer_id=sub.customer_id
+                 JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
+                 WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting'
+                   AND i.status='paid' AND i.paid_at IS NOT NULL AND o.status='paid' AND o.paid_at IS NOT NULL
+                   AND ((o.order_type='initial' AND c.period_kind='first')
+                       OR (o.order_type='renewal' AND c.period_kind IN ('bridge','monthly')))
+                   AND s.id=(SELECT MIN(oi.service_id) FROM order_items oi WHERE oi.order_id=o.id HAVING COUNT(*)=1)
+                   AND (SELECT COUNT(*) FROM service_events m WHERE m.service_id=s.id AND m.event_type='raw_hosting_prepaid')=1
+                 ORDER BY c.starts_at_utc DESC,c.id DESC LIMIT 1"
+            );
+            if ($query === false || !$query->execute(['service'=>$serviceId,'customer'=>$customerId])) {
+                return null;
+            }
+            $invoice = $query->fetch(PDO::FETCH_ASSOC);
+        } catch (PDOException) {
+            // Optional pilot ledger, not a prerequisite for opening a website.
+            return null;
+        }
+        if (!is_array($invoice)) {
+            return null;
+        }
+        $invoiceId = CustomerSupportGrants::id($invoice['id'] ?? null);
+        $period = self::period($invoice);
+        return $period === null || $invoiceId === null ? null : ['invoiceId'=>$invoiceId] + $period;
+    }
+
+    /** @param array<mixed> $invoice
+     * @return array{label:string,startsAt:string,endsAt:string}|null
+     */
+    private static function period(array $invoice): ?array
+    {
         $label = match ($invoice['period_kind'] ?? null) {
             'first' => 'First prepaid period',
             'bridge' => 'Prorated period to the next billing month',
@@ -25,27 +83,23 @@ final class RawHostingCoverageSummary
         };
         if ($label === null || ($invoice['status'] ?? null) !== 'paid' || empty($invoice['paid_at'])
             || ($invoice['coverage_currency'] ?? null) !== 'USD' || ($invoice['currency'] ?? null) !== 'USD') {
-            return [];
+            return null;
         }
         try {
             $amount = UsdAmount::minorUnits($invoice['total_amount'] ?? null, 'USD');
         } catch (RuntimeException) {
-            return [];
+            return null;
         }
         if ((string)($invoice['coverage_cents'] ?? '') !== (string)$amount) {
-            return [];
+            return null;
         }
 
         $start = self::utc($invoice['starts_at_utc'] ?? null);
         $end = self::utc($invoice['ends_at_utc'] ?? null);
         if ($start === null || $end === null || $start >= $end) {
-            return [];
+            return null;
         }
-        return [
-            'Recorded hosting period: ' . $label,
-            'Coverage starts: ' . self::formatUtc($start),
-            'Coverage ends (exclusive): ' . self::formatUtc($end),
-        ];
+        return ['label'=>$label, 'startsAt'=>self::formatUtc($start), 'endsAt'=>self::formatUtc($end)];
     }
 
     private static function utc(mixed $value): ?DateTimeImmutable

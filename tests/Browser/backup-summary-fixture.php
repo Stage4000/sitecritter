@@ -28,6 +28,7 @@ $service = ['id' => 10, 'website' => $recordOnly ? null : ['id' => 11],
     'backup_restores' => ($manual_backup_pending || $recordOnly) ? [] : [
         ['id' => 7, 'backup_id' => 41, 'status' => match ($scenario) {'completed'=>'completed', 'withdrawn'=>'cancelled', default=>'failed'}, 'created_at' => '2026-12-01 06:00:00',
             'started_at' => $scenario === 'withdrawn' ? null : '2026-12-01 06:15:00',
+            'completed_at' => in_array($scenario, ['completed', 'failure', 'withdrawn'], true) ? '2026-12-01 06:18:21' : null,
          'last_error' => 'SQL error: /private/fixture/site.backup', 'notes' => 'private operator notes'],
         ['id' => 8, 'backup_id' => 999, 'status' => 'completed', 'created_at' => '2026-12-01 08:00:00'],
         ['id' => 6, 'backup_id' => 38, 'status' => 'completed', 'created_at' => '2026-11-30 08:00:00'],

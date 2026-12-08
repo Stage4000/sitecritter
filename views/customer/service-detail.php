@@ -107,6 +107,20 @@
         <div><dt>Included mailboxes</dt><dd><?= e((string) $service['email_accounts']) ?></dd></div>
     </dl>
 
+    <?php if (isset($rawPaidCoverage) && !empty($showServiceInvoices)): ?>
+        <section class="card card-body mb-4" aria-labelledby="raw-paid-coverage">
+            <h2 id="raw-paid-coverage" class="h5 mb-2">Latest paid hosting period</h2>
+            <p class="mb-2"><?= e($rawPaidCoverage['label']) ?></p>
+            <dl class="mb-2">
+                <dt>Coverage starts</dt><dd><?= e($rawPaidCoverage['startsAt']) ?></dd>
+                <dt>Coverage ends (exclusive)</dt><dd><?= e($rawPaidCoverage['endsAt']) ?></dd>
+            </dl>
+            <p class="small text-muted mb-2">These dates come from the paid invoice. They do not confirm that your site is online or predict your next charge.</p>
+            <div><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
+               href="/dashboard?invoice_search=<?= (int) $rawPaidCoverage['invoiceId'] ?>#invoice-<?= (int) $rawPaidCoverage['invoiceId'] ?>">View invoice #<?= (int) $rawPaidCoverage['invoiceId'] ?></a></div>
+        </section>
+    <?php endif; ?>
+
     <?php if ($service['suspension_reason']): ?>
         <div class="container px-0 mb-4" id="service-hold" tabindex="-1">
             <div class="alert alert-warning mb-0">

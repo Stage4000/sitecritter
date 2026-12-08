@@ -82,6 +82,7 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
             const restoreEntry=page.locator('#backup-record-41 #restore-request-7');
             assert.equal(await restoreEntry.evaluate(el=>document.activeElement===el),true);
             assert.match(await restoreEntry.innerText(),/Failed \(request #7\)/);
+            assert.doesNotMatch(await restoreEntry.innerText(),/Recorded execution time/);
             assert.equal(await button.isEnabled(),true);
             for(const [label,reference] of [['View latest backup (#42)',42],['View last completed backup (#41)',41]]){
                 const link=summary.getByRole('link',{name:label,exact:true});
@@ -100,6 +101,9 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
             assert.match(await page.locator('#restore-request-7').innerText(),/Withdrawn \(request #7\).*withdrawn before the restore started/s);
             assert.equal(await page.getByRole('button',{name:/restore/i}).count(),0);
         }else if(scenario==='completed'){
+            const record = page.locator('#restore-request-7');
+            assert.match(await record.innerText(),/Recorded execution time: 3 minutes, 21 seconds\. This does not measure website downtime\./);
+            assert.doesNotMatch(await page.locator('#restore-request-6').innerText(),/Recorded execution time/);
             assert.match(await summary.innerText(),/Latest restore request\s+Completed/);
             assert.match(await summary.innerText(),/This is the saved restore result\. It does not verify your live website/);
             assert.equal(await summary.getByRole('link',{name:'View restore request #7',exact:true}).isVisible(),true);
