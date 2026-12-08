@@ -62,6 +62,7 @@ final class PublicForumController
             $query = '';
             $status = 200;
             $pageNumber = 1;
+            $returnList = null;
             $searchError = null;
             try {
                 $query = ForumReadingSearch::normalize($request->input('q'));
@@ -72,6 +73,17 @@ final class PublicForumController
                 $status = 422;
                 $searchError = $error->getMessage();
             }
+            if ($kind === 'thread' && $searchError === null) {
+                $from = $request->input('from');
+                if (in_array($from, ['index', 'category'], true)) {
+                    try {
+                        $pageNumber = ForumReadingSearch::page($request->input('page'));
+                        if ($pageNumber > 1) { $returnList = $from; }
+                    } catch (InvalidArgumentException) {
+                        // An invalid optional return location cannot block access to the approved discussion.
+                    }
+                }
+            }
             $html = (new ForumPublicRenderer())->render(
                 $reading['snapshot'],
                 static fn (string $page, ?int $pageId = null): string => ForumPublicationUrls::path($key, $page, $pageId),
@@ -79,7 +91,8 @@ final class PublicForumController
                 $id,
                 query: $query,
                 searchError: $searchError,
-                pageNumber: $pageNumber
+                pageNumber: $pageNumber,
+                returnList: $returnList
             );
             return $this->document($request, $html, $status, $kind !== 'thread', $query !== '' || $pageNumber > 1 || $searchError !== null);
         } catch (DomainException | InvalidArgumentException) {
