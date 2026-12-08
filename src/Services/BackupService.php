@@ -750,6 +750,8 @@ class BackupService
         $encryptedPath = null;
         $transferStarted = false;
         try {
+            // Missing trust configuration is a local failure, not an ambiguous upload.
+            $this->offsiteSftpConfig();
             $sourceContents = OffsiteBackupSource::read(
                 (string) $this->app->config('paths.backups', ''), $serviceId, $backupId,
                 $backup['storage_path'] ?? null, $backup['content_summary_json'] ?? null
@@ -1336,60 +1338,106 @@ class BackupService
             . '.enc.json';
     }
 
-    protected function uploadSftp(string $localPath, string $remotePath): void
+    /** @return array{host:string,port:int,user:string,password:string,known_hosts:string} */
+    private function offsiteSftpConfig(): array
     {
         $host = trim((string) $this->app->config('backup.sftp_host', ''));
         $port = (int) $this->app->config('backup.sftp_port', 22);
         $user = trim((string) $this->app->config('backup.sftp_user', ''));
         $password = (string) $this->app->config('backup.sftp_password', '');
-
-        if ($host === '' || $user === '' || $password === '') {
-            throw new RuntimeException('Backup offsite SFTP credentials are incomplete.');
+        $ipv6 = str_starts_with($host, '[') && str_ends_with($host, ']')
+            && filter_var(substr($host, 1, -1), FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
+        if ((!$ipv6 && preg_match('/\A[a-z0-9][a-z0-9.-]{0,252}\z/iD', $host) !== 1)
+            || $port < 1 || $port > 65535 || $user === '' || $password === '') {
+            throw new RuntimeException('Backup offsite SFTP endpoint or credentials are incomplete.');
         }
 
-        $fp = fopen($localPath, 'rb');
+        // Require an explicitly named, dedicated OpenSSH host-key file. A
+        // different known-hosts file or trust-on-first-use is not a fallback.
+        $path = trim((string) $this->app->config('backup.sftp_known_hosts', ''));
+        $knownHosts = str_starts_with($path, '/') && !preg_match('/[\x00-\x1f\x7f]/', $path) ? realpath($path) : false;
+        $trusted = $knownHosts !== false && is_file($knownHosts) && is_readable($knownHosts)
+            ? @file_get_contents($knownHosts, false, null, 0, 16385) : false;
+        if ($knownHosts === false || !is_string($trusted) || strlen($trusted) > 16384) {
+            throw new RuntimeException('Configure a readable dedicated known_hosts file for the offsite SFTP server.');
+        }
+        $hostName = $ipv6 ? substr($host, 1, -1) : strtolower($host);
+        $endpoint = $port === 22 ? $hostName : '[' . $hostName . ']:' . $port;
+        $entries = [];
+        foreach (explode("\n", $trusted) as $line) {
+            $line = trim($line);
+            if ($line !== '' && !str_starts_with($line, '#')) {
+                $entries[] = $line;
+            }
+        }
+        // A one-host file also prevents the SSH library from satisfying a
+        // missing host entry with unrelated user or system trust settings.
+        if (count($entries) !== 1
+            || preg_match('/\A' . preg_quote($endpoint, '/') . '[ \t]+(?:ssh-[a-z0-9-]+|ecdsa-sha2-[a-z0-9-]+)[ \t]+[A-Za-z0-9+\/]+={0,2}(?:[ \t]+[^\x00-\x1f\x7f]*)?\z/D', $entries[0]) !== 1) {
+            throw new RuntimeException('The offsite known_hosts file must contain one verified key for the configured endpoint.');
+        }
+        return ['host'=>$host, 'port'=>$port, 'user'=>$user, 'password'=>$password, 'known_hosts'=>$knownHosts];
+    }
+
+    protected function uploadSftp(string $localPath, string $remotePath): void
+    {
+        $config = $this->offsiteSftpConfig();
+        if (!extension_loaded('curl') || !defined('CURLOPT_SSH_KNOWNHOSTS') || !defined('CURLPROTO_SFTP')) {
+            throw new RuntimeException('Verified SFTP transport is unavailable in this PHP runtime.');
+        }
+        $runtime = curl_version();
+        $backend = $runtime['libssh_version'] ?? null;
+        if (!is_string($backend) || (!str_starts_with($backend, 'libssh/') && !str_starts_with($backend, 'libssh2/'))) {
+            throw new RuntimeException('Verified SFTP transport requires a supported SSH backend.');
+        }
+        $fp = @fopen($localPath, 'rb');
         if ($fp === false) {
             throw new RuntimeException('Unable to open encrypted backup payload for upload.');
         }
-
-        $url = sprintf('sftp://%s:%d%s', $host, $port, $remotePath);
-        $curl = curl_init($url);
-        if ($curl === false) {
+        try {
+            $url = sprintf('sftp://%s:%d%s', $config['host'], $config['port'], $remotePath);
+            $curl = curl_init($url);
+            if ($curl === false) {
+                throw new RuntimeException('Unable to initialize SFTP upload client.');
+            }
+            try {
+                $size = fstat($fp);
+                if ($size === false || $size['size'] <= 0) {
+                    throw new RuntimeException('Unable to confirm the encrypted payload size.');
+                }
+                $options = [
+                    CURLOPT_SSH_KNOWNHOSTS => $config['known_hosts'],
+                    CURLOPT_SSL_VERIFYHOST => 2,
+                    CURLOPT_FRESH_CONNECT => true,
+                    CURLOPT_UPLOAD => true,
+                    CURLOPT_INFILE => $fp,
+                    CURLOPT_INFILESIZE => $size['size'],
+                    CURLOPT_USERNAME => $config['user'],
+                    CURLOPT_PASSWORD => $config['password'],
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_CONNECTTIMEOUT => 10,
+                    CURLOPT_TIMEOUT => 45,
+                    CURLOPT_FTP_CREATE_MISSING_DIRS => CURLFTP_CREATE_DIR_RETRY,
+                ];
+                if (defined('CURLOPT_PROTOCOLS_STR')) {
+                    $options[constant('CURLOPT_PROTOCOLS_STR')] = 'sftp';
+                } else {
+                    $options[CURLOPT_PROTOCOLS] = CURLPROTO_SFTP;
+                }
+                if (!curl_setopt_array($curl, $options)) {
+                    throw new RuntimeException('Unable to require verified SFTP transport.');
+                }
+                if (curl_exec($curl) === false) {
+                    throw new RuntimeException('SFTP upload failed (transport code ' . curl_errno($curl) . ').');
+                }
+                if ((int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE) >= 400) {
+                    throw new RuntimeException('SFTP upload was rejected by the storage server.');
+                }
+            } finally {
+                curl_close($curl);
+            }
+        } finally {
             fclose($fp);
-            throw new RuntimeException('Unable to initialize SFTP upload client.');
-        }
-
-        $size = filesize($localPath);
-        if ($size === false) {
-            $size = 0;
-        }
-
-        curl_setopt_array($curl, [
-            CURLOPT_UPLOAD => true,
-            CURLOPT_INFILE => $fp,
-            CURLOPT_INFILESIZE => $size,
-            CURLOPT_USERPWD => $user . ':' . $password,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 45,
-            CURLOPT_FTP_CREATE_MISSING_DIRS => CURLFTP_CREATE_DIR_RETRY,
-        ]);
-
-        if (defined('CURLPROTO_SFTP')) {
-            curl_setopt($curl, CURLOPT_PROTOCOLS, CURLPROTO_SFTP);
-        }
-
-        $result = curl_exec($curl);
-        $error = curl_error($curl);
-        $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        curl_close($curl);
-        fclose($fp);
-
-        if ($result === false) {
-            throw new RuntimeException('SFTP upload failed: ' . $error);
-        }
-
-        if ($status >= 400) {
-            throw new RuntimeException('SFTP upload failed with remote status ' . $status . '.');
         }
     }
 }
