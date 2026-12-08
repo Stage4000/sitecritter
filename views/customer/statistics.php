@@ -12,6 +12,8 @@ $compare = static function ($current, $previous): string {
     $relative = $percentage < 0.1 ? 'less than 0.1%' : rtrim(rtrim(number_format($percentage, 1, '.', ','), '0'), '.') . '%';
     return $absolute . ' vs previous period (' . $relative . ($difference > 0 ? ' increase)' : ' decrease)');
 };
+$daysWithVisitorEstimates = array_filter($report['daily'], static fn (array $day): bool => $day['visitors'] !== null);
+$visitorScale = max([0, ...array_map(static fn (array $day): int => (int) $day['visitors'], $daysWithVisitorEstimates)]);
 $state = $report['state'];
 $savedPilot = !empty($report['savedPilot']);
 $blankChart = in_array($state, ['unavailable','noSavedDays','savedDaysError','savedZoneMismatch'], true);
@@ -40,6 +42,11 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
 .stats table{table-layout:fixed;font-variant-numeric:tabular-nums}.stats th:first-child{width:38%;white-space:nowrap}.stats th:nth-child(2){width:40%}.stats th:last-child{width:22%;white-space:nowrap}
 @media(max-width:540px){.stats-cards{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.stats *{scroll-behavior:auto;animation:none;transition:none}}
+.stats-estimate-card{margin-top:20px}.stats-estimate-chart{display:flex;align-items:end;gap:4px;height:140px;padding-top:8px;border-bottom:1px solid currentColor;margin:10px 0 6px}
+.stats-estimate-day{flex:1;min-width:0;height:100%;display:flex;align-items:end}.stats-estimate-bar{background:#6656a3;width:100%;min-height:2px;border-radius:4px 4px 0 0}
+.stats-estimate-zero{width:100%;border-top:2px solid currentColor}.stats-estimate-missing{width:100%;height:100%;border:1px dashed currentColor}
+:root[data-bs-theme="dark"] .stats-estimate-bar{background:#bfabea}
+@media(prefers-color-scheme:dark){:root:not([data-bs-theme]) .stats-estimate-bar{background:#bfabea}}
 .stats-empty-chart{margin:18px 0;padding:16px 18px;border:1px solid #c5d7e3;border-radius:10px;background:#f4f8fb;color:#25455c}.stats-empty-chart strong{display:block;color:#153c59}.stats-empty-chart p{margin:4px 0 0}
 @media (prefers-color-scheme: dark) {
 :root:not([data-bs-theme]) .stats{color:#e2eaf4;background:#101c2c}
@@ -121,7 +128,7 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
         <p id="statistics-coverage"><strong>Data coverage:</strong> <?= e($coverage) ?></p>
     </section>
     <section class="stats-cards" aria-label="Traffic summaries">
-        <article class="stats-card"><h2>Estimated visitors</h2><div class="stats-value"><?= $number($report['visitors']) ?></div><p><?= e($compare($report['visitors'], $report['previousVisitors'])) ?></p><p>Sum of daily visitor estimates. A returning browser can count again on another day; this is not unique people.</p></article>
+        <article class="stats-card"><h2>Estimated visitors</h2><div class="stats-value"><?= $number($report['visitors']) ?></div><p><?= e($compare($report['visitors'], $report['previousVisitors'])) ?></p><p>Sum of daily visitor estimates. A returning browser can count again on another day; this is not unique people.</p><?php if ($daysWithVisitorEstimates !== []): ?><a href="#statistics-estimated-visitors">See the daily visitor chart</a><?php endif; ?></article>
         <article class="stats-card"><h2>Page views</h2><div class="stats-value"><?= $number($report['views']) ?></div><p><?= e($compare($report['views'], $report['previousViews'])) ?></p></article>
     </section>
     <div class="stats-grid">
@@ -152,7 +159,7 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
                     <div class="stats-range"><span><?= e($period->previousStart->format('d M')) ?></span><span><?= e($period->start->modify('-1 day')->format('d M')) ?></span></div>
                 <?php endif; ?>
             <?php endif; ?>
-            <details<?= $blankChart ? '' : ' open' ?>><summary>Traffic data table</summary><table><caption>Daily totals · <?= e($period->timezone) ?>. — means unavailable.</caption><thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead><tbody><?php foreach ($report['daily'] as $row): ?><tr><th scope="row"><?= e($row['date']) ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody></table></details>
+            <details id="statistics-traffic-table" tabindex="-1"<?= $blankChart ? '' : ' open' ?>><summary>Traffic data table</summary><table><caption>Daily totals · <?= e($period->timezone) ?>. — means unavailable.</caption><thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead><tbody><?php foreach ($report['daily'] as $row): ?><tr><th scope="row"><?= e($row['date']) ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody></table></details>
             <?php if ($hasPreviousDaily): ?>
                 <details id="statistics-previous-daily">
                     <summary>Previous period daily totals</summary>
@@ -166,5 +173,23 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
         </section>
         <section class="stats-card" aria-labelledby="statistics-pages"><h2 id="statistics-pages">Popular pages</h2><p><?= $savedPilot ? 'Not included in saved daily totals.' : 'Ranked by eligible page views.' ?></p><?php if ($report['pages'] === []): ?><p class="stats-note" style="margin-top:24px"><?= $savedPilot ? 'This pilot saves only daily totals, not individual pages.' : ($report['views'] === 0 ? 'No eligible page views in this completed period.' : 'Page rankings are unavailable until complete traffic history is connected.') ?></p><?php else: ?><ol><?php foreach ($report['pages'] as $page): ?><li><div class="stats-page"><span>Public page <?= e($page['page']) ?></span><strong><?= $number($page['views']) ?> views</strong></div></li><?php endforeach; ?></ol><p class="stats-note">Only approved public page identifiers are shown. No URLs, queries or private page paths.</p><?php endif; ?></section>
     </div>
+    <?php if ($daysWithVisitorEstimates !== []): ?>
+        <section class="stats-card stats-estimate-card" id="statistics-estimated-visitors" tabindex="-1" aria-labelledby="statistics-estimated-visitors-title">
+            <h2 id="statistics-estimated-visitors-title">Estimated visitors by day</h2>
+            <p>Selected period · <?= e($period->timezone) ?>. A dashed outline is unavailable; a short line at the baseline is a recorded zero.</p>
+            <p><?= $visitorScale === 0 ? 'All recorded days have zero estimated visitors.' : 'Scale: 0 to ' . $number($visitorScale) . ' estimated visitors.' ?></p>
+            <div class="stats-estimate-chart" role="img" aria-label="Estimated visitors for each selected day. Exact values and unavailable days are in the Traffic data table above.">
+                <?php foreach ($report['daily'] as $day): ?>
+                    <div class="stats-estimate-day" aria-hidden="true">
+                        <?php if ($day['visitors'] === null): ?><div class="stats-estimate-missing"></div>
+                        <?php elseif ($day['visitors'] === 0): ?><div class="stats-estimate-zero"></div>
+                        <?php else: ?><div class="stats-estimate-bar" style="height:<?= (int) round($day['visitors'] / $visitorScale * 100) ?>%"></div><?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <div class="stats-range"><span><?= e($period->start->format('d M')) ?></span><span><?= e($period->end->format('d M')) ?></span></div>
+            <a href="#statistics-traffic-table">Go to the Traffic data table</a>
+        </section>
+    <?php endif; ?>
     <details class="stats-method"><summary>How these figures are defined</summary><?php if ($savedPilot): ?><p>The pilot reads finalized daily totals from a separate source; this screen does not collect or verify individual visits. Daily visitor estimates are added together, so the same visitor may count on several dates. A missing date is not zero.</p><p>No tracker, URL, page path, visitor identifier or cookie is written by the dashboard. Sampling and filtering details are not available in these saved totals.</p><?php else: ?><p>A view is one distinct eligible event for an approved public page. Repeated event IDs count once; conflicting duplicates invalidate the report. Known bots and internal traffic are excluded according to trusted source flags, not inferred by this dashboard.</p><p>Estimated visitors count distinct site-local, day-scoped tokens each day, then sum the daily counts. Tokens do not identify people. Missing source coverage is unknown, even when no events were supplied. A verified complete day with no eligible events is zero. Rankings and totals use the same filtered events.</p><p>No tracker, cookies, visitor logs or provider are enabled here. Actual filtering accuracy, retention, consent/privacy notice, custom-site and builder-site collection, abuse limits and runtime acceptance remain unverified before any live collection is approved.</p><?php endif; ?></details>
 </section>
