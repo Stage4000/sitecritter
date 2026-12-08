@@ -92,6 +92,14 @@ return [
             $before=alert_controller_state($f);
             $route='/admin/alerts';
             $query=['request_ref'=>strtoupper($journal['reference'])];
+            $landing=['request_ref'=>''];
+            [$status,$headers,$html]=$f->dispatch('GET',$route,[],$landing);
+            test_assert_same(200,$status);
+            test_assert_same('private, no-store, max-age=0',$headers['Cache-Control']);
+            test_assert_true(str_contains($html,'Saved platform errors'));
+            test_assert_true(str_contains($html,'2026-12-07 08:00:00 UTC'));
+            test_assert_true(!str_contains($html,$journal['reference']));
+            test_assert_true(!str_contains($html,'requests.jsonl'));
             [$status,,$html]=$f->dispatch('GET',$route);
             test_assert_same(200,$status);
             test_assert_true(str_contains($html,'Look up an error reference'));
@@ -114,6 +122,8 @@ return [
                 [$status,,$html]=$f->dispatch('GET',$route,[],$query);
                 test_assert_true($status!==200);
                 test_assert_true(!str_contains($html,'Database error'));
+                [$status,,$html]=$f->dispatch('GET',$route,[],$landing);
+                test_assert_true($status!==200 && !str_contains($html,'Saved platform errors'));
             }
             $f->actor=1;
             $_SESSION['admin_customer_preview']=true;
@@ -123,9 +133,18 @@ return [
             unset($_SESSION['admin_customer_preview']);
             test_assert_same($stored,file_get_contents($journal['file']));
             test_assert_same($before,alert_controller_state($f));
+            file_put_contents($journal['file'],'');
+            [$status,,$html]=$f->dispatch('GET',$route,[],$landing);
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($html,'No errors are in the current saved log.'));
             file_put_contents($journal['file'],'{"corrupt":"PRIVATE_RAW"}'."\n");
             [$status,,$html]=$f->dispatch('GET',$route,[],$query);
             test_assert_same(503,$status);
+            test_assert_true(!str_contains($html,'PRIVATE_RAW'));
+            [$status,,$html]=$f->dispatch('GET',$route,[],$landing);
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($html,'The saved error log is unavailable.'));
+            test_assert_true(!str_contains($html,'No errors are in the current saved log.'));
             test_assert_true(!str_contains($html,'PRIVATE_RAW'));
         } finally {
             $f->close();

@@ -14,6 +14,28 @@
         </div>
         <div class="operator-alert-filter-actions"><button class="btn btn-primary" type="submit">Find reference</button></div>
     </form>
+    <?php if (isset($requestFailureSummary)): ?>
+        <section class="card card-body mt-3" aria-labelledby="request-capture-summary">
+            <h2 class="h5" id="request-capture-summary">Saved platform errors</h2>
+            <?php if ($requestFailureSummary['status'] === 'unavailable'): ?>
+                <p class="mb-0">The saved error log is unavailable. Try again shortly. If this continues, have an operator check private log storage.</p>
+            <?php elseif ($requestFailureSummary['latest'] === null): ?>
+                <p class="mb-0">No errors are in the current saved log. This does not mean every request succeeded.</p>
+            <?php else: ?>
+                <p>These counts cover only errors kept in the current SiteCritter request log, not worker jobs or customer websites.</p>
+                <dl class="mb-0">
+                    <dt>Application errors</dt><dd><?= (int) $requestFailureSummary['counts']['application'] ?></dd>
+                    <dt>Database errors</dt><dd><?= (int) $requestFailureSummary['counts']['database'] ?></dd>
+                    <dt>Application type errors</dt><dd><?= (int) $requestFailureSummary['counts']['type'] ?></dd>
+                    <dt>Latest saved error</dt>
+                    <dd><time datetime="<?= e($requestFailureSummary['latest']) ?>"><?= e(str_replace(['T','Z'], [' ', ' UTC'], $requestFailureSummary['latest'])) ?></time></dd>
+                </dl>
+                <?php if ($requestFailureSummary['nearCapacity']): ?>
+                    <p class="mb-0">The private error log is nearly full. Ask an operator to rotate it using the approved retention procedure. New errors may not be saved once it fills.</p>
+                <?php endif; ?>
+            <?php endif; ?>
+        </section>
+    <?php endif; ?>
     <?php if ($requestReferenceLookup['status'] === 'found' && $requestReferenceLookup['record'] !== null): ?>
         <?php $saved = $requestReferenceLookup['record']; ?>
         <section class="card card-body mt-3" aria-labelledby="recorded-request-error">
