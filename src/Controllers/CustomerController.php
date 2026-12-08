@@ -481,6 +481,19 @@ class CustomerController
         }
 
 
+        $savedMailboxStorage = null;
+        if ($service['service_type'] === 'email_service' && !$this->app->auth()->inCustomerSupport()
+            && SiteConnectionController::canOfferWorkspace($user)
+            && $this->app->config('mail_storage_pilot_service', 0) === (int)$service['id']) {
+            try {
+                $savedMailboxStorage = (new \App\Services\SavedMailboxStorage($this->app->db()->pdo()))
+                    ->read((int)$user['customer_id'],(int)$service['id'],new \DateTimeImmutable('now'));
+            } catch (\PDOException) {
+                // No observations are confirmed when storage or the migration is unavailable.
+                $savedMailboxStorage = [];
+            }
+        }
+
         /** @var mixed $configuredRenewalWindow */
         $configuredRenewalWindow = $this->app->config('ssl.renewal_window_days', 'auto');
         $managedRenewalWindow = \App\Services\CertificateEvidence::configuredIssuer($this->app->config('ssl.provider', 'simulated')) === 'acme-dns01-certbot'
@@ -508,6 +521,7 @@ class CustomerController
             'showSavedEmailInventory' => !$this->app->auth()->inCustomerSupport() && SiteConnectionController::canOfferWorkspace($user),
             'showServiceInvoices' => $showServiceInvoices,
             'savedConnectionObservation' => $savedConnectionObservation,
+            'savedMailboxStorage' => $savedMailboxStorage,
             'managedRenewalWindow' => $managedRenewalWindow,
             'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply((array) ($service['dns_records'] ?? []), $request->input('dns_type'), $request->input('dns_host')),
             'domain_check_feedback' => $this->takeDomainCheckFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']),

@@ -1216,6 +1216,24 @@ for (const width of [390, 1280]) test(`linked forwarding offers only the ready i
     assert.match(await forwards.innerText(),/Create and activate an inbox/);
 });
 
+test('saved mailbox storage distinguishes measured zero, stale samples and missing evidence at 320px',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11?storage_fixture=fresh#saved-mailboxes');
+    const active=page.getByRole('region',{name:'info@first.example.invalid',exact:true});
+    const suspended=page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
+    assert.match(await active.innerText(),/Recorded storage use: 0 MiB/);
+    assert.match(await active.innerText(),/not a live reading/);
+    assert.equal(await active.locator('time').getAttribute('datetime'),'2026-12-08T07:00:00Z');
+    assert.match(await suspended.innerText(),/no verified measurement saved/);
+    assert.doesNotMatch(await suspended.innerText(),/Recorded storage use/);
+    await page.goto(origin+'/services/11?storage_fixture=stale#saved-mailboxes');
+    assert.match(await active.innerText(),/less than 0.1 MiB/);
+    assert.match(await active.innerText(),/more than 24 hours old/);
+    await fits(page);
+    await page.goto(origin+'/services/11#saved-mailboxes');
+    assert.doesNotMatch(await active.innerText(),/recorded storage use|verified measurement saved/i);
+});
+
 test('a saved order opens its exact invoice, including older paid history, without a payment banner',async t=>{
     const {page}=await environment(t,{width:320,javascript:false,invoiceHistory:true});
     await page.goto(origin+'/dashboard?invoice_search=%23101#invoice-101');

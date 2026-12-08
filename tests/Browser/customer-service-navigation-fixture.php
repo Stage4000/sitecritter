@@ -79,6 +79,11 @@ while (($line = fgets(STDIN)) !== false) {
     $authUser = $app->auth()->user();
     $data = ['app' => $app, 'authUser' => $authUser, 'flashes' => [], 'services' => $services,
         'invoices' => [], 'subscriptions' => [], 'notifications' => []];
+    if (in_array($query['storage_fixture'] ?? null, ['fresh','stale'], true)) {
+        $stale = $query['storage_fixture'] === 'stale';
+        $data['savedMailboxStorage'] = [31=>['usedBytes'=>$stale ? 4096 : 0,'limitBytes'=>1073741824,
+            'observedAt'=>'2026-12-08T07:00:00Z','stale'=>$stale]];
+    }
     if ($path === '/dashboard') {
         if (($query['subscription_fixture'] ?? null) === '1') {
             $data['subscriptions'] = [[
