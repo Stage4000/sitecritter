@@ -11,7 +11,7 @@ with_store_products_fixture(static function (callable $send, PDO $db, object $fi
     $db->exec('CREATE TABLE invoices (id INTEGER PRIMARY KEY, order_id INTEGER, customer_id INTEGER);
         CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT);
         CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
-        CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER);
+        CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER, last_invoice_id INTEGER);
         CREATE TABLE notifications (id INTEGER PRIMARY KEY, customer_id INTEGER);');
     $state = static function () use ($db, $fixture): array {
         $result = [];
