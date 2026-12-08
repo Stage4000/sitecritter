@@ -51,6 +51,8 @@ final class ForumPublicRenderer
         $title = $thread['title'] ?? $category['name'] ?? 'Community';
         $accent = is_string($site['accent'] ?? null) && preg_match('/\A#(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{6})\z/D', $site['accent']) === 1
             ? $site['accent'] : '#0d6efd';
+        $fontPair = ($snapshot['schema'] ?? null) === 2 ? BuilderTypography::normalize($site['fontPair'] ?? null) : 'original';
+        $typeStyles = BuilderTypography::styles($fontPair);
         $escape = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $url = static function (string $view, ?int $item = null, bool $keepSearch = true, int $page = 1) use ($escape, $link, $preview, $query): string {
             $params = [];
@@ -95,9 +97,13 @@ final class ForumPublicRenderer
         .thread-topline{margin:0 0 .7rem}.panel .reading-count{margin:0 0 .7rem}.threads h2{margin:0}
         @media(prefers-color-scheme:dark){:root{--paper:#10222c;--surface:#182f3b;--ink:#f1f6fa;--muted:#c1d0da;--line:#506a79;--link:#9ce8db}}
         @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+        <?php if ($typeStyles !== ''): ?>
+        <?= $typeStyles ?>
+        body[data-builder-typography] .site-name{font-family:inherit}
+        <?php endif; ?>
     </style>
 </head>
-<body>
+<body<?= $fontPair !== "original" ? ' data-builder-typography="forum"' : "" ?>>
 <a class="skip" href="#reading">Skip to discussions</a>
 <?php if ($preview !== null): ?><aside class="preview" aria-label="Private publication preview"><div class="shell"><strong>Private preview · not a published update</strong><a href="<?= $escape($preview['backUrl']) ?>">Back to publication review</a></div></aside><?php endif; ?>
 <header class="masthead"><div class="shell"><a class="site-name" href="<?= $url('index', null, false) ?>"><?= $escape($site['name']) ?></a><p>Published discussions · Read only</p></div></header>
