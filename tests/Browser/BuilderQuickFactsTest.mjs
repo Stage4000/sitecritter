@@ -22,7 +22,7 @@ for (const width of [390, 1280]) {
             await page.route('https://builder.example.test/**', route => {
                 const path = new URL(route.request().url()).pathname;
                 if (path === '/') return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
-                if (['/assets/block-studio.css','/assets/block-studio.js'].includes(path)) {
+                if (['/assets/block-studio.css','/assets/block-studio.js','/assets/builder-starter-reset.js'].includes(path)) {
                     return route.fulfill({contentType:path.endsWith('.js') ? 'text/javascript' : 'text/css',body:fs.readFileSync('public'+path)});
                 }
                 return route.abort();
