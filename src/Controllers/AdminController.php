@@ -806,6 +806,7 @@ class AdminController
         return $this->app->redirect('/admin/services/' . $request->route('id'));
     }
 
+    /** @psalm-api Dispatcher entry point for the authorized Jobs page. */
     public function jobs(Request $request): Response
     {
         $this->app->auth()->refreshUser();
@@ -816,6 +817,7 @@ class AdminController
 
         $statuses = ['queued'=>'Queued', 'running'=>'Running', 'completed'=>'Completed', 'failed'=>'Failed'];
         $status = $request->input('job_status', '');
+        /** @var mixed $reference */
         $reference = $request->input('job', '');
         $id = null;
         $notice = '';
@@ -832,30 +834,27 @@ class AdminController
             if ($id === null) { $notice = 'Enter a positive job number, for example #125.'; }
         }
 
+        $jobs = [];
+        if ($notice === '') {
+            // The queue list reads bounded operational metadata, not payloads or raw errors.
+            $where = [];
+            if ($status !== '') { $where[] = 'status = :status'; }
+            if ($id !== null) { $where[] = 'id = :id'; }
+            $statement = $this->app->db()->pdo()->prepare(
+                'SELECT id,type,status,attempts,max_attempts,reserved_by,updated_at FROM jobs'
+                . ($where === [] ? '' : ' WHERE ' . implode(' AND ', $where))
+                . ' ORDER BY id DESC LIMIT 50'
+            );
+            if ($status !== '') { $statement->bindValue('status', $status, PDO::PARAM_STR); }
+            if ($id !== null) { $statement->bindValue('id', $id, PDO::PARAM_INT); }
+            $statement->execute();
+            $jobs = $statement->fetchAll(PDO::FETCH_ASSOC);
+        }
+
         return $this->app->render('admin/jobs', [
-            'jobs' => $notice === '' ? $this->reviewJobList($status === '' ? null : $status, $id) : [],
+            'jobs' => $jobs,
             'jobStatuses' => $statuses, 'jobStatus' => $status, 'jobReference' => $id, 'jobNotice' => $notice,
         ], $notice === '' ? 200 : 422)->withHeaders(['Cache-Control'=>'private, no-store']);
-    }
-
-    /**
-     * Bounded metadata for the existing admin queue, not raw payloads or errors.
-     * @return array<mixed>
-     */
-    private function reviewJobList(?string $status, ?int $id): array
-    {
-        $where = [];
-        if ($status !== null) { $where[] = 'status = :status'; }
-        if ($id !== null) { $where[] = 'id = :id'; }
-        $statement = $this->app->db()->pdo()->prepare(
-            'SELECT id,type,status,attempts,max_attempts,reserved_by,updated_at FROM jobs'
-            . ($where === [] ? '' : ' WHERE ' . implode(' AND ', $where))
-            . ' ORDER BY id DESC LIMIT 50'
-        );
-        if ($status !== null) { $statement->bindValue('status', $status, PDO::PARAM_STR); }
-        if ($id !== null) { $statement->bindValue('id', $id, PDO::PARAM_INT); }
-        $statement->execute();
-        return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
     /**

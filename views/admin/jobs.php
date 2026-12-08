@@ -32,7 +32,7 @@
                         <?php if ($jobs === []): ?><tr><td colspan="6" class="text-muted"><?= !empty($jobNotice) ? 'Correct the filter to see results.' : (!empty($jobReference) || !empty($jobStatus) ? 'No jobs match these filters.' : 'No background job records.') ?></td></tr><?php endif; ?>
                         <?php foreach ($jobs as $job): ?>
                             <tr>
-                                <td><a class="d-inline-flex align-items-center py-2" href="/admin/jobs/<?= (int) $job['id'] ?>">Job #<?= (int) $job['id'] ?></a></td>
+                                <td><a class="d-inline-flex align-items-center py-2 text-nowrap" href="/admin/jobs/<?= (int) $job['id'] ?>">Job #<?= (int) $job['id'] ?></a></td>
                                 <td><?= e($job['type']) ?></td>
                                 <td><span class="<?= e(status_class($job['status'])) ?>"><?= e($job['status']) ?></span></td>
                                 <td><?= e((string) $job['attempts']) ?>/<?= e((string) $job['max_attempts']) ?></td>
