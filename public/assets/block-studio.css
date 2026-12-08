@@ -69,7 +69,7 @@
 .studio-preset-card .studio-preset { min-width: 0; overflow-wrap: anywhere; }
 .studio-favorite-button { justify-self: start; font-size: .875rem; }
 .studio-favorites-toolbar { margin-bottom: .5rem; }
-.studio-favorite-button[aria-pressed="true"], [data-palette-favorites][aria-pressed="true"], [data-palette-recent][aria-pressed="true"] {
+.studio-favorite-button[aria-pressed="true"], [data-palette-favorites][aria-pressed="true"], [data-palette-recent][aria-pressed="true"], [data-palette-fit][aria-pressed="true"] {
     border-color: var(--studio-accent);
     background: var(--studio-wash);
 }
