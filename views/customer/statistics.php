@@ -119,6 +119,10 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
             <p><a href="/services/<?= e($site['id']) ?>/statistics?<?= e(http_build_query(['timezone'=>$statisticsSourceZone], '', '&', PHP_QUERY_RFC3986)) ?>">Show the last 7 days in <?= e($statisticsSourceZone) ?></a></p>
         <?php endif; ?>
         <p id="statistics-coverage"><strong>Data coverage:</strong> <?= e($coverage) ?></p>
+        <?php if (isset($statisticsCompleteSubrange)): ?>
+            <p><a href="/services/<?= e($site['id']) ?>/statistics?<?= e($statisticsCompleteSubrange['query']) ?>">Show complete dates: <?= e($statisticsCompleteSubrange['label']) ?></a></p>
+            <p>See totals for this shorter period. The missing days are not counted as zero.</p>
+        <?php endif; ?>
     </section>
     <section class="stats-cards" aria-label="Traffic summaries">
         <article class="stats-card"><h2>Estimated visitors</h2><div class="stats-value"><?= $number($report['visitors']) ?></div><p><?= e($compare($report['visitors'], $report['previousVisitors'])) ?></p><p>Sum of daily visitor estimates. A returning browser can count again on another day; this is not unique people.</p></article>
