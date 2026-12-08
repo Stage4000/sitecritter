@@ -84,10 +84,16 @@ $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message
     </form>
     <?php endif; ?>
     </article>
-    <?php if (isset($olderMessageId)): ?>
-        <nav aria-label="Read another website message" class="mb-3">
-            <a class="btn btn-outline-secondary d-inline-flex align-items-center text-start" style="min-height:44px"
-                href="<?= e($messageWorkspacePath . '/' . $olderMessageId . $messageListSuffix) ?>">Next older matching message</a>
+    <?php if (isset($newerMessageId) || isset($olderMessageId)): ?>
+        <nav aria-label="Read another website message" class="mb-3 d-flex flex-wrap gap-2">
+            <?php if (isset($newerMessageId)): ?>
+                <a class="btn btn-outline-secondary d-inline-flex align-items-center text-start" style="min-height:44px"
+                    href="<?= e($messageWorkspacePath . '/' . $newerMessageId . $messageListSuffix) ?>">Previous newer matching message</a>
+            <?php endif; ?>
+            <?php if (isset($olderMessageId)): ?>
+                <a class="btn btn-outline-secondary d-inline-flex align-items-center text-start" style="min-height:44px"
+                    href="<?= e($messageWorkspacePath . '/' . $olderMessageId . $messageListSuffix) ?>">Next older matching message</a>
+            <?php endif; ?>
         </nav>
     <?php endif; ?>
     <details class="site-message-delivery"<?= in_array($messageEmailState, ['failed_preflight','unknown','sending','held'], true) || !empty($message['email_can_retry']) ? ' open' : '' ?>>
