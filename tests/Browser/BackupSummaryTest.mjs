@@ -19,7 +19,7 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>{await browser?.close();});
 
-for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'light'],['completed',390,'light'],['custom',320,'dark'],['email',390,'light']]) {
+for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'light'],['completed',390,'light'],['custom',320,'dark'],['email',390,'light'],['withdrawn',320,'dark']]) {
     test(`backup summary: ${scenario}, ${width}px, JavaScript off`,async t=>{
         const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),scenario],{encoding:'utf8'});
         assert.equal(php.status,0,php.stderr);assert.equal(php.stderr,'');
@@ -92,6 +92,13 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
                 assert.equal(await entry.evaluate(el=>document.activeElement===el),true);
                 assert.match(await entry.innerText(),new RegExp('Backup reference #'+reference));
             }
+        }else if(scenario==='withdrawn'){
+            assert.match(await summary.innerText(),/Latest restore request\s+Withdrawn/);
+            assert.match(await summary.innerText(),/withdrawn before the restore started/);
+            await summary.getByRole('link',{name:'View restore request #7',exact:true}).press('Enter');
+            await page.locator('#backup-record-41 #restore-request-7:focus').waitFor();
+            assert.match(await page.locator('#restore-request-7').innerText(),/Withdrawn \(request #7\).*withdrawn before the restore started/s);
+            assert.equal(await page.getByRole('button',{name:/restore/i}).count(),0);
         }else if(scenario==='completed'){
             assert.match(await summary.innerText(),/Latest restore request\s+Completed/);
             assert.match(await summary.innerText(),/This is the saved restore result\. It does not verify your live website/);

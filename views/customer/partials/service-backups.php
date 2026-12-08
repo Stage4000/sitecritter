@@ -24,7 +24,7 @@
             }
             $restoreStatusLabel = static fn (mixed $status): string => match ($status) {
                 'queued' => 'Queued', 'running' => 'Running',
-                'completed' => 'Completed', 'failed' => 'Failed',
+                'completed' => 'Completed', 'failed' => 'Failed', 'cancelled' => 'Withdrawn',
                 default => 'Status unavailable',
             };
             $restoresByBackup = [];
@@ -145,6 +145,8 @@
                                                     'queued', 'running' => 'Refresh this page for the saved status. No new request is needed.',
                                                     'failed' => 'Contact support with this request reference.',
                                                     'completed' => 'This is the saved restore result. It does not verify your live website.',
+                                                    'cancelled' => \App\Services\BackupRecoveryScope::savedWithdrawalExplanation($latestRestore)
+                                                        . ' If you still need recovery, contact support with this request and backup reference.',
                                                     default => 'Contact support if you need help confirming this result.',
                                                 }) ?>
                                             </div>
@@ -219,6 +221,9 @@
                                     Status: <?= e($restoreStatusLabel($latestRestore['status'] ?? null)) ?>
                                     <?php if (!empty($latestRestore['created_at'])): ?> · Requested <?= e((string) $latestRestore['created_at']) ?><?php endif; ?>
                                 </p>
+                                <?php if (($note = \App\Services\BackupRecoveryScope::savedWithdrawalExplanation($latestRestore)) !== null): ?>
+                                    <p class="small mb-2"><?= e($note) ?></p>
+                                <?php endif; ?>
                                 <a class="site-link site-backup-jump" href="<?= e($backupHistoryPath) ?>?backup_reference=<?= $latestRestoreBackup ?>#backup-history">Show backup #<?= $latestRestoreBackup ?></a>
                                 <?php if (!empty($showSavedBackupDownloads)): ?>
                                     <a class="site-link site-backup-jump" download href="<?= e($backupHistoryPath . '?download_restore_note=' . $latestRestoreReference) ?>">Download restore request #<?= $latestRestoreReference ?> summary</a>
@@ -259,6 +264,9 @@
                                                     <?php if ($restoreReference !== false): ?>(request #<?= $restoreReference ?>)<?php endif; ?>
                                                     <?php if (!empty($restore['completed_at'])): ?>, recorded <?= e((string) $restore['completed_at']) ?><?php elseif (!empty($restore['created_at'])): ?>, requested <?= e((string) $restore['created_at']) ?><?php endif; ?>.
                                                     <?php if (($restore['status'] ?? '') === 'failed'): ?>Contact support with the request reference.<?php endif; ?>
+                                                    <?php if (($note = \App\Services\BackupRecoveryScope::savedWithdrawalExplanation($restore)) !== null): ?>
+                                                        <?= e($note) ?>
+                                                    <?php endif; ?>
                                                     <?php if ($restoreReference !== false && !empty($showSavedBackupDownloads)): ?>
                                                         <a class="site-link site-backup-jump" download href="<?= e($backupHistoryPath . '?download_restore_note=' . $restoreReference) ?>">Download restore request #<?= $restoreReference ?> summary</a>
                                                     <?php endif; ?>
