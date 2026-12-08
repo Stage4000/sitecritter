@@ -58,7 +58,7 @@ switch ($action) {
     case 'create-within-seat-limit':
         $secret = getenv('SC_PROVISION');
         verifyFixture(is_string($secret) && strlen($secret) === 48, 'Missing disposable mailbox password');
-        $input = ['local_part'=>'owned.inbox', 'domain_id'=>3001, 'password'=>$secret];
+        $input = ['local_part'=>'owned.inbox', 'domain_id'=>3001, 'password'=>$secret, 'quota_mb'=>256];
         $denied(static fn () => $email->createMailbox(2, 32, $input, 202), 'Service not found.');
         $id = $email->createMailbox(3, 32, $input, 302);
         verifyFixture($id > 0, 'No mailbox receipt');
@@ -66,8 +66,8 @@ switch ($action) {
             static fn () => $email->createMailbox(3, 32, array_replace($input, ['local_part'=>'over-limit']), 302),
             'This service has reached its purchased mailbox limit.'
         );
-        $row = $app->db()->pdo()->query("SELECT id,status,mailbox_path FROM mailboxes WHERE service_id=32")->fetchAll(PDO::FETCH_NUM);
-        verifyFixture($row == [[$id, 'queued', null]], 'Expected one unprovisioned mailbox at the purchased limit');
+        $row = $app->db()->pdo()->query("SELECT id,status,mailbox_path,quota_mb FROM mailboxes WHERE service_id=32")->fetchAll(PDO::FETCH_NUM);
+        verifyFixture($row == [[$id, 'queued', null, 1024]], 'Expected one unprovisioned mailbox with the fixed purchased quota');
         break;
     case 'run-only-mailbox-job':
         $job = $app->queue()->claimNext('disposable-mailbox-worker');

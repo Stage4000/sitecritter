@@ -58,3 +58,5 @@ the native IMAP and authenticated SMTP/forwarder round trip. It requires
 passwords. It configures only the disposable guest's implicit TLS IMAP and
 SMTP STARTTLS listeners. Existing deployments keep their shared setting and
 POP instructions unless their own client configuration explicitly changes.
+
+The purchased-inbox provisioning rehearsal submits a different quota and verifies the fixed 1,024 MB database value and 1,048,576 KiB limit reported by TLS IMAP on that same inbox (`SC_APPLICATION_PURCHASED_QUOTA_VISIBLE_OK`). The smaller-quota native delivery tests retain their separate enforcement checks.
