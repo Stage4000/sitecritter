@@ -20,4 +20,13 @@ final class CertificateEvidence
             default => 'unknown',
         };
     }
+
+    /** Runtime issuance provider. A configured provider does not prove the worker is running. */
+    public static function configuredIssuer(mixed $configured): string
+    {
+        return match (is_string($configured) ? strtolower(trim($configured)) : '') {
+            'acme_dns01', 'acme-dns01', 'certbot', 'certbot_dns01', 'certbot-dns01' => 'acme-dns01-certbot',
+            default => 'internal-simulated',
+        };
+    }
 }

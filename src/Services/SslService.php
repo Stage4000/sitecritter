@@ -385,12 +385,7 @@ class SslService
 
     private function certificateProvider(): string
     {
-        $provider = strtolower(trim((string) $this->app->config('ssl.provider', 'simulated')));
-
-        return match ($provider) {
-            'acme_dns01', 'acme-dns01', 'certbot', 'certbot_dns01', 'certbot-dns01' => 'acme-dns01-certbot',
-            default => 'internal-simulated',
-        };
+        return CertificateEvidence::configuredIssuer($this->app->config('ssl.provider', 'simulated'));
     }
 
     /**

@@ -13,7 +13,7 @@ final class SiteHealthChecklist
     /** @param array<mixed> $service
      * @return list<array<string, string|null>>
      */
-    public function checks(array $service, ?DateTimeImmutable $now = null): array
+    public function checks(array $service, ?DateTimeImmutable $now = null, string|int|null $managedRenewalWindow = null): array
     {
         $now ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $base = '/services/' . (int) $service['id'];
@@ -69,6 +69,7 @@ final class SiteHealthChecklist
         $issued = $issuer === 'issued' ? $this->time($certificate['issued_at'] ?? null, $now) : null;
         $expires = $issuer === 'issued' ? SavedTimestamp::parse($certificate['expires_at'] ?? null) : null;
         $sslState = 'unknown';
+        $sslAction = 'Review SSL details';
         $sslText = $ambiguousPrimary
             ? 'HTTPS records are not shown here until there is a single primary domain. This does not mean HTTPS is down.'
             : 'No verified live HTTPS connection is available. Review the certificate for your primary domain.';
@@ -87,17 +88,33 @@ final class SiteHealthChecklist
             && is_string($domain['domain_name'] ?? null) && $domain['domain_name'] !== ''
             && ($certificate['common_name'] ?? null) === $domain['domain_name']
             && $expires <= $now->setTimezone(new DateTimeZone('UTC'))->modify('+' . CertificateExpiryQueue::REVIEW_WINDOW_DAYS . ' days')) {
-            $sslState = 'expiring soon';
             $sslText = 'The saved certificate for your primary domain expires on '
-                . $expires->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC. '
-                . 'Review its renewal before sharing the site. This does not verify the certificate currently served to visitors.';
+                . $expires->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC. ';
+            $managed = $managedRenewalWindow !== null && ($service['status'] ?? null) === 'active'
+                && empty($service['parent_hold_service_id']);
+            $lastDay = $expires->getTimestamp() - $now->getTimestamp() <= 86400;
+            if ($managed && !$lastDay) {
+                $due = (new CertificateRenewalPolicy())->shouldQueueRenewal($certificate, $now, $managedRenewalWindow);
+                $sslState = 'recorded';
+                $sslAction = 'View saved certificate';
+                $sslText .= $due
+                    ? 'The configured automatic renewal window is open. A replacement has not been confirmed on this screen.'
+                    : 'The configured automatic renewal window has not opened yet.';
+            } else {
+                $sslState = 'expiring soon';
+                $sslAction = 'Review certificate renewal';
+                $sslText .= $managed
+                    ? 'One day or less remains on the saved certificate. Check its renewal or ask support for help.'
+                    : 'Review its renewal before sharing the site.';
+            }
+            $sslText .= ' This does not verify the certificate currently served to visitors.';
         } elseif ($issued !== null) {
             $sslState = $this->stale($issued, $now, 86400) ? 'stale' : 'unknown';
             $sslText = 'Certificate issuance is recorded. A live HTTPS connection has not been verified.';
         }
         $certificateId = CustomerSupportGrants::id($certificate['id'] ?? null);
         $certificateAnchor = $exactWebsiteRecord && $certificateId !== null ? '#saved-certificate-' . $certificateId : '#ssl';
-        $checks[] = $this->check($now, 'HTTPS', $sslState, $sslText, null, $sslState === 'expiring soon' ? 'Review certificate renewal' : 'Review SSL details', $base . $certificateAnchor, $issued, 'Certificate issued');
+        $checks[] = $this->check($now, 'HTTPS', $sslState, $sslText, null, $sslAction, $base . $certificateAnchor, $issued, 'Certificate issued');
 
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         // Saved content ownership does not depend on the current plan's Builder access.

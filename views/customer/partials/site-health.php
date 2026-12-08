@@ -1,6 +1,6 @@
 <?php
 $healthPolicy = new \App\Services\SiteHealthChecklist();
-$healthChecks = $healthPolicy->checks($service);
+$healthChecks = $healthPolicy->checks($service, managedRenewalWindow: $managedRenewalWindow ?? null);
 $savedPublicAddress = $healthPolicy->savedPublicAddress($service);
 $healthSetup = $onboarding['steps'][0] ?? null;
 $reviewFirst = null;
@@ -38,7 +38,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
     <div class="card-body">
         <h2 class="h5" id="site-health-heading">Launch checklist</h2>
         <p>See what’s on record for your domain, HTTPS, website delivery, and backups. This checklist does not test your live site or change anything.</p>
-        <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Not covered means these backups do not protect the custom site. Withdrawn means a publication withdrawal is on record. Expiring soon means a saved certificate is due to expire within 30 days. These statuses don’t confirm that your site is ready to launch.</p>
+        <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Not covered means these backups do not protect the custom site. Withdrawn means a publication withdrawal is on record. Recorded means saved information, not live verification. Expiring soon means the saved certificate is close enough to expiry to review its renewal. These statuses don’t confirm that your site is ready to launch.</p>
         <?php if (($service['service_type'] ?? null) === 'website_hosting'): ?>
             <p class="mb-1"><a class="health-next" href="<?= e($connectionUrl) ?>">Check website connection</a></p>
             <?php if (is_array($savedConnectionObservation ?? null)): ?>

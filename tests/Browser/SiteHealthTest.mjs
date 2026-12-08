@@ -25,7 +25,7 @@ for (const width of [390, 1280]) {
             if (/^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) {
                 return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
             }
-            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32'].includes(url.pathname));
+            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32', '/services/33'].includes(url.pathname));
             requests++;
             const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1)], { encoding: 'utf8' });
             assert.equal(result.status, 0, result.stderr);
@@ -226,6 +226,17 @@ for (const width of [390, 1280]) {
         await Promise.all([page.waitForURL('**/24#saved-certificate-1'), page.keyboard.press('Enter')]);
         assert.equal(await page.locator('#saved-certificate-1').evaluate(el => el === document.activeElement), true);
         assert.equal(requests, beforeRenewal);
+        await page.goto('https://health.example.test/services/33#site-health');
+        assert.equal(await panel.getByRole('region', {name:'Review first: HTTPS'}).count(),0);
+        assert.equal(await panel.getByRole('region', {name:'Review first: Domain and DNS'}).count(),1);
+        const managed=panel.locator('li').filter({has:page.getByRole('heading',{name:/^HTTPS/})});
+        assert.equal(await managed.locator('.badge').innerText(),'Recorded');
+        assert.match(await managed.innerText(),/automatic renewal window has not opened yet/);
+        const certificate=managed.getByRole('link',{name:'View saved certificate'});
+        assert.equal(await certificate.getAttribute('href'),'/services/33#saved-certificate-1');
+        await certificate.focus();
+        await Promise.all([page.waitForURL('**/33#saved-certificate-1'),page.keyboard.press('Enter')]);
+        await page.locator('#saved-certificate-1:focus').waitFor();
         if (width === 390) {
             for (const [id, hasMatchingCertificate] of [[24, true], [25, false], [26, false], [27, false]]) {
                 await page.goto('https://health.example.test/services/' + id + '#site-health');

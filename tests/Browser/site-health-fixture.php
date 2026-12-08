@@ -16,6 +16,7 @@ $id = match ($argv[1] ?? '') {
     '30' => 30,
     '31' => 31,
     '32' => 32,
+    '33' => 33,
     default => 10,
 };
 $service = ['id'=>$id,'product_name'=>'Hosting','name'=>'Synthetic website '.$id,'service_type'=>'website_hosting',
@@ -46,7 +47,7 @@ if ($id === 23) {
     $service['builder_enabled'] = 0;
     $service['website'] = ['id'=>3,'builder_enrolled'=>0,'publish_status'=>'failed','site_path'=>'/synthetic/existing-site','pages'=>[]];
 }
-if (in_array($id, [24, 25, 26, 27, 28, 29, 30, 31], true)) {
+if (in_array($id, [24, 25, 26, 27, 28, 29, 30, 31, 33], true)) {
     $service['status'] = 'active';
     $service['domains'] = [['id'=>2,'is_primary'=>1,'domain_name'=>'custom.example.test','status'=>'ssl_active',
         'dns_target'=>'203.0.113.1','delegation_checked_at'=>gmdate('Y-m-d H:i:s'),
@@ -55,6 +56,12 @@ if (in_array($id, [24, 25, 26, 27, 28, 29, 30, 31], true)) {
         'domain_name'=>'custom.example.test','common_name'=>'custom.example.test','status'=>'active',
         'provider'=>match ($id) { 26 => 'internal-simulated', 27 => 'legacy-issuer', default => 'acme-dns01-certbot' },'issued_at'=>gmdate('Y-m-d H:i:s',time()-3600),
         'expires_at'=>gmdate('Y-m-d H:i:s',time()+86400*(in_array($id, [24, 30], true) ? 1 : 60)),'last_error'=>null]];
+}
+if ($id === 33) {
+    $managedRenewalWindow = 'auto';
+    $service['domains'][0]['delegation_checked_at'] = gmdate('Y-m-d H:i:s',time()-2*86400);
+    $service['certificates'][0]['issued_at'] = gmdate('Y-m-d H:i:s',time()-20*86400);
+    $service['certificates'][0]['expires_at'] = gmdate('Y-m-d H:i:s',time()+25*86400);
 }
 if ($id === 28 || $id === 29) {
     $savedConnectionObservation = ['completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 29,

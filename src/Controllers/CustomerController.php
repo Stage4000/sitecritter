@@ -474,11 +474,18 @@ class CustomerController
         }
 
 
+        /** @var mixed $configuredRenewalWindow */
+        $configuredRenewalWindow = $this->app->config('ssl.renewal_window_days', 'auto');
+        $managedRenewalWindow = \App\Services\CertificateEvidence::configuredIssuer($this->app->config('ssl.provider', 'simulated')) === 'acme-dns01-certbot'
+            ? (is_string($configuredRenewalWindow) || is_int($configuredRenewalWindow) ? $configuredRenewalWindow : 'auto')
+            : null;
+
         return $this->app->render('customer/service-detail', [
             'mail_action_feedback' => $mailFeedback,
             'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),
             'showServiceInvoices' => !$this->app->auth()->inCustomerSupport(),
             'savedConnectionObservation' => $savedConnectionObservation,
+            'managedRenewalWindow' => $managedRenewalWindow,
             'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply((array) ($service['dns_records'] ?? []), $request->input('dns_type'), $request->input('dns_host')),
             'domain_check_feedback' => $this->takeDomainCheckFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']),
             'service' => $service,

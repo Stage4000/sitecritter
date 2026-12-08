@@ -37,6 +37,40 @@ return [
             test_assert_same($state, $policy->checks($service, $now)[1]['state']);
         }
     },
+    'Managed short certificate notice follows the configured policy without assigning a false launch blocker' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $service = ['id'=>11,'service_type'=>'website_hosting','status'=>'active','domains'=>[
+            ['id'=>2,'is_primary'=>true,'domain_name'=>'first.example.test'],
+        ]];
+        $certificate = ['id'=>51,'domain_id'=>2,'status'=>'active','provider'=>'acme-dns01-certbot',
+            'common_name'=>'first.example.test','issued_at'=>'2026-10-27 12:00:00','expires_at'=>'2026-12-11 12:00:00'];
+        $service['certificates'] = [$certificate];
+        $auto = $policy->checks($service,$now,'auto')[1];
+        test_assert_same('recorded',$auto['state']);
+        test_assert_same('View saved certificate',$auto['action_label']);
+        test_assert_same('/services/11#saved-certificate-51',$auto['action_url']);
+        test_assert_same('',$auto['verified_at']);
+        test_assert_true(str_contains($auto['description'],'2026-12-11 12:00 UTC'));
+        test_assert_true(str_contains($auto['description'],'has not opened yet'));
+        $open = $policy->checks($service,$now,26)[1];
+        test_assert_same('recorded',$open['state']);
+        test_assert_true(str_contains($open['description'],'window is open'));
+        $fixed = $policy->checks($service,$now,'10')[1];
+        test_assert_true(str_contains($fixed['description'],'has not opened yet'));
+        test_assert_same('expiring soon',$policy->checks($service,$now)[1]['state']);
+        test_assert_same('expiring soon',$policy->checks($service+['parent_hold_service_id'=>100],$now,'auto')[1]['state']);
+        $short = array_replace($certificate,['issued_at'=>'2026-11-16 12:00:00','expires_at'=>'2026-12-16 12:00:00']);
+        $service['certificates'] = [$short];
+        test_assert_true(str_contains($policy->checks($service,$now,'auto')[1]['description'],'has not opened yet'));
+        test_assert_true(str_contains($policy->checks($service,$now->modify('+20 days'),'auto')[1]['description'],'window is open'));
+        test_assert_same('expiring soon',$policy->checks($service,$now->modify('+29 days'),'auto')[1]['state']);
+        test_assert_same('failed',$policy->checks($service,$now->modify('+30 days'),'auto')[1]['state']);
+        $service['certificates'] = [$certificate+['last_error'=>'PRIVATE_ACME_OUTPUT']];
+        $failed = $policy->checks($service,$now,'auto')[1];
+        test_assert_same('failed',$failed['state']);
+        test_assert_true(!str_contains($failed['description'],'PRIVATE_ACME_OUTPUT'));
+    },
     'Site health never promotes missing malformed future or unverified data to healthy' => static function (): void {
         $policy = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
