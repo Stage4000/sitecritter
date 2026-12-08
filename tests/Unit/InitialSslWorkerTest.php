@@ -6,8 +6,10 @@ use App\Application;
 use App\Services\AcmeDnsCertificateService;
 use App\Services\SslService;
 
-/** @return array{PDO,SslService} */
-function initial_ssl_worker_fixture(callable $provider): array
+require_once dirname(__DIR__) . '/Support/AcmeCertificateFixture.php';
+
+/** @return array{PDO,SslService,AcmeCertificateFixture} */
+function initial_ssl_worker_fixture(callable $provider, bool $material = true): array
 {
     $app = new Application([
         'db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '', 'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]],
@@ -25,17 +27,20 @@ function initial_ssl_worker_fixture(callable $provider): array
         INSERT INTO domains VALUES(3,1,11,'one.example.invalid','dns_ready',NULL),(4,2,22,'two.example.invalid','dns_ready',NULL);
         INSERT INTO certificates(id,service_id,domain_id,common_name,status) VALUES
             (5,1,3,'one.example.invalid','pending'),(6,2,4,'two.example.invalid','pending')");
+    $fixture = new AcmeCertificateFixture('one.example.invalid');
+    if ($material) { $fixture->write(AcmeCertificateFixture::pem(6, 'one.example.invalid')); }
     $fakeAcme = new AcmeDnsCertificateService(
         ['acme_email' => 'acme@example.invalid', 'dns_credentials_file' => '/unused-synthetic.ini'],
-        static function (string $command) use ($pdo, $provider): array {
+        static function (string $command) use ($pdo, $provider, $fixture): array {
             test_assert_same(false, $pdo->inTransaction(), 'Provider invocation cannot hold a database transaction.');
             test_assert_true(str_contains($command, 'one.example.invalid'));
             test_assert_true(!str_contains($command, 'two.example.invalid'));
             $provider($pdo);
-            return ['exit_code' => 0, 'stdout' => '', 'stderr' => ''];
-        }
+            return $fixture->certbotResult();
+        },
+        $fixture->directory
     );
-    return [$pdo, new SslService($app, $fakeAcme)];
+    return [$pdo, new SslService($app, $fakeAcme), $fixture];
 }
 
 /** @return array{payload:array{service_id:int,domain_id:int,certificate_id:int}} */
@@ -47,11 +52,16 @@ function initial_ssl_worker_job(): array
 return [
     'A completed certificate job replays without contacting the provider or duplicating events' => static function (): void {
         $calls = 0;
-        [$pdo, $ssl] = initial_ssl_worker_fixture(static function () use (&$calls): void { ++$calls; });
+        [$pdo, $ssl, $material] = initial_ssl_worker_fixture(static function () use (&$calls): void { ++$calls; });
         $ssl->handle(initial_ssl_worker_job());
         $ssl->handle(initial_ssl_worker_job());
         test_assert_same(1, $calls);
         test_assert_same('active', $pdo->query('SELECT status FROM certificates WHERE id=5')->fetchColumn());
+        $pem = file_get_contents($material->fullchain);
+        test_assert_true(is_string($pem));
+        $validity = openssl_x509_parse($pem);
+        test_assert_same(gmdate('Y-m-d H:i:s', $validity['validTo_time_t']),
+            $pdo->query('SELECT expires_at FROM certificates WHERE id=5')->fetchColumn());
         test_assert_same('ssl_active', $pdo->query('SELECT status FROM domains WHERE id=3')->fetchColumn());
         test_assert_same('pending', $pdo->query('SELECT status FROM certificates WHERE id=6')->fetchColumn());
         test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_issued'")->fetchColumn());
@@ -88,6 +98,22 @@ return [
         test_assert_throws(static fn () => $ssl->handle(initial_ssl_worker_job()), RuntimeException::class);
         test_assert_same('pending', $pdo->query('SELECT status FROM certificates WHERE id=5')->fetchColumn());
         test_assert_same('dns_ready', $pdo->query('SELECT status FROM domains WHERE id=3')->fetchColumn());
+        test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
+        test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+    },
+    'Missing validity never activates an initial request or replaces the saved renewal expiry' => static function (): void {
+        [$pdo, $ssl] = initial_ssl_worker_fixture(static function (): void {}, false);
+        test_assert_throws(static fn () => $ssl->handle(initial_ssl_worker_job()), RuntimeException::class, 'validity');
+        test_assert_same('pending', $pdo->query('SELECT status FROM certificates WHERE id=5')->fetchColumn());
+        test_assert_same('dns_ready', $pdo->query('SELECT status FROM domains WHERE id=3')->fetchColumn());
+        test_assert_same(null, $pdo->query('SELECT expires_at FROM certificates WHERE id=5')->fetchColumn());
+        $pdo->exec("UPDATE certificates SET status='active', provider='acme-dns01-certbot',
+            issued_at='2026-12-01 00:00:00', expires_at='2026-12-14 00:00:00' WHERE id=5");
+        $pdo->exec("UPDATE domains SET status='ssl_active' WHERE id=3");
+        $saved = $pdo->query('SELECT * FROM certificates WHERE id=5')->fetch(PDO::FETCH_ASSOC);
+        test_assert_throws(static fn () => $ssl->handleRenewCertificate(initial_ssl_worker_job()), RuntimeException::class, 'validity');
+        test_assert_same($saved, $pdo->query('SELECT * FROM certificates WHERE id=5')->fetch(PDO::FETCH_ASSOC));
+        test_assert_same('ssl_active', $pdo->query('SELECT status FROM domains WHERE id=3')->fetchColumn());
         test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
         test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
     },

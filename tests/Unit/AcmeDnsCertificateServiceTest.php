@@ -4,26 +4,27 @@ declare(strict_types=1);
 
 use App\Services\AcmeDnsCertificateService;
 
+require_once dirname(__DIR__) . '/Support/AcmeCertificateFixture.php';
+
 return [
     'acme dns certificate service builds certbot dns-01 command with wildcard coverage' => static function (): void {
         test_assert_true(class_exists(AcmeDnsCertificateService::class), 'AcmeDnsCertificateService class is missing.');
 
         $capturedCommand = '';
+        $fixture = new AcmeCertificateFixture('example.com');
+        $leaf = AcmeCertificateFixture::pem(8, 'example.com');
+        $fixture->write($leaf . AcmeCertificateFixture::pem(30));
         $service = new AcmeDnsCertificateService([
             'certbot_bin' => '/usr/bin/certbot',
             'acme_email' => 'ops@example.test',
             'dns_credentials_file' => '/etc/letsencrypt/rfc2136.ini',
             'dns_propagation_seconds' => 45,
             'acme_server' => 'https://acme-staging-v02.api.letsencrypt.org/directory',
-        ], static function (string $command) use (&$capturedCommand): array {
+        ], static function (string $command) use (&$capturedCommand, $fixture): array {
             $capturedCommand = $command;
 
-            return [
-                'exit_code' => 0,
-                'stdout' => "Certificate is saved at: /etc/letsencrypt/live/example.com/cert.pem\nKey is saved at: /etc/letsencrypt/live/example.com/privkey.pem",
-                'stderr' => '',
-            ];
-        });
+            return $fixture->certbotResult();
+        }, $fixture->directory);
 
         $result = $service->issue('example.com', true);
 
@@ -34,30 +35,97 @@ return [
         test_assert_true(str_contains($capturedCommand, "--cert-name' 'example.com") || str_contains($capturedCommand, '--cert-name'));
         test_assert_true(str_contains($capturedCommand, '*.example.com'));
         test_assert_same('acme-dns01-certbot', $result['provider']);
-        test_assert_same('/etc/letsencrypt/live/example.com/fullchain.pem', $result['fullchain_path']);
+        test_assert_same($fixture->fullchain, $result['fullchain_path']);
+        $validity = openssl_x509_parse($leaf);
+        test_assert_same(gmdate('Y-m-d H:i:s', $validity['validFrom_time_t']), $result['issued_at']);
+        test_assert_same(gmdate('Y-m-d H:i:s', $validity['validTo_time_t']), $result['expires_at']);
     },
     'acme dns certificate service renewal command forces renewal for managed cert name' => static function (): void {
         test_assert_true(class_exists(AcmeDnsCertificateService::class), 'AcmeDnsCertificateService class is missing.');
 
         $capturedCommand = '';
+        $fixture = new AcmeCertificateFixture('example.com');
+        $fixture->write(AcmeCertificateFixture::pem(4, 'example.com'));
         $service = new AcmeDnsCertificateService([
             'acme_email' => 'ops@example.test',
             'dns_credentials_file' => '/etc/letsencrypt/rfc2136.ini',
-        ], static function (string $command) use (&$capturedCommand): array {
+        ], static function (string $command) use (&$capturedCommand, $fixture): array {
             $capturedCommand = $command;
 
-            return [
-                'exit_code' => 0,
-                'stdout' => '',
-                'stderr' => '',
-            ];
-        });
+            return $fixture->certbotResult();
+        }, $fixture->directory);
 
         $service->renew('example.com', ['example.com', '*.example.com']);
 
         test_assert_true(str_contains($capturedCommand, '--cert-name'));
         test_assert_true(str_contains($capturedCommand, '--force-renewal'));
         test_assert_true(str_contains($capturedCommand, '*.example.com'));
+    },
+    'Successful Certbot exit cannot substitute for missing corrupt oversized or expired leaf validity' => static function (): void {
+        $fixture = new AcmeCertificateFixture();
+        $service = new AcmeDnsCertificateService([
+            'acme_email' => 'ops@example.invalid', 'dns_credentials_file' => '/unused-synthetic.ini',
+        ], static fn (string $command): array => $fixture->certbotResult(), $fixture->directory);
+        test_assert_throws(static fn () => $service->issue('example.invalid', false), RuntimeException::class, 'validity');
+        $validOther = AcmeCertificateFixture::pem(7);
+        foreach (['', 'not a certificate', "-----BEGIN CERTIFICATE-----\nAAA=\n-----END CERTIFICATE-----\n" . $validOther,
+            $validOther . str_repeat('x', 131072), AcmeCertificateFixture::pem(0)] as $content) {
+            $fixture->write($content);
+            test_assert_throws(static fn () => $service->renew('example.invalid', ['example.invalid']), RuntimeException::class, 'validity');
+        }
+    },
+    'Certbot output cannot select local material outside the requested lineage' => static function (): void {
+        $requested = new AcmeCertificateFixture();
+        $other = new AcmeCertificateFixture();
+        $other->write(AcmeCertificateFixture::pem(10));
+        $calls = 0;
+        $service = new AcmeDnsCertificateService([
+            'acme_email'=>'ops@example.invalid', 'dns_credentials_file'=>'/unused-synthetic.ini',
+        ], static function (string $command) use (&$calls, $other): array {
+            $calls++;
+            return $other->certbotResult();
+        }, $requested->directory);
+        test_assert_throws(static fn () => $service->issue('example.invalid', false), RuntimeException::class, 'validity');
+        test_assert_throws(static fn () => $service->issue('../example.invalid', false), RuntimeException::class, 'valid DNS hostname');
+        test_assert_same(1, $calls);
+    },
+    'Only a direct public chain or the exact local Certbot archive lineage can supply validity' => static function (): void {
+        $root = sys_get_temp_dir() . '/sc-certbot-link-' . bin2hex(random_bytes(12));
+        $live = $root . '/live/example.invalid';
+        $exactArchive = $root . '/archive/example.invalid';
+        $otherArchive = $root . '/archive/other.invalid';
+        mkdir($live, 0700, true);
+        mkdir($exactArchive, 0700, true);
+        mkdir($otherArchive, 0700, true);
+        $path = $live . '/fullchain.pem';
+        $legitimate = $exactArchive . '/fullchain2.pem';
+        $outside = $otherArchive . '/fullchain2.pem';
+        $pem = AcmeCertificateFixture::pem(7);
+        file_put_contents($legitimate, $pem);
+        file_put_contents($outside, $pem);
+        try {
+            $service = new AcmeDnsCertificateService([
+                'acme_email'=>'ops@example.invalid', 'dns_credentials_file'=>'/unused-synthetic.ini',
+            ], static fn (string $command): array => ['exit_code'=>0,'stdout'=>'','stderr'=>''], $root . '/live');
+            symlink('../../archive/example.invalid/fullchain2.pem', $path);
+            $issued = $service->issue('example.invalid', false);
+            test_assert_same($path, $issued['fullchain_path']);
+            unlink($path);
+            symlink('../../archive/other.invalid/fullchain2.pem', $path);
+            test_assert_throws(static fn () => $service->renew('example.invalid', ['example.invalid']), RuntimeException::class, 'validity');
+
+            $invalidRoot = new AcmeDnsCertificateService([
+                'acme_email'=>'ops@example.invalid', 'dns_credentials_file'=>'/unused-synthetic.ini',
+            ], static fn (string $command): never => throw new LogicException('Must not invoke Certbot'), $root . '/%2e%2e');
+            test_assert_throws(static fn () => $invalidRoot->issue('example.invalid', false), RuntimeException::class, 'directory');
+        } finally {
+            if (is_link($path)) { unlink($path); }
+            unlink($legitimate);
+            unlink($outside);
+            foreach ([$live,$exactArchive,$otherArchive,$root . '/live',$root . '/archive',$root] as $path) {
+                rmdir($path);
+            }
+        }
     },
     'acme dns certificate service requires configured acme email and credentials file' => static function (): void {
         test_assert_true(class_exists(AcmeDnsCertificateService::class), 'AcmeDnsCertificateService class is missing.');

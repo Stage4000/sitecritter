@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use DateTimeImmutable;
 use RuntimeException;
 
 class AcmeDnsCertificateService
@@ -19,7 +18,8 @@ class AcmeDnsCertificateService
      */
     public function __construct(
         private readonly array $config = [],
-        ?callable $commandRunner = null
+        ?callable $commandRunner = null,
+        private readonly string $certificateRoot = '/etc/letsencrypt/live'
     ) {
         $this->commandRunner = $commandRunner;
     }
@@ -77,6 +77,7 @@ class AcmeDnsCertificateService
      */
     private function runCertbot(string $commonName, array $domains, bool $renewal): array
     {
+        $paths = $this->certificatePaths($commonName);
         $email = trim((string) ($this->config['acme_email'] ?? $this->config['email'] ?? ''));
         $credentialsFile = trim((string) ($this->config['dns_credentials_file'] ?? ''));
 
@@ -141,15 +142,14 @@ class AcmeDnsCertificateService
             throw new RuntimeException($message);
         }
 
-        $paths = $this->extractPathMetadata($result['stdout'], $result['stderr'], $commonName);
-        $expiresAt = $this->detectCertificateExpiry((string) $paths['fullchain_path']);
+        $validity = $this->certificateValidity($paths['fullchain_path']);
 
         return [
             'provider' => $this->providerName(),
             'common_name' => $commonName,
             'domains' => $domains,
-            'issued_at' => (new DateTimeImmutable('now'))->format('Y-m-d H:i:s'),
-            'expires_at' => $expiresAt,
+            'issued_at' => $validity['issued_at'],
+            'expires_at' => $validity['expires_at'],
             'certificate_path' => $paths['certificate_path'],
             'fullchain_path' => $paths['fullchain_path'],
             'private_key_path' => $paths['private_key_path'],
@@ -222,70 +222,82 @@ class AcmeDnsCertificateService
         ];
     }
 
+    /** @return array{certificate_path: string, fullchain_path: string, private_key_path: string} */
+    private function certificatePaths(string $commonName): array
+    {
+        $label = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+        if (strlen($commonName) > 253 || preg_match('/^' . $label . '(?:\.' . $label . ')+$/D', $commonName) !== 1) {
+            throw new RuntimeException('The certificate name is not a valid DNS hostname.');
+        }
+        // --cert-name is fixed above. Never use a file path printed in command output.
+        // The lineage root is local installation configuration, not a request value.
+        $root = rtrim($this->certificateRoot, '/');
+        if (!str_starts_with($root, '/') || preg_match('~(?:^|/)\.\.?(/|$)|[%?#\x00-\x1F\x7F]~', $root) !== 0) {
+            throw new RuntimeException('The Certbot certificate directory is not valid.');
+        }
+        return $this->localLineagePaths($root, $commonName);
+    }
+
     /**
+     * The caller constrains the name to DNS labels and the root to an absolute local directory.
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
      * @return array{certificate_path: string, fullchain_path: string, private_key_path: string}
      */
-    private function extractPathMetadata(string $stdout, string $stderr, string $commonName): array
+    private function localLineagePaths(string $root, string $hostname): array
     {
-        $output = $stdout . "\n" . $stderr;
-        $certificatePath = $this->matchOutputPath($output, '/Certificate is saved at:\s*(\S+)/i');
-        $privateKeyPath = $this->matchOutputPath($output, '/Key is saved at:\s*(\S+)/i');
-        $basePath = '/etc/letsencrypt/live/' . $commonName;
-
-        if ($certificatePath === '') {
-            $certificatePath = $basePath . '/cert.pem';
-        }
-
-        if ($privateKeyPath === '') {
-            $privateKeyPath = $basePath . '/privkey.pem';
-        }
-
-        $fullchainPath = dirname($certificatePath) . '/fullchain.pem';
-
-        return [
-            'certificate_path' => $certificatePath,
-            'fullchain_path' => $fullchainPath,
-            'private_key_path' => $privateKeyPath,
-        ];
+        $lineage = $root . '/' . $hostname;
+        return ['certificate_path' => $lineage . '/cert.pem', 'fullchain_path' => $lineage . '/fullchain.pem',
+            'private_key_path' => $lineage . '/privkey.pem'];
     }
 
-    private function matchOutputPath(string $output, string $pattern): string
+    /**
+     * Resolve only the public fullchain of the validated local lineage. Permit
+     * Certbot's standard live-to-archive link, never a different lineage.
+     *
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     * @psalm-taint-escape url_path
+     */
+    private function localPublicChain(string $fullchainPath): ?string
     {
-        if (!preg_match($pattern, $output, $matches)) {
-            return '';
+        // Certbot has just run and may have replaced the live symlink.
+        clearstatcache(true, $fullchainPath);
+        $live = realpath(dirname($fullchainPath, 2));
+        $path = realpath($fullchainPath);
+        if ($live === false || $path === false) {
+            return null;
         }
-
-        return trim((string) ($matches[1] ?? ''));
+        $hostname = basename(dirname($fullchainPath));
+        if ($path === $live . '/' . $hostname . '/fullchain.pem') {
+            return $path;
+        }
+        $archive = dirname($live) . '/archive/' . $hostname;
+        return dirname($path) === $archive && preg_match('/\Afullchain[1-9][0-9]*\.pem\z/D', basename($path)) === 1
+            ? $path
+            : null;
     }
 
-    private function detectCertificateExpiry(string $fullchainPath): string
+    /** @return array{issued_at: string, expires_at: string} */
+    private function certificateValidity(string $fullchainPath): array
     {
-        $default = (new DateTimeImmutable('+90 days'))->format('Y-m-d H:i:s');
-
-        if (!is_file($fullchainPath)) {
-            return $default;
+        $maxBytes = 131072;
+        $path = $this->localPublicChain($fullchainPath);
+        $content = $path !== null && is_file($path) ? @file_get_contents($path, false, null, 0, $maxBytes + 1) : false;
+        if (!is_string($content) || strlen($content) > $maxBytes
+            || preg_match('/\A-----BEGIN CERTIFICATE-----\R[A-Za-z0-9+\/=\r\n]+-----END CERTIFICATE-----/', ltrim($content), $leaf) !== 1
+            || !function_exists('openssl_x509_parse')) {
+            throw new RuntimeException('Certbot certificate validity could not be verified.');
         }
-
-        $content = @file_get_contents($fullchainPath);
-        if (!is_string($content) || trim($content) === '') {
-            return $default;
+        // Certbot writes the leaf first. A later valid issuer certificate cannot stand in for it.
+        $parsed = @openssl_x509_parse($leaf[0]);
+        $from = is_array($parsed) ? ($parsed['validFrom_time_t'] ?? null) : null;
+        $to = is_array($parsed) ? ($parsed['validTo_time_t'] ?? null) : null;
+        $now = time();
+        if (!is_int($from) || !is_int($to) || $from > $now || $to <= $now || $to <= $from) {
+            throw new RuntimeException('Certbot certificate validity could not be verified.');
         }
-
-        if (!function_exists('openssl_x509_parse')) {
-            return $default;
-        }
-
-        $parsed = @openssl_x509_parse($content);
-        if (!is_array($parsed)) {
-            return $default;
-        }
-
-        $validTo = $parsed['validTo_time_t'] ?? null;
-        if (!is_int($validTo)) {
-            return $default;
-        }
-
-        return gmdate('Y-m-d H:i:s', $validTo);
+        return ['issued_at' => gmdate('Y-m-d H:i:s', $from), 'expires_at' => gmdate('Y-m-d H:i:s', $to)];
     }
 
     private function normalizeDomain(string $domainName): string
