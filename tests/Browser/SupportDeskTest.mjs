@@ -517,6 +517,63 @@ test('a browser notification failure leaves durable messages and the active inbo
     await visitor.getByText('Support: Inbox reply still works', { exact: true }).waitFor();
 });
 
+test('an agent can pause foreground alerts for 30 minutes without stopping inbox updates', {timeout:60000}, async t=>{
+    const {visitor,agent,origin}=await environment(t,320,false,true,null,'UTC');
+    await create(visitor);
+    await agent.clock.setFixedTime(new Date('2026-12-08T03:00:00Z'));
+    await agent.addInitScript(()=>{
+        window.foregroundAlerts=[];window.permissionRequests=0;
+        class FixtureNotification {
+            static permission='default';
+            static async requestPermission(){window.permissionRequests++;this.permission='granted';return 'granted'}
+            constructor(title,options){window.foregroundAlerts.push([title,options.body])}
+            close(){}
+        }
+        Object.defineProperty(window,'Notification',{value:FixtureNotification,configurable:true});
+    });
+    await open(agent,origin);
+    agent.setDefaultTimeout(8000);
+    const reveal=async()=>{
+        const summary=agent.locator('#quiet-hours summary');
+        await summary.waitFor();
+        if(!await summary.evaluate(el=>el.parentElement.open))await summary.press('Enter');
+        assert.equal(await summary.evaluate(el=>el.parentElement.open),true);
+    };
+    await reveal();
+    const pause=agent.getByRole('button',{name:'Pause alerts for 30 minutes',exact:true});
+    assert.ok((await pause.boundingBox()).height>=44);
+    await pause.press('Enter');
+    const cancel=agent.getByRole('button',{name:'End 30-minute pause',exact:true});
+    assert.equal(await cancel.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await agent.evaluate(()=>window.permissionRequests),0);
+    await agent.getByRole('button',{name:'Enable notifications',exact:true}).press('Enter');
+    await agent.getByRole('button',{name:'Disable notifications',exact:true}).waitFor();
+    assert.equal(await agent.evaluate(()=>window.permissionRequests),1);
+    async function receive(message){
+        await visitor.getByLabel('Message',{exact:true}).fill(message);
+        await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+        await agent.getByText(message,{exact:true}).waitFor();
+    }
+    await receive('Ticket reply received during the temporary pause');
+    assert.deepEqual(await agent.evaluate(()=>window.foregroundAlerts),[]);
+    await agent.clock.setFixedTime(new Date('2026-12-08T03:30:00Z'));
+    await pause.waitFor();
+    assert.deepEqual(await agent.evaluate(()=>window.foregroundAlerts),[]);
+    await receive('Ticket reply received after the temporary pause');
+    await agent.waitForFunction(()=>window.foregroundAlerts.length===1);
+    assert.deepEqual(await agent.evaluate(()=>window.foregroundAlerts),[['SiteCritter support','Your support inbox has new activity.']]);
+    await pause.press('Enter');
+    await cancel.press('Enter');
+    await pause.waitFor();
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await pause.press('Enter');
+    await cancel.waitFor();
+    await agent.reload();
+    await reveal();
+    await pause.waitFor();
+    assert.equal(await agent.evaluate(()=>window.permissionRequests),0);
+});
+
 test('a read-only customer support session cannot use the separate direct agent API', { timeout: 60000 }, async t => {
     const { context, visitor, agent, origin, fixture } = await environment(t, 1280);
     await create(visitor); await open(agent, origin);
@@ -1757,7 +1814,7 @@ if (shard) {
     const load = [55, 0, 0];
     const groups = [[], [], []];
     const scheduled = cases.map((args, index) => ({
-        index, weight: weights.find(([pattern]) => pattern.test(args[0]))?.[1] ?? 3,
+        index, weight: /^an agent can pause foreground alerts/.test(args[0]) ? 17 : weights.find(([pattern]) => pattern.test(args[0]))?.[1] ?? 3,
     })).sort((a, b) => b.weight - a.weight || a.index - b.index);
     for (const { index, weight } of scheduled) {
         const next = load.indexOf(Math.min(...load));

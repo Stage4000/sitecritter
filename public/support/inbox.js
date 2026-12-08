@@ -10,6 +10,8 @@ let ticketDirty=false,ticketConflict=false,editVersion=0;
 let notificationProblem=false,deviceCursor='',deviceBusy=false,deviceReadVersion=0;
 let notificationGeneration=0,visibleNotification=null;
 let hoursScope=null,scheduledHours=null;
+const notificationPauseMilliseconds=30*60*1000;
+let notificationPauseUntil=0;
 let filterScope=null,savedQueueFilters=null;
 let moreHistoryRequest=null;
 let inboxBefore=0,nextInboxBefore=0,inboxStatus='',inboxSearch='',inboxAssignment='',inboxReading='',inboxOrder='';
@@ -500,9 +502,29 @@ function scheduledQuiet(){
  const local=new Date();
  return inQuietHours(scheduledHours,local.getHours()*60+local.getMinutes());
 }
-function notificationsQuiet(){return quiet||scheduledQuiet()}
+function temporarilyPaused(){return notificationPauseUntil>Date.now()}
+function notificationsQuiet(){return quiet||temporarilyPaused()||scheduledQuiet()}
+function renderNotificationPause(){
+ const paused=temporarilyPaused();
+ if(!paused)notificationPauseUntil=0;
+ const container=$('temporary-alert-pause'),button=$('pause-browser-alerts'),status=$('pause-browser-alerts-status');
+ if(!container||!button||!status)return;
+ container.hidden=!hoursScope;
+ const label=paused?'End 30-minute pause':'Pause alerts for 30 minutes';
+ const message=paused?'Browser alerts are paused. Inbox updates and unread counts still arrive.':'No temporary pause. Quiet mode and scheduled quiet hours still apply.';
+ if(button.textContent!==label)button.textContent=label;
+ if(status.textContent!==message)status.textContent=message;
+}
+const alertPauseButton=$('pause-browser-alerts');
+if(alertPauseButton)alertPauseButton.onclick=()=>{
+ if(!hoursScope)return;
+ if(temporarilyPaused()){notificationPauseUntil=0}
+ else{notificationPauseUntil=Date.now()+notificationPauseMilliseconds;closeNotification()}
+ renderNotificationPause();
+};
 function refreshQuietHours(){
  if(!hoursScope)return;
+ renderNotificationPause();
  const muted=scheduledQuiet();
  if(muted)closeNotification();
  const text=!scheduledHours?'No quiet hours set.':muted
@@ -512,7 +534,8 @@ function refreshQuietHours(){
  if(status.textContent!==text)status.textContent=text;
 }
 function clearQuietHoursView(){
- hoursScope=null;scheduledHours=null;
+ hoursScope=null;scheduledHours=null;notificationPauseUntil=0;
+ renderNotificationPause();
  $('quiet-hours').hidden=true;$('quiet-hours-start').value='';$('quiet-hours-end').value='';
  $('quiet-hours-status').textContent='';$('quiet-hours-error').textContent='';
 }
