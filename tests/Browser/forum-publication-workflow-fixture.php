@@ -17,6 +17,10 @@ try {
             $count = isset($input['seedCount']) && is_int($input['seedCount']) ? min(80,max(1,$input['seedCount'])) : 27;
             for ($id=200;$id<200+$count;$id++) { $insert->execute([$id,str_pad(dechex($id),32,'0',STR_PAD_LEFT),'Paged discussion '.$id,'Saved opening '.$id]); }
         }
+        if (!empty($input['publishPaginationFixture'])) {
+            $fixture->actor = 1;
+            $fixture->publish(range(200, 225)); // Disposable, synthetic publication only.
+        }
         if (isset($input['privateEdit'])) {
             $fixture->pdo->prepare('UPDATE forum_threads SET title=?,body_text=?,revision=revision+1 WHERE id=100')
                 ->execute([$input['privateEdit']['title'],$input['privateEdit']['body']]);

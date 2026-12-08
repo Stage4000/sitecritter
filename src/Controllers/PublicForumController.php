@@ -61,9 +61,13 @@ final class PublicForumController
             }
             $query = '';
             $status = 200;
+            $pageNumber = 1;
             $searchError = null;
             try {
                 $query = ForumReadingSearch::normalize($request->input('q'));
+                if ($kind !== 'thread') {
+                    $pageNumber = ForumReadingSearch::page($request->input('page'));
+                }
             } catch (InvalidArgumentException $error) {
                 $status = 422;
                 $searchError = $error->getMessage();
@@ -74,9 +78,10 @@ final class PublicForumController
                 $kind,
                 $id,
                 query: $query,
-                searchError: $searchError
+                searchError: $searchError,
+                pageNumber: $pageNumber
             );
-            return $this->document($request, $html, $status, $kind !== 'thread', $query !== '' || $searchError !== null);
+            return $this->document($request, $html, $status, $kind !== 'thread', $query !== '' || $pageNumber > 1 || $searchError !== null);
         } catch (DomainException | InvalidArgumentException) {
             return $this->unavailable($request, 404);
         } catch (Throwable) {
