@@ -378,7 +378,11 @@ final class ForumPublicationService
                 'category' => $category, 'categoryRevision' => $this->sourceRevision($row['category_revision'])];
         }
         ksort($categories, SORT_NUMERIC);
-        $snapshot = ['schema' => 1, 'site' => ['name' => (string) $site['name'], 'accent' => ForumWorkspaceRules::themeAccent($site['theme_json'])],
+        $savedTheme = (new BuilderSiteSettings())->hydrate(is_string($site['theme_json']) ? $site['theme_json'] : null);
+        $fontPair = BuilderTypography::normalize($savedTheme['font_pair'] ?? null);
+        $publicSite = ['name' => (string) $site['name'], 'accent' => ForumWorkspaceRules::themeAccent($site['theme_json'])];
+        if ($fontPair !== 'original') { $publicSite['fontPair'] = $fontPair; }
+        $snapshot = ['schema' => $fontPair === 'original' ? 1 : 2, 'site' => $publicSite,
             'categories' => array_values($categories), 'threads' => $threads];
         $json = ForumPublicationSnapshot::encode($snapshot);
         $binding = json_encode(['customer' => $customer, 'service' => $service, 'website' => (int) $site['id'], 'actor' => $actor,

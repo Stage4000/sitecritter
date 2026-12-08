@@ -93,7 +93,7 @@ async function publicPrivacy(page) {
 for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'dark']]) {
     test('owner selects reviews previews publishes reads republishes and withdraws at ' + width + 'px ' + theme + ' JS ' + javascript, { timeout: 90000 }, async t => {
         const { page, context, fixture, responses } = await environment(t, width, javascript, theme);
-        await fixture({ seedMany: true }); await page.goto(origin + path);
+        await fixture({ seedMany: true, fontPair: 'editorial' }); await page.goto(origin + path);
         assert.deepEqual(responses.at(-1).publications, []);
         await page.locator('input[name="checked[]"][value="226"]').check();
         await activate(page, page.getByRole('button', { name: 'Older threads', exact: true }));
@@ -119,6 +119,7 @@ for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'd
         await activate(page, page.getByRole('link', { name: 'Open private reading preview (new tab)', exact: true }));
         const preview = await popup; await preview.getByRole('heading', { name: 'Community', exact: true }).waitFor();
         assert.equal(await preview.evaluate(() => window.opener), null);
+        assert.match(await preview.locator('h1').evaluate(el => getComputedStyle(el).fontFamily), /Georgia/);
         const previewRows = responses.at(-1).publications;
         await activate(preview, preview.getByRole('link', { name: 'Welcome <group>', exact: true }));
         await preview.getByRole('heading', { name: 'Welcome <group>', exact: true }).waitFor();
@@ -132,6 +133,7 @@ for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'd
         assert.equal(responses.at(-1).publications[0].state, 'published');
         const visitor = await context.newPage(); await visitor.goto(publicUrl);
         await publicPrivacy(visitor); await capture(visitor, 'public-index', width, theme);
+        assert.match(await visitor.locator('h1').evaluate(el => getComputedStyle(el).fontFamily), /Georgia/);
         assert.equal(await visitor.getByText('Read-only community', { exact: true }).isVisible(), true);
         const expectedDiscussions = await visitor.locator('.threads .thread-link').count();
         assert.ok(expectedDiscussions > 0);
@@ -150,13 +152,16 @@ for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'd
         assert.equal(await publicSearch.inputValue(), 'INJECTED=TRUE');
         await visitor.getByText('1 matching discussion', { exact: true }).waitFor();
         await capture(visitor, 'public-category', width, theme);
+        assert.match(await visitor.locator('h1').evaluate(el => getComputedStyle(el).fontFamily), /Georgia/);
         await activate(visitor, visitor.getByRole('link', { name: 'Welcome <thread>', exact: true }));
         assert.equal(await visitor.locator('main form').count(), 0);
         assert.equal(new URL(await visitor.getByRole('link', { name: 'Welcome <group>', exact: true }).getAttribute('href'), origin).searchParams.get('q'), 'INJECTED=TRUE');
         await publicPrivacy(visitor); await capture(visitor, 'public-thread', width, theme);
-        await fixture({ privateEdit: { title: 'Changed private title', body: 'Changed private opening message' } });
+        assert.match(await visitor.locator('h1').evaluate(el => getComputedStyle(el).fontFamily), /Georgia/);
+        await fixture({ fontPair: 'humanist', privateEdit: { title: 'Changed private title', body: 'Changed private opening message' } });
         await visitor.reload(); await visitor.getByRole('heading', { name: 'Welcome <thread>', exact: true }).waitFor();
         assert.ok(!(await visitor.content()).includes('Changed private opening message'));
+        assert.match(await visitor.locator('h1').evaluate(el => getComputedStyle(el).fontFamily), /Georgia/);
         await page.goto(origin + path);
         await page.getByLabel('Find thread titles', { exact: true }).fill('Changed private');
         await activate(page, page.getByRole('button', { name: 'Search threads', exact: true }));
@@ -169,6 +174,7 @@ for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'd
         await confirmPublish(page); assert.equal(Number(responses.at(-1).publications[0].revision), 2);
         await visitor.reload(); await visitor.getByRole('heading', { name: 'Changed private title', exact: true }).waitFor();
         await visitor.getByText('Changed private opening message', { exact: true }).waitFor(); await publicPrivacy(visitor);
+        assert.match(await visitor.locator('h1').evaluate(el => getComputedStyle(el).fontFamily), /Trebuchet MS/);
         await page.locator('.forum-opening-message > summary').filter({ hasText: 'Withdraw public discussions' }).press('Enter');
         await page.getByRole('checkbox', { name: /Remove this public copy from visitor access/ }).check();
         await activate(page, page.getByRole('button', { name: 'Withdraw public discussions', exact: true }));
