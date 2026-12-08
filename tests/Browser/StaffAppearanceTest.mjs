@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
@@ -9,7 +9,12 @@ assert.ok(directory, 'Generate the real-view screenshot fixtures first.');
 const manifest = JSON.parse(readFileSync(resolve(directory, 'manifest.json'), 'utf8'));
 const entries = manifest.entries.filter(e => e.role === 'admin' && e.view.startsWith('admin/') && !['admin/support-inbox', 'admin/customer-preview'].includes(e.view));
 const staffViews = new Set(entries.map(entry => entry.view));
-assert.equal(staffViews.size, 17, 'Cover standard staff screens, trial offers, and recorded alert triage.');
+const additionalStaffViews = ['admin/certificate-expiry', 'admin/failed-mailboxes']
+    .filter(view => existsSync(new URL('../../views/' + view + '.php', import.meta.url)));
+assert.equal(staffViews.size, 17 + additionalStaffViews.length, 'Cover every standard staff screen and the recorded triage queues.');
+for (const view of additionalStaffViews) {
+    assert.ok(staffViews.has(view), 'Include the actual staff triage screen: ' + view);
+}
 for (const view of ['admin/operator-alerts', 'admin/operator-alert', 'admin/operator-alert-unavailable']) {
     assert.ok(staffViews.has(view), 'Include the actual operator alert screen: ' + view);
 }

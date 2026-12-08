@@ -86,12 +86,12 @@ return [
         $original=$_SESSION??null;
         $_SESSION=[];
         try {
-            $controller=new App\Controllers\AdminController($app);
+            $controller=new App\Controllers\AdminCertificateExpiryController($app);
             $request=new App\Http\Request('GET','/admin/certificates/expiring',['page'=>['bad']],[],'',[],[],[]);
-            $controller->expiringCertificates($request);
+            $controller->index($request);
             test_assert_same(0,$app->reads);
             $auth->admin=true;
-            $response=$controller->expiringCertificates($request);
+            $response=$controller->index($request);
             $html=(new ReflectionProperty($response,'body'))->getValue($response);
             test_assert_true(str_contains($html,'/admin/services/1#certificate-9'));
             test_assert_true(str_contains($html,'do not tell you which certificate a public site serves'));
