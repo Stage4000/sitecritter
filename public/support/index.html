@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#11232e" media="(prefers-color-scheme: dark)">
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="stylesheet" href="support.css">
-    <link rel="stylesheet" href="inbox.css?v=queue-filters-1">
+    <link rel="stylesheet" href="inbox.css?v=alert-audience-1">
     <link rel="stylesheet" href="/support/batch-triage.css?v=1">
 </head>
 <body class="support-inbox">
@@ -56,6 +56,14 @@
                 </div>
                 <p id="notification-help" class="support-hint">Show a generic alert for new activity while this inbox stays open. Alerts never show names, subjects, or messages. Use the inbox for saved updates.</p>
                 <p id="notification-status" class="support-hint" role="status">Notifications are off for this window.</p>
+                <div id="alert-audience" class="support-alert-audience" hidden>
+                    <label for="alert-audience-choice">Browser alerts for</label>
+                    <select id="alert-audience-choice" aria-describedby="alert-audience-help">
+                        <option value="all">All new unread activity</option>
+                        <option value="mine">My assigned tickets only</option>
+                    </select>
+                    <p id="alert-audience-help" class="support-hint">Changes browser alerts in this window only. All matching tickets and unread counts stay visible in the inbox.</p>
+                </div>
                 <details id="quiet-hours" class="support-quiet-hours" hidden>
                     <summary>Quiet hours</summary>
                     <p class="support-hint" id="quiet-hours-help">Use this device’s local time to pause browser alerts in this window. A time range can cross midnight. This does not enable alerts or change saved tickets.</p>
@@ -222,6 +230,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=device-expiry-filter-1"></script>
+    <script type="module" src="inbox.js?v=alert-audience-device-expiry-2"></script>
 </body>
 </html>

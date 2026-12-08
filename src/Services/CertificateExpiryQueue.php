@@ -14,11 +14,13 @@ final class CertificateExpiryQueue
     public const REVIEW_WINDOW_DAYS = 30;
     public const PAGE_SIZE = 40;
     public const MAX_PAGE = 10000;
+    /** @var string */
     private const FROM = "
         FROM certificates c
         JOIN domains d ON d.id=c.domain_id AND d.service_id=c.service_id
         JOIN services s ON s.id=d.service_id AND s.customer_id=d.customer_id
         ";
+    /** @var string */
     private const RENEWAL = "
         LEFT JOIN job_attempts latest ON latest.id = (
             SELECT a.id FROM jobs j JOIN job_attempts a ON a.job_id=j.id
@@ -27,40 +29,58 @@ final class CertificateExpiryQueue
               AND a.status IN ('completed','requeued','failed')
             ORDER BY j.id DESC, a.id DESC LIMIT 1
         )";
+    /** @var string */
     private const FILTER = "
         WHERE c.status='active' AND HEX(c.provider)=HEX('acme-dns01-certbot')
           AND s.service_type='website_hosting' AND s.status='active' AND s.parent_hold_service_id IS NULL
           AND d.domain_name <> '' AND HEX(c.common_name)=HEX(d.domain_name)
           AND c.issued_at >= '1000-01-01 00:00:00' AND c.expires_at > c.issued_at AND c.expires_at <= ?";
 
-    public static function count(PDO $pdo, DateTimeImmutable $now): int
+    /** @return 'all'|'expired'|'renewal-failed' */
+    public static function filter(mixed $input): string
     {
-        $statement = $pdo->prepare('SELECT COUNT(*) ' . self::FROM . self::FILTER);
-        if ($statement === false || !$statement->execute([self::cutoff($now)])) {
+        return match ($input) { 'expired' => 'expired', 'renewal-failed' => 'renewal-failed', default => 'all' };
+    }
+
+    /** @param 'all'|'expired'|'renewal-failed' $filter */
+    public static function count(PDO $pdo, DateTimeImmutable $now, string $filter = 'all'): int
+    {
+        $statement = $pdo->prepare('SELECT COUNT(*) ' . self::FROM
+            . ($filter === 'renewal-failed' ? self::RENEWAL : '') . self::FILTER . self::narrowing($filter));
+        $params = [self::cutoff($now)];
+        if ($filter === 'expired') { $params[] = self::utc($now); }
+        if ($statement === false || !$statement->execute($params)) {
             throw new RuntimeException('The saved certificate count is unavailable.');
         }
         return (int) $statement->fetchColumn();
     }
 
-    /** @return array{records:list<array{id:int,serviceId:int,domain:string,expiresAt:string,expired:bool,renewalJobId:?int,renewalFailedAt:?string}>,total:int,page:int,lastPage:int} */
-    public static function listing(PDO $pdo, DateTimeImmutable $now, int $page): array
+    /** @param 'all'|'expired'|'renewal-failed' $filter
+     * @return array{records:list<array{id:int,serviceId:int,domain:string,expiresAt:string,expired:bool,renewalJobId:?int,renewalFailedAt:?string}>,total:int,page:int,lastPage:int} */
+    public static function listing(PDO $pdo, DateTimeImmutable $now, int $page, string $filter = 'all'): array
     {
-        $total = self::count($pdo, $now);
+        $total = self::count($pdo, $now, $filter);
         $lastPage = min(self::MAX_PAGE, max(1, (int) ceil($total / self::PAGE_SIZE)));
         $page = max(1, min($lastPage, $page));
         $offset = ($page - 1) * self::PAGE_SIZE;
         $statement = $pdo->prepare('SELECT c.id, c.service_id, d.domain_name, c.expires_at,
                 latest.job_id AS renewal_job_id, latest.finished_at AS renewal_failed_at, latest.status AS renewal_attempt_status ' . self::FROM . self::RENEWAL . self::FILTER
-            . ' ORDER BY c.expires_at ASC, c.id ASC LIMIT ? OFFSET ?');
-        if ($statement === false || !$statement->bindValue(1, self::cutoff($now), PDO::PARAM_STR)
-            || !$statement->bindValue(2, self::PAGE_SIZE, PDO::PARAM_INT)
-            || !$statement->bindValue(3, $offset, PDO::PARAM_INT) || !$statement->execute()) {
-            throw new RuntimeException('Saved certificate records are unavailable.');
+            . self::narrowing($filter) . ' ORDER BY c.expires_at ASC, c.id ASC LIMIT ? OFFSET ?');
+        $params = [self::cutoff($now)];
+        if ($filter === 'expired') { $params[] = self::utc($now); }
+        $params[] = self::PAGE_SIZE;
+        $params[] = $offset;
+        if ($statement === false) { throw new RuntimeException('Saved certificate records are unavailable.'); }
+        foreach ($params as $index => $value) {
+            if (!$statement->bindValue($index + 1, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR)) {
+                throw new RuntimeException('Saved certificate records are unavailable.');
+            }
         }
+        if (!$statement->execute()) { throw new RuntimeException('Saved certificate records are unavailable.'); }
         /** @var list<array<string,mixed>> $rows */
         $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
         $records = [];
-        $utc = $now->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        $utc = self::utc($now);
         foreach ($rows as $row) {
             if (!is_string($row['domain_name'] ?? null) || !is_string($row['expires_at'] ?? null)) {
                 continue;
@@ -73,6 +93,21 @@ final class CertificateExpiryQueue
                 'renewalFailedAt'=>$failed ? $row['renewal_failed_at'] : null];
         }
         return ['records'=>$records, 'total'=>$total, 'page'=>$page, 'lastPage'=>$lastPage];
+    }
+
+    /** @param 'all'|'expired'|'renewal-failed' $filter */
+    private static function narrowing(string $filter): string
+    {
+        return match ($filter) {
+            'expired' => ' AND c.expires_at <= ?',
+            'renewal-failed' => " AND latest.status IN ('requeued','failed') AND latest.finished_at IS NOT NULL",
+            'all' => '',
+        };
+    }
+
+    private static function utc(DateTimeImmutable $now): string
+    {
+        return $now->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
     }
 
     private static function cutoff(DateTimeImmutable $now): string

@@ -94,3 +94,25 @@ test('uncertain code issuance keeps one operation and a replay requires a fresh 
  await page.goto(origin+path+'/code');await page.getByRole('heading',{name:'Replace the unused code',exact:true}).waitFor();const attempted=e.responses.length;await page.getByRole('button',{name:'Replace sign-in code',exact:true}).click();assert.equal(e.responses.length,attempted,'native required replacement acknowledgement prevents submission');await page.getByLabel('I understand the previous unused code will stop working.',{exact:true}).check();await page.getByRole('button',{name:'Replace sign-in code',exact:true}).click();const replacement=await page.getByLabel('New sign-in code',{exact:true}).inputValue();assert.notEqual(replacement,first);assert.ok(!readFileSync(join(e.directory,'fixture.sqlite')).includes(Buffer.from(first)));assert.ok(!readFileSync(join(e.directory,'fixture.sqlite')).includes(Buffer.from(replacement)));
  const memberContext=await e.fresh(),member=await memberContext.newPage();await member.goto(portal);await member.getByLabel('Sign-in code',{exact:true}).fill(first);await member.getByRole('button',{name:'Sign in',exact:true}).click();await member.getByRole('alert').filter({hasText:'That code is unavailable'}).waitFor();await member.getByLabel('Sign-in code',{exact:true}).fill(replacement);await member.getByRole('button',{name:'Sign in',exact:true}).click();await member.getByRole('button',{name:'Sign out',exact:true}).waitFor();await capture(e,'code-replaced');
 });
+
+
+test('owners can find active members without grants by keyboard without changing their access', {timeout:45000}, async t=>{
+ const e=await environment(t,320,'dark',false),{page,origin,fixture}=e;
+ const path=await add(e); await choose(e,path); await confirm(e);
+ await page.goto(origin+base);
+ await page.getByLabel('Member name',{exact:true}).filter({visible:true}).last().fill('Lena');
+ await keyboard(page,page.getByRole('button',{name:'Add member',exact:true}));
+ await page.getByRole('heading',{name:'Lena',exact:true}).waitFor();
+ const before=JSON.parse(fixture('stats'));
+ await page.goto(origin+base);
+ await keyboard(page,page.locator('summary').filter({hasText:'Find members'}));
+ await page.getByLabel('Members shown',{exact:true}).selectOption('no-access');
+ await keyboard(page,page.getByRole('button',{name:'Find members',exact:true}));
+ await page.waitForURL(url=>url.searchParams.get('state')==='no-access');
+ const members=page.getByRole('list',{name:'Members',exact:true});
+ assert.equal(await members.getByRole('link',{name:'Lena',exact:true}).count(),1);
+ assert.equal(await members.getByRole('link',{name:'Maya <member>',exact:true}).count(),0);
+ assert.match(await members.innerText(),/0 current access items/);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.deepEqual(JSON.parse(fixture('stats')),before);
+});

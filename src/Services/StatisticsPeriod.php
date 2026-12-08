@@ -69,6 +69,44 @@ final class StatisticsPeriod
             'end' => $end->format('Y-m-d'), 'timezone' => $this->timezone], '', '&', PHP_QUERY_RFC3986);
     }
 
+    /**
+     * Pick the longest complete run inside this selection; on ties prefer the newer run.
+     * A zero total is complete. Never combine runs across a missing day.
+     * @return array{query:string,label:string}|null
+     */
+    public function completeSubrange(mixed $daily): ?array
+    {
+        if (!is_array($daily) || !array_is_list($daily) || count($daily) !== $this->days) {
+            return null;
+        }
+        $dates = $this->dates();
+        $length = 0;
+        $bestLength = 0;
+        $bestEnd = 0;
+        foreach ($daily as $index => $row) {
+            if (!is_array($row) || ($row['date'] ?? null) !== $dates[$index]) {
+                return null;
+            }
+            if (!is_int($row['views'] ?? null) || !is_int($row['visitors'] ?? null)) {
+                $length = 0;
+                continue;
+            }
+            $length++;
+            if ($length >= $bestLength) {
+                $bestLength = $length;
+                $bestEnd = $index;
+            }
+        }
+        if ($bestLength === 0 || $bestLength === $this->days) {
+            return null;
+        }
+        $start = $this->start->modify('+' . ($bestEnd - $bestLength + 1) . ' days');
+        $end = $this->start->modify('+' . $bestEnd . ' days');
+        $label = $bestLength === 1 ? $start->format('j M Y') : $start->format('j M Y') . ' to ' . $end->format('j M Y');
+        return ['query' => http_build_query(['period'=>'custom', 'start'=>$start->format('Y-m-d'),
+            'end'=>$end->format('Y-m-d'), 'timezone'=>$this->timezone], '', '&', PHP_QUERY_RFC3986), 'label' => $label];
+    }
+
     private static function date(mixed $value, DateTimeZone $tz): DateTimeImmutable
     {
         if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value)) { throw new DomainException('Enter valid dates.'); }

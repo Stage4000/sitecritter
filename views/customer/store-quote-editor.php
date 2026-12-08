@@ -9,6 +9,7 @@
     ?>
     <div class="d-flex flex-wrap gap-2 mb-3">
         <a class="site-link" href="<?= e($sourcePath) ?>">Back to source draft</a>
+        <?php if (isset($productListReturnPath)): ?><a class="site-link" href="<?= e($productListReturnPath) ?>">Back to product results</a><?php endif; ?>
         <?php if ($hasSelectedVariant || ($source !== null && $source['has_variants'] && $source['product_available'])): ?>
             <a class="site-link" href="<?= e($variantPickerPath) ?>"><?= !empty($fromOlderChoices) ? 'Back to these variant choices' : 'Choose variant' ?></a>
         <?php endif; ?>

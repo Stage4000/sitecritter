@@ -78,6 +78,9 @@ $connectionShowObservation = static function (array $observation, bool $detail =
                 <h3><?= e($title) ?></h3>
                 <p class="connection-state connection-state-<?= e($part['state']) ?>"><?= e($unfinished ? 'No confirmed result' : ($connectionStates[$part['state']] ?? 'Unavailable')) ?></p>
                 <p><?= e($partDescription) ?></p>
+                <?php if ($kind === 'tls' && !$unfinished && $part['state'] === 'passed' && is_string($observation['tlsExpiresAt'] ?? null)): ?>
+                    <p>Certificate presented at this check expires <time datetime="<?= e($observation['tlsExpiresAt']) ?>"><?= e($connectionTime($observation['tlsExpiresAt'])) ?></time>. This is a saved observation, not the certificate currently served.</p>
+                <?php endif; ?>
                 <p class="connection-time"><?= $part['observedAt'] !== null ? 'Observed ' . e($connectionTime($part['observedAt'])) : 'No observation time recorded' ?></p>
                 <?php if ($detail): ?><a href="<?= e($kind === 'dns' ? $connectionBase . '#domains' : ($kind === 'tls' ? $connectionBase . '#ssl' : ($connectionTarget !== null ? '#connection-file-instructions' : $connectionBase . '#primary-domain'))) ?>"><?= e($kind === 'dns' ? 'Review this domain’s setup' : ($kind === 'tls' ? 'Review this website’s HTTPS details' : 'Review verification file instructions')) ?></a><?php endif; ?>
                 <?php if ($detail && $kind === 'content' && $part['reason'] === 'http_status' && is_int($httpStatus) && $httpStatus >= 300 && $httpStatus < 400): ?><a href="<?= e($connectionBase . '#domains') ?>">Review the primary domain</a><?php endif; ?>

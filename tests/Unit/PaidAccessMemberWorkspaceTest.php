@@ -52,6 +52,32 @@ return[
         test_assert_throws(fn()=>$s->choices(1,10,1,1,[],'','bad:cursor'),InvalidArgumentException::class);
         $f->pdo->exec("INSERT INTO roles VALUES(3,'support');INSERT INTO user_roles VALUES(1,3)");test_assert_count(20,$s->directory(1,10,1)['members']);
     }finally{$f->close();}},
+ 'The no-access directory filters before keyset paging and excludes active grants, removed members, and foreign scope'=>static function():void{
+    $f=new PaidAccessMemberWorkspaceFixture();
+    try{
+        $f->create('Has current grants');$f->resources();$s=$f->service();$changes=$f->changes();
+        $review=$s->review(1,10,1,1,$changes);$s->confirm(1,10,1,1,$changes,$review['fingerprint'],str_repeat('d',32),true);
+        $f->create('Removed member');
+        $f->app->paidAccessDownloads()->revokeMember(1,10,1,2);
+        for($n=3;$n<=25;++$n){$f->create('No-grant member '.$n);}
+        $before=$f->state();
+        $filters=['state'=>'no-access'];
+        $first=$s->directory(1,10,1,$filters);
+        test_assert_same(range(25,6),array_column($first['members'],'id'));
+        test_assert_same(6,$first['nextBefore']);
+        $last=$s->directory(1,10,1,$filters,6);
+        test_assert_same([5,4,3],array_column($last['members'],'id'));
+        test_assert_same(null,$last['nextBefore']);
+        test_assert_same([20],array_column($s->directory(1,10,1,$filters+['search'=>'member 20'])['members'],'id'));
+        test_assert_same([],$s->directory(1,10,1,$filters+['search'=>'Has current grants'])['members']);
+        test_assert_same($before,$f->state());
+        test_assert_throws(fn()=>$s->directory(2,10,1,$filters),DomainException::class);
+        $f->now+=31*86400;
+        $expired=$s->directory(1,10,1,$filters+['search'=>'Has current grants'])['members'];
+        test_assert_same([1],array_column($expired,'id'));
+        test_assert_same([0],array_column($expired,'currentAccessCount'));
+    }finally{$f->close();}
+ },
  'Audit ledger begin and commit faults are atomic and uncertain code creation or access replay never repeats effects'=>static function():void{
     foreach(['audit','ledger','begin','before','after']as$fault){$f=new PaidAccessMemberWorkspaceFixture();try{$s=$f->service();$ctx=$s->directory(1,10,1);$before=$f->state();if(in_array($fault,['audit','ledger'],true)){$table=$fault==='audit'?'audit_logs':'paid_access_member_operations';$f->pdo->exec("CREATE TRIGGER reject_member_write BEFORE INSERT ON $table BEGIN SELECT RAISE(ABORT,'Synthetic fault');END");}elseif($fault==='begin'){$f->pdo->beginFault=true;}else{$f->pdo->commitFault=$fault;}
         test_assert_throws(fn()=>$s->createMember(1,10,1,'Atomic',$ctx['siteToken'],str_repeat('6',32)),RuntimeException::class);$f->pdo->beginFault=false;if(in_array($fault,['audit','ledger'],true)){$f->pdo->exec('DROP TRIGGER reject_member_write');}

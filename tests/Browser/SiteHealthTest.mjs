@@ -25,9 +25,9 @@ for (const width of [390, 1280]) {
             if (/^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) {
                 return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
             }
-            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32', '/services/33'].includes(url.pathname));
+            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32', '/services/33', '/services/34'].includes(url.pathname));
             requests++;
-            const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1)], { encoding: 'utf8' });
+            const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1), url.searchParams.get('backup_reference') || ''], { encoding: 'utf8' });
             assert.equal(result.status, 0, result.stderr);
             assert.equal(result.stderr, '');
             assert.ok(!/Warning:|Fatal error:/.test(result.stdout));
@@ -118,7 +118,9 @@ for (const width of [390, 1280]) {
         assert.equal(requests, 1, 'Inspecting the connection entry must not run a check or navigate');
         const links = panel.locator('a:not([href^="#site-health-check-"]):not(.health-dns-guide a):not([href="/services/10/connection"])');
         assert.deepEqual(await links.evaluateAll(items => items.map(link => link.getAttribute('href'))),
-            ['website','domains','ssl','website','backups','connected-domain-2','saved-certificate-1','website','backups','website'].map(anchor => '/services/10#' + anchor));
+            ['/services/10#website','/services/10#domains','/services/10#ssl','/services/10#website','/services/10#backups',
+             '/services/10#connected-domain-2','/services/10#saved-certificate-1','/services/10#website',
+             '/services/10?backup_reference=1#backup-record-1','/services/10#website']);
         for (let i = 0; i < 10; i++) {
             const link = links.nth(i);
             for (let tabs = 0; tabs < 80 && !await link.evaluate(el => el === document.activeElement); tabs++) await page.keyboard.press('Tab');
@@ -126,7 +128,7 @@ for (const width of [390, 1280]) {
             assert.equal(await link.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
             assert.ok((await link.boundingBox()).height >= 44);
             const href = await link.getAttribute('href');
-            assert.ok(href.startsWith('/services/10#'));
+            assert.equal(new URL(href, page.url()).pathname, '/services/10');
             assert.equal(await page.locator(href.slice(href.indexOf('#'))).count(), 1);
         }
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -145,6 +147,21 @@ for (const width of [390, 1280]) {
         assert.ok(await page.locator('#saved-certificate-1').isVisible());
         assert.equal(await page.locator('#saved-certificate-1').evaluate(el => el === document.activeElement), true);
         assert.equal(requests, 1, 'Anchor links must not dispatch checks or writes');
+        await page.goto('https://health.example.test/services/34');
+        await openLaunchChecklist();
+        const failedBackup = panel.locator('li').filter({ has: page.getByRole('heading', { name: 'Backup record and coverage' }) });
+        assert.match(await failedBackup.innerText(), /Latest completion: 1 hour ago/);
+        assert.doesNotMatch(await failedBackup.innerText(), /PRIVATE_BACKUP_FAILURE/);
+        const exactBackup = failedBackup.getByRole('link', { name: 'Review backup #2', exact: true });
+        await exactBackup.focus();
+        const beforeBackup = requests;
+        await Promise.all([page.waitForURL('**/34?backup_reference=2#backup-record-2'), page.keyboard.press('Enter')]);
+        const failureRecord = page.locator('#backup-record-2');
+        await page.locator('#backup-record-2:focus').waitFor();
+        assert.match(await failureRecord.innerText(), /Failed/);
+        assert.equal(await page.locator('[id^="backup-record-"]').count(), 1, 'Exact lookup excludes the earlier copy and newly arrived records.');
+        assert.equal(requests, beforeBackup + 1, 'The link makes only one GET to saved history.');
+
         for (const [id, stale] of [[28, false], [29, true]]) {
             await page.goto('https://health.example.test/services/'+id);
             await openLaunchChecklist();
