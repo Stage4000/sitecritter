@@ -25,7 +25,7 @@ final class SiteConnectionService
      * by showing an older success.
      *
      * @psalm-api Called by the routed customer website detail screen.
-     * @return array{completedAt:string,stale:bool,dns:string,tls:string,content:string}|null
+     * @return array{id:int,completedAt:string,stale:bool,dns:string,tls:string,content:string}|null
      */
     public function launchObservation(int $customer, int $service, int $actor): ?array
     {
@@ -47,7 +47,8 @@ final class SiteConnectionService
                  ORDER BY o.id DESC LIMIT 1",
                 [$service, $customer, $scope['binding'], $scope['target']['domainId'], $scope['target']['hostname']]
             );
-            if ($row === null || $row['state'] !== 'completed' || $row['hostname'] !== $scope['target']['hostname']
+            $recordId = CustomerSupportGrants::id($row['id'] ?? null);
+            if ($row === null || $recordId === null || $row['state'] !== 'completed' || $row['hostname'] !== $scope['target']['hostname']
                 || !$this->storedTime($row['completed_at']) || $row['completed_at'] > $this->now()) {
                 return null;
             }
@@ -60,7 +61,7 @@ final class SiteConnectionService
                 return null;
             }
 
-            return ['completedAt'=>$result['completedAt'], 'stale'=>$result['isStale'],
+            return ['id'=>$recordId, 'completedAt'=>$result['completedAt'], 'stale'=>$result['isStale'],
                 'dns'=>$result['dns']['state'], 'tls'=>$result['tls']['state'], 'content'=>$result['content']['state']];
         });
     }

@@ -78,11 +78,11 @@ if ($id === 33) {
     $service['certificates'][0]['expires_at'] = gmdate('Y-m-d H:i:s',time()+25*86400);
 }
 if ($id === 28 || $id === 29) {
-    $savedConnectionObservation = ['completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 29,
+    $savedConnectionObservation = ['id'=>900 + $id, 'completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 29,
         'dns'=>'passed','tls'=>'unavailable','content'=>'not_checked'];
 }
 if (in_array($id, [30, 31, 32], true)) {
-    $savedConnectionObservation = ['completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 31,
+    $savedConnectionObservation = ['id'=>900 + $id, 'completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 31,
         'dns'=>'failed','tls'=>'not_checked','content'=>'failed'];
 }
 $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
