@@ -124,7 +124,21 @@ class AdminController
             return $guard;
         }
 
-        $customer = $this->app->services()->customerDetail((int) $request->route('id'));
+        $rawInvoiceService = $request->input('invoice_service');
+        $invoiceService = $rawInvoiceService === null ? null : CustomerSupportGrants::id($rawInvoiceService);
+        if ($rawInvoiceService !== null && $invoiceService === null) {
+            return new Response('Choose a valid service number.', 422, ['Cache-Control' => 'private, no-store']);
+        }
+        $customer = $this->app->services()->customerDetail((int) $request->route('id'), $invoiceService);
+        $invoiceServiceRecord = null;
+        if ($invoiceService !== null) {
+            foreach (($customer['services'] ?? []) as $candidate) {
+                if ((int) $candidate['id'] === $invoiceService) { $invoiceServiceRecord = $candidate; break; }
+            }
+            if ($invoiceServiceRecord === null) {
+                return new Response('Service invoices unavailable.', 404, ['Cache-Control' => 'private, no-store']);
+            }
+        }
 
         if (!$customer) {
             flash('danger', 'Customer not found.');
@@ -157,7 +171,7 @@ class AdminController
                 // Before the migration is applied, the approval control is unavailable.
             }
         }
-        return $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess', 'rawHostingOfferState'))
+        return $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess', 'rawHostingOfferState', 'invoiceServiceRecord'))
             ->withHeaders(['Cache-Control' => 'private, no-store, max-age=0']);
     }
 

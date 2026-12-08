@@ -48,6 +48,10 @@
             <div class="row g-4 align-items-end">
                 <div class="col-lg-7">
                     <h2 class="h5 mb-2">Service operations</h2>
+                    <?php if (($invoiceCustomer = \App\Services\CustomerSupportGrants::id($service['customer_id'] ?? null)) !== null): ?>
+                        <a class="site-link d-inline-flex align-items-center mb-2" style="min-height:44px"
+                            href="/admin/customers/<?= $invoiceCustomer ?>?invoice_service=<?= (int) $service['id'] ?>#customer-invoices">Review invoices for this service</a>
+                    <?php endif; ?>
                     <?php if ($service['suspension_reason']): ?>
                         <div class="small text-muted mb-2">Suspension reason: <?= e($service['suspension_reason']) ?></div>
                     <?php endif; ?>

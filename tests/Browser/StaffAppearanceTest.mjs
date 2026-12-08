@@ -28,7 +28,7 @@ after(async () => {
     await browser?.close();
     if (process.env.STAFF_APPEARANCE_REPORT) writeFileSync(resolve(process.env.STAFF_APPEARANCE_REPORT), JSON.stringify({ scope: 'synthetic real staff views; no login, provider or action acceptance', selected_staff_inputs: entries.length, renders: reports }, null, 2) + '\n');
 });
-async function open(t, entry, { width = 360, theme = 'light', javascript = true, textScale = 1, forcedColors = false } = {}) {
+async function open(t, entry, { width = 360, theme = 'light', javascript = true, textScale = 1, forcedColors = false, invoiceDestination = null } = {}) {
     const context = await browser.newContext({ viewport: { width, height: 1000 }, javaScriptEnabled: javascript, colorScheme: javascript ? (theme === 'dark' ? 'light' : 'dark') : theme, forcedColors: forcedColors ? 'active' : 'none' });
     t.after(() => context.close()); await context.addInitScript(theme => localStorage.setItem('sitecritter:appearance', theme), theme);
     const html = readFileSync(resolve(directory, entry.file), 'utf8');
@@ -40,6 +40,8 @@ async function open(t, entry, { width = 360, theme = 'light', javascript = true,
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: Buffer.concat([css, Buffer.from('\nhtml{font-size:' + textScale * 100 + '%;}')]) });
         if(url.pathname==='/assets/panel-product.css')return route.fulfill({contentType:'text/css',body:productCss});
         if(url.pathname==='/assets/operator-alerts.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/operator-alerts.css',import.meta.url))});
+        if (invoiceDestination && url.pathname === '/admin/customers/1' && url.searchParams.get('invoice_service') === '10')
+            return route.fulfill({contentType:'text/html',body:readFileSync(resolve(directory,invoiceDestination.file),'utf8')});
         if (url.pathname === '/' + entry.file) return route.fulfill({ contentType: 'text/html', body: html });
         // Dedicated inbox scripts and all action endpoints stay unavailable.
         if (url.pathname.endsWith('.js')) return route.abort();
@@ -109,6 +111,20 @@ for (const entry of entries) for (const options of [{ width: 360, theme: 'light'
         issues.push(...await audit(page, options.theme));
     }
     reports.push({ id: entry.id, view: entry.view, ...options, issues }); assert.deepEqual([...new Set(issues)], []);
+});
+test('Staff can open only the service invoices and focus that section by keyboard', async t => {
+    const service=entries.find(e=>e.view==='admin/service-detail'),customer=entries.find(e=>e.view==='admin/customer-detail');
+    const page=await open(t,service,{width:320,theme:'dark',javascript:false,invoiceDestination:customer});
+    const link=page.getByRole('link',{name:'Review invoices for this service',exact:true});
+    const target='https://staff.example.test/admin/customers/1?invoice_service=10#customer-invoices';
+    assert.equal(new URL(await link.getAttribute('href'),page.url()).href,target);
+    assert.ok((await link.boundingBox()).height>=44);
+    await Promise.all([page.waitForURL(target),link.press('Enter')]);
+    const section=page.locator('#customer-invoices');
+    assert.equal(await section.evaluate(el=>el===document.activeElement),true);
+    assert.match(await section.innerText(),/Synthetic website service \(service #10\)/);
+    assert.equal(await section.getByRole('link',{name:'Show all customer invoices',exact:true}).getAttribute('href'),'/admin/customers/1#customer-invoices');
+    assert.deepEqual(await audit(page,'dark'),[]);
 });
 test('Jobs table is named and scrolls by keyboard without JavaScript on a phone', async t => {
     const page = await open(t, entries.find(e => e.view === 'admin/jobs'), { width: 360, theme: 'dark', javascript: false });

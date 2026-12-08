@@ -282,6 +282,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 ['id'=>42,'order_type'=>'initial','status'=>'unpaid','total_amount'=>'12.51','due_at'=>'2026-12-11'],
             ];
         }
+        if ($view === 'admin/service-detail') {
+            $data['service']['id'] = 10;
+            $data['service']['customer_id'] = 1;
+        }
         if ($role === 'admin' && str_starts_with($view, 'admin/') && !in_array($view, ['admin/support-inbox', 'admin/customer-preview'], true)) {
             // Populate real staff tables with disposable, explicitly synthetic data.
             $data['customers'] = [['id'=>1,'name'=>'Synthetic organization with a longer name','billing_email'=>'synthetic-accounts@example.invalid','status'=>'active','service_count'=>2]];
@@ -300,6 +304,12 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 'pages'=>[['title'=>'Synthetic homepage','slug'=>'synthetic-homepage','is_homepage'=>1]]];
             $data['paymentHistory'] = ['available'=>true,'rows'=>[['month'=>'2026-09','label'=>'Sep 2026','payment_count'=>2,'amount_cents'=>2400],
                 ['month'=>'2026-10','label'=>'Oct 2026','payment_count'=>1,'amount_cents'=>1200]]];
+        }
+        if ($view === 'admin/customer-detail') {
+            $data['invoiceServiceRecord'] = ['id'=>10,'name'=>'Synthetic website service'];
+            $data['customer']['id'] = 1;
+            $data['customer']['invoices'] = [['id'=>41,'order_type'=>'renewal','status'=>'paid','total_amount'=>'19.00','due_at'=>'2026-12-10',
+                'billed_service_id'=>10,'billed_service_name'=>'Synthetic website service']];
         }
         if ($view === 'admin/service-detail') {
             // Render the held/running restore partial without dispatching any recovery action.
