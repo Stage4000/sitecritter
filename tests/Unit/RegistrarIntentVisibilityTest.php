@@ -25,6 +25,7 @@ function registrar_hold_queue_fixture(bool $isAdmin = true): array
             return new class($this->isAdmin) extends App\Services\AuthService {
                 public function __construct(private readonly bool $isAdmin) {}
                 public function user(): ?array { return ['id'=>$this->isAdmin ? 10 : 11]; }
+                public function refreshUser(): ?array { return $this->user(); }
                 public function hasRole(string $role): bool { return $this->isAdmin && $role === 'admin'; }
             };
         }
@@ -35,10 +36,10 @@ function registrar_hold_queue_fixture(bool $isAdmin = true): array
         }
         public function render(string $template, array $data = [], int $status = 200): App\Http\Response
         {
-            test_assert_same('admin/jobs', $template);
+            test_assert_true(in_array($template,['admin/jobs','admin/registrar-holds'],true));
             extract($data, EXTR_SKIP);
             ob_start();
-            require dirname(__DIR__, 2) . '/views/admin/jobs.php';
+            require dirname(__DIR__, 2) . '/views/' . $template . '.php';
             return new App\Http\Response((string)ob_get_clean(), $status);
         }
     };
@@ -47,7 +48,11 @@ function registrar_hold_queue_fixture(bool $isAdmin = true): array
 
 function registrar_hold_queue_request(App\Application $app, array $query): array
 {
-    $response = (new App\Controllers\AdminController($app))->jobs(new App\Http\Request('GET','/admin/jobs',$query,[],'',[],[],[]));
+    $queue = ($query['view'] ?? null) === 'registrar-holds';
+    unset($query['view']);
+    $request = new App\Http\Request('GET',$queue ? '/admin/registrar-holds' : '/admin/jobs',$query,[],'',[],[],[]);
+    $controller = new App\Controllers\AdminController($app);
+    $response = $queue ? $controller->registrarHoldQueue($request) : $controller->jobs($request);
     $result = [];
     foreach (['status','body','headers'] as $field) {
         $result[$field] = (new ReflectionProperty(App\Http\Response::class, $field))->getValue($response);
@@ -165,7 +170,7 @@ return [
             test_assert_true(!str_contains($first['body'],$hidden), 'Unexpected disclosure: ' . $hidden);
         }
         test_assert_true(str_contains($first['body'],'Inspect job #13'));
-        test_assert_true(str_contains($first['body'],'&amp;before=3'));
+        test_assert_true(str_contains($first['body'],'/admin/registrar-holds?before=3'));
         test_assert_same($changes,$pdo->query('SELECT total_changes()')->fetchColumn());
     },
     'Registrar hold recovery keeps ordinary Jobs usable and refuses non-admin access before query' => static function (): void {

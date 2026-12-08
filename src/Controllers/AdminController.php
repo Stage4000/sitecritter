@@ -806,7 +806,6 @@ class AdminController
         return $this->app->redirect('/admin/services/' . $request->route('id'));
     }
 
-    /** @psalm-api HTTP GET route registered in bootstrap/app.php. */
     public function jobs(Request $request): Response
     {
         $guard = $this->requireAdmin();
@@ -814,35 +813,9 @@ class AdminController
             return $guard;
         }
 
-        if ($request->input('view') === 'registrar-holds') {
-            return $this->registrarHoldQueue($request);
-        }
         return $this->app->render('admin/jobs', [
             'jobs' => $this->app->queue()->recent(50),
         ]);
-    }
-
-    /** Read-only; reached after the admin guard on the existing jobs route. */
-    private function registrarHoldQueue(Request $request): Response
-    {
-        $before = \App\Services\CustomerSupportGrants::id($request->input('before'));
-        $status = 200;
-        $notice = '';
-        $holds = ['rows'=>[], 'nextBefore'=>null];
-        if ($request->input('before') !== null && $before === null) {
-            $status = 422;
-            $notice = 'That page link is invalid. Open the newest registrar holds.';
-        } else {
-            try {
-                $holds = (new RegistrarOperationLedger($this->app->db()->pdo()))->unresolvedPage($before);
-            } catch (\RuntimeException) {
-                $status = 503;
-                $notice = 'Saved registrar holds are unavailable. Try again later before relying on this list.';
-            }
-        }
-        return $this->app->render('admin/jobs', ['jobs'=>[], 'registrarHolds'=>$holds,
-            'registrarHoldBefore'=>$before, 'registrarHoldNotice'=>$notice], $status)
-            ->withHeaders(['Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer']);
     }
 
     /**
@@ -1006,6 +979,34 @@ class AdminController
         }
 
         return $user;
+    }
+
+    /** @psalm-api Dispatcher entry point for GET /admin/registrar-holds. */
+    public function registrarHoldQueue(Request $request): Response
+    {
+        $this->app->auth()->refreshUser();
+        $guard = $this->requireAdmin();
+        if ($guard instanceof Response) {
+            return $guard;
+        }
+        $before = \App\Services\CustomerSupportGrants::id($request->input('before'));
+        $status = 200;
+        $notice = '';
+        $holds = ['rows'=>[], 'nextBefore'=>null];
+        if ($request->input('before') !== null && $before === null) {
+            $status = 422;
+            $notice = 'That page link is invalid. Open the newest registrar holds.';
+        } else {
+            try {
+                $holds = (new RegistrarOperationLedger($this->app->db()->pdo()))->unresolvedPage($before);
+            } catch (\RuntimeException) {
+                $status = 503;
+                $notice = 'Saved registrar holds are unavailable. Try again later before relying on this list.';
+            }
+        }
+        return $this->app->render('admin/registrar-holds', ['registrarHolds'=>$holds,
+            'registrarHoldBefore'=>$before, 'registrarHoldNotice'=>$notice], $status)
+            ->withHeaders(['Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer']);
     }
 
     private function countQuery(string $sql): int
