@@ -179,7 +179,7 @@
                         </div>
                         <div class="small text-muted"><?= e((string) $step['description']) ?></div>
                         <?php if (!empty($step['action_url']) && !empty($step['action_label'])): ?>
-                            <a class="small d-inline-block mt-2" href="<?= e((string) $step['action_url']) ?>"><?= e((string) $step['action_label']) ?></a>
+                            <a class="site-link small d-inline-flex align-items-center mt-2" style="min-height:44px" href="<?= e((string) $step['action_url']) ?>"><?= e((string) $step['action_label']) ?></a>
                         <?php endif; ?>
                     </div>
                 <?php endforeach; ?>
