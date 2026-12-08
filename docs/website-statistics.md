@@ -198,12 +198,16 @@ Keep the flag off in shared and production installations until acceptance.
 
 On a disposable pilot, run `php bin/statistics-daily-import.php --preview < batch.json`
 first. Preview compares ownership, the current exact website binding and existing
-days without saving. `--apply` is separate. A batch contains 1–31 unique,
+days without saving. The preview reports `batch_sha256` for those exact input
+bytes. To apply, run `php bin/statistics-daily-import.php --apply --reviewed-sha256=VALUE < batch.json`
+with that value and the same file. Even formatting changes require a fresh
+preview. The checksum is not a permission grant; apply rechecks the active
+owner, website binding and existing days under its transaction. A batch contains 1–31 unique,
 completed local days; extra fields (including URLs or visitor identifiers),
 unfinished dates, wrong site/timezone, and conflicting replays abort the whole
 batch. An exact repeat reports unchanged and never replaces saved totals. A true
 zero remains zero; an absent date is still unknown. Stop and reconcile any
-uncertain run before retrying or repurposing the site. Tool output contains only
+uncertain run before retrying or repurposing the site. Tool output contains only the byte checksum and
 the counts of new and unchanged days, not the batch. The approved source,
 actual host collection, attribution, privacy notices/consent and retention
 still require separate acceptance.

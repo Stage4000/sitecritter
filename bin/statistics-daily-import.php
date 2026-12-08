@@ -13,8 +13,12 @@ if (getenv('SITECRITTER_PRIVATE_STATISTICS_IMPORT') !== '1') {
     exit(78);
 }
 $mode = $argv[1] ?? '--preview';
-if (count($argv ?? []) > 2 || !in_array($mode, ['--preview', '--apply'], true)) {
-    fwrite(STDERR, "Supply one aggregate JSON batch on stdin; use --preview or --apply.\n");
+$digest = null;
+if ($mode === '--apply' && count($argv) === 3
+    && preg_match('/^--reviewed-sha256=([a-f0-9]{64})$/D', $argv[2], $match) === 1) {
+    $digest = $match[1];
+} elseif ($mode !== '--preview' || count($argv) > 2) {
+    fwrite(STDERR, "Supply one aggregate JSON batch on stdin; use --preview or --apply --reviewed-sha256=VALUE.\n");
     exit(64);
 }
 $dsn = getenv('SITECRITTER_PILOT_STATISTICS_DSN');
@@ -37,7 +41,7 @@ try {
     $pdo = new PDO($dsn, $user, is_string($password) ? $password : '', [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false,
     ]);
-    $result = StatisticsDailyImport::process($pdo, $json, $service, $zone, new DateTimeImmutable('now'), $mode === '--apply');
+    $result = StatisticsDailyImport::process($pdo, $json, $service, $zone, new DateTimeImmutable('now'), $digest);
     fwrite(STDOUT, json_encode(['mode' => substr($mode, 2)] + $result, JSON_THROW_ON_ERROR) . "\n");
 } catch (DomainException $error) {
     fwrite(STDERR, $error->getMessage() . "\n");

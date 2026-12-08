@@ -48,10 +48,12 @@ return [
         $zone = 'America/Los_Angeles';
         $now = new DateTimeImmutable('2026-11-04T10:00:00Z');
         $json = statistics_import_envelope([statistics_import_day('2026-11-02', 5), statistics_import_day('2026-11-01')]);
-        test_assert_same(['new'=>2,'unchanged'=>0], StatisticsDailyImport::process($db, $json, 10, $zone, $now));
+        $preview = StatisticsDailyImport::process($db, $json, 10, $zone, $now);
+        $digest = hash('sha256', $json);
+        test_assert_same(['new'=>2,'unchanged'=>0,'batch_sha256'=>$digest], $preview);
         test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM website_statistics_pilot_days')->fetchColumn());
-        test_assert_same(['new'=>2,'unchanged'=>0], StatisticsDailyImport::process($db, $json, 10, $zone, $now, true));
-        test_assert_same(['new'=>0,'unchanged'=>2], StatisticsDailyImport::process($db, $json, 10, $zone, $now, true));
+        test_assert_same(['new'=>2,'unchanged'=>0,'batch_sha256'=>$digest], StatisticsDailyImport::process($db, $json, 10, $zone, $now, $digest));
+        test_assert_same(['new'=>0,'unchanged'=>2,'batch_sha256'=>$digest], StatisticsDailyImport::process($db, $json, 10, $zone, $now, $digest));
         $period = new StatisticsPeriod(['period'=>'custom', 'start'=>'2026-11-01', 'end'=>'2026-11-02', 'timezone'=>$zone], $now);
         $report = StatisticsSavedDays::report($db, 10, 1, 0, $period, $now);
         test_assert_same([0, 5], array_column($report['daily'], 'views'));
@@ -59,7 +61,8 @@ return [
         test_assert_same(null, $report['previousViews']);
         test_assert_same('noSavedDays', StatisticsSavedDays::report($db, 10, 2, 0, $period, $now)['state']);
         $bound = statistics_import_envelope([statistics_import_day('2026-11-02', 8)], 12, 2, 51);
-        test_assert_same(['new'=>1,'unchanged'=>0], StatisticsDailyImport::process($db, $bound, 12, $zone, $now, true));
+        $boundDigest = StatisticsDailyImport::process($db, $bound, 12, $zone, $now)['batch_sha256'];
+        test_assert_same(['new'=>1,'unchanged'=>0,'batch_sha256'=>$boundDigest], StatisticsDailyImport::process($db, $bound, 12, $zone, $now, $boundDigest));
         test_assert_same('noSavedDays', StatisticsSavedDays::report($db, 12, 2, 0, $period, $now)['state']);
         test_assert_same([null, 8], array_column(StatisticsSavedDays::report($db, 12, 2, 51, $period, $now)['daily'], 'views'));
     },
@@ -82,8 +85,22 @@ return [
             [statistics_import_envelope([statistics_import_day('2026-11-01', 100000001)]), 10, $zone],
             [statistics_import_envelope([statistics_import_day('2026-11-01', -1)]), 10, $zone],
         ] as [$json, $service, $configured]) {
-            statistics_import_test_rejection(static fn () => StatisticsDailyImport::process($db, $json, $service, $configured, $now, true));
+            statistics_import_test_rejection(static fn () => StatisticsDailyImport::process($db, $json, $service, $configured, $now, hash('sha256', $json)));
         }
+        test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM website_statistics_pilot_days')->fetchColumn());
+    },
+    'an apply receipt does not authorize changed bytes or bypass a fresh binding check' => static function (): void {
+        $db = statistics_import_synthetic_database();
+        $zone = 'America/Los_Angeles';
+        $now = new DateTimeImmutable('2026-11-04T10:00:00Z');
+        $json = statistics_import_envelope([statistics_import_day('2026-11-02', 5)]);
+        $digest = StatisticsDailyImport::process($db, $json, 10, $zone, $now)['batch_sha256'];
+        foreach ([$json . "\n", statistics_import_envelope([statistics_import_day('2026-11-02', 6)])] as $changed) {
+            statistics_import_test_rejection(static fn () => StatisticsDailyImport::process($db, $changed, 10, $zone, $now, $digest));
+        }
+        statistics_import_test_rejection(static fn () => StatisticsDailyImport::process($db, $json, 10, $zone, $now, 'not-a-receipt'));
+        $db->exec('INSERT INTO websites VALUES (52, 10)');
+        statistics_import_test_rejection(static fn () => StatisticsDailyImport::process($db, $json, 10, $zone, $now, $digest));
         test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM website_statistics_pilot_days')->fetchColumn());
     },
     'a conflicting finalized statistics day rolls back new dates and never overwrites the original' => static function (): void {
@@ -92,9 +109,10 @@ return [
         $now = new DateTimeImmutable('2026-11-04T10:00:00Z');
         $older = statistics_import_day('2026-11-01');
         $later = statistics_import_day('2026-11-02', 5);
-        StatisticsDailyImport::process($db, statistics_import_envelope([$later]), 10, $zone, $now, true);
+        $original = statistics_import_envelope([$later]);
+        StatisticsDailyImport::process($db, $original, 10, $zone, $now, hash('sha256', $original));
         $conflict = statistics_import_envelope([$older, statistics_import_day('2026-11-02', 6)]);
-        statistics_import_test_rejection(static fn () => StatisticsDailyImport::process($db, $conflict, 10, $zone, $now, true));
+        statistics_import_test_rejection(static fn () => StatisticsDailyImport::process($db, $conflict, 10, $zone, $now, hash('sha256', $conflict)));
         test_assert_same(['2026-11-02'], $db->query('SELECT local_date FROM website_statistics_pilot_days')->fetchAll(PDO::FETCH_COLUMN));
         test_assert_same(5, (int) $db->query('SELECT views FROM website_statistics_pilot_days')->fetchColumn());
         test_assert_same(false, $db->inTransaction());
