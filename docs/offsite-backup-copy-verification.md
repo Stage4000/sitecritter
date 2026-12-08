@@ -23,3 +23,27 @@ The checker rejects an absent or incomplete receipt, missing file, nonregular
 file, length mismatch and same-length checksum mismatch. It reads at most
 64 MiB plus one byte, reports only the result and replication number, and
 does not upload, download, decrypt, restore, retry or record changes.
+
+## Optional remote read-back
+
+The separate operator CLI can check one encrypted object on the existing pinned
+SFTP server without downloading a file to disk. It reads through a bounded
+hashing stream, compares the saved byte count and SHA-256, and reports only the
+result and replication reference. It does not decrypt, restore, upload, change a
+receipt, or retry a transfer. Keep the feature disabled by default.
+
+Supply a dedicated local SELECT-only account through the same verification DSN
+variables described above. Configure the normal offsite SFTP host, port, user,
+password, one verified known-hosts entry and remote base path in the private
+operator environment. Use an SFTP account with read-only remote access where
+available. The saved path must be within that configured base and correspond
+exactly to the three receipt references. Do not point the tool at another
+storage endpoint or paste credentials into a command line.
+
+To explicitly allow one operator check in that environment:
+
+    SITECRITTER_PRIVATE_OFFSITE_REMOTE_VERIFY=1 php bin/offsite-backup-remote-verify.php SERVICE_ID BACKUP_ID REPLICATION_ID
+
+A match proves only that the encrypted bytes read back match the saved receipt.
+It does not establish a restore, ongoing remote availability, or a recovery
+time. An unverified result leaves the saved receipt and provider untouched.
