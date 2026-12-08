@@ -76,7 +76,7 @@ final class StoreEstimatesController
         if ($mode === 'index' || $mode === 'detail') {
             $listParams = [];
             if ($search !== '') { $listParams['q'] = $search; }
-            $listBefore = $mode === 'index' ? $context['before'] : $before;
+            $listBefore = $mode === 'index' ? $this->optionalId($context['before'] ?? null) : $before;
             if ($listBefore !== null) { $listParams['before'] = $listBefore; }
             $listSuffix = $listParams === [] ? '' : '?' . http_build_query($listParams, '', '&', PHP_QUERY_RFC3986);
             return $context + $links + ['listSearch' => $search, 'listSuffix' => $listSuffix];
