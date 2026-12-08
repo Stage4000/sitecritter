@@ -105,7 +105,7 @@ final class PlatformFailureJournal
     }
 
     /**
-     * @return array{status:'available'|'unavailable',counts:array{application:int,database:int,type:int},recentCounts:array{application:int,database:int,type:int},latest:?string,nearCapacity:bool}
+     * @return array{status:'available'|'unavailable',counts:array{application:int,database:int,type:int},recentCounts:array{application:int,database:int,type:int},dailyCounts:list<array{date:string,application:int,database:int,type:int}>,latest:?string,nearCapacity:bool}
      */
     public function summary(?int $now = null): array
     {
@@ -114,15 +114,26 @@ final class PlatformFailureJournal
         $recentCounts = $counts;
         $latest = null;
         if ($snapshot === null) {
-            return ['status' => 'unavailable', 'counts' => $counts, 'recentCounts' => $recentCounts, 'latest' => null, 'nearCapacity' => false];
+            return ['status' => 'unavailable', 'counts' => $counts, 'recentCounts' => $recentCounts, 'dailyCounts'=>[], 'latest' => null, 'nearCapacity' => false];
         }
         $asOf = $now ?? time();
         // The parser has already verified canonical UTC timestamps, so their
         // lexical order is chronological. Keep future timestamps out of the window.
         $windowStart = gmdate('Y-m-d\TH:i:s\Z', $asOf - 86400);
         $windowEnd = gmdate('Y-m-d\TH:i:s\Z', $asOf);
+        $daily = [];
+        if ($snapshot['records'] !== []) {
+            for ($offset = 0; $offset < 7; ++$offset) {
+                $date = gmdate('Y-m-d', $asOf - $offset * 86400);
+                $daily[$date] = ['date'=>$date,'application'=>0,'database'=>0,'type'=>0];
+            }
+        }
         foreach ($snapshot['records'] as $record) {
             ++$counts[$record['category']];
+            $utcDate = substr($record['time'], 0, 10);
+            if (isset($daily[$utcDate]) && strcmp($record['time'], $windowEnd) <= 0) {
+                ++$daily[$utcDate][$record['category']];
+            }
             if (strcmp($record['time'], $windowStart) >= 0 && strcmp($record['time'], $windowEnd) <= 0) {
                 ++$recentCounts[$record['category']];
             }
@@ -134,6 +145,7 @@ final class PlatformFailureJournal
             'status' => 'available',
             'counts' => $counts,
             'recentCounts' => $recentCounts,
+            'dailyCounts' => array_values($daily),
             'latest' => $latest,
             'nearCapacity' => $snapshot['bytes'] * 10 >= self::JOURNAL_BYTES * 9,
         ];
