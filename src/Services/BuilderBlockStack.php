@@ -54,8 +54,9 @@ final class BuilderBlockStack
 
         $blocks = [];
         $hasForm = false;
-        foreach ($rows as $index => $row) {
-            $position = (int) ($index + 1);
+        $position = 0;
+        foreach ($rows as $row) {
+            ++$position;
             if (!$row instanceof \stdClass || !in_array($row->type ?? null, self::TYPES, true)) {
                 self::invalid('Choose a supported type for block ' . $position . '.');
             }
