@@ -17,7 +17,7 @@ return [
         test_assert_throws(static fn () => MailboxSeatReservation::requireAvailable($pdo,7,21), RuntimeException::class,'transactional');
         $pdo->beginTransaction();
         try {
-            MailboxSeatReservation::requireAvailable($pdo,7,21);
+            test_assert_same(false, MailboxSeatReservation::requireAvailable($pdo,7,21));
             test_assert_throws(static fn () => MailboxSeatReservation::requireAvailable($pdo,8,21), RuntimeException::class,'active');
             $pdo->exec('UPDATE plans SET email_accounts=1 WHERE id=1');
             test_assert_throws(static fn () => MailboxSeatReservation::requireAvailable($pdo,7,21), RuntimeException::class,'mailbox limit');

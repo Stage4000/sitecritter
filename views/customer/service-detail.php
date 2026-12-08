@@ -529,10 +529,16 @@
                                         <label class="form-label" for="new-mailbox-password">Password</label>
                                         <input class="form-control" id="new-mailbox-password" type="password" name="password" autocomplete="new-password" required>
                                     </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label" for="new-mailbox-quota">Quota (MB)</label>
-                                        <input class="form-control" id="new-mailbox-quota" type="number" min="256" step="256" name="quota_mb" value="1024">
-                                    </div>
+                                    <?php if (($service['purchased_mailbox_slots'] ?? null) !== null): ?>
+                                        <div class="col-md-4">
+                                            <p class="mb-0"><strong>Storage per inbox</strong><br><?= \App\Services\MailboxSeatReservation::PURCHASED_QUOTA_MB ?> MB (fixed)</p>
+                                        </div>
+                                    <?php else: ?>
+                                        <div class="col-md-4">
+                                            <label class="form-label" for="new-mailbox-quota">Quota (MB)</label>
+                                            <input class="form-control" id="new-mailbox-quota" type="number" min="256" step="256" name="quota_mb" value="1024">
+                                        </div>
+                                    <?php endif; ?>
                                     <div class="col-md-4 d-flex align-items-end">
                                         <button class="btn btn-primary w-100" type="submit">Create mailbox</button>
                                     </div>
