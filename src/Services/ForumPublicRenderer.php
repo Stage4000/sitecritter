@@ -9,11 +9,18 @@ use DomainException;
 /** Standalone reading of a validated publication snapshot, with no application layout or session data. */
 final class ForumPublicRenderer
 {
+    /** @param array<mixed> $entry */
+    private static function readingId(array $entry): int
+    {
+        if (!is_int($entry['id'] ?? null)) { throw new DomainException('Reading unavailable.'); }
+        return $entry['id'];
+    }
+
     /** @param array<mixed> $snapshot
      * @param callable(string,?int):string $link
      * @param null|array{backUrl:string} $preview
      */
-    public function render(array $snapshot, callable $link, string $kind = 'index', ?int $id = null, ?array $preview = null, string $query = '', ?string $searchError = null, int $pageNumber = 1): string
+    public function render(array $snapshot, callable $link, string $kind = 'index', ?int $id = null, ?array $preview = null, string $query = '', ?string $searchError = null, int $pageNumber = 1, ?string $returnList = null): string
     {
         if (!in_array($kind, ['index', 'category', 'thread'], true)) { throw new DomainException('Reading unavailable.'); }
         if (!is_array($snapshot['site'] ?? null) || !is_string($snapshot['site']['name'] ?? null)
@@ -36,6 +43,7 @@ final class ForumPublicRenderer
             foreach ($categories as $entry) { if ($entry['id'] === $thread['categoryId']) { $category = $entry; break; } }
             if ($category === null) { throw new DomainException('Reading unavailable.'); }
         }
+        $categoryId = $category === null ? null : self::readingId($category);
         $searchable = $preview === null && $thread === null;
         $visibleThreads = ForumReadingSearch::filter($threads, $searchable ? $query : '', $kind === 'category' ? $id : null);
         $matchingCount = count($visibleThreads);
@@ -54,10 +62,13 @@ final class ForumPublicRenderer
         $fontPair = ($snapshot['schema'] ?? null) === 2 ? BuilderTypography::normalize($site['fontPair'] ?? null) : 'original';
         $typeStyles = BuilderTypography::styles($fontPair);
         $escape = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $url = static function (string $view, ?int $item = null, bool $keepSearch = true, int $page = 1) use ($escape, $link, $preview, $query): string {
+        $url = static function (string $view, ?int $item = null, bool $keepSearch = true, int $page = 1) use ($escape, $link, $preview, $query, $kind): string {
             $params = [];
             if ($preview === null && $keepSearch && $query !== '') { $params['q'] = $query; }
-            if ($preview === null && $page > 1 && $view !== 'thread') { $params['page'] = $page; }
+            if ($preview === null && $page > 1) {
+                $params['page'] = $page;
+                if ($view === 'thread') { $params['from'] = $kind; }
+            }
             return $escape($link($view, $item) . ($params !== [] ? '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986) : ''));
         };
         $resultLabel = $matchingCount . ($query === '' ? ' published ' : ' matching ')
@@ -109,7 +120,15 @@ final class ForumPublicRenderer
 <header class="masthead"><div class="shell"><a class="site-name" href="<?= $url('index', null, false) ?>"><?= $escape($site['name']) ?></a><p>Published discussions · Read only</p></div></header>
 <div class="shell">
 <main id="reading" tabindex="-1">
-    <?php if ($kind !== 'index'): ?><nav aria-label="Discussion navigation"><a href="<?= $url('index') ?>">All discussions</a><?php if ($thread !== null): ?><a href="<?= $url('category', $category['id']) ?>"><?= $escape($category['name']) ?></a><?php endif; ?></nav><?php endif; ?>
+    <?php if ($kind !== 'index'): ?>
+        <nav aria-label="Discussion navigation">
+            <?php if ($preview === null && $thread !== null && $pageNumber > 1 && in_array($returnList, ['index','category'], true)): ?>
+                <a href="<?= $returnList === 'category' ? $url('category', $categoryId, true, $pageNumber) : $url('index', null, true, $pageNumber) ?>#discussion-results">Back to discussions, page <?= $pageNumber ?></a>
+            <?php endif; ?>
+            <a href="<?= $url('index') ?>">All discussions</a>
+            <?php if ($thread !== null && $category !== null): ?><a href="<?= $url('category', $categoryId) ?>"><?= $escape($category['name']) ?></a><?php endif; ?>
+        </nav>
+    <?php endif; ?>
     <header class="reading-intro">
         <p class="reading-kicker"><?= $thread !== null ? 'Discussion' : ($category !== null ? 'Category' : 'Read-only community') ?></p>
         <h1><?= $escape($title) ?></h1>
@@ -133,7 +152,7 @@ final class ForumPublicRenderer
         <?php if ($visibleThreads === []): ?><p>No published discussions match this search in this category.</p><?php endif; ?>
         <ul class="threads reading-list">
         <?php foreach ($visibleThreads as $entry): ?>
-            <li><h2><a class="thread-link" href="<?= $url('thread', $entry['id']) ?>"><?= $escape($entry['title']) ?></a></h2></li>
+            <li><h2><a class="thread-link" href="<?= $url('thread', self::readingId($entry), true, $pageNumber) ?>"><?= $escape($entry['title']) ?></a></h2></li>
         <?php endforeach; ?>
         </ul><?php $pageLinks(); ?></section>
     <?php else: ?>
@@ -148,7 +167,7 @@ final class ForumPublicRenderer
             <?php if ($visibleThreads === []): ?><p>No published discussions match this search.</p><?php endif; ?>
             <ul class="threads reading-list">
             <?php foreach ($visibleThreads as $entry): ?>
-                <li><h3><a class="thread-link" href="<?= $url('thread', $entry['id']) ?>"><?= $escape($entry['title']) ?></a></h3>
+                <li><h3><a class="thread-link" href="<?= $url('thread', self::readingId($entry), true, $pageNumber) ?>"><?= $escape($entry['title']) ?></a></h3>
                 <?php foreach ($categories as $threadCategory): if ($threadCategory['id'] === $entry['categoryId']): ?><p class="thread-meta"><?= $escape($threadCategory['name']) ?></p><?php break; endif; endforeach; ?>
                 </li>
             <?php endforeach; ?>

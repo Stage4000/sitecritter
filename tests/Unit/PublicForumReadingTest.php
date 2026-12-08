@@ -31,6 +31,19 @@ return [
         test_assert_true(str_contains($category,'href="/community/'.$key.'/threads/100"'));
         [$status,,$thread]=$f->dispatch('GET','/community/'.$key.'/threads/100');
         test_assert_true(str_contains($thread,'Opening &lt;script&gt;window.injected=true&lt;/script&gt;'));
+        foreach (['category'=>'/categories/30', 'index'=>''] as $from => $suffix) {
+            [$returnStatus,$returnHeaders,$fromPage]=$f->dispatch('GET','/community/'.$key.'/threads/100',[],
+                ['from'=>$from, 'page'=>'2', 'q'=>'sample & test']);
+            test_assert_same(200,$returnStatus);
+            test_assert_same('noindex, follow',$returnHeaders['X-Robots-Tag']);
+            test_assert_true(str_contains($fromPage, '/community/'.$key.$suffix.'?q=sample%20%26%20test&amp;page=2#discussion-results'));
+        }
+        foreach ([['from'=>'https://example.invalid','page'=>'2'], ['from'=>'index','page'=>'1e2'], ['from'=>['index'],'page'=>'2']] as $badReturn) {
+            [$returnStatus,,$fromPage]=$f->dispatch('GET','/community/'.$key.'/threads/100',[], $badReturn);
+            test_assert_same(200,$returnStatus);
+            test_assert_true(!str_contains($fromPage, 'Back to discussions, page'));
+            test_assert_true(!str_contains($fromPage, 'example.invalid'));
+        }
         test_assert_same(0,$f->identityRefreshes);
         test_assert_same($baseline,[$f->rows('forum_publications'),$f->rows('audit_logs')]);
     },
