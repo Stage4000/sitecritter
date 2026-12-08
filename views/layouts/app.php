@@ -194,6 +194,20 @@
             </div>
         <?php endif; ?>
         <div class="container">
+            <?php
+            $maintenance = $panelSignedIn
+                ? \App\Services\PanelMaintenanceWindow::visible($app->config('panel_maintenance'), new \DateTimeImmutable()) : null;
+            ?>
+            <?php if ($maintenance !== null): ?>
+                <aside class="alert alert-warning mb-3" aria-labelledby="panel-maintenance-heading">
+                    <h2 class="h6 mb-1" id="panel-maintenance-heading"><?= $maintenance['phase'] === 'in_window' ? 'Scheduled maintenance window now' : 'Planned maintenance' ?></h2>
+                    <p class="mb-1">
+                        <time datetime="<?= e($maintenance['start']->format('Y-m-d\TH:i:s\Z')) ?>"><?= e($maintenance['start']->format('D, M j, Y H:i') . ' UTC') ?></time>
+                        to <time datetime="<?= e($maintenance['end']->format('Y-m-d\TH:i:s\Z')) ?>"><?= e($maintenance['end']->format('D, M j, Y H:i') . ' UTC') ?></time>
+                    </p>
+                    <p class="mb-0">Some services may be unavailable during this window.</p>
+                </aside>
+            <?php endif; ?>
             <?php foreach ($flashes as $flash): ?>
                 <?php
                 [$noticeStyle, $noticeLabel, $noticeRole] = match ($flash['type'] ?? '') {

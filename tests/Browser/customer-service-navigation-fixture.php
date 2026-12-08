@@ -4,7 +4,16 @@ if (PHP_SAPI !== 'cli') { exit(1); }
 require dirname(__DIR__) . '/bootstrap.php';
 
 // Production views, layout and onboarding rules; synthetic owned read-only data.
-$app = new class(['name' => 'SiteCritter', 'paths' => ['views' => dirname(__DIR__, 2) . '/views'],
+$maintenance = match ($argv[1] ?? '') {
+    'upcoming'=>[3600, 7200], 'active'=>[-3600, 3600], 'expired'=>[-7200, -3600],
+    default=>null,
+};
+$clock = time();
+$notice = $maintenance === null ? [] : [
+    'starts_at'=>gmdate('Y-m-d\\TH:i:s\\Z',$clock+$maintenance[0]),
+    'ends_at'=>gmdate('Y-m-d\\TH:i:s\\Z',$clock+$maintenance[1]),
+];
+$app = new class(['name' => 'SiteCritter', 'panel_maintenance'=>$notice,'paths' => ['views' => dirname(__DIR__, 2) . '/views'],
     'db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '', 'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]]]) extends App\Application {
     public function auth(): App\Services\AuthService {
         return new class($this) extends App\Services\AuthService {

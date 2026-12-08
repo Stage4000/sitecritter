@@ -12,8 +12,8 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false}={}) {
-    const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url))]);
+async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance=''}={}) {
+    const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url)),maintenance]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
     const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
     const context=await browser.newContext({viewport:{width,height:950},colorScheme:javascript?(theme==='light'?'dark':'light'):theme,javaScriptEnabled:javascript});
@@ -1237,4 +1237,28 @@ test('review saved invoice charges and return to the exact invoice without JavaS
     await follow(page,page.getByRole('link',{name:'Back to this invoice on the dashboard'}),origin+'/dashboard?invoice_search=%23130#invoice-130');
     assert.equal(await page.locator('#invoice-130').count(),1);
     assert.equal(await page.locator('#invoice-129').count(),0);
+});
+
+
+for(const [maintenance,heading] of [
+    ['upcoming','Planned maintenance'], ['active','Scheduled maintenance window now'], ['expired',null],
+])test('panel maintenance '+maintenance+' leaves the mobile workspace usable without JavaScript',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,maintenance});
+    await page.goto(origin+'/dashboard');
+    const panel=page.locator('main #panel-maintenance-heading');
+    if(heading===null){assert.equal(await panel.count(),0);}
+    else{
+        const notice=page.getByRole('complementary',{name:heading,exact:true});
+        await notice.waitFor();
+        const times=notice.locator('time');
+        assert.equal(await times.count(),2);
+        for(const date of await times.evaluateAll(nodes=>nodes.map(el=>[el.getAttribute('datetime'),el.textContent]))) {
+            assert.match(date[0],/^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/);
+            assert.match(date[1],/ UTC$/);
+        }
+        assert.match(await notice.innerText(),/Some services may be unavailable/);
+        assert.equal(await notice.locator('form,button').count(),0);
+    }
+    assert.ok(await page.locator('#sitecritter-app-main').getByRole('heading',{level:1}).count()>0);
+    await fits(page);
 });
