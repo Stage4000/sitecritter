@@ -90,7 +90,7 @@ final class SiteConnectionService
         });
     }
 
-    /** @return array{latest: array<string,mixed>|null, ...} */
+    /** @return array{latest: array<string,mixed>|null, ...<string,mixed>} */
     public function workspace(int $customer, int $service, int $actor, ?int $before = null, bool $currentHistory = false): array
     {
         if ($before !== null && $before < 1) { throw new SiteConnectionValidation(); }
@@ -154,6 +154,31 @@ final class SiteConnectionService
                 'nextCheckAt'=>$next===null ? null : $this->utc($next),'challenge'=>$challenge,'activeCheck'=>$active,
                 'latest'=>$latest,'comparison'=>$comparison,
                 'history'=>$history,'nextBefore'=>$nextBefore,'currentHistory'=>$currentHistory];
+        });
+    }
+
+    /** @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>} */
+    public function selectedComparison(int $customer,int $service,int $actor,int $latest,int $earlier):array
+    {
+        if ($earlier < 1 || $latest <= $earlier) { throw new SiteConnectionNotFound(); }
+        return $this->transaction(function (string $lock) use ($customer,$service,$actor,$latest,$earlier):array {
+            $scope = $this->scope($customer,$service,$actor,$lock);
+            $head = $this->head($service,$lock);
+            if ($scope['blocked'] !== null || $head === null || (int) $head['customer_id'] !== $customer
+                || !is_string($head['target_binding'] ?? null)
+                || !hash_equals($scope['binding'], $head['target_binding']) || $head['active_check_id'] !== null) {
+                throw new SiteConnectionNotFound();
+            }
+            $rows = $this->query(
+                "SELECT * FROM site_connection_operations WHERE service_id=? AND customer_id=?
+                 AND operation='check' AND state='completed' AND completed_at IS NOT NULL AND observation_json IS NOT NULL
+                 AND target_binding=? AND challenge_id=? AND challenge_version=? AND domain_id=? AND hostname=?
+                 AND id IN (?,?) ORDER BY id DESC LIMIT 2",
+                [$service,$customer,$scope['binding'],$head['challenge_id'],$head['challenge_version'],$head['domain_id'],$head['hostname'],$latest,$earlier]
+            )->fetchAll(PDO::FETCH_ASSOC);
+            if (count($rows) !== 2) { throw new SiteConnectionNotFound(); }
+            return $this->compareFinishedChecks($rows[0],$rows[1],$scope['binding'],$head,$this->now())
+                ?? throw new SiteConnectionNotFound();
         });
     }
 

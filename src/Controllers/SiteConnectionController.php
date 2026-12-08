@@ -48,6 +48,17 @@ final class SiteConnectionController
                 }
                 return $this->summaryResponse($latest);
             }
+            $compareCheck = $request->input('compare_check');
+            if ($compareCheck !== null) {
+                $earlier = $this->number($compareCheck, 1);
+                $workspace = $this->service()->workspace(...$scope);
+                $latest = $workspace['latest']['id'] ?? null;
+                if (!is_int($latest)) { return $this->unavailable(404); }
+                $comparison = $this->service()->selectedComparison(...[...$scope, $latest, $earlier]);
+                return $this->screen(array_replace($workspace, [
+                    'comparison' => $comparison, 'comparisonSelected' => true,
+                ]), historyOpen: true);
+            }
             $before = $request->input('before');
             $before = $before === null || $before === '' ? null : $this->number($before, 1);
             $currentHistory = match ($request->input('history_scope')) {
