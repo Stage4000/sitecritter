@@ -153,6 +153,14 @@ or authenticate a dormant cookie while the feature flag is off.
 New tickets appear while an existing ticket button keeps keyboard focus. Unsent
 or uncertain replies cannot follow a switch to another ticket/workspace; send or
 clear the draft, and update or reload dirty settings, before switching context.
+An agent can limit foreground browser alerts to new unread activity on tickets
+currently assigned to them. The selector is scoped to the authenticated agent and
+inbox in the current tab; it never turns notifications on, changes a filter or
+marks anything read. Suppressed activity stays visible in the inbox and is not
+replayed upon changing the preference. Existing visible notices close when the
+preference changes or an assigned-only ticket leaves the eligible inbox.
+This is not an assignment-event subscription or background push.
+
 Foreground notification permission/constructor failures do not abort polling or
 message history. The browser suite injects a refusing notification implementation
 to verify that durable messages and agent replies continue without any real
