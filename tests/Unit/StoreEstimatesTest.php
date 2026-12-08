@@ -8,6 +8,37 @@ use App\Services\StoreProductConflict;
 require_once dirname(__DIR__) . '/Support/StoreEstimatesFixture.php';
 
 return [
+    'Working estimate search scopes literal names before paging and returns to the same list' => static function (): void {
+        with_store_estimates_fixture(static function (callable $send, PDO $db, object $fixture, App\Application $app): void {
+            $model = $app->storeEstimates();
+            $path = '/services/10/store/estimates';
+            for ($i = 1; $i <= 26; $i++) {
+                $model->create(1, 10, 1, sprintf('Bulk %%_! estimate %02d', $i), '', hash('sha256', 'literal-' . $i));
+            }
+            $model->create(1, 10, 1, 'Unmatched title', '%_! is only in notes', hash('sha256', 'notes'));
+            $model->create(1, 11, 1, 'Private %_! second site', '', hash('sha256', 'other-site'));
+            $before = estimate_database_state($db);
+            $query = '?q=%25_%21';
+            $first = $send('GET', $path . $query);
+            test_assert_same(200, $first['status']);
+            foreach (['Unmatched title', 'Private %_! second site', 'Bulk %_! estimate 01'] as $absent) {
+                test_assert_true(!str_contains($first['body'], $absent));
+            }
+            test_assert_true(str_contains($first['body'], 'Bulk %_! estimate 26'));
+            test_assert_true(str_contains($first['body'], $path . $query . '&amp;before=2">Older estimates'));
+            $older = $send('GET', $path . $query . '&before=2');
+            test_assert_true(str_contains($older['body'], 'Bulk %_! estimate 01'));
+            test_assert_true(str_contains($older['body'], $path . '/1' . $query . '&amp;before=2'));
+            $detail = $send('GET', $path . '/1' . $query . '&before=2');
+            test_assert_true(str_contains($detail['body'], $path . $query . '&amp;before=2">Back to estimate results'));
+            $none = $send('GET', $path . '?q=missing');
+            test_assert_true(str_contains($none['body'], 'No matching estimates'));
+            test_assert_same(404, $send('GET', $path . '?q[]=bad')['status']);
+            test_assert_same(404, $send('GET', $path . '?q=' . str_repeat('x', 81))['status']);
+            test_assert_same(404, $send('GET', $path . $query, [], 2)['status']);
+            test_assert_same($before, estimate_database_state($db));
+        });
+    },
     'Working estimate list exposes older and newest cursors beyond the first 25' => static function (): void {
         with_store_estimates_fixture(static function (callable $send, PDO $db, object $fixture, App\Application $app): void {
             $path = '/services/10/store/estimates';

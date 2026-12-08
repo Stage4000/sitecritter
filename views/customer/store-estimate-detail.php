@@ -1,6 +1,6 @@
 <?php $estimateHeading = 'Working estimate ' . $estimate['id']; require __DIR__ . '/partials/store-estimate-start.php'; ?>
     <nav aria-label="Estimate actions">
-        <a class="site-link" href="<?= e($estimatesPath) ?>">All multi-item estimates</a>
+        <a class="site-link" href="<?= e($estimatesPath . ($listSuffix ?? '')) ?>"><?= ($listSuffix ?? '') !== '' ? 'Back to estimate results' : 'All multi-item estimates' ?></a>
         <a class="site-link" href="<?= e($estimatePath) ?>/items/new">Add an item</a>
     </nav>
     <p><strong>Saved working version <?= e((string) $estimate['revision']) ?>.</strong> Edits below need a Save action.</p>

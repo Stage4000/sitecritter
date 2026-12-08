@@ -27,6 +27,10 @@ existing checkout drafts and their snapshots are unchanged.
    terms. It leaves both the old copy and original working estimate unchanged.
    Changed or unavailable sources still require review before a new fixed copy.
 
+Use **Find by estimate name** to search the current website's working estimates.
+Older and newer result links retain the search. Opening a result keeps a link
+back to that list page; searching and browsing never edit an estimate.
+
 The workspace has no autosave. Totals in the editor describe saved working
 values until a Save action includes the entered values. Fixed copies can be
 printed with the browser's Print command; navigation/account controls are
