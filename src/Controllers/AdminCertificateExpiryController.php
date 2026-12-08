@@ -10,6 +10,11 @@ use App\Http\Response;
 use App\Services\CertificateExpiryQueue;
 use DateTimeImmutable;
 
+/**
+ * Route target registered by the application bootstrap outside static scan paths.
+ *
+ * @psalm-api
+ */
 final class AdminCertificateExpiryController
 {
     public function __construct(private readonly Application $app) {}
