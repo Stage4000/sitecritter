@@ -213,6 +213,15 @@ to a private CSV and labels every row Selected or Previous. Both periods must
 have verified saved totals for each day in the same source timezone. The existing
 single-period download remains available when only the selected period is complete.
 
+### Day-by-day visitor estimate comparison
+
+When both selected and previous periods have complete saved counts in the
+same timezone, the owner can compare the first day of each period, then the
+second and so on. The table labels the actual dates, reports differences as
+counts, includes recorded zero, and does not estimate missing dates or count
+unique people across the period. This is a read-only presentation of saved
+data, not collection or attribution evidence.
+
 ### Read-only retention inventory
 
 Before proposing a retention period or repurposing a pilot site, an operator

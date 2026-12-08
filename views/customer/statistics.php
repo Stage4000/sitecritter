@@ -36,6 +36,9 @@ $previousDaily = $report['previousDaily'] ?? [];
 $hasPreviousDaily = array_filter($previousDaily, static fn (array $day): bool => $day['views'] !== null) !== [];
 $canPairDays = $report['views'] !== null && $report['previousViews'] !== null && $previousDaily !== []
     && count($previousDaily) === count($report['daily']);
+$canPairVisitorDays = $canPairDays && is_int($report['visitors'] ?? null) && is_int($report['previousVisitors'] ?? null)
+    && count($daysWithVisitorEstimates) === $selectedDays
+    && count(array_filter($previousDaily, static fn (array $day): bool => is_int($day['visitors'] ?? null))) === $selectedDays;
 
 $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views'] ?? 0), [...$report['daily'], ...$previousDaily]));
 ?>
@@ -90,8 +93,8 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
 .stats-chart.stats-chart-prior{height:180px;margin-top:12px}.stats-chart-prior .stats-bar{background:#6656a3}.stats-chart .stats-zero{width:100%;border-top:2px solid currentColor}.stats-chart-label{margin-top:18px;font-weight:650}
 .stats-periods{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;margin:12px 0}.stats-periods a{color:inherit}
 .stats-grid > .stats-card{min-width:0}
-#statistics-paired-days table{table-layout:fixed}
-#statistics-paired-days :is(th,td,caption,time){white-space:normal;overflow-wrap:anywhere}
+:is(#statistics-paired-days,#statistics-visitor-comparison) table{table-layout:fixed}
+:is(#statistics-paired-days,#statistics-visitor-comparison) :is(th,td,caption,time){white-space:normal;overflow-wrap:anywhere}
 
 </style>
 <section class="stats" id="statistics" aria-labelledby="statistics-title">
@@ -248,6 +251,26 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
             </div>
             <div class="stats-range"><span><?= e($period->start->format('d M')) ?></span><span><?= e($period->end->format('d M')) ?></span></div>
             <a href="#statistics-traffic-table">Go to the Traffic data table</a>
+            <?php if ($canPairVisitorDays): ?>
+                <details id="statistics-visitor-comparison">
+                    <summary>Compare visitor estimates day by day</summary>
+                    <table>
+                        <caption>First day of each period, then second, and so on. Dates use <?= e($period->timezone) ?>. These are daily estimates, not unique people across the period.</caption>
+                        <thead><tr><th scope="col">Selected day</th><th scope="col">Previous day</th><th scope="col">Change</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($report['daily'] as $index => $day):
+                            $prior = $previousDaily[$index];
+                            $difference = $day['visitors'] - $prior['visitors']; ?>
+                            <tr>
+                                <th scope="row"><time datetime="<?= e($day['date']) ?>"><?= e($day['date']) ?></time><br><?= $number($day['visitors']) ?> estimated</th>
+                                <td><time datetime="<?= e($prior['date']) ?>"><?= e($prior['date']) ?></time><br><?= $number($prior['visitors']) ?> estimated</td>
+                                <td><?= $difference === 0 ? 'No change' : $number(abs($difference)) . ($difference > 0 ? ' more' : ' fewer') ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </details>
+            <?php endif; ?>
         </section>
     <?php endif; ?>
     <details class="stats-method"><summary>How these figures are defined</summary><?php if ($savedPilot): ?><p>The pilot reads finalized daily totals from a separate source; this screen does not collect or verify individual visits. Daily visitor estimates are added together, so the same visitor may count on several dates. A missing date is not zero.</p><p>No tracker, URL, page path, visitor identifier or cookie is written by the dashboard. Sampling and filtering details are not available in these saved totals.</p><?php else: ?><p>A view is one distinct eligible event for an approved public page. Repeated event IDs count once; conflicting duplicates invalidate the report. Known bots and internal traffic are excluded according to trusted source flags, not inferred by this dashboard.</p><p>Estimated visitors count distinct site-local, day-scoped tokens each day, then sum the daily counts. Tokens do not identify people. Missing source coverage is unknown, even when no events were supplied. A verified complete day with no eligible events is zero. Rankings and totals use the same filtered events.</p><p>No tracker, cookies, visitor logs or provider are enabled here. Actual filtering accuracy, retention, consent/privacy notice, custom-site and builder-site collection, abuse limits and runtime acceptance remain unverified before any live collection is approved.</p><?php endif; ?></details>
