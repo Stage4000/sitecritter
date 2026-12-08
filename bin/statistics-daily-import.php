@@ -12,12 +12,13 @@ if (getenv('SITECRITTER_PRIVATE_STATISTICS_IMPORT') !== '1') {
     fwrite(STDERR, "Private statistics import is disabled.\n");
     exit(78);
 }
-$mode = $argv[1] ?? '--preview';
+$args = $argv ?? [];
+$mode = $args[1] ?? '--preview';
 $digest = null;
-if ($mode === '--apply' && count($argv) === 3
-    && preg_match('/^--reviewed-sha256=([a-f0-9]{64})$/D', $argv[2], $match) === 1) {
+if ($mode === '--apply' && count($args) === 3
+    && preg_match('/^--reviewed-sha256=([a-f0-9]{64})$/D', $args[2], $match) === 1) {
     $digest = $match[1];
-} elseif ($mode !== '--preview' || count($argv) > 2) {
+} elseif ($mode !== '--preview' || count($args) > 2) {
     fwrite(STDERR, "Supply one aggregate JSON batch on stdin; use --preview or --apply --reviewed-sha256=VALUE.\n");
     exit(64);
 }
