@@ -186,13 +186,16 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     const resetRestore=recovery.getByRole('link',{name:'Show all backups'});
     await followHistoryLink(page,resetRestore,'/services/10#backup-history');
     await page.locator('#backup-record-41').waitFor({state:'attached'});
+    // The browser's native hash focus can arrive after document commit.
+    // Let it finish before the next keyboard form takes focus.
+    await page.locator('#backup-history:focus').waitFor({state:'attached'});
     const field=finder.getByRole('searchbox',{name:'Find by backup reference'});
     assert.equal(await finder.getByRole('button',{name:'Find backup',exact:true}).isVisible(),true);
     const submitReference=async (reference,encoded)=>{
         await field.fill(reference);
         // Submit natively from the already-focused input, not a second focus target.
         await Promise.all([
-            page.waitForURL(origin+'/services/10?backup_reference='+encoded+'#backup-history'),
+            page.waitForURL(origin+'/services/10?backup_reference='+encoded+'#backup-history',{waitUntil:'commit'}),
             field.press('Enter'),
         ]);
     };
@@ -290,6 +293,7 @@ for (const width of [320, 1280]) {
         assert.equal(await status.textContent(),'Showing backups 1–10 of 19. Page 1 of 2.');
         await followHistoryLink(page,nav.getByRole('link',{name:'Older backups'}),'/services/10?backup_status=failed&backup_page=2#backup-history');
         await status.filter({hasText:'Showing backups 11–19 of 19. Page 2 of 2.'}).waitFor({state:'visible'});
+        await page.locator('#backup-history:focus').waitFor({state:'attached'});
         assert.equal(await records.count(),9);
         // Chromium can finish applying the current fragment after navigation commits.
         // Let that navigation finish before moving focus to the next link.
