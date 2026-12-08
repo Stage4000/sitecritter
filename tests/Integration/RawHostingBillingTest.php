@@ -420,6 +420,19 @@ try {
     $pdo->exec("UPDATE services SET status='active' WHERE id=" . $other);
     $pdo->exec('SET timestamp = 1792065600'); // October 15 at 12:00 UTC.
     App\Services\ServiceLifecycleTransaction::run($pdo, $other, static fn (array $locked) => $clock->start($pdo, $locked, 1, 78));
+    $recurring->db()->pdo()->exec('SET timestamp = 1794744000');
+    $firstReceipt = $pdo->prepare('UPDATE payments SET amount=? WHERE invoice_id=?');
+    $firstReceipt->execute(['12.49', $initialTwo]);
+    test_assert_throws(fn () => $recurring->billing()->handleRenewalSweep([]), RuntimeException::class, 'require review');
+    test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM orders WHERE order_type='renewal'")->fetchColumn());
+    $firstReceipt->execute(['12.50', $initialTwo]);
+
+    $changeStart = $pdo->prepare('UPDATE subscriptions SET current_period_starts_at=? WHERE service_id=?');
+    $changeStart->execute(['2026-10-15 12:00:01', $other]);
+    test_assert_throws(fn () => $recurring->billing()->handleRenewalSweep([]), RuntimeException::class, 'require review');
+    test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM orders WHERE order_type='renewal'")->fetchColumn());
+    $changeStart->execute(['2026-10-15 12:00:00', $other]);
+    echo "PASS raw renewal issues no invoice when the prior payment or current period start disagrees with coverage.\n";
     // Both sweeps see the due subscription before either has its service lock.
     // Observe only our own workers on the explicitly disposable fixture server.
     $pdo->beginTransaction();
@@ -452,7 +465,8 @@ try {
         }
         $pdo->commit();
         foreach ($workers as [$process,$pipes]) {
-            test_assert_same("done\n", stream_get_contents($pipes[1]));
+            $result = stream_get_contents($pipes[1]);
+            test_assert_same("done\n", $result, (string)stream_get_contents($pipes[2]));
             test_assert_same('', stream_get_contents($pipes[2]));
             fclose($pipes[1]); fclose($pipes[2]);
             test_assert_same(0, proc_close($process));
@@ -480,6 +494,13 @@ try {
     test_assert_same('unpaid', $bridge['status']);
     test_assert_same(404, $invoiceSummary((int)$bridge['invoice_id'])[0]);
     $pdo->exec('SET timestamp = 1796299200'); // December 3 at 12:00 UTC.
+    $firstReceipt->execute(['12.49', $initialTwo]);
+    $beforeSettlement = $pdo->query('SELECT * FROM subscriptions WHERE service_id=' . $other)->fetch(PDO::FETCH_ASSOC);
+    test_assert_throws(fn () => $pay('paid', 646, (int)$bridge['invoice_id']), RuntimeException::class, 'previous exact paid coverage');
+    test_assert_same($beforeSettlement, $pdo->query('SELECT * FROM subscriptions WHERE service_id=' . $other)->fetch(PDO::FETCH_ASSOC));
+    test_assert_same('unpaid', $pdo->query('SELECT status FROM invoices WHERE id=' . (int)$bridge['invoice_id'])->fetchColumn());
+    test_assert_same(0, (int)$pdo->query('SELECT COUNT(*) FROM payments WHERE invoice_id=' . (int)$bridge['invoice_id'])->fetchColumn());
+    $firstReceipt->execute(['12.50', $initialTwo]);
     $pay('paid', 646, (int) $bridge['invoice_id']);
     $pay('paid', 646, (int) $bridge['invoice_id']);
     [$summaryStatus, $summaryBody] = $invoiceSummary((int)$bridge['invoice_id']);
@@ -494,6 +515,11 @@ try {
     test_assert_same(['current_period_starts_at'=>'2026-11-15 12:00:00', 'current_period_ends_at'=>'2026-12-01 00:00:00',
         'next_invoice_at'=>'2026-12-01 00:00:00'], $afterBridge);
     $recurring->db()->pdo()->exec('SET timestamp = 1796299200');
+    $firstReceipt->execute(['6.45', (int)$bridge['invoice_id']]);
+    test_assert_throws(fn () => $recurring->billing()->handleRenewalSweep([]), RuntimeException::class, 'require review');
+    test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM raw_hosting_invoice_coverage WHERE period_kind='monthly'")->fetchColumn());
+    $firstReceipt->execute(['6.46', (int)$bridge['invoice_id']]);
+    echo "PASS settlement and later monthly renewal recheck the previous payment without advancing coverage on mismatches.\n";
     $recurring->billing()->handleRenewalSweep([]);
     $regular = $pdo->query("SELECT c.*,i.total_amount,i.status FROM raw_hosting_invoice_coverage c
         JOIN subscriptions sub ON sub.id=c.subscription_id JOIN invoices i ON i.id=c.invoice_id
