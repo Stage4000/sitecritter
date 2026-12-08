@@ -297,7 +297,15 @@ for (const width of [320, 1280]) {
         assert.equal(await records.count(),9);
         const completed=page.getByRole('link',{name:'View last completed backup (#41)'});
         assert.equal(await completed.getAttribute('href'),'/services/10?backup_reference=41#backup-record-41');
-        await Promise.all([page.waitForURL('**/services/10?backup_reference=41#backup-record-41'),completed.press('Enter')]);
+        // Wait for the newly rendered link before sending a native keypress.
+        // Verify the navigation and focused record independently of subresource loading.
+        await completed.waitFor({state:'visible'});
+        await completed.focus();
+        assert.equal(await completed.evaluate(link=>document.activeElement===link),true);
+        await Promise.all([
+            page.waitForURL('**/services/10?backup_reference=41#backup-record-41',{waitUntil:'commit'}),
+            page.keyboard.press('Enter'),
+        ]);
         await page.locator('#backup-record-41:focus').waitFor({state:'visible'});
         assert.equal(await records.count(),1);
         await page.goto(origin+'/services/10?backup_status=pending#backup-history');
