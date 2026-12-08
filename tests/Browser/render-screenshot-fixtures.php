@@ -110,6 +110,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/admin/services/{id}', 'admin/service-detail', 'admin'], ['/admin/jobs', 'admin/jobs', 'admin'],
         ['/admin/jobs/{id}', 'admin/job-detail', 'admin'], ['/admin/audit', 'admin/audit', 'admin'],
         ['/admin/certificates/expiring', 'admin/certificate-expiry', 'admin'],
+        ['/admin/domains/expiring', 'admin/domain-expiry', 'admin'],
         ['/services/{id}/builder/blog-layout', 'customer/blog-layout', 'customer'],
         ['/services/{id}/builder/blog-layout/preview', 'customer/blog-index-preview', 'customer'],
         ['/services/{id}/articles', 'customer/articles-index', 'customer'],
@@ -246,6 +247,11 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 ['id'=>14,'serviceId'=>10,'domain'=>'demo.example.invalid','expired'=>false,'expiresAt'=>'2026-12-11 10:00:00',
                     'renewalJobId'=>41,'renewalFailedAt'=>'2026-12-08 03:10:00'],
             ]];
+        }
+        if ($view === 'admin/domain-expiry') {
+            $data = array_replace($data, ['total'=>31, 'page'=>1, 'lastPage'=>2, 'records'=>[
+                ['id'=>31,'serviceId'=>10,'name'=>'expired.example.invalid','date'=>'2026-12-07','past'=>true,'refreshFailed'=>true],
+            ]]);
         }
         if ($view === 'customer/article-topics') {
             // Render saved draft/topic context only; never dispatch review or confirmation.

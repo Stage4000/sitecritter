@@ -9,7 +9,7 @@ assert.ok(directory, 'Generate the real-view screenshot fixtures first.');
 const manifest = JSON.parse(readFileSync(resolve(directory, 'manifest.json'), 'utf8'));
 const entries = manifest.entries.filter(e => e.role === 'admin' && e.view.startsWith('admin/') && !['admin/support-inbox', 'admin/customer-preview'].includes(e.view));
 const staffViews = new Set(entries.map(entry => entry.view));
-const additionalStaffViews = ['admin/certificate-expiry', 'admin/failed-mailboxes']
+const additionalStaffViews = ['admin/certificate-expiry', 'admin/failed-mailboxes', 'admin/domain-expiry']
     .filter(view => existsSync(new URL('../../views/' + view + '.php', import.meta.url)));
 assert.equal(staffViews.size, 17 + additionalStaffViews.length, 'Cover every standard staff screen and the recorded triage queues.');
 for (const view of additionalStaffViews) {
@@ -293,3 +293,16 @@ for (const [from, to] of [['dark', 'light'], ['light', 'dark']]) {
         assert.deepEqual(failures, []);
     });
 }
+
+test('Staff domain expiry links to the exact saved record and retains paging on a phone', async t => {
+    const page = await open(t, entries.find(e => e.view === 'admin/domain-expiry'), { width: 320, javascript: false, theme: 'dark' });
+    assert.equal(await page.getByRole('heading', {name:'Domain registration expiry review',exact:true}).count(), 1);
+    assert.equal(await page.getByText('The last registrar update could not confirm this date.', {exact:true}).count(), 1);
+    const record = page.getByRole('link', {name:'Review domain record #31',exact:true});
+    assert.equal(await record.getAttribute('href'), '/admin/services/10#domain-31');
+    assert.equal(await page.getByRole('link', {name:'Next page',exact:true}).getAttribute('href'), '/admin/domains/expiring?page=2');
+    await record.focus();
+    assert.equal(await record.evaluate(el => el === document.activeElement), true);
+    assert.equal(await page.locator('.site-admin form').count(), 0);
+    assert.deepEqual(await audit(page, 'dark'), []);
+});
