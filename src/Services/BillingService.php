@@ -1396,16 +1396,23 @@ class BillingService
 
     private function queueBillingSuspensions(): void
     {
+        $this->collectBillingSuspensions($this->admitBillingSuspension(...));
+    }
+
+    /** @param callable(int, int, int, int): bool $admit */
+    private function collectBillingSuspensions(callable $admit): void
+    {
         $graceDays = max(0, (int) $this->app->config('billing.suspension_grace_days', 7));
         $statement = $this->app->db()->query(
             "SELECT DISTINCT i.id AS invoice_id, oi.service_id
              FROM invoices i
-             INNER JOIN orders o ON o.id = i.order_id
+             INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id
              INNER JOIN order_items oi ON oi.order_id = o.id
-             INNER JOIN services s ON s.id = oi.service_id
+             INNER JOIN services s ON s.id = oi.service_id AND s.customer_id = i.customer_id
              WHERE i.status = 'overdue'
                AND i.due_at <= DATE_SUB(NOW(), INTERVAL {$graceDays} DAY)
-               AND (s.status = 'active' OR (s.status = 'runtime_ready' AND s.service_type = 'website_hosting'))"
+               AND (s.status = 'active' OR (s.status = 'runtime_ready' AND s.service_type = 'website_hosting'))
+             ORDER BY i.id, oi.service_id"
         );
         $services = $statement->fetchAll(PDO::FETCH_ASSOC);
         $queuedServiceIds = [];
@@ -1413,10 +1420,9 @@ class BillingService
         foreach ($services as $candidate) {
             $serviceId = (int) $candidate['service_id'];
 
-            if (in_array($serviceId, $queuedServiceIds, true)) {
+            if (isset($queuedServiceIds[$serviceId])) {
                 continue;
             }
-            $queuedServiceIds[] = $serviceId;
 
             // Rehydrate the current website enrollment; plan entitlement alone is insufficient.
             $service = $this->app->services()->forAdmin($serviceId);
@@ -1436,8 +1442,74 @@ class BillingService
                 }
             }
 
-            $reason = 'Automatic billing suspension for overdue invoice #' . $candidate['invoice_id'] . '.';
-            $this->app->operations()->queueSuspend($serviceId, $reason, null);
+            if ($admit($serviceId, (int) $candidate['invoice_id'], (int) $service['customer_id'], $graceDays)) {
+                $queuedServiceIds[$serviceId] = true;
+            }
+        }
+    }
+
+    /**
+     * Reserve the exact overdue invoice before admitting database-only
+     * suspension work. The worker still controls external/runtime effects.
+     */
+    private function admitBillingSuspension(int $serviceId, int $invoiceId, int $customerId, int $graceDays): bool
+    {
+        $pdo = $this->app->db()->pdo();
+        if ($serviceId < 1 || $invoiceId < 1 || $customerId < 1 || $graceDays < 0) {
+            throw new RuntimeException('Billing suspension requires exact saved references.');
+        }
+        $this->assertBillingSuspensionStorage($pdo);
+        if (!$pdo->beginTransaction()) { throw new RuntimeException('Billing suspension admission could not start.'); }
+        try {
+            // Payment uses the same invoice/order-before-service lock order.
+            $invoice = $pdo->prepare("SELECT i.order_id FROM invoices i
+                JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
+                WHERE i.id=:invoice AND i.customer_id=:customer AND i.status='overdue'
+                  AND i.due_at <= DATE_SUB(NOW(), INTERVAL {$graceDays} DAY)
+                FOR UPDATE");
+            $invoice->execute(['invoice'=>$invoiceId,'customer'=>$customerId]);
+            // PDO returns false when there is no qualifying invoice; real order IDs are positive.
+            $orderId = (int) $invoice->fetchColumn();
+            if ($orderId < 1) {
+                if (!$pdo->commit()) { throw new RuntimeException('Billing suspension decision could not be confirmed.'); }
+                return false;
+            }
+            $locked = $pdo->prepare("SELECT s.id FROM services s
+                JOIN order_items oi ON oi.service_id=s.id AND oi.order_id=:order_id
+                WHERE s.id=:service AND s.customer_id=:customer AND s.parent_hold_service_id IS NULL
+                  AND (s.suspension_reason IS NULL OR s.suspension_reason='')
+                  AND (s.status='active' OR (s.status='runtime_ready' AND s.service_type='website_hosting'))
+                LIMIT 1 FOR UPDATE");
+            $locked->execute(['order_id'=>$orderId,'service'=>$serviceId,'customer'=>$customerId]);
+            if ($locked->fetchColumn() === false) {
+                if (!$pdo->commit()) { throw new RuntimeException('Billing suspension decision could not be confirmed.'); }
+                return false;
+            }
+
+            $reason = 'Automatic billing suspension for overdue invoice #' . $invoiceId . '.';
+            $this->app->serviceLifecycle()->markSuspending($serviceId,$reason);
+            $this->app->queue()->dispatch('service.suspend', [
+                'service_id'=>$serviceId,'expected_customer_id'=>$customerId,
+                'reason'=>$reason,'overdue_invoice_id'=>$invoiceId,
+            ], null);
+            if (!$pdo->commit()) { throw new RuntimeException('Billing suspension commit could not be confirmed.'); }
+            return true;
+        } catch (\Throwable $error) {
+            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            throw $error;
+        }
+    }
+
+    private function assertBillingSuspensionStorage(PDO $pdo): void
+    {
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql' || $pdo->inTransaction()) {
+            throw new RuntimeException('Billing suspension requires an independent transactional database.');
+        }
+        $engines = $pdo->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+            AND TABLE_NAME IN ('invoices','orders','order_items','services','service_events','jobs')");
+        $tables = $engines === false ? [] : $engines->fetchAll(PDO::FETCH_COLUMN);
+        if (count($tables) !== 6 || array_filter($tables, static fn ($engine): bool => strtoupper((string) $engine) !== 'INNODB') !== []) {
+            throw new RuntimeException('Billing suspension requires transactional InnoDB tables.');
         }
     }
 
