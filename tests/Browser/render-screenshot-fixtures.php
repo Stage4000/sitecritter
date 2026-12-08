@@ -229,6 +229,12 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
             continue;
         }
         $data = screenshot_workspace_context($view, $route, $base);
+        if ($view === 'customer/service-detail') {
+            $data['service']['events'] = [
+                ['event_type'=>'backup_completed', 'message'=>'Builder content and settings were saved.', 'created_at'=>'2026-12-07 12:00:00'],
+                ['event_type'=>'dns_ready', 'message'=>'The expected nameservers are recorded.', 'created_at'=>'2026-12-06 17:12:00'],
+            ];
+        }
         if ($view === 'customer/store-stock-count') {
             $state = str_ends_with($route, '/receipts/{operationKey}') ? 'receipt' : 'entry';
             $data = $stockCountContexts[$state]['data'];

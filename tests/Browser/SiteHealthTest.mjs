@@ -288,3 +288,31 @@ for (const width of [390, 1280]) {
         assert.equal(await page.getByRole('link', { name: 'Open builder', exact: true }).count(), 0);
     });
 }
+
+test('Saved service activity filters, pages and clears with native browser controls', async t => {
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 900 }, javaScriptEnabled: false });
+    await page.route('**/*', async route => {
+        const url = new URL(route.request().url());
+        assert.equal(url.origin, 'https://health.example.test');
+        assert.equal(url.pathname, '/services/10');
+        assert.equal(route.request().method(), 'GET');
+        const result = spawnSync(process.env.PHP_BINARY || 'php',
+            [fileURLToPath(new URL('./service-activity-fixture.php', import.meta.url)), url.search.slice(1)], { encoding: 'utf8' });
+        assert.equal(result.status, 0, result.stderr);
+        await route.fulfill({ contentType: 'text/html', body: result.stdout.replace('</head>', `<style>${css}</style></head>`) });
+    });
+    await page.goto('https://health.example.test/services/10#service-activity');
+    assert.equal(await page.getByRole('article').count(), 15);
+    await page.getByLabel('Type of update').selectOption('backup');
+    await Promise.all([page.waitForURL(/activity_category=backup#service-activity$/), page.getByRole('button', { name: 'Filter activity' }).press('Enter')]);
+    assert.equal(await page.getByLabel('Type of update').inputValue(), 'backup');
+    assert.equal(await page.getByText('Nameserver check').count(), 0);
+    await Promise.all([page.waitForURL(/activity_category=backup&activity_page=2#service-activity$/), page.getByRole('link', { name: 'Older updates' }).press('Enter')]);
+    assert.equal(await page.getByRole('article').count(), 3);
+    assert.ok(await page.getByText('Backup receipt 1', { exact: true }).isVisible());
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await Promise.all([page.waitForURL('https://health.example.test/services/10#service-activity'), page.getByRole('link', { name: 'Show all activity' }).press('Enter')]);
+    assert.ok(await page.getByText('Nameserver check').isVisible());
+});
