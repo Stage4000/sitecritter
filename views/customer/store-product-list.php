@@ -1,9 +1,12 @@
 <?php
 $productSearch = $productSearch ?? '';
 $productAvailability = $productAvailability ?? '';
-$productListUrl = static function (?int $cursor = null, bool $keepSearch = true, bool $keepAvailability = true, ?int $productId = null) use ($productsPath, $productSearch, $productAvailability): string {
+$productOptionStock = $productOptionStock ?? '';
+$hasProductFilters = $productSearch !== '' || $productAvailability !== '' || $productOptionStock !== '';
+$productListUrl = static function (?int $cursor = null, bool $keepSearch = true, bool $keepAvailability = true, ?int $productId = null, bool $keepStock = true) use ($productsPath, $productSearch, $productAvailability, $productOptionStock): string {
     $query = !$keepSearch || $productSearch === '' ? [] : ['q' => $productSearch];
     if ($keepAvailability && $productAvailability !== '') { $query['availability'] = $productAvailability; }
+    if ($keepStock && $productOptionStock !== '') { $query['option_stock'] = $productOptionStock; }
     if ($cursor !== null) { $query['before'] = $cursor; }
     return $productsPath . ($productId === null ? '' : '/' . $productId) . ($query === [] ? '' : '?' . http_build_query($query));
 };
@@ -35,20 +38,33 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
                 <option value="unavailable"<?= $productAvailability === 'unavailable' ? ' selected' : '' ?>>Unavailable</option>
             </select>
         </div>
+        <div class="site-filter-field">
+            <label for="product-option-stock" class="form-label mb-1">Stock in product options</label>
+            <select id="product-option-stock" name="option_stock" class="form-select" style="min-height:44px" aria-describedby="product-option-stock-hint">
+                <option value="">Any stock level</option>
+                <option value="out"<?= $productOptionStock === 'out' ? ' selected' : '' ?>>Has a sold-out option</option>
+                <option value="low"<?= $productOptionStock === 'low' ? ' selected' : '' ?>>Has a low-stock option</option>
+            </select>
+        </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
             <button type="submit" class="btn btn-outline-primary" style="min-height:44px">Search</button>
             <?php if ($productSearch !== '' || !empty($productSearchInvalid)): ?><a class="site-link" href="<?= e($productListUrl(keepSearch: false)) ?>">Clear search</a><?php endif; ?>
             <?php if ($productAvailability !== '' || !empty($productAvailabilityInvalid)): ?><a class="site-link" href="<?= e($productListUrl(keepAvailability: false)) ?>">Clear availability filter</a><?php endif; ?>
         </div>
+        <?php if ($productOptionStock !== '' || !empty($productOptionStockInvalid)): ?>
+            <a class="site-link" href="<?= e($productListUrl(keepStock: false)) ?>">Clear option stock filter</a>
+        <?php endif; ?>
+        <p id="product-option-stock-hint" class="small w-100 mt-2 mb-0">Checks saved, available options only. Low stock uses your Store settings. Drafts without options have no recorded stock here.</p>
+        <?php if (!empty($productOptionStockInvalid)): ?><p class="w-100 mt-2 mb-0" role="alert">Choose Any stock level, Has a sold-out option, or Has a low-stock option.</p><?php endif; ?>
         <p id="product-draft-availability-hint" class="small w-100 mt-2 mb-0">This is the saved product setting. It doesn’t indicate stock, publication or checkout readiness.</p>
         <?php if (!empty($productAvailabilityInvalid)): ?><p class="w-100 mt-2 mb-0" role="alert">Choose Any setting, Available or Unavailable.</p><?php endif; ?>
         <?php if (!empty($productSearchInvalid)): ?><p class="w-100 mt-2 mb-0" role="alert">Enter up to 80 characters on one line.</p><?php endif; ?>
     </form>
-    <?php if (empty($productSearchInvalid) && empty($productAvailabilityInvalid)): ?>
+    <?php if (empty($productSearchInvalid) && empty($productAvailabilityInvalid) && empty($productOptionStockInvalid)): ?>
         <section class="card card-body mb-4" aria-label="Product catalog worksheet">
             <h2 class="h5">Review your saved catalog</h2>
             <p class="mb-2">Download up to 5,000 matching product drafts across all pages. This private CSV records saved names, SKUs, prices and availability settings; it does not publish or change anything.</p>
-            <a class="site-link" href="<?= e($productsPath . '/catalog.csv' . (($productSearch !== '' || $productAvailability !== '') ? '?' . http_build_query(array_filter(['q'=>$productSearch, 'availability'=>$productAvailability], static fn (string $value): bool => $value !== ''), '', '&', PHP_QUERY_RFC3986) : '')) ?>">Download matching product drafts (CSV)</a>
+            <a class="site-link" href="<?= e($productsPath . '/catalog.csv' . ($hasProductFilters ? '?' . http_build_query(array_filter(['q'=>$productSearch, 'availability'=>$productAvailability, 'option_stock'=>$productOptionStock], static fn (string $value): bool => $value !== ''), '', '&', PHP_QUERY_RFC3986) : '')) ?>">Download matching product drafts (CSV)</a>
         </section>
     <?php endif; ?>
     <?php if ($products !== [] && ($before !== null || $nextBefore !== null)): ?>
@@ -60,12 +76,13 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
     <?php if ($products === []): ?>
         <div class="card site-empty-state" role="region" aria-labelledby="product-draft-empty-heading">
             <div class="card-body p-4">
-                <h3 class="h5" id="product-draft-empty-heading"><?= ($productSearch !== '' || $productAvailability !== '') ? ($before === null ? 'No matching drafts' : 'No older matching drafts') : ($before === null ? 'No product drafts yet' : 'No product drafts on this page') ?></h3>
-                <?php if (($productSearch !== '' || $productAvailability !== '') && $before === null): ?>
-                    <p class="mb-2">No saved drafts match this view. Change just the search or availability setting to see more results.</p>
+                <h3 class="h5" id="product-draft-empty-heading"><?= $hasProductFilters ? ($before === null ? 'No matching drafts' : 'No older matching drafts') : ($before === null ? 'No product drafts yet' : 'No product drafts on this page') ?></h3>
+                <?php if ($hasProductFilters && $before === null): ?>
+                    <p class="mb-2">No saved drafts match this view. Change the search or one of the filters to see more results.</p>
                     <div class="d-flex flex-wrap gap-2">
-                        <?php if ($productSearch !== ''): ?><a class="btn btn-outline-primary" href="<?= e($productListUrl(keepSearch: false)) ?>"><?= $productAvailability === '' ? 'Show all product drafts' : 'Browse this availability without searching' ?></a><?php endif; ?>
+                        <?php if ($productSearch !== ''): ?><a class="btn btn-outline-primary" href="<?= e($productListUrl(keepSearch: false)) ?>"><?= $productOptionStock !== '' ? 'Remove the name or SKU search' : ($productAvailability === '' ? 'Show all product drafts' : 'Browse this availability without searching') ?></a><?php endif; ?>
                         <?php if ($productAvailability !== ''): ?><a class="btn btn-outline-secondary" href="<?= e($productListUrl(keepAvailability: false)) ?>"><?= $productSearch === '' ? 'Show every availability setting' : 'Search across every availability setting' ?></a><?php endif; ?>
+                        <?php if ($productOptionStock !== ''): ?><a class="btn btn-outline-secondary" href="<?= e($productListUrl(keepStock: false)) ?>">Show any option stock level</a><?php endif; ?>
                     </div>
                 <?php elseif ($before === null): ?>
                     <p>Add your first product and save it as a draft. You can preview it privately. Saving a draft doesn’t publish it.</p>
@@ -87,6 +104,9 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
                         </div>
                         <div class="d-flex flex-wrap align-items-center gap-3">
                             <span class="fw-semibold"><?= e($draft['price_usd']) ?> USD</span>
+                            <?php if ($productOptionStock !== ''): ?>
+                                <a class="site-link" href="<?= e($productsPath . '/' . (int) $draft['id'] . '/variants?stock=' . $productOptionStock) ?>" aria-label="<?= e('Review matching options for ' . $draft['name']) ?>">Review matching options</a>
+                            <?php endif; ?>
                             <?php if ($storeWorkspaceOwner && (int) $draft['available'] === 1): ?>
                                 <a class="site-link" href="<?= e($productsPath . '/' . (int) $draft['id'] . '/quote') ?>" aria-label="<?= e('Prepare quote for ' . $draft['name']) ?>">Prepare quote</a>
                             <?php endif; ?>
