@@ -73,7 +73,9 @@ final class SiteConnectionObservation
     private static function validatePart(mixed $item, array $allowed): array
     {
         if (is_array($item) && count($item) === 2) {
+            /** @var mixed $state */
             $state = $item['state'] ?? null;
+            /** @var mixed $reason */
             $reason = $item['reason'] ?? null;
             if (is_string($state) && is_string($reason) && in_array($reason, $allowed[$state] ?? [], true)) {
                 return ['state' => $state, 'reason' => $reason];

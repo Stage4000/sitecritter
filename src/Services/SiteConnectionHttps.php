@@ -85,7 +85,9 @@ final class SiteConnectionHttps
             if (!$limited && $status === null) { return $unavailable('https_failed'); }
             $result = ['tls' => ['state' => 'passed', 'reason' => 'verified'], 'content' => $content, 'httpStatus' => $status];
             try {
-                $expires = self::leafExpiry(curl_getinfo($curl, CURLINFO_CERTINFO));
+                /** @var array<string,mixed>|false $info */
+                $info = curl_getinfo($curl);
+                $expires = self::leafExpiry($info === false ? null : ($info['certinfo'] ?? null));
                 if ($expires !== null) { $result['tlsExpiresAt'] = $expires; }
             } catch (Throwable) { /* Do not downgrade a verified connection if metadata is unavailable. */ }
             return $result;
@@ -104,6 +106,7 @@ final class SiteConnectionHttps
         }
         /** @var array<string,mixed>|false $parsed */
         $parsed = @openssl_x509_parse($leaf, false);
+        /** @var mixed $expiry */
         $expiry = is_array($parsed) ? ($parsed['validTo_time_t'] ?? null) : null;
         return is_int($expiry) && $expiry > time() ? gmdate('Y-m-d\TH:i:s\Z', $expiry) : null;
     }
