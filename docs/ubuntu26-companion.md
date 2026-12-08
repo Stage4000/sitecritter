@@ -7,6 +7,13 @@ in ubuntu-quickstart.md. The trusted24.04 artifact helper verifies both core and
 companion bytes before package/account/database changes. Transfer both installer
 directories. Never edit the version check or use an unverified tarball.
 
+Before installing on a disposable Ubuntu 26.04 host, run
+`sudo bash install/ubuntu-26.04/quickstart.sh --check-host` in a terminal.
+This checks the same platform and existing-installation prerequisites, plus
+leftover migration or initial-identity markers. It does not create installer
+state, start services, read credentials, or contact package sources. A pass
+does not verify your release archive, APT availability, or a working install.
+
 The companion requires a fresh systemd Ubuntu26.04 machine and installs distro
 PHP8.5 CLI/FPM, Apache and MariaDB. See the [Ubuntu package matrix](ubuntu-quickstart.md#ubuntu-package-matrix) for the required Ubuntu archive components.
 Installer/application PHP calls and worker/scheduler units explicitly use `/usr/bin/php8.5`, not a mutable system alternative. It deliberately does not install mod_php or
