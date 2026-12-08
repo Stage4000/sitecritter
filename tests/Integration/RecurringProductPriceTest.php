@@ -44,6 +44,7 @@ try {
     $app = new Application(['url' => 'https://fixture.invalid', 'db' => ['dsn' => $dsn . ';dbname=' . $database,
         'user' => (string) getenv('MIGRATION_TEST_USER'), 'pass' => (string) getenv('MIGRATION_TEST_PASSWORD'),
         'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
+        'stripe' => ['webhook_secret' => 'whsec_fixture_recurring_price'],
         'notifications' => ['email_transport' => 'log']]);
     $pdo = $app->db()->pdo();
     foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
@@ -105,7 +106,57 @@ try {
     test_assert_same(3, $app->services()->forCustomer(1, $service)['email_accounts']);
     test_assert_same(null, $app->services()->forCustomer(2, $service));
     $pdo->exec("UPDATE plans SET billing_unit_amount=99.99, email_accounts=1 WHERE id=$email");
-    $pdo->exec("UPDATE invoices SET status='paid' WHERE id=$invoice; UPDATE subscriptions SET status='active',next_invoice_at='2000-01-01 00:00:00' WHERE service_id=$service");
+
+    // Signed fixture messages enter the real settlement service. No Stripe call,
+    // mailbox server, notification delivery, or provisioning worker is involved.
+    $deliver = static function (string $type, string $paymentStatus) use ($app, $invoice): void {
+        $payload = json_encode(['type'=>$type,'livemode'=>false,'data'=>['object'=>[
+            'id'=>'cs_fixture_inbox_purchase_' . $invoice,'object'=>'checkout.session','mode'=>'payment',
+            'status'=>'complete','payment_status'=>$paymentStatus,'amount_total'=>1251,'currency'=>'usd',
+            'client_reference_id'=>(string) $invoice,
+            'metadata'=>['invoice_id'=>(string) $invoice,'customer_id'=>'1'],
+        ]]], JSON_THROW_ON_ERROR);
+        $time = time();
+        $app->billing()->handleStripeWebhook($payload, 't=' . $time . ',v1='
+            . hash_hmac('sha256', $time . '.' . $payload, 'whsec_fixture_recurring_price'));
+    };
+    $jobs = static fn(): int => (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn();
+    $invoiceStatus = static fn(): string => (string) $pdo->query("SELECT status FROM invoices WHERE id=$invoice")->fetchColumn();
+    $payments = static fn(): array => $pdo->query("SELECT amount FROM payments WHERE invoice_id=$invoice")->fetchAll(PDO::FETCH_COLUMN);
+    $paidService = static fn(): array => $pdo->query("SELECT status,billing_status,purchased_mailbox_slots FROM services WHERE id=$service")->fetch(PDO::FETCH_ASSOC);
+    $pdo->exec("INSERT INTO domains(customer_id,service_id,domain_name,is_primary,status,created_at,updated_at)
+        VALUES(1,$parent,'purchased-inboxes.invalid',1,'active',NOW(),NOW())");
+    $mailboxInput = ['local_part'=>'not-yet','password'=>'fixture-password-only'];
+    $attemptMailbox = static fn(): int => $app->email()->createMailbox(1, $service, $mailboxInput, 2);
+    test_assert_throws($attemptMailbox, RuntimeException::class, 'Wait until the service is active');
+    $beforeJobs = $jobs();
+    $beforeService = $paidService();
+    $beforeInvoice = $invoiceStatus();
+    test_assert_same('unpaid', $beforeInvoice);
+    $deliver('checkout.session.completed', 'unpaid');
+    $deliver('checkout.session.async_payment_failed', 'unpaid');
+    test_assert_same($beforeInvoice, $invoiceStatus());
+    test_assert_same($beforeService, $paidService());
+    test_assert_same($beforeJobs, $jobs());
+    test_assert_same([], $payments());
+
+    $deliver('checkout.session.async_payment_succeeded', 'paid');
+    $deliver('checkout.session.completed', 'unpaid');
+    $deliver('checkout.session.completed', 'paid');
+    $deliver('checkout.session.async_payment_succeeded', 'paid');
+    test_assert_same('paid', $invoiceStatus());
+    test_assert_same(['12.51'], $payments());
+    test_assert_same($beforeJobs + 1, $jobs());
+    $settled = $paidService();
+    test_assert_same('queued', $settled['status']);
+    test_assert_same('current', $settled['billing_status']);
+    test_assert_same(3, (int) $settled['purchased_mailbox_slots']);
+    test_assert_throws($attemptMailbox, RuntimeException::class, 'Wait until the service is active');
+    test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM mailboxes WHERE service_id=$service")->fetchColumn());
+    test_assert_same(false, $app->hostingRuntime()->capabilities()->supports('provision'));
+    echo "[PASS] Delayed paid confirmation reserves three purchased inboxes and queues fulfillment once; unpaid and reordered deliveries cannot activate mail.\n";
+
+    $pdo->exec("UPDATE subscriptions SET next_invoice_at='2000-01-01 00:00:00' WHERE service_id=$service");
     $app->billing()->handleRenewalSweep([]);
     $renewals = $pdo->query("SELECT oi.quantity, oi.unit_amount, oi.total_amount, i.id AS invoice_id, i.total_amount AS invoice_total
         FROM order_items oi
@@ -126,4 +177,4 @@ try {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE ' . chr(96) . $database . chr(96));
 }
-echo "Passed: 2; Failed: 0\n";
+echo "Passed: 3; Failed: 0\n";

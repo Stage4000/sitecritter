@@ -136,6 +136,18 @@ test('Phone table headings and numeric IDs remain readable on one line', async t
     }));
     for (const fragment of fragments) assert.equal(fragment.lines, 1, fragment.text + ' must not split into fragments');
 });
+test('Staff certificate card keeps the saved failure readable and redacts provider output at 320px',async t=>{
+    const page=await open(t,entries.find(e=>e.view==='admin/service-detail'),{width:320,theme:'dark',javascript:false});
+    const card=page.locator('#certificate-47');
+    assert.equal(await card.count(),1);
+    for(const text of ['Certificate #47','Expired on record','Latest certificate update needs review']) {
+        assert.ok(await card.getByText(text,{exact:false}).isVisible(),text);
+    }
+    assert.match(await card.innerText(),/do not verify live HTTPS/i);
+    assert.doesNotMatch(await page.locator('body').innerText(),/SYNTHETIC_PRIVATE_CERTIFICATE_PROVIDER_OUTPUT/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
 test('Staff domain expiry links to the exact saved record and retains paging on a phone', async t => {
     const page = await open(t, entries.find(e => e.view === 'admin/domain-expiry'), { width: 320, javascript: false, theme: 'dark' });
     assert.equal(await page.getByRole('heading', {name:'Domain registration expiry review',exact:true}).count(), 1);
