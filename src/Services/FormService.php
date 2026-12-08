@@ -89,9 +89,9 @@ class FormService
     /** Standalone workspace, including sites not enrolled in the builder.
      * @return array<mixed>
      */
-    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null, ?FormInboxDateRange $dates = null, string $review = '', bool $includeOlder = false): array
+    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null, ?FormInboxDateRange $dates = null, string $review = '', bool $includeOlder = false, bool $includeSavedAlertRecipient = false): array
     {
-        return $this->readWorkspace($customerId, $serviceId, $before, $submissionId, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, $review, false, $includeOlder);
+        return $this->readWorkspace($customerId, $serviceId, $before, $submissionId, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, $review, false, $includeOlder, includeSavedAlertRecipient: $includeSavedAlertRecipient);
     }
 
     /** One bounded, current snapshot of the selected folder and filters, without internal alert data.
@@ -103,7 +103,7 @@ class FormService
     }
 
     /** @return ($export is true ? array{export:list<array<string,mixed>>} : ($olderOnly is true ? array{olderMessageId:?int} : array<mixed>)) */
-    private function readWorkspace(int $customerId, int $serviceId, ?int $before, ?int $submissionId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, ?FormInboxDateRange $dates, string $review, bool $export, bool $includeOlder = false, bool $olderOnly = false): array
+    private function readWorkspace(int $customerId, int $serviceId, ?int $before, ?int $submissionId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, ?FormInboxDateRange $dates, string $review, bool $export, bool $includeOlder = false, bool $olderOnly = false, bool $includeSavedAlertRecipient = false): array
     {
         if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1) || ($submissionId !== null && $submissionId < 1) || ($sourcePage !== null && $sourcePage < 1)) {
             throw new RuntimeException('Website messages are unavailable.');
@@ -239,6 +239,11 @@ class FormService
         foreach ($messages as &$entry) {
             $entry['email_state']=$entry['email_state']??'not_recorded';
             $entry['email_can_retry']=$this->app->formDelivery()->retryAllowed(['service_id'=>$serviceId,'customer_id'=>$customerId,'state'=>$entry['email_state'],'attempts'=>$entry['email_attempts'],'recipient'=>$entry['recipient'],'config_revision'=>$entry['config_revision']],$deliverySettings);
+            // Existing exact intent binding is reused, but only a direct owner's detail exposes the saved address.
+            if ($submissionId !== null && $includeSavedAlertRecipient && is_string($entry['recipient'])
+                && filter_var($entry['recipient'], FILTER_VALIDATE_EMAIL) !== false) {
+                $entry['email_saved_recipient'] = $entry['recipient'];
+            }
             unset($entry['recipient'],$entry['config_revision']);
             if ($submissionId === null) {
                 $opening = (string) ($entry['message_opening'] ?? '');

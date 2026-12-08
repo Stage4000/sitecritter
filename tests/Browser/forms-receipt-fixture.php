@@ -27,6 +27,7 @@ try {
     $auth = new class extends AuthService {
         public ?int $customerId = null;
         public bool $administrator = false;
+        public bool $supportSession = false;
 
         public function __construct() {}
 
@@ -42,6 +43,11 @@ try {
         public function hasRole(string $role): bool
         {
             return $this->customerId !== null && $role === ($this->administrator ? 'admin' : 'customer');
+        }
+
+        public function inCustomerSupport(): bool
+        {
+            return $this->supportSession;
         }
     };
     $app = new class($config, $auth, $source) extends Application {
@@ -133,6 +139,7 @@ try {
         $input = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
         $auth->customerId = $input['customer'] ?? null;
         $auth->administrator = (bool) ($input['administrator'] ?? false);
+        $auth->supportSession = (bool) ($input['supportSession'] ?? false);
         // Preserve one-request flash state across the actual redirect/GET pair.
         $_SESSION['_csrf_token'] = 'fixture-forms-token';
         if ($input['siteAlerts'] ?? false) {
