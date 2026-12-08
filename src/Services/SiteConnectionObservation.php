@@ -31,20 +31,13 @@ final class SiteConnectionObservation
         $hasExpiry = array_key_exists('tlsExpiresAt', $value);
         if ($keys !== ($hasExpiry ? ['addressCount', 'content', 'dns', 'httpStatus', 'tls', 'tlsExpiresAt']
             : ['addressCount', 'content', 'dns', 'httpStatus', 'tls'])) { $invalid(); }
-        foreach (self::REASONS as $part => $states) {
-            $item = $value[$part];
-            if (!is_array($item)) { $invalid(); }
-            $itemKeys = array_keys($item); sort($itemKeys);
-            if ($itemKeys !== ['reason', 'state'] || !is_string($item['state']) || !is_string($item['reason'])
-                || !in_array($item['reason'], $states[$item['state']] ?? [], true)) { $invalid(); }
-        }
         if (!is_int($value['addressCount']) || $value['addressCount'] < 0 || $value['addressCount'] > 8
             || ($value['httpStatus'] !== null && (!is_int($value['httpStatus']) || $value['httpStatus'] < 100 || $value['httpStatus'] > 599))) { $invalid(); }
         /** @var mixed $savedExpiry */
         $savedExpiry = $value['tlsExpiresAt'] ?? null;
-        $value = ['dns' => ['state' => $value['dns']['state'], 'reason' => $value['dns']['reason']],
-            'tls' => ['state' => $value['tls']['state'], 'reason' => $value['tls']['reason']],
-            'content' => ['state' => $value['content']['state'], 'reason' => $value['content']['reason']],
+        $value = ['dns' => self::validatePart($value['dns'] ?? null, self::REASONS['dns']),
+            'tls' => self::validatePart($value['tls'] ?? null, self::REASONS['tls']),
+            'content' => self::validatePart($value['content'] ?? null, self::REASONS['content']),
             'addressCount' => $value['addressCount'], 'httpStatus' => $value['httpStatus']];
         if ($hasExpiry) {
             $expiry = $savedExpiry;
@@ -71,6 +64,22 @@ final class SiteConnectionObservation
                 || ($value['content']['reason'] === 'http_status' && ($value['httpStatus'] === null || $value['httpStatus'] === 200))) { $invalid(); }
         }
         return $value;
+    }
+
+    /**
+     * @param array<string,list<string>> $allowed
+     * @return array{state:string,reason:string}
+     */
+    private static function validatePart(mixed $item, array $allowed): array
+    {
+        if (is_array($item) && count($item) === 2) {
+            $state = $item['state'] ?? null;
+            $reason = $item['reason'] ?? null;
+            if (is_string($state) && is_string($reason) && in_array($reason, $allowed[$state] ?? [], true)) {
+                return ['state' => $state, 'reason' => $reason];
+            }
+        }
+        throw new InvalidArgumentException('The connection observation could not be verified.');
     }
 
     /** @return array{dns:array{state:string,reason:string},tls:array{state:string,reason:string},content:array{state:string,reason:string},addressCount:int,httpStatus:null} */
