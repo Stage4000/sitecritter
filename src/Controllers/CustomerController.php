@@ -376,15 +376,7 @@ class CustomerController
     private function customerInvoices(int $customer, bool $includeBilledService = true): array
     {
         $serviceColumns = $includeBilledService ? ', s.id AS billed_service_id, s.name AS billed_service_name' : '';
-        $serviceJoin = $includeBilledService
-            ? ' LEFT JOIN services s ON s.customer_id = i.customer_id
-                AND s.id = (
-                    SELECT MIN(oi.service_id)
-                    FROM order_items oi
-                    WHERE oi.order_id = o.id
-                    HAVING COUNT(*) = COUNT(oi.service_id) AND COUNT(DISTINCT oi.service_id) = 1
-                )'
-            : '';
+        $serviceJoin = $includeBilledService ? \App\Services\ServiceQueryService::INVOICE_SERVICE_JOIN : '';
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT i.*, o.order_type' . $serviceColumns . '
              FROM invoices i

@@ -1,0 +1,63 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Application;
+
+return [
+    'staff invoice links require one matching service from the same customer and escape its saved name' => static function (): void {
+        $app = new Application(['db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '',
+            'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]]]);
+        $app->db()->pdo()->exec(<<<'SQL'
+            CREATE TABLE customers(id INTEGER PRIMARY KEY,name TEXT,billing_email TEXT,status TEXT);
+            CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,plan_id INTEGER,name TEXT,status TEXT,billing_status TEXT);
+            CREATE TABLE plans(id INTEGER PRIMARY KEY,product_id INTEGER,name TEXT);
+            CREATE TABLE products(id INTEGER PRIMARY KEY,name TEXT);
+            CREATE TABLE invoices(id INTEGER PRIMARY KEY,customer_id INTEGER,order_id INTEGER,status TEXT,total_amount TEXT,due_at TEXT,paid_at TEXT);
+            CREATE TABLE orders(id INTEGER PRIMARY KEY,customer_id INTEGER,order_type TEXT);
+            CREATE TABLE order_items(order_id INTEGER,service_id INTEGER);
+            CREATE TABLE subscriptions(id INTEGER PRIMARY KEY,service_id INTEGER,customer_id INTEGER);
+            CREATE TABLE domains(id INTEGER PRIMARY KEY,customer_id INTEGER,service_id INTEGER,domain_name TEXT,status TEXT,is_primary INTEGER,
+                dns_target TEXT,registrar_provider TEXT,registrar_status TEXT,expires_at TEXT);
+            INSERT INTO customers VALUES (1,'Studio','hello@example.invalid','active'), (2,'Other','other@example.invalid','active');
+            INSERT INTO products VALUES (1,'Hosting');
+            INSERT INTO plans VALUES (1,1,'Private pilot');
+            INSERT INTO services VALUES (10,1,1,'Studio <North>','active','paid'), (11,1,1,'Studio mail','active','paid'),
+                (20,2,1,'Do not disclose','active','paid');
+            INSERT INTO orders VALUES (101,1,'initial'),(102,1,'renewal'),(103,1,'initial'),(104,1,'initial'),
+                (105,1,'initial'),(106,2,'initial'),(107,1,'initial');
+            INSERT INTO order_items VALUES (101,10),(102,11),(102,11),(103,10),(103,11),(104,20),(105,10),(105,NULL),(106,20);
+            INSERT INTO invoices VALUES
+                (201,1,101,'unpaid','19.00','2026-12-13',NULL),(202,1,102,'paid','12.51','2026-12-13','2026-12-06'),
+                (203,1,103,'unpaid','31.51','2026-12-13',NULL),(204,1,104,'unpaid','19.00','2026-12-13',NULL),
+                (205,1,105,'unpaid','20.00','2026-12-13',NULL),(206,1,106,'unpaid','19.00','2026-12-13',NULL),
+                (207,1,107,'unpaid','19.00','2026-12-13',NULL),(208,2,106,'paid','19.00','2026-12-13','2026-12-06');
+            SQL);
+        $customer = $app->services()->customerDetail(1);
+        test_assert_true(is_array($customer));
+        $invoices = array_column($customer['invoices'], null, 'id');
+        test_assert_same([207,205,204,203,202,201], array_keys($invoices));
+        test_assert_same(10,(int)$invoices[201]['billed_service_id']);
+        test_assert_same(11,(int)$invoices[202]['billed_service_id']);
+        foreach ([203,204,205,207] as $id) {
+            test_assert_same(null,$invoices[$id]['billed_service_id']);
+            test_assert_same(null,$invoices[$id]['billed_service_name']);
+        }
+        $prior = $_SESSION ?? [];
+        $_SESSION = [];
+        ob_start();
+        try {
+            require dirname(__DIR__, 2) . '/views/admin/customer-detail.php';
+            $html=(string)ob_get_contents();
+        } finally {
+            ob_end_clean();
+            $_SESSION=$prior;
+        }
+        test_assert_true(str_contains($html,'href="/admin/services/10">Studio &lt;North&gt;</a>'));
+        test_assert_true(str_contains($html,'href="/admin/services/11">Studio mail</a>'));
+        test_assert_same(4,substr_count($html,'No single service on record'));
+        foreach (['Do not disclose','href="/admin/services/20"','#206','#208'] as $foreign) {
+            test_assert_true(!str_contains($html,$foreign),$foreign);
+        }
+    },
+];
