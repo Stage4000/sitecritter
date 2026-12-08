@@ -140,10 +140,10 @@ invalid. STATISTICS_PILOT_TIMEZONE declares the source's exact IANA timezone
 (default UTC). Its authorized, unfiltered route uses that zone; an explicit
 mismatch provides a recovery link without reading or relabeling any totals.
 An invalid declared source timezone fails closed. Do not enable it in a shared or production environment without approval
-for the source, data handling and retention. Migration 097 adds an empty table;
-nothing in the application inserts or updates it. There is no ingest, import,
-collector, backfill, provider request or site-delivery dependency in this slice.
-Use disposable fixtures only until source and operational acceptance are complete.
+for the source, data handling and retention. Migration 097 adds an empty table. The application and website delivery do
+not populate it. The optional, manual batch tool below has no scheduler,
+collector, provider request or site-delivery dependency. Use disposable
+fixtures only until source and operational acceptance are complete.
 
 The stored identity is the exact service, current customer and website row (or
 zero when a raw site has no website row). The read rechecks the ownership and
@@ -160,3 +160,43 @@ totals; missing ranges, broken storage and stale historical totals are distinct
 states. It deliberately carries no page ranking, paths, URLs, visitor identifiers,
 sampling claim or filtering claim. Publisher integration and genuine collection
 accuracy remain separate.
+
+
+### Local aggregate batch boundary
+
+The private CLI accepts only aggregate totals on standard input. It is disabled
+unless explicitly enabled as `SITECRITTER_PRIVATE_STATISTICS_IMPORT=1`, uses a
+dedicated non-root local MariaDB socket account, and does not inherit the web
+app's database login. Pin `STATISTICS_PILOT_SERVICE` and
+`STATISTICS_PILOT_TIMEZONE` to the approved source's service and IANA timezone.
+Configure the socket DSN and credentials through
+`SITECRITTER_PILOT_STATISTICS_DSN`, `SITECRITTER_PILOT_STATISTICS_DB_USER` and
+`SITECRITTER_PILOT_STATISTICS_DB_PASSWORD`, not shell arguments. The account
+needs read access to services and websites and read/insert access to migration
+097's aggregate table, not permission to edit website, billing or owner
+records. Use the canonical local database and an approved operator.
+Keep the flag off in shared and production installations until acceptance.
+
+```json
+{
+  "service_id": 10,
+  "customer_id": 1,
+  "website_binding": 0,
+  "timezone": "America/Los_Angeles",
+  "days": [
+    {"date": "2026-11-01", "views": 0, "visitor_days": 0, "finalized_at_utc": "2026-11-02T08:00:00Z"}
+  ]
+}
+```
+
+On a disposable pilot, run `php bin/statistics-daily-import.php --preview < batch.json`
+first. Preview compares ownership, the current exact website binding and existing
+days without saving. `--apply` is separate. A batch contains 1–31 unique,
+completed local days; extra fields (including URLs or visitor identifiers),
+unfinished dates, wrong site/timezone, and conflicting replays abort the whole
+batch. An exact repeat reports unchanged and never replaces saved totals. A true
+zero remains zero; an absent date is still unknown. Stop and reconcile any
+uncertain run before retrying or repurposing the site. Tool output contains only
+the counts of new and unchanged days, not the batch. The approved source,
+actual host collection, attribution, privacy notices/consent and retention
+still require separate acceptance.
