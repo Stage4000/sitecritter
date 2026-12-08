@@ -150,6 +150,9 @@ return [
             test_assert_same('/services/10?mailbox_search=Billing%20%26%20accounts&forwarder_search=orders%40&mailbox_state=suspended#business-email', $app->destination);
             $controller->updateMailboxStatus(new App\Http\Request('POST', $statusPath, [], $statusBody + ['_csrf' => csrf_token()], '', [], [], $mailRoute));
             test_assert_same('/services/10?mailbox_search=Billing%20%26%20accounts&forwarder_search=orders%40#mailbox-address-42', $app->destination);
+            $controller->updateMailboxResponder(new App\Http\Request('POST', $mailPath, [],
+                $mailFilters + ['mailbox_page'=>'2','_csrf'=>csrf_token()], '', [], [], $mailRoute));
+            test_assert_same('/services/10?mailbox_search=Billing%20%26%20accounts&forwarder_search=orders%40&mailbox_page=2#mailbox-address-42', $app->destination);
             $forwarderPost = new App\Http\Request('POST', '/services/10/forwarders/43/status', [], [
                 '_csrf'=>$_SESSION['_csrf_token'], 'forwarder_action'=>'pause',
                 'forwarder_search'=>'sales@', 'mailbox_search'=>'accounts', 'return_to'=>'https://unrelated.invalid',

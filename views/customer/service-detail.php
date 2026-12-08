@@ -583,6 +583,26 @@
                             <?php elseif (!$emailDirectory['mailboxes']): ?>
                                 <p class="text-muted mb-0">No mailboxes match these filters. Try another address or status, or show all.</p>
                             <?php endif; ?>
+                            <?php if ($emailDirectory['mailboxPages'] > 1): ?>
+                                <?php
+                                $mailboxFilters = array_filter(['mailbox_search'=>$emailDirectory['mailboxQuery'],
+                                    'mailbox_state'=>$emailDirectory['mailboxState'], 'mailbox_domain'=>$emailDirectory['mailboxDomain'],
+                                    'forwarder_search'=>$emailDirectory['forwarderQuery']], static fn (string $value): bool => $value !== '');
+                                $mailboxPageLink = static fn (int $page): string => '/services/' . (int)$service['id'] . '?'
+                                    . http_build_query($mailboxFilters + ['mailbox_page'=>$page], '', '&', PHP_QUERY_RFC3986) . '#saved-mailboxes';
+                                ?>
+                                <nav class="d-flex align-items-center flex-wrap gap-2" aria-label="Mailbox pages">
+                                    <?php if ($emailDirectory['mailboxPage'] > 1): ?>
+                                        <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
+                                           href="<?= e($mailboxPageLink($emailDirectory['mailboxPage'] - 1)) ?>">Previous mailboxes</a>
+                                    <?php endif; ?>
+                                    <span class="small text-muted">Page <?= $emailDirectory['mailboxPage'] ?> of <?= $emailDirectory['mailboxPages'] ?></span>
+                                    <?php if ($emailDirectory['mailboxPage'] < $emailDirectory['mailboxPages']): ?>
+                                        <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
+                                           href="<?= e($mailboxPageLink($emailDirectory['mailboxPage'] + 1)) ?>">Next mailboxes</a>
+                                    <?php endif; ?>
+                                </nav>
+                            <?php endif; ?>
                             <?php $mailboxStatusPolicy = new \App\Services\MailboxStatusPolicy(); ?>
                             <?php foreach ($emailDirectory['mailboxes'] as $mailbox): ?>
                                 <?php
