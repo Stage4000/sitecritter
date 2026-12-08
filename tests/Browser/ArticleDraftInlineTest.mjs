@@ -1,3 +1,4 @@
+import { submitAtSaveDeadline } from './save-deadline-clock.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -12,7 +13,7 @@ const publicRoot = fileURLToPath(new URL('../../public', import.meta.url));
 const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS); let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
-async function environment(t, { width = 390, theme = 'light', javascript = true, fetch = true, asset = true, blocks = true, deferEnhancement = false, textEncoder = true, intercept } = {}) {
+async function environment(t, { width = 390, theme = 'light', javascript = true, fetch = true, asset = true, blocks = true, deferEnhancement = false, textEncoder = true, clock = false, intercept } = {}) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./article-inline-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let stderr = ''; child.stderr.on('data', data => stderr += data); const completed = once(child, 'exit');
@@ -57,6 +58,7 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
         return deliver(route, r);
     });
     const page = await context.newPage(); page.setDefaultTimeout(5000); page.on('pageerror', error => errors.push(error.message));
+    if (clock) await page.clock.install();
     await page.goto(origin + path, { waitUntil: deferEnhancement ? 'commit' : 'load' });
     return { page, context, fixture, posts, responses, releaseEnhancement, documents: () => documents };
 }
@@ -181,10 +183,14 @@ for (const reply of ['html','invalid-json','network']) test(`Article retains a p
     await title(page).fill('Possibly committed article'); await save(page); await waitPaused(page);
     assert.equal(responses.at(-1).state.content.title,'Possibly committed article'); assert.equal(await version(page).inputValue(),'1');assert.equal(posts.length,1);
 });
-test('Article aborts at its actual timeout without replaying a possibly committed save',{timeout:45000},async t => {
-    let release;const gate=new Promise(resolve=>release=resolve);t.after(()=>release());
-    const {page,posts} = await environment(t,{intercept:async(route,r)=>{await gate;try{await deliver(route,r);}catch{}}});
-    await title(page).fill('Timed out article'); await save(page); await page.locator('form[data-save-paused=true]').waitFor({timeout:35000});
+test('Article aborts at its actual timeout without replaying a possibly committed save',{timeout:20000},async t => {
+    let release, reached;
+    const gate = new Promise(resolve => release = resolve);
+    const entered = new Promise(resolve => reached = resolve);
+    t.after(() => release());
+    const {page,posts} = await environment(t,{clock:true,intercept:async(route,r)=>{reached();await gate;try{await deliver(route,r);}catch{}}});
+    await title(page).fill('Timed out article');
+    await submitAtSaveDeadline(page, page.getByRole('button',{name:'Save draft',exact:true}), entered, 'form[data-save-paused=true]');
     assert.equal(await version(page).inputValue(),'1');assert.equal(await title(page).inputValue(),'Timed out article');assert.equal(posts.length,1);release();
 });
 test('Article history restoration ignores a late response and keeps restored edits paused',async t => {

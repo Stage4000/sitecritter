@@ -1,3 +1,4 @@
+import { submitAtSaveDeadline } from './save-deadline-clock.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -12,7 +13,7 @@ const publicRoot = fileURLToPath(new URL('../../public', import.meta.url));
 const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS); let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
-async function environment(t, { width = 390, theme = 'light', javascript = true, fetch = true, asset = true, blocks = true, deferEnhancement = false, intercept } = {}) {
+async function environment(t, { width = 390, theme = 'light', javascript = true, fetch = true, asset = true, blocks = true, deferEnhancement = false, clock = false, intercept } = {}) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./builder-draft-save-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let stderr = ''; child.stderr.on('data', data => stderr += data); const completed = once(child, 'exit');
@@ -57,6 +58,7 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
         return deliver(route, r);
     });
     const page = await context.newPage(); page.setDefaultTimeout(5000); page.on('pageerror', error => errors.push(error.message));
+    if (clock) await page.clock.install();
     await page.goto(origin + path, { waitUntil: deferEnhancement ? 'commit' : 'load' });
     await page.getByText('Search listing and page appearance',{exact:true}).click();
     return { page, context, fixture, posts, responses, releaseEnhancement, documents: () => documents };
@@ -205,11 +207,14 @@ test('Builder expired CSRF pauses the editor without adopting a revision', async
     await title(page).fill('Keep expired-session text'); await save(page); await waitPaused(page);
     assert.equal(lastSave(responses).status, 419); assert.equal(await version(page).inputValue(), old); assert.equal(posts.length, 1);
 });
-test('Builder aborts an unconfirmed save after its actual timeout and never replays it', { timeout: 45000 }, async t => {
-    let release; const gate = new Promise(resolve => release = resolve); t.after(() => release());
-    const { page, posts } = await environment(t, { intercept: async (route, r) => { await gate; try { await deliver(route, r); } catch {} } });
-    const old = await version(page).inputValue(); await title(page).fill('Keep timed-out draft'); await save(page);
-    await page.locator('#builder-editor-form[data-draft-paused="true"]').waitFor({ timeout: 35000 });
+test('Builder aborts an unconfirmed save after its actual timeout and never replays it', { timeout: 20000 }, async t => {
+    let release, reached;
+    const gate = new Promise(resolve => release = resolve);
+    const entered = new Promise(resolve => reached = resolve);
+    t.after(() => release());
+    const { page, posts } = await environment(t, { clock: true, intercept: async (route, r) => { reached(); await gate; try { await deliver(route, r); } catch {} } });
+    const old = await version(page).inputValue(); await title(page).fill('Keep timed-out draft');
+    await submitAtSaveDeadline(page, page.locator('#builder-save-button'), entered, '#builder-editor-form[data-draft-paused="true"]');
     assert.equal(await version(page).inputValue(), old); assert.equal(await title(page).inputValue(), 'Keep timed-out draft'); assert.equal(posts.length, 1); release();
 });
 test('Builder validation preserves values and the slug help while allowing correction', async t => {
