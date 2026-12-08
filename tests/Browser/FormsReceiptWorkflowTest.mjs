@@ -158,6 +158,8 @@ test('a phone owner reads the next matching website message without losing the f
     assert.equal(open.status(),200);
     await page.getByRole('heading',{name:'Message from Queue visitor 26',exact:true}).waitFor();
     const next=page.getByRole('link',{name:'Next older matching message',exact:true});
+    const newer=page.getByRole('link',{name:'Previous newer matching message',exact:true});
+    assert.equal(await newer.count(),0,'The original page cursor excludes the newer message with ID 27');
     const target=new URL(await next.getAttribute('href'),platformOrigin);
     assert.equal(target.pathname,'/services/10/forms/24','The next result skips unmatched messages');
     assert.equal(target.searchParams.get('before'),'27');
@@ -171,6 +173,15 @@ test('a phone owner reads the next matching website message without losing the f
     await next.press('Enter');
     await page.getByRole('heading',{name:'Message from Queue visitor 23',exact:true}).waitFor();
     assert.equal(await next.count(),0,'The filtered queue ends without a dead link');
+    const back=new URL(await newer.getAttribute('href'),platformOrigin);
+    assert.equal(back.pathname,'/services/10/forms/24');
+    assert.equal(back.searchParams.toString(),target.searchParams.toString());
+    assert.ok((await newer.boundingBox()).height>=44);
+    await newer.press('Enter');
+    await page.getByRole('heading',{name:'Message from Queue visitor 24',exact:true}).waitFor();
+    await newer.press('Enter');
+    await page.getByRole('heading',{name:'Message from Queue visitor 26',exact:true}).waitFor();
+    assert.equal(await newer.count(),0);
     await checkWidth(page);
     await page.getByRole('link',{name:'Back to messages',exact:true}).press('Enter');
     await page.getByRole('heading',{name:'Website messages',exact:true}).waitFor();
@@ -183,6 +194,7 @@ test('a phone owner reads the next matching website message without losing the f
     controls.customer=2;
     assert.equal((await page.goto(target.href)).status(),404);
     assert.equal(await next.count(),0);
+    assert.equal(await newer.count(),0);
     const after=await fixture({method:'GET',path:'/services/10/forms',customer:1});
     assert.deepEqual(after.state,initial.state,'Reading the queue does not review, archive or send');
     assert.deepEqual(unexpected,[]);
