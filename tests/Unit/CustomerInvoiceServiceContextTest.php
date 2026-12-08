@@ -69,6 +69,7 @@ return [
                     total_amount TEXT DEFAULT '19.00', currency TEXT DEFAULT 'USD',
                     due_at TEXT DEFAULT '2026-12-02', paid_at TEXT);
                 CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT);
+                CREATE TABLE invoice_items (id INTEGER PRIMARY KEY, invoice_id INTEGER, description TEXT, amount TEXT);
                 CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
                 CREATE TABLE services (id INTEGER PRIMARY KEY, customer_id INTEGER, plan_id INTEGER, name TEXT,
                     service_type TEXT, status TEXT DEFAULT 'active', billing_status TEXT DEFAULT 'paid');
@@ -91,6 +92,10 @@ return [
                     (203,1,103,'unpaid'), (204,1,104,'unpaid'), (205,1,105,'waived'),
                     (206,1,106,'paid'), (207,1,107,'unpaid'), (208,2,106,'paid');
                 UPDATE invoices SET paid_at='2026-12-01 18:10:05', total_amount='82.19', currency='CAD' WHERE id=202;
+                INSERT INTO invoice_items VALUES
+                    (1,202,'Saved inbox charge' || char(13) || char(10) || 'two inboxes','93.00'),
+                    (2,202,'Saved adjustment','-10.81'),
+                    (3,205,'Waived private line','19.00'), (4,208,'Other customer line','19.00');
                 SQL);
             (new CustomerController($app))->dashboard(new Request('GET', '/dashboard', [], [], '', []));
             $invoices = array_column($app->data['invoices'], null, 'id');
@@ -137,10 +142,17 @@ return [
             test_assert_same('text/plain; charset=utf-8', $part($paid, 'headers')['Content-Type']);
             test_assert_true(str_contains($part($paid, 'body'), "Status: Paid\nInvoice total: 82.19 CAD"));
             test_assert_true(str_contains($part($paid, 'body'), 'Paid: 2026-12-01 18:10:05'));
+            test_assert_true(str_contains($part($paid, 'body'), "Recorded invoice lines:\n- Saved inbox charge two inboxes: 93.00 CAD\n- Saved adjustment: -10.81 CAD\n"));
+            test_assert_true(!str_contains($part($paid, 'body'), 'Other customer line'));
+            $app->db()->pdo()->exec("UPDATE invoice_items SET amount='-10.80' WHERE id=2");
+            $mismatch = $summary('202');
+            test_assert_same(200, $part($mismatch, 'status'));
+            test_assert_true(!str_contains($part($mismatch, 'body'), 'Recorded invoice lines:'));
+            $app->db()->pdo()->exec("UPDATE invoice_items SET amount='-10.81' WHERE id=2");
             $waived = $part($summary('205'), 'body');
             test_assert_true(str_contains($waived, 'Status: Payment waived'));
             test_assert_true(str_contains($waived, 'No payment was collected'));
-            test_assert_true(!str_contains($waived, 'Paid:'));
+            test_assert_true(!str_contains($waived, 'Paid:') && !str_contains($waived, 'Waived private line'));
             foreach (['201', '206', '208', '999', '202e0'] as $unavailable) {
                 test_assert_same(404, $part($summary($unavailable), 'status'));
             }

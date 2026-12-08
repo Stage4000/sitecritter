@@ -305,7 +305,8 @@ class CustomerController
         ];
         if ($paid && !empty($invoice['paid_at'])) {
             $lines[] = 'Paid: ' . $invoice['paid_at'];
-            $lines = [...$lines, ...RawHostingCoverageSummary::lines($invoice)];
+            $lines = [...$lines, ...RawHostingCoverageSummary::lines($invoice),
+                ...$this->savedInvoiceChargeLines($id, (int) $user['customer_id'], $invoice)];
         } elseif (!$paid) {
             $lines[] = 'No payment was collected for this invoice.';
         }
@@ -315,6 +316,53 @@ class CustomerController
             'X-Content-Type-Options' => 'nosniff',
             'Content-Disposition' => 'attachment; filename="sitecritter-invoice-' . $id . '.txt"',
         ]);
+    }
+
+    /** @param array<mixed> $invoice
+     * @return list<string>
+     */
+    private function savedInvoiceChargeLines(int $id, int $customer, array $invoice): array
+    {
+        $currency = (string) $invoice['currency'];
+        $total = $this->savedInvoiceCents($invoice['total_amount']);
+        if ($total === null || preg_match('/\A[A-Z]{3}\z/D', $currency) !== 1) {
+            return [];
+        }
+        $items = $this->app->db()->pdo()->prepare(
+            "SELECT ii.description, ii.amount
+             FROM invoice_items ii
+             INNER JOIN invoices i ON i.id=ii.invoice_id AND i.customer_id=:customer AND i.status='paid'
+             INNER JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
+             WHERE ii.invoice_id=:invoice ORDER BY ii.id LIMIT 26"
+        );
+        $items->execute(['customer' => $customer, 'invoice' => $id]);
+        $rows = $items->fetchAll(PDO::FETCH_ASSOC);
+        if ($rows === [] || count($rows) > 25) {
+            return [];
+        }
+        $sum = 0;
+        $lines = ['Recorded invoice lines:'];
+        foreach ($rows as $item) {
+            $recordedAmount = $item['amount'] ?? null;
+            if (!is_string($recordedAmount)) { return []; }
+            $amount = $this->savedInvoiceCents($recordedAmount);
+            // Do not allow a saved label to introduce a new receipt line or direction control.
+            $label = trim(preg_replace('/[\p{C}\p{Z}]+/u', ' ', (string) $item['description']) ?? '');
+            if ($amount === null || $label === '' || mb_strlen($label, 'UTF-8') > 255) {
+                return [];
+            }
+            $sum += $amount;
+            $lines[] = '- ' . $label . ': ' . $recordedAmount . ' ' . $currency;
+        }
+        return $sum === $total ? $lines : [];
+    }
+
+    private function savedInvoiceCents(mixed $amount): ?int
+    {
+        if (!is_string($amount) || preg_match('/\A(-?)([0-9]{1,8})\.([0-9]{2})\z/D', $amount, $parts) !== 1) {
+            return null;
+        }
+        return ($parts[1] === '-' ? -1 : 1) * ((int) $parts[2] * 100 + (int) $parts[3]);
     }
 
     public function startStripeCheckout(Request $request): Response

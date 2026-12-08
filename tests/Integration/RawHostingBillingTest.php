@@ -304,6 +304,9 @@ try {
     [$summaryStatus, $summaryBody] = $invoiceSummary($invoice);
     test_assert_same(200, $summaryStatus);
     test_assert_true(!str_contains($summaryBody, 'Recorded hosting period:'));
+    $charge = $pdo->query('SELECT description, amount FROM invoice_items WHERE invoice_id=' . $invoice)->fetch();
+    test_assert_true(is_array($charge));
+    test_assert_true(str_contains($summaryBody, "Recorded invoice lines:\n- " . $charge['description'] . ': ' . $charge['amount'] . ' USD'));
     test_assert_same(404, $invoiceSummary($invoice, 2)[0]);
     // Exercise the native admission/billing boundary against the original signed fixture payment.
     $pdo->exec("UPDATE subscriptions SET status='pending_activation',next_invoice_at=NULL WHERE id=" . $subscription['id']);
