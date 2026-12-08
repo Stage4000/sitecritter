@@ -179,6 +179,38 @@ for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'd
     });
 }
 
+test('Anonymous Forum paging retains category search without JavaScript at 320px', { timeout: 60000 }, async t => {
+    const { page, fixture, responses } = await environment(t, 320, false, 'dark');
+    const setup = await fixture({ seedMany: true, publishPaginationFixture: true });
+    const key = setup.publications[0].public_key;
+    const category = origin + '/community/' + key + '/categories/30';
+    await page.goto(category);
+    await fits(page);
+    assert.equal(await page.getByRole('navigation', { name: 'Discussion pages' }).count(), 1);
+    assert.equal(await page.locator('.thread-link').count(), 12);
+    assert.equal(await page.getByText('Page 1 of 3', { exact: true }).count(), 1);
+    await page.getByLabel('Search published discussions', { exact: true }).fill('Paged discussion');
+    await activate(page, page.getByRole('button', { name: 'Search', exact: true }));
+    const first = await page.locator('.thread-link').allTextContents();
+    const next = page.getByRole('link', { name: 'Next page', exact: true });
+    assert.ok((await next.getAttribute('href')).endsWith('/categories/30?q=Paged%20discussion&page=2#discussion-results'));
+    await activate(page, next);
+    await page.getByText('Page 2 of 3', { exact: true }).waitFor();
+    const second = await page.locator('.thread-link').allTextContents();
+    assert.equal(second.length, 12);
+    assert.equal(first.filter(name => second.includes(name)).length, 0);
+    await activate(page, page.getByRole('link', { name: 'Next page', exact: true }));
+    await page.getByText('Page 3 of 3', { exact: true }).waitFor();
+    assert.equal(await page.locator('.thread-link').count(), 2);
+    assert.equal(await page.getByRole('link', { name: 'Next page', exact: true }).count(), 0);
+    await activate(page, page.getByRole('link', { name: 'Previous page', exact: true }));
+    await page.getByText('Page 2 of 3', { exact: true }).waitFor();
+    assert.deepEqual(await page.locator('.thread-link').allTextContents(), second);
+    await fits(page); await publicPrivacy(page);
+    assert.deepEqual(responses.at(-1).publications, setup.publications);
+    assert.deepEqual(responses.at(-1).audit, setup.audit);
+});
+
 test('stale and unknown outcomes retain selection and require a fresh explicit review', { timeout: 60000 }, async t => {
     const { page, context, fixture, responses, posts } = await environment(t, 390, true, 'dark');
     await page.goto(origin + path); await page.locator('input[name="checked[]"][value="100"]').check();

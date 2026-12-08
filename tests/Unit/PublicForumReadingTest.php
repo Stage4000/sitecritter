@@ -86,6 +86,50 @@ return [
             test_assert_true(str_contains($html,'name="q" id="discussion-search" value=""'));
         }
     },
+    'Public Forum paginates only approved matches and retains category and literal query' => static function (): void {
+        $f = new ForumPublicationFixture();
+        $insert = $f->pdo->prepare('INSERT INTO forum_threads(id,category_id,create_key,title,body_text,is_locked,revision) VALUES (?,30,?,?,?,0,1)');
+        foreach (range(200, 226) as $id) {
+            $insert->execute([$id,str_pad(dechex($id),32,'0',STR_PAD_LEFT),'Discussion '.$id,'Workshop & support']);
+        }
+        $p = $f->publish(range(200, 225));
+        $f->actor = null;
+        $path = '/community/'.$p['key'].'/categories/30';
+        $before = [$f->rows('forum_publications'),$f->rows('audit_logs')];
+        $all = [];
+        foreach ([1=>12,2=>12,3=>2] as $page=>$count) {
+            $query = ['q'=>'workshop & support','page'=>(string)$page];
+            [$status,$headers,$html] = $f->dispatch('GET',$path,[],$query);
+            test_assert_same(200,$status);
+            test_assert_same('noindex, follow',$headers['X-Robots-Tag']);
+            test_assert_true(str_contains($html,'26 matching discussions'));
+            test_assert_true(str_contains($html,'Page '.$page.' of 3'));
+            test_assert_same($count,preg_match_all('~class="thread-link" href="[^"]*/threads/([0-9]+)~',$html,$ids));
+            $all = array_merge($all, array_map('intval',$ids[1]));
+            test_assert_same($page<3,str_contains($html,'rel="next"'));
+            test_assert_same($page>1,str_contains($html,'rel="prev"'));
+            if ($page===1) { test_assert_true(str_contains($html,$path.'?q=workshop%20%26%20support&amp;page=2#discussion-results')); }
+            if ($page===2) { test_assert_same([$status,$headers,''],$f->dispatch('HEAD',$path,[],$query)); }
+        }
+        sort($all);
+        test_assert_same(range(200,225),$all);
+        foreach ([['2'],'0','02','1e2','10000000'] as $invalid) {
+            [$status,$headers,$body] = $f->dispatch('GET',$path,[],['page'=>$invalid]);
+            test_assert_same(422,$status);
+            test_assert_same('noindex, follow',$headers['X-Robots-Tag']);
+            test_assert_true(str_contains($body,'Start again from the first page.'));
+            test_assert_true(str_contains($body,'Page 1 of 3'));
+        }
+        [$status,$headers,$stale] = $f->dispatch('GET',$path,[],['page'=>'4']);
+        test_assert_same(200,$status);
+        test_assert_same('noindex, follow',$headers['X-Robots-Tag']);
+        test_assert_true(str_contains($stale,'Showing the first page.'));
+        test_assert_true(str_contains($stale,'Page 1 of 3'));
+        $thread = $f->dispatch('GET','/community/'.$p['key'].'/threads/205',[],['page'=>'2'])[2];
+        test_assert_true(!str_contains($thread,'Discussion pages'));
+        test_assert_same($before,[$f->rows('forum_publications'),$f->rows('audit_logs')]);
+        test_assert_same(0,$f->identityRefreshes);
+    },
     'Public Forum HEAD matches GET status headers and length while returning zero body bytes' => static function (): void {
         $f=new ForumPublicationFixture();$p=$f->publish();$f->actor=null;$base='/community/'.$p['key'];
         foreach ([$base,$base.'/categories/30',$base.'/threads/100',$base.'/threads/101','/community/'.str_repeat('f',32)] as $path) {
