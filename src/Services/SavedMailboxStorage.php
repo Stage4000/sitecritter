@@ -56,6 +56,7 @@ final class SavedMailboxStorage
 
     /**
      * The trusted collector reserves the identity before measuring quota.
+     * @psalm-api Called by the standalone local CLI outside static scan paths.
      * @return array{mailbox_id:int,domain_id:int,provisioned_at:string,provisioning_key:string,quota_mib:int}|null
      */
     public function binding(int $customer, int $service, int $mailbox): ?array
@@ -70,6 +71,7 @@ final class SavedMailboxStorage
 
     /**
      * Single statement compare-and-write; an older or equal measurement cannot replace a newer one.
+     * @psalm-api Called by the standalone local CLI outside static scan paths.
      * @param array<mixed> $input
      * @return 'saved'|'unchanged'
      */
