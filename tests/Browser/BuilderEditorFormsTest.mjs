@@ -50,7 +50,7 @@ async function editor(t, mode = 'edit', { pending = false, fixture = mode, block
         if (url.pathname === '/assets/app.css') {
             return route.fulfill({ contentType: 'text/css', body: '' });
         }
-        if (['/assets/block-studio.js', '/assets/block-studio.css'].includes(url.pathname)) {
+        if (['/assets/block-studio.js', '/assets/block-studio.css', '/assets/builder-starter-reset.js'].includes(url.pathname)) {
             if (!blocks) return route.abort();
             return route.fulfill({ contentType: url.pathname.endsWith('.js') ? 'text/javascript' : 'text/css',
                 body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
@@ -222,6 +222,41 @@ test('website navigation stays compact and keyboard operable without JavaScript 
     assert.equal(await menu.isVisible(), false);
     assert.deepEqual(await visibleDestinations(), destinations);
     assert.equal(await builder.getAttribute('aria-current'), 'page');
+});
+
+test('reset starter filters restores the full bounded catalog without changing the draft or favorites', async t => {
+    const {page, requests} = await editor(t, 'edit', {blocks:true});
+    await page.setViewportSize({width:320,height:950});
+    const studio=page.locator('#block-studio');
+    const draft=await studio.locator('[data-stack-input]').inputValue();
+    await studio.getByRole('button',{name:'Add block',exact:true}).press('Enter');
+    const search=studio.locator('[data-palette-search]');
+    const category=studio.locator('[data-palette-category]');
+    const favorite=studio.getByRole('button',{name:'Favorite block',exact:true}).first();
+    await favorite.press('Enter');
+    const saved=await page.evaluate(()=>({favorites:{...localStorage},recent:{...sessionStorage}}));
+    const favorites=studio.getByRole('button',{name:'Favorites',exact:true});
+    await favorites.press('Enter');
+    const fit=studio.getByRole('button',{name:'Only blocks that fit',exact:true});
+    if(await fit.count()) await fit.press('Enter');
+    const option=await category.locator('option').nth(1).getAttribute('value');
+    await category.selectOption(option);
+    await search.fill('no-match-placeholder-12345');
+    assert.equal(await studio.locator('[data-palette-options] [data-insert]').count(),0);
+    const reset=studio.getByRole('button',{name:'Reset starter filters',exact:true});
+    assert.ok((await reset.boundingBox()).height>=44);
+    await reset.press('Enter');
+    assert.equal(await search.inputValue(),'');
+    assert.equal(await category.inputValue(),'');
+    assert.equal(await favorites.getAttribute('aria-pressed'),'false');
+    if(await fit.count()) assert.equal(await fit.getAttribute('aria-pressed'),'false');
+    assert.equal(await studio.locator('[data-palette-options] [data-insert]').count(),24);
+    assert.equal(await favorite.getAttribute('aria-pressed'),'true');
+    assert.equal(await search.evaluate(el=>el===document.activeElement),true);
+    assert.deepEqual(await page.evaluate(()=>({favorites:{...localStorage},recent:{...sessionStorage}})),saved);
+    assert.equal(await studio.locator('[data-stack-input]').inputValue(),draft);
+    assert.equal(requests.filter(x=>x.method==='POST').length,0);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
 
 for (const mode of ['edit','create']) {

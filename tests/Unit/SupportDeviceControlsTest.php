@@ -64,6 +64,22 @@ return [
         test_assert_same(false,str_contains($serialized,'synthetic-device-password'));
         test_assert_same(false,str_contains($serialized,explode('.',$token)[1]));
     },
+    'Remembered device expiration filters run before paging and use one exact cutoff' => static function (): void {
+        $db=support_device_db();$devices=new DeviceSessions($db, static fn():int=>1800000000);
+        $current=$devices->issue(1,1);$other=$devices->issue(2,2);
+        $selector=explode('.',$current)[0];
+        $copy=$db->prepare('INSERT INTO support_devices SELECT ?,secret_hash,user_id,workspace_id,password_fingerprint,?,?,revoked,created_at FROM support_devices WHERE selector=?');
+        for($id=1;$id<=105;$id++){$copy->execute([sprintf('%032x',$id),1800000600,1800000000,$selector]);}
+        $copy->execute([str_repeat('f',32),1800000000,1800000600,$selector]);
+        $fresh=$devices->listing(1,$current,'','unexpired');test_assert_same([$selector],array_column($fresh['devices'],'id'));
+        test_assert_same(true,$fresh['devices'][0]['current']);test_assert_same(false,$fresh['has_more']);
+        $expired=$devices->listing(1,$current,'','expired');test_assert_same(100,count($expired['devices']));test_assert_same(true,$expired['has_more']);
+        test_assert_same(str_repeat('f',32),$expired['devices'][0]['id']);
+        $later=$devices->listing(1,$current,$expired['cursor'],'expired');test_assert_same(6,count($later['devices']));
+        test_assert_same(false,$later['has_more']);test_assert_true(!str_contains(json_encode($later),explode('.',$other)[0]));
+        support_device_denial(fn()=>$devices->listing(1,$current,'','unknown'),400);
+        test_assert_same(0,(int)$db->query('SELECT COUNT(*) FROM support_devices WHERE revoked=1')->fetchColumn());
+    },
     'Own device list paginates without hashes secrets or foreign workspace metadata' => static function(): void {
         $db=support_device_db();$devices=new DeviceSessions($db);
         $current=$devices->issue(1,1);$foreign=$devices->issue(2,2);

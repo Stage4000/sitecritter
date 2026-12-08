@@ -105,18 +105,27 @@ final class PlatformFailureJournal
     }
 
     /**
-     * @return array{status:'available'|'unavailable',counts:array{application:int,database:int,type:int},latest:?string,nearCapacity:bool}
+     * @return array{status:'available'|'unavailable',counts:array{application:int,database:int,type:int},recentCounts:array{application:int,database:int,type:int},latest:?string,nearCapacity:bool}
      */
-    public function summary(): array
+    public function summary(?int $now = null): array
     {
         $snapshot = $this->readSnapshot();
         $counts = ['application' => 0, 'database' => 0, 'type' => 0];
+        $recentCounts = $counts;
         $latest = null;
         if ($snapshot === null) {
-            return ['status' => 'unavailable', 'counts' => $counts, 'latest' => null, 'nearCapacity' => false];
+            return ['status' => 'unavailable', 'counts' => $counts, 'recentCounts' => $recentCounts, 'latest' => null, 'nearCapacity' => false];
         }
+        $asOf = $now ?? time();
+        // The parser has already verified canonical UTC timestamps, so their
+        // lexical order is chronological. Keep future timestamps out of the window.
+        $windowStart = gmdate('Y-m-d\TH:i:s\Z', $asOf - 86400);
+        $windowEnd = gmdate('Y-m-d\TH:i:s\Z', $asOf);
         foreach ($snapshot['records'] as $record) {
             ++$counts[$record['category']];
+            if (strcmp($record['time'], $windowStart) >= 0 && strcmp($record['time'], $windowEnd) <= 0) {
+                ++$recentCounts[$record['category']];
+            }
             if ($latest === null || strcmp($record['time'], $latest) > 0) {
                 $latest = $record['time'];
             }
@@ -124,6 +133,7 @@ final class PlatformFailureJournal
         return [
             'status' => 'available',
             'counts' => $counts,
+            'recentCounts' => $recentCounts,
             'latest' => $latest,
             'nearCapacity' => $snapshot['bytes'] * 10 >= self::JOURNAL_BYTES * 9,
         ];

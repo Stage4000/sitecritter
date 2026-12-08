@@ -18,6 +18,57 @@ let browser;
 before(async () => { browser = await chromium.launch({executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium'}); });
 after(async () => { await browser?.close(); });
 
+test('staff can page retained registrar holds with a keyboard at 320px',{timeout:20000},async t=>{
+    const origin='https://registrar-hold-list.example.test';
+    const context=await browser.newContext({viewport:{width:320,height:950},javaScriptEnabled:false});
+    t.after(()=>context.close());
+    const phpSource=`
+        require "tests/bootstrap.php";
+        require "tests/Unit/RegistrarIntentVisibilityTest.php";
+        [$app,$pdo]=registrar_hold_queue_fixture();
+        $before=$pdo->query("SELECT total_changes()")->fetchColumn();
+        $response=registrar_hold_queue_request($app,json_decode($argv[1],true,32,JSON_THROW_ON_ERROR));
+        test_assert_same($before,$pdo->query("SELECT total_changes()")->fetchColumn());
+        echo json_encode($response,JSON_THROW_ON_ERROR);
+    `;
+    await context.route('**/*',route=>{
+        const request=route.request(),url=new URL(request.url());
+        assert.equal(request.method(),'GET');
+        assert.equal(url.origin,origin);
+        if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+        assert.ok(['/admin/jobs','/admin/registrar-holds'].includes(url.pathname));
+        const query=Object.fromEntries(url.searchParams);
+        if(url.pathname==='/admin/registrar-holds')query.view='registrar-holds';
+        const result=spawnSync(process.env.PHP_BINARY||'php',['-r',phpSource,JSON.stringify(query)],{encoding:'utf8'});
+        assert.equal(result.status,0,result.stderr);
+        assert.equal(result.stderr,'');
+        const response=JSON.parse(result.stdout);
+        const headers=Array.isArray(response.headers)?{}:response.headers;
+        return route.fulfill({status:response.status,headers,contentType:'text/html',
+            body:'<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+bootstrap+'</style><main>'+response.body+'</main></html>'});
+    });
+    const page=await context.newPage();
+    await page.goto(origin+'/admin/jobs');
+    await page.getByRole('link',{name:'Registrar holds',exact:true}).press('Enter');
+    await page.getByRole('heading',{name:'Registrar holds',exact:true}).waitFor();
+    const rows=page.getByRole('list',{name:'Unresolved registrar holds'}).getByRole('listitem');
+    assert.equal(await rows.count(),12);
+    assert.match(await rows.first().innerText(),/Hold #15.*Could not verify/s);
+    assert.equal(await rows.first().getByRole('link').count(),0);
+    assert.doesNotMatch(await page.content(),/hold-15\.example\.test|raw-fixture-provider-body/);
+    assert.equal(await page.getByRole('link',{name:'Inspect job #13',exact:true}).getAttribute('href'),'/admin/jobs/13');
+    const older=page.getByRole('link',{name:'Older holds',exact:true});
+    assert.ok((await older.boundingBox()).height>=44);
+    await older.press('Enter');
+    await page.waitForURL(u=>u.searchParams.get('before')==='3');
+    assert.equal(await rows.count(),2);
+    assert.match(await rows.last().innerText(),/Hold #1\b/);
+    await page.getByRole('link',{name:'Newest holds',exact:true}).press('Enter');
+    await page.waitForURL(u=>!u.searchParams.has('before'));
+    assert.equal(await rows.count(),12);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
 for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
     test(`admin overview keeps readable metrics and native maintenance disclosure at ${width}px ${theme}`, {timeout: 20000}, async t => {
         const javascript = width === 1440;

@@ -13,7 +13,7 @@ final class ForumPublicRenderer
      * @param callable(string,?int):string $link
      * @param null|array{backUrl:string} $preview
      */
-    public function render(array $snapshot, callable $link, string $kind = 'index', ?int $id = null, ?array $preview = null, string $query = '', ?string $searchError = null): string
+    public function render(array $snapshot, callable $link, string $kind = 'index', ?int $id = null, ?array $preview = null, string $query = '', ?string $searchError = null, int $pageNumber = 1): string
     {
         if (!in_array($kind, ['index', 'category', 'thread'], true)) { throw new DomainException('Reading unavailable.'); }
         if (!is_array($snapshot['site'] ?? null) || !is_string($snapshot['site']['name'] ?? null)
@@ -38,15 +38,38 @@ final class ForumPublicRenderer
         }
         $searchable = $preview === null && $thread === null;
         $visibleThreads = ForumReadingSearch::filter($threads, $searchable ? $query : '', $kind === 'category' ? $id : null);
+        $matchingCount = count($visibleThreads);
+        $pageCount = $searchable ? max(1, (int) ceil($matchingCount / ForumReadingSearch::PAGE_SIZE)) : 1;
+        if ($searchable && $pageNumber > $pageCount) {
+            $searchError = 'There are no results on that page. Showing the first page.';
+            $pageNumber = 1;
+        }
+        $pageNumber = max(1, $pageNumber);
+        if ($searchable) {
+            $visibleThreads = array_slice($visibleThreads, ($pageNumber - 1) * ForumReadingSearch::PAGE_SIZE, ForumReadingSearch::PAGE_SIZE);
+        }
         $title = $thread['title'] ?? $category['name'] ?? 'Community';
         $accent = is_string($site['accent'] ?? null) && preg_match('/\A#(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{6})\z/D', $site['accent']) === 1
             ? $site['accent'] : '#0d6efd';
         $escape = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $url = static fn (string $view, ?int $item = null, bool $keepSearch = true): string => $escape(
-            $link($view, $item) . ($preview === null && $keepSearch && $query !== '' ? '?q=' . rawurlencode($query) : '')
-        );
-        $resultLabel = count($visibleThreads) . ($query === '' ? ' published ' : ' matching ')
-            . (count($visibleThreads) === 1 ? 'discussion' : 'discussions');
+        $url = static function (string $view, ?int $item = null, bool $keepSearch = true, int $page = 1) use ($escape, $link, $preview, $query): string {
+            $params = [];
+            if ($preview === null && $keepSearch && $query !== '') { $params['q'] = $query; }
+            if ($preview === null && $page > 1 && $view !== 'thread') { $params['page'] = $page; }
+            return $escape($link($view, $item) . ($params !== [] ? '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986) : ''));
+        };
+        $resultLabel = $matchingCount . ($query === '' ? ' published ' : ' matching ')
+            . ($matchingCount === 1 ? 'discussion' : 'discussions');
+        $pageLinks = static function () use ($id, $kind, $pageCount, $pageNumber, $url): void {
+            if ($pageCount <= 1) { return; }
+            ?>
+            <nav class="reading-pagination" aria-label="Discussion pages">
+                <?php if ($pageNumber > 1): ?><a rel="prev" href="<?= $url($kind, $id, true, $pageNumber - 1) ?>#discussion-results">Previous page</a><?php endif; ?>
+                <span>Page <?= $pageNumber ?> of <?= $pageCount ?></span>
+                <?php if ($pageNumber < $pageCount): ?><a rel="next" href="<?= $url($kind, $id, true, $pageNumber + 1) ?>#discussion-results">Next page</a><?php endif; ?>
+            </nav>
+            <?php
+        };
 
         ob_start();
         try {
@@ -68,6 +91,7 @@ final class ForumPublicRenderer
         .reading-count{color:var(--muted);font-size:.88rem;font-weight:550}.reading-list>li+li{border-top:1px solid var(--line);padding-top:.65rem}
         @media(forced-colors:active){.reading-intro{border-color:CanvasText}}
         .reading-search{display:flex;align-items:flex-end;flex-wrap:wrap;gap:.65rem 1rem;margin:0 0 1.25rem;padding:1rem 1.25rem;background:var(--surface);border:1px solid var(--line);border-radius:.85rem}.reading-search label{display:block;font-weight:650}.reading-search div{flex:1 1 15rem;min-width:0}.reading-search input,.reading-search button{min-height:44px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;padding:.5rem .75rem;border-radius:.35rem}.reading-search input{width:100%}.reading-search button{border-color:var(--link);color:var(--link);font-weight:650}.reading-search a{display:inline-flex;align-items:center;min-height:44px}.reading-error{border-inline-start:.25rem solid var(--link);padding:.55rem .85rem;background:var(--surface)}
+        .reading-pagination{align-items:center;margin:1.1rem 0 0}.reading-pagination span{color:var(--muted)}
         .thread-topline{margin:0 0 .7rem}.panel .reading-count{margin:0 0 .7rem}.threads h2{margin:0}
         @media(prefers-color-scheme:dark){:root{--paper:#10222c;--surface:#182f3b;--ink:#f1f6fa;--muted:#c1d0da;--line:#506a79;--link:#9ce8db}}
         @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
@@ -105,7 +129,7 @@ final class ForumPublicRenderer
         <?php foreach ($visibleThreads as $entry): ?>
             <li><h2><a class="thread-link" href="<?= $url('thread', $entry['id']) ?>"><?= $escape($entry['title']) ?></a></h2></li>
         <?php endforeach; ?>
-        </ul></section>
+        </ul><?php $pageLinks(); ?></section>
     <?php else: ?>
         <div class="grid">
             <section class="panel" aria-labelledby="categories-heading"><h2 id="categories-heading">Categories</h2><ul class="categories reading-list">
@@ -122,7 +146,7 @@ final class ForumPublicRenderer
                 <?php foreach ($categories as $threadCategory): if ($threadCategory['id'] === $entry['categoryId']): ?><p class="thread-meta"><?= $escape($threadCategory['name']) ?></p><?php break; endif; endforeach; ?>
                 </li>
             <?php endforeach; ?>
-            </ul></section>
+            </ul><?php $pageLinks(); ?></section>
         </div>
     <?php endif; ?>
 </main>

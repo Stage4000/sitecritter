@@ -37,7 +37,10 @@
                     <p class="fw-semibold">Website owner · <?= e($reply['created_at']) ?></p>
                     <?php if (!empty($reply['is_hidden'])): ?><p>Hidden reply. The saved text is retained for owner review.</p>
                     <?php else: ?><p class="forum-description mb-0"><?= e($reply['body_text']) ?></p><?php endif; ?>
-                    <a class="site-link mt-3" href="<?= e($repliesPath . '/' . (int)$reply['id'] . '/moderation' . ($before === null ? '' : '?reply_before=' . (int)$before)) ?>">Review reply visibility</a>
+                    <?php $replyReviewContext = http_build_query(['reply_before'=>$before,
+                        'visibility'=>$visibility === 'all' ? null : $visibility]); ?>
+                    <a class="site-link mt-3" href="<?= e($repliesPath . '/' . (int)$reply['id'] . '/moderation'
+                        . ($replyReviewContext === '' ? '' : '?' . $replyReviewContext)) ?>">Review reply visibility</a>
                 </li>
             <?php endforeach; ?>
         </ol>

@@ -42,6 +42,22 @@ async function openPanelMenu(page){
     if(await menu.count()&&!await menu.evaluate(el=>el.open))await menu.locator('summary').press('Enter');
 }
 
+test('subscription opens its exact saved invoice and billed service without checkout',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
+    const overview=origin+'/dashboard?subscription_fixture=1#subscriptions';
+    await page.goto(overview);
+    const invoice=page.getByRole('link',{name:'Review invoice #105',exact:true});
+    await invoice.waitFor();
+    assert.ok((await invoice.boundingBox()).height>=44);
+    assert.equal(await invoice.getAttribute('href'),'/dashboard?invoice_search=%23105#invoice-105');
+    await fits(page);
+    await follow(page,invoice,origin+'/dashboard?invoice_search=%23105#invoice-105');
+    assert.equal(await page.locator('#invoice-105').count(),1);
+    assert.equal(await page.locator('[id^="invoice-"].site-dashboard-record').count(),1);
+    await page.goto(overview);
+    await follow(page,page.getByRole('link',{name:'Open billed service #10',exact:true}),origin+'/services/10');
+    assert.equal(await page.getByRole('heading',{name:'First website',exact:true}).count(),1);
+});
 for(const [width,theme,javascript] of [[390,'dark',false],[1440,'light',true]])test(`connected-domain search keeps all setup context at ${width}px`,async t=>{
     const {page}=await environment(t,{width,theme,javascript});
     await page.goto(origin+'/services/17#domains');
@@ -632,6 +648,21 @@ test('saved DNS host search combines with type and keeps raw record values priva
     await fits(page);
 });
 
+test('an owned raw hosting period opens the exact older invoice without JavaScript at 320px',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false,invoiceHistory:true});
+    const service=origin+'/services/10';
+    await page.goto(service+'?coverage_fixture=owned');
+    const coverage=page.getByRole('region',{name:'Latest paid hosting period',exact:true});
+    assert.match(await coverage.innerText(),/Prorated period.*2026-11-30 12:00:00 UTC.*2026-12-01 00:00:00 UTC/s);
+    assert.match(await coverage.innerText(),/do not confirm that your site is online/);
+    assert.equal(await coverage.locator('form').count(),0);
+    await follow(page,coverage.getByRole('link',{name:'View invoice #101',exact:true}),origin+'/dashboard?invoice_search=101#invoice-101');
+    assert.equal(await page.locator('#invoice-101:focus').count(),1);
+    assert.equal(await page.locator('#invoice-125').count(),0);
+    await page.goto(service+'?coverage_fixture=support');
+    assert.equal(await coverage.count(),0);
+});
+
 test('invoice group counts lead to the exact section by keyboard without JavaScript',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/dashboard?invoice_fixture=1');
@@ -708,6 +739,26 @@ test('a Stripe return finds an older saved invoice without treating the URL as p
     assert.equal(await page.locator('#invoice-125').count(),1);
     assert.equal(await page.getByText('Payment confirmed. This invoice is paid.').count(),0);
     await fits(page);
+});
+
+test('a paid initial invoice explains the exact saved setup stage at 320px without JavaScript', async t => {
+    const {page} = await environment(t, {width:320,javascript:false,invoiceHistory:true});
+    for (const [state,message] of [
+        ['queued','Service setup is queued. There is no need to pay this invoice again.'],
+        ['runtime_ready','Setup is prepared, but public access is still on hold.'],
+        ['failed','Setup needs attention. Contact support with this invoice number before placing another order.'],
+    ]) {
+        await page.goto(origin+'/dashboard?checkout_invoice=101&payment=success&checkout_setup_fixture='+state+'#invoice-101');
+        const row = page.locator('#invoice-101');
+        assert.equal(await row.getByRole('status').innerText(),'Payment confirmed. This invoice is paid.');
+        assert.equal(await row.getByText(message,{exact:true}).count(),1);
+        assert.equal(await row.getByRole('link',{name:'Studio hosting',exact:true}).getAttribute('href'),'/services/10');
+        assert.equal(await row.getByRole('button',{name:'Pay with Stripe'}).count(),0);
+        await fits(page);
+    }
+    await page.goto(origin+'/dashboard?checkout_invoice=130&payment=success&checkout_setup_fixture=failed#invoice-130');
+    assert.equal(await page.locator('#invoice-130').getByText(/Payment has not been confirmed yet/).count(),1);
+    assert.equal(await page.getByText(/Setup needs attention/).count(),0);
 });
 
 test('active custom hosting links to recorded health without implying a live site or requiring Builder',async t=>{
@@ -838,6 +889,26 @@ test('mailbox pages keep searches and the exact saved feedback without JavaScrip
     assert.equal(await page.locator('#mailbox-address-101').count(),1);
 });
 
+test('forwarder opens only its exact saved destination inbox across mailbox pages',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    const path=origin+'/services/38';
+    await page.goto(path+'?mailbox_search=team101&forwarder_search=orders#forwarders');
+    const alias=page.locator('#forwarder-address-71');
+    assert.match(await alias.innerText(),/Saved inbox status: On hold\. Delivery has not been checked\./);
+    assert.equal(await page.locator('#mailbox-address-128').count(),0);
+    const link=alias.getByRole('link',{name:'Review destination inbox for orders@first.example.invalid',exact:true});
+    assert.ok((await link.boundingBox()).height>=44);
+    await follow(page,link,path+'?mailbox_reference=128&forwarder_search=orders#mailbox-address-128');
+    assert.equal(await page.locator('.site-mailbox').count(),1);
+    assert.equal(await page.locator('#mailbox-address-128:focus').count(),1);
+    assert.equal(await page.getByRole('search',{name:'Find a forwarder'}).getByRole('searchbox').inputValue(),'orders');
+    await fits(page);
+    await page.goto(path+'?mailbox_reference=999#saved-mailboxes');
+    assert.equal(await page.locator('.site-mailbox').count(),0);
+    assert.ok(await page.getByText('No saved mailbox matches that reference on this email service.').isVisible());
+    await follow(page,page.getByRole('link',{name:'Show all mailboxes',exact:true}),path+'#business-email');
+    assert.equal(await page.locator('.site-mailbox').count(),12);
+});
 test('mailbox feedback stays beside the saved mailbox and preserves both search filters at 320px',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     const path=origin+'/services/11?mailbox_search=billing&forwarder_search=orders%40&feedback_fixture=mailbox';
@@ -1161,6 +1232,27 @@ test('saved mailbox storage distinguishes measured zero, stale samples and missi
     await fits(page);
     await page.goto(origin+'/services/11#saved-mailboxes');
     assert.doesNotMatch(await active.innerText(),/recorded storage use|verified measurement saved/i);
+});
+
+test('a saved order opens its exact invoice, including older paid history, without a payment banner',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false,invoiceHistory:true});
+    await page.goto(origin+'/dashboard?invoice_search=%23101#invoice-101');
+    const history=page.getByRole('region',{name:'Invoice history',exact:true});
+    const invoice=history.locator('#invoice-101');
+    await invoice.waitFor();
+    assert.equal(await page.locator('.site-dashboard-record[id^="invoice-"]').count(),1);
+    assert.equal(await page.locator(':focus').getAttribute('id'),'invoice-101');
+    assert.equal(await page.getByText('Payment confirmed. This invoice is paid.').count(),0);
+    assert.equal(await invoice.getByRole('button',{name:/Pay/}).count(),0);
+    assert.equal(await page.getByRole('searchbox',{name:'Find by invoice number or billed service'}).inputValue(),'#101');
+    await page.goto(origin+'/dashboard?invoice_search=%23130#invoice-130');
+    await page.locator('#invoice-130').waitFor();
+    assert.equal(await page.locator('.site-dashboard-record[id^="invoice-"]').count(),1);
+    assert.equal(await page.locator(':focus').getAttribute('id'),'invoice-130');
+    assert.equal(await page.getByText(/Payment has not been confirmed yet/).count(),0);
+    await page.goto(origin+'/dashboard?invoice_search=%23999#invoice-999');
+    assert.equal(await page.locator('.site-dashboard-record[id^="invoice-"]').count(),0);
+    await fits(page);
 });
 
 test('review saved invoice charges and return to the exact invoice without JavaScript at 320px',async t=>{

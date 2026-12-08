@@ -33,9 +33,11 @@ final class MediaDescriptionsController
             if($action==='receipt'){$receiptKey=$this->scalar($request->route('operationKey'));return $this->page('media-description-receipt',$model->receipt(...[...$scope,$receiptKey,$authorize]),$base);}
             if($action==='index'){
                 $post=$request->method()==='POST';$q=$post?($request->bodyInput('q')??''):$request->input('q','');if(!is_string($q))throw new MediaDescriptionValidation('Use a short image name or description to search.');$before=$post?$request->bodyInput('before'):$request->input('before');$before=$before===null||$before===''?null:$this->id($before);
+                $defaultDescription=$post?($request->bodyInput('default_description')??''):$request->input('default_description','');
+                if(!in_array($defaultDescription,['','blank','written'],true))throw new MediaDescriptionValidation('Choose All, Blank, or Written defaults.');
                 $ids=$post?($request->bodyInput('selected')??[]):[];if(!is_array($ids))throw new MediaDescriptionValidation('Choose up to 24 existing images.');$ids=WebsiteMediaDescriptions::ids($ids);
                 if($post && $request->bodyInput('action')==='edit')return $this->page('media-descriptions',$model->capture(...[...$scope,$ids,$authorize])+['mode'=>'editor'],$base);
-                return $this->page('media-descriptions',$model->workspace(...[...$scope,$q,$before,$ids,$authorize])+['mode'=>'picker'],$base);
+                return $this->page('media-descriptions',$model->workspace(...[...$scope,$q,$before,$ids,$authorize,$defaultDescription])+['mode'=>'picker'],$base);
             }
             if($action==='review'){
                 if($request->bodyInput('action')==='edit')return $this->page('media-descriptions',$model->retained(...[...$scope,$input,$authorize])+['mode'=>'editor','entry'=>$input,'operationKey'=>$key],$base);

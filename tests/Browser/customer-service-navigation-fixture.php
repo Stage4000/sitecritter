@@ -85,6 +85,14 @@ while (($line = fgets(STDIN)) !== false) {
             'observedAt'=>'2026-12-08T07:00:00Z','stale'=>$stale]];
     }
     if ($path === '/dashboard') {
+        if (($query['subscription_fixture'] ?? null) === '1') {
+            $data['subscriptions'] = [[
+                'product_name'=>'Studio subscription', 'plan_name'=>'Owned website plan', 'status'=>'active',
+                'service_status'=>'active', 'service_id'=>10, 'service_name'=>'First website', 'bound_last_invoice_id'=>105,
+                'current_period_ends_at'=>'2026-12-15 00:00:00', 'next_invoice_at'=>'2026-12-15 00:00:00',
+                'current_amount'=>'19.00', 'currency'=>'USD', 'billing_interval'=>'month', 'interval_count'=>1,
+            ]];
+        }
         $websiteStates = ($input['websiteStates'] ?? false) === true;
         if ($websiteStates) {
             $data['services'][] = array_replace($website, ['id' => 30, 'name' => 'Paused website',
@@ -106,7 +114,10 @@ while (($line = fgets(STDIN)) !== false) {
                 'billed_service_id'=>10,'billed_service_name'=>'Studio hosting'];
             $data['invoices'] = [['id'=>130,'status'=>'unpaid'] + $invoice, ['id'=>129,'status'=>'overdue'] + $invoice];
             for ($id=125;$id>=101;--$id) {
-                $data['invoices'][] = ['id'=>$id,'status'=>'paid'] + $invoice;
+                $setupStatus = $id === 101 ? ($query['checkout_setup_fixture'] ?? null) : null;
+                $setup = in_array($setupStatus,['queued','runtime_ready','failed'],true)
+                    ? ['order_type'=>'initial','billed_service_status'=>$setupStatus] : [];
+                $data['invoices'][] = ['id'=>$id,'status'=>'paid'] + $setup + $invoice;
             }
             $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
             $data['invoiceHistoryPageInput'] = $query['invoice_history_page'] ?? null;
@@ -165,6 +176,11 @@ while (($line = fgets(STDIN)) !== false) {
         }
         if ($path === '/services/24') {
             $data['showServiceInvoices'] = ($query['setup_fixture'] ?? '') !== 'support';
+        }
+        if ($path === '/services/10' && in_array($query['coverage_fixture'] ?? null, ['owned','support'], true)) {
+            $data['showServiceInvoices'] = $query['coverage_fixture'] === 'owned';
+            $data['rawPaidCoverage'] = ['invoiceId'=>101,'label'=>'Prorated period to the next billing month',
+                'startsAt'=>'2026-11-30 12:00:00 UTC','endsAt'=>'2026-12-01 00:00:00 UTC'];
         }
         if ($path === '/services/15') { $service = array_replace($email, ['id' => 15, 'parent_service' => array_replace($website, ['customer_id' => 2])]); }
         if (in_array($path, ['/services/16', '/services/17', '/services/18', '/services/19'], true)) {
@@ -264,10 +280,10 @@ while (($line = fgets(STDIN)) !== false) {
         if ($path === '/services/38') {
             $service['id'] = 38;
             $service['email_accounts'] = 32;
-            $service['mail_forwarders'] = [['id'=>71,'source_address'=>'orders@first.example.invalid','destination_address'=>'info@first.example.invalid']];
+            $service['mail_forwarders'] = [['id'=>71,'service_id'=>38,'source_address'=>'orders@first.example.invalid','destination_address'=>'team128@first.example.invalid']];
             for ($id=101; $id<=130; $id++) {
                 $service['mailboxes'][] = array_replace($email['mailboxes'][0], ['id'=>$id,
-                    'email_address'=>'team'.$id.'@first.example.invalid','last_error'=>null]);
+                    'service_id'=>38,'email_address'=>'team'.$id.'@first.example.invalid','last_error'=>null,'service_hold'=>$id === 128 ? 1 : 0]);
             }
             if (($query['feedback_fixture'] ?? null) === 'paged') {
                 $data['mail_action_feedback'] = ['section'=>'business-email','type'=>'success','message'=>'Mailbox password updated.','mailbox_id'=>128];
@@ -275,6 +291,10 @@ while (($line = fgets(STDIN)) !== false) {
         }
         $data['showSavedEmailInventory'] = ($query['inventory_fixture'] ?? null) === 'owner';
         $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null, $query['mailbox_state'] ?? null, $query['mailbox_domain'] ?? null, $query['mailbox_page'] ?? null, $data['mail_action_feedback']['mailbox_id'] ?? null);
+        if (isset($query['mailbox_reference'])) {
+            $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, null, $query['forwarder_search'] ?? null,
+                mailboxReference: $query['mailbox_reference']);
+        }
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
             'domainSearch' => $domainSearch, 'connectedDomains' => $connectedDomains,
             'onboarding' => (new App\Services\OnboardingService())->serviceChecklist($service)]);

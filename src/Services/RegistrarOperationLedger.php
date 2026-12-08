@@ -16,7 +16,7 @@ final class RegistrarOperationLedger
     public function __construct(private readonly PDO $pdo) {}
 
     /** Read-only allowlisted projection; never an authorization to dispatch.
-     * @return array<string,int|string>|null
+     * @return array{availability:'available',operation_id:int,job_id:int,service_id:int,customer_id:int,domain_name:string,revision:int,state:string}|array{availability:'absent'|'unavailable'|'inconsistent'}|null
      */
     public function summaryForJob(int $jobId): ?array
     {
@@ -57,6 +57,43 @@ final class RegistrarOperationLedger
             'job_id' => $jobId, 'service_id' => (int) $row['service_id'],
             'customer_id' => (int) $row['customer_id'], 'domain_name' => (string) $row['domain_name'],
             'revision' => (int) $row['revision'], 'state' => (string) $row['state']];
+    }
+
+    /**
+     * Read-only triage for retained holds, including operations whose job or site disappeared.
+     * @return array{rows:list<array{operationId:int,state:string,jobId:?int,domain:?string}>,nextBefore:?int}
+     */
+    public function unresolvedPage(?int $before): array
+    {
+        $sql = "SELECT id,job_id FROM domain_registrar_operations WHERE state IN ('held','uncertain')";
+        if ($before !== null) {
+            $sql .= ' AND id < :before';
+        }
+        $query = $this->pdo->prepare($sql . ' ORDER BY id DESC LIMIT 13');
+        if ($before !== null) {
+            $query->bindValue('before', $before, PDO::PARAM_INT);
+        }
+        $query->execute();
+        $rows = [];
+        foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $operationId = CustomerSupportGrants::id($row['id'] ?? null);
+            if ($operationId === null) {
+                throw new RuntimeException('A saved hold has an invalid reference.');
+            }
+            if (count($rows) === 12) {
+                return ['rows'=>$rows,'nextBefore'=>$rows[11]['operationId']];
+            }
+            $jobId = CustomerSupportGrants::id($row['job_id'] ?? null);
+            $summary = $jobId === null ? null : $this->summaryForJob($jobId);
+            if ($summary === null || $summary['availability'] !== 'available' || $summary['operation_id'] !== $operationId
+                || !in_array($summary['state'], ['held','uncertain'], true)) {
+                $rows[] = ['operationId'=>$operationId,'state'=>'unverified','jobId'=>null,'domain'=>null];
+                continue;
+            }
+            $rows[] = ['operationId'=>$operationId,'state'=>$summary['state'],
+                'jobId'=>$summary['job_id'],'domain'=>$summary['domain_name']];
+        }
+        return ['rows'=>$rows,'nextBefore'=>null];
     }
 
     /** @param array<string,int|string> $parameters

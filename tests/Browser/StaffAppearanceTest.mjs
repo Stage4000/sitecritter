@@ -9,7 +9,7 @@ assert.ok(directory, 'Generate the real-view screenshot fixtures first.');
 const manifest = JSON.parse(readFileSync(resolve(directory, 'manifest.json'), 'utf8'));
 const entries = manifest.entries.filter(e => e.role === 'admin' && e.view.startsWith('admin/') && !['admin/support-inbox', 'admin/customer-preview'].includes(e.view));
 const staffViews = new Set(entries.map(entry => entry.view));
-const additionalStaffViews = ['admin/certificate-expiry', 'admin/failed-mailboxes']
+const additionalStaffViews = ['admin/certificate-expiry', 'admin/failed-mailboxes', 'admin/registrar-holds', 'admin/domain-expiry']
     .filter(view => existsSync(new URL('../../views/' + view + '.php', import.meta.url)));
 assert.equal(staffViews.size, 17 + additionalStaffViews.length, 'Cover every standard staff screen and the recorded triage queues.');
 for (const view of additionalStaffViews) {
@@ -28,7 +28,7 @@ after(async () => {
     await browser?.close();
     if (process.env.STAFF_APPEARANCE_REPORT) writeFileSync(resolve(process.env.STAFF_APPEARANCE_REPORT), JSON.stringify({ scope: 'synthetic real staff views; no login, provider or action acceptance', selected_staff_inputs: entries.length, renders: reports }, null, 2) + '\n');
 });
-async function open(t, entry, { width = 360, theme = 'light', javascript = true, textScale = 1, forcedColors = false } = {}) {
+async function open(t, entry, { width = 360, theme = 'light', javascript = true, textScale = 1, forcedColors = false, invoiceDestination = null } = {}) {
     const context = await browser.newContext({ viewport: { width, height: 1000 }, javaScriptEnabled: javascript, colorScheme: javascript ? (theme === 'dark' ? 'light' : 'dark') : theme, forcedColors: forcedColors ? 'active' : 'none' });
     t.after(() => context.close()); await context.addInitScript(theme => localStorage.setItem('sitecritter:appearance', theme), theme);
     const html = readFileSync(resolve(directory, entry.file), 'utf8');
@@ -40,6 +40,8 @@ async function open(t, entry, { width = 360, theme = 'light', javascript = true,
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: Buffer.concat([css, Buffer.from('\nhtml{font-size:' + textScale * 100 + '%;}')]) });
         if(url.pathname==='/assets/panel-product.css')return route.fulfill({contentType:'text/css',body:productCss});
         if(url.pathname==='/assets/operator-alerts.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/operator-alerts.css',import.meta.url))});
+        if (invoiceDestination && url.pathname === '/admin/customers/1' && url.searchParams.get('invoice_service') === '10')
+            return route.fulfill({contentType:'text/html',body:readFileSync(resolve(directory,invoiceDestination.file),'utf8')});
         if (url.pathname === '/' + entry.file) return route.fulfill({ contentType: 'text/html', body: html });
         // Dedicated inbox scripts and all action endpoints stay unavailable.
         if (url.pathname.endsWith('.js')) return route.abort();
@@ -110,6 +112,20 @@ for (const entry of entries) for (const options of [{ width: 360, theme: 'light'
     }
     reports.push({ id: entry.id, view: entry.view, ...options, issues }); assert.deepEqual([...new Set(issues)], []);
 });
+test('Staff can open only the service invoices and focus that section by keyboard', async t => {
+    const service=entries.find(e=>e.view==='admin/service-detail'),customer=entries.find(e=>e.view==='admin/customer-detail');
+    const page=await open(t,service,{width:320,theme:'dark',javascript:false,invoiceDestination:customer});
+    const link=page.getByRole('link',{name:'Review invoices for this service',exact:true});
+    const target='https://staff.example.test/admin/customers/1?invoice_service=10#customer-invoices';
+    assert.equal(new URL(await link.getAttribute('href'),page.url()).href,target);
+    assert.ok((await link.boundingBox()).height>=44);
+    await Promise.all([page.waitForURL(target),link.press('Enter')]);
+    const section=page.locator('#customer-invoices');
+    assert.equal(await section.evaluate(el=>el===document.activeElement),true);
+    assert.match(await section.innerText(),/Synthetic website service \(service #10\)/);
+    assert.equal(await section.getByRole('link',{name:'Show all customer invoices',exact:true}).getAttribute('href'),'/admin/customers/1#customer-invoices');
+    assert.deepEqual(await audit(page,'dark'),[]);
+});
 test('Jobs table is named and scrolls by keyboard without JavaScript on a phone', async t => {
     const page = await open(t, entries.find(e => e.view === 'admin/jobs'), { width: 360, theme: 'dark', javascript: false });
     const region = page.getByRole('region', { name: 'Jobs table', exact: true });
@@ -136,6 +152,31 @@ test('Phone table headings and numeric IDs remain readable on one line', async t
     }));
     for (const fragment of fragments) assert.equal(fragment.lines, 1, fragment.text + ' must not split into fragments');
 });
+test('Staff certificate card keeps the saved failure readable and redacts provider output at 320px',async t=>{
+    const page=await open(t,entries.find(e=>e.view==='admin/service-detail'),{width:320,theme:'dark',javascript:false});
+    const card=page.locator('#certificate-47');
+    assert.equal(await card.count(),1);
+    for(const text of ['Certificate #47','Expired on record','Latest certificate update needs review']) {
+        assert.ok(await card.getByText(text,{exact:false}).isVisible(),text);
+    }
+    assert.match(await card.innerText(),/do not verify live HTTPS/i);
+    assert.doesNotMatch(await page.locator('body').innerText(),/SYNTHETIC_PRIVATE_CERTIFICATE_PROVIDER_OUTPUT/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+test('Staff domain expiry links to the exact saved record and retains paging on a phone', async t => {
+    const page = await open(t, entries.find(e => e.view === 'admin/domain-expiry'), { width: 320, javascript: false, theme: 'dark' });
+    assert.equal(await page.getByRole('heading', {name:'Domain registration expiry review',exact:true}).count(), 1);
+    assert.equal(await page.getByText('The last registrar update could not confirm this date.', {exact:true}).count(), 1);
+    const record = page.getByRole('link', {name:'Review domain record #31',exact:true});
+    assert.equal(await record.getAttribute('href'), '/admin/services/10#domain-31');
+    assert.equal(await page.getByRole('link', {name:'Next page',exact:true}).getAttribute('href'), '/admin/domains/expiring?page=2');
+    await record.focus();
+    assert.equal(await record.evaluate(el => el === document.activeElement), true);
+    assert.equal(await page.locator('.site-admin form').count(), 0);
+    assert.deepEqual(await audit(page, 'dark'), []);
+});
+
 test('Forced colors preserve staff form focus and named scroll regions', async t => {
     const page = await open(t, entries.find(e => e.view === 'admin/products'), { theme: 'dark', forcedColors: true });
     await page.locator('.site-admin input:not([type=hidden])').first().focus(); assert.deepEqual(await audit(page, 'dark', { forcedColors: true }), []);

@@ -213,9 +213,13 @@ class CustomerController
             return $this->app->redirect('/catalog');
         }
 
-        flash('success', 'Order created. Pay the invoice below to start setting up your service.');
+        // A repeated form can return the original invoice after it has moved
+        // to an older page of paid history. Show that exact owned invoice, not
+        // a checkout-return banner or a request to pay it again.
+        \App\Support\FlashMessages::add('success', 'Order saved. Your invoice shows whether payment is needed.');
+        $invoiceFocus = $this->app->auth()->inCustomerSupport() ? '' : '?invoice_search=%23' . $invoiceId;
 
-        return $this->app->redirect('/dashboard#invoice-' . $invoiceId, 303);
+        return $this->app->redirect('/dashboard' . $invoiceFocus . '#invoice-' . $invoiceId, 303);
     }
 
     public function startFreeWebsite(Request $request): Response
@@ -376,7 +380,7 @@ class CustomerController
     /** @return list<array<mixed>> */
     private function customerInvoices(int $customer, bool $includeBilledService = true): array
     {
-        $serviceColumns = $includeBilledService ? ', s.id AS billed_service_id, s.name AS billed_service_name' : '';
+        $serviceColumns = $includeBilledService ? ', s.id AS billed_service_id, s.name AS billed_service_name, s.status AS billed_service_status' : '';
         $serviceJoin = $includeBilledService ? \App\Services\ServiceQueryService::billedInvoiceServiceJoin() : '';
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT i.*, o.order_type' . $serviceColumns . '
@@ -467,7 +471,7 @@ class CustomerController
         $service['connection_workspace_available'] = SiteConnectionController::canOfferWorkspace($user);
         $savedConnectionObservation = null;
         if ($service['connection_workspace_available'] && $service['service_type'] === 'website_hosting'
-            && $service['status'] === 'active') {
+            && ($service['status'] ?? null) === 'active') {
             try {
                 $savedConnectionObservation = (new \App\Services\SiteConnectionService($this->app))
                     ->launchObservation((int) $user['customer_id'], (int) $service['id'], (int) $user['id']);
@@ -496,11 +500,26 @@ class CustomerController
             ? (is_string($configuredRenewalWindow) || is_int($configuredRenewalWindow) ? $configuredRenewalWindow : 'auto')
             : null;
 
-        return $this->app->render('customer/service-detail', [
+        $showServiceInvoices = !$this->app->auth()->inCustomerSupport();
+        $rawPaidCoverage = null;
+        if ($showServiceInvoices && \App\Services\PlatformSuperAdmin::isDirectSession()
+            && $service['service_type'] === 'website_hosting') {
+            // Only raw prepaid websites need a second billing lookup. The
+            // scoped ledger query also rechecks this marker before displaying anything.
+            $rawMarkers = array_filter(is_array($service['events'] ?? null) ? $service['events'] : [],
+                static fn(mixed $event): bool => is_array($event) && ($event['event_type'] ?? null) === 'raw_hosting_prepaid');
+            if (count($rawMarkers) === 1) {
+                $rawPaidCoverage = RawHostingCoverageSummary::latestForWebsite(
+                    $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
+            }
+        }
+
+        $response = $this->app->render('customer/service-detail', [
+            'rawPaidCoverage' => $rawPaidCoverage,
             'mail_action_feedback' => $mailFeedback,
             'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),
             'showSavedEmailInventory' => !$this->app->auth()->inCustomerSupport() && SiteConnectionController::canOfferWorkspace($user),
-            'showServiceInvoices' => !$this->app->auth()->inCustomerSupport(),
+            'showServiceInvoices' => $showServiceInvoices,
             'savedConnectionObservation' => $savedConnectionObservation,
             'savedMailboxStorage' => $savedMailboxStorage,
             'managedRenewalWindow' => $managedRenewalWindow,
@@ -516,9 +535,12 @@ class CustomerController
             'activityCategoryInput' => $request->input('activity_category'),
             'activityPageInput' => $request->input('activity_page'),
             'emailDirectoryFilters' => \App\Services\EmailDirectorySearch::apply($service, $request->input('mailbox_search'), $request->input('forwarder_search'), $request->input('mailbox_state'), $request->input('mailbox_domain'),
-                $request->input('mailbox_page'), $mailFeedback['mailbox_id'] ?? null),
+                $request->input('mailbox_page'), $mailFeedback['mailbox_id'] ?? null, $request->input('mailbox_reference')),
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
+        ]);
+        return $rawPaidCoverage === null ? $response : $response->withHeaders([
+            'Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
         ]);
     }
 

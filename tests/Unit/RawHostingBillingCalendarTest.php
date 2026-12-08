@@ -5,6 +5,44 @@ declare(strict_types=1);
 use App\Services\RawHostingBillingCalendar;
 
 return [
+    'Website coverage shows only exact bound paid periods, not newer unpaid quotes or foreign invoices' => static function (): void {
+        $db=new PDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+        $db->exec("CREATE TABLE services(id INTEGER,customer_id INTEGER,service_type TEXT);
+            CREATE TABLE subscriptions(id INTEGER,customer_id INTEGER,service_id INTEGER);
+            CREATE TABLE invoices(id INTEGER,customer_id INTEGER,order_id INTEGER,status TEXT,paid_at TEXT,total_amount TEXT,currency TEXT);
+            CREATE TABLE orders(id INTEGER,customer_id INTEGER,order_type TEXT,status TEXT,paid_at TEXT);
+            CREATE TABLE order_items(order_id INTEGER,service_id INTEGER);
+            CREATE TABLE service_events(service_id INTEGER,event_type TEXT);
+            CREATE TABLE raw_hosting_invoice_coverage(id INTEGER,subscription_id INTEGER,invoice_id INTEGER,
+              period_kind TEXT,starts_at_utc TEXT,ends_at_utc TEXT,amount_cents INTEGER,currency TEXT);
+            INSERT INTO services VALUES(11,1,'website_hosting'),(12,2,'website_hosting'),(13,1,'website_hosting');
+            INSERT INTO subscriptions VALUES(21,1,11),(22,2,12),(23,1,13);
+            INSERT INTO service_events VALUES(11,'raw_hosting_prepaid'),(12,'raw_hosting_prepaid');
+            INSERT INTO orders VALUES(31,1,'initial','paid','2026-10-31'),(32,1,'renewal','pending',NULL),
+              (33,2,'renewal','paid','2026-11-30'),(34,1,'renewal','paid','2026-11-30');
+            INSERT INTO order_items VALUES(31,11),(32,11),(33,12),(34,13);
+            INSERT INTO invoices VALUES(41,1,31,'paid','2026-10-31','24.90','USD'),(42,1,32,'unpaid',NULL,'10.00','USD'),
+              (43,2,33,'paid','2026-11-30','10.00','USD'),(44,1,34,'paid','2026-11-30','10.00','USD');
+            INSERT INTO raw_hosting_invoice_coverage VALUES
+              (1,21,41,'first','2026-10-31 12:00:00.123456','2026-11-30 12:00:00.123456',2490,'USD'),
+              (2,21,42,'bridge','2026-11-30 12:00:00','2026-12-01 00:00:00',1000,'USD'),
+              (3,21,43,'bridge','2026-11-30 12:00:00','2026-12-01 00:00:00',1000,'USD'),
+              (4,21,44,'bridge','2026-11-30 12:00:00','2026-12-01 00:00:00',1000,'USD')");
+        $before=$db->query('SELECT total_changes()')->fetchColumn();
+        $show=static fn(int $customer,int $service):?array=>App\Services\RawHostingCoverageSummary::latestForWebsite($db,$customer,$service);
+        test_assert_same(['invoiceId'=>41,'label'=>'First prepaid period','startsAt'=>'2026-10-31 12:00:00.123456 UTC',
+            'endsAt'=>'2026-11-30 12:00:00.123456 UTC'],$show(1,11));
+        test_assert_same(null,$show(2,11));test_assert_same(null,$show(1,13));
+        test_assert_same($before,$db->query('SELECT total_changes()')->fetchColumn());
+        $db->exec("UPDATE invoices SET status='paid',paid_at='2026-11-30' WHERE id=42;
+            UPDATE orders SET status='paid',paid_at='2026-11-30' WHERE id=32");
+        test_assert_same(['invoiceId'=>42,'label'=>'Prorated period to the next billing month','startsAt'=>'2026-11-30 12:00:00 UTC',
+            'endsAt'=>'2026-12-01 00:00:00 UTC'],$show(1,11));
+        $db->exec("UPDATE raw_hosting_invoice_coverage SET amount_cents=1001 WHERE id=2");
+        test_assert_same(null,$show(1,11));
+        $db->exec("DROP TABLE raw_hosting_invoice_coverage");
+        test_assert_same(null,$show(1,11));
+    },
     'First paid month begins at verified availability; second bridge aligns renewal to the first' => static function (): void {
         $schedule = RawHostingBillingCalendar::schedule(new DateTimeImmutable('2026-12-04T12:00:00Z'), 9000);
         test_assert_same('2027-01-04 12:00:00', $schedule['first_end']->format('Y-m-d H:i:s'));

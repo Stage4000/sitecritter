@@ -6,8 +6,22 @@ use App\Application;
 
 return [
     'staff invoice links require one matching service from the same customer and escape its saved name' => static function (): void {
-        $app = new Application(['db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '',
-            'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]]]);
+        $app = new class(['db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '',
+            'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]]]) extends Application {
+            public function auth(): \App\Services\AuthService
+            {
+                return new class extends \App\Services\AuthService {
+                    public function __construct() {}
+                    public function user(): ?array { return ['id'=>2,'roles'=>['admin']]; }
+                    public function refreshUser(): ?array { return $this->user(); }
+                    public function hasRole(string $role): bool { return $role === 'admin'; }
+                };
+            }
+            public function render(string $template, array $data = [], int $status = 200): \App\Http\Response
+            {
+                return new \App\Http\Response((new \App\View\View(dirname(__DIR__, 2) . "/views", $this))->renderStandalone($template, $data), $status);
+            }
+        };
         $app->db()->pdo()->exec(<<<'SQL'
             CREATE TABLE customers(id INTEGER PRIMARY KEY,name TEXT,billing_email TEXT,status TEXT);
             CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,plan_id INTEGER,name TEXT,status TEXT,billing_status TEXT);
@@ -33,6 +47,8 @@ return [
                 (205,1,105,'unpaid','20.00','2026-12-13',NULL),(206,1,106,'unpaid','19.00','2026-12-13',NULL),
                 (207,1,107,'unpaid','19.00','2026-12-13',NULL),(208,2,106,'paid','19.00','2026-12-13','2026-12-06');
             SQL);
+        $app->db()->pdo()->exec("ALTER TABLE invoices ADD COLUMN currency TEXT;
+            UPDATE invoices SET currency='USD' WHERE id=201; UPDATE invoices SET currency='CAD' WHERE id=202");
         $customer = $app->services()->customerDetail(1);
         test_assert_true(is_array($customer));
         $invoices = array_column($customer['invoices'], null, 'id');
@@ -43,6 +59,11 @@ return [
             test_assert_same(null,$invoices[$id]['billed_service_id']);
             test_assert_same(null,$invoices[$id]['billed_service_name']);
         }
+        $filtered = $app->services()->customerDetailForInvoiceService(1, 10);
+        test_assert_same([201], array_column($filtered['invoices'], 'id'));
+        test_assert_same([202], array_column($app->services()->customerDetailForInvoiceService(1, 11)['invoices'], 'id'));
+        test_assert_same([], $app->services()->customerDetailForInvoiceService(1, 20)['invoices']);
+        test_assert_same([], $app->services()->customerDetailForInvoiceService(2, 10)['invoices']);
         $prior = $_SESSION ?? [];
         $_SESSION = [];
         ob_start();
@@ -56,8 +77,43 @@ return [
         test_assert_true(str_contains($html,'href="/admin/services/10">Studio &lt;North&gt;</a>'));
         test_assert_true(str_contains($html,'href="/admin/services/11">Studio mail</a>'));
         test_assert_same(4,substr_count($html,'No single service on record'));
+        test_assert_true(str_contains($html,'<td>12.51 CAD</td>'));
+        test_assert_true(str_contains($html,'<td>19.00 USD</td>'));
+        test_assert_true(!str_contains($html,'$12.51'));
+
         foreach (['Do not disclose','href="/admin/services/20"','#206','#208'] as $foreign) {
             test_assert_true(!str_contains($html,$foreign),$foreign);
         }
+        $customer = $filtered;
+        $invoiceServiceRecord = ['id'=>10,'name'=>'Studio <North>'];
+        ob_start();
+        try {
+            require dirname(__DIR__, 2) . '/views/admin/customer-detail.php';
+            $html=(string)ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        test_assert_true(str_contains($html,'id="customer-invoices" tabindex="-1"'));
+        test_assert_true(str_contains($html,'Studio &lt;North&gt; (service #10)'));
+        test_assert_true(str_contains($html,'href="/admin/customers/1#customer-invoices"'));
+        test_assert_true(str_contains($html,'#201') && !str_contains($html,'#202') && !str_contains($html,'#203'));
+        $controller = new \App\Controllers\AdminController($app);
+        $send = static fn (array $query): \App\Http\Response => $controller->customerDetail(
+            new \App\Http\Request('GET','/admin/customers/1',$query,[],'',[],[],['id'=>'1'])
+        );
+        $responseField = static fn (\App\Http\Response $response,string $field): mixed => (new ReflectionProperty($response,$field))->getValue($response);
+        $before=(int)$app->db()->pdo()->query('SELECT total_changes()')->fetchColumn();
+        $valid=$send(['invoice_service'=>'10']);
+        test_assert_same(200,$responseField($valid,'status'));
+        test_assert_true(str_contains($responseField($valid,'body'),'Studio &lt;North&gt; (service #10)'));
+        test_assert_true(str_contains($responseField($valid,'body'),'#201') && !str_contains($responseField($valid,'body'),'#203'));
+        $wrong=$send(['invoice_service'=>'20']);
+        test_assert_same(404,$responseField($wrong,'status'));
+        test_assert_same('Service invoices unavailable.',$responseField($wrong,'body'));
+        test_assert_same('private, no-store',$responseField($wrong,'headers')['Cache-Control']);
+        test_assert_same(422,$responseField($send(['invoice_service'=>['10']]),'status'));
+        test_assert_same($before,(int)$app->db()->pdo()->query('SELECT total_changes()')->fetchColumn());
+
+
     },
 ];

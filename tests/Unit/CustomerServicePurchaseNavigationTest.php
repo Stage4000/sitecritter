@@ -79,7 +79,7 @@ return [
             test_assert_same('/catalog', $header($run($payload)));
             test_assert_same([], $app->submitted);
             $response = $run($payload + ['_csrf' => 'purchase-fixture']);
-            test_assert_same('/dashboard#invoice-318', $header($response));
+            test_assert_same('/dashboard?invoice_search=%23318#invoice-318', $header($response));
             test_assert_same(303, (new ReflectionProperty(Response::class, 'status'))->getValue($response));
             test_assert_same([101, 8, 17, 42], $app->submitted);
             $app->reject = true;

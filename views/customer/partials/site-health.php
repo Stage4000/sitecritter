@@ -14,6 +14,8 @@ foreach ($healthChecks as $check) {
     }
 }
 $connectionUrl = '/services/' . (int) $service['id'] . '/connection';
+$connectionRecordId = \App\Services\CustomerSupportGrants::id($savedConnectionObservation['id'] ?? null);
+$connectionRecordUrl = $connectionRecordId !== null ? $connectionUrl . '?review_check=' . $connectionRecordId : null;
 $connectionChecks = ['dns' => 'Public DNS', 'tls' => 'HTTPS connection', 'content' => 'Verification file'];
 $failedConnectionChecks = [];
 if (($service['service_type'] ?? null) === 'website_hosting' && is_array($savedConnectionObservation ?? null)
@@ -30,7 +32,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
         'state' => 'failed',
         'detail' => 'Needs attention in the saved check: ' . implode(', ', $failedConnectionChecks) . '.',
         'action_label' => 'Review website connection',
-        'action_url' => $connectionUrl,
+        'action_url' => $connectionRecordUrl ?? $connectionUrl,
     ];
 }
 ?>
@@ -57,6 +59,9 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
                             }) ?></dd>
                         <?php endforeach; ?>
                     </dl>
+                    <?php if ($connectionRecordUrl !== null): ?>
+                        <a class="health-next" href="<?= e($connectionRecordUrl) ?>">Review saved check #<?= (int) $connectionRecordId ?></a>
+                    <?php endif; ?>
                 </section>
             <?php else: ?>
                 <p class="small">Run a separate DNS, HTTPS and verification-file check. Its results are recorded in the connection workspace.</p>

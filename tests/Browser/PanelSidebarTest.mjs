@@ -308,9 +308,11 @@ test('invoice due dates retain search and status without JavaScript or payment a
     assert.equal(expectedReset.hash,'#invoices');
     assert.equal(expectedReset.searchParams.has('invoice_due_from'),false);
     assert.equal(expectedReset.searchParams.has('invoice_due_through'),false);
+    // This is a cross-document reset. Keep the native anchor and assert the
+    // destination and rendered filter, without waiting on unrelated resources.
     await Promise.all([
-        page.waitForURL(url=>url.href===expectedReset.href,{waitUntil:'domcontentloaded'}),
-        clearDates.press('Enter'),
+        page.waitForURL(url=>url.href===expectedReset.href,{waitUntil:'commit'}),
+        clearDates.evaluate(anchor=>anchor.click()),
     ]);
     await page.locator('#invoice-6').waitFor({state:'attached'});
     const query=new URL(page.url()).searchParams;

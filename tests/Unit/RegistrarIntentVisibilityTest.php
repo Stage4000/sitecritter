@@ -6,6 +6,60 @@ require_once dirname(__DIR__) . '/Support/RegistrarLedgerFixture.php';
 
 use App\Services\RegistrarOperationLedger;
 
+function registrar_hold_queue_fixture(bool $isAdmin = true): array
+{
+    [$source, $pdo] = registrar_ledger_fixture();
+    $ledger = new RegistrarOperationLedger($pdo);
+    for ($id = 1; $id <= 15; $id++) {
+        $job = registrar_ledger_claim($source, registrar_ledger_payload('domain.register', 'hold-' . $id . '.example.test'));
+        test_assert_same($id, $ledger->hold($job)['operation_id']);
+    }
+    $pdo->exec("UPDATE domain_registrar_operations SET state='uncertain' WHERE id=13;
+        UPDATE domain_registrar_operations SET state='cancelled',active_domain=NULL WHERE id=12;
+        UPDATE jobs SET payload_json='raw-fixture-provider-body' WHERE id=14;
+        DELETE FROM jobs WHERE id=15;");
+    $app = new class($isAdmin, new RegistrarLedgerDatabase($pdo)) extends App\Application {
+        public function __construct(private readonly bool $isAdmin, private readonly App\Database\Database $fixtureDb) { parent::__construct([]); }
+        public function auth(): App\Services\AuthService
+        {
+            return new class($this->isAdmin) extends App\Services\AuthService {
+                public function __construct(private readonly bool $isAdmin) {}
+                public function user(): ?array { return ['id'=>$this->isAdmin ? 10 : 11]; }
+                public function refreshUser(): ?array { return $this->user(); }
+                public function hasRole(string $role): bool { return $this->isAdmin && $role === 'admin'; }
+            };
+        }
+        public function db(): App\Database\Database
+        {
+            if (!$this->isAdmin) { throw new RuntimeException('The admin guard must run before reading the ledger.'); }
+            return $this->fixtureDb;
+        }
+        public function render(string $template, array $data = [], int $status = 200): App\Http\Response
+        {
+            test_assert_true(in_array($template,['admin/jobs','admin/registrar-holds'],true));
+            extract($data, EXTR_SKIP);
+            ob_start();
+            require dirname(__DIR__, 2) . '/views/' . $template . '.php';
+            return new App\Http\Response((string)ob_get_clean(), $status);
+        }
+    };
+    return [$app, $pdo];
+}
+
+function registrar_hold_queue_request(App\Application $app, array $query): array
+{
+    $queue = ($query['view'] ?? null) === 'registrar-holds';
+    unset($query['view']);
+    $request = new App\Http\Request('GET',$queue ? '/admin/registrar-holds' : '/admin/jobs',$query,[],'',[],[],[]);
+    $controller = new App\Controllers\AdminController($app);
+    $response = $queue ? $controller->registrarHoldQueue($request) : $controller->jobs($request);
+    $result = [];
+    foreach (['status','body','headers'] as $field) {
+        $result[$field] = (new ReflectionProperty(App\Http\Response::class, $field))->getValue($response);
+    }
+    return $result;
+}
+
 return [
     'Registrar summary reads only allowlisted bound state without writing or dispatching' => static function (): void {
         [$app, $pdo] = registrar_ledger_fixture();$job = registrar_ledger_claim($app);$ledger = new RegistrarOperationLedger($pdo);$ledger->hold($job);
@@ -96,5 +150,46 @@ return [
         test_assert_true(str_contains($html, 'Reconciliation is required'));test_assert_true(str_contains($html, 'Paid registrar dispatch is disabled'));
         test_assert_true(str_contains($html, 'value="quarantine"'));
         test_assert_true(!str_contains($html, 'value="cancel-unexecuted"'));
+    },
+    'Registrar holds retain moved or orphaned records without leaking raw state or offering a write' => static function (): void {
+        [$app, $pdo] = registrar_hold_queue_fixture();
+        $changes = $pdo->query('SELECT total_changes()')->fetchColumn();
+        $ledger = new RegistrarOperationLedger($pdo);
+        $page = $ledger->unresolvedPage(null);
+        test_assert_same([15,14,13,11,10,9,8,7,6,5,4,3], array_column($page['rows'],'operationId'));
+        test_assert_same(3, $page['nextBefore']);
+        test_assert_same(['operationId'=>15,'state'=>'unverified','jobId'=>null,'domain'=>null], $page['rows'][0]);
+        test_assert_same(['operationId'=>14,'state'=>'unverified','jobId'=>null,'domain'=>null], $page['rows'][1]);
+        test_assert_same(['operationId'=>13,'state'=>'uncertain','jobId'=>13,'domain'=>'hold-13.example.test'], $page['rows'][2]);
+        test_assert_same([2,1],array_column($ledger->unresolvedPage(3)['rows'],'operationId'));
+        test_assert_same(null,$ledger->unresolvedPage(3)['nextBefore']);
+        $first = registrar_hold_queue_request($app,['view'=>'registrar-holds']);
+        test_assert_same(200,$first['status']);
+        test_assert_same('private, no-store',$first['headers']['Cache-Control']);
+        foreach (['hold-15.example.test','hold-14.example.test','/admin/jobs/15','/admin/jobs/14','raw-fixture-provider-body','context_sha256','<form'] as $hidden) {
+            test_assert_true(!str_contains($first['body'],$hidden), 'Unexpected disclosure: ' . $hidden);
+        }
+        test_assert_true(str_contains($first['body'],'Inspect job #13'));
+        test_assert_true(str_contains($first['body'],'/admin/registrar-holds?before=3'));
+        test_assert_same($changes,$pdo->query('SELECT total_changes()')->fetchColumn());
+    },
+    'Registrar hold recovery keeps ordinary Jobs usable and refuses non-admin access before query' => static function (): void {
+        [$app,$pdo] = registrar_hold_queue_fixture();
+        $invalid = registrar_hold_queue_request($app,['view'=>'registrar-holds','before'=>['injected']]);
+        test_assert_same(422,$invalid['status']);
+        test_assert_true(str_contains($invalid['body'],'Newest holds'));
+        test_assert_true(!str_contains($invalid['body'],'hold-13.example.test'));
+        $pdo->exec('DROP TABLE domain_registrar_operations');
+        $unavailable = registrar_hold_queue_request($app,['view'=>'registrar-holds']);
+        test_assert_same(503,$unavailable['status']);
+        test_assert_true(str_contains($unavailable['body'],'Saved registrar holds are unavailable'));
+        test_assert_true(!str_contains($unavailable['body'],'domain_registrar_operations'));
+        $ordinary = registrar_hold_queue_request($app,[]);
+        test_assert_same(200,$ordinary['status']);
+        test_assert_true(str_contains($ordinary['body'],'aria-label="Jobs table"'));
+        [$noAccess] = registrar_hold_queue_fixture(false);
+        $denied = registrar_hold_queue_request($noAccess,['view'=>'registrar-holds']);
+        test_assert_same('/dashboard',$denied['headers']['Location']);
+        test_assert_true(!str_contains($denied['body'],'hold-13.example.test'));
     },
 ];

@@ -5,7 +5,8 @@
     </nav>
     <p><strong>Saved working version <?= e((string) $estimate['revision']) ?>.</strong> Edits below need a Save action.</p>
     <?php if ($currentCopyId !== null): ?><p>A fixed copy matches this saved version. <a href="<?= e($estimatePath . '/copies/' . (int) $currentCopyId) ?>">View that fixed copy</a>.</p><?php else: ?><p>This working version has not been saved as a fixed copy.</p><?php endif; ?>
-    <form method="post" action="<?= e($estimatePath) ?>" class="estimate-editor"<?= $notice !== '' ? ' aria-describedby="estimate-notice"' : '' ?>>
+    <form method="post" action="<?= e($estimatePath) ?>" class="estimate-editor" data-estimate-preview
+          data-maximum-quantity="<?= \App\Services\StoreProducts::MAX_STOCK_QUANTITY ?>" data-maximum-total="<?= PHP_INT_MAX ?>"<?= $notice !== '' ? ' aria-describedby="estimate-notice"' : '' ?>>
         <?php require __DIR__ . '/partials/store-estimate-fields.php'; ?>
         <section class="card card-body mb-3" aria-labelledby="estimate-details-heading">
             <h2 class="h4" id="estimate-details-heading">Estimate details</h2>
@@ -27,6 +28,9 @@
                 <div class="estimate-quantity-row">
                     <div><label class="form-label fw-semibold" for="estimate-quantity-<?= e((string) $line['id']) ?>">Quantity for <?= e($line['product_name']) ?><?= $line['variant_name'] === null ? '' : ' · ' . e($line['variant_name']) ?></label>
                         <input class="form-control estimate-input estimate-quantity" id="estimate-quantity-<?= e((string) $line['id']) ?>" name="quantities[<?= e((string) $line['id']) ?>]" inputmode="numeric" maxlength="10" required aria-describedby="estimate-quantity-help"
+                            data-estimate-unit-minor="<?= e((string) $line['unit_price_minor']) ?>"
+                            data-saved-quantity="<?= e((string) $line['quantity']) ?>"
+                            data-estimate-source="<?= e($line['source_status']) ?>"
                             value="<?= e($entry['quantities'][(int) $line['id']] ?? (string) $line['quantity']) ?>"></div>
                     <p class="mb-0">Saved line subtotal <strong><?= e(\App\Services\StoreCheckoutDrafts::formatAmount($line['subtotal_minor'])) ?> USD</strong></p>
                 </div>
@@ -40,6 +44,7 @@
             <h2 class="h4" id="estimate-total-heading">Saved working item total</h2>
             <p class="h3"><?= e(\App\Services\StoreCheckoutDrafts::formatAmount($totalMinor)) ?> USD</p>
             <p>Totals above show saved working values. A Save action checks and includes the entries in this form.</p>
+            <div role="status" aria-atomic="true"><p class="mt-2" id="estimate-quantity-preview" hidden></p></div>
             <div class="d-flex flex-wrap gap-3">
                 <button class="btn btn-outline-primary estimate-action" name="intent" value="draft" type="submit">Save working estimate</button>
                 <?php if ($lines !== []): ?><button class="btn btn-primary estimate-action" name="intent" value="copy" type="submit">Save fixed copy</button><?php endif; ?>
@@ -47,6 +52,7 @@
             <p class="small mt-3 mb-0">A fixed copy keeps its saved details when this working estimate or the catalog changes later. It does not create an order or change stock.</p>
         </section>
     </form>
+    <script src="/assets/store-estimate-preview.js?v=1" defer></script>
     <section class="mt-4" aria-labelledby="estimate-copies-heading">
         <h2 class="h4" id="estimate-copies-heading">Fixed copy history</h2>
         <?php if ($copies === []): ?><p><?= $copyBefore === null ? 'No fixed copies yet. Add items, review their terms and choose Save fixed copy.' : 'No older fixed copies on this page.' ?></p><?php else: ?>

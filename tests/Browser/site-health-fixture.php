@@ -78,14 +78,24 @@ if ($id === 33) {
     $service['certificates'][0]['expires_at'] = gmdate('Y-m-d H:i:s',time()+25*86400);
 }
 if ($id === 28 || $id === 29) {
-    $savedConnectionObservation = ['completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 29,
+    $savedConnectionObservation = ['id'=>900 + $id, 'completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 29,
         'dns'=>'passed','tls'=>'unavailable','content'=>'not_checked'];
 }
 if (in_array($id, [30, 31, 32], true)) {
-    $savedConnectionObservation = ['completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 31,
+    $savedConnectionObservation = ['id'=>900 + $id, 'completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 31,
         'dns'=>'failed','tls'=>'not_checked','content'=>'failed'];
 }
+$publicationView = $argv[3] ?? '';
+// The general health fixture exercises saved records whose plan no longer includes Builder.
+if ($id === 10 && $publicationView === '') { $service['builder_enabled'] = 0; }
 $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
 echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Health fixture</title><body class="site-product-panel">';
-require dirname(__DIR__,2).'/views/customer/service-detail.php';
+if ($publicationView === 'builder' && $id === 10) {
+    $website = $service['website'] + ['name'=>$service['name'],'published_at'=>null,
+        'theme'=>['business_name'=>''],'assets'=>[],'import_jobs'=>[],'recent_submissions'=>[],'available_templates'=>[]];
+    $authUser = ['roles'=>['customer']];
+    require dirname(__DIR__,2).'/views/customer/builder-index.php';
+} else {
+    require dirname(__DIR__,2).'/views/customer/service-detail.php';
+}
 echo '</body></html>';

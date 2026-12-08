@@ -50,7 +50,7 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
   if(url.origin==='https://platform.example.test'&&url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:styles});
   if(url.origin==='https://platform.example.test'&&url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
   // Exercise the native publication workflow while optional block editor assets are unavailable.
-  if(url.origin==='https://platform.example.test'&&['/assets/block-studio.js','/assets/block-studio.css','/assets/builder-draft-save.js'].includes(url.pathname))return route.abort();
+  if(url.origin==='https://platform.example.test'&&['/assets/block-studio.js','/assets/block-studio.css','/assets/builder-draft-save.js','/assets/builder-starter-reset.js'].includes(url.pathname))return route.abort();
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
   if(url.origin!=='https://platform.example.test'||!/^\/services\/10\/builder\/(?:releases|pages\/\d+(?:\/preview)?)$/.test(url.pathname)){unexpected.push(url.href);return route.abort();}
   const params=new URLSearchParams(req.postData()||'');const form=Object.fromEntries(params);if(params.has('omitted[]'))form.omitted=params.getAll('omitted[]');

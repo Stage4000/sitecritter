@@ -20,4 +20,27 @@ return [
         test_assert_true(str_contains($html, '&lt;owner&gt;@example.test'));
         test_assert_true(!str_contains($html, '<form') && !str_contains($html, 'mailto:'));
     },
+    'destination review is exact, service scoped and represents saved hold evidence only' => static function (): void {
+        $service = ['id'=>38,'service_type'=>'email_service','status'=>'active','mailboxes'=>[
+            ['id'=>27,'service_id'=>38,'email_address'=>'staff@example.invalid','status'=>'active','service_hold'=>1],
+            ['id'=>28,'service_id'=>39,'email_address'=>'other@example.invalid','status'=>'active'],
+            ['id'=>29,'service_id'=>38,'email_address'=>'duplicate@example.invalid','status'=>'active'],
+            ['id'=>30,'service_id'=>38,'email_address'=>'duplicate@example.invalid','status'=>'failed'],
+            ['id'=>31,'service_id'=>38,'email_address'=>'Staff@example.invalid','status'=>'active'],
+        ], 'mail_forwarders'=>[
+            ['id'=>71,'service_id'=>38,'source_address'=>'orders@example.invalid','destination_address'=>'staff@example.invalid'],
+            ['id'=>72,'service_id'=>38,'source_address'=>'other@example.invalid','destination_address'=>'other@example.invalid'],
+            ['id'=>73,'service_id'=>38,'source_address'=>'external@example.invalid','destination_address'=>'external@outside.invalid'],
+            ['id'=>74,'service_id'=>39,'source_address'=>'foreign@example.invalid','destination_address'=>'staff@example.invalid'],
+        ]];
+        test_assert_same(['staff@example.invalid'=>['id'=>27,'status'=>'On hold']],App\Services\ForwarderMailboxReview::destinations($service));
+        $emailDirectory = App\Services\EmailDirectorySearch::apply($service, null, null);
+        ob_start();
+        require dirname(__DIR__, 2) . '/views/customer/partials/forwarder-directory.php';
+        $html = (string) ob_get_clean();
+        test_assert_same(1,substr_count($html,'>Review destination inbox</a>'));
+        test_assert_true(str_contains($html,'Saved inbox status: On hold. Delivery has not been checked.'));
+        test_assert_true(str_contains($html,'href="/services/38?mailbox_reference=27#mailbox-address-27"'));
+        test_assert_true(!str_contains($html,'Review destination inbox for foreign@example.invalid'));
+    },
 ];
