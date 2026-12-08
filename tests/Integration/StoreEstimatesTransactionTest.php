@@ -135,5 +135,18 @@ try{
     test_assert_same($copyBefore,$pdo->query('SELECT * FROM website_store_estimate_copies ORDER BY id')->fetchAll());
     test_assert_same($reused,$model->reuseCopy(1,10,1,1,1,'Recovered from fixed copy','',hash('sha256','reuse')));
     echo "[PASS] MariaDB fixed-copy reuse and replay create one independent working estimate\n";++$passed;
+    $pdo->exec("INSERT INTO services(id,customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at)
+        VALUES(11,2,1,'Other site','website_hosting','active','paid',NOW(),NOW());
+        INSERT INTO websites(id,service_id,name,site_path,publish_status,theme_json,builder_enrolled,created_at,updated_at)
+        VALUES(21,11,'Other site','/synthetic-estimate-other','draft','{}',1,NOW(),NOW())");
+    $before=$state();
+    $lookup=$model->workspace(1,10,null,1,null,'#1');
+    test_assert_same([1],array_map('intval',array_column($lookup['estimates'],'id')));
+    test_assert_same(null,$lookup['before']);test_assert_same(null,$lookup['nextBefore']);
+    test_assert_same([],$model->workspace(2,11,null,null,null,'#1')['estimates']);
+    test_assert_same([],$model->workspace(1,10,null,null,null,'#9223372036854775808')['estimates']);
+    test_assert_same($before,$state());
+    echo "[PASS] MariaDB exact reference ignores stale pagination and stays private and read-only\n";++$passed;
+
     echo "Cases: $passed\n";
 }finally{$server->exec('DROP DATABASE IF EXISTS `'.$database.'`');}
