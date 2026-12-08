@@ -44,7 +44,7 @@
         <p class="small text-body-secondary">No blocking content or layout issues were reported for the saved drafts. Preview your pages before publishing.</p>
     <?php endif; ?>
 
-    <section class="card table-card mb-4" id="builder-pages" aria-labelledby="builder-pages-heading">
+    <section class="card table-card mb-4" id="builder-pages" aria-labelledby="builder-pages-heading" tabindex="-1">
         <div class="card-body">
             <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
                 <h2 class="h5 mb-0" id="builder-pages-heading">Pages</h2>

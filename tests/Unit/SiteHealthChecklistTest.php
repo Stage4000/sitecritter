@@ -201,6 +201,27 @@ return [
         test_assert_same('failed', $checks[2]['state']);
         test_assert_same('/services/23#website', $checks[2]['action_url']);
     },
+    'Launch checklist opens saved Builder pages only for actionable publication states and enrolled access' => static function (): void {
+        $health = new SiteHealthChecklist();
+        $service = ['id'=>29,'service_type'=>'website_hosting','status'=>'active','builder_enabled'=>1,
+            'website'=>['id'=>3,'builder_enrolled'=>1,'published_at'=>null]];
+        foreach (['draft','failed','unpublished','publishing','queued','published','unrecognized'] as $state) {
+            $service['website']['publish_status'] = $state;
+            $check = $health->checks($service)[2];
+            $actionable = in_array($state, ['draft','failed','unpublished'], true);
+            test_assert_same('/services/29' . ($actionable ? '/builder#builder-pages' : '#website'), $check['action_url']);
+            test_assert_same($actionable ? 'Review pages in Builder' : 'Review website details', $check['action_label']);
+            test_assert_same('', $check['verified_at']);
+        }
+        $service['website']['publish_status'] = 'failed';
+        $service['builder_enabled'] = 0;
+        test_assert_same('/services/29#website', $health->checks($service)[2]['action_url']);
+        $service['builder_enabled'] = 1;
+        $service['website']['builder_enrolled'] = 0;
+        $check = $health->checks($service)[2];
+        test_assert_same('Website delivery', $check['title']);
+        test_assert_same('/services/29#website', $check['action_url']);
+    },
     'Site health records DNS checks and withdrawal without implying verified delivery' => static function (): void {
         $policy = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');

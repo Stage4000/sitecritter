@@ -147,8 +147,17 @@ final class SiteHealthChecklist
             if ($status === 'published' && $published !== null && $this->stale($published, $now, 86400)) {
                 $publishState = 'stale';
             }
+            $action = 'Review website details';
+            $destination = $base . '#website';
+            if (BuilderEnrollmentPolicy::allows($service) && in_array($status, ['draft', 'failed', 'unpublished'], true)) {
+                $action = 'Review pages in Builder';
+                $destination = $base . '/builder#builder-pages';
+                if ($status === 'failed') {
+                    $publishText = 'The saved publication reports a failure. Open Builder to review the pages and their quality checks before trying again.';
+                }
+            }
             $publicationTimeLabel = $status === 'unpublished' ? 'Withdrawal recorded' : 'Publication recorded';
-            $checks[] = $this->check($now, 'Publish state', $publishState, $publishText, null, 'Review website details', $base . '#website', $published, $publicationTimeLabel);
+            $checks[] = $this->check($now, 'Publish state', $publishState, $publishText, null, $action, $destination, $published, $publicationTimeLabel);
         }
 
         $backups = (array) ($service['backups'] ?? []);

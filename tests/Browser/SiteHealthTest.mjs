@@ -345,3 +345,37 @@ test('Saved service activity filters, pages and clears with native browser contr
     await Promise.all([page.waitForURL('https://health.example.test/services/10#service-activity'), page.getByRole('link', { name: 'Show all activity' }).press('Enter')]);
     assert.ok(await page.getByText('Nameserver check').isVisible());
 });
+
+for (const width of [320, 1280]) {
+    test(`Publication warning opens and focuses this site's Builder pages at ${width}px`, async t => {
+        const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+        t.after(() => browser.close());
+        const page = await browser.newPage({ viewport: { width, height: 900 }, javaScriptEnabled: false });
+        const documents = [];
+        await page.route('**/*', async route => {
+            const url = new URL(route.request().url());
+            assert.equal(url.origin, 'https://health.example.test');
+            assert.equal(route.request().method(), 'GET');
+            if (url.pathname.startsWith('/assets/')) return route.abort();
+            assert.ok(['/services/10', '/services/10/builder'].includes(url.pathname));
+            documents.push(url.pathname);
+            const fixture = url.pathname.endsWith('/builder') ? 'builder' : 'launch';
+            const result = spawnSync(process.env.PHP_BINARY || 'php',
+                [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), '10', '', fixture], { encoding: 'utf8' });
+            assert.equal(result.status, 0, result.stderr);
+            assert.equal(result.stderr, '');
+            return route.fulfill({ contentType: 'text/html', body: result.stdout.replace('</body>', `<style>${css}\n${appCss}\n${panelCss}</style></body>`) });
+        });
+        await page.goto('https://health.example.test/services/10');
+        await page.locator('.site-service-guidance summary').filter({ hasText: 'Review the launch checklist' }).press('Enter');
+        const reviewPages = page.getByRole('region', { name: 'Review first: Publish state' })
+            .getByRole('link', { name: 'Review pages in Builder', exact: true });
+        assert.equal(await reviewPages.getAttribute('href'), '/services/10/builder#builder-pages');
+        assert.ok((await reviewPages.boundingBox()).height >= 44);
+        await Promise.all([page.waitForURL('https://health.example.test/services/10/builder#builder-pages'), reviewPages.press('Enter')]);
+        const pages = page.getByRole('region', { name: 'Pages', exact: true });
+        assert.equal(await pages.evaluate(el => el === document.activeElement), true);
+        assert.equal(await pages.getByRole('link', { name: 'Create your first page', exact: true }).getAttribute('href'), '/services/10/builder/pages/create');
+        assert.deepEqual(documents, ['/services/10', '/services/10/builder']);
+    });
+}
