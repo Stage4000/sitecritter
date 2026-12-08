@@ -44,6 +44,7 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/connection/challenge/{challengeId}' && !isHtmlRoute(r)));
     assert.ok(actual.views.includes('customer/site-connection'));
     assert.ok(actual.views.includes('customer/site-connection-unavailable'));
+    assert.ok(actual.views.includes('customer/site-connection-record'));
     for (const route of ['/store/{publicationKey}', '/store/{publicationKey}/list', '/store/{publicationKey}/products/{productId}', '/services/{id}/store/publication', '/services/{id}/store/publication/preview']) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));
     }

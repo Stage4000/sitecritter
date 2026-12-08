@@ -13,15 +13,14 @@ final class SiteConnectionSummary
      */
     public static function details(array $observation): array
     {
-        $hostname = $observation['hostname'] ?? null;
+        $hostname = is_string($observation['hostname'] ?? null) ? $observation['hostname'] : '';
         $steps = [];
         foreach ([
             'dns' => ['Public DNS', 'Review the primary domain setup and nameservers.', '#domains'],
             'tls' => ['HTTPS connection', 'Review the certificate and hostname in HTTPS details.', '#ssl'],
             'content' => ['Verification file', 'Review the current file instructions and make the file directly available over HTTPS.', '/connection#connection-file-instructions'],
         ] as $kind => [$label, $next, $anchor]) {
-            $part = $observation[$kind] ?? [];
-            $state = is_array($part) ? ($part['state'] ?? null) : null;
+            $state = self::stepState($observation[$kind] ?? null);
             $steps[] = [
                 'label' => $label,
                 'status' => match ($state) {
@@ -35,7 +34,7 @@ final class SiteConnectionSummary
             ];
         }
         return [
-            'hostname' => is_string($hostname) && preg_match('/\A[a-z0-9.-]{1,253}\z/D', $hostname) === 1 ? $hostname : 'Unavailable',
+            'hostname' => preg_match('/\A[a-z0-9.-]{1,253}\z/D', $hostname) === 1 ? $hostname : 'Unavailable',
             'recorded' => self::time($observation['completedAt'] ?? null),
             'prior' => ($observation['matchesCurrentTarget'] ?? false) !== true,
             'stale' => ($observation['isStale'] ?? false) === true,
@@ -67,6 +66,14 @@ final class SiteConnectionSummary
             }
         }
         return implode("\n", $lines) . "\n";
+    }
+
+    private static function stepState(mixed $part): string
+    {
+        if (!is_array($part) || !is_string($part['state'] ?? null)) {
+            return '';
+        }
+        return $part['state'];
     }
 
     private static function time(mixed $value): string
