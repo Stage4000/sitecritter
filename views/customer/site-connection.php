@@ -115,6 +115,24 @@ $connectionShowObservation = static function (array $observation, bool $detail =
         <section class="connection-panel" aria-labelledby="connection-latest-heading">
             <h2 id="connection-latest-heading">Latest recorded check</h2>
             <?php $connectionShowObservation($connectionLatest); ?>
+            <?php $comparison = $connectionWorkspace['comparison'] ?? null; ?>
+            <?php if ($comparison !== null): ?>
+                <section class="connection-notice" aria-labelledby="connection-comparison-heading">
+                    <h3 id="connection-comparison-heading">What changed since the previous check?</h3>
+                    <p>Compared with saved check #<?= (int) $comparison['previousId'] ?> at <?= e($connectionTime($comparison['previousAt'])) ?> for the same website and verification file. These are saved observations, not a live status.</p>
+                    <?php if ($comparison['changes'] === []): ?>
+                        <p>No result changed.</p>
+                    <?php else: ?>
+                        <ul>
+                            <?php foreach (['dns'=>'Public DNS', 'tls'=>'HTTPS connection', 'content'=>'Verification file'] as $step => $label): ?>
+                                <?php if (isset($comparison['changes'][$step])): $change = $comparison['changes'][$step]; ?>
+                                    <li><strong><?= e($label) ?>:</strong> <?= e($connectionStates[$change['from']]) ?> to <?= e($connectionStates[$change['to']]) ?></li>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                </section>
+            <?php endif; ?>
             <?php if ($connectionLatest['completedAt'] !== null): ?>
                 <p class="connection-muted">Need help? Share a summary of the saved results with someone you trust. It does not include your verification file.</p>
                 <a class="btn btn-outline-primary" href="<?= e($connectionPath . '?summary_check=' . (int) $connectionLatest['id']) ?>">Download connection summary</a>

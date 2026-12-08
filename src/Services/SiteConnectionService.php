@@ -124,14 +124,22 @@ final class SiteConnectionService
                 . ($before === null ? '' : ' AND id<?') . ' ORDER BY id DESC LIMIT 21', $before === null ? [$service,$customer] : [$service,$customer,$before])->fetchAll(PDO::FETCH_ASSOC);
             $nextBefore = count($history)>20 ? (int)$history[19]['id'] : null;
             $history = array_map(fn (array $row): array => $this->observation($row,$scope['binding'],$head),array_slice($history,0,20));
-            $latestRow = $this->row('SELECT * FROM site_connection_operations WHERE service_id=? AND customer_id=? AND operation=\'check\' AND state=\'completed\' AND observation_json IS NOT NULL AND target_binding=? AND challenge_id=? ORDER BY id DESC LIMIT 1',
-                [$service,$customer,$scope['binding'],$matching ? $head['challenge_id'] : '']);
+            $finished = $matching ? $this->query(
+                "SELECT * FROM site_connection_operations WHERE service_id=? AND customer_id=?
+                 AND operation='check' AND state='completed' AND completed_at IS NOT NULL AND observation_json IS NOT NULL
+                 AND target_binding=? AND challenge_id=? AND challenge_version=? AND domain_id=? AND hostname=?
+                 ORDER BY id DESC LIMIT 2",
+                [$service,$customer,$scope['binding'],$head['challenge_id'],$head['challenge_version'],$head['domain_id'],$head['hostname']]
+            )->fetchAll(PDO::FETCH_ASSOC) : [];
+            $latest = isset($finished[0]) ? $this->observation($finished[0],$scope['binding'],$head) : null;
+            $comparison = $scope['blocked'] === null && $active === null && count($finished) === 2
+                ? $this->compareFinishedChecks($finished[0], $finished[1], $scope['binding'], $head, $now) : null;
             return ['service'=>['id'=>$service,'name'=>$scope['service']['name'],'status'=>$scope['service']['status']],
                 'website'=>$scope['website'],'revision'=>$head === null ? 0 : (int)$head['revision'],
                 'targetBinding'=>$scope['binding'],'target'=>$scope['target'],
                 'canPrepare'=>$scope['blocked']===null,'canCheck'=>$blocked===null,'blockedReason'=>$blocked,
                 'nextCheckAt'=>$next===null ? null : $this->utc($next),'challenge'=>$challenge,'activeCheck'=>$active,
-                'latest'=>$latestRow===null ? null : $this->observation($latestRow,$scope['binding'],$head),
+                'latest'=>$latest,'comparison'=>$comparison,
                 'history'=>$history,'nextBefore'=>$nextBefore];
         });
     }
@@ -359,6 +367,34 @@ final class SiteConnectionService
             'matchesCurrentTarget'=>hash_equals($row['target_binding'],$binding) && $head!==null && hash_equals($row['challenge_id'],$head['challenge_id']),
             'isStale'=>$row['observation_json']!==null && $row['completed_at']<$this->offset(-900)]+$observation;
     }
+    /**
+     * @param array<mixed> $latest
+     * @param array<mixed> $previous
+     * @param array<mixed>|null $head
+     * @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>}|null
+     */
+    private function compareFinishedChecks(array $latest, array $previous, string $binding, ?array $head, string $now): ?array
+    {
+        $previousTime = $previous['completed_at'] ?? null;
+        $latestTime = $latest['completed_at'] ?? null;
+        if (!$this->storedPositive($previous['id'] ?? null) || !is_string($previousTime) || !is_string($latestTime)
+            || !$this->storedTime($previousTime) || !$this->storedTime($latestTime)
+            || $previousTime > $latestTime || $latestTime > $now) {
+            return null;
+        }
+
+        $before = $this->observation($previous, $binding, $head);
+        $after = $this->observation($latest, $binding, $head);
+        $changes = [];
+        foreach (['dns','tls','content'] as $step) {
+            $from = $before[$step]['state'] ?? null;
+            $to = $after[$step]['state'] ?? null;
+            if (!is_string($from) || !is_string($to)) { return null; }
+            if ($from !== $to) { $changes[$step] = ['from'=>$from,'to'=>$to]; }
+        }
+        return ['previousId'=>(int)$previous['id'],'previousAt'=>$this->utc($previousTime),'changes'=>$changes];
+    }
+
     /** @param array<mixed> $value */
     private function outcome(array $value):string
     {
