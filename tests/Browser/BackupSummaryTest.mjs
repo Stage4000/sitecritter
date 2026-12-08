@@ -242,7 +242,8 @@ for (const width of [320, 1280]) {
             assert.equal(request.method(), 'GET');
             if (url.pathname === '/services/10') {
                 const php = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./backup-summary-fixture.php', import.meta.url)),
-                    'paged', url.searchParams.get('backup_reference') ?? '', url.searchParams.get('restore_reference') ?? '', url.searchParams.get('backup_page') ?? ''], {encoding: 'utf8'});
+                    'paged', url.searchParams.get('backup_reference') ?? '', url.searchParams.get('restore_reference') ?? '', url.searchParams.get('backup_page') ?? '',
+                    url.searchParams.get('backup_status') ?? ''], {encoding: 'utf8'});
                 assert.equal(php.status, 0, php.stderr);
                 assert.equal(php.stderr, '');
                 return route.fulfill({contentType: 'text/html', body: php.stdout});
@@ -279,6 +280,25 @@ for (const width of [320, 1280]) {
         assert.equal(await nav.getByRole('link', {name: 'Older backups'}).count(), 0);
         await page.goto(origin + '/services/10?backup_page%5B%5D=2');
         assert.equal(await status.textContent(), 'Showing backups 1–10 of 23. Page 1 of 3.');
+        const filters=page.getByRole('form',{name:'Filter backup history'});
+        await filters.getByLabel('Backup status').selectOption('failed');
+        await Promise.all([page.waitForURL('**/services/10?backup_status=failed#backup-history'),filters.getByRole('button',{name:'Filter backups'}).press('Enter')]);
+        assert.equal(await filters.getByLabel('Backup status').inputValue(),'failed');
+        assert.equal(await status.textContent(),'Showing backups 1–10 of 19. Page 1 of 2.');
+        await Promise.all([page.waitForURL('**/services/10?backup_status=failed&backup_page=2#backup-history'),nav.getByRole('link',{name:'Older backups'}).press('Enter')]);
+        assert.equal(await records.count(),9);
+        const completed=page.getByRole('link',{name:'View last completed backup (#41)'});
+        assert.equal(await completed.getAttribute('href'),'/services/10?backup_reference=41#backup-record-41');
+        await Promise.all([page.waitForURL('**/services/10?backup_reference=41#backup-record-41'),completed.press('Enter')]);
+        await page.locator('#backup-record-41:focus').waitFor({state:'visible'});
+        assert.equal(await records.count(),1);
+        await page.goto(origin+'/services/10?backup_status=pending#backup-history');
+        assert.equal(await records.count(),0);
+        assert.equal(await page.getByText('No saved backups match this status.').count(),1);
+        await page.goto(origin+'/services/10?backup_status=PRIVATE_BAD_STATUS#backup-history');
+        assert.equal(await records.count(),10);
+        assert.equal(await page.getByText(/That backup status isn’t available/).count(),1);
+        assert.ok(!(await page.locator('main').textContent()).includes('PRIVATE_BAD_STATUS'));
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     });
 }
