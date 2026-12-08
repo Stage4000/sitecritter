@@ -63,8 +63,8 @@ final class SiteConnectionService
 
             $summary = ['id'=>$recordId, 'completedAt'=>$result['completedAt'], 'stale'=>$result['isStale'],
                 'dns'=>$result['dns']['state'], 'tls'=>$result['tls']['state'], 'content'=>$result['content']['state']];
-            $expiry = $result['tlsExpiresAt'] ?? null;
-            if ($summary['tls'] === 'passed' && is_string($expiry)) {
+            if ($summary['tls'] === 'passed' && is_string($result['tlsExpiresAt'] ?? null)) {
+                $expiry = $result['tlsExpiresAt'];
                 $summary['tlsExpiresAt'] = $expiry;
                 $summary['tlsExpiryAttention'] = !$summary['stale'] && $expiry <= $this->utc($this->offset(86400));
             }
