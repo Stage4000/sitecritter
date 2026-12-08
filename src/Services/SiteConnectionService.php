@@ -157,7 +157,7 @@ final class SiteConnectionService
         });
     }
 
-    /** @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>} */
+    /** @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>,certificateExpiryChange:?array{from:string,to:string}} */
     public function selectedComparison(int $customer,int $service,int $actor,int $latest,int $earlier):array
     {
         if ($earlier < 1 || $latest <= $earlier) { throw new SiteConnectionNotFound(); }
@@ -409,7 +409,7 @@ final class SiteConnectionService
      * @param array<mixed> $latest
      * @param array<mixed> $previous
      * @param array<mixed>|null $head
-     * @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>}|null
+     * @return array{previousId:int,previousAt:string,changes:array<string,array{from:string,to:string}>,certificateExpiryChange:?array{from:string,to:string}}|null
      */
     private function compareFinishedChecks(array $latest, array $previous, string $binding, ?array $head, string $now): ?array
     {
@@ -430,7 +430,12 @@ final class SiteConnectionService
             if (!is_string($from) || !is_string($to)) { return null; }
             if ($from !== $to) { $changes[$step] = ['from'=>$from,'to'=>$to]; }
         }
-        return ['previousId'=>(int)$previous['id'],'previousAt'=>$this->utc($previousTime),'changes'=>$changes];
+        $earlierExpiry = $before['tlsExpiresAt'] ?? null;
+        $latestExpiry = $after['tlsExpiresAt'] ?? null;
+        $expiryChange = is_string($earlierExpiry) && is_string($latestExpiry) && $earlierExpiry !== $latestExpiry
+            ? ['from'=>$earlierExpiry,'to'=>$latestExpiry] : null;
+        return ['previousId'=>(int)$previous['id'],'previousAt'=>$this->utc($previousTime),'changes'=>$changes,
+            'certificateExpiryChange'=>$expiryChange];
     }
 
     /** @param array<mixed> $value */

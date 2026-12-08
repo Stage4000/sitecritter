@@ -188,6 +188,23 @@ return [
             test_assert_same(null,$f->workspace()['comparison']);
         } finally {$f->close();}
     },
+    'Connection comparison reports certificate expiry changes only with two validated dates' => static function (): void {
+        $f=new SiteConnectionFixture();
+        try {
+            $f->prepare(); $f->observer->mode('passed');
+            $f->observer->result['tlsExpiresAt']='2027-01-01T12:34:56Z'; $old=$f->check()['id'];
+            $f->advance(61); $f->check();
+            test_assert_same(null,$f->workspace()['comparison']['certificateExpiryChange']);
+            $f->advance(61); $f->observer->result['tlsExpiresAt']='2027-02-01T12:34:56Z'; $latest=$f->check()['id'];
+            $change=['from'=>'2027-01-01T12:34:56Z','to'=>'2027-02-01T12:34:56Z'];
+            test_assert_same([],$f->workspace()['comparison']['changes']);
+            test_assert_same($change,$f->workspace()['comparison']['certificateExpiryChange']);
+            test_assert_same($change,$f->service()->selectedComparison(1,10,1,$latest,$old)['certificateExpiryChange']);
+            $f->advance(61); $f->observer->mode('passed'); $f->check();
+            test_assert_same(null,$f->workspace()['comparison']['certificateExpiryChange']);
+            test_assert_same(4,$f->observer->calls);
+        } finally {$f->close();}
+    },
     'A selected comparison accepts only an older completed check for the same owner, address and verification file' => static function (): void {
         $f=new SiteConnectionFixture();
         try {

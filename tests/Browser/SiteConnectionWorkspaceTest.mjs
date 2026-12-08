@@ -159,7 +159,7 @@ test('Compare an older saved check with the latest result without running anothe
     const latest=page.getByRole('region',{name:'Latest recorded check',exact:true});
     const summary=latest.getByRole('link',{name:'Download connection summary',exact:true});
     let previousPath=null;
-    for(const mode of ['redirect','passed','passed']){
+    for(const mode of ['redirect','passed','passed-renewed']){
         await call({op:'observer',mode});
         if(previousPath!==null){await call({op:'advance',seconds:61});await page.goto(origin+path);}
         await activate(page,page.getByRole('button',{name:'Run check',exact:true}));
@@ -173,7 +173,10 @@ test('Compare an older saved check with the latest result without running anothe
         previousPath=currentPath;
     }
     const regular=latest.getByRole('region',{name:'What changed since the previous check?',exact:true});
-    assert.match(await regular.innerText(),/No result changed[.]/);
+    const expiry=regular.getByRole('listitem').filter({hasText:'Observed HTTPS certificate expiry'});
+    assert.deepEqual(await expiry.locator('time').evaluateAll(times=>times.map(time=>time.dateTime)),['2027-01-01T12:34:56Z','2027-02-01T12:34:56Z']);
+    assert.match(await expiry.innerText(),/dates alone do not confirm renewal/);
+    assert.doesNotMatch(await regular.innerText(),/No result changed[.]/);
     const history=page.locator('#connection-history');
     await activate(page,history.locator(':scope > summary'));
     const earlier=history.locator('.connection-history-entry').filter({hasText:'Observation needs attention'});
@@ -188,6 +191,7 @@ test('Compare an older saved check with the latest result without running anothe
     assert.equal(await selected.evaluate(el=>el===document.activeElement),true);
     assert.match(await selected.getByRole('listitem').innerText(),/Verification file:\s+Needs attention to Passed/);
     assert.match(await selected.innerText(),/saved observations, not a live status/);
+    assert.doesNotMatch(await selected.innerText(),/Observed HTTPS certificate expiry/);
     assert.deepEqual(await call({op:'state'}),prior);
     assert.equal(requests.filter(x=>x.method==='POST').length,posts);
     const rejected=await page.request.get(origin+path+'?compare_check=1');
