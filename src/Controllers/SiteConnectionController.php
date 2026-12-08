@@ -40,7 +40,13 @@ final class SiteConnectionController
             }
             $before = $request->input('before');
             $before = $before === null || $before === '' ? null : $this->number($before, 1);
-            return $this->screen($this->service()->workspace(...[...$scope, $before]), historyOpen: $before !== null || $request->input('history') === '1');
+            $currentHistory = match ($request->input('history_scope')) {
+                null, '' => false,
+                'current' => true,
+                default => throw new InvalidArgumentException(),
+            };
+            return $this->screen($this->service()->workspace(...[...$scope, $before, $currentHistory]),
+                historyOpen: $before !== null || $currentHistory || $request->input('history') === '1');
         } catch (Throwable $error) {
             return $this->unavailable($this->status($error));
         }
@@ -138,7 +144,7 @@ final class SiteConnectionController
 
     private function service(): SiteConnectionService { return $this->connection ?? new SiteConnectionService($this->app); }
 
-    /** @param array<string,mixed> $workspace */
+    /** @param array<array-key,mixed> $workspace */
     private function screen(array $workspace, int $status = 200, ?string $notice = null, bool $paused = false, bool $historyOpen = false): Response
     {
         return new Response($this->app->view()->render('customer/site-connection', ['connectionWorkspace' => $workspace, 'connectionNotice' => $notice, 'connectionPaused' => $paused, 'connectionHistoryOpen' => $historyOpen]), $status, self::HEADERS + ['Content-Type' => 'text/html; charset=utf-8']);
