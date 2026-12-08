@@ -25,7 +25,7 @@ final class SiteConnectionService
      * by showing an older success.
      *
      * @psalm-api Called by the routed customer website detail screen.
-     * @return array{id:int,completedAt:string,stale:bool,dns:string,tls:string,content:string}|null
+     * @return array{id:int,completedAt:string,stale:bool,dns:string,tls:string,content:string,tlsExpiresAt?:string,tlsExpiryAttention?:bool}|null
      */
     public function launchObservation(int $customer, int $service, int $actor): ?array
     {
@@ -61,8 +61,14 @@ final class SiteConnectionService
                 return null;
             }
 
-            return ['id'=>$recordId, 'completedAt'=>$result['completedAt'], 'stale'=>$result['isStale'],
+            $summary = ['id'=>$recordId, 'completedAt'=>$result['completedAt'], 'stale'=>$result['isStale'],
                 'dns'=>$result['dns']['state'], 'tls'=>$result['tls']['state'], 'content'=>$result['content']['state']];
+            if ($summary['tls'] === 'passed' && is_string($result['tlsExpiresAt'] ?? null)) {
+                $expiry = $result['tlsExpiresAt'];
+                $summary['tlsExpiresAt'] = $expiry;
+                $summary['tlsExpiryAttention'] = !$summary['stale'] && $expiry <= $this->utc($this->offset(86400));
+            }
+            return $summary;
         });
     }
 
