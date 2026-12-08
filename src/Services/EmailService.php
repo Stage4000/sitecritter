@@ -478,6 +478,7 @@ class EmailService
 
     /**
      * @param array<mixed> $job
+     * @psalm-api Called by the queue worker entry point outside the application scan.
      */
     public function handleMailboxProvision(array $job): void
     {
@@ -505,11 +506,6 @@ class EmailService
         }
         $serviceId = (int) $mailbox['service_id'];
         $eligible = "id = :id AND service_id = :service_id AND provisioned_at IS NULL AND status IN ('queued', 'failed')";
-        $mailRoot = rtrim((string) $this->app->config('paths.mail'), '/\\');
-        $domainPath = $mailRoot . '/service-' . $mailbox['service_id'] . '/domains/' . $mailbox['domain_name'];
-        $mailboxPath = $domainPath . '/mailboxes/' . $mailbox['local_part'];
-        $maildir = $mailboxPath . '/Maildir';
-
         if (!$pdo->beginTransaction()) {
             throw new RuntimeException('Mailbox provisioning transaction could not begin.');
         }
@@ -521,6 +517,8 @@ class EmailService
                 throw new RuntimeException('Email service is no longer available for provisioning.');
             }
 
+            $mailboxPath = $this->provisioningPath($serviceId, $mailbox);
+            $maildir = $mailboxPath . '/Maildir';
             $update = $pdo->prepare(
                 'UPDATE mailboxes
                  SET mailbox_path = :mailbox_path,
@@ -612,6 +610,27 @@ class EmailService
 
             throw $throwable;
         }
+    }
+
+    /**
+     * Combine the installation's absolute local root with an exact, validated mailbox identity.
+     *
+     * @param array<mixed> $mailbox
+     * @psalm-taint-escape file
+     */
+    private function provisioningPath(int $serviceId, array $mailbox): string
+    {
+        $root = rtrim((string) $this->app->config('paths.mail'), '/');
+        $local = $mailbox['local_part'] ?? null;
+        $domain = $mailbox['domain_name'] ?? null;
+        $address = is_string($local) ? BusinessEmailAddress::localAddress($local, $domain) : null;
+        if ($serviceId < 1 || $address === null || $address !== ($mailbox['email_address'] ?? null)
+            || !is_string($domain) || !is_string($local) || !str_starts_with($root, '/')
+            || preg_match('~(?:^|/)\.\.?(/|$)|[\x00-\x1F\x7F\\\\]~', $root) !== 0) {
+            throw new RuntimeException('Mailbox storage requires a valid saved address and local directory.');
+        }
+
+        return $root . '/service-' . $serviceId . '/domains/' . $domain . '/mailboxes/' . $local;
     }
 
     private static function commitMailboxProvisioning(PDO $pdo): void

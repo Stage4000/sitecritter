@@ -256,6 +256,24 @@ try {
     test_assert_same('active', $getMailbox($legacyId)['status']);
     test_assert_same([2, 2, 2], $completed());
     echo "[PASS] First provisioning rolls back on audit failure; retry respects the service hold and can release it\n";
+
+    $otherMailbox = (int)$rows[1][0];
+    $savedOther = $getMailbox($otherMailbox);
+    $setIdentity = $pdo->prepare('UPDATE mailboxes SET email_address=? WHERE id=?');
+    $setIdentity->execute(['unrelated@beta.example', $otherMailbox]);
+    $otherJob = ['payload' => ['mailbox_id' => $otherMailbox]];
+    test_assert_throws(fn () => $fixture->email()->handleMailboxProvision($otherJob), RuntimeException::class, 'valid saved address');
+    $refused = $getMailbox($otherMailbox);
+    test_assert_same('failed', $refused['status']);
+    test_assert_same(null, $refused['mailbox_path']);
+    test_assert_same(null, $refused['provisioned_at']);
+    test_assert_same(false, is_dir($mailRoot . '/service-22'));
+    test_assert_same([2, 2, 2], $completed());
+    $setIdentity->execute([$savedOther['email_address'], $otherMailbox]);
+    $fixture->email()->handleMailboxProvision($otherJob);
+    test_assert_same('active', $getMailbox($otherMailbox)['status']);
+    test_assert_same([3, 3, 3], $completed());
+    echo "[PASS] Stored address must match the intended mailbox before local storage is created\n";
 } finally {
     if ($gate instanceof PDO && $gate->inTransaction()) { $gate->rollBack(); }
     foreach ($children as [$process,$out,$err]) {
