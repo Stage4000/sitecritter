@@ -21,6 +21,13 @@ final class SiteHealthChecklist
         $primaryDomains = $this->primaryDomains($savedDomains);
         $ambiguousPrimary = count($primaryDomains) > 1;
         $domain = count($primaryDomains) === 1 ? $primaryDomains[0] : null;
+        $domainId = CustomerSupportGrants::id($domain['id'] ?? null);
+        $exactWebsiteRecord = ($service['service_type'] ?? null) === 'website_hosting';
+        $domainAnchor = match (true) {
+            $savedDomains === [] => '#primary-domain',
+            $exactWebsiteRecord && $domainId !== null => '#connected-domain-' . $domainId,
+            default => '#domains',
+        };
         $checked = $this->time($domain['delegation_checked_at'] ?? null, $now);
         $dnsState = $ambiguousPrimary ? 'pending' : 'unknown';
         $dnsText = match (true) {
@@ -53,9 +60,10 @@ final class SiteHealthChecklist
         }
         $checks = [$this->check($now, 'Domain and DNS', $dnsState, $dnsText, null,
             $savedDomains === [] ? 'Connect a domain' : 'Review domain setup',
-            $base . ($savedDomains === [] ? '#primary-domain' : '#domains'), $checked, 'Last delegation check')];
+            $base . $domainAnchor, $checked, 'Last delegation check')];
 
-        $certificates = array_values(array_filter((array) ($service['certificates'] ?? []), static fn (array $c): bool => $domain !== null && (int) ($c['domain_id'] ?? 0) === (int) ($domain['id'] ?? 0)));
+        $certificates = array_values(array_filter((array) ($service['certificates'] ?? []), static fn (mixed $c): bool =>
+            $domainId !== null && is_array($c) && CustomerSupportGrants::id($c['domain_id'] ?? null) === $domainId));
         $certificate = $certificates[0] ?? [];
         $issuer = CertificateEvidence::issuer($certificate['provider'] ?? null);
         $issued = $issuer === 'issued' ? $this->time($certificate['issued_at'] ?? null, $now) : null;
@@ -78,7 +86,9 @@ final class SiteHealthChecklist
             $sslState = $this->stale($issued, $now, 86400) ? 'stale' : 'unknown';
             $sslText = 'Certificate issuance is recorded. A live HTTPS connection has not been verified.';
         }
-        $checks[] = $this->check($now, 'HTTPS', $sslState, $sslText, null, 'Review SSL details', $base . '#ssl', $issued, 'Certificate issued');
+        $certificateId = CustomerSupportGrants::id($certificate['id'] ?? null);
+        $certificateAnchor = $exactWebsiteRecord && $certificateId !== null ? '#saved-certificate-' . $certificateId : '#ssl';
+        $checks[] = $this->check($now, 'HTTPS', $sslState, $sslText, null, 'Review SSL details', $base . $certificateAnchor, $issued, 'Certificate issued');
 
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         // Saved content ownership does not depend on the current plan's Builder access.
