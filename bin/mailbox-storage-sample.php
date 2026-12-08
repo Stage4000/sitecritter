@@ -8,10 +8,11 @@ if (getenv('SITECRITTER_PRIVATE_MAIL_STORAGE_IMPORT') !== '1') {
     fwrite(STDERR,"The private mailbox storage importer is disabled.\n"); exit(78);
 }
 
-$mode = $argv[1] ?? '';
-$mailbox = filter_var($argv[2] ?? null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
-if (($mode !== '--binding' || count($argv)!==3 || $mailbox===false)
-    && ($mode !== '--record' || count($argv)!==2)) {
+$arguments = $argv ?? [];
+$mode = $arguments[1] ?? '';
+$mailbox = filter_var($arguments[2] ?? null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+if (($mode !== '--binding' || count($arguments)!==3 || $mailbox===false)
+    && ($mode !== '--record' || count($arguments)!==2)) {
     fwrite(STDERR,"Use --binding MAILBOX_ID or --record with one measurement on stdin.\n"); exit(64);
 }
 $dsn = getenv('SITECRITTER_PILOT_MAIL_STORAGE_DSN');
