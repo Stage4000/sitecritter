@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use DateTimeImmutable;
 use RuntimeException;
 
 class AcmeDnsCertificateService
@@ -142,14 +141,14 @@ class AcmeDnsCertificateService
         }
 
         $paths = $this->extractPathMetadata($result['stdout'], $result['stderr'], $commonName);
-        $expiresAt = $this->detectCertificateExpiry((string) $paths['fullchain_path']);
+        $validity = $this->certificateValidity($paths['fullchain_path']);
 
         return [
             'provider' => $this->providerName(),
             'common_name' => $commonName,
             'domains' => $domains,
-            'issued_at' => (new DateTimeImmutable('now'))->format('Y-m-d H:i:s'),
-            'expires_at' => $expiresAt,
+            'issued_at' => $validity['issued_at'],
+            'expires_at' => $validity['expires_at'],
             'certificate_path' => $paths['certificate_path'],
             'fullchain_path' => $paths['fullchain_path'],
             'private_key_path' => $paths['private_key_path'],
@@ -258,34 +257,25 @@ class AcmeDnsCertificateService
         return trim((string) ($matches[1] ?? ''));
     }
 
-    private function detectCertificateExpiry(string $fullchainPath): string
+    /** @return array{issued_at: string, expires_at: string} */
+    private function certificateValidity(string $fullchainPath): array
     {
-        $default = (new DateTimeImmutable('+90 days'))->format('Y-m-d H:i:s');
-
-        if (!is_file($fullchainPath)) {
-            return $default;
+        $maxBytes = 131072;
+        $content = is_file($fullchainPath) ? @file_get_contents($fullchainPath, false, null, 0, $maxBytes + 1) : false;
+        if (!is_string($content) || strlen($content) > $maxBytes
+            || preg_match('/\A-----BEGIN CERTIFICATE-----\R[A-Za-z0-9+\/=\r\n]+-----END CERTIFICATE-----/', ltrim($content), $leaf) !== 1
+            || !function_exists('openssl_x509_parse')) {
+            throw new RuntimeException('Certbot certificate validity could not be verified.');
         }
-
-        $content = @file_get_contents($fullchainPath);
-        if (!is_string($content) || trim($content) === '') {
-            return $default;
+        // Certbot writes the leaf first. A later valid issuer certificate cannot stand in for it.
+        $parsed = @openssl_x509_parse($leaf[0]);
+        $from = is_array($parsed) ? ($parsed['validFrom_time_t'] ?? null) : null;
+        $to = is_array($parsed) ? ($parsed['validTo_time_t'] ?? null) : null;
+        $now = time();
+        if (!is_int($from) || !is_int($to) || $from > $now || $to <= $now || $to <= $from) {
+            throw new RuntimeException('Certbot certificate validity could not be verified.');
         }
-
-        if (!function_exists('openssl_x509_parse')) {
-            return $default;
-        }
-
-        $parsed = @openssl_x509_parse($content);
-        if (!is_array($parsed)) {
-            return $default;
-        }
-
-        $validTo = $parsed['validTo_time_t'] ?? null;
-        if (!is_int($validTo)) {
-            return $default;
-        }
-
-        return gmdate('Y-m-d H:i:s', $validTo);
+        return ['issued_at' => gmdate('Y-m-d H:i:s', $from), 'expires_at' => gmdate('Y-m-d H:i:s', $to)];
     }
 
     private function normalizeDomain(string $domainName): string

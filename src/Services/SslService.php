@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Application;
+use App\Support\SavedTimestamp;
 use DateTimeImmutable;
 use PDO;
 use RuntimeException;
@@ -247,9 +248,15 @@ class SslService
         $pdo = $this->app->db()->pdo();
         $policy = new CertificateRenewalPolicy();
         $material = $this->issueCertificateMaterial($certificate, $renewal);
-        $issuedAt = (string) ($material['issued_at'] ?? date('Y-m-d H:i:s'));
-        $expiresAt = (string) ($material['expires_at'] ?? (new DateTimeImmutable('+90 days'))->format('Y-m-d H:i:s'));
-        $provider = (string) ($material['provider'] ?? $this->certificateProvider());
+        $issuedAt = $material['issued_at'] ?? null;
+        $expiresAt = $material['expires_at'] ?? null;
+        $provider = $this->certificateProvider();
+        $issuedTime = SavedTimestamp::parse($issuedAt);
+        $expiryTime = SavedTimestamp::parse($expiresAt);
+        if (($material['provider'] ?? null) !== $provider || $issuedTime === null || $expiryTime === null
+            || $expiryTime <= $issuedTime) {
+            throw new RuntimeException('Certificate validity evidence is missing or invalid.');
+        }
 
         if (!$pdo->beginTransaction()) {
             throw new RuntimeException('Certificate publication could not start.');

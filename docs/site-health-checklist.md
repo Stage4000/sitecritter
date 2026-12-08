@@ -72,3 +72,14 @@ results during a newer unsettled attempt or a service hold. The overview reads
 saved state only. It does not run another check, display any proof or raw
 diagnostic data, or change the existing Site Health status badges or launch
 gates. Use the same site's connection workspace for detail or a new check.
+
+## Real certificate record validity
+
+The Certbot worker records its leaf certificate’s start and expiry in UTC.
+A successful Certbot exit alone does not mark an HTTPS request active or a
+renewal complete. If the leaf is missing, unreadable, invalid, expired or not
+yet valid, the job can be investigated without replacing the saved active
+certificate record or claiming a new expiry. Initial requests remain pending.
+The worker must be able to read the public certificate chain and its path;
+this check does not read private keys. Treat the dates as saved evidence,
+not as a test of what the public website is currently serving.
