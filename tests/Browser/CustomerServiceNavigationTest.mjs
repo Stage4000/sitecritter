@@ -466,7 +466,10 @@ test('dashboard status takes owners straight to matching websites and keeps invo
     assert.equal(new URL(await setup.getAttribute('href'), origin).href,setupTarget);
     await Promise.all([page.waitForURL(setupTarget,{waitUntil:'domcontentloaded'}),setup.press('Enter')]);
     assert.equal(await websites.getByRole('article',{name:'New website',exact:true}).count(),1);
-    await follow(page,status.getByRole('link',{name:'All websites',exact:true}),origin+'/dashboard?invoice_search=44#websites');
+    const allSites=status.getByRole('link',{name:'All websites',exact:true});
+    const allTarget=origin+'/dashboard?invoice_search=44#websites';
+    assert.equal(new URL(await allSites.getAttribute('href'), origin).href,allTarget);
+    await Promise.all([page.waitForURL(allTarget,{waitUntil:'domcontentloaded'}),allSites.press('Enter')]);
     assert.equal(await websites.getByRole('article').count(),3);
     await fits(page);
 });
