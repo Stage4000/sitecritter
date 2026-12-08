@@ -25,7 +25,7 @@ return [
             statistics_saved_days_schema($db);
             statistics_saved_day($db,'2026-10-01',0,0,'2026-10-02 00:00:00');
             statistics_saved_day($db,'2026-09-30',12,7,'2026-10-01 00:00:00');
-            statistics_saved_day($db,'2026-10-01',99119,12,'2026-10-02 00:00:00',10,2);
+            statistics_saved_day($db,'2026-10-01',99119,12,'2026-10-03 01:02:03',10,2);
             statistics_saved_day($db,'2026-10-01',88118,12,'2026-10-02 08:00:00',10,1,20,'America/Los_Angeles');
             $before = $db->query('SELECT total_changes()')->fetchColumn();
             $db->exec('PRAGMA query_only=ON');
@@ -36,7 +36,9 @@ return [
             foreach (['12 fewer vs previous period','7 fewer vs previous period','This pilot saves only daily totals','Sampling: Not supplied'] as $text) {
                 test_assert_true(str_contains($res['body'],$text),$text);
             }
-            foreach (['99,119','88,118','No eligible page views','None in this contract'] as $text) {
+            test_assert_true(str_contains($res['body'], '<time datetime="2026-10-02T00:00:00Z">02 Oct 2026 00:00:00 UTC</time>'));
+            test_assert_true(str_contains($res['body'], '<time datetime="2026-10-01T00:00:00Z">01 Oct 2026 00:00:00 UTC</time>'));
+            foreach (['2026-10-03T01:02:03Z','99,119','88,118','No eligible page views','None in this contract'] as $text) {
                 test_assert_true(!str_contains($res['body'],$text),$text);
             }
             $fixture->actor = 2;
