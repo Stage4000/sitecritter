@@ -806,6 +806,7 @@ class AdminController
         return $this->app->redirect('/admin/services/' . $request->route('id'));
     }
 
+    /** @psalm-api HTTP GET route registered in bootstrap/app.php. */
     public function jobs(Request $request): Response
     {
         $guard = $this->requireAdmin();
