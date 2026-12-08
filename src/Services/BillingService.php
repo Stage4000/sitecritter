@@ -1304,7 +1304,7 @@ class BillingService
     private function markInvoicesOverdue(): void
     {
         $pdo = $this->app->db()->pdo();
-        $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         if (!in_array($driver, ['mysql', 'sqlite'], true) || $pdo->inTransaction()) {
             throw new RuntimeException('Invoice collection requires an independent transactional database.');
         }
