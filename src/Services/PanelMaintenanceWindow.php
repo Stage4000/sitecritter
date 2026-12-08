@@ -6,7 +6,9 @@ namespace App\Services;
 use DateTimeImmutable;
 use DateTimeZone;
 
-/** A display-only window; never changes service availability or permissions. */
+/** A display-only window; never changes service availability or permissions.
+ * @psalm-api Used by the rendered signed-in panel layout.
+ */
 final class PanelMaintenanceWindow
 {
     /** Used by the signed-in panel layout.
