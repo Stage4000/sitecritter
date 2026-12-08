@@ -86,7 +86,10 @@ class NotificationService
     }
 
     /**
+     * Entry point registered by the notification delivery worker.
+     *
      * @param array<mixed> $job
+     * @psalm-api
      */
     public function handleDelivery(array $job): void
     {
