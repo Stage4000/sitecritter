@@ -5,6 +5,38 @@ use App\Services\SiteHealthChecklist;
 use App\Services\BackupRecoveryScope;
 
 return [
+    'Launch checklist warns from the exact saved primary certificate within thirty days' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $service = ['id'=>11, 'service_type'=>'website_hosting', 'domains'=>[
+            ['id'=>2, 'is_primary'=>true, 'domain_name'=>'first.example.test'],
+            ['id'=>3, 'is_primary'=>false, 'domain_name'=>'other.example.test'],
+        ]];
+        $certificate = ['id'=>51, 'domain_id'=>2, 'status'=>'active', 'provider'=>'acme-dns01-certbot',
+            'common_name'=>'first.example.test', 'issued_at'=>'2026-10-09 12:00:00', 'expires_at'=>'2026-12-16 12:00:00'];
+        $service['certificates'] = [$certificate];
+        $https = $policy->checks($service, $now)[1];
+        test_assert_same('expiring soon', $https['state']);
+        test_assert_same('', $https['verified_at']);
+        test_assert_same('2026-10-09 12:00:00 UTC', $https['recorded_at']);
+        test_assert_true(str_contains($https['description'], '2026-12-16 12:00 UTC'));
+        test_assert_same('Review certificate renewal', $https['action_label']);
+        test_assert_same('/services/11#saved-certificate-51', $https['action_url']);
+        foreach ([
+            [['expires_at'=>'2026-12-16 12:00:01'], 'stale'],
+            [['expires_at'=>'2026-11-16 12:00:00'], 'failed'],
+            [['expires_at'=>'not a date'], 'stale'],
+            [['issued_at'=>'2026-11-16 12:00:01'], 'unknown'],
+            [['common_name'=>'other.example.test'], 'stale'],
+            [['domain_id'=>3], 'unknown'],
+            [['provider'=>'internal-simulated'], 'unknown'],
+            [['status'=>'pending'], 'pending'],
+            [['last_error'=>'internal failure'], 'failed'],
+        ] as [$change, $state]) {
+            $service['certificates'] = [array_replace($certificate, $change)];
+            test_assert_same($state, $policy->checks($service, $now)[1]['state']);
+        }
+    },
     'Site health never promotes missing malformed future or unverified data to healthy' => static function (): void {
         $policy = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
