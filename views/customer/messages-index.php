@@ -75,7 +75,7 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             <a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, review:$reviewValue)) ?>"<?= $messageReview === $reviewValue ? ' aria-current="true"' : '' ?>><?= e($reviewLabel) ?></a>
         <?php endforeach; ?>
     </nav>
-    <?php if ($messageAttention): ?><p class="small text-muted">Saved messages with failed or unconfirmed email alerts. Viewing this list does not resend.</p><?php endif; ?>
+    <?php if ($messageAttention): ?><p class="small text-muted">Saved messages with failed or unconfirmed email alerts, including alerts started at least 15 minutes ago with no recorded result. Viewing this list does not resend.</p><?php endif; ?>
     <?php if (!empty($messageNotice)): ?><p class="alert alert-warning" role="alert"><?= e($messageNotice) ?></p><?php endif; ?>
     <?php if ($messageSourcePage !== null): ?>
         <p>Only messages recorded from the selected website page are shown.</p>

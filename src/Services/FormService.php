@@ -35,7 +35,9 @@ class FormService
     private const FOLDER_COUNT_SCOPE = "s.id=:service AND s.customer_id=:customer AND w.id=:website
         AND s.service_type='website_hosting' AND " . self::RECEIPT_SCOPE;
     /** @var string */
-    private const ATTENTION_STATE = "d.state IN ('failed_preflight', 'unknown')";
+    private const ATTENTION_STATE = "(d.state IN ('failed_preflight', 'unknown')
+        OR (d.state = 'sending' AND d.updated_at <= alert_window.stale_before))";
+    private const ATTENTION_WINDOW_JOIN = ' CROSS JOIN (SELECT :email_stale_before AS stale_before) alert_window ';
 
     public function __construct(private readonly Application $app)
     {
@@ -115,6 +117,21 @@ class FormService
         }
         $websiteId = (int) $service['website']['id'];
         $scope = ['service'=>$serviceId, 'customer'=>$customerId, 'website'=>$websiteId];
+        $pdo = $this->app->db()->pdo();
+        // Use the database's clock (also used for the saved handoff time) and
+        // share the cutoff across the list, detail, export, and folder counts.
+        $includeAttentionWindow = !$export || $alertAttention;
+        $staleBefore = '';
+        if ($includeAttentionWindow) {
+            $clock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+                ? 'SELECT DATE_SUB(NOW(), INTERVAL 15 MINUTE)' : "SELECT DATETIME('now', '-15 minutes')";
+            $statement = $pdo->query($clock);
+            $cutoff = $statement === false ? false : $statement->fetchColumn();
+            if (!is_string($cutoff) || $cutoff === '') {
+                throw new RuntimeException('The email alert time window is unavailable.');
+            }
+            $staleBefore = $cutoff;
+        }
         $alertAttentionCounts = ['inbox'=>0, 'archive'=>0];
         // Folder totals are independent of paging and filters, but retain the same
         // website and valid-receipt boundary as the message list.
@@ -128,9 +145,9 @@ class FormService
                     THEN 1 ELSE 0 END), 0) AS inbox_attention,
                 COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NOT NULL AND ' . self::ATTENTION_STATE . '
                     THEN 1 ELSE 0 END), 0) AS archive_attention
-                FROM website_form_submissions m' . self::RECEIPT_PAGE_JOIN . self::FOLDER_COUNT_JOIN
+                FROM website_form_submissions m' . self::RECEIPT_PAGE_JOIN . self::FOLDER_COUNT_JOIN . self::ATTENTION_WINDOW_JOIN
                 . ' WHERE ' . self::FOLDER_COUNT_SCOPE);
-            $countQuery->execute($scope);
+            $countQuery->execute($scope + ['email_stale_before'=>$staleBefore]);
             $counts = $countQuery->fetch(PDO::FETCH_ASSOC);
             $folderCounts = ['inbox'=>(int)($counts['inbox_count'] ?? 0), 'archive'=>(int)($counts['archive_count'] ?? 0)];
             $alertAttentionCounts = ['inbox'=>(int)($counts['inbox_attention'] ?? 0), 'archive'=>(int)($counts['archive_attention'] ?? 0)];
@@ -145,12 +162,13 @@ class FormService
                        m.created_at, m.inbox_archived_at, m.inbox_revision, m.inbox_reviewed_at,
                        m.page_id IS NULL AS page_removed, " . self::RECEIPT_TITLE . ",
                        d.id AS email_intent_id,d.state AS email_state,d.attempts AS email_attempts,d.updated_at AS email_updated_at,
-                       d.config_revision,d.recipient";
+                       d.config_revision,d.recipient, CASE WHEN " . self::ATTENTION_STATE . " THEN 1 ELSE 0 END AS email_needs_attention";
         $sql = "SELECT " . $projection . "
                 FROM website_form_submissions m" . self::RECEIPT_PAGE_JOIN . "
                 INNER JOIN websites w ON w.id=m.website_id
                 INNER JOIN services s ON s.id=w.service_id
-                LEFT JOIN form_delivery_intents d ON d.submission_id=m.id AND d.website_id=w.id AND d.service_id=s.id AND d.customer_id=s.customer_id
+                LEFT JOIN form_delivery_intents d ON d.submission_id=m.id AND d.website_id=w.id AND d.service_id=s.id AND d.customer_id=s.customer_id"
+                . ($includeAttentionWindow ? self::ATTENTION_WINDOW_JOIN : '') . "
                 WHERE s.id=:service AND s.customer_id=:customer AND w.id=:website
                   AND s.service_type='website_hosting' AND " . self::RECEIPT_SCOPE;
         if ($submissionId !== null) { $sql .= ' AND m.id=:submission'; }
@@ -159,7 +177,7 @@ class FormService
             if ($review !== '') {
                 $sql .= $review === 'reviewed' ? ' AND m.inbox_reviewed_at IS NOT NULL' : ' AND m.inbox_reviewed_at IS NULL';
             }
-            if ($alertAttention) { $sql .= " AND d.state IN ('failed_preflight', 'unknown')"; }
+            if ($alertAttention) { $sql .= ' AND ' . self::ATTENTION_STATE; }
             if ($before !== null) { $sql .= ' AND m.id<:before'; }
             if ($sourcePage !== null) { $sql .= ' AND COALESCE(m.source_page_id,m.page_id)=:source_page'; }
             if ($dates?->from !== null) { $sql .= ' AND m.created_at>=:date_from'; }
@@ -175,6 +193,7 @@ class FormService
         elseif ($before !== null) { $parameters['before']=$before; }
         if ($submissionId === null && $sourcePage !== null) { $parameters['source_page']=$sourcePage; }
         foreach ($parameters as $key=>$value) { $query->bindValue($key, $value, PDO::PARAM_INT); }
+        if ($includeAttentionWindow) { $query->bindValue('email_stale_before', $staleBefore, PDO::PARAM_STR); }
         if ($submissionId === null && $dates?->from !== null) {
             $query->bindValue('date_from', $dates->from . ' 00:00:00', PDO::PARAM_STR);
         }
