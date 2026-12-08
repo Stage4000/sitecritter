@@ -120,7 +120,7 @@
                                             <?php endif; ?>
                                         </td>
                                         <td><span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status']) ?></span></td>
-                                        <td><?= format_money($invoice['total_amount']) ?></td>
+                                        <td><?= e(format_invoice_total($invoice['total_amount'] ?? null, $invoice['currency'] ?? null)) ?></td>
                                         <td><?= e((string) $invoice['due_at']) ?></td>
                                     </tr>
                                 <?php endforeach; ?>

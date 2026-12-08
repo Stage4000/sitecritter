@@ -148,7 +148,7 @@ class ServiceQueryService
         $serviceStatement->execute(['customer_id' => $customerId]);
 
         $invoiceStatement = $this->app->db()->pdo()->prepare(
-            'SELECT i.id, i.status, i.total_amount, i.due_at, i.paid_at, o.order_type,
+            'SELECT i.id, i.status, i.total_amount, i.currency, i.due_at, i.paid_at, o.order_type,
                     s.id AS billed_service_id, s.name AS billed_service_name
              FROM invoices i
              INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id' . self::billedInvoiceServiceJoin() . '

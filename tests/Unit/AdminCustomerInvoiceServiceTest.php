@@ -33,6 +33,8 @@ return [
                 (205,1,105,'unpaid','20.00','2026-12-13',NULL),(206,1,106,'unpaid','19.00','2026-12-13',NULL),
                 (207,1,107,'unpaid','19.00','2026-12-13',NULL),(208,2,106,'paid','19.00','2026-12-13','2026-12-06');
             SQL);
+        $app->db()->pdo()->exec("ALTER TABLE invoices ADD COLUMN currency TEXT;
+            UPDATE invoices SET currency='USD' WHERE id=201; UPDATE invoices SET currency='CAD' WHERE id=202");
         $customer = $app->services()->customerDetail(1);
         test_assert_true(is_array($customer));
         $invoices = array_column($customer['invoices'], null, 'id');
@@ -56,6 +58,10 @@ return [
         test_assert_true(str_contains($html,'href="/admin/services/10">Studio &lt;North&gt;</a>'));
         test_assert_true(str_contains($html,'href="/admin/services/11">Studio mail</a>'));
         test_assert_same(4,substr_count($html,'No single service on record'));
+        test_assert_true(str_contains($html,'<td>12.51 CAD</td>'));
+        test_assert_true(str_contains($html,'<td>19.00 USD</td>'));
+        test_assert_true(!str_contains($html,'$12.51'));
+
         foreach (['Do not disclose','href="/admin/services/20"','#206','#208'] as $foreign) {
             test_assert_true(!str_contains($html,$foreign),$foreign);
         }

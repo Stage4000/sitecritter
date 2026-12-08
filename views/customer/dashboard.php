@@ -413,7 +413,7 @@ $nextAction += [
                                                 </div>
                                                 <div class="site-invoice-amount">
                                                     <span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status'] === 'waived' ? 'Payment waived' : $invoice['status']) ?></span>
-                                                    <div class="fw-bold"><?= format_money($invoice['total_amount']) ?></div>
+                                                    <div class="fw-bold"><?= e(format_invoice_total($invoice['total_amount'] ?? null, $invoice['currency'] ?? null)) ?></div>
                                                 </div>
                                             </div>
                                             <?php

@@ -108,6 +108,18 @@ while (($line = fgets(STDIN)) !== false) {
             $data['invoiceDueFromInput'] = $query['invoice_due_from'] ?? null;
             $data['checkoutReturn'] = array_intersect_key($query, ['checkout_invoice'=>true,'payment'=>true]);
         }
+        if (($query['currency_fixture'] ?? null) === '1') {
+            $data['stripe_checkout_enabled'] = true;
+            $data['invoices'] = array_map(static function (array $row): array {
+                return match ($row['id']) {
+                    125 => array_replace($row,['total_amount'=>'82.19','currency'=>'CAD']),
+                    124 => array_replace($row,['total_amount'=>'25.30','currency'=>'EUR']),
+                    123 => array_replace($row,['total_amount'=>'3.15','currency'=>null]),
+                    130 => array_replace($row,['total_amount'=>'19.00','currency'=>'USD']),
+                    default => $row,
+                };
+            }, $data['invoices']);
+        }
         $data['serviceSearch'] = App\Services\DashboardServiceSearch::query($query['service_search'] ?? null);
         $data['websiteStatus'] = App\Services\DashboardWebsiteFilter::query($query['website_status'] ?? null);
         if ($websiteStates) $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;

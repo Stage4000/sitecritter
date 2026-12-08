@@ -673,6 +673,16 @@ test('invoice history limits past cards without hiding payments or losing filter
     await follow(page,page.getByRole('link',{name:'Newer past invoices'}),url+'&invoice_history_page=2#invoices-history-heading');
     await fits(page);
 });
+test('each invoice shows its exact saved currency at 320px, never an assumed dollar sign', async t => {
+    const {page} = await environment(t,{width:320,javascript:false,invoiceHistory:true});
+    await page.goto(origin+'/dashboard?currency_fixture=1#invoices');
+    for (const [id,value] of [[125,'82.19 CAD'],[124,'25.30 EUR'],[123,'3.15 (currency not recorded)'],[130,'19.00 USD']]) {
+        assert.equal(await page.locator('#invoice-'+id).getByText(value,{exact:true}).count(),1);
+    }
+    assert.equal(await page.locator('#invoice-125').getByText('$82.19',{exact:true}).count(),0);
+    assert.equal(await page.locator('#invoice-130').getByRole('button',{name:'Pay with Stripe'}).count(),1);
+    await fits(page);
+});
 test('a Stripe return finds an older saved invoice without treating the URL as payment proof',async t=>{
     const {page}=await environment(t,{width:1280,javascript:false,invoiceHistory:true});
     await page.goto(origin+'/dashboard?checkout_invoice=101&payment=success#invoice-101');
