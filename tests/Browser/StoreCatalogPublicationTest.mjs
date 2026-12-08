@@ -125,6 +125,22 @@ for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])tes
     assert.deepEqual(responses.at(-1).publications,beforeList);
     const savedListUrl=visitor.url();
     await capture(visitor,'public-shopping-list',width,theme);
+    const downloadLink=estimate.getByRole('link',{name:'Download estimate (text)',exact:true});
+    await downloadLink.focus();
+    assert.ok(await downloadLink.evaluate(el=>el===document.activeElement&&el.getBoundingClientRect().height>=44));
+    assert.equal(await downloadLink.getAttribute('download'),'sitecritter-shopping-estimate.txt');
+    const exportUrl=new URL(await downloadLink.getAttribute('href'),origin);
+    assert.equal(exportUrl.searchParams.get('download'),'1');
+    assert.equal(exportUrl.searchParams.get('qty[100]'),'1');
+    assert.equal(exportUrl.searchParams.get('choice[100]'),'200');
+    // The test browser's intercepted HTTPS origin cannot save files to disk.
+    // Send the rendered URL to the real fixture route to check the attachment.
+    const receipt=await fixture({method:'GET',path:exportUrl.pathname+exportUrl.search,actor:null});
+    assert.equal(receipt.status,200);
+    assert.match(receipt.headers['Content-Disposition'],/sitecritter-shopping-estimate\.txt/);
+    assert.match(receipt.body,/Merchandise subtotal: 200000012.32 USD/);
+    assert.match(receipt.body,/Option: Option <200>/);
+    assert.deepEqual(receipt.publications,beforeList);
     await activate(visitor,visitor.getByRole('link',{name:'Back to products',exact:true}));
 
     assert.equal(await visitor.getByText('Page 1 of 2',{exact:true}).isVisible(),true);

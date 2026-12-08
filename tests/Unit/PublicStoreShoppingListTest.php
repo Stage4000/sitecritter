@@ -49,6 +49,15 @@ return [
             test_assert_same($status,$head);
             test_assert_same($headers,$headHeaders);
             test_assert_same('', $empty);
+            [$exportStatus,$exportHeaders,$note] = $f->dispatch('GET',$path,[],['download'=>'1']+$query);
+            test_assert_same(200,$exportStatus);
+            test_assert_same('text/plain; charset=utf-8',$exportHeaders['Content-Type']);
+            test_assert_same('attachment; filename="sitecritter-shopping-estimate.txt"',$exportHeaders['Content-Disposition']);
+            foreach (['Quantity: 2','Option: Option <200>','Merchandise subtotal: 9900000023.69 USD','No order was placed'] as $text) {
+                test_assert_true(str_contains($note,$text));
+            }
+            test_assert_true(!str_contains($note,'PRIVATE') && !str_contains($note,'/uploads/'));
+            test_assert_same([200,$exportHeaders,''],$f->dispatch('HEAD',$path,[],['download'=>'1']+$query));
             $variantOnly = ['version'=>$version, 'qty'=>[100=>'2'], 'choice'=>[100=>'200']];
             [$variantCode,,$variantBody] = $f->dispatch('GET',$path,[],$variantOnly);
             test_assert_same(200,$variantCode);
@@ -81,6 +90,17 @@ return [
             test_assert_true(str_contains($stale,'catalog version changed'));
             test_assert_true(!str_contains($stale,'Your merchandise estimate'));
             test_assert_true(!str_contains($stale,'value="3"'));
+            $download = ['download'=>'1','version'=>$version];
+            foreach ([
+                [$download,422],
+                [['download'=>['1'],'version'=>$version,'qty'=>[102=>'1']],422],
+                [$download+['qty'=>[100=>'2']],422],
+                [['download'=>'1','version'=>(string)((int)$version+1),'qty'=>[102=>'1']],409],
+            ] as [$request,$expected]) {
+                [$result,$headers,$text] = $f->dispatch('GET',$path,[],$request);
+                test_assert_same($expected,$result);
+                test_assert_true(!isset($headers['Content-Disposition']) && !str_contains($text,'Download estimate (text)'));
+            }
             $f->service()->withdraw(1,10,1,(int)$version,true);
             test_assert_same(404,$f->dispatch('GET',$path,[],['version'=>$version,'qty'=>[102=>'1']])[0]);
             test_assert_same(404,$f->dispatch('HEAD',$path)[0]);
