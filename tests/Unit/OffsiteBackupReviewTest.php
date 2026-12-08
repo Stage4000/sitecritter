@@ -27,7 +27,7 @@ function offsite_review_fixture(): array
         CREATE TABLE user_roles(user_id INTEGER,role_id INTEGER);
         CREATE TABLE platform_owner(singleton INTEGER PRIMARY KEY,user_id INTEGER);
         CREATE TABLE platform_super_admin_grants(user_id INTEGER PRIMARY KEY);
-        CREATE TABLE backups(id INTEGER PRIMARY KEY,service_id INTEGER,status TEXT);
+        CREATE TABLE backups(id INTEGER PRIMARY KEY,service_id INTEGER);
         CREATE TABLE backup_offsite_replications(id INTEGER PRIMARY KEY,service_id INTEGER,backup_id INTEGER,status TEXT,
             created_at TEXT,completed_at TEXT,destination_path TEXT,last_error TEXT,checksum_sha256 TEXT);
         INSERT INTO users VALUES(1,1),(2,1),(3,1),(4,0);
@@ -35,7 +35,8 @@ function offsite_review_fixture(): array
         INSERT INTO user_roles VALUES(1,1),(2,1),(3,1),(4,1);
         INSERT INTO platform_owner VALUES(1,1);
         INSERT INTO platform_super_admin_grants VALUES(2),(4);
-        INSERT INTO backups VALUES(12,5,'completed'),(13,6,'completed');
+        INSERT INTO backups VALUES(12,5),(13,6);
+        ALTER TABLE backups ADD COLUMN status TEXT DEFAULT 'completed';
         INSERT INTO backup_offsite_replications VALUES
             (1,5,12,'needs_review','2026-12-07 02:00:00','2099-01-01 00:00:00','/private/remote','PRIVATE_ERROR','PRIVATE_CHECKSUM'),
             (2,5,12,'running','invalid',NULL,'/private/remote','PRIVATE_ERROR','PRIVATE_CHECKSUM'),
@@ -111,6 +112,24 @@ return [
             $_SESSION = $previous;
         }
     },
+    'Unknown states and unavailable record storage stay explicit and do not claim that no copy exists' => static function (): void {
+        $previous = $_SESSION ?? [];
+        $_SESSION = [];
+        try {
+            [$pdo, $review] = offsite_review_fixture();
+            $snapshot = $review->forService(5);
+            test_assert_same('Status unverified', $snapshot['rows'][2]['label']);
+            test_assert_true(!str_contains(offsite_review_html($snapshot), 'PRIVATE_STATE'));
+            $pdo->exec('DROP TABLE backup_offsite_replications');
+            $missing = $review->forService(5);
+            test_assert_same(false, $missing['available']);
+            $html = offsite_review_html($missing);
+            test_assert_true(str_contains($html, 'records are unavailable'));
+            test_assert_true(!str_contains($html, 'No offsite copy is recorded'));
+        } finally {
+            $_SESSION = $previous;
+        }
+    },
     'Latest completed backup matches its own saved copy even when attention rows fill the table' => static function (): void {
         $previous = $_SESSION ?? [];
         $_SESSION = [];
@@ -142,24 +161,6 @@ return [
             test_assert_true(!str_contains($html, 'href="#saved-backup-14"'));
             test_assert_same(null, $review->forService(46)['latest']);
             test_assert_true(str_contains(offsite_review_html($review->forService(46)), 'No completed backup is recorded'));
-        } finally {
-            $_SESSION = $previous;
-        }
-    },
-    'Unknown states and unavailable record storage stay explicit and do not claim that no copy exists' => static function (): void {
-        $previous = $_SESSION ?? [];
-        $_SESSION = [];
-        try {
-            [$pdo, $review] = offsite_review_fixture();
-            $snapshot = $review->forService(5);
-            test_assert_same('Status unverified', $snapshot['rows'][2]['label']);
-            test_assert_true(!str_contains(offsite_review_html($snapshot), 'PRIVATE_STATE'));
-            $pdo->exec('DROP TABLE backup_offsite_replications');
-            $missing = $review->forService(5);
-            test_assert_same(false, $missing['available']);
-            $html = offsite_review_html($missing);
-            test_assert_true(str_contains($html, 'records are unavailable'));
-            test_assert_true(!str_contains($html, 'No offsite copy is recorded'));
         } finally {
             $_SESSION = $previous;
         }
