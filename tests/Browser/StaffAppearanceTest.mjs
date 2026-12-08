@@ -136,6 +136,17 @@ test('Phone table headings and numeric IDs remain readable on one line', async t
     }));
     for (const fragment of fragments) assert.equal(fragment.lines, 1, fragment.text + ' must not split into fragments');
 });
+test('Staff certificate card keeps the saved failure readable and redacts provider output at 320px',async t=>{
+    const page=await open(t,entries.find(e=>e.view==='admin/service-detail'),{width:320,theme:'dark',javascript:false});
+    const card=page.locator('#certificate-47');
+    assert.equal(await card.count(),1);
+    for(const text of ['Certificate #47','Expired on record','Latest certificate update needs review']) {
+        assert.ok(await card.getByText(text,{exact:false}).isVisible(),text);
+    }
+    assert.match(await card.innerText(),/do not verify live HTTPS/i);
+    assert.doesNotMatch(await page.locator('body').innerText(),/SYNTHETIC_PRIVATE_CERTIFICATE_PROVIDER_OUTPUT/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
 test('Forced colors preserve staff form focus and named scroll regions', async t => {
     const page = await open(t, entries.find(e => e.view === 'admin/products'), { theme: 'dark', forcedColors: true });
     await page.locator('.site-admin input:not([type=hidden])').first().focus(); assert.deepEqual(await audit(page, 'dark', { forcedColors: true }), []);

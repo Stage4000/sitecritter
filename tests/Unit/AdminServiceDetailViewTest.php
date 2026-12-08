@@ -57,6 +57,30 @@ return [
         test_assert_true(str_contains($output, 'Provisioning steps'));
         test_assert_true(str_contains($output, 'website.ensure_baseline_content'));
         test_assert_true(str_contains($output, 'Starter homepage revision created.'));
+        $fixtureExpiry = gmdate('Y-m-d H:i:s', time()+86400*89);
+        $service['certificates'] = [
+            ['id'=>27,'common_name'=>'fixture.example.test','provider'=>'acme-dns01-certbot',
+                'status'=>'active','issued_at'=>'2026-11-01 08:00:00','expires_at'=>$fixtureExpiry,
+                'last_error'=>'PRIVATE_CERTBOT_COMMAND dns-token=PRIVATE_SECRET'],
+            ['id'=>28,'common_name'=>'invalid.example.test','provider'=>'PRIVATE_PROVIDER',
+                'status'=>'failed','issued_at'=>'PRIVATE_TIMESTAMP','expires_at'=>null,
+                'last_error'=>'Certbot certificate validity could not be verified.'],
+            ['id'=>29,'common_name'=>'old.example.test','provider'=>'acme-dns01-certbot',
+                'status'=>'active','issued_at'=>'2020-01-01 08:00:00','expires_at'=>'2020-04-01 08:00:00','last_error'=>null],
+        ];
+        ob_start();
+        require dirname(__DIR__,2).'/views/admin/service-detail.php';
+        $certificateHtml=(string)ob_get_clean();
+        foreach (['id="certificate-27" tabindex="-1"', 'Certificate #27', 'Recorded active',
+            'Saved expiry: '.substr($fixtureExpiry,0,16).' UTC', 'Expired on record', 'Latest certificate update needs review.',
+            'Certificate validity was not confirmed.', 'Saved records do not verify live HTTPS.'] as $expected) {
+            test_assert_true(str_contains($certificateHtml,$expected));
+        }
+        foreach (['PRIVATE_CERTBOT_COMMAND','PRIVATE_SECRET','PRIVATE_PROVIDER','PRIVATE_TIMESTAMP'] as $secret) {
+            test_assert_true(!str_contains($certificateHtml,$secret));
+        }
+        $service['certificates']=[];
+
 
         foreach([false,true] as $verifiable) {
             $summary=['has_website'=>true];
