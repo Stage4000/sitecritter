@@ -114,7 +114,7 @@
                                             $billedServiceName = $invoice['billed_service_name'] ?? '';
                                             ?>
                                             <?php if ($billedServiceId !== null && is_string($billedServiceName) && trim($billedServiceName) !== ''): ?>
-                                                <a class="text-break" href="/admin/services/<?= $billedServiceId ?>"><?= e($billedServiceName) ?></a>
+                                                <a class="d-inline-flex align-items-center text-break" style="min-height:44px" href="/admin/services/<?= $billedServiceId ?>"><?= e($billedServiceName) ?></a>
                                             <?php else: ?>
                                                 <span class="text-muted">No single service on record</span>
                                             <?php endif; ?>

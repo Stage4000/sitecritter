@@ -255,6 +255,13 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 'revision' => 0, 'eligible' => true, 'trial_days' => 14,
             ]];
         }
+        if ($view === 'admin/customer-detail') {
+            $data['customer']['invoices'] = [
+                ['id'=>41,'order_type'=>'renewal','status'=>'paid','total_amount'=>'19.00','due_at'=>'2026-12-10',
+                    'billed_service_id'=>10,'billed_service_name'=>'Synthetic website service'],
+                ['id'=>42,'order_type'=>'initial','status'=>'unpaid','total_amount'=>'12.51','due_at'=>'2026-12-11'],
+            ];
+        }
         if ($role === 'admin' && str_starts_with($view, 'admin/') && !in_array($view, ['admin/support-inbox', 'admin/customer-preview'], true)) {
             // Populate real staff tables with disposable, explicitly synthetic data.
             $data['customers'] = [['id'=>1,'name'=>'Synthetic organization with a longer name','billing_email'=>'synthetic-accounts@example.invalid','status'=>'active','service_count'=>2]];

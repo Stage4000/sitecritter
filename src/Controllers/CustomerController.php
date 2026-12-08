@@ -376,7 +376,7 @@ class CustomerController
     private function customerInvoices(int $customer, bool $includeBilledService = true): array
     {
         $serviceColumns = $includeBilledService ? ', s.id AS billed_service_id, s.name AS billed_service_name' : '';
-        $serviceJoin = $includeBilledService ? \App\Services\ServiceQueryService::INVOICE_SERVICE_JOIN : '';
+        $serviceJoin = $includeBilledService ? \App\Services\ServiceQueryService::billedInvoiceServiceJoin() : '';
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT i.*, o.order_type' . $serviceColumns . '
              FROM invoices i
