@@ -137,6 +137,7 @@ function screenshot_workspace_context(string $view, string $route, array $base):
         'estimatePath'=>$prefix.'/store/estimates/1','estimate'=>$estimate,'estimates'=>[$estimate],
         'line'=>$line,'lines'=>[$line],'totalMinor'=>2500,'copies'=>[$copy],'savedEstimate'=>$copy,
         'copyBefore'=>null,'nextCopyBefore'=>null,'currentCopyId'=>1,'entry'=>[],'paused'=>false,
+        'listSearch'=>'','listSuffix'=>'',
         'pickerMode'=>'products','pickerSearch'=>'','selectedProduct'=>null,'selectedVariant'=>null,'pickerBefore'=>null,
         'current'=>['eligibility'=>'','source'=>['product_name'=>$product['name'],'variant_name'=>$variant['name'],
           'sku'=>$variant['sku'],'price'=>'12.50','product_revision'=>1,'variant_revision'=>1,'stock_quantity'=>8]]]);
