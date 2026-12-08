@@ -37,6 +37,7 @@ class FormService
     /** @var string */
     private const ATTENTION_STATE = "(d.state IN ('failed_preflight', 'unknown')
         OR (d.state = 'sending' AND d.updated_at <= alert_window.stale_before))";
+    /** @var string */
     private const ATTENTION_WINDOW_JOIN = ' CROSS JOIN (SELECT :email_stale_before AS stale_before) alert_window ';
 
     public function __construct(private readonly Application $app)
