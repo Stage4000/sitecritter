@@ -16,6 +16,7 @@ class AuthController
     {
     }
 
+    /** @psalm-api HTTP route registered in bootstrap/app.php. */
     public function showLogin(Request $request): Response
     {
         sanitize_old_input();
@@ -24,6 +25,7 @@ class AuthController
         return $this->app->render('auth/login', $context + ['support_return' => $this->supportReturn($request)]);
     }
 
+    /** @psalm-api HTTP route registered in bootstrap/app.php. */
     public function login(Request $request): Response
     {
         sanitize_old_input();
@@ -235,7 +237,7 @@ class AuthController
     {
         $user = $this->app->auth()->user();
         if ($user === null) return null;
-        $roles = $user['roles'] ?? [];
+        $roles = is_array($user['roles'] ?? null) ? $user['roles'] : [];
         $admin = in_array('admin', $roles, true);
         $customer = in_array('customer', $roles, true) && !empty($user['customer_id']);
         $support = $allowSupport ? $this->supportDestination($request, $admin, $customer) : null;

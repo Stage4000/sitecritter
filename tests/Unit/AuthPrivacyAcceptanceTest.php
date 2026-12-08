@@ -86,6 +86,14 @@ return [
             });
         }
     },
+    'Support sign-in does not treat a malformed scalar as an admin role' => static function (): void {
+        with_auth_privacy(static function($app): void {
+            $app->identity->currentUser=['id'=>7,'roles'=>'admin'];
+            $controller = new \App\Controllers\AuthController($app);
+            $request = new \App\Http\Request('GET','/login',['support_return'=>'admin'],[],'',[]);
+            test_assert_same(null,(new ReflectionMethod($controller, 'signedInDestination'))->invoke($controller,$request,true));
+        });
+    },
     'Registration validation duplicate backend errors and lockout preserve identity without secret error text' => static function(): void {
         foreach (['validation', 'conflict', 'runtime', 'error'] as $failure) {
             with_auth_privacy(static function($app) use ($failure): void {
