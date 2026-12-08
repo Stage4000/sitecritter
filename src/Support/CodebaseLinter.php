@@ -111,12 +111,36 @@ class CodebaseLinter
      */
     public function run(): array
     {
-        $results = [];
-
-        foreach ($this->discoverTargets() as $target) {
-            $results[] = $this->lintTarget($target);
+        $targets = $this->discoverTargets();
+        if (PHP_VERSION_ID < 80300 || $this->phpBinary !== PHP_BINARY) {
+            return array_map($this->lintTarget(...), $targets);
         }
 
+        // PHP 8.3+ syntax-checks multiple files per process. Preserve the
+        // individual command and diagnostic for every file on a failed or
+        // incomplete batch, and never infer a pass from exit status alone.
+        $phpTargets = array_filter($targets, static fn (array $target): bool => $target['type'] === 'php');
+        $batchResults = [];
+        foreach (array_chunk($phpTargets, 48, true) as $chunk) {
+            $paths = array_column($chunk, 'path');
+            if (array_sum(array_map(strlen(...), $paths)) > 12000) {
+                continue; // Bound command length, including on Windows.
+            }
+            $expected = array_map(static fn (string $path): string => 'No syntax errors detected in ' . $path, $paths);
+            $batch = $this->runLintCommand([$this->phpBinary, '-l', ...$paths], 'PHP lint batch');
+            $lines = preg_split('/\r?\n/', (string) $batch['output']);
+            if (!$batch['success'] || $lines !== $expected) {
+                continue;
+            }
+            foreach (array_keys($chunk) as $line => $key) {
+                $batchResults[$key] = ['success'=>true, 'relative_path'=>$chunk[$key]['relative_path'], 'output'=>$expected[$line]];
+            }
+        }
+
+        $results = [];
+        foreach ($targets as $key => $target) {
+            $results[] = $batchResults[$key] ?? $this->lintTarget($target);
+        }
         return $results;
     }
 
