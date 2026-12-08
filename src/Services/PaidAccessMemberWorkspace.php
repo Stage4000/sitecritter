@@ -37,7 +37,10 @@ final class PaidAccessMemberWorkspace
         }
         $where=match($state){'active','no-access'=>' AND m.revoked_at IS NULL','removed'=>' AND m.revoked_at IS NOT NULL',default=>''};
         $now=$this->now();
-        $params=['website'=>$ctx['website']['id'],'search'=>PaidAccessMemberQuery::like($search),'asset_now'=>$now,'page_now'=>$now];
+        $website=$ctx['website']??null;
+        $websiteId=is_array($website)?($website['id']??null):null;
+        if(!is_int($websiteId)||$websiteId<1){throw new DomainException('Member website unavailable.',404);}
+        $params=['website'=>$websiteId,'search'=>PaidAccessMemberQuery::like($search),'asset_now'=>$now,'page_now'=>$now];
         if($before!==null){$where.=' AND m.id<:before';$params['before']=$before;}
         // Keep the counts and the filter on the same saved access rules and one instant.
         $rows=$this->query->rows("SELECT id,name,revoked_at,access_count FROM (

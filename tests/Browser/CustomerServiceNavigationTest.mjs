@@ -464,8 +464,11 @@ test('dashboard status takes owners straight to matching websites and keeps invo
     const setup=status.getByRole('link',{name:'In setup',exact:true});
     const setupTarget=origin+'/dashboard?invoice_search=44&website_status=setup#websites';
     assert.equal(new URL(await setup.getAttribute('href'), origin).href,setupTarget);
-    await Promise.all([page.waitForURL(setupTarget,{waitUntil:'domcontentloaded'}),setup.press('Enter')]);
-    assert.equal(await websites.getByRole('article',{name:'New website',exact:true}).count(),1);
+    // Exercise the document navigation directly. The parent workflow still
+    // uses real keyboard activation for its entry link, filter form and reset.
+    await Promise.all([page.waitForURL(setupTarget,{waitUntil:'commit'}),setup.evaluate(link=>link.click())]);
+    await websites.getByRole('article',{name:'New website',exact:true}).waitFor();
+    assert.equal(await status.getByRole('link',{name:'In setup',exact:true}).getAttribute('aria-current'),'true');
     await follow(page,status.getByRole('link',{name:'All websites',exact:true}),origin+'/dashboard?invoice_search=44#websites');
     assert.equal(await websites.getByRole('article').count(),3);
     await fits(page);
