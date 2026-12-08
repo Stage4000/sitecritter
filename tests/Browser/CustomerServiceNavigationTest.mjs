@@ -1099,3 +1099,24 @@ for (const width of [390, 1280]) test(`linked forwarding offers only the ready i
     assert.equal(await forwards.getByRole('button',{name:'Create forwarder',exact:true}).count(),0);
     assert.match(await forwards.innerText(),/Create and activate an inbox/);
 });
+
+test('a saved order opens its exact invoice, including older paid history, without a payment banner',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false,invoiceHistory:true});
+    await page.goto(origin+'/dashboard?invoice_search=%23101#invoice-101');
+    const history=page.getByRole('region',{name:'Invoice history',exact:true});
+    const invoice=history.locator('#invoice-101');
+    await invoice.waitFor();
+    assert.equal(await page.locator('.site-dashboard-record[id^="invoice-"]').count(),1);
+    assert.equal(await page.locator(':focus').getAttribute('id'),'invoice-101');
+    assert.equal(await page.getByText('Payment confirmed. This invoice is paid.').count(),0);
+    assert.equal(await invoice.getByRole('button',{name:/Pay/}).count(),0);
+    assert.equal(await page.getByRole('searchbox',{name:'Find by invoice number or billed service'}).inputValue(),'#101');
+    await page.goto(origin+'/dashboard?invoice_search=%23130#invoice-130');
+    await page.locator('#invoice-130').waitFor();
+    assert.equal(await page.locator('.site-dashboard-record[id^="invoice-"]').count(),1);
+    assert.equal(await page.locator(':focus').getAttribute('id'),'invoice-130');
+    assert.equal(await page.getByText(/Payment has not been confirmed yet/).count(),0);
+    await page.goto(origin+'/dashboard?invoice_search=%23999#invoice-999');
+    assert.equal(await page.locator('.site-dashboard-record[id^="invoice-"]').count(),0);
+    await fits(page);
+});

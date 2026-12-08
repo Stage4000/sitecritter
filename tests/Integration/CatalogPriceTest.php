@@ -118,7 +118,7 @@ try {
     $invoiceId = (int)$pdo->query('SELECT id FROM invoices WHERE customer_id=1 ORDER BY id DESC LIMIT 1')->fetchColumn();
     test_assert_true($invoiceId > 0);
     test_assert_same(303, $response['status']);
-    test_assert_same('/dashboard#invoice-'.$invoiceId, $response['headers']['Location']);
+    test_assert_same('/dashboard?invoice_search=%23'.$invoiceId.'#invoice-'.$invoiceId, $response['headers']['Location']);
     foreach (['orders' => 'total_amount', 'order_items' => 'unit_amount', 'invoices' => 'total_amount', 'invoice_items' => 'amount', 'subscriptions' => 'current_amount'] as $table => $field) {
         test_assert_same('19.99', $pdo->query("SELECT $field FROM $table ORDER BY id DESC LIMIT 1")->fetchColumn());
     }
@@ -160,6 +160,14 @@ try {
     $same = catalog_request($app,'/orders',$form);
     test_assert_same($first['headers']['Location'],$same['headers']['Location']);
     test_assert_same($completed,catalog_counts($pdo));
+    $receiptId = (int)$pdo->query("SELECT invoice_id FROM customer_order_receipts WHERE customer_id=1")->fetchColumn();
+    test_assert_true($receiptId > 0);
+    $pdo->prepare("UPDATE invoices SET status='paid',paid_at=NOW() WHERE id=? AND customer_id=1")->execute([$receiptId]);
+    $paidReplay = catalog_request($app,'/orders',$form);
+    test_assert_same(303, $paidReplay['status']);
+    test_assert_same('/dashboard?invoice_search=%23'.$receiptId.'#invoice-'.$receiptId,$paidReplay['headers']['Location']);
+    test_assert_same($completed,catalog_counts($pdo));
+    test_assert_same('paid',$pdo->query("SELECT status FROM invoices WHERE id=".$receiptId)->fetchColumn());
     $changed = catalog_request($app,'/orders',array_replace($form,['plan_id'=>(string)$plans['0.01']]));
     test_assert_same('/catalog',$changed['headers']['Location']);
     test_assert_same($completed,catalog_counts($pdo));
