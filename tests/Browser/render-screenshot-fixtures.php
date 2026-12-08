@@ -105,6 +105,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/admin', 'admin/dashboard', 'admin'], ['/admin/customers', 'admin/customers', 'admin'],
         ['/admin/customers/new', 'admin/customer-new', 'admin'], ['/admin/customers/{id}', 'admin/customer-detail', 'admin'],
         ['/admin/customer-preview', 'admin/customer-preview', 'admin'], ['/admin/products', 'admin/products', 'admin'],
+        ['/admin/mail/failed-mailboxes', 'admin/failed-mailboxes', 'admin'],
         ['/admin/templates', 'admin/templates', 'admin'], ['/admin/services', 'admin/services', 'admin'],
         ['/admin/services/{id}', 'admin/service-detail', 'admin'], ['/admin/jobs', 'admin/jobs', 'admin'],
         ['/admin/jobs/{id}', 'admin/job-detail', 'admin'], ['/admin/audit', 'admin/audit', 'admin'],
@@ -247,6 +248,12 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                     'selectable' => true,
                 ]],
             ]);
+        }
+        if ($view === 'admin/failed-mailboxes') {
+            $data += ['invalidCursor'=>false, 'before'=>null, 'nextBefore'=>null, 'rows'=>[
+                ['id'=>14,'serviceId'=>10,'address'=>'sample@example.invalid','customer'=>'Synthetic customer',
+                    'service'=>'Example email','updated'=>'2026-12-07 10:00:00'],
+            ]];
         }
         if ($view === 'admin/trial-offers') {
             $data['offers'] = [[

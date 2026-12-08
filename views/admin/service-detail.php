@@ -399,7 +399,7 @@
                             <p class="text-muted mb-0">No mailboxes provisioned.</p>
                         <?php endif; ?>
                         <?php foreach ($service['mailboxes'] as $mailbox): ?>
-                            <div class="border rounded p-3 bg-white">
+                            <div class="border rounded p-3 bg-white" id="staff-mailbox-<?= (int) $mailbox['id'] ?>" tabindex="-1">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e($mailbox['email_address']) ?></div>
