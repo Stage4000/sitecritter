@@ -504,6 +504,18 @@ try {
     $pay('paid', 1250, (int) $regular['invoice_id']);
     test_assert_same('2027-01-01 00:00:00', $pdo->query('SELECT next_invoice_at FROM subscriptions WHERE service_id='.$other)->fetchColumn());
     echo "PASS raw paid admission, first availability, guarded subminimum and fixed late-settled calendar renewals.\n";
+    // The latest saved period needs its exact receipt. Do not fall back to the
+    // older bridge, and keep the ordinary invoice statement available.
+    $monthlyInvoice = (int) $regular['invoice_id'];
+    $amount = $pdo->prepare('UPDATE payments SET amount=? WHERE invoice_id=?');
+    $amount->execute(['12.49', $monthlyInvoice]);
+    test_assert_same(null, App\Services\RawHostingCoverageSummary::latestForWebsite($pdo, $coverageCustomer, $other));
+    [$summaryStatus, $summaryBody] = $invoiceSummary($monthlyInvoice);
+    test_assert_same(200, $summaryStatus);
+    test_assert_true(!str_contains($summaryBody, 'Recorded hosting period:'));
+    $amount->execute(['12.50', $monthlyInvoice]);
+    test_assert_same($monthlyInvoice, App\Services\RawHostingCoverageSummary::latestForWebsite($pdo, $coverageCustomer, $other)['invoiceId'] ?? null);
+    echo "PASS the latest website and invoice period is withheld without the exact saved receipt.\n";
 } finally {
     $server->exec('DROP DATABASE `' . $database . '`');
 }

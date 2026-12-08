@@ -275,7 +275,9 @@ class CustomerController
         }
         $statement = $this->app->db()->pdo()->prepare(
             "SELECT i.status, i.total_amount, i.currency, i.due_at, i.paid_at, c.period_kind,
-                    c.starts_at_utc, c.ends_at_utc, c.amount_cents AS coverage_cents, c.currency AS coverage_currency
+                    c.starts_at_utc, c.ends_at_utc, c.amount_cents AS coverage_cents, c.currency AS coverage_currency,
+                    CASE WHEN c.invoice_id IS NOT NULL THEN " . RawHostingCoverageSummary::RECORDED_PAYMENT_MATCH_SQL . "
+                        ELSE 0 END AS coverage_paid_match
              FROM invoices i
              INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id
              LEFT JOIN raw_hosting_invoice_coverage c ON c.invoice_id = i.id AND i.status = 'paid'
