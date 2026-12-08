@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-/** Browse events already loaded for the authorized service; never reads across services. */
+/**
+ * Activity pagination for the service-detail template; never reads across services.
+ *
+ * @psalm-api
+ */
 final class ServiceActivity
 {
     /**
