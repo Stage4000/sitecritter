@@ -9,6 +9,15 @@ on:
       lane:
         required: true
         type: string
+      run_lane:
+        type: boolean
+        default: true
+      browser_smoke:
+        type: boolean
+        default: false
+      browser_full_a:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -16,6 +25,7 @@ permissions:
 
 jobs:
   lane:
+    if: inputs.run_lane
     name: ${{ inputs.profile }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -42,7 +52,9 @@ jobs:
 
       - name: Verify CI documentation scope
         if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
-        run: python3 tests/Integration/CiDocumentationScopeTest.py
+        run: |
+          python3 tests/Integration/CiDocumentationScopeTest.py
+          python3 tests/Integration/CiBrowserPlanTest.py
 
       - name: Run ShellCheck
         if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
@@ -275,8 +287,18 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Run baseline Builder, checkout and site-health browser journeys
+        if: inputs.profile == 'standard' && inputs.lane == 'Browser A' && inputs.browser_smoke
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        run: |
+          npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
+          bash bin/ci-browser-smoke.sh
+
       - name: Run browser suites in shard A
-        if: inputs.profile == 'standard' && (inputs.lane == 'Browser A')
+        if: inputs.profile == 'standard' && inputs.lane == 'Browser A' && inputs.browser_full_a
         env:
           BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
           FORUM_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-forum-fixtures
@@ -290,7 +312,9 @@ jobs:
           WORKSPACE_APPEARANCE_REPORT: ${{ runner.temp }}/workspace-appearance-report.json
           CHROMIUM_BIN: /usr/bin/google-chrome
         run: |
-          npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
+          if [[ ! -s "$PLAYWRIGHT_MODULE" || ! -s "$FORMS_BOOTSTRAP_CSS" ]]; then
+            npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
+          fi
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test tests/Browser/BuilderEditorFormsTest.mjs
           node --test tests/Browser/BuilderSettingsInlineTest.mjs
