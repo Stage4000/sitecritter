@@ -484,6 +484,11 @@ try {
     $pay('paid', 646, (int) $bridge['invoice_id']);
     [$summaryStatus, $summaryBody] = $invoiceSummary((int)$bridge['invoice_id']);
     test_assert_same(200, $summaryStatus);
+    $coverageCustomer = (int) $pdo->query('SELECT customer_id FROM services WHERE id=' . $other)->fetchColumn();
+    $hostPeriod = App\Services\RawHostingCoverageSummary::latestForWebsite($pdo,$coverageCustomer,$other);
+    test_assert_same(['invoiceId'=>(int)$bridge['invoice_id'],'label'=>'Prorated period to the next billing month',
+        'startsAt'=>'2026-11-15 12:00:00 UTC','endsAt'=>'2026-12-01 00:00:00 UTC'],$hostPeriod);
+    test_assert_same(null,App\Services\RawHostingCoverageSummary::latestForWebsite($pdo,$coverageCustomer + 999,$other));
     test_assert_true(str_contains($summaryBody, "Recorded hosting period: Prorated period to the next billing month\nCoverage starts: 2026-11-15 12:00:00 UTC\nCoverage ends (exclusive): 2026-12-01 00:00:00 UTC"));
     $afterBridge = $pdo->query('SELECT current_period_starts_at,current_period_ends_at,next_invoice_at FROM subscriptions WHERE service_id=' . $other)->fetch(PDO::FETCH_ASSOC);
     test_assert_same(['current_period_starts_at'=>'2026-11-15 12:00:00', 'current_period_ends_at'=>'2026-12-01 00:00:00',

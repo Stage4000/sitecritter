@@ -471,7 +471,7 @@ class CustomerController
         $service['connection_workspace_available'] = SiteConnectionController::canOfferWorkspace($user);
         $savedConnectionObservation = null;
         if ($service['connection_workspace_available'] && $service['service_type'] === 'website_hosting'
-            && $service['status'] === 'active') {
+            && ($service['status'] ?? null) === 'active') {
             try {
                 $savedConnectionObservation = (new \App\Services\SiteConnectionService($this->app))
                     ->launchObservation((int) $user['customer_id'], (int) $service['id'], (int) $user['id']);
@@ -487,11 +487,26 @@ class CustomerController
             ? (is_string($configuredRenewalWindow) || is_int($configuredRenewalWindow) ? $configuredRenewalWindow : 'auto')
             : null;
 
-        return $this->app->render('customer/service-detail', [
+        $showServiceInvoices = !$this->app->auth()->inCustomerSupport();
+        $rawPaidCoverage = null;
+        if ($showServiceInvoices && \App\Services\PlatformSuperAdmin::isDirectSession()
+            && $service['service_type'] === 'website_hosting') {
+            // Only raw prepaid websites need a second billing lookup. The
+            // scoped ledger query also rechecks this marker before displaying anything.
+            $rawMarkers = array_filter(is_array($service['events'] ?? null) ? $service['events'] : [],
+                static fn(mixed $event): bool => is_array($event) && ($event['event_type'] ?? null) === 'raw_hosting_prepaid');
+            if (count($rawMarkers) === 1) {
+                $rawPaidCoverage = RawHostingCoverageSummary::latestForWebsite(
+                    $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
+            }
+        }
+
+        $response = $this->app->render('customer/service-detail', [
+            'rawPaidCoverage' => $rawPaidCoverage,
             'mail_action_feedback' => $mailFeedback,
             'showSavedBackupDownloads' => SiteConnectionController::canOfferWorkspace($user),
             'showSavedEmailInventory' => !$this->app->auth()->inCustomerSupport() && SiteConnectionController::canOfferWorkspace($user),
-            'showServiceInvoices' => !$this->app->auth()->inCustomerSupport(),
+            'showServiceInvoices' => $showServiceInvoices,
             'savedConnectionObservation' => $savedConnectionObservation,
             'managedRenewalWindow' => $managedRenewalWindow,
             'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply((array) ($service['dns_records'] ?? []), $request->input('dns_type'), $request->input('dns_host')),
@@ -509,6 +524,9 @@ class CustomerController
                 $request->input('mailbox_page'), $mailFeedback['mailbox_id'] ?? null, $request->input('mailbox_reference')),
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
+        ]);
+        return $rawPaidCoverage === null ? $response : $response->withHeaders([
+            'Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
         ]);
     }
 
