@@ -89,7 +89,7 @@ final class SiteConnectionService
         });
     }
 
-    /** @return array{latest: array<string,mixed>|null, ...} */
+    /** @return array{latest: array<string,mixed>|null, ...<string,mixed>} */
     public function workspace(int $customer, int $service, int $actor, ?int $before = null): array
     {
         if ($before !== null && $before < 1) { throw new SiteConnectionValidation(); }
@@ -152,7 +152,8 @@ final class SiteConnectionService
             $scope = $this->scope($customer,$service,$actor,$lock);
             $head = $this->head($service,$lock);
             if ($scope['blocked'] !== null || $head === null || (int) $head['customer_id'] !== $customer
-                || !hash_equals($scope['binding'],$head['target_binding']) || $head['active_check_id'] !== null) {
+                || !is_string($head['target_binding'] ?? null)
+                || !hash_equals($scope['binding'], $head['target_binding']) || $head['active_check_id'] !== null) {
                 throw new SiteConnectionNotFound();
             }
             $rows = $this->query(

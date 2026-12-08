@@ -44,9 +44,10 @@ final class SiteConnectionController
                 $workspace = $this->service()->workspace(...$scope);
                 $latest = $workspace['latest']['id'] ?? null;
                 if (!is_int($latest)) { return $this->unavailable(404); }
-                $workspace['comparison'] = $this->service()->selectedComparison(...[...$scope, $latest, $earlier]);
-                $workspace['comparisonSelected'] = true;
-                return $this->screen($workspace, historyOpen: true);
+                $comparison = $this->service()->selectedComparison(...[...$scope, $latest, $earlier]);
+                return $this->screen(array_replace($workspace, [
+                    'comparison' => $comparison, 'comparisonSelected' => true,
+                ]), historyOpen: true);
             }
             $before = $request->input('before');
             $before = $before === null || $before === '' ? null : $this->number($before, 1);
