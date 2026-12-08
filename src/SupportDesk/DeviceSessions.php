@@ -119,13 +119,17 @@ final class DeviceSessions
             }
             $s->execute(); $rows = $s->fetchAll(PDO::FETCH_ASSOC);
             $more = count($rows) > 100; $rows = array_slice($rows, 0, 100);
-            $devices = array_map(static fn (array $d): array => ['id' => (string) $d['selector'],
-                'workspace' => (string) $d['workspace_name'], 'created_at' => (int) $d['created_at'],
-                'expires_at' => (int) $d['expires_at'], 'idle_until' => (int) $d['idle_until'],
-                'expired' => (int) $d['expires_at'] <= $now || (int) $d['idle_until'] <= $now,
-                'current' => $current !== '' && hash_equals($current, (string) $d['selector'])], $rows);
-            return ['devices' => $devices, 'has_more' => $more,
-                'cursor' => $rows === [] ? '' : (string) $rows[count($rows) - 1]['selector']];
+            $devices = [];
+            $cursor = '';
+            foreach ($rows as $d) {
+                $cursor = (string) $d['selector'];
+                $devices[] = ['id'=>$cursor, 'workspace'=>(string) $d['workspace_name'],
+                    'created_at'=>(int) $d['created_at'], 'expires_at'=>(int) $d['expires_at'],
+                    'idle_until'=>(int) $d['idle_until'],
+                    'expired'=>(int) $d['expires_at'] <= $now || (int) $d['idle_until'] <= $now,
+                    'current'=>$current !== '' && hash_equals($current, $cursor)];
+            }
+            return ['devices'=>$devices, 'has_more'=>$more, 'cursor'=>$cursor];
         }, self::TABLES);
     }
 
