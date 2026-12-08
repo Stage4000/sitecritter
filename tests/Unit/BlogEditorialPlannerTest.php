@@ -9,6 +9,30 @@ use Tests\Support\BlogPlannerFixture;
 require_once dirname(__DIR__).'/Support/BlogPlannerFixture.php';
 
 return [
+    'Planner time filters share the same UTC cutoff in agenda and complete calendar downloads' => static function (): void {
+        $f = new BlogPlannerFixture();
+        try {
+            $cutoff = $f->planned('Exactly now', '2030-04-05T12:00');
+            $future = $f->planned('One minute later', '2030-04-05T12:01');
+            $cancelled = $f->planned('Old cancelled plan','2030-04-05T11:00');
+            $f->app->blog()->cancelPublicationPlan(1,10,$cancelled,1,1);
+            $f->draft('Keep draft picker');
+            $clock = new DateTimeImmutable('2030-04-05T05:00:00-07:00');
+            $before = $f->state();
+            $planner = new BlogEditorialPlanner($f->app);
+            $query = BlogPlannerQuery::fromInput(['month'=>'2030-04','timezone'=>'Asia/Kathmandu','timing'=>'past'],$clock);
+            $past = $planner->overview(1,10,$query,$clock);
+            test_assert_same(1,$past['total']);test_assert_same([$cutoff],array_column($past['plans'],'id'));
+            test_assert_same('17:45',$past['plans'][0]['displayTime']);
+            test_assert_same('Keep draft picker',$past['drafts'][0]['title']);
+            test_assert_same([$cutoff],array_column($planner->calendar(1,10,$query,$clock)['plans'],'id'));
+            test_assert_same('past',BlogPlannerQuery::returnContext($query->handoff(),$clock)?->timing);
+            $upcoming = BlogPlannerQuery::fromInput(['month'=>'2030-04','timing'=>'upcoming','cancelled'=>'1'],$clock);
+            test_assert_same([$future],array_column($planner->overview(1,10,$upcoming,$clock)['plans'],'id'));
+            test_assert_throws(fn()=>BlogPlannerQuery::fromInput(['timing'=>['past']],$clock),DomainException::class);
+            test_assert_same($before,$f->state());
+        } finally { $f->close(); }
+    },
     'editorial calendar projects owned current labels and converts stored UTC into the chosen display month' => static function (): void {
         $f=new BlogPlannerFixture();
         try {

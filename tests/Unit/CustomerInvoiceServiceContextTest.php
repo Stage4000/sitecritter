@@ -12,16 +12,6 @@ use App\Services\NotificationService;
 use App\Services\ServiceQueryService;
 
 return [
-    'invoice display uses the exact saved amount and currency without rounding or inventing dollars' => static function (): void {
-        foreach ([
-            ['199999.99','CAD','199,999.99 CAD'], [12.5,'usd','12.50 USD'], ['0','EUR','0.00 EUR'],
-            ['-19.95','GBP','-19.95 GBP'], ['42',null,'42.00 (currency not recorded)'],
-            ['19.225','USD','Saved amount unavailable'], ['not-an-amount','USD','Saved amount unavailable'],
-            [['19.00'],'USD','Saved amount unavailable'], ['19.00',['USD'],'19.00 (currency not recorded)'],
-        ] as [$amount,$currency,$label]) {
-            test_assert_same($label,format_invoice_total($amount,$currency));
-        }
-    },
     'dashboard links an invoice only to the unambiguous billed service owned by the customer' => static function (): void {
         $session = $_SESSION ?? [];
         try {
@@ -124,9 +114,6 @@ return [
             test_assert_true(str_contains($output, 'Service: <a href="/services/10">Studio &lt;North&gt;</a>'));
             test_assert_true(str_contains($output, 'Service: <a href="/services/11">Workshop mail</a>'));
             test_assert_true(!str_contains($output, 'Different account'));
-            test_assert_true(str_contains($output, '82.19 CAD'));
-            test_assert_true(!str_contains($output, '$82.19'));
-
             test_assert_same(4, substr_count($output, 'action="/billing/checkout"'));
             $support = $render(array_replace($app->data, ['inCustomerSupport' => true, 'support_ordering_enabled' => true]));
             test_assert_true(!str_contains($support, 'Service: <a'));

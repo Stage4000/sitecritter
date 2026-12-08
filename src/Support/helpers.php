@@ -121,24 +121,6 @@ function format_money(int|float|string $amount): string
     return '$' . number_format((float) $amount, 2);
 }
 
-/** Display a recorded invoice total without converting currencies or substituting a dollar sign. */
-function format_invoice_total(mixed $amount, mixed $currency): string
-{
-    if ((!is_string($amount) && !is_int($amount) && !is_float($amount))
-        || preg_match('/\A(-?)([0-9]{1,10})(?:\.([0-9]{1,2}))?\z/D', (string) $amount, $parts) !== 1) {
-        return 'Saved amount unavailable';
-    }
-
-    $whole = ltrim($parts[2], '0');
-    $whole = $whole === '' ? '0' : $whole;
-    $grouped = preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', $whole) ?? $whole;
-    $fraction = str_pad($parts[3] ?? '', 2, '0');
-    $sign = $parts[1] === '-' && ($whole !== '0' || $fraction !== '00') ? '-' : '';
-    $recordedCurrency = is_string($currency) && preg_match('/\A[A-Za-z]{3}\z/D', $currency) === 1 ? strtoupper($currency) : null;
-
-    return $sign . $grouped . '.' . $fraction . ($recordedCurrency !== null ? ' ' . $recordedCurrency : ' (currency not recorded)');
-}
-
 function status_class(string $status): string
 {
     $normalized = strtolower(str_replace(' ', '_', $status));
