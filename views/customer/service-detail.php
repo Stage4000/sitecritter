@@ -586,7 +586,9 @@
 
                         <div class="vstack gap-3">
                             <h3 class="h6 mb-0" id="saved-mailboxes" tabindex="-1">Saved mailboxes</h3>
-                            <?php if (!$service['mailboxes']): ?>
+                            <?php if (!empty($emailDirectory['exactMailbox']) && !$emailDirectory['mailboxes']): ?>
+                                <p class="text-muted mb-0">No saved mailbox matches that reference on this email service.</p>
+                            <?php elseif (!$service['mailboxes']): ?>
                                 <p class="text-muted mb-0">No mailboxes created yet.</p>
                             <?php elseif (!$emailDirectory['mailboxes']): ?>
                                 <p class="text-muted mb-0">No mailboxes match these filters. Try another address or status, or show all.</p>

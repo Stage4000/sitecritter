@@ -267,10 +267,10 @@ while (($line = fgets(STDIN)) !== false) {
         if ($path === '/services/38') {
             $service['id'] = 38;
             $service['email_accounts'] = 32;
-            $service['mail_forwarders'] = [['id'=>71,'source_address'=>'orders@first.example.invalid','destination_address'=>'info@first.example.invalid']];
+            $service['mail_forwarders'] = [['id'=>71,'service_id'=>38,'source_address'=>'orders@first.example.invalid','destination_address'=>'team128@first.example.invalid']];
             for ($id=101; $id<=130; $id++) {
                 $service['mailboxes'][] = array_replace($email['mailboxes'][0], ['id'=>$id,
-                    'email_address'=>'team'.$id.'@first.example.invalid','last_error'=>null]);
+                    'service_id'=>38,'email_address'=>'team'.$id.'@first.example.invalid','last_error'=>null,'service_hold'=>$id === 128 ? 1 : 0]);
             }
             if (($query['feedback_fixture'] ?? null) === 'paged') {
                 $data['mail_action_feedback'] = ['section'=>'business-email','type'=>'success','message'=>'Mailbox password updated.','mailbox_id'=>128];
@@ -278,6 +278,10 @@ while (($line = fgets(STDIN)) !== false) {
         }
         $data['showSavedEmailInventory'] = ($query['inventory_fixture'] ?? null) === 'owner';
         $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null, $query['mailbox_state'] ?? null, $query['mailbox_domain'] ?? null, $query['mailbox_page'] ?? null, $data['mail_action_feedback']['mailbox_id'] ?? null);
+        if (isset($query['mailbox_reference'])) {
+            $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, null, $query['forwarder_search'] ?? null,
+                mailboxReference: $query['mailbox_reference']);
+        }
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
             'domainSearch' => $domainSearch, 'connectedDomains' => $connectedDomains,
             'onboarding' => (new App\Services\OnboardingService())->serviceChecklist($service)]);
