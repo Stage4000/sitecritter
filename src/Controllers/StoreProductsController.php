@@ -145,6 +145,7 @@ final class StoreProductsController
             $rawAvailability = $productListQuery ? $request->input('availability') : null;
             $invalidAvailability = $rawAvailability !== null && !in_array($rawAvailability, ['', 'available', 'unavailable'], true);
             $availability = !$invalidAvailability && is_string($rawAvailability) ? $rawAvailability : '';
+            /** @var mixed $rawOptionStock */
             $rawOptionStock = $productListQuery ? $request->input('option_stock') : null;
             $invalidOptionStock = $rawOptionStock !== null && !StoreProducts::allowsProductStockFilter($rawOptionStock);
             $optionStock = !$invalidOptionStock && is_string($rawOptionStock) ? $rawOptionStock : '';

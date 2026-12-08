@@ -22,7 +22,7 @@ final class StoreProducts
     {
     }
 
-    /** @return array<mixed> */
+    /** @return array<string,mixed> */
     public function workspace(int $customerId, int $serviceId, ?int $productId = null, ?int $before = null, bool $list = false, string $search = '', string $availability = '', string $productStock = ''): array
     {
         $site = $this->ownedSite($customerId, $serviceId);
@@ -140,7 +140,7 @@ final class StoreProducts
     }
 
     /** Saved product presentation only; all data retains the existing owner/site scope.
-     * @return array<mixed>
+     * @return array<string,mixed>
      */
     public function previewWorkspace(int $customerId, int $serviceId, int $productId, ?int $before = null): array
     {
@@ -230,7 +230,7 @@ final class StoreProducts
         });
     }
 
-    /** @return array<mixed> */
+    /** @return array<string,mixed> */
     public function variantWorkspace(int $customerId, int $serviceId, int $productId, ?int $variantId, ?int $before, bool $list, bool $forQuote = false, string $stockFilter = '', string $search = ''): array
     {
         $context = $this->workspace($customerId, $serviceId, $productId);
