@@ -167,7 +167,7 @@ try {
     }
     if ($action==='devices') {
         if (!$platformId) {throw new SupportError('Sign in to SiteCritter to manage remembered devices.',403);}
-        support_reply($devices->listing($userId,$device,support_string($input,'before'))+['user_id'=>$userId]);
+        support_reply($devices->listing($userId,$device,support_string($input,'before'),support_string($input,'expiry','all'))+['user_id'=>$userId]);
     }
     if ($method!=='POST') {throw new SupportError('POST required.',405);}
     if (in_array($action,['remember','revoke-device','revoke-other-devices'],true)) {

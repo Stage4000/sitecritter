@@ -70,11 +70,15 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         <a class="site-link" href="<?= e($messageListUrl($messageFolder, true)) ?>"<?= $messageAttention ? ' aria-current="true"' : '' ?> aria-describedby="message-alert-attention-total">Failed or unconfirmed alerts <span aria-hidden="true">(<?= $attentionCount ?>)</span></a>
         <span id="message-alert-attention-total" hidden><?= $attentionCount ?> <?= $attentionCount === 1 ? 'message' : 'messages' ?> in this entire folder.</span>
     </nav>
-    <nav class="site-inbox-alert-filter" aria-label="Review status filter">
+    <nav class="site-inbox-alert-filter" aria-label="Review status filter"<?= isset($reviewCounts) ? ' aria-describedby="message-review-scope"' : '' ?>>
         <?php foreach ([''=>'Any review status', 'needs'=>'Needs review', 'reviewed'=>'Reviewed'] as $reviewValue=>$reviewLabel): ?>
-            <a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, review:$reviewValue)) ?>"<?= $messageReview === $reviewValue ? ' aria-current="true"' : '' ?>><?= e($reviewLabel) ?></a>
+            <?php $reviewCount = $reviewCounts[$reviewValue] ?? null; ?>
+            <a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, review:$reviewValue)) ?>"
+               <?= $messageReview === $reviewValue ? ' aria-current="true"' : '' ?><?= $reviewCount !== null ? ' aria-describedby="message-review-' . e($reviewValue) . '-total"' : '' ?>><?= e($reviewLabel) ?><?php if ($reviewCount !== null): ?> <span aria-hidden="true">(<?= (int) $reviewCount ?>)</span><?php endif; ?></a>
+            <?php if ($reviewCount !== null): ?><span id="message-review-<?= e($reviewValue) ?>-total" hidden><?= (int) $reviewCount ?> <?= $reviewCount === 1 ? 'message' : 'messages' ?> with this status before search, page, or date filters.</span><?php endif; ?>
         <?php endforeach; ?>
     </nav>
+    <?php if (isset($reviewCounts)): ?><p class="visually-hidden" id="message-review-scope">Review totals cover <?= $messageAttention ? 'failed or unconfirmed alerts in this folder' : 'this entire folder' ?>, before search, source page or date filters.</p><?php endif; ?>
     <?php if ($messageAttention): ?><p class="small text-muted">Saved messages with failed or unconfirmed email alerts. Viewing this list does not resend.</p><?php endif; ?>
     <?php if (!empty($messageNotice)): ?><p class="alert alert-warning" role="alert"><?= e($messageNotice) ?></p><?php endif; ?>
     <?php if ($messageSourcePage !== null): ?>
@@ -119,6 +123,7 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         <p>Folder and email alert totals include the entire folder for this website, not just the current search or filter.</p>
         <p>The attention filter includes alerts that started at least 15 minutes ago and still have no recorded result.</p>
         <p>Times are shown as recorded. This screen does not show a timezone.</p>
+        <p>Review totals use this folder and email alert filter, before search, source page and date filters.</p>
     </details>
     <?php if ($messageOrganize): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: false)) ?>">Done organizing</a><?php endif; ?>
     <?php if ($messages === []): ?>

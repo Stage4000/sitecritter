@@ -518,11 +518,16 @@ class BillingService
     {
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT sub.*, s.name AS service_name, s.status AS service_status, s.billing_status,
-                    p.name AS product_name, pl.name AS plan_name
+                    p.name AS product_name, pl.name AS plan_name, i.id AS bound_last_invoice_id
              FROM subscriptions sub
-             INNER JOIN services s ON s.id = sub.service_id
+             INNER JOIN services s ON s.id = sub.service_id AND s.customer_id = sub.customer_id
              INNER JOIN plans pl ON pl.id = s.plan_id
              INNER JOIN products p ON p.id = pl.product_id
+             LEFT JOIN invoices i ON i.id = sub.last_invoice_id AND i.customer_id = sub.customer_id
+                AND EXISTS (
+                    SELECT 1 FROM orders o INNER JOIN order_items oi ON oi.order_id = o.id
+                    WHERE o.id = i.order_id AND o.customer_id = sub.customer_id AND oi.service_id = s.id
+                )
              WHERE sub.customer_id = :customer_id
              ORDER BY sub.id DESC'
         );

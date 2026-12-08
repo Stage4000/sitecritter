@@ -88,6 +88,9 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         if (file_put_contents($directory . '/' . $file, $html, LOCK_EX) === false) { throw new RuntimeException('Fixture write failed.'); }
         $entries[] = ['id' => $id, 'file' => $file, 'sha256' => hash('sha256', $html), 'status' => 'synthetic-rendered-fixture', ...$metadata];
     };
+    $base += ['registrarHolds'=>['rows'=>[['operationId'=>51,'state'=>'unverified','jobId'=>null,'domain'=>null],
+        ['operationId'=>50,'state'=>'uncertain','jobId'=>42,'domain'=>'example.test']], 'nextBefore'=>null],
+        'registrarHoldBefore'=>null, 'registrarHoldNotice'=>''];
     $routes = [
         ['/', 'home', 'public'], ['/login', 'auth/login', 'public'], ['/register', 'auth/register', 'public'],
         ['/dashboard', 'customer/dashboard', 'customer'], ['/account', 'customer/profile', 'customer'], ['/catalog', 'customer/catalog', 'customer'],
@@ -112,6 +115,8 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/admin/services/{id}', 'admin/service-detail', 'admin'], ['/admin/jobs', 'admin/jobs', 'admin'],
         ['/admin/jobs/{id}', 'admin/job-detail', 'admin'], ['/admin/audit', 'admin/audit', 'admin'],
         ['/admin/certificates/expiring', 'admin/certificate-expiry', 'admin'],
+        ['/admin/registrar-holds', 'admin/registrar-holds', 'admin'],
+        ['/admin/domains/expiring', 'admin/domain-expiry', 'admin'],
         ['/services/{id}/builder/blog-layout', 'customer/blog-layout', 'customer'],
         ['/services/{id}/builder/blog-layout/preview', 'customer/blog-index-preview', 'customer'],
         ['/services/{id}/articles', 'customer/articles-index', 'customer'],
@@ -249,6 +254,11 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                     'renewalJobId'=>41,'renewalFailedAt'=>'2026-12-08 03:10:00'],
             ]];
         }
+        if ($view === 'admin/domain-expiry') {
+            $data = array_replace($data, ['total'=>31, 'page'=>1, 'lastPage'=>2, 'records'=>[
+                ['id'=>31,'serviceId'=>10,'name'=>'expired.example.invalid','date'=>'2026-12-07','past'=>true,'refreshFailed'=>true],
+            ]]);
+        }
         if ($view === 'customer/article-topics') {
             // Render saved draft/topic context only; never dispatch review or confirmation.
             $data = array_replace($data, [
@@ -284,6 +294,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 ['id'=>42,'order_type'=>'initial','status'=>'unpaid','total_amount'=>'12.51','due_at'=>'2026-12-11'],
             ];
         }
+        if ($view === 'admin/service-detail') {
+            $data['service']['id'] = 10;
+            $data['service']['customer_id'] = 1;
+        }
         if ($role === 'admin' && str_starts_with($view, 'admin/') && !in_array($view, ['admin/support-inbox', 'admin/customer-preview'], true)) {
             // Populate real staff tables with disposable, explicitly synthetic data.
             $data['customers'] = [['id'=>1,'name'=>'Synthetic organization with a longer name','billing_email'=>'synthetic-accounts@example.invalid','status'=>'active','service_count'=>2]];
@@ -303,7 +317,18 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
             $data['paymentHistory'] = ['available'=>true,'rows'=>[['month'=>'2026-09','label'=>'Sep 2026','payment_count'=>2,'amount_cents'=>2400],
                 ['month'=>'2026-10','label'=>'Oct 2026','payment_count'=>1,'amount_cents'=>1200]]];
         }
+        if ($view === 'admin/customer-detail') {
+            $data['invoiceServiceRecord'] = ['id'=>10,'name'=>'Synthetic website service'];
+            $data['customer']['id'] = 1;
+            $data['customer']['invoices'] = [['id'=>41,'order_type'=>'renewal','status'=>'paid','total_amount'=>'19.00','due_at'=>'2026-12-10',
+                'billed_service_id'=>10,'billed_service_name'=>'Synthetic website service']];
+        }
         if ($view === 'admin/service-detail') {
+            $data['service']['certificates'] = [[
+                'id'=>47,'common_name'=>'synthetic.example.invalid','provider'=>'acme-dns01-certbot','status'=>'active',
+                'issued_at'=>'2020-01-01 08:00:00','expires_at'=>'2020-04-01 08:00:00',
+                'last_error'=>'SYNTHETIC_PRIVATE_CERTIFICATE_PROVIDER_OUTPUT',
+            ]];
             // Render the held/running restore partial without dispatching any recovery action.
             $data['service']['backup_restores'] = [[
                 'backup_id' => 1, 'status' => 'running', 'created_at' => '2026-10-27 00:00:00',

@@ -83,6 +83,8 @@ PHP;
     $site=$db->query('SELECT * FROM support_sites WHERE id=1')->fetch(PDO::FETCH_NUM);
     $site[0]=4;$site[1]=4;$site[2]='batch-second-site';$site[3]='Second batch site';
     $db->prepare('INSERT INTO support_sites VALUES(?,?,?,?,?,?)')->execute($site);
+} elseif ($command === 'device-expire') {
+    $db->prepare('UPDATE support_devices SET idle_until=0 WHERE selector=?')->execute([$argv[3] ?? '']);
 } elseif ($command === 'device-counts') {
     echo json_encode(['total'=>(int)$db->query('SELECT COUNT(*) FROM support_devices')->fetchColumn(),
         'revoked'=>(int)$db->query('SELECT COUNT(*) FROM support_devices WHERE revoked=1')->fetchColumn()]);

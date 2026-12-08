@@ -13,6 +13,7 @@ use App\Services\BackupRecoveryScope;
 use App\Services\BuilderService;
 use App\Services\CheckedBuilderReleaseBackup;
 use App\Services\CertificateExpiryQueue;
+use App\Services\DomainExpiryQueue;
 use DateTimeImmutable;
 use App\Services\CustomerSupportGrants;
 use App\Services\PlatformSuperAdmin;
@@ -25,6 +26,30 @@ class AdminController
 {
     public function __construct(private readonly Application $app)
     {
+    }
+
+    /** @psalm-api */
+    public function expiringDomains(Request $request): Response
+    {
+        $guard = $this->requireAdmin();
+        if ($guard instanceof Response) {
+            return $guard;
+        }
+
+        $page = filter_var($request->input('page', '1'), FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1, 'max_range' => DomainExpiryQueue::MAX_PAGE],
+        ]);
+        try {
+            $queue = DomainExpiryQueue::listing($this->app->db()->pdo(), new DateTimeImmutable(), $page === false ? 1 : $page);
+        } catch (\Throwable) {
+            return $this->app->render('admin/domain-expiry', ['unavailable' => true], 503)->withHeaders([
+                'Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer',
+            ]);
+        }
+
+        return $this->app->render('admin/domain-expiry', $queue)->withHeaders([
+            'Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer',
+        ]);
     }
 
     public function dashboard(Request $request): Response
@@ -47,15 +72,7 @@ class AdminController
                 'mailboxes' => $this->countQuery('SELECT COUNT(*) FROM mailboxes'),
                 'subscriptions' => $this->countQuery("SELECT COUNT(*) FROM subscriptions WHERE status = 'active'"),
                 'pending_domains' => $this->countQuery("SELECT COUNT(*) FROM domains WHERE status = 'pending_dns'"),
-                'expiring_registered_domains' => $this->countQuery(
-                    "SELECT COUNT(*)
-                     FROM domains
-                     WHERE registrar_provider IS NOT NULL
-                       AND registrar_provider <> ''
-                       AND registrar_status = 'active'
-                       AND expires_at IS NOT NULL
-                       AND expires_at <= DATE_ADD(NOW(), INTERVAL 30 DAY)"
-                ),
+                'expiring_registered_domains' => DomainExpiryQueue::count($this->app->db()->pdo(), new DateTimeImmutable()),
                 'failed_mailboxes' => $this->countQuery("SELECT COUNT(*) FROM mailboxes WHERE status = 'failed'"),
                 'queued_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status = 'queued'"),
                 'failed_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status = 'failed'"),
@@ -117,6 +134,7 @@ class AdminController
         ]);
     }
 
+    /** @psalm-api HTTP route registered in bootstrap/app.php. */
     public function customerDetail(Request $request): Response
     {
         $guard = $this->requireAdmin();
@@ -124,7 +142,25 @@ class AdminController
             return $guard;
         }
 
-        $customer = $this->app->services()->customerDetail((int) $request->route('id'));
+        $invoiceService = CustomerSupportGrants::id($request->input('invoice_service'));
+        if ($request->input('invoice_service') !== null && $invoiceService === null) {
+            return new Response('Choose a valid service number.', 422, ['Cache-Control' => 'private, no-store']);
+        }
+        $customerId = (int) $request->route('id');
+        $customer = $invoiceService === null
+            ? $this->app->services()->customerDetail($customerId)
+            : $this->app->services()->customerDetailForInvoiceService($customerId, $invoiceService);
+        $invoiceServiceRecord = null;
+        if ($invoiceService !== null) {
+            $matching = array_map(static function (mixed $candidate) use ($invoiceService): ?array {
+                return is_array($candidate) && CustomerSupportGrants::id($candidate['id'] ?? null) === $invoiceService
+                    ? $candidate : null;
+            }, (array) ($customer['services'] ?? []));
+            $invoiceServiceRecord = array_values(array_filter($matching))[0] ?? null;
+            if ($invoiceServiceRecord === null) {
+                return new Response('Service invoices unavailable.', 404, ['Cache-Control' => 'private, no-store']);
+            }
+        }
 
         if (!$customer) {
             flash('danger', 'Customer not found.');
@@ -157,7 +193,7 @@ class AdminController
                 // Before the migration is applied, the approval control is unavailable.
             }
         }
-        return $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess', 'rawHostingOfferState'))
+        return $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess', 'rawHostingOfferState', 'invoiceServiceRecord'))
             ->withHeaders(['Cache-Control' => 'private, no-store, max-age=0']);
     }
 
@@ -1010,7 +1046,7 @@ class AdminController
     }
 
     /**
-     * @return array<mixed>
+     * @return array<mixed>|Response
      */
     private function requireAdmin(): array|Response
     {
@@ -1029,6 +1065,37 @@ class AdminController
         }
 
         return $user;
+    }
+
+    /** @psalm-api Dispatcher entry point for GET /admin/registrar-holds. */
+    public function registrarHoldQueue(Request $request): Response
+    {
+        $private = ['Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer'];
+        $auth = $this->app->auth();
+        if ($auth->refreshUser() === null) {
+            return $this->app->redirect('/login')->withHeaders($private);
+        }
+        if (!$auth->hasRole('admin')) {
+            return $this->app->redirect('/dashboard')->withHeaders($private);
+        }
+        $before = \App\Services\CustomerSupportGrants::id($request->input('before'));
+        $status = 200;
+        $notice = '';
+        $holds = ['rows'=>[], 'nextBefore'=>null];
+        if ($request->input('before') !== null && $before === null) {
+            $status = 422;
+            $notice = 'That page link is invalid. Open the newest registrar holds.';
+        } else {
+            try {
+                $holds = (new RegistrarOperationLedger($this->app->db()->pdo()))->unresolvedPage($before);
+            } catch (\RuntimeException) {
+                $status = 503;
+                $notice = 'Saved registrar holds are unavailable. Try again later before relying on this list.';
+            }
+        }
+        return $this->app->render('admin/registrar-holds', ['registrarHolds'=>$holds,
+            'registrarHoldBefore'=>$before, 'registrarHoldNotice'=>$notice], $status)
+            ->withHeaders($private);
     }
 
     private function countQuery(string $sql): int

@@ -1,7 +1,11 @@
 <?php if (!$service['mail_forwarders']): ?>
     <p class="text-muted mb-0">No forwarders configured.</p>
 <?php else: ?>
-    <?php $visibleForwarders = $emailDirectory['forwarders'] ?? $service['mail_forwarders']; ?>
+    <?php
+    $visibleForwarders = $emailDirectory['forwarders'] ?? $service['mail_forwarders'];
+    $savedForwarderDestinations = \App\Services\ForwarderMailboxReview::destinations($service);
+    $forwarderServiceId = \App\Services\CustomerSupportGrants::id($service['id'] ?? null);
+    ?>
     <?php if (isset($emailDirectory, $service['id'])): ?>
         <?php $emailDirectoryKind = 'forwarder'; require __DIR__ . '/email-directory-search.php'; ?>
     <?php endif; ?>
@@ -34,6 +38,23 @@
                     <?php endif; ?>
                 </div>
                 <div class="small text-muted text-break">Saved destination: <?= e($forwarder['destination_address']) ?></div>
+                <?php
+                $destinationReview = $forwarderServiceId !== null
+                    && \App\Services\CustomerSupportGrants::id($forwarder['service_id'] ?? null) === $forwarderServiceId
+                    && is_string($forwarder['destination_address'] ?? null)
+                    ? ($savedForwarderDestinations[$forwarder['destination_address']] ?? null) : null;
+                ?>
+                <?php if ($destinationReview !== null): ?>
+                    <p class="small mb-0">Saved inbox status: <?= e($destinationReview['status']) ?>. Delivery has not been checked.</p>
+                    <?php
+                    $destinationQuery = ['mailbox_reference'=>$destinationReview['id']];
+                    if (!empty($emailDirectory['forwarderQuery'])) $destinationQuery['forwarder_search'] = $emailDirectory['forwarderQuery'];
+                    $destinationLink = '/services/' . (int) $forwarderServiceId . '?' . http_build_query($destinationQuery, '', '&', PHP_QUERY_RFC3986)
+                        . '#mailbox-address-' . $destinationReview['id'];
+                    ?>
+                    <a class="d-inline-flex align-items-center" style="min-height:44px" href="<?= e($destinationLink) ?>"
+                       aria-label="<?= e('Review destination inbox for ' . $forwarder['source_address']) ?>">Review destination inbox</a>
+                <?php endif; ?>
                 <?php if (!empty($canManageForwarders) && isset($service['id']) && ($forwarderState === 'active'
                     || ($forwarderState === 'paused' && ($service['status'] ?? null) === 'active'))): ?>
                     <form class="mt-2" method="post" action="/services/<?= (int)$service['id'] ?>/forwarders/<?= (int)$forwarder['id'] ?>/status">

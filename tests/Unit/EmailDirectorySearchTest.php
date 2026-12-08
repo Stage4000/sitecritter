@@ -80,6 +80,25 @@ return [
         test_assert_same([31], array_column($result['mailboxes'], 'id'));
         test_assert_same([71], array_column($result['forwarders'], 'id'));
         $result = EmailDirectorySearch::apply(array_replace($service, ['service_type' => 'website_hosting']), 'info', 'sales', 'active');
-        test_assert_same(['mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxState' => '', 'mailboxDomain' => '', 'mailboxDomains' => [], 'mailboxPage' => 1, 'mailboxPages' => 1, 'mailboxMatches' => 0, 'mailboxes' => [], 'forwarders' => []], $result);
+        test_assert_same(['mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxState' => '', 'mailboxDomain' => '', 'mailboxDomains' => [], 'mailboxPage' => 1, 'mailboxPages' => 1, 'mailboxMatches' => 0, 'exactMailbox' => false, 'mailboxes' => [], 'forwarders' => []], $result);
+    },
+    'exact mailbox lookup refuses hidden foreign missing duplicate or malformed records without fallback' => static function (): void {
+        $service = ['id'=>38,'service_type'=>'email_service','mailboxes'=>[
+            ['id'=>12,'service_id'=>38,'email_address'=>'info@example.invalid'],
+            ['id'=>13,'service_id'=>'38','email_address'=>'staff@example.invalid'],
+            ['id'=>14,'service_id'=>39,'email_address'=>'other@example.invalid'],
+            ['id'=>15,'service_id'=>38,'email_address'=>'first@example.invalid'],
+            ['id'=>15,'service_id'=>38,'email_address'=>'ambiguous@example.invalid'],
+        ],'mail_forwarders'=>[['id'=>71,'source_address'=>'orders@example.invalid']]];
+        $exact = EmailDirectorySearch::apply($service, 'no-match', 'orders', 'failed', 'filtered.invalid', '2', 12, '13');
+        test_assert_same(true,$exact['exactMailbox']);
+        test_assert_same([13],array_column($exact['mailboxes'],'id'));
+        test_assert_same([71],array_column($exact['forwarders'],'id'));
+        test_assert_same(['','','',1],[$exact['mailboxQuery'],$exact['mailboxState'],$exact['mailboxDomain'],$exact['mailboxPage']]);
+        foreach (['14','15','99','013','0',['13'],''] as $bad) {
+            $result = EmailDirectorySearch::apply($service, null, null, null, null, null, null, $bad);
+            test_assert_same(true,$result['exactMailbox']);
+            test_assert_same([],$result['mailboxes']);
+        }
     },
 ];

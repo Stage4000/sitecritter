@@ -26,6 +26,16 @@ final class SiteConnectionController
     {
         try {
             $scope = $this->scope($request);
+            $reviewCheck = $request->input('review_check');
+            if ($reviewCheck !== null) {
+                $check = $this->number($reviewCheck, 1);
+                $observation = $this->service()->savedObservation(...[...$scope, $check]);
+                $document = $this->app->view()->render('customer/site-connection-record', [
+                    'recordServiceId' => $scope[1], 'recordCheckId' => $check,
+                    'recordSummary' => SiteConnectionSummary::details($observation),
+                ]);
+                return new Response($document, 200, self::HEADERS + ['Content-Type' => 'text/html; charset=utf-8']);
+            }
             $savedCheck = $request->input('summary_check');
             if ($savedCheck !== null) {
                 $observation = $this->service()->savedObservation(...[...$scope, $this->number($savedCheck, 1)]);
@@ -40,7 +50,13 @@ final class SiteConnectionController
             }
             $before = $request->input('before');
             $before = $before === null || $before === '' ? null : $this->number($before, 1);
-            return $this->screen($this->service()->workspace(...[...$scope, $before]), historyOpen: $before !== null || $request->input('history') === '1');
+            $currentHistory = match ($request->input('history_scope')) {
+                null, '' => false,
+                'current' => true,
+                default => throw new InvalidArgumentException(),
+            };
+            return $this->screen($this->service()->workspace(...[...$scope, $before, $currentHistory]),
+                historyOpen: $before !== null || $currentHistory || $request->input('history') === '1');
         } catch (Throwable $error) {
             return $this->unavailable($this->status($error));
         }
@@ -138,7 +154,7 @@ final class SiteConnectionController
 
     private function service(): SiteConnectionService { return $this->connection ?? new SiteConnectionService($this->app); }
 
-    /** @param array<string,mixed> $workspace */
+    /** @param array<array-key,mixed> $workspace */
     private function screen(array $workspace, int $status = 200, ?string $notice = null, bool $paused = false, bool $historyOpen = false): Response
     {
         return new Response($this->app->view()->render('customer/site-connection', ['connectionWorkspace' => $workspace, 'connectionNotice' => $notice, 'connectionPaused' => $paused, 'connectionHistoryOpen' => $historyOpen]), $status, self::HEADERS + ['Content-Type' => 'text/html; charset=utf-8']);

@@ -26,10 +26,37 @@ async function environment(t,width=390,theme='light',javaScriptEnabled=false){
 }
 async function keyboard(page,target){await target.scrollIntoViewIfNeeded();for(let n=0;n<120&&!await target.evaluate(el=>el===document.activeElement);n++)await page.keyboard.press('Tab');assert.ok(await target.evaluate(el=>el===document.activeElement),'native keyboard reaches intended control');assert.ok((await target.boundingBox()).height>=44,'44px action target');await page.keyboard.press('Enter');}
 async function capture(e,name){assert.equal(await e.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);if(process.env.PAID_MEMBER_SCREENSHOTS){mkdirSync(process.env.PAID_MEMBER_SCREENSHOTS,{recursive:true});await e.page.screenshot({path:resolve(process.env.PAID_MEMBER_SCREENSHOTS,`${name}-${e.width}-${e.theme}.png`),fullPage:true});}}
-async function add(e,name='Maya <member>'){await e.page.goto(e.origin+base);await e.page.getByLabel('Member name',{exact:true}).fill(name);await keyboard(e.page,e.page.getByRole('button',{name:'Add member',exact:true}));await e.page.waitForURL(new RegExp(base+'/[0-9]+$'));assert.equal(e.responses.at(-1).status,303);return new URL(e.page.url()).pathname;}
+async function add(e,name='Maya <member>'){await e.page.goto(e.origin+base);await e.page.locator('form[method="post"][action$="/members"]').getByLabel('Member name',{exact:true}).fill(name);await keyboard(e.page,e.page.getByRole('button',{name:'Add member',exact:true}));await e.page.waitForURL(new RegExp(base+'/[0-9]+$'));assert.equal(e.responses.at(-1).status,303);return new URL(e.page.url()).pathname;}
 async function choose(e,path,ids=['page:100:1','pdf:101']){await e.page.goto(e.origin+path+'/access');for(const id of ids)await e.page.locator(`input[name="picked[]"][value="${id}"]`).check();await keyboard(e.page,e.page.getByRole('button',{name:'Review changes',exact:true}));await e.page.getByRole('heading',{name:'Review access changes',exact:true}).waitFor();}
 async function confirm(e){await e.page.getByLabel(/I confirm these access changes/).check();await keyboard(e.page,e.page.getByRole('button',{name:'Confirm access changes',exact:true}));await e.page.getByRole('heading',{name:'Maya <member>',exact:true}).waitFor();assert.equal(e.responses.at(-1).status,303);}
 async function formData(page,selector='form'){return page.locator(selector).first().evaluate(form=>Object.fromEntries(new FormData(form)));}
+test('owner can search a member’s current and past access without changing it at 320px',{timeout:45000},async t=>{
+ const e=await environment(t,320,'light',false),{page,origin,fixture}=e;
+ const path=await add(e);await choose(e,path);await confirm(e);
+ const search=page.getByRole('searchbox',{name:'Find a saved page or PDF by title',exact:true});
+ const submit=page.getByRole('button',{name:'Search access',exact:true});
+ await search.fill('Standalone practice');
+ await keyboard(page,submit);await page.waitForURL(u=>u.searchParams.get('q')==='Standalone practice');
+ await page.getByText('Standalone practice guide',{exact:true}).waitFor();
+ assert.equal(await page.getByText('Published drawing lesson',{exact:true}).count(),0);
+ assert.equal(await page.locator('main').getByText(/Nothing changes when you search/).count(),1);
+ fixture('expire');
+ const before=JSON.parse(fixture('stats')),posts=e.responses.length;
+ await search.fill('Published drawing');
+ await keyboard(page,submit);await page.waitForURL(u=>u.searchParams.get('q')==='Published drawing');
+ await page.getByText('Published drawing lesson',{exact:true}).waitFor({state:'visible'});
+ assert.equal(await page.locator('details').filter({hasText:'Past and removed access'}).evaluate(el=>el.open),true);
+ assert.equal(await page.getByText('Standalone practice guide',{exact:true}).count(),0);
+ await search.fill('No such title');
+ await keyboard(page,submit);await page.getByRole('status').filter({hasText:'No saved access matches this title.'}).waitFor();
+ await keyboard(page,page.getByRole('link',{name:'Clear access search',exact:true}));
+ await page.waitForURL(origin+path);
+ assert.equal(await search.inputValue(),'');
+ assert.deepEqual(JSON.parse(fixture('stats')),before);
+ assert.equal(e.responses.length,posts);
+ await capture(e,'search-saved-access');
+});
+
 for(const [width,theme,js]of [[390,'light',false],[1440,'dark',true]])test(`guided member invite uses actual sessions and protected page/PDF delivery ${width}px ${theme} JS=${js}`,{timeout:90000},async t=>{
  const e=await environment(t,width,theme,js),{page,context,origin,fixture}=e;await page.goto(origin+base);await page.getByRole('heading',{name:'Add your first member',exact:true}).waitFor();await capture(e,'empty');const path=await add(e);await capture(e,'member-empty');
  await choose(e,path);assert.doesNotMatch(await page.locator('main').innerText(),/UNPUBLISHED PRIVATE DRAFT|PRIVATE DRAFT MUST STAY PRIVATE/);await page.getByText('Includes PDF: Lesson worksheet',{exact:false}).waitFor();await capture(e,'review');await confirm(e);const state=JSON.parse(fixture('stats'));assert.equal(state.members.length,1);assert.equal(state.pages.length,1);assert.equal(state.pdfs.length,1);assert.equal(state.pdfs[0].asset_id,101);await capture(e,'member-access');
@@ -79,6 +106,33 @@ for(const [width,theme,js]of [[390,'light',false],[1440,'dark',true]])test(`guid
  assert.ok(memberRequests.every(url=>new URL(url).origin===origin));
  await capture(e,'member-removed');
 });
+test('member downloads opens the exact saved access record for duplicate names', {timeout:90000}, async t=>{
+    const e=await environment(t,320,'dark'),{page,context,origin,fixture}=e;
+    const first=await add(e);
+    const second=await add(e);
+    assert.notEqual(first,second);
+    await choose(e,first,['pdf:101']);
+    await confirm(e);
+    const stored=JSON.parse(fixture('stats'));
+    const beforeActions=e.responses.length;
+    await page.goto(origin+'/services/10/paid-access/member-downloads');
+    await page.getByRole('heading',{name:'Member downloads',exact:true}).waitFor();
+    const firstId=first.split('/').at(-1);
+    const secondId=second.split('/').at(-1);
+    const firstLink=page.getByRole('link',{name:'Review saved access for Maya <member>, member #'+firstId,exact:true});
+    assert.equal(await page.getByRole('link',{name:'Review saved access for Maya <member>, member #'+secondId,exact:true}).getAttribute('href'),second);
+    await keyboard(page,firstLink);
+    await page.waitForURL(origin+first);
+    const pdfs=page.getByRole('region',{name:'Standalone PDFs',exact:true});
+    await pdfs.getByText('Standalone practice guide',{exact:true}).waitFor();
+    assert.equal(e.responses.length,beforeActions,'Opening either page must not submit changes.');
+    assert.deepEqual(JSON.parse(fixture('stats')),stored);
+    const denied=await context.request.get(origin+first.replace('/services/10/','/services/11/'));
+    assert.equal(denied.status(),404);
+    assert.doesNotMatch(await denied.text(),/Maya|Standalone practice guide/);
+    await capture(e,'from-downloads');
+});
+
 test('native choices preserve typed page/PDF selection across search, paging, back and stale review without partial grants',{timeout:90000},async t=>{
  const e=await environment(t),{page,origin,fixture}=e;fixture('page-content');const path=await add(e);await page.goto(origin+path+'/access');await page.locator('input[name="picked[]"][value="page:100:1"]').check();await page.locator('select[name="rows[page:100:1][days]"]').selectOption('7');await keyboard(page,page.getByRole('button',{name:'More content — keep choices',exact:true}));await page.getByText('1 selected changes',{exact:true}).waitFor();await capture(e,'choices-paged');
  await page.getByText('Find pages and PDFs',{exact:true}).click();await page.getByLabel('Published title or PDF name',{exact:true}).fill('Standalone practice guide');await page.getByRole('button',{name:'Find content',exact:true}).click();await page.locator('input[name="picked[]"][value="pdf:101"]').check();await page.getByRole('button',{name:'Review changes',exact:true}).click();await page.getByText('7 days from confirmation',{exact:true}).waitFor();await page.getByRole('button',{name:'Back to choices',exact:true}).click();assert.equal(await page.locator('input[name="picked[]"][value="pdf:101"]').isChecked(),true);await page.getByRole('button',{name:'Review changes',exact:true}).click();fixture('republish');await page.getByLabel(/I confirm these access changes/).check();await page.getByRole('button',{name:'Confirm access changes',exact:true}).click();await page.getByRole('alert').waitFor();assert.equal(e.responses.at(-1).status,409);const state=JSON.parse(fixture('stats'));assert.equal(state.pages.length+state.pdfs.length,0);assert.equal(await page.getByRole('button',{name:'Confirm access changes',exact:true}).count(),0);await capture(e,'stale-review');

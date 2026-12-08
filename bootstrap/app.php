@@ -151,6 +151,7 @@ $app->router()->post('/admin/products/{id}/remove-from-sale', [App\Controllers\A
 $app->router()->get('/admin/templates', [App\Controllers\AdminController::class, 'templates']);
 $app->router()->post('/admin/templates', [App\Controllers\AdminController::class, 'storeTemplate']);
 $app->router()->get('/admin/services', [App\Controllers\AdminController::class, 'services']);
+$app->router()->get('/admin/domains/expiring', [App\Controllers\AdminController::class, 'expiringDomains']);
 $app->router()->get('/admin/certificates/expiring', [App\Controllers\AdminCertificateExpiryController::class, 'index']);
 $app->router()->get('/admin/services/{id}', [App\Controllers\AdminController::class, 'serviceDetail']);
 $app->router()->post('/admin/services/{id}/waive-initial-invoice', [App\Controllers\AdminController::class, 'waiveInitialInvoice']);
@@ -158,6 +159,7 @@ $app->router()->post('/admin/services/{id}/suspend', [App\Controllers\AdminContr
 $app->router()->post('/admin/services/{id}/reactivate', [App\Controllers\AdminController::class, 'reactivateService']);
 $app->router()->post('/admin/services/{id}/backups/{backupId}/restore', [App\Controllers\AdminController::class, 'restoreBackup']);
 $app->router()->get('/admin/jobs', [App\Controllers\AdminController::class, 'jobs']);
+$app->router()->get('/admin/registrar-holds', [App\Controllers\AdminController::class, 'registrarHoldQueue']);
 $app->router()->get('/admin/jobs/{id}', [App\Controllers\AdminController::class, 'jobDetail']);
 $app->router()->post('/admin/jobs/{id}/withdraw-backup-restore', [App\Controllers\AdminController::class, 'withdrawBackupRestore']);
 $app->router()->post('/admin/jobs/{id}/registrar-review', [App\Controllers\AdminController::class, 'reviewRegistrarOperation']);

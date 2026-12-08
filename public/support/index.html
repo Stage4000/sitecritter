@@ -75,7 +75,28 @@
                     </form>
                     <p id="quiet-hours-error" role="alert"></p>
                     <p id="quiet-hours-status" class="support-hint" role="status"></p>
+                    <div id="temporary-alert-pause" hidden>
+                        <div class="support-preference-actions">
+                            <button id="pause-browser-alerts" type="button" aria-describedby="pause-browser-alerts-help">Pause alerts for 30 minutes</button>
+                        </div>
+                        <p id="pause-browser-alerts-help" class="support-hint">Pause only this inbox window without changing your schedule or enabling notifications.</p>
+                        <p id="pause-browser-alerts-status" class="support-hint" role="status"></p>
+                    </div>
                 </details>
+                <details id="support-browser-readiness" class="support-quiet-hours">
+                    <summary>Troubleshoot this browser</summary>
+                    <p class="support-hint">Check the connection, permission and app information this browser reports. This cannot prove that an alert will appear or that Support works with the app closed.</p>
+                    <button type="button">Check this browser</button>
+                    <p class="support-hint" role="status">No browser check has run.</p>
+                    <dl hidden>
+                        <dt>Notification permission</dt><dd data-readiness="permission"></dd>
+                        <dt>Connection</dt><dd data-readiness="network"></dd>
+                        <dt>Current window</dt><dd data-readiness="window"></dd>
+                        <dt>Offline support shell</dt><dd data-readiness="worker"></dd>
+                    </dl>
+                    <noscript><p class="support-hint">JavaScript is needed to read browser capabilities.</p></noscript>
+                </details>
+                <script type="module" src="/support/browser-readiness.js?v=1"></script>
             </div>
         </div>
         <div class="support-grid">
@@ -209,6 +230,15 @@
                 </div>
                 <button id="enroll-device" class="support-primary" type="submit" disabled>Confirm remember device</button>
             </form>
+            <div class="support-field">
+                <label for="device-expiry">Filter remembered devices by expiration</label>
+                <select id="device-expiry" aria-describedby="device-expiry-help">
+                    <option value="all">All saved devices</option>
+                    <option value="unexpired">Not expired by date</option>
+                    <option value="expired">Expired by date</option>
+                </select>
+                <p id="device-expiry-help" class="support-hint">Both idle and final expiration count. A device that hasn’t expired may still lack permission to sign in.</p>
+            </div>
             <p id="device-status" role="status" aria-live="polite"></p>
             <ul id="device-list"></ul>
             <button id="other-devices" type="button">Sign out other remembered devices</button>
@@ -221,6 +251,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=alert-audience-1"></script>
+    <script type="module" src="inbox.js?v=alert-audience-device-expiry-2"></script>
 </body>
 </html>

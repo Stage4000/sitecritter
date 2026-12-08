@@ -127,6 +127,18 @@ class ServiceQueryService
      */
     public function customerDetail(int $customerId): ?array
     {
+        return $this->customerDetailWithInvoiceScope($customerId, null);
+    }
+
+    /** @return array<mixed>|null */
+    public function customerDetailForInvoiceService(int $customerId, int $invoiceService): ?array
+    {
+        return $this->customerDetailWithInvoiceScope($customerId, $invoiceService);
+    }
+
+    /** @return array<mixed>|null */
+    private function customerDetailWithInvoiceScope(int $customerId, ?int $invoiceService): ?array
+    {
         $customerStatement = $this->app->db()->pdo()->prepare(
             'SELECT * FROM customers WHERE id = :id LIMIT 1'
         );
@@ -148,14 +160,16 @@ class ServiceQueryService
         $serviceStatement->execute(['customer_id' => $customerId]);
 
         $invoiceStatement = $this->app->db()->pdo()->prepare(
-            'SELECT i.id, i.status, i.total_amount, i.due_at, i.paid_at, o.order_type,
+            'SELECT i.id, i.status, i.total_amount, i.currency, i.due_at, i.paid_at, o.order_type,
                     s.id AS billed_service_id, s.name AS billed_service_name
              FROM invoices i
              INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id' . self::billedInvoiceServiceJoin() . '
-             WHERE i.customer_id = :customer_id
+             WHERE i.customer_id = :customer_id' . ($invoiceService === null ? '' : ' AND s.id = :invoice_service') . '
              ORDER BY i.id DESC'
         );
-        $invoiceStatement->execute(['customer_id' => $customerId]);
+        $invoiceScope = ['customer_id' => $customerId];
+        if ($invoiceService !== null) { $invoiceScope['invoice_service'] = $invoiceService; }
+        $invoiceStatement->execute($invoiceScope);
 
         $subscriptionStatement = $this->app->db()->pdo()->prepare(
             'SELECT sub.*, s.name AS service_name, s.status AS service_status, s.billing_status,

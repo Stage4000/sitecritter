@@ -97,11 +97,13 @@ return [
             test_assert_same([207, 205, 204, 203, 202, 201], array_keys($invoices));
             test_assert_same('Studio <North>', $invoices[201]['billed_service_name']);
             test_assert_same(10, (int) $invoices[201]['billed_service_id']);
+            test_assert_same('active', $invoices[201]['billed_service_status']);
             test_assert_same('Workshop mail', $invoices[202]['billed_service_name']);
             test_assert_same(11, (int) $invoices[202]['billed_service_id']);
             foreach ([203, 204, 205, 207] as $ambiguous) {
                 test_assert_same(null, $invoices[$ambiguous]['billed_service_id']);
                 test_assert_same(null, $invoices[$ambiguous]['billed_service_name']);
+                test_assert_same(null, $invoices[$ambiguous]['billed_service_status']);
             }
 
             $render = static function (array $data): string {

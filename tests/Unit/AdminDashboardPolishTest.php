@@ -37,8 +37,9 @@ return [
         }
         test_assert_true(str_contains($summary[1], 'Active jobs'));
         test_assert_true(str_contains($html, 'href="/admin/mail/failed-mailboxes"'));
+        test_assert_true(str_contains($html, 'href="/admin/domains/expiring"'));
         foreach (['Billing', 'Domains and HTTPS', 'Email and delivery', 'Unpaid invoices', 'Overdue invoices',
-            'Active subscriptions', 'Pending domains', 'Expiring domains (30d)', 'Expiring certificates',
+            'Active subscriptions', 'Pending domains', 'Domain expiry records to review', 'Expiring certificates',
             'Mailboxes', 'Failed mailboxes', 'Queued notifications', 'Failed notifications', 'Unconfirmed notifications'] as $label) {
             test_assert_true(str_contains($html, $label), $label);
         }

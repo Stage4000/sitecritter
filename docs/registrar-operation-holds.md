@@ -47,6 +47,15 @@ leaves the committed hold; an interrupted transaction rolls back its intent and
 attempt history together. The ordinary queue may retry a held job, but no paid
 request is attempted on any retry.
 
+## Finding a retained hold
+
+In **Jobs → Registrar holds**, staff can page saved held or uncertain operations
+even when the original job is no longer in the recent jobs list. Operations
+without a valid original job/site binding show only the hold reference; review
+links and domain names are withheld until that binding can be verified. A
+missing or unavailable ledger is not an empty queue. Opening or paging the
+queue does not cancel a hold, call the registrar, or confirm a transaction.
+
 ## Review state machine
 
 | Current state | Source review action | Result |

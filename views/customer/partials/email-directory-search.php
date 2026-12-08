@@ -11,7 +11,7 @@ $directoryParam = $isMailboxDirectory ? 'mailbox_search' : 'forwarder_search';
 $mailboxState = $emailDirectory['mailboxState'] ?? '';
 $mailboxDomain = $emailDirectory['mailboxDomain'] ?? '';
 $mailboxDomains = $emailDirectory['mailboxDomains'] ?? [];
-$directoryFiltered = $directoryQuery !== '' || ($isMailboxDirectory && ($mailboxState !== '' || $mailboxDomain !== ''));
+$directoryFiltered = $directoryQuery !== '' || ($isMailboxDirectory && ($mailboxState !== '' || $mailboxDomain !== '' || !empty($emailDirectory['exactMailbox'])));
 $otherDirectoryParam = $isMailboxDirectory ? 'forwarder_search' : 'mailbox_search';
 ?>
 <?php if ($directoryTotal > 1 || $directoryFiltered): ?>

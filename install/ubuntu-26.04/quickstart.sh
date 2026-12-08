@@ -163,7 +163,25 @@ quick_health_check() {
     check_quickstart_login
 }
 
+# Run the installation host gates without prompts, package operations, or writes.
+quick_check_host() {
+    quick_preflight
+    [[ ! -L "$INSTALLER_STATE_DIR" ]] || fail 'installer state directory must not be a symlink'
+    [[ ! -e "$INSTALLER_MIGRATION_MARKER" && ! -L "$INSTALLER_MIGRATION_MARKER" ]] ||
+        fail 'interrupted schema installation: reviewed recovery required'
+    local identity="$INSTALLER_STATE_DIR/initial-admin.json"
+    [[ ! -e "$identity" && ! -L "$identity" ]] ||
+        fail 'private identity already exists; inspect interrupted installation'
+    log 'Ubuntu 26.04 quickstart host prerequisites passed. Nothing was installed or started.'
+    log 'Release archive verification, package availability and post-install checks have not run.'
+}
+
 quick_main() {
+    if [[ "${1:-}" == '--check-host' ]]; then
+        [[ $# -eq 1 ]] || fail 'run --check-host by itself; it does not accept installation arguments'
+        quick_check_host
+        return
+    fi
     parse_arguments "$@"
     quick_preflight
     [[ -n "$INSTALLER_ARCHIVE" ]] || fail "quickstart requires the reviewed local release archive and SHA256 (private repository is not fetched anonymously)"

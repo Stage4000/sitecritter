@@ -15,12 +15,30 @@
         <p class="mb-0"><?= $publication['state']==='published'?'The current public copy stays unchanged while you review this replacement.':'This address does not show this private review until you publish it.' ?></p>
     </section>
     <div class="store-catalog-publication-next mb-4"><a class="btn btn-outline-primary" href="<?= e($previewUrl) ?>" target="_blank" rel="noopener noreferrer">Open private catalog preview (new tab)</a><p class="text-muted small mb-0">Preview the same approved details and photos while keeping this review open.</p></div>
+    <?php
+    $withoutPhoto = 0;
+    $firstWithoutPhoto = null;
+    foreach ($snapshot['products'] as $entry) {
+        if ($entry['photo'] === null) {
+            $withoutPhoto++;
+            $firstWithoutPhoto ??= (int) $entry['id'];
+        }
+    }
+    ?>
+    <?php if ($firstWithoutPhoto !== null): ?>
+        <section class="card card-body mb-4" aria-labelledby="catalog-review-photo-heading">
+            <h2 class="h5" id="catalog-review-photo-heading">Products without photos</h2>
+            <p class="mb-2">Photos are optional. Missing photos: <?= $withoutPhoto ?> of <?= count($ids) ?> selected.</p>
+            <div><a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#catalog-review-product-<?= $firstWithoutPhoto ?>">Review the first product without a photo</a></div>
+        </section>
+    <?php endif; ?>
     <section aria-labelledby="catalog-review-content">
         <h2 class="h4" id="catalog-review-content">Content to publish (<?= count($ids) ?> <?= count($ids)===1?'product':'products' ?>)</h2>
         <p>Internal SKUs, stock counts, private quotes and media-library details are excluded. All option names and photos below are included.</p>
+        <?php if (!empty($canPublish)): ?><p class="small text-muted">You can open a saved product draft in a new tab. Saving a draft does not change the public catalog. If you make changes, go back to selection and start a fresh review before publishing.</p><?php endif; ?>
         <?php foreach($snapshot['products'] as $entry): ?>
             <article class="card card-body mb-3" aria-labelledby="catalog-review-product-<?= (int)$entry['id'] ?>">
-                <h3 class="h5" id="catalog-review-product-<?= (int)$entry['id'] ?>"><?= e($entry['name']) ?></h3>
+                <h3 class="h5" id="catalog-review-product-<?= (int)$entry['id'] ?>" tabindex="-1"><?= e($entry['name']) ?></h3>
                 <p class="fw-bold"><?= e($entry['price']) ?> USD</p>
                 <?php if($entry['photo']!==null): ?>
                     <img class="catalog-review-photo" src="<?= e($reviewPhotoUrl($entry['photo'])) ?>" alt="<?= e($entry['photo']['alt']) ?>" width="640" height="480" loading="lazy">
@@ -28,6 +46,12 @@
                 <?php else: ?><p class="small text-muted">No product photo</p><?php endif; ?>
                 <?php if($entry['description']!==''): ?><p class="store-catalog-publication-description"><?= e($entry['description']) ?></p><?php endif; ?>
                 <?php if($entry['options']!==[]): ?><h4 class="h6">Available option names included (<?= count($entry['options']) ?>)</h4><ul class="catalog-review-options"><?php foreach($entry['options'] as $option): ?><li><?= e($option['name']) ?></li><?php endforeach; ?></ul><?php else: ?><p class="small text-muted mb-0">No available options included</p><?php endif; ?>
+                <?php if (!empty($canPublish)): ?>
+                    <div class="mt-2"><a class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center" style="min-height:44px"
+                        href="/services/<?= (int)$service['id'] ?>/store/products/<?= (int)$entry['id'] ?>"
+                        target="_blank" rel="noopener noreferrer"
+                        aria-label="<?= e('Edit draft: ' . $entry['name'] . ' (new tab)') ?>">Edit draft (new tab)</a></div>
+                <?php endif; ?>
             </article>
         <?php endforeach; ?>
     </section>
