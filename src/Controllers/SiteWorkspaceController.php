@@ -429,6 +429,7 @@ final class SiteWorkspaceController
             $review = \App\Services\FormService::reviewFilter($request->input('review', ''));
             $canChangeInbox = in_array('customer', (array)($user['roles'] ?? []), true);
             $directOwner = $canChangeInbox && !$this->app->auth()->inCustomerSupport();
+            /** @var array<string,mixed> $context The Forms workspace returns a named view model. */
             $context = $this->app->forms()->workspace((int)($user['customer_id'] ?? 0), $serviceId, $before,
                 $submission, $request->input('view') === 'archived', $request->input('alerts') === 'attention', $messageSearch ?? '', $this->sourcePage($request), $dates, $review ?? '',
                 $detail && $messageSearch !== null && $dates !== null && $review !== null,
