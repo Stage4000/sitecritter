@@ -1099,3 +1099,20 @@ for (const width of [390, 1280]) test(`linked forwarding offers only the ready i
     assert.equal(await forwards.getByRole('button',{name:'Create forwarder',exact:true}).count(),0);
     assert.match(await forwards.innerText(),/Create and activate an inbox/);
 });
+
+test('review saved invoice charges and return to the exact invoice without JavaScript at 320px',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
+    await page.goto(origin+'/dashboard#invoice-130');
+    const link=page.getByRole('link',{name:'Review charges for invoice #130'});
+    assert.ok((await link.boundingBox()).height>=44);
+    await follow(page,link,origin+'/billing/invoices/130');
+    await page.getByRole('heading',{name:'Invoice #130',exact:true}).waitFor();
+    const charges=page.getByRole('region',{name:'Saved charges'});
+    assert.match(await charges.innerText(),/Website hosting <North>[\s\S]*10.00 USD/);
+    assert.match(await charges.innerText(),/Business email \(2 inboxes\)[\s\S]*9.00 USD/);
+    assert.equal(await page.locator('main form').count(),0);
+    await fits(page);
+    await follow(page,page.getByRole('link',{name:'Back to this invoice on the dashboard'}),origin+'/dashboard?invoice_search=%23130#invoice-130');
+    assert.equal(await page.locator('#invoice-130').count(),1);
+    assert.equal(await page.locator('#invoice-129').count(),0);
+});

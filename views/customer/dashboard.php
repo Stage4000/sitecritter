@@ -451,6 +451,11 @@ $nextAction += [
                                             <?php elseif ($invoice['status'] === 'paid'): ?>
                                                 <div class="small text-muted">Paid <?= e((string) $invoice['paid_at']) ?></div>
                                             <?php endif; ?>
+                                            <?php if (!$inCustomerSupport && \App\Services\PlatformSuperAdmin::isDirectSession()): ?>
+                                                <a class="btn btn-outline-secondary btn-sm mt-1 align-self-start" style="min-height:44px"
+                                                   href="/billing/invoices/<?= (int) $invoice['id'] ?>"
+                                                   aria-label="Review charges for invoice #<?= (int) $invoice['id'] ?>">Review charges</a>
+                                            <?php endif; ?>
                                             <?php if (!$inCustomerSupport && in_array($invoice['status'], ['paid', 'waived'], true)): ?>
                                                 <a class="btn btn-outline-secondary btn-sm mt-1 align-self-start"
                                                    href="/billing/invoices/<?= (int) $invoice['id'] ?>/summary"
