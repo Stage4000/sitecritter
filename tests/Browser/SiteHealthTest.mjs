@@ -399,3 +399,48 @@ for (const width of [320, 1280]) {
         assert.deepEqual(documents, ['/services/10', '/services/10/builder']);
     });
 }
+
+for (const width of [320, 1280]) {
+    test(`custom-site operations opens the authorized connection screen by keyboard at ${width}px`, async t => {
+        const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+        t.after(() => browser.close());
+        const page = await browser.newPage({ viewport: { width, height: 840 }, javaScriptEnabled: false });
+        const origin = 'https://health.example.test';
+        const trail = [];
+        await page.route('**/*', async route => {
+            const request = route.request();
+            const url = new URL(request.url());
+            assert.equal(url.origin, origin);
+            assert.equal(request.method(), 'GET');
+            trail.push(url.pathname);
+            if (url.pathname === '/services/51/connection') {
+                return route.fulfill({ contentType: 'text/html', body: '<main><h1>Website connection</h1></main>' });
+            }
+            assert.equal(url.pathname, '/services/51');
+            const mode = url.searchParams.get('fixture') ?? 'owner';
+            const code = `$mode=$argv[1]; $primaryTlsDomain=$mode==="missing" ? null : ["id"=>2]; $service=["id"=>51,
+                "connection_workspace_available"=>$mode!=="restricted", "parent_hold_service_id"=>$mode==="held" ? 7 : null];
+                require $argv[2];`;
+            const php = spawnSync(process.env.PHP_BINARY || 'php', ['-r', code, mode,
+                fileURLToPath(new URL('../../views/customer/partials/custom-website-operations.php', import.meta.url))], { encoding: 'utf8' });
+            assert.equal(php.status, 0, php.stderr);
+            assert.equal(php.stderr, '');
+            return route.fulfill({ contentType:'text/html', body:`<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}${appCss}${panelCss}</style><main>${php.stdout}</main></html>` });
+        });
+        await page.goto(origin+'/services/51');
+        const link = page.getByRole('link', {name:'Check public website access',exact:true});
+        assert.equal(await link.getAttribute('href'),'/services/51/connection');
+        assert.ok((await link.boundingBox()).height >= 44);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        assert.deepEqual(trail, ['/services/51']);
+        await link.focus();
+        await Promise.all([page.waitForURL(origin+'/services/51/connection'),page.keyboard.press('Enter')]);
+        assert.equal(await page.getByRole('heading',{name:'Website connection'}).count(),1);
+        assert.deepEqual(trail, ['/services/51','/services/51/connection']);
+        for (const mode of ['restricted','held','missing']) {
+            await page.goto(origin + '/services/51?fixture=' + mode);
+            assert.equal(await link.count(),0);
+            assert.equal(await page.getByRole('link',{name:'Review backup coverage'}).count(),1);
+        }
+    });
+}
