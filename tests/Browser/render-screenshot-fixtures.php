@@ -88,6 +88,9 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         if (file_put_contents($directory . '/' . $file, $html, LOCK_EX) === false) { throw new RuntimeException('Fixture write failed.'); }
         $entries[] = ['id' => $id, 'file' => $file, 'sha256' => hash('sha256', $html), 'status' => 'synthetic-rendered-fixture', ...$metadata];
     };
+    $base += ['registrarHolds'=>['rows'=>[['operationId'=>51,'state'=>'unverified','jobId'=>null,'domain'=>null],
+        ['operationId'=>50,'state'=>'uncertain','jobId'=>42,'domain'=>'example.test']], 'nextBefore'=>null],
+        'registrarHoldBefore'=>null, 'registrarHoldNotice'=>''];
     $routes = [
         ['/', 'home', 'public'], ['/login', 'auth/login', 'public'], ['/register', 'auth/register', 'public'],
         ['/dashboard', 'customer/dashboard', 'customer'], ['/account', 'customer/profile', 'customer'], ['/catalog', 'customer/catalog', 'customer'],
@@ -112,6 +115,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/admin/services/{id}', 'admin/service-detail', 'admin'], ['/admin/jobs', 'admin/jobs', 'admin'],
         ['/admin/jobs/{id}', 'admin/job-detail', 'admin'], ['/admin/audit', 'admin/audit', 'admin'],
         ['/admin/certificates/expiring', 'admin/certificate-expiry', 'admin'],
+        ['/admin/registrar-holds', 'admin/registrar-holds', 'admin'],
         ['/services/{id}/builder/blog-layout', 'customer/blog-layout', 'customer'],
         ['/services/{id}/builder/blog-layout/preview', 'customer/blog-index-preview', 'customer'],
         ['/services/{id}/articles', 'customer/articles-index', 'customer'],

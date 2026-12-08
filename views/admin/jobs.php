@@ -1,6 +1,7 @@
 <div class="container py-4 site-admin">
     <div class="card table-card">
         <div class="card-body">
+            <p class="mb-2"><a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="/admin/registrar-holds">Registrar holds</a></p>
             <h1 class="h4 mb-3">Jobs</h1>
             <p class="text-muted">Search for a job by its number, or show the 50 most recent jobs in a status.</p>
             <?php if (!empty($jobNotice)): ?><p class="alert alert-warning" role="alert"><?= e($jobNotice) ?></p><?php endif; ?>

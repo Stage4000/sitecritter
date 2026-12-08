@@ -9,7 +9,7 @@ assert.ok(directory, 'Generate the real-view screenshot fixtures first.');
 const manifest = JSON.parse(readFileSync(resolve(directory, 'manifest.json'), 'utf8'));
 const entries = manifest.entries.filter(e => e.role === 'admin' && e.view.startsWith('admin/') && !['admin/support-inbox', 'admin/customer-preview'].includes(e.view));
 const staffViews = new Set(entries.map(entry => entry.view));
-const additionalStaffViews = ['admin/certificate-expiry', 'admin/failed-mailboxes']
+const additionalStaffViews = ['admin/certificate-expiry', 'admin/failed-mailboxes', 'admin/registrar-holds']
     .filter(view => existsSync(new URL('../../views/' + view + '.php', import.meta.url)));
 assert.equal(staffViews.size, 17 + additionalStaffViews.length, 'Cover every standard staff screen and the recorded triage queues.');
 for (const view of additionalStaffViews) {
