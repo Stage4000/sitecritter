@@ -7,6 +7,24 @@ use Tests\Support\StoreCatalogPublicationFixture;
 require_once dirname(__DIR__) . '/Support/StoreCatalogPublicationFixture.php';
 
 return [
+    'a product without options can start an estimate bound to the exact published revision' => static function (): void {
+        $f = new StoreCatalogPublicationFixture();
+        try {
+            $publication = $f->publish([102]);
+            $base = '/store/' . $publication['key'];
+            $version = (string)$f->service()->publicCatalog($publication['key'])['publication']['revision'];
+            $f->actor = null;
+            [$code,,$product] = $f->dispatch('GET',$base . '/products/102');
+            test_assert_same(200,$code);
+            test_assert_true(str_contains($product,'method="get" action="' . $base . '/list"'));
+            test_assert_true(str_contains($product,'name="version" value="' . $version . '"'));
+            test_assert_true(str_contains($product,'name="qty[102]" value="1"'));
+            test_assert_true(!str_contains($product,'name="choice[102]"'));
+            [$status,,$estimate] = $f->dispatch('GET',$base . '/list',[],['version'=>$version,'qty'=>[102=>'1']]);
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($estimate,'Merchandise subtotal: 99999999.99 USD'));
+        } finally { $f->close(); }
+    },
     'public shopping list uses only immutable approved catalog prices and exact cents without mutation' => static function (): void {
         $f = new StoreCatalogPublicationFixture();
         try {

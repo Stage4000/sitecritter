@@ -145,7 +145,13 @@ final class PublicStoreCatalogController
         try {
             $catalog = (new StoreCatalogPublicationService($this->app))->publicCatalog($key);
             if ($catalog === null) { return $this->unavailable($request, 404); }
-            if ($id !== null && !in_array($id, array_column($catalog['snapshot']['products'], 'id'), true)) {
+            if (!is_array($catalog['snapshot'] ?? null) || !is_array($catalog['snapshot']['products'] ?? null)
+                || !is_array($catalog['publication'] ?? null) || !is_int($catalog['publication']['revision'] ?? null)
+                || $catalog['publication']['revision'] < 1) {
+                return $this->unavailable($request, 503);
+            }
+            $snapshot = $catalog['snapshot'];
+            if ($id !== null && !in_array($id, array_column($snapshot['products'], 'id'), true)) {
                 return $this->unavailable($request, 404);
             }
             $link = static function (string $page, ?int $product = null, array $input = []) use ($key): string {
@@ -157,7 +163,8 @@ final class PublicStoreCatalogController
                 return $path . ($parameters === [] ? '' : '?' . http_build_query($parameters, '', '&', PHP_QUERY_RFC3986));
             };
             $photoLink = static fn (array $photo): string => StoreCatalogUrls::mediaPath($key, $photo['sha256'], $photo['extension']);
-            $html = (new StoreCatalogRenderer())->render($catalog['snapshot'], $link, $photoLink, $kind, $id, $query);
+            $html = (new StoreCatalogRenderer())->render($snapshot, $link, $photoLink, $kind, $id, $query,
+                shoppingListRevision: $catalog['publication']['revision']);
             return $this->response($request, $html, 200);
         } catch (DomainException | InvalidArgumentException) {
             return $this->unavailable($request, 404);

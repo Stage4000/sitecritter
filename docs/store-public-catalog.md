@@ -29,7 +29,11 @@ visitor can enter quantities of up to 99 units per published item and choose
 among its published options. Options inherit their product's approved price,
 as in the panel, and the planner calculates the entire subtotal in integer USD
 cents. A private edit cannot change an approved estimate. No tax, shipping,
-stock or availability is inferred.
+stock or availability is inferred. A published product's detail page can start a
+new estimate for that product with a quantity and, where applicable, an
+explicitly chosen published option. The handoff uses the same public-revision
+check as the full planner, uses a native form without JavaScript, and is not
+available in private previews.
 
 The form carries the current public revision and only catalog item/option
 IDs and quantities. It has no name, contact, account or payment inputs;

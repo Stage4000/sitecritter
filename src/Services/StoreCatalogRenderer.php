@@ -23,7 +23,7 @@ final class StoreCatalogRenderer
      * @param array<mixed> $query
      * @param null|array{backUrl:string,searchAction:string,searchHidden:array<mixed>} $preview
      */
-    public function render(array $snapshot,callable $link,callable $photoLink,string $kind='index',?int $id=null,array $query=[],?array $preview=null): string
+    public function render(array $snapshot,callable $link,callable $photoLink,string $kind='index',?int $id=null,array $query=[],?array $preview=null,?int $shoppingListRevision=null): string
     {
         if(!in_array($kind,['index','product'],true)) {throw new DomainException('Catalog unavailable.');}
         $query=StoreCatalogQuery::normalize($query['q']??null,$query['page']??null,$query['sort']??null);
@@ -74,6 +74,7 @@ final class StoreCatalogRenderer
         .reading-intro{margin:0 0 1.25rem;padding:clamp(1rem,3.5vw,1.75rem);border:1px solid var(--line);border-inline-start:.25rem solid var(--accent);border-radius:1rem;background:var(--surface);min-width:0}
         .reading-intro h1{margin:.25rem 0 .6rem}.reading-intro p:last-child{margin-bottom:0}.reading-kicker{margin:0;color:var(--link);font-size:.8rem;font-weight:720;letter-spacing:.07em;text-transform:uppercase}
         .reading-count{color:var(--muted);font-size:.88rem;font-weight:550}.reading-list>li+li{border-top:1px solid var(--line);padding-top:.65rem}
+        .product-estimate{margin:1.25rem 0 0}.product-estimate input[type=number]{display:block;width:100%;min-height:44px;padding:.6rem .8rem;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:.4rem;font:inherit}
         @media(forced-colors:active){.reading-intro{border-color:CanvasText}}
         .pages .reading-count{margin:0}.empty-panel{padding:clamp(1rem,3vw,1.6rem)}
         @media(prefers-color-scheme:dark){:root{--paper:#10222c;--surface:#182f3b;--ink:#f1f6fa;--muted:#c1d0da;--line:#506a79;--link:#9ce8db}}
@@ -97,7 +98,26 @@ final class StoreCatalogRenderer
         <header class="reading-intro"><p class="reading-kicker">Product details</p><h1><?= $escape($product['name']) ?></h1></header>
         <div class="product-layout"<?= $product['photo']===null?' style="grid-template-columns:minmax(0,1fr)"':'' ?>>
             <?php if($product['photo']!==null): ?><img class="photo" src="<?= $photo($product['photo']) ?>" alt="<?= $escape($product['photo']['alt']) ?>" width="640" height="480" loading="lazy" decoding="async"><?php endif; ?>
-            <article class="panel" aria-label="Published product details"><p class="price"><?= $escape($product['price']) ?> USD</p><?php if($product['description']!==''): ?><p class="description"><?= $escape($product['description']) ?></p><?php endif; ?><p class="muted">Catalog information only. This page does not accept orders or confirm current stock.</p></article>
+            <article class="panel" aria-label="Published product details"><p class="price"><?= $escape($product['price']) ?> USD</p><?php if($product['description']!==''): ?><p class="description"><?= $escape($product['description']) ?></p><?php endif; ?><p class="muted">Catalog information only. This page does not accept orders or confirm current stock.</p>
+                <?php if($preview===null&&$shoppingListRevision!==null): ?>
+                    <form class="search product-estimate" method="get" action="<?= $url('shopping-list') ?>" aria-label="Estimate this product">
+                        <input type="hidden" name="version" value="<?= $escape($shoppingListRevision) ?>">
+                        <?php if($product['options']!==[]): ?>
+                            <div><label for="estimate-option">Option for estimate</label>
+                                <select id="estimate-option" name="choice[<?= $escape($product['id']) ?>]" required>
+                                    <option value="">Choose an option</option>
+                                    <?php foreach($product['options'] as $option): ?><option value="<?= $escape($option['id']) ?>"><?= $escape($option['name']) ?></option><?php endforeach; ?>
+                                </select>
+                            </div>
+                        <?php endif; ?>
+                        <div><label for="estimate-quantity">Quantity for estimate</label>
+                            <input id="estimate-quantity" type="number" name="qty[<?= $escape($product['id']) ?>]" value="1" min="1" max="99" step="1" inputmode="numeric" required>
+                        </div>
+                        <button class="action" type="submit">Start shopping estimate</button>
+                        <p class="muted">Starts a new estimate. No order is placed.</p>
+                    </form>
+                <?php endif; ?>
+            </article>
             <?php if($product['options']!==[]): ?><section class="options-section" aria-labelledby="catalog-options"><h2 id="catalog-options">Published options</h2><ul class="options" aria-label="Published options"><?php foreach($product['options'] as $option): ?><li><?= $escape($option['name']) ?></li><?php endforeach; ?></ul></section><?php endif; ?>
         </div>
     <?php else: ?>
