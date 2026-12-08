@@ -2,6 +2,9 @@
 $canPrepare = $canPrepare ?? false;
 $selectedIds ??= [];
 $publication ??= null;
+// The metadata contains only IDs decoded from the approved snapshot, not mutable drafts.
+$savedMembership = ($publication['state'] ?? null) === 'published' && !empty($publication['productIds'])
+    ? $publication['productIds'] : null;
 $selection ??= [];
 $candidates ??= [];
 $nextBefore ??= null;
@@ -64,12 +67,29 @@ $publicationPausedReason ??= null;
                 <button class="btn btn-outline-primary" name="action" value="browse" type="submit">Search products</button>
             </div>
             <p class="store-catalog-publication-selected-count"><strong><?= count($selectedIds) ?> of 50 selected</strong> · Choices stay selected when you search or browse older products.</p>
+            <?php if ($savedMembership !== null): ?>
+                <?php
+                $selectedAdditions = count(array_diff($selectedIds, $savedMembership));
+                $selectedRemovals = count(array_diff($savedMembership, $selectedIds));
+                ?>
+                <section class="border rounded p-3 mb-3" aria-labelledby="publication-selection-changes">
+                    <h3 class="h6" id="publication-selection-changes">Products changing in this selection</h3>
+                    <?php if ($selectedAdditions === 0 && $selectedRemovals === 0): ?>
+                        <p class="mb-1">The same products are selected as in the saved public copy.</p>
+                    <?php else: ?>
+                        <p class="mb-1"><?= $selectedAdditions ?> to add · <?= $selectedRemovals ?> to remove.</p>
+                    <?php endif; ?>
+                    <p class="small text-muted mb-0">This compares which products are included, not edits to prices, names, photos, or options. Review the public copy before publishing.</p>
+                </section>
+            <?php elseif (($publication['state'] ?? null) === 'published'): ?>
+                <p class="small text-muted">The saved product selection could not be compared. Review the saved catalog before publishing a change.</p>
+            <?php endif; ?>
             <?php if ($candidates === []): ?><div class="site-empty-state"><h3 class="h5">No products in this view</h3><p class="mb-0">Try another name or return to the newest products. Products marked unavailable cannot be selected for a new public copy.</p></div><?php endif; ?>
             <ul class="list-unstyled d-grid gap-3">
                 <?php foreach ($candidates as $candidate): ?>
                     <li class="card card-body">
                         <input type="hidden" name="visible[]" value="<?= (int) $candidate['id'] ?>">
-                        <label class="store-catalog-publication-choice"><input type="checkbox" name="checked[]" value="<?= (int) $candidate['id'] ?>"<?= in_array((int) $candidate['id'], $selectedIds, true) ? ' checked' : '' ?>><span><strong><?= e($candidate['name']) ?></strong><span class="d-block text-muted small"><?= (int)$candidate['optionCount'] ?> available options · <?= !empty($candidate['photo'])?'Saved photo':'No photo' ?></span></span></label>
+                        <label class="store-catalog-publication-choice"><input type="checkbox" name="checked[]" value="<?= (int) $candidate['id'] ?>"<?= in_array((int) $candidate['id'], $selectedIds, true) ? ' checked' : '' ?>><span><strong><?= e($candidate['name']) ?></strong><span class="d-block text-muted small"><?= (int)$candidate['optionCount'] ?> available options · <?= !empty($candidate['photo'])?'Saved photo':'No photo' ?></span><?php if ($savedMembership !== null && in_array((int)$candidate['id'], $savedMembership, true)): ?><span class="d-block small">In the saved public copy</span><?php endif; ?></span></label>
                     </li>
                 <?php endforeach; ?>
             </ul>
