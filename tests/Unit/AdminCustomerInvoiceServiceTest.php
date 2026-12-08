@@ -57,11 +57,11 @@ return [
             test_assert_same(null,$invoices[$id]['billed_service_id']);
             test_assert_same(null,$invoices[$id]['billed_service_name']);
         }
-        $filtered = $app->services()->customerDetail(1, 10);
+        $filtered = $app->services()->customerDetailForInvoiceService(1, 10);
         test_assert_same([201], array_column($filtered['invoices'], 'id'));
-        test_assert_same([202], array_column($app->services()->customerDetail(1, 11)['invoices'], 'id'));
-        test_assert_same([], $app->services()->customerDetail(1, 20)['invoices']);
-        test_assert_same([], $app->services()->customerDetail(2, 10)['invoices']);
+        test_assert_same([202], array_column($app->services()->customerDetailForInvoiceService(1, 11)['invoices'], 'id'));
+        test_assert_same([], $app->services()->customerDetailForInvoiceService(1, 20)['invoices']);
+        test_assert_same([], $app->services()->customerDetailForInvoiceService(2, 10)['invoices']);
         $prior = $_SESSION ?? [];
         $_SESSION = [];
         ob_start();

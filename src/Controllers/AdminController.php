@@ -129,7 +129,10 @@ class AdminController
         if ($rawInvoiceService !== null && $invoiceService === null) {
             return new Response('Choose a valid service number.', 422, ['Cache-Control' => 'private, no-store']);
         }
-        $customer = $this->app->services()->customerDetail((int) $request->route('id'), $invoiceService);
+        $customerId = (int) $request->route('id');
+        $customer = $invoiceService === null
+            ? $this->app->services()->customerDetail($customerId)
+            : $this->app->services()->customerDetailForInvoiceService($customerId, $invoiceService);
         $invoiceServiceRecord = null;
         if ($invoiceService !== null) {
             foreach (($customer['services'] ?? []) as $candidate) {

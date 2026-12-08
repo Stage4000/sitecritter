@@ -125,7 +125,19 @@ class ServiceQueryService
     /**
      * @return array<mixed>
      */
-    public function customerDetail(int $customerId, ?int $invoiceService = null): ?array
+    public function customerDetail(int $customerId): ?array
+    {
+        return $this->customerDetailWithInvoiceScope($customerId, null);
+    }
+
+    /** @return array<mixed>|null */
+    public function customerDetailForInvoiceService(int $customerId, int $invoiceService): ?array
+    {
+        return $this->customerDetailWithInvoiceScope($customerId, $invoiceService);
+    }
+
+    /** @return array<mixed>|null */
+    private function customerDetailWithInvoiceScope(int $customerId, ?int $invoiceService): ?array
     {
         $customerStatement = $this->app->db()->pdo()->prepare(
             'SELECT * FROM customers WHERE id = :id LIMIT 1'
