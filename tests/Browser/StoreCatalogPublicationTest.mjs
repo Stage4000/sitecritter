@@ -306,3 +306,27 @@ for(const [width,javascript,theme]of[[320,false,'light'],[1440,true,'dark']])tes
     assert.equal(posts.length,priorPosts);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+test('catalog selection explains which products would change without publishing again',{timeout:45000},async t=>{
+    const width=320,theme='light';
+    const {page,responses,posts}=await environment(t,width,false,theme);
+    await page.goto(origin+path);
+    const original=page.locator('input[name="checked[]"][value="100"]');
+    const replacement=page.locator('input[name="checked[]"][value="102"]');
+    await original.check();
+    await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
+    await confirmPublish(page);
+    const changes=page.getByRole('region',{name:'Products changing in this selection',exact:true});
+    await changes.getByText('The same products are selected as in the saved public copy.',{exact:true}).waitFor();
+    await original.locator('..').getByText('In the saved public copy',{exact:true}).waitFor();
+    assert.equal(await replacement.locator('..').getByText('In the saved public copy',{exact:true}).count(),0);
+    const before=responses.at(-1).publications;
+    await original.uncheck();
+    await replacement.check();
+    await activate(page,page.getByRole('button',{name:'Search products',exact:true}));
+    await changes.getByText('1 to add · 1 to remove.',{exact:true}).waitFor();
+    assert.match(await changes.innerText(),/not edits to prices, names, photos, or options/);
+    assert.deepEqual(responses.at(-1).publications,before);
+    assert.equal(posts.filter(v=>v==='publish').length,1);
+    await capture(page,'owner-membership-change',width,theme);
+});
