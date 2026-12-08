@@ -92,7 +92,7 @@ final class BlogCheckedPublication
             $plan = $this->app->blog()->publicationPlan($site, $article, true);
             $schedule = $this->scheduleRecord($site, $article);
             $review['schedule'] = $schedule === null ? null : $this->describeSchedule($schedule, $plan, $revision, $head,
-                $target === null ? $review['candidate']['id'] ?? '' : null);
+                $target === null ? $review['candidate']['id'] ?? '' : null, $now);
             $review['schedulePlan'] = $target === null && $plan !== null && !$plan['cancelled']
                 && $plan['articleRevision'] === $revision && $plan['utc'] > $now
                 && ($review['schedule']['status'] ?? null) !== 'scheduled' ? $plan : null;
@@ -227,9 +227,9 @@ final class BlogCheckedPublication
      * @param array<mixed> $schedule
      * @param array<mixed>|null $plan
      * @param array{release:?string,generation:int} $head
-     * @return array{status:string,utc:string,localTime:?string,timezone:?string,resolved:?string}
+     * @return array{status:string,utc:string,localTime:?string,timezone:?string,resolved:?string,dueWaiting:bool}
      */
-    private function describeSchedule(array $schedule, ?array $plan, int $revision, array $head, ?string $candidateId): array
+    private function describeSchedule(array $schedule, ?array $plan, int $revision, array $head, ?string $candidateId, string $now): array
     {
         $status = (string) $schedule['status'];
         $utc = str_replace(' ', 'T', (string) $schedule['planned_at_utc']) . 'Z';
@@ -241,7 +241,8 @@ final class BlogCheckedPublication
             || ($candidateId !== null && $candidateId !== $schedule['release_id']))) {
             $status = 'needs_review';
         }
-        return ['status' => $status, 'utc' => $utc, 'localTime' => $samePlan ? $plan['localTime'] : null,
+        return ['status' => $status, 'utc' => $utc, 'dueWaiting' => $status === 'scheduled' && $utc <= $now,
+            'localTime' => $samePlan ? $plan['localTime'] : null,
             'timezone' => $samePlan ? $plan['timezone'] : null,
             'resolved' => $schedule['resolved_at_utc'] === null ? null : str_replace(' ', 'T', (string) $schedule['resolved_at_utc']) . 'Z'];
     }
