@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-/** Saved evidence for a literal mailbox on this email service, never a delivery check. */
+/**
+ * Saved evidence for a literal mailbox on this email service, never a delivery check.
+ *
+ * @psalm-api Instantiated by the server-rendered customer forwarder partial.
+ */
 final class ForwarderMailboxReview
 {
     /**
@@ -26,8 +30,8 @@ final class ForwarderMailboxReview
                 || ($id = CustomerSupportGrants::id($mailbox['id'] ?? null)) === null) {
                 continue;
             }
-            $address = $mailbox['email_address'] ?? null;
-            if (!is_string($address) || strlen($address) > 254 || filter_var($address, FILTER_VALIDATE_EMAIL) === false) {
+            $address = is_string($mailbox['email_address'] ?? null) ? $mailbox['email_address'] : '';
+            if (strlen($address) > 254 || filter_var($address, FILTER_VALIDATE_EMAIL) === false) {
                 continue;
             }
             $parts = explode('@', $address);
