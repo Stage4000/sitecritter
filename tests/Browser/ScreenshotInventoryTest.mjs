@@ -24,6 +24,7 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
     const addedHtmlGets = (existsSync(resolve(root, 'src/Controllers/MediaDescriptionsController.php')) ? 2 : 0)
+        + (existsSync(resolve(root, 'views/admin/certificate-expiry.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'src/Controllers/StoreVariantBatchesController.php')) ? 2 : 0)
         + (existsSync(resolve(root, 'src/Controllers/StoreStockCountsController.php')) ? 2 : 0)
         + (existsSync(resolve(root, 'src/Controllers/BuilderSectionsController.php')) ? 5 : 0)
@@ -52,6 +53,9 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     }
     for (const view of ['customer/store-catalog-publication', 'customer/store-catalog-publication-review', 'customer/store-catalog-publication-unavailable', 'customer/builder-public-store-link']) {
         assert.ok(actual.views.includes(view));
+    }
+    if (actual.views.includes('admin/certificate-expiry')) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/admin/certificates/expiring' && isHtmlRoute(r)));
     }
     for (const route of ['/admin/alerts', '/admin/alerts/{id}']) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));

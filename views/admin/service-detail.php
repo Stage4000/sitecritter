@@ -219,7 +219,7 @@
                             <p class="text-muted mb-0">No certificates requested.</p>
                         <?php endif; ?>
                         <?php foreach ($service['certificates'] as $certificate): ?>
-                            <div class="border rounded p-3 bg-white">
+                            <div id="certificate-<?= (int) ($certificate['id'] ?? 0) ?>" class="border rounded p-3 bg-white">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e($certificate['common_name']) ?></div>

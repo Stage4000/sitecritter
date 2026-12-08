@@ -160,8 +160,8 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             aria-label="Organize selected messages" aria-describedby="message-batch-help">
             <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
             <p id="message-batch-help" class="small mb-2">
-                Select messages on this page, then <?= $messageArchiveView ? 'restore them to the inbox' : 'move them to the archive' ?>.
-                This does not delete messages or resend email alerts.
+                Select messages on this page to update their review status or <?= $messageArchiveView ? 'restore them to the inbox' : 'move them to the archive' ?>.
+                Review status does not move messages. None of these actions deletes messages or resends email alerts.
             </p>
         <?php endif; ?>
         <ul class="list-unstyled site-inbox-list" role="list" aria-labelledby="messages-list-heading">
@@ -186,9 +186,13 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         <?php endforeach; ?>
         </ul>
         <?php if ($canBatch): ?>
-            <button class="btn btn-outline-primary" type="submit" name="action" value="<?= $messageArchiveView ? 'restore' : 'archive' ?>">
-                <?= $messageArchiveView ? 'Restore selected to inbox' : 'Archive selected messages' ?>
-            </button>
+            <div class="d-flex flex-wrap gap-2">
+                <button class="btn btn-outline-primary" type="submit" name="action" value="review">Mark selected as reviewed</button>
+                <button class="btn btn-outline-secondary" type="submit" name="action" value="reopen">Mark selected as needing review</button>
+                <button class="btn btn-outline-secondary" type="submit" name="action" value="<?= $messageArchiveView ? 'restore' : 'archive' ?>">
+                    <?= $messageArchiveView ? 'Restore selected to inbox' : 'Archive selected messages' ?>
+                </button>
+            </div>
         </form>
         <?php endif; ?>
     <?php endif; ?>

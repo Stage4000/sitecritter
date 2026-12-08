@@ -486,6 +486,8 @@ class CustomerController
             'backupPageInput' => $request->input('backup_page'),
             'backupReferenceInput' => $request->input('backup_reference'),
             'restoreReferenceInput' => $request->input('restore_reference'),
+            'activityCategoryInput' => $request->input('activity_category'),
+            'activityPageInput' => $request->input('activity_page'),
             'emailDirectoryFilters' => \App\Services\EmailDirectorySearch::apply($service, $request->input('mailbox_search'), $request->input('forwarder_search'), $request->input('mailbox_state'), $request->input('mailbox_domain'),
                 $request->input('mailbox_page'), $mailFeedback['mailbox_id'] ?? null),
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),

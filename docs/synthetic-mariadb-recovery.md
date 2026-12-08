@@ -73,6 +73,10 @@ leave partial target state; it must remain unpublished, failed and unreplayable.
 A trusted-test mutation attempts `USE original; DROP TABLE products` and must be
 denied by SQL grants while source and other tenant state remain unchanged.
 
+A live claimant is held after staging files but before importing SQL. A second
+worker cannot claim the same attempt or change its files, state or empty target
+schema. After release, only the original worker imports and publishes.
+
 A child worker is SIGKILLed after import finishes but before verification and
 publication. Its committed target rows remain for inspection; state stays
 staging with automatic retry false, no public tree exists, and the exact

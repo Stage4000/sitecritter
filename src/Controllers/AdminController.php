@@ -12,6 +12,8 @@ use App\Services\AdminCatalogDraft;
 use App\Services\BackupRecoveryScope;
 use App\Services\BuilderService;
 use App\Services\CheckedBuilderReleaseBackup;
+use App\Services\CertificateExpiryQueue;
+use DateTimeImmutable;
 use App\Services\CustomerSupportGrants;
 use App\Services\PlatformSuperAdmin;
 use App\Services\QueuedRestoreWithdrawal;
@@ -58,12 +60,7 @@ class AdminController
                 'queued_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status = 'queued'"),
                 'failed_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status = 'failed'"),
                 'unconfirmed_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status IN ('submitting', 'unknown')"),
-                'expiring_certificates' => $this->countQuery(
-                    "SELECT COUNT(*) FROM certificates
-                     WHERE status = 'active'
-                       AND expires_at IS NOT NULL
-                       AND expires_at <= DATE_ADD(NOW(), INTERVAL 30 DAY)"
-                ),
+                'expiring_certificates' => CertificateExpiryQueue::count($this->app->db()->pdo(), new DateTimeImmutable()),
                 'open_operator_alerts' => $this->app->alerts()->openCount(),
             ],
             'jobs' => $this->app->queue()->recent(8),

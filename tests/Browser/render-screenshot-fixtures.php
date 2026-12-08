@@ -109,6 +109,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/admin/templates', 'admin/templates', 'admin'], ['/admin/services', 'admin/services', 'admin'],
         ['/admin/services/{id}', 'admin/service-detail', 'admin'], ['/admin/jobs', 'admin/jobs', 'admin'],
         ['/admin/jobs/{id}', 'admin/job-detail', 'admin'], ['/admin/audit', 'admin/audit', 'admin'],
+        ['/admin/certificates/expiring', 'admin/certificate-expiry', 'admin'],
         ['/services/{id}/builder/blog-layout', 'customer/blog-layout', 'customer'],
         ['/services/{id}/builder/blog-layout/preview', 'customer/blog-index-preview', 'customer'],
         ['/services/{id}/articles', 'customer/articles-index', 'customer'],
@@ -230,9 +231,20 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
             continue;
         }
         $data = screenshot_workspace_context($view, $route, $base);
+        if ($view === 'customer/service-detail') {
+            $data['service']['events'] = [
+                ['event_type'=>'backup_completed', 'message'=>'Builder content and settings were saved.', 'created_at'=>'2026-12-07 12:00:00'],
+                ['event_type'=>'dns_ready', 'message'=>'The expected nameservers are recorded.', 'created_at'=>'2026-12-06 17:12:00'],
+            ];
+        }
         if ($view === 'customer/store-stock-count') {
             $state = str_ends_with($route, '/receipts/{operationKey}') ? 'receipt' : 'entry';
             $data = $stockCountContexts[$state]['data'];
+        }
+        if ($view === 'admin/certificate-expiry') {
+            $data += ['total'=>1, 'page'=>1, 'lastPage'=>1, 'records'=>[
+                ['id'=>14,'serviceId'=>10,'domain'=>'demo.example.invalid','expired'=>false,'expiresAt'=>'2026-12-11 10:00:00'],
+            ]];
         }
         if ($view === 'customer/article-topics') {
             // Render saved draft/topic context only; never dispatch review or confirmation.

@@ -861,27 +861,7 @@
 
             <?php require __DIR__ . '/partials/service-backups.php'; ?>
 
-            <div class="card table-card">
-                <div class="card-body">
-                    <h2 class="h5 mb-3">Service activity</h2>
-                    <div class="vstack gap-3">
-                        <?php if (empty($service['events'])): ?>
-                            <p class="text-muted mb-0">No service updates recorded yet.</p>
-                        <?php endif; ?>
-                        <?php foreach ($service['events'] as $event): ?>
-                            <div class="border rounded p-3 bg-white">
-                                <div class="d-flex justify-content-between align-items-start">
-                                    <div>
-                                        <div class="fw-semibold"><?= e($event['event_type']) ?></div>
-                                        <div class="text-muted small"><?= e($event['message']) ?></div>
-                                    </div>
-                                    <div class="small text-muted"><?= e((string) $event['created_at']) ?></div>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-            </div>
+            <?php require __DIR__ . '/partials/service-activity.php'; ?>
     </div>
 </div>
 <script data-service-guidance>

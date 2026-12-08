@@ -336,7 +336,7 @@ final class SiteWorkspaceController
     }
 
     /**
-     * Archive or restore messages from the registered customer form route.
+     * Organize or review messages from the registered customer form route.
      *
      * @psalm-api
      */
@@ -364,7 +364,7 @@ final class SiteWorkspaceController
         try {
             $action = $request->bodyInput('action');
             $selected = $request->bodyInput('selection');
-            if (!in_array($action, ['archive', 'restore'], true) || !is_array($selected) || !array_is_list($selected)
+            if (!in_array($action, ['archive', 'restore', 'review', 'reopen'], true) || !is_array($selected) || !array_is_list($selected)
                 || $selected === [] || count($selected) > \App\Services\FormService::INBOX_PAGE_SIZE) {
                 throw new \DomainException('Select messages from one inbox page.');
             }
@@ -379,15 +379,26 @@ final class SiteWorkspaceController
                 }
                 $revisions[$id] = $this->revision($parts[2]);
             }
-            $result = $this->app->forms()->changeInboxBatch($customer, $service, $revisions, $actor, $action === 'archive');
+            $review = $action === 'review' || $action === 'reopen';
+            $result = $review
+                ? $this->app->forms()->changeReviewBatch($customer, $service, $revisions, $actor, $action === 'review')
+                : $this->app->forms()->changeInboxBatch($customer, $service, $revisions, $actor, $action === 'archive');
             if ($result === 'unavailable') {
                 return $this->app->render('customer/messages-unavailable', [], 404);
             }
             if ($result === 'saved') {
                 $count = count($revisions);
-                \App\Support\FlashMessages::add('success', $action === 'archive' ? "Moved $count to the archive." : "Restored $count to the inbox.");
+                $message = match ($action) {
+                    'review' => "Marked $count selected messages as reviewed.",
+                    'reopen' => "Marked $count selected messages as needing review.",
+                    'archive' => "Moved $count to the archive.",
+                    default => "Restored $count to the inbox.",
+                };
+                \App\Support\FlashMessages::add('success', $message);
             } else {
-                \App\Support\FlashMessages::add('warning', 'One of the selected messages changed. Nothing moved. Check the list and select again.');
+                \App\Support\FlashMessages::add('warning', $review
+                    ? 'One of the selected messages changed. No review status changed. Check the list and select again.'
+                    : 'One of the selected messages changed. Nothing moved. Check the list and select again.');
             }
         } catch (\DomainException) {
             \App\Support\FlashMessages::add('warning', 'Select one or more messages from this page and try again.');

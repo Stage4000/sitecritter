@@ -93,6 +93,7 @@ for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])tes
     assert.equal(previewSearch.searchParams.getAll('selected[]').length+([...previewSearch.searchParams.keys()].filter(k=>/^selected\[\d+\]$/.test(k)).length),16);
     await activate(preview,preview.getByRole('link',{name:'Handmade <bowl>',exact:true}));
     assert.equal(await preview.getByRole('list',{name:'Published options',exact:true}).getByRole('listitem').count(),31);
+    assert.equal(await preview.getByRole('form',{name:'Estimate this product'}).count(),0);
     const privatePhoto=await imageLoaded(preview);
     assert.ok(privatePhoto.startsWith(path+'/preview/media/'));
     const photoHead=await fixture({method:'HEAD',path:privatePhoto});assert.equal(photoHead.status,200);assert.equal(photoHead.bodyBase64,'');
@@ -171,6 +172,20 @@ for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])tes
     assert.equal(photoResponse.status,200);assert.ok(photoResponse.bodyBase64.length>0);
     const back=visitor.getByRole('link',{name:'Back to products',exact:true});assert.equal(new URL(await back.getAttribute('href'),origin).searchParams.get('q'),'<bowl>');assert.equal(new URL(await back.getAttribute('href'),origin).searchParams.get('sort'),'price-low');
     await publicPrivacy(visitor);await capture(visitor,'public-product',width,theme);
+    const estimateForm=visitor.getByRole('form',{name:'Estimate this product',exact:true});
+    const estimateOption=estimateForm.getByLabel('Option for estimate',{exact:true});
+    const estimateQuantity=estimateForm.getByLabel('Quantity for estimate',{exact:true});
+    assert.equal(await estimateOption.inputValue(),'');
+    assert.equal(await estimateQuantity.inputValue(),'1');
+    assert.ok(await estimateQuantity.evaluate(el=>el.getBoundingClientRect().height>=44));
+    await estimateOption.selectOption('225');
+    await estimateQuantity.fill('3');
+    await activate(visitor,estimateForm.getByRole('button',{name:'Start shopping estimate',exact:true}));
+    await visitor.getByRole('region',{name:'Your merchandise estimate'}).getByText('Merchandise subtotal: 37.02 USD',{exact:true}).waitFor();
+    await visitor.getByText('Quantity: 3 · Option <225>',{exact:true}).waitFor();
+    assert.deepEqual(responses.at(-1).publications,beforeList);
+    await visitor.goBack();
+    await visitor.getByRole('heading',{name:'Handmade <bowl>',exact:true}).waitFor();
     await fixture({privateEdit:{name:'New private bowl',description:'Changed private description'},removeSourcePhoto:true});
     await visitor.reload();await visitor.getByRole('heading',{name:'Handmade <bowl>',exact:true}).waitFor();await imageLoaded(visitor);
     const frozenPhoto=await fixture({path:approvedPhoto,actor:null});assert.equal(frozenPhoto.bodyBase64,photoResponse.bodyBase64);
