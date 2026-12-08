@@ -202,14 +202,26 @@ final class StoreStockCounts
             $id = (int) $row['id'];
             try {
                 $saved = $this->verifiedReceipt($row, $website, $customer, $service, $product);
+                $savedRows = $saved['rows'] ?? null;
+                if (!is_array($savedRows)) {
+                    throw new RuntimeException('Saved count receipt could not be verified.');
+                }
+                $changes = 0;
+                foreach ($savedRows as $savedRow) {
+                    if (!is_array($savedRow)) {
+                        throw new RuntimeException('Saved count receipt could not be verified.');
+                    }
+                    if ($savedRow['before'] !== $savedRow['count']) {
+                        ++$changes;
+                    }
+                }
             } catch (RuntimeException | \JsonException) {
                 // Retain the owned receipt's place in history, but never expose
                 // unverified notes or totals or use it to recover a write.
                 $items[] = ['id' => $id, 'unverified' => true];
                 continue;
             }
-            $items[] = ['id'=>$id,'recordedAt'=>$saved['recordedAt'],'note'=>$saved['note'],'options'=>count($saved['rows']),
-                'changes'=>count(array_filter($saved['rows'],static fn(array $r):bool=>$r['before']!==$r['count']))];
+            $items[] = ['id'=>$id,'recordedAt'=>$saved['recordedAt'],'note'=>$saved['note'],'options'=>count($savedRows),'changes'=>$changes];
         }
         return ['savedCounts'=>$items,'savedCountsBefore'=>$before,'savedCountsNextBefore'=>$next];
     }
