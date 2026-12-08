@@ -50,14 +50,28 @@ final class BlogApprovalInbox
                 OR p.plan_version<>s.plan_version OR p.planned_at_utc<>s.planned_at_utc
                 OR COALESCE(h.generation,0)<>s.expected_generation THEN 'needs_review' ELSE 'pending' END";
         $counts = ['pending'=>0,'needs_review'=>0,'cancelled'=>0,'selected'=>0];
+        $dueCount = 0;
+        $cutoff = $now->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
         foreach ($this->rows('SELECT ' . $state . " AS inbox_state,COUNT(*) AS total,
-            SUM(CASE WHEN s.status IN ('scheduled','needs_review','selected') THEN 0 ELSE 1 END) AS invalid"
-            . $join . ' WHERE ' . $where . ' GROUP BY inbox_state', $parameters) as $row) {
+            SUM(CASE WHEN s.status IN ('scheduled','needs_review','selected') THEN 0 ELSE 1 END) AS invalid,
+            SUM(CASE WHEN s.planned_at_utc<=:countCutoff THEN 1 ELSE 0 END) AS reached"
+            . $join . ' WHERE ' . $where . ' GROUP BY inbox_state', $parameters + ['countCutoff'=>$cutoff]) as $row) {
             if ((int)$row['invalid'] !== 0) throw new RuntimeException('Stored approval status is invalid.');
             $counts[$row['inbox_state']] = (int)$row['total'];
+            if ($row['inbox_state'] === 'pending') { $dueCount = (int)$row['reached']; }
         }
-        $total = $query->state === 'all' ? array_sum($counts) : $counts[$query->state];
-        if ($query->state !== 'all') { $where .= ' AND (' . $state . ')=:state'; $parameters['state']=$query->state; }
+        $total = match ($query->state) {
+            'all' => array_sum($counts),
+            'due' => $dueCount,
+            default => $counts[$query->state],
+        };
+        if ($query->state === 'due') {
+            $where .= " AND ($state)='pending' AND s.planned_at_utc<=:dueCutoff";
+            $parameters['dueCutoff'] = $cutoff;
+        } elseif ($query->state !== 'all') {
+            $where .= ' AND (' . $state . ')=:state';
+            $parameters['state'] = $query->state;
+        }
         if ($query->after !== null) {
             [$afterUtc,$afterArticle] = BlogApprovalQuery::decodeCursor($query->after);
             $where .= ' AND (s.planned_at_utc>:afterUtc OR (s.planned_at_utc=:equalUtc AND a.id>:afterArticle))';
@@ -100,7 +114,7 @@ final class BlogApprovalInbox
         $last = $records === [] ? null : $records[count($records)-1];
         if ((int)$this->owned($customer,$service)['id'] !== (int)$site['id']) throw new DomainException('Website changed.');
         return ['canEdit'=>true,'service'=>['id'=>$service,'name'=>$site['service_name']],
-            'website'=>['id'=>(int)$site['id'],'name'=>$site['name']],'counts'=>$counts,'total'=>$total,'entries'=>$entries,
+            'website'=>['id'=>(int)$site['id'],'name'=>$site['name']],'counts'=>$counts,'dueCount'=>$dueCount,'total'=>$total,'entries'=>$entries,
             'nextAfter'=>$more && $last!==null ? BlogApprovalQuery::cursor((string)$last['planned_at_utc'],(int)$last['id']) : null];
     }
 

@@ -65,6 +65,10 @@ for(const [width,javascript,theme] of [[390,false,'light'],[390,true,'dark'],[14
         await page.getByRole('heading',{name:'Recorded release approvals',exact:true}).waitFor();
         await page.getByText('These are saved approval records, not proof of live publication.',{exact:true}).waitFor();
         assert.equal(await page.locator('article.message-card').count(),6);
+        await page.getByRole('link',{name:'Time reached (1)',exact:true}).press('Enter');
+        await page.waitForURL(url=>url.searchParams.get('state')==='due',{waitUntil:'commit'});
+        await page.getByText('These records are still pending and their recorded time has been reached.',{exact:false}).waitFor();
+        assert.deepEqual(await page.locator('article.message-card h2').allTextContents(),['Due approval']);
         await page.getByRole('link',{name:'Needs review (2)',exact:true}).click();
         await page.waitForURL(url=>url.searchParams.get('state')==='needs_review');
         await page.getByRole('heading',{name:'Held approval',exact:true}).waitFor();
