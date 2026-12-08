@@ -77,6 +77,7 @@ return [
                 CREATE TABLE plans (id INTEGER PRIMARY KEY, product_id INTEGER, name TEXT, builder_enabled INTEGER);
                 CREATE TABLE mailboxes (id INTEGER PRIMARY KEY, service_id INTEGER, status TEXT);
                 CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER);
+                CREATE TABLE payments (invoice_id INTEGER, amount TEXT, gateway TEXT, paid_at TEXT);
                 CREATE TABLE raw_hosting_invoice_coverage (invoice_id INTEGER PRIMARY KEY, subscription_id INTEGER, period_kind TEXT,
                     starts_at_utc TEXT, ends_at_utc TEXT, amount_cents INTEGER, currency TEXT);
                 INSERT INTO products VALUES (1,'Hosting');
@@ -189,6 +190,10 @@ return [
                     (212,1,112,'paid','2026-12-01 00:00:00','19.00','USD'),
                     (213,1,113,'paid','2026-12-01 00:00:00','19.00','USD'),
                     (214,1,114,'paid','2026-12-01 00:00:00','19.00','USD');
+                INSERT INTO payments VALUES
+                    (209,'19.00','stripe','2026-12-01'), (210,'9.50','stripe','2026-12-01'),
+                    (211,'19.00','stripe','2026-12-01'), (212,'19.00','stripe','2026-12-01'),
+                    (213,'19.00','stripe','2026-12-01');
                 INSERT INTO raw_hosting_invoice_coverage VALUES
                     (209,70,'first','2026-12-05 05:00:00.123456','2027-01-05 05:00:00.000000',1900,'USD'),
                     (210,70,'bridge','2027-01-05 05:00:00','2027-02-01 00:00:00',950,'USD'),
@@ -210,6 +215,11 @@ Coverage ends (exclusive): 2027-01-05 05:00:00 UTC"));
             foreach (['210', '211'] as $bad) {
                 test_assert_true(!str_contains($part($summary($bad), 'body'), 'Recorded hosting period:'));
             }
+            $app->db()->pdo()->exec("UPDATE payments SET gateway='manual' WHERE invoice_id=209");
+            $unconfirmed = $summary('209');
+            test_assert_same(200, $part($unconfirmed, 'status'));
+            test_assert_true(str_contains($part($unconfirmed, 'body'), 'Invoice #209'));
+            test_assert_true(!str_contains($part($unconfirmed, 'body'), 'Recorded hosting period:'));
             $app->supportMode = true;
             test_assert_same(403, $part($summary('209'), 'status'));
             test_assert_same(403, $part($summary('202'), 'status'));
