@@ -152,13 +152,14 @@ final class SiteHealthChecklist
         }
 
         $backups = (array) ($service['backups'] ?? []);
-        $latest = $backups[0] ?? [];
+        $firstBackup = $backups[0] ?? null;
+        $latest = is_array($firstBackup) ? $firstBackup : [];
         $completed = null;
         $completedBackupId = null;
         $metadataRecorded = false;
         $checkedRelease = false;
         foreach ($backups as $backup) {
-            if (($backup['status'] ?? '') === 'completed') {
+            if (is_array($backup) && ($backup['status'] ?? '') === 'completed') {
                 $at = $this->time($backup['completed_at'] ?? null, $now);
                 if ($at !== null && ($completed === null || $at > $completed)) {
                     $completed = $at;
