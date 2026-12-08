@@ -843,6 +843,24 @@ test('mailbox status filter preserves independent forwarder search without JavaS
     await fits(page);
 });
 
+test('service hold finds the exact saved mailbox independently of pagination and status at 320px',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false,theme:'dark'});
+    await page.goto(origin+'/services/38?mailbox_search=team&forwarder_search=orders#business-email');
+    assert.equal(await page.locator('#mailbox-address-128').count(),0);
+    const filter=page.getByRole('search',{name:'Find a mailbox'});
+    await filter.getByRole('combobox',{name:'Mailbox status'}).selectOption('service_hold');
+    await Promise.all([page.waitForURL(url=>url.searchParams.get('mailbox_state')==='service_hold'),
+        filter.getByRole('button',{name:'Find'}).press('Enter')]);
+    const held=page.getByRole('region',{name:'team128@first.example.invalid',exact:true});
+    await held.waitFor();
+    assert.equal(await page.locator('.site-mailbox').count(),1);
+    assert.equal(await page.getByRole('navigation',{name:'Mailbox pages',exact:true}).count(),0);
+    assert.equal(await held.getByText('active',{exact:true}).count(),1);
+    assert.match(await held.innerText(),/Email service hold on record[.].*not a live sign-in check/s);
+    assert.equal(await page.getByRole('search',{name:'Find a forwarder'}).getByRole('searchbox').inputValue(),'orders');
+    await fits(page);
+});
+
 test('mailbox pages keep searches and the exact saved feedback without JavaScript', async t=>{
     const {page}=await environment(t,{width:320,javascript:false});
     const path=origin+'/services/38';
