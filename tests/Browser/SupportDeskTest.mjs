@@ -419,6 +419,7 @@ test('disabled remembered sessions refuse an otherwise valid device cookie after
     fixture('signout');
     await agent.reload();
     await agent.getByRole('heading', { name: 'Sign in to continue' }).waitFor();
+    assert.equal(await agent.getByRole('link', { name:'Sign in to SiteCritter',exact:true }).getAttribute('href'),'/login?support_return=app');
     assert.equal(await agent.locator('#messages').innerText(), '');
     assert.equal(await agent.getByRole('button', { name: 'Remember this device' }).isDisabled(), true);
     const response = await context.request.get(origin + '/support-api.php?workspace=1');

@@ -45,7 +45,7 @@ $staffInboxMarkup = str_replace('<div class="support-toolbar support-panel">', $
 <link rel="stylesheet" href="/assets/staff-support-inbox.css?v=red-product-20261205">
 <link rel="stylesheet" href="/support/batch-triage.css?v=1">
 <div class="container support-inbox support-inbox-panel staff-support-workspace" data-support-surface="admin-panel">
-    <a id="support-signin" class="support-button support-primary" href="/login" hidden>Sign in to SiteCritter</a>
+    <a id="support-signin" class="support-button support-primary" href="/login?support_return=admin" hidden>Sign in to SiteCritter</a>
     <?= $staffInboxMarkup /* Fixed local markup; all existing controls and client bindings are retained. */ ?>
 </div>
 <script type="module" src="/support/inbox.js?panel=1&v=alert-audience-1"></script>

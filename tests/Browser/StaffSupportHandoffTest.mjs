@@ -105,14 +105,18 @@ for(const options of [{width:390,dark:false},{width:1440,dark:true}])test(`staff
 });
 
 test('staff route and real API recheck role, current account and customer support mode',{timeout:60000},async t=>{
- const e=await environment(t);const headers={'X-SiteCritter-Support-Surface':'admin-panel'};
+ const e=await environment(t);const page=await e.context.newPage();
+ await page.goto(e.origin+'/admin/support?workspace=3&ticket='+e.ids.native);
+ await page.getByRole('heading',{name:'Platform account question'}).waitFor();
+ assert.equal(await page.locator('#support-signin').getAttribute('href'),'/login?support_return=admin');
+ const headers={'X-SiteCritter-Support-Surface':'admin-panel'};
  for(const [sql,routeStatus,apiStatus] of [
   ['UPDATE fixture_actor SET user_id=1',403,403],
   ['UPDATE fixture_actor SET user_id=3,support_mode=1',403,403],
   ['UPDATE fixture_actor SET user_id=3,support_mode=2',403,403],
   ['UPDATE fixture_actor SET user_id=3,support_mode=0;DELETE FROM user_roles WHERE user_id=3;UPDATE platform_owner SET user_id=4',403,403],
  ]){e.sql(sql);const page=await e.context.request.get(e.origin+'/admin/support',{maxRedirects:0});assert.equal(page.status(),routeStatus);assert.equal((await page.text()).includes('id="reply"'),false);const api=await e.context.request.get(e.origin+'/support-api.php?action=inbox&workspace=3',{headers});assert.equal(api.status(),apiStatus);assert.equal((await api.text()).includes('Platform account question'),false);}
- e.sql('INSERT INTO user_roles VALUES(3,1);UPDATE users SET is_active=0 WHERE id=3');assert.equal((await e.context.request.get(e.origin+'/admin/support',{maxRedirects:0})).status(),302);assert.equal((await e.context.request.get(e.origin+'/support-api.php?action=inbox&workspace=3',{headers})).status(),401);
+ e.sql('INSERT INTO user_roles VALUES(3,1);UPDATE users SET is_active=0 WHERE id=3');const inactive=await e.context.request.get(e.origin+'/admin/support?workspace=3&ticket='+e.ids.native,{maxRedirects:0});assert.equal(inactive.status(),302);assert.equal(inactive.headers().location,'/login?support_return=admin');assert.equal((await e.context.request.get(e.origin+'/support-api.php?action=inbox&workspace=3',{headers})).status(),401);
 });
 
 for(const width of [320,390])test(`native help and shortcuts remain usable at ${width}px ${width===320?'dark':'light'} with 200 percent text`,{timeout:60000},async t=>{
