@@ -90,10 +90,10 @@ final class SiteConnectionService
     }
 
     /** @return array{latest: array<string,mixed>|null, ...} */
-    public function workspace(int $customer, int $service, int $actor, ?int $before = null): array
+    public function workspace(int $customer, int $service, int $actor, ?int $before = null, bool $currentHistory = false): array
     {
         if ($before !== null && $before < 1) { throw new SiteConnectionValidation(); }
-        return $this->transaction(function (string $lock) use ($customer,$service,$actor,$before): array {
+        return $this->transaction(function (string $lock) use ($customer,$service,$actor,$before,$currentHistory): array {
             $scope = $this->scope($customer,$service,$actor,$lock);
             $head = $this->head($service,$lock);
             $now = $this->now();
@@ -120,8 +120,20 @@ final class SiteConnectionService
             if ($blocked === null && $active !== null && $active['state'] === 'checking') { $blocked = 'check_in_progress'; }
             if ($blocked === null && $limited) { $blocked = 'rate_limit'; }
             if ($blocked === null && $next !== null && $next > $now) { $blocked = 'cooldown'; }
-            $history = $this->query('SELECT * FROM site_connection_operations WHERE service_id=? AND customer_id=? AND operation=\'check\''
-                . ($before === null ? '' : ' AND id<?') . ' ORDER BY id DESC LIMIT 21', $before === null ? [$service,$customer] : [$service,$customer,$before])->fetchAll(PDO::FETCH_ASSOC);
+            $history = [];
+            if (!$currentHistory || $matching) {
+                $historySql = "SELECT * FROM site_connection_operations WHERE service_id=? AND customer_id=? AND operation='check'";
+                $historyParameters = [$service,$customer];
+                if ($currentHistory) {
+                    $historySql .= ' AND target_binding=? AND challenge_id=? AND challenge_version=? AND domain_id=? AND hostname=?';
+                    array_push($historyParameters, $scope['binding'], $head['challenge_id'], $head['challenge_version'], $head['domain_id'], $head['hostname']);
+                }
+                if ($before !== null) {
+                    $historySql .= ' AND id<?';
+                    $historyParameters[] = $before;
+                }
+                $history = $this->query($historySql . ' ORDER BY id DESC LIMIT 21', $historyParameters)->fetchAll(PDO::FETCH_ASSOC);
+            }
             $nextBefore = count($history)>20 ? (int)$history[19]['id'] : null;
             $history = array_map(fn (array $row): array => $this->observation($row,$scope['binding'],$head),array_slice($history,0,20));
             $finished = $matching ? $this->query(
@@ -140,7 +152,7 @@ final class SiteConnectionService
                 'canPrepare'=>$scope['blocked']===null,'canCheck'=>$blocked===null,'blockedReason'=>$blocked,
                 'nextCheckAt'=>$next===null ? null : $this->utc($next),'challenge'=>$challenge,'activeCheck'=>$active,
                 'latest'=>$latest,'comparison'=>$comparison,
-                'history'=>$history,'nextBefore'=>$nextBefore];
+                'history'=>$history,'nextBefore'=>$nextBefore,'currentHistory'=>$currentHistory];
         });
     }
 

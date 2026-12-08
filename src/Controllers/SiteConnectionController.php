@@ -40,7 +40,13 @@ final class SiteConnectionController
             }
             $before = $request->input('before');
             $before = $before === null || $before === '' ? null : $this->number($before, 1);
-            return $this->screen($this->service()->workspace(...[...$scope, $before]), historyOpen: $before !== null || $request->input('history') === '1');
+            $currentHistory = match ($request->input('history_scope')) {
+                null, '' => false,
+                'current' => true,
+                default => throw new InvalidArgumentException(),
+            };
+            return $this->screen($this->service()->workspace(...[...$scope, $before, $currentHistory]),
+                historyOpen: $before !== null || $currentHistory || $request->input('history') === '1');
         } catch (Throwable $error) {
             return $this->unavailable($this->status($error));
         }
