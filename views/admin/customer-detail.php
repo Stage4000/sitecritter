@@ -95,15 +95,20 @@
         </div>
 
         <div class="col-lg-6">
-            <div class="card table-card mb-4">
+            <div class="card table-card mb-4" id="customer-invoices" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-2">Invoices</h2>
+                    <?php if (!empty($invoiceServiceRecord)): ?>
+                        <p class="text-break"><strong>Filtered to:</strong> <?= e($invoiceServiceRecord['name']) ?> (service #<?= (int) $invoiceServiceRecord['id'] ?>).</p>
+                        <p class="small text-muted">This view includes only invoices that identify this one saved service.</p>
+                        <a class="site-link d-inline-flex align-items-center mb-2" style="min-height:44px" href="/admin/customers/<?= (int) $customer['id'] ?>#customer-invoices">Show all customer invoices</a>
+                    <?php endif; ?>
                     <p class="small text-muted">Open the linked service to investigate an invoice. A link is shown only when the saved invoice identifies one service for this customer. No payment is taken from this view.</p>
                     <div class="table-responsive" tabindex="0" role="region" aria-label="Customer invoices table">
                         <table class="table align-middle mb-0">
                             <thead><tr><th scope="col">ID</th><th scope="col">Type</th><th scope="col">Billed service</th><th scope="col">Status</th><th scope="col">Total</th><th scope="col">Due</th></tr></thead>
                             <tbody>
-                                <?php if ($customer['invoices'] === []): ?><tr><td colspan="6" class="text-muted">No invoice records for this customer.</td></tr><?php endif; ?>
+                                <?php if ($customer['invoices'] === []): ?><tr><td colspan="6" class="text-muted"><?= !empty($invoiceServiceRecord) ? 'No invoices identify this one saved service.' : 'No invoice records for this customer.' ?></td></tr><?php endif; ?>
                                 <?php foreach ($customer['invoices'] as $invoice): ?>
                                     <tr>
                                         <td>#<?= e((string) $invoice['id']) ?></td>

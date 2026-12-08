@@ -117,6 +117,7 @@ class AdminController
         ]);
     }
 
+    /** @psalm-api HTTP route registered in bootstrap/app.php. */
     public function customerDetail(Request $request): Response
     {
         $guard = $this->requireAdmin();
@@ -124,7 +125,25 @@ class AdminController
             return $guard;
         }
 
-        $customer = $this->app->services()->customerDetail((int) $request->route('id'));
+        $invoiceService = CustomerSupportGrants::id($request->input('invoice_service'));
+        if ($request->input('invoice_service') !== null && $invoiceService === null) {
+            return new Response('Choose a valid service number.', 422, ['Cache-Control' => 'private, no-store']);
+        }
+        $customerId = (int) $request->route('id');
+        $customer = $invoiceService === null
+            ? $this->app->services()->customerDetail($customerId)
+            : $this->app->services()->customerDetailForInvoiceService($customerId, $invoiceService);
+        $invoiceServiceRecord = null;
+        if ($invoiceService !== null) {
+            $matching = array_map(static function (mixed $candidate) use ($invoiceService): ?array {
+                return is_array($candidate) && CustomerSupportGrants::id($candidate['id'] ?? null) === $invoiceService
+                    ? $candidate : null;
+            }, (array) ($customer['services'] ?? []));
+            $invoiceServiceRecord = array_values(array_filter($matching))[0] ?? null;
+            if ($invoiceServiceRecord === null) {
+                return new Response('Service invoices unavailable.', 404, ['Cache-Control' => 'private, no-store']);
+            }
+        }
 
         if (!$customer) {
             flash('danger', 'Customer not found.');
@@ -157,7 +176,7 @@ class AdminController
                 // Before the migration is applied, the approval control is unavailable.
             }
         }
-        return $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess', 'rawHostingOfferState'))
+        return $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess', 'rawHostingOfferState', 'invoiceServiceRecord'))
             ->withHeaders(['Cache-Control' => 'private, no-store, max-age=0']);
     }
 
