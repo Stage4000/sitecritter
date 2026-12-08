@@ -293,3 +293,20 @@ for (const [from, to] of [['dark', 'light'], ['light', 'dark']]) {
         assert.deepEqual(failures, []);
     });
 }
+
+
+test('Certificate review filters are named same-site GET links reachable by keyboard without JavaScript', async t => {
+    const entry = entries.find(e => e.view === 'admin/certificate-expiry');
+    const page = await open(t, entry, {width: 360, theme: 'dark', javascript: false});
+    const navigation = page.getByRole('navigation', {name: 'Certificate review filters', exact: true});
+    const current = navigation.getByRole('link', {name: 'All to review', exact: true});
+    assert.equal(await current.getAttribute('aria-current'),'page');
+    const expired = navigation.getByRole('link', {name:'Expired on record',exact:true});
+    const failed = navigation.getByRole('link', {name:'Latest renewal failed',exact:true});
+    assert.equal(await expired.getAttribute('href'),'/admin/certificates/expiring?view=expired');
+    assert.equal(await failed.getAttribute('href'),'/admin/certificates/expiring?view=renewal-failed');
+    for (let i=0;i<70 && !(await failed.evaluate(el=>el===document.activeElement));i++) await page.keyboard.press('Tab');
+    assert.equal(await failed.evaluate(el=>el===document.activeElement),true);
+    assert.ok((await failed.boundingBox()).height>=44);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
