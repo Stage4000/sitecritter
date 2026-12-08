@@ -142,4 +142,23 @@ return [
             $_SESSION = $session;
         }
     },
+    'backup notes do not promise checked-release or Builder coverage on contradictory records' => static function (): void {
+        $checked = ['version'=>2,'has_website'=>true,
+            'coverage'=>['scope'=>\App\Services\CheckedBuilderReleaseBackup::SCOPE,'checked_release'=>true],
+            'release_id'=>str_repeat('a',64),'integrity'=>['sha256'=>str_repeat('b',64),'size_bytes'=>100]];
+        test_assert_same(BackupRecoveryScope::CHECKED_DESCRIPTION, BackupRecoveryScope::savedCoverageLabel($checked));
+        foreach ([
+            ['release_id'=>'unconfirmed'] + $checked,
+            ['integrity'=>null] + $checked,
+            ['version'=>1] + $checked,
+            ['version'=>null] + $checked,
+            ['has_website'=>false,'coverage'=>BackupRecoveryScope::coverage(true)],
+            ['has_website'=>true,'coverage'=>BackupRecoveryScope::coverage(false)],
+        ] as $summary) {
+            $note = (string) BackupRecoveryScope::savedRecordNote(['backups'=>[['id'=>41,'status'=>'completed','content_summary'=>$summary]]], 41);
+            test_assert_true(str_contains($note, 'Coverage for this backup is not recorded or cannot be confirmed.'));
+            test_assert_true(!str_contains($note, 'Selected Builder release'));
+            test_assert_true(!str_contains($note, str_repeat('b',64)));
+        }
+    },
 ];
