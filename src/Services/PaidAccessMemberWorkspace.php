@@ -47,14 +47,15 @@ final class PaidAccessMemberWorkspace
     /**
      * @return array<string,mixed>
      */
-    public function detail(int$c,int$s,int$a,int$member,?string$before=null):array
+    public function detail(int$c,int$s,int$a,int$member,?string$before=null,string$search=''):array
     {
-        $ctx=$this->memberContext($c,$s,$a,$member);$ids=$this->query->candidateIds($ctx['website']['id'],'',$before,true,$member);
+        $ctx=$this->memberContext($c,$s,$a,$member);$search=PaidAccessMemberSelection::search(trim($search, ' '));
+        $ids=$this->query->candidateIds($ctx['website']['id'],$search,$before,true,$member);
         $next=count($ids)>20?$this->key($ids[19]):null;$pages=[];$pdfs=[];$history=[];
         foreach(array_slice($ids,0,20)as$id){$row=PaidAccessMemberQuery::publicResource($this->query->resource($ctx['website']['id'],$member,$id['kind'],$id['id'],$id['generation'],$this->now(),digest:false));
             if($row['state']==='active'){if($row['kind']==='page'){$pages[]=$row;}else{$pdfs[]=$row;}}else{$history[]=$row;}}
         $code=$this->query->code($ctx['website']['id'],$member);$codeState=$code['hash']===null?'absent':($code['expires']!==null&&$code['expires']>$this->now()?'current':'expired');
-        return$ctx+['currentPages'=>$pages,'currentPdfs'=>$pdfs,'history'=>$history,'before'=>$before,'nextBefore'=>$next,
+        return$ctx+['currentPages'=>$pages,'currentPdfs'=>$pdfs,'history'=>$history,'before'=>$before,'nextBefore'=>$next,'accessSearch'=>$search,
             'canChange'=>$ctx['member']['removedAt']===null,'canIssueCode'=>$ctx['member']['removedAt']===null,'code'=>['state'=>$codeState,'expiresAt'=>$code['expires']]];
     }
     /**

@@ -20,6 +20,30 @@ return[
         $portal=$detail['portalKey'];test_assert_count(1,$f->app->paidAccessPages()->memberPages($portal,1));test_assert_count(1,$f->app->paidAccessDownloads()->downloads($portal,1));test_assert_true($f->app->paidAccessPages()->memberAttachment($portal,1,100,1,false)!==null);
         $saved=$f->state();$again=$s->confirm(1,10,1,1,$changes,$review['fingerprint'],str_repeat('b',32),true);test_assert_same(true,$again['replayed']);test_assert_same($receipt['receipt'],$again['receipt']);test_assert_same($saved,$f->state());
     }finally{$f->close();}},
+ 'Member saved access search matches current and historical titles before paging without changing grants'=>static function():void{
+    $f=new PaidAccessMemberWorkspaceFixture();
+    try {
+        $f->create();$f->resources();$s=$f->service();$changes=$f->changes();$review=$s->review(1,10,1,1,$changes);
+        $s->confirm(1,10,1,1,$changes,$review['fingerprint'],str_repeat('a',32),true);
+        $insert=$f->pdo->prepare('INSERT INTO paid_access_private_assets(id,website_id,label,content) SELECT ?,website_id,?,content FROM paid_access_private_assets WHERE id=100');
+        for($id=120;$id<=143;$id++) {
+            $insert->execute([$id,$id % 2 ? 'Archived workbook '.$id : 'Morning packet '.$id]);
+            $f->app->paidAccessDownloads()->grant(1,10,1,1,$id,30);
+        }
+        $f->pdo->exec('UPDATE paid_access_page_grants SET expires_at=1');
+        $before=$f->state();
+        $first=$s->detail(1,10,1,1,search:'  Morning packet  ');
+        test_assert_same('Morning packet',$first['accessSearch']);
+        test_assert_count(12,$first['currentPdfs']);
+        test_assert_same(null,$first['nextBefore']);
+        test_assert_same([], $first['currentPages']);
+        $historical=$s->detail(1,10,1,1,search:'Published lesson');
+        test_assert_same(['Published lesson'],array_column($historical['history'],'title'));
+        test_assert_same(['Standalone 100% _ PDF'],array_column($s->detail(1,10,1,1,search:'100% _')['currentPdfs'],'title'));
+        test_assert_same([], $s->detail(1,10,1,1,search:'PRIVATE DRAFT')['history']);
+        test_assert_same($before,$f->state());
+    } finally { $f->close(); }
+ },
  'Code issue reveals a secret only once and replay replacement redemption and expiry never rotate or redisplay it'=>static function():void{
     $f=new PaidAccessMemberWorkspaceFixture();try{$f->create();$s=$f->service();$review=$s->codeReview(1,10,1,1);$one=$s->issueCode(1,10,1,1,$review['fingerprint'],str_repeat('c',32),false);test_assert_same(64,strlen($one['code']));$saved=$f->state();
         test_assert_true(!str_contains(json_encode($saved),$one['code']));$again=$s->issueCode(1,10,1,1,$review['fingerprint'],str_repeat('c',32),false);test_assert_same(null,$again['code']);test_assert_same('current',$again['codeState']);test_assert_same($saved,$f->state());
