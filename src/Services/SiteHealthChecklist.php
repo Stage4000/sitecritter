@@ -231,7 +231,13 @@ final class SiteHealthChecklist
             'Review backup #' . $backupReference,
             $base . '?backup_reference=' . $backupReference . '#backup-record-' . $backupReference,
         ] : ['Review backups', $base . '#backups'];
-        $checks[] = $this->check($now, 'Backup record and coverage', $backupState, $backupText . ' ' . $coverage, null, $backupAction[0], $backupAction[1], $completed, 'Latest completion');
+        $backupCheck = $this->check($now, 'Backup record and coverage', $backupState, $backupText . ' ' . $coverage, null, $backupAction[0], $backupAction[1], $completed, 'Latest completion');
+        if ($exactWebsiteRecord && !$customHosting && $metadataRecorded && $completedBackupId !== null
+            && $completedBackupId !== $backupReference && in_array($backupState, ['failed', 'pending', 'unknown'], true)) {
+            $backupCheck['earlier_copy_label'] = 'Review earlier completed backup #' . $completedBackupId;
+            $backupCheck['earlier_copy_url'] = $base . '?backup_reference=' . $completedBackupId . '#backup-record-' . $completedBackupId;
+        }
+        $checks[] = $backupCheck;
         return $checks;
     }
 

@@ -120,6 +120,12 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
                     <p class="small mb-1">Last verification: <?= e($check['verified_at'] ?: 'Not verified here') ?></p>
                     <?php if ($check['recorded_at']): ?><p class="small mb-1"><?= e($check['record_label']) ?>: <?= e($check['recorded_age']) ?> (<?= e($check['recorded_at']) ?>)</p><?php endif; ?>
                     <a class="health-next" href="<?= e($check['action_url']) ?>"><?= e($check['action_label']) ?></a>
+                    <?php if (isset($check['earlier_copy_label'], $check['earlier_copy_url'])): ?>
+                        <div>
+                            <a class="health-next" href="<?= e($check['earlier_copy_url']) ?>"><?= e($check['earlier_copy_label']) ?></a>
+                            <p class="small mb-1">This is a saved record, not proof that the backup can be restored.</p>
+                        </div>
+                    <?php endif; ?>
                     <?php if ($check['title'] === 'Domain and DNS'): ?>
                         <details class="health-dns-guide border rounded px-3 mt-2">
                             <summary class="health-manual-summary">Help: read your DNS check</summary>

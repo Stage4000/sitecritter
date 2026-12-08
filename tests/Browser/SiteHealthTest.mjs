@@ -162,6 +162,20 @@ for (const width of [390, 1280]) {
         assert.equal(await page.locator('[id^="backup-record-"]').count(), 1, 'Exact lookup excludes the earlier copy and newly arrived records.');
         assert.equal(requests, beforeBackup + 1, 'The link makes only one GET to saved history.');
 
+        await page.goto('https://health.example.test/services/34');
+        await openLaunchChecklist();
+        const olderCopy = failedBackup.getByRole('link', { name: 'Review earlier completed backup #1', exact: true });
+        assert.match(await failedBackup.innerText(), /not proof that the backup can be restored/);
+        await olderCopy.focus();
+        assert.equal(await olderCopy.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+        assert.ok((await olderCopy.boundingBox()).height >= 44);
+        const beforeOlder = requests;
+        await Promise.all([page.waitForURL('**/34?backup_reference=1#backup-record-1'), page.keyboard.press('Enter')]);
+        await page.locator('#backup-record-1:focus').waitFor();
+        assert.match(await page.locator('#backup-record-1').innerText(), /Completed/);
+        assert.equal(await page.locator('[id^="backup-record-"]').count(), 1);
+        assert.equal(requests, beforeOlder + 1, 'The earlier backup link makes only one GET to saved history.');
+
         for (const [id, stale] of [[28, false], [29, true]]) {
             await page.goto('https://health.example.test/services/'+id);
             await openLaunchChecklist();
