@@ -255,6 +255,9 @@
                                     Status: <?= e($restoreStatusLabel($latestRestore['status'] ?? null)) ?>
                                     <?php if (!empty($latestRestore['created_at'])): ?> · Requested <?= e((string) $latestRestore['created_at']) ?><?php endif; ?>
                                 </p>
+                                <?php if (($duration = \App\Services\BackupRecoveryScope::savedExecutionTime($latestRestore)) !== null): ?>
+                                    <p class="small site-backup-muted mb-2">Recorded execution time: <?= e($duration) ?>. This does not measure website downtime.</p>
+                                <?php endif; ?>
                                 <?php if (($note = \App\Services\BackupRecoveryScope::savedWithdrawalExplanation($latestRestore)) !== null): ?>
                                     <p class="small mb-2"><?= e($note) ?></p>
                                 <?php endif; ?>
@@ -298,6 +301,9 @@
                                                     <?php if ($restoreReference !== false): ?>(request #<?= $restoreReference ?>)<?php endif; ?>
                                                     <?php if (!empty($restore['completed_at'])): ?>, recorded <?= e((string) $restore['completed_at']) ?><?php elseif (!empty($restore['created_at'])): ?>, requested <?= e((string) $restore['created_at']) ?><?php endif; ?>.
                                                     <?php if (($restore['status'] ?? '') === 'failed'): ?>Contact support with the request reference.<?php endif; ?>
+                                                    <?php if (($duration = \App\Services\BackupRecoveryScope::savedExecutionTime($restore)) !== null): ?>
+                                                        <span class="d-block">Recorded execution time: <?= e($duration) ?>. This does not measure website downtime.</span>
+                                                    <?php endif; ?>
                                                     <?php if (($note = \App\Services\BackupRecoveryScope::savedWithdrawalExplanation($restore)) !== null): ?>
                                                         <?= e($note) ?>
                                                     <?php endif; ?>

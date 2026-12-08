@@ -31,6 +31,19 @@ return [
         test_assert_same(null, BackupRecoveryScope::savedRecordNote($service,77));
         test_assert_true(str_contains(BackupRecoveryScope::savedCoverageLabel(['coverage'=>['scope'=>'builder_metadata']]), 'not recorded'));
     },
+    'saved restore time uses validated start and completion only for completed requests' => static function (): void {
+        $row = ['status'=>'completed','created_at'=>'2026-12-07 12:00:00','started_at'=>'2026-12-07 12:21:00',
+            'completed_at'=>'2026-12-07 13:24:09'];
+        test_assert_same('1 hour, 3 minutes, 9 seconds',BackupRecoveryScope::savedExecutionTime($row));
+        test_assert_same('Less than 1 second',BackupRecoveryScope::savedExecutionTime(['completed_at'=>$row['started_at']]+$row));
+        foreach ([
+            ['status'=>'failed'],['status'=>'queued'],['status'=>'running'],['status'=>'cancelled'],['status'=>'unknown'],
+            ['started_at'=>null],['completed_at'=>null],['completed_at'=>'2026-12-07 12:20:59'],
+            ['started_at'=>'2026-12-07 11:59:59'],['started_at'=>'2026-02-30 12:21:00'],['completed_at'=>'PRIVATE RAW DIAGNOSTIC'],
+        ] as $bad) {
+            test_assert_same(null, BackupRecoveryScope::savedExecutionTime($bad+$row));
+        }
+    },
     'customer backup summary route enforces account, service and direct session scope' => static function (): void {
         $session = $_SESSION ?? [];
         try {
@@ -55,7 +68,9 @@ return [
                                         'last_error'=>'secret path /private/restore','target'=>'private-host.example'],
                                         ['id'=>9,'backup_id'=>41,'status'=>'cancelled','started_at'=>null,
                                             'created_at'=>'2026-12-07 12:15:00','completed_at'=>'2026-12-07 12:20:01',
-                                            'notes'=>'Private staff-only reason']]] : null;
+                                            'notes'=>'Private staff-only reason'],
+                                        ['id'=>10,'backup_id'=>41,'status'=>'completed','created_at'=>'2026-12-07 12:00:00',
+                                            'started_at'=>'2026-12-07 12:12:00','completed_at'=>'2026-12-07 12:14:05']]] : null;
                         }
                     };
                 }
@@ -90,6 +105,10 @@ return [
                 test_assert_true(str_contains($note,$expected));
             }
             test_assert_true(!str_contains($note,'Private staff-only reason'));
+            test_assert_true(!str_contains($note,'Recorded execution time') && !str_contains($body,'Recorded execution time'));
+            $completed = $request(10,'10','restore');
+            test_assert_same(200,$read($completed,'status'));
+            test_assert_true(str_contains($read($completed,'body'),'Recorded execution time: 2 minutes, 5 seconds (not website downtime).'));
             test_assert_same('This restore request was withdrawn.', \App\Services\BackupRecoveryScope::savedWithdrawalExplanation(['status'=>'cancelled']));
             test_assert_same(404,$read($request(11,'9','restore'),'status'));
             test_assert_same(404,$read($request(11,'7','restore'),'status'));
