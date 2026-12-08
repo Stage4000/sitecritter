@@ -248,6 +248,22 @@ class FormService
      */
     public function changeInboxBatch(int $customer, int $service, array $revisions, int $actor, bool $archive): string
     {
+        return $this->changeMessageBatch($customer, $service, $revisions, $actor, $archive, false);
+    }
+
+    /** @param array<int,int> $revisions
+     * @return 'saved'|'stale'|'unavailable'
+     */
+    public function changeReviewBatch(int $customer, int $service, array $revisions, int $actor, bool $reviewed): string
+    {
+        return $this->changeMessageBatch($customer, $service, $revisions, $actor, $reviewed, true);
+    }
+
+    /** @param array<int,int> $revisions
+     * @return 'saved'|'stale'|'unavailable'
+     */
+    private function changeMessageBatch(int $customer, int $service, array $revisions, int $actor, bool $set, bool $review): string
+    {
         if ($revisions === [] || count($revisions) > self::INBOX_PAGE_SIZE) {
             throw new DomainException('Select messages from one inbox page.');
         }
@@ -258,7 +274,7 @@ class FormService
         }
         ksort($revisions, SORT_NUMERIC);
         $pdo = $this->app->db()->pdo();
-        return FormSubmissionTransaction::run($pdo, function () use ($pdo, $customer, $service, $revisions, $actor, $archive): string {
+        return FormSubmissionTransaction::run($pdo, function () use ($pdo, $customer, $service, $revisions, $actor, $set, $review): string {
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             try {
                 PaidAccessActor::requireCurrent($pdo, $actor, $customer, $lock);
@@ -274,8 +290,10 @@ class FormService
                 return 'unavailable';
             }
             $id = (int) $websiteId;
-            $message = $pdo->prepare('SELECT m.inbox_revision, m.inbox_archived_at FROM website_form_submissions m'
+            $field = $review ? 'inbox_reviewed_at' : 'inbox_archived_at';
+            $message = $pdo->prepare('SELECT m.inbox_revision, m.' . $field . ' AS changed_at FROM website_form_submissions m'
                 . self::RECEIPT_PAGE_JOIN . ' WHERE m.id=:submission AND m.website_id=:website AND ' . self::RECEIPT_SCOPE . $lock);
+            $changes = [];
             foreach ($revisions as $submission => $revision) {
                 $message->execute(['submission'=>$submission, 'website'=>$id]);
                 $current = $message->fetch(PDO::FETCH_ASSOC);
@@ -283,21 +301,28 @@ class FormService
                 if ($current === false) {
                     return 'unavailable';
                 }
-                if ((int) $current['inbox_revision'] !== $revision || ($current['inbox_archived_at'] !== null) === $archive) {
+                if ((int) $current['inbox_revision'] !== $revision) {
                     return 'stale';
                 }
+                if (($current['changed_at'] !== null) === $set) {
+                    if (!$review) { return 'stale'; }
+                    continue; // A matching review status needs no new audit or revision.
+                }
+                $changes[$submission] = $revision;
             }
 
-            $stamp = $archive ? 'NOW()' : 'NULL';
-            $change = $pdo->prepare('UPDATE website_form_submissions SET inbox_archived_at=' . $stamp . ', inbox_revision=inbox_revision+1
+            $stamp = $set ? 'NOW()' : 'NULL';
+            $event = $review ? ($set ? 'forms.message_reviewed' : 'forms.message_review_reopened')
+                : ($set ? 'forms.message_archived' : 'forms.message_restored');
+            $change = $pdo->prepare('UPDATE website_form_submissions SET ' . $field . '=' . $stamp . ', inbox_revision=inbox_revision+1
                 WHERE id=:submission AND website_id=:website AND inbox_revision=:revision');
-            foreach ($revisions as $submission => $revision) {
+            foreach ($changes as $submission => $revision) {
                 $change->execute(['submission'=>$submission, 'website'=>$id, 'revision'=>$revision]);
                 if ($change->rowCount() !== 1) {
                     // Returning normally here would commit earlier messages.
                     throw new RuntimeException('A selected message changed during the inbox update.');
                 }
-                $this->app->audit()->log($actor, $archive ? 'forms.message_archived' : 'forms.message_restored', 'website_form_submission', $submission,
+                $this->app->audit()->log($actor, $event, 'website_form_submission', $submission,
                     ['website_id'=>$id, 'service_id'=>$service, 'revision'=>$revision + 1]);
             }
             return 'saved';
