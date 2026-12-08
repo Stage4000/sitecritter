@@ -84,6 +84,9 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
         <p class="studio-item-guidance" role="status" data-palette-favorite-status data-starter-control></p>
         <p hidden data-palette-empty>No blocks match. Try a different search.</p>
         <p role="status" aria-live="polite" tabindex="-1" data-palette-result-status></p>
+        <div class="studio-actions" data-starter-control>
+            <button type="button" class="studio-button" data-palette-reset aria-controls="block-palette-results" hidden>Reset starter filters</button>
+        </div>
         <div class="studio-palette-grid" id="block-palette-results" data-palette-options></div>
         <div class="studio-actions" data-starter-control>
             <div class="studio-actions" data-palette-pagination hidden>
@@ -118,3 +121,5 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php endif; ?>
 <script src="/assets/block-studio.js?v=builder-fit-1" defer></script>
 <?php require __DIR__ . '/builder-outline-search.php'; ?>
+
+<script src="/assets/builder-starter-reset.js?v=1" defer></script>
