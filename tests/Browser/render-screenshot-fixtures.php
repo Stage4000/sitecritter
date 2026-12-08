@@ -302,6 +302,11 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 ['month'=>'2026-10','label'=>'Oct 2026','payment_count'=>1,'amount_cents'=>1200]]];
         }
         if ($view === 'admin/service-detail') {
+            $data['service']['certificates'] = [[
+                'id'=>47,'common_name'=>'synthetic.example.invalid','provider'=>'acme-dns01-certbot','status'=>'active',
+                'issued_at'=>'2020-01-01 08:00:00','expires_at'=>'2020-04-01 08:00:00',
+                'last_error'=>'SYNTHETIC_PRIVATE_CERTIFICATE_PROVIDER_OUTPUT',
+            ]];
             // Render the held/running restore partial without dispatching any recovery action.
             $data['service']['backup_restores'] = [[
                 'backup_id' => 1, 'status' => 'running', 'created_at' => '2026-10-27 00:00:00',
