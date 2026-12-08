@@ -110,6 +110,7 @@ class CustomerController
             'inCustomerSupport' => false,
             'invoiceFilterInput' => $request->input('invoice_status'),
             'invoiceSearchInput' => $request->input('invoice_search'),
+            'invoiceHistoryPageInput' => $request->input('invoice_history_page'),
             'invoiceServiceInput' => $request->input('invoice_service'),
             'invoiceDueFromInput' => $request->input('invoice_due_from'),
             'invoiceDueThroughInput' => $request->input('invoice_due_through'),

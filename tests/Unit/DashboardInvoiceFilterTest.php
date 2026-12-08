@@ -2,6 +2,27 @@
 declare(strict_types=1);
 use App\Services\DashboardInvoiceFilter;
 return [
+    'History paging runs after filtering and finds the exact settled checkout invoice among visible records' => static function (): void {
+        $rows=[];
+        for ($id=32;$id>=1;--$id) {
+            $rows[]=['id'=>$id,'status'=>$id%2===0?'paid':'waived','billed_service_id'=>$id>25?11:12];
+        }
+        $filtered=DashboardInvoiceFilter::apply($rows,'',null,null,null,'12')['rows'];
+        $first=DashboardInvoiceFilter::historyPage($filtered,null);
+        test_assert_same(range(25,16),array_column($first['rows'],'id'));
+        test_assert_same([1,3,1,10,25],[$first['page'],$first['pages'],$first['first'],$first['last'],$first['total']]);
+        $second=DashboardInvoiceFilter::historyPage($filtered,null,'12');
+        test_assert_same(range(15,6),array_column($second['rows'],'id'));
+        test_assert_same(2,$second['page']);
+        test_assert_same(1,DashboardInvoiceFilter::historyPage($filtered,null,'30')['page']);
+        test_assert_same(1,DashboardInvoiceFilter::historyPage($filtered,['3'],'5')['page']);
+        test_assert_same(1,DashboardInvoiceFilter::historyPage($filtered,'1','5')['page']);
+        $last=DashboardInvoiceFilter::historyPage($filtered,'999999999');
+        test_assert_same(range(5,1),array_column($last['rows'],'id'));
+        test_assert_same([3,21,25],[$last['page'],$last['first'],$last['last']]);
+        test_assert_same(['rows'=>[],'page'=>1,'pages'=>1,'first'=>0,'last'=>0,'total'=>0],
+            DashboardInvoiceFilter::historyPage([],null));
+    },
     'Invoice service filters use exact owner-projected IDs and never guess from similar names' => static function (): void {
         $one=['id'=>8,'status'=>'paid','billed_service_id'=>11,'billed_service_name'=>'Workshop','due_at'=>'2026-04-25'];
         $two=['id'=>7,'status'=>'overdue','billed_service_id'=>'12','billed_service_name'=>'Workshop','due_at'=>'2026-04-25'];

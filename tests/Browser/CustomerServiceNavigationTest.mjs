@@ -12,10 +12,10 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false}={}) {
+async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false}={}) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url))]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
-    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
+    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
     const context=await browser.newContext({viewport:{width,height:950},colorScheme:javascript?(theme==='light'?'dark':'light'):theme,javaScriptEnabled:javascript});
     if(javascript)await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
     t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);assert.equal(stderr,'');});
@@ -646,6 +646,44 @@ test('invoice group counts lead to the exact section by keyboard without JavaScr
     await fits(page);
     await page.goto(origin+'/dashboard');
     assert.equal(await page.getByRole('navigation',{name:'Invoice sections'}).count(),0);
+});
+
+test('invoice history limits past cards without hiding payments or losing filters at 320px',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false,invoiceHistory:true});
+    const url=origin+'/dashboard?invoice_search=Studio&invoice_due_from=2026-12-10';
+    await page.goto(url);
+    const history=page.getByRole('region',{name:'Invoice history',exact:true});
+    const payment=page.getByRole('region',{name:'Needs payment',exact:true});
+    assert.equal(await history.locator('.site-dashboard-record').count(),10);
+    assert.equal(await payment.locator('.site-dashboard-record').count(),2);
+    assert.match(await history.getByRole('status').textContent(),/1 to 10 of 25/);
+    const page2=page.getByRole('link',{name:'Older past invoices'});
+    assert.ok((await page2.boundingBox()).height>=44);
+    await follow(page,page2,url+'&invoice_history_page=2#invoices-history-heading');
+    assert.equal(await history.locator('.site-dashboard-record').count(),10);
+    assert.equal(await payment.locator('.site-dashboard-record').count(),2);
+    assert.match(await history.getByRole('status').textContent(),/11 to 20 of 25/);
+    assert.equal(await page.locator(':focus').getAttribute('id'),'invoices-history-heading');
+    assert.equal(await page.getByRole('link',{name:'Download matching invoices (CSV)'}).getAttribute('href'),
+        '/dashboard?download_invoices=1&invoice_search=Studio&invoice_due_from=2026-12-10');
+    await follow(page,page.getByRole('link',{name:'Older past invoices'}),url+'&invoice_history_page=3#invoices-history-heading');
+    assert.equal(await history.locator('.site-dashboard-record').count(),5);
+    assert.match(await history.getByRole('status').textContent(),/21 to 25 of 25/);
+    assert.equal(await page.getByRole('link',{name:'Older past invoices'}).count(),0);
+    await follow(page,page.getByRole('link',{name:'Newer past invoices'}),url+'&invoice_history_page=2#invoices-history-heading');
+    await fits(page);
+});
+test('a Stripe return finds an older saved invoice without treating the URL as payment proof',async t=>{
+    const {page}=await environment(t,{width:1280,javascript:false,invoiceHistory:true});
+    await page.goto(origin+'/dashboard?checkout_invoice=101&payment=success#invoice-101');
+    assert.equal(await page.locator('#invoice-101').getByText('Payment confirmed. This invoice is paid.').count(),1);
+    assert.equal(await page.locator('#invoice-125').count(),0);
+    await page.goto(origin+'/dashboard?checkout_invoice=130&payment=success#invoice-130');
+    assert.equal(await page.locator('#invoice-130').getByText(/Payment has not been confirmed yet/).count(),1);
+    await page.goto(origin+'/dashboard?checkout_invoice=999&payment=success#invoice-999');
+    assert.equal(await page.locator('#invoice-125').count(),1);
+    assert.equal(await page.getByText('Payment confirmed. This invoice is paid.').count(),0);
+    await fits(page);
 });
 
 test('active custom hosting links to recorded health without implying a live site or requiring Builder',async t=>{
