@@ -9,7 +9,7 @@ $fixture = static function (): PDO {
         CREATE TABLE domains(id INTEGER PRIMARY KEY, service_id INT, customer_id INT, domain_name TEXT);
         CREATE TABLE certificates(id INTEGER PRIMARY KEY, service_id INT, domain_id INT, common_name TEXT, status TEXT,
             provider TEXT, issued_at TEXT, expires_at TEXT, last_error TEXT);
-        CREATE TABLE jobs(id INTEGER PRIMARY KEY, type TEXT, payload_json TEXT);
+        CREATE TABLE jobs(id INTEGER PRIMARY KEY, type TEXT, payload_json TEXT, status TEXT NOT NULL DEFAULT 'completed');
         CREATE TABLE job_attempts(id INTEGER PRIMARY KEY,job_id INT,status TEXT,finished_at TEXT,error_message TEXT);
         INSERT INTO services VALUES (1,10,'website_hosting','active',NULL),(2,20,'website_hosting','active',NULL),
             (3,10,'website_hosting','active',2),(4,10,'email_service','active',NULL),(5,10,'website_hosting','suspended',NULL);
@@ -53,7 +53,7 @@ return [
         $pdo->exec("INSERT INTO certificates VALUES
             (1,1,11,'right.example','active','acme-dns01-certbot','2026-11-01 00:00:00','2026-12-10 00:00:00',NULL),
             (2,2,13,'other.example','active','acme-dns01-certbot','2026-11-01 00:00:00','2026-12-11 00:00:00',NULL)");
-        $job = $pdo->prepare('INSERT INTO jobs VALUES (?,?,?)');
+        $job = $pdo->prepare('INSERT INTO jobs (id,type,payload_json) VALUES (?,?,?)');
         foreach ([[3,'ssl.renew_certificate','{"certificate_id":1}'],[4,'ssl.request','{"certificate_id":2}'],
             [5,'ssl.renew_certificate','bad payload'],[6,'ssl.renew_certificate','{"certificate_id":2}']] as $row) {
             $job->execute($row);
@@ -76,6 +76,35 @@ return [
         test_assert_same([], $filtered['records']);
         test_assert_same(0,$filtered['total']);
     },
+    'pending renewal evidence uses the exact certificate and does not erase a saved failure' => static function () use ($fixture): void {
+        $pdo = $fixture();
+        $pdo->exec("INSERT INTO certificates VALUES
+            (1,1,11,'right.example','active','acme-dns01-certbot','2026-11-01 00:00:00','2026-12-10 00:00:00',NULL),
+            (2,2,13,'other.example','active','acme-dns01-certbot','2026-11-01 00:00:00','2026-12-11 00:00:00',NULL),
+            (3,1,11,'right.example','active','acme-dns01-certbot','2026-11-02 00:00:00','2026-12-12 00:00:00',NULL)");
+        $job = $pdo->prepare('INSERT INTO jobs VALUES (?,?,?,?)');
+        foreach ([
+            [1,'ssl.renew_certificate','{"certificate_id":1}','failed'],
+            [2,'ssl.renew_certificate','{"certificate_id":1}','queued'],
+            [3,'ssl.renew_certificate','{"certificate_id":2}','running'],
+            [4,'ssl.renew_certificate','{"certificate_id":3}','completed'],
+            [5,'ssl.request','{"certificate_id":1}','running'],
+            [6,'ssl.renew_certificate','{"certificate_id":999}','running'],
+            [7,'ssl.renew_certificate','broken private payload','running'],
+        ] as $row) { $job->execute($row); }
+        $pdo->exec("INSERT INTO job_attempts VALUES (1,1,'failed','2026-12-07 02:00:00','PRIVATE DIAGNOSTIC')");
+        $pdo->exec('PRAGMA query_only=ON');
+        $now = new DateTimeImmutable('2026-12-07T22:00:00Z');
+        $records = CertificateExpiryQueue::listing($pdo,$now,1)['records'];
+        test_assert_same([1,2,3],array_column($records,'id'));
+        test_assert_same([2,3,null],array_column($records,'pendingRenewalJobId'));
+        test_assert_same(['queued','running',null],array_column($records,'pendingRenewalStatus'));
+        test_assert_same([1,null,null],array_column($records,'renewalJobId'));
+        test_assert_true(!str_contains(json_encode($records, JSON_THROW_ON_ERROR),'PRIVATE'));
+        $failed = CertificateExpiryQueue::listing($pdo,$now,1,'renewal-failed');
+        test_assert_same([1],array_column($failed['records'],'id'));
+        test_assert_same([2],array_column($failed['records'],'pendingRenewalJobId'));
+    },
     'expiry review bounds pages and keeps tied dates in deterministic order' => static function () use ($fixture): void {
         $pdo=$fixture();
         $add=$pdo->prepare("INSERT INTO certificates VALUES (?,1,11,'right.example','active','acme-dns01-certbot','2026-11-01 00:00:00','2026-12-10 00:00:00',NULL)");
@@ -90,7 +119,7 @@ return [
     'Failed-renewal counts and pages use the same filtered scope before pagination' => static function () use ($fixture): void {
         $pdo=$fixture();
         $add=$pdo->prepare("INSERT INTO certificates VALUES (?,1,11,'right.example','active','acme-dns01-certbot','2026-11-01 00:00:00','2026-12-10 00:00:00',NULL)");
-        $job=$pdo->prepare("INSERT INTO jobs VALUES (?,'ssl.renew_certificate',?)");
+        $job=$pdo->prepare("INSERT INTO jobs (id,type,payload_json) VALUES (?,'ssl.renew_certificate',?)");
         $attempt=$pdo->prepare("INSERT INTO job_attempts VALUES (?,?,'failed','2026-12-07 10:00:00',NULL)");
         for ($id=1;$id<=97;$id++) {
             $add->execute([$id]);
@@ -111,8 +140,9 @@ return [
         $pdo=$fixture();
         $pdo->exec("INSERT INTO certificates VALUES
             (9,1,11,'right.example','active','acme-dns01-certbot','2002-01-01 00:00:00','2002-02-01 00:00:00','PRIVATE DIAGNOSTIC')");
-        $pdo->prepare('INSERT INTO jobs VALUES (?,?,?)')->execute([33,'ssl.renew_certificate','{"certificate_id":9}']);
+        $pdo->prepare('INSERT INTO jobs (id,type,payload_json) VALUES (?,?,?)')->execute([33,'ssl.renew_certificate','{"certificate_id":9}']);
         $pdo->exec("INSERT INTO job_attempts VALUES (1,33,'failed','2002-02-01 00:00:00','PRIVATE DIAGNOSTIC')");
+        $pdo->prepare('INSERT INTO jobs VALUES (?,?,?,?)')->execute([34,'ssl.renew_certificate','{"certificate_id":9}','running']);
         $pdo->exec('PRAGMA query_only=ON');
         $auth=new class extends App\Services\AuthService {
             public bool $admin=false;
@@ -153,6 +183,8 @@ return [
             test_assert_true(str_contains($html,'/admin/services/1#certificate-9'));
             test_assert_true(str_contains($html,'do not tell you which certificate a public site serves'));
             test_assert_true(str_contains($html,'Expired on record'));
+            test_assert_true(str_contains($html,'Renewal marked running.'));
+            test_assert_true(str_contains($html,'href="/admin/jobs/34">Review pending renewal job #34'));
             test_assert_true(str_contains($html,'Latest renewal attempt failed'));
             test_assert_true(str_contains($html,'/admin/jobs/33'));
             $filtered = $controller->index(new App\Http\Request('GET','/admin/certificates/expiring',['view'=>'renewal-failed'],[],'',[],[],[]));

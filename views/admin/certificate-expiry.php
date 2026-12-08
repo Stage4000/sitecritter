@@ -39,6 +39,11 @@ $certificateQueueUrl = static fn (string $view, int $page = 1): string => '/admi
                                     <a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="/admin/jobs/<?= (int) $record['renewalJobId'] ?>">Review renewal job #<?= (int) $record['renewalJobId'] ?></a>
                                 </p>
                             <?php endif; ?>
+                            <?php if (($record['pendingRenewalStatus'] ?? null) !== null && ($record['pendingRenewalJobId'] ?? null) !== null): ?>
+                                <p class="mb-2"><strong><?= $record['pendingRenewalStatus'] === 'running' ? 'Renewal marked running.' : 'Renewal waiting in queue.' ?></strong>
+                                    <a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="/admin/jobs/<?= (int) $record['pendingRenewalJobId'] ?>">Review pending renewal job #<?= (int) $record['pendingRenewalJobId'] ?></a>
+                                </p>
+                            <?php endif; ?>
                             <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/admin/services/<?= (int) $record['serviceId'] ?>#certificate-<?= (int) $record['id'] ?>">Review service #<?= (int) $record['serviceId'] ?></a>
                         </div>
                     </article>

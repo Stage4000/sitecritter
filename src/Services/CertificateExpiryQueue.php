@@ -30,6 +30,14 @@ final class CertificateExpiryQueue
             ORDER BY j.id DESC, a.id DESC LIMIT 1
         )";
     /** @var string */
+    private const PENDING_RENEWAL = "
+        LEFT JOIN jobs pending ON pending.id = (
+            SELECT j.id FROM jobs j
+            WHERE j.type='ssl.renew_certificate' AND j.status IN ('queued','running')
+              AND CASE WHEN JSON_VALID(j.payload_json) THEN JSON_EXTRACT(j.payload_json, '$.certificate_id')=c.id ELSE 0 END
+            ORDER BY j.id DESC LIMIT 1
+        )";
+    /** @var string */
     private const FILTER = "
         WHERE c.status='active' AND HEX(c.provider)=HEX('acme-dns01-certbot')
           AND s.service_type='website_hosting' AND s.status='active' AND s.parent_hold_service_id IS NULL
@@ -56,7 +64,7 @@ final class CertificateExpiryQueue
     }
 
     /** @param 'all'|'expired'|'renewal-failed' $filter
-     * @return array{records:list<array{id:int,serviceId:int,domain:string,expiresAt:string,expired:bool,renewalJobId:?int,renewalFailedAt:?string}>,total:int,page:int,lastPage:int} */
+     * @return array{records:list<array{id:int,serviceId:int,domain:string,expiresAt:string,expired:bool,renewalJobId:?int,renewalFailedAt:?string,pendingRenewalJobId:?int,pendingRenewalStatus:'queued'|'running'|null}>,total:int,page:int,lastPage:int} */
     public static function listing(PDO $pdo, DateTimeImmutable $now, int $page, string $filter = 'all'): array
     {
         $total = self::count($pdo, $now, $filter);
@@ -64,7 +72,9 @@ final class CertificateExpiryQueue
         $page = max(1, min($lastPage, $page));
         $offset = ($page - 1) * self::PAGE_SIZE;
         $statement = $pdo->prepare('SELECT c.id, c.service_id, d.domain_name, c.expires_at,
-                latest.job_id AS renewal_job_id, latest.finished_at AS renewal_failed_at, latest.status AS renewal_attempt_status ' . self::FROM . self::RENEWAL . self::FILTER
+                latest.job_id AS renewal_job_id, latest.finished_at AS renewal_failed_at, latest.status AS renewal_attempt_status,
+                pending.id AS pending_renewal_job_id, pending.status AS pending_renewal_status '
+            . self::FROM . self::RENEWAL . self::PENDING_RENEWAL . self::FILTER
             . self::narrowing($filter) . ' ORDER BY c.expires_at ASC, c.id ASC LIMIT ? OFFSET ?');
         $params = [self::cutoff($now)];
         if ($filter === 'expired') { $params[] = self::utc($now); }
@@ -87,10 +97,17 @@ final class CertificateExpiryQueue
             }
             $failed = in_array($row['renewal_attempt_status'] ?? null, ['requeued', 'failed'], true)
                 && is_string($row['renewal_failed_at'] ?? null);
+            $pending = match ($row['pending_renewal_status'] ?? null) {
+                'queued' => 'queued',
+                'running' => 'running',
+                default => null,
+            };
             $records[] = ['id'=>(int) ($row['id'] ?? 0), 'serviceId'=>(int) ($row['service_id'] ?? 0),
                 'domain'=>$row['domain_name'], 'expiresAt'=>$row['expires_at'], 'expired'=>$row['expires_at'] <= $utc,
                 'renewalJobId'=>$failed ? (int) $row['renewal_job_id'] : null,
-                'renewalFailedAt'=>$failed ? $row['renewal_failed_at'] : null];
+                'renewalFailedAt'=>$failed ? $row['renewal_failed_at'] : null,
+                'pendingRenewalJobId'=>$pending === null ? null : (int) $row['pending_renewal_job_id'],
+                'pendingRenewalStatus'=>$pending];
         }
         return ['records'=>$records, 'total'=>$total, 'page'=>$page, 'lastPage'=>$lastPage];
     }
