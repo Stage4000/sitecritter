@@ -20,12 +20,12 @@ final class WebsiteMediaDescriptions
     }
     /** @param array<mixed> $selected
      * @return array<mixed> */
-    public function workspace(int $customer,int $service,int $actor,string $search='',?int $before=null,array $selected=[],?callable $authorize=null):array
+    public function workspace(int $customer,int $service,int $actor,string $search='',?int $before=null,array $selected=[],?callable $authorize=null,string $defaultDescription=''):array
     {
         $ids=self::ids($selected);
-        return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,array $context,string $lock)use($customer,$service,$actor,$search,$before,$ids):array{
-            $list=(new WebsiteMedia($this->app))->workspace($customer,$service,$actor,$search,$before);
-            return $context+['assets'=>$list['assets'],'selected'=>$this->captured($pdo,$context,$customer,$service,$actor,$ids,$lock),'search'=>$search,'before'=>$before,'nextBefore'=>$list['nextBefore']];
+        return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,array $context,string $lock)use($customer,$service,$actor,$search,$before,$ids,$defaultDescription):array{
+            $list=(new WebsiteMedia($this->app))->workspace($customer,$service,$actor,$search,$before,$defaultDescription);
+            return $context+['assets'=>$list['assets'],'selected'=>$this->captured($pdo,$context,$customer,$service,$actor,$ids,$lock),'search'=>$search,'before'=>$before,'defaultDescription'=>$defaultDescription,'nextBefore'=>$list['nextBefore']];
         });
     }
     /** @param array<mixed> $ids
