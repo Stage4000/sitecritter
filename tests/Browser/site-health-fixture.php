@@ -54,7 +54,7 @@ if (in_array($id, [24, 25, 26, 27, 28, 29, 30, 31], true)) {
     $service['certificates'] = [['id'=>1,'domain_id'=>$id === 25 ? 3 : 2,
         'domain_name'=>'custom.example.test','common_name'=>'custom.example.test','status'=>'active',
         'provider'=>match ($id) { 26 => 'internal-simulated', 27 => 'legacy-issuer', default => 'acme-dns01-certbot' },'issued_at'=>gmdate('Y-m-d H:i:s',time()-3600),
-        'expires_at'=>gmdate('Y-m-d H:i:s',time()+86400),'last_error'=>null]];
+        'expires_at'=>gmdate('Y-m-d H:i:s',time()+86400*(in_array($id, [24, 30], true) ? 1 : 60)),'last_error'=>null]];
 }
 if ($id === 28 || $id === 29) {
     $savedConnectionObservation = ['completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 29,

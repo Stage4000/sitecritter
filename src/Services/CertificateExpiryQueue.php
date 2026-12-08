@@ -11,6 +11,7 @@ use RuntimeException;
 /** A saved-record review queue. It never checks, renews or changes public HTTPS. */
 final class CertificateExpiryQueue
 {
+    public const REVIEW_WINDOW_DAYS = 30;
     public const PAGE_SIZE = 40;
     public const MAX_PAGE = 10000;
     private const SCOPE = "
@@ -61,6 +62,6 @@ final class CertificateExpiryQueue
 
     private static function cutoff(DateTimeImmutable $now): string
     {
-        return $now->setTimezone(new DateTimeZone('UTC'))->modify('+30 days')->format('Y-m-d H:i:s');
+        return $now->setTimezone(new DateTimeZone('UTC'))->modify('+' . self::REVIEW_WINDOW_DAYS . ' days')->format('Y-m-d H:i:s');
     }
 }

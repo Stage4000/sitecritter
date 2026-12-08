@@ -82,13 +82,22 @@ final class SiteHealthChecklist
             $sslText = 'Only a simulated certificate is on record. This is not evidence of real issuance or live HTTPS.';
         } elseif (($certificate['status'] ?? '') === 'active' && $issuer === 'unknown') {
             $sslText = 'The saved record does not identify a supported certificate issuer. Live HTTPS has not been verified.';
+        } elseif ($exactWebsiteRecord && ($certificate['status'] ?? null) === 'active'
+            && $issued !== null && $expires !== null && $expires > $issued
+            && is_string($domain['domain_name'] ?? null) && $domain['domain_name'] !== ''
+            && ($certificate['common_name'] ?? null) === $domain['domain_name']
+            && $expires <= $now->setTimezone(new DateTimeZone('UTC'))->modify('+' . CertificateExpiryQueue::REVIEW_WINDOW_DAYS . ' days')) {
+            $sslState = 'expiring soon';
+            $sslText = 'The saved certificate for your primary domain expires on '
+                . $expires->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC. '
+                . 'Review its renewal before sharing the site. This does not verify the certificate currently served to visitors.';
         } elseif ($issued !== null) {
             $sslState = $this->stale($issued, $now, 86400) ? 'stale' : 'unknown';
             $sslText = 'Certificate issuance is recorded. A live HTTPS connection has not been verified.';
         }
         $certificateId = CustomerSupportGrants::id($certificate['id'] ?? null);
         $certificateAnchor = $exactWebsiteRecord && $certificateId !== null ? '#saved-certificate-' . $certificateId : '#ssl';
-        $checks[] = $this->check($now, 'HTTPS', $sslState, $sslText, null, 'Review SSL details', $base . $certificateAnchor, $issued, 'Certificate issued');
+        $checks[] = $this->check($now, 'HTTPS', $sslState, $sslText, null, $sslState === 'expiring soon' ? 'Review certificate renewal' : 'Review SSL details', $base . $certificateAnchor, $issued, 'Certificate issued');
 
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         // Saved content ownership does not depend on the current plan's Builder access.

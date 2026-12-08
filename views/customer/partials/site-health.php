@@ -4,7 +4,7 @@ $healthChecks = $healthPolicy->checks($service);
 $savedPublicAddress = $healthPolicy->savedPublicAddress($service);
 $healthSetup = $onboarding['steps'][0] ?? null;
 $reviewFirst = null;
-$reviewPriority = ['failed' => 4, 'withdrawn' => 3, 'stale' => 2, 'pending' => 1];
+$reviewPriority = ['failed' => 5, 'withdrawn' => 4, 'expiring soon' => 3, 'stale' => 2, 'pending' => 1];
 $highest = 0;
 foreach ($healthChecks as $check) {
     $rank = $reviewPriority[$check['state']] ?? 0;
@@ -38,7 +38,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
     <div class="card-body">
         <h2 class="h5" id="site-health-heading">Launch checklist</h2>
         <p>See what’s on record for your domain, HTTPS, website delivery, and backups. This checklist does not test your live site or change anything.</p>
-        <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Not covered means these backups do not protect the custom site. Withdrawn means a publication withdrawal is on record. These statuses don’t confirm that your site is ready to launch.</p>
+        <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Not covered means these backups do not protect the custom site. Withdrawn means a publication withdrawal is on record. Expiring soon means a saved certificate is due to expire within 30 days. These statuses don’t confirm that your site is ready to launch.</p>
         <?php if (($service['service_type'] ?? null) === 'website_hosting'): ?>
             <p class="mb-1"><a class="health-next" href="<?= e($connectionUrl) ?>">Check website connection</a></p>
             <?php if (is_array($savedConnectionObservation ?? null)): ?>
@@ -67,6 +67,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
                 <h3 class="h6" id="site-health-review-first">Review first: <?= e($reviewFirst['title']) ?></h3>
                 <p class="mb-1">Recorded status: <strong><?= e(ucfirst((string) $reviewFirst['state'])) ?></strong>. This is not a live test.</p>
                 <?php if (isset($reviewFirst['detail'])): ?><p class="mb-1"><?= e($reviewFirst['detail']) ?></p><?php endif; ?>
+                <?php if ($reviewFirst['state'] === 'expiring soon'): ?><p class="mb-1"><?= e($reviewFirst['description']) ?></p><?php endif; ?>
                 <a class="health-next" href="<?= e($reviewFirst['action_url']) ?>"><?= e($reviewFirst['action_label']) ?></a>
             </section>
         <?php endif; ?>

@@ -216,6 +216,16 @@ for (const width of [390, 1280]) {
         assert.equal(await page.locator('#website').evaluate(el => el === document.activeElement), true);
         assert.equal(await page.getByRole('link', {name:'Open builder', exact:true}).count(), 0);
         assert.equal(requests, beforeSetup);
+        await page.goto('https://health.example.test/services/24#site-health');
+        const renewal = panel.getByRole('region', { name: 'Review first: HTTPS' });
+        const next = renewal.getByRole('link', { name: 'Review certificate renewal' });
+        assert.match(await renewal.innerText(), /does not verify the certificate currently served to visitors/);
+        assert.equal(await next.getAttribute('href'), '/services/24#saved-certificate-1');
+        await next.focus();
+        const beforeRenewal = requests;
+        await Promise.all([page.waitForURL('**/24#saved-certificate-1'), page.keyboard.press('Enter')]);
+        assert.equal(await page.locator('#saved-certificate-1').evaluate(el => el === document.activeElement), true);
+        assert.equal(requests, beforeRenewal);
         if (width === 390) {
             for (const [id, hasMatchingCertificate] of [[24, true], [25, false], [26, false], [27, false]]) {
                 await page.goto('https://health.example.test/services/' + id + '#site-health');
