@@ -198,9 +198,17 @@ final class StoreStockCounts
         $query=$pdo->prepare($sql.' ORDER BY id DESC LIMIT 26');$query->execute($parameters);$rows=$query->fetchAll(PDO::FETCH_ASSOC);
         $next=null;if(count($rows)>25) { array_pop($rows);$next=(int)$rows[24]['id']; }
         $items=[];
-        foreach($rows as $row) {
-            $saved=$this->verifiedReceipt($row,$website,$customer,$service,$product);
-            $items[]=['id'=>(int)$row['id'],'recordedAt'=>$saved['recordedAt'],'note'=>$saved['note'],'options'=>count($saved['rows']),
+        foreach ($rows as $row) {
+            $id = (int) $row['id'];
+            try {
+                $saved = $this->verifiedReceipt($row, $website, $customer, $service, $product);
+            } catch (RuntimeException | \JsonException) {
+                // Retain the owned receipt's place in history, but never expose
+                // unverified notes or totals or use it to recover a write.
+                $items[] = ['id' => $id, 'unverified' => true];
+                continue;
+            }
+            $items[] = ['id'=>$id,'recordedAt'=>$saved['recordedAt'],'note'=>$saved['note'],'options'=>count($saved['rows']),
                 'changes'=>count(array_filter($saved['rows'],static fn(array $r):bool=>$r['before']!==$r['count']))];
         }
         return ['savedCounts'=>$items,'savedCountsBefore'=>$before,'savedCountsNextBefore'=>$next];

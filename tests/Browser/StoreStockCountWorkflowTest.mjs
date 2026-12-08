@@ -190,3 +190,29 @@ test('native filtered Edit keeps both reviewed counts and original baselines whe
     assert.equal(submitted.get('note').replaceAll('\r\n','\n'),note);assert.deepEqual(retried.response.state,changed.state);
     assert.equal(e.posts.filter(record=>record.path===base+'/apply').length,0,'neither editing nor stale review confirms stock');await fits(e.page);await capture(e,'filtered-retained-stale');
 });
+
+
+test('an unavailable stock count stays visible without hiding other receipts or the native worksheet',async t=>{
+    const e=await environment(t,390,false,false);
+    for(const noteText of ['Verified private count', 'Unverified private count']){
+        await enter(e);
+        await review(e,{1:'7'},noteText);
+        await apply(e);
+        await e.page.getByRole('heading',{name:'Recorded stock count',exact:true}).waitFor();
+    }
+    const after=await e.fixture({control:'invalidate-latest-receipt', path:base});
+    await enter(e);
+    const saved=e.page.locator('#saved-stock-counts');
+    await keyboard(e.page,saved.getByText('Saved stock count receipts',{exact:true}));
+    const warning=saved.getByText(/This receipt could not be verified/);
+    await warning.waitFor({state:'visible'});
+    assert.equal(await saved.getByRole('heading',{name:'Stock count #2',exact:true}).count(),1);
+    assert.equal(await saved.getByRole('link',{name:'Open saved stock count #2',exact:true}).count(),0);
+    assert.doesNotMatch(await saved.innerText(),/Unverified private count/);
+    const valid=saved.getByRole('link',{name:'Open saved stock count #1',exact:true});
+    await keyboard(e.page,valid);
+    await e.page.getByRole('heading',{name:'Recorded stock count',exact:true}).waitFor();
+    assert.match(await e.page.locator('main').innerText(),/Verified private count/);
+    assert.deepEqual(e.responses.at(-1).response.state,after.state);
+    await fits(e.page);
+});
