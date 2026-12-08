@@ -127,6 +127,19 @@ test('Phone table headings and numeric IDs remain readable on one line', async t
     }));
     for (const fragment of fragments) assert.equal(fragment.lines, 1, fragment.text + ' must not split into fragments');
 });
+test('Staff domain expiry links to the exact saved record and retains paging on a phone', async t => {
+    const page = await open(t, entries.find(e => e.view === 'admin/domain-expiry'), { width: 320, javascript: false, theme: 'dark' });
+    assert.equal(await page.getByRole('heading', {name:'Domain registration expiry review',exact:true}).count(), 1);
+    assert.equal(await page.getByText('The last registrar update could not confirm this date.', {exact:true}).count(), 1);
+    const record = page.getByRole('link', {name:'Review domain record #31',exact:true});
+    assert.equal(await record.getAttribute('href'), '/admin/services/10#domain-31');
+    assert.equal(await page.getByRole('link', {name:'Next page',exact:true}).getAttribute('href'), '/admin/domains/expiring?page=2');
+    await record.focus();
+    assert.equal(await record.evaluate(el => el === document.activeElement), true);
+    assert.equal(await page.locator('.site-admin form').count(), 0);
+    assert.deepEqual(await audit(page, 'dark'), []);
+});
+
 test('Forced colors preserve staff form focus and named scroll regions', async t => {
     const page = await open(t, entries.find(e => e.view === 'admin/products'), { theme: 'dark', forcedColors: true });
     await page.locator('.site-admin input:not([type=hidden])').first().focus(); assert.deepEqual(await audit(page, 'dark', { forcedColors: true }), []);
@@ -293,16 +306,3 @@ for (const [from, to] of [['dark', 'light'], ['light', 'dark']]) {
         assert.deepEqual(failures, []);
     });
 }
-
-test('Staff domain expiry links to the exact saved record and retains paging on a phone', async t => {
-    const page = await open(t, entries.find(e => e.view === 'admin/domain-expiry'), { width: 320, javascript: false, theme: 'dark' });
-    assert.equal(await page.getByRole('heading', {name:'Domain registration expiry review',exact:true}).count(), 1);
-    assert.equal(await page.getByText('The last registrar update could not confirm this date.', {exact:true}).count(), 1);
-    const record = page.getByRole('link', {name:'Review domain record #31',exact:true});
-    assert.equal(await record.getAttribute('href'), '/admin/services/10#domain-31');
-    assert.equal(await page.getByRole('link', {name:'Next page',exact:true}).getAttribute('href'), '/admin/domains/expiring?page=2');
-    await record.focus();
-    assert.equal(await record.evaluate(el => el === document.activeElement), true);
-    assert.equal(await page.locator('.site-admin form').count(), 0);
-    assert.deepEqual(await audit(page, 'dark'), []);
-});
