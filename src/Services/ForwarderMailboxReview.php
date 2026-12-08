@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+/** Saved evidence for a literal mailbox on this email service, never a delivery check. */
+final class ForwarderMailboxReview
+{
+    /**
+     * @param array<mixed> $service
+     * @return array<string,array{id:int,status:string}>
+     * @psalm-api Used by the forwarder directory template.
+     */
+    public static function destinations(array $service): array
+    {
+        $serviceId = CustomerSupportGrants::id($service['id'] ?? null);
+        if (($service['service_type'] ?? null) !== 'email_service' || $serviceId === null
+            || !is_array($service['mailboxes'] ?? null)) {
+            return [];
+        }
+
+        $destinations = $seen = [];
+        foreach ($service['mailboxes'] as $mailbox) {
+            if (!is_array($mailbox) || CustomerSupportGrants::id($mailbox['service_id'] ?? null) !== $serviceId
+                || ($id = CustomerSupportGrants::id($mailbox['id'] ?? null)) === null) {
+                continue;
+            }
+            $address = $mailbox['email_address'] ?? null;
+            if (!is_string($address) || strlen($address) > 254 || filter_var($address, FILTER_VALIDATE_EMAIL) === false) {
+                continue;
+            }
+            $parts = explode('@', $address);
+            if (count($parts) !== 2 || BusinessEmailAddress::localAddress($parts[0], $parts[1]) !== $address) {
+                continue;
+            }
+            if (isset($seen[$address])) {
+                unset($destinations[$address]);
+                continue;
+            }
+            $seen[$address] = true;
+            $status = !empty($mailbox['service_hold']) || !empty($service['parent_hold_service_id'])
+                || ($service['status'] ?? null) === 'suspended' ? 'On hold' : match ($mailbox['status'] ?? null) {
+                    'active' => 'Active on record',
+                    'queued' => 'Queued for setup',
+                    'failed' => 'Setup failed',
+                    'suspended' => 'Suspended',
+                    default => 'Status unavailable',
+                };
+            $destinations[$address] = ['id' => $id, 'status' => $status];
+        }
+        return $destinations;
+    }
+}

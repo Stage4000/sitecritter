@@ -35,12 +35,12 @@ final class EmailDirectorySearch
 
     /**
      * @param array<mixed> $service
-     * @return array{mailboxQuery: string, forwarderQuery: string, mailboxState: string, mailboxDomain: string, mailboxDomains: list<string>, mailboxPage:int, mailboxPages:int, mailboxMatches:int, mailboxes: list<array<mixed>>, forwarders: list<array<mixed>>}
+     * @return array{mailboxQuery: string, forwarderQuery: string, mailboxState: string, mailboxDomain: string, mailboxDomains: list<string>, mailboxPage:int, mailboxPages:int, mailboxMatches:int, exactMailbox:bool, mailboxes: list<array<mixed>>, forwarders: list<array<mixed>>}
      */
-    public static function apply(array $service, mixed $mailboxInput, mixed $forwarderInput, mixed $stateInput = null, mixed $domainInput = null, mixed $pageInput = null, ?int $focusedMailbox = null): array
+    public static function apply(array $service, mixed $mailboxInput, mixed $forwarderInput, mixed $stateInput = null, mixed $domainInput = null, mixed $pageInput = null, ?int $focusedMailbox = null, mixed $mailboxReference = null): array
     {
         if (($service['service_type'] ?? null) !== 'email_service') {
-            return ['mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxState' => '', 'mailboxDomain' => '', 'mailboxDomains' => [], 'mailboxPage' => 1, 'mailboxPages' => 1, 'mailboxMatches' => 0, 'mailboxes' => [], 'forwarders' => []];
+            return ['mailboxQuery' => '', 'forwarderQuery' => '', 'mailboxState' => '', 'mailboxDomain' => '', 'mailboxDomains' => [], 'mailboxPage' => 1, 'mailboxPages' => 1, 'mailboxMatches' => 0, 'exactMailbox' => false, 'mailboxes' => [], 'forwarders' => []];
         }
 
         $mailboxQuery = DashboardServiceSearch::query($mailboxInput);
@@ -65,6 +65,17 @@ final class EmailDirectorySearch
                 static fn (array $mailbox): bool => ($mailbox['status'] ?? null) === $mailboxState));
         }
 
+        $exactMailbox = $mailboxReference !== null;
+        if ($exactMailbox) {
+            $reference = CustomerSupportGrants::id($mailboxReference);
+            $serviceId = CustomerSupportGrants::id($service['id'] ?? null);
+            $mailboxes = $reference === null || $serviceId === null ? [] : array_values(array_filter($savedMailboxes,
+                static fn (array $mailbox): bool => CustomerSupportGrants::id($mailbox['id'] ?? null) === $reference
+                    && CustomerSupportGrants::id($mailbox['service_id'] ?? null) === $serviceId));
+            if (count($mailboxes) !== 1) { $mailboxes = []; }
+            $mailboxQuery = $mailboxState = $mailboxDomain = '';
+        }
+
         $matches = count($mailboxes);
         $pages = max(1, (int)ceil($matches / self::MAILBOXES_PER_PAGE));
         $page = min(self::mailboxPage($pageInput), $pages);
@@ -86,6 +97,7 @@ final class EmailDirectorySearch
             'mailboxPage' => $page,
             'mailboxPages' => $pages,
             'mailboxMatches' => $matches,
+            'exactMailbox' => $exactMailbox,
             'mailboxes' => array_slice($mailboxes, ($page - 1) * self::MAILBOXES_PER_PAGE, self::MAILBOXES_PER_PAGE),
             'forwarders' => self::filter(self::savedRecords($service['mail_forwarders'] ?? null), $forwarderQuery, ['source_address']),
         ];

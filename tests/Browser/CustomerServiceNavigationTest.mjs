@@ -814,6 +814,26 @@ test('mailbox pages keep searches and the exact saved feedback without JavaScrip
     assert.equal(await page.locator('#mailbox-address-101').count(),1);
 });
 
+test('forwarder opens only its exact saved destination inbox across mailbox pages',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    const path=origin+'/services/38';
+    await page.goto(path+'?mailbox_search=team101&forwarder_search=orders#forwarders');
+    const alias=page.locator('#forwarder-address-71');
+    assert.match(await alias.innerText(),/Saved inbox status: On hold\. Delivery has not been checked\./);
+    assert.equal(await page.locator('#mailbox-address-128').count(),0);
+    const link=alias.getByRole('link',{name:'Review destination inbox for orders@first.example.invalid',exact:true});
+    assert.ok((await link.boundingBox()).height>=44);
+    await follow(page,link,path+'?mailbox_reference=128&forwarder_search=orders#mailbox-address-128');
+    assert.equal(await page.locator('.site-mailbox').count(),1);
+    assert.equal(await page.locator('#mailbox-address-128:focus').count(),1);
+    assert.equal(await page.getByRole('search',{name:'Find a forwarder'}).getByRole('searchbox').inputValue(),'orders');
+    await fits(page);
+    await page.goto(path+'?mailbox_reference=999#saved-mailboxes');
+    assert.equal(await page.locator('.site-mailbox').count(),0);
+    assert.ok(await page.getByText('No saved mailbox matches that reference on this email service.').isVisible());
+    await follow(page,page.getByRole('link',{name:'Show all mailboxes',exact:true}),path+'#business-email');
+    assert.equal(await page.locator('.site-mailbox').count(),12);
+});
 test('mailbox feedback stays beside the saved mailbox and preserves both search filters at 320px',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     const path=origin+'/services/11?mailbox_search=billing&forwarder_search=orders%40&feedback_fixture=mailbox';
