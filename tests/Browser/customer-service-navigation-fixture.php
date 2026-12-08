@@ -83,7 +83,10 @@ while (($line = fgets(STDIN)) !== false) {
                 'billed_service_id'=>10,'billed_service_name'=>'Studio hosting'];
             $data['invoices'] = [['id'=>130,'status'=>'unpaid'] + $invoice, ['id'=>129,'status'=>'overdue'] + $invoice];
             for ($id=125;$id>=101;--$id) {
-                $data['invoices'][] = ['id'=>$id,'status'=>'paid'] + $invoice;
+                $setupStatus = $id === 101 ? ($query['checkout_setup_fixture'] ?? null) : null;
+                $setup = in_array($setupStatus,['queued','runtime_ready','failed'],true)
+                    ? ['order_type'=>'initial','billed_service_status'=>$setupStatus] : [];
+                $data['invoices'][] = ['id'=>$id,'status'=>'paid'] + $setup + $invoice;
             }
             $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
             $data['invoiceHistoryPageInput'] = $query['invoice_history_page'] ?? null;
