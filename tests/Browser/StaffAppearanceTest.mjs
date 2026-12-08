@@ -122,8 +122,17 @@ test('Jobs table is named and scrolls by keyboard without JavaScript on a phone'
 test('Phone table headings and numeric IDs remain readable on one line', async t => {
     const page = await open(t, entries.find(e => e.view === 'admin/jobs'), { width: 360, theme: 'light' });
     const fragments = await page.locator('.site-admin .table').evaluate(table => [...table.querySelectorAll('th,td:first-child')].map(el => {
-        const range = document.createRange(); range.selectNodeContents(el);
-        return { text: el.textContent.trim(), lines: new Set([...range.getClientRects()].map(r => Math.round(r.top))).size };
+        // A padded detail link adds its own rectangle at a different height.
+        // Count text baselines, not the link box around that text.
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const positions = new Set();
+        for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+            if (!text.textContent.trim()) continue;
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            for (const rect of range.getClientRects()) positions.add(Math.round(rect.top));
+        }
+        return { text: el.textContent.trim(), lines: positions.size };
     }));
     for (const fragment of fragments) assert.equal(fragment.lines, 1, fragment.text + ' must not split into fragments');
 });
