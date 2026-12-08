@@ -152,6 +152,7 @@ final class SiteHealthChecklist
         }
 
         $backups = (array) ($service['backups'] ?? []);
+        /** @var mixed $firstBackup */
         $firstBackup = $backups[0] ?? null;
         $latest = is_array($firstBackup) ? $firstBackup : [];
         $completed = null;
