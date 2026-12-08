@@ -158,7 +158,8 @@ return [
             $insert->execute([57,'accepted']);
             $insert->execute([56,'unknown']);
             $pdo->exec("UPDATE form_delivery_intents SET customer_id=2 WHERE submission_id=56;
-                UPDATE website_form_submissions SET inbox_archived_at='2026-12-01 00:00:00' WHERE id=30");
+                UPDATE website_form_submissions SET inbox_archived_at='2026-12-01 00:00:00' WHERE id=30;
+                UPDATE website_form_submissions SET inbox_reviewed_at=NOW() WHERE id IN (29,30,57)");
             $writes = (int)$pdo->query('SELECT total_changes()')->fetchColumn();
             $forms=$app->forms();
             $page=$forms->workspace(1,10, null, null, false, true);
@@ -166,9 +167,13 @@ return [
             test_assert_same(5,$page['nextBefore']);
             test_assert_same(['inbox'=>56,'archive'=>1],$page['folderCounts']);
             test_assert_same(['inbox'=>29,'archive'=>1],$page['alertAttentionCounts']);
+            test_assert_same(['needs'=>28,'reviewed'=>1],$page['reviewCounts']);
+            test_assert_same(['needs'=>54,'reviewed'=>2],$forms->workspace(1,10)['reviewCounts']);
+            test_assert_same(['needs'=>0,'reviewed'=>1],$forms->workspace(1,10,archiveView:true,alertAttention:true)['reviewCounts']);
             $emptyFilter=$forms->workspace(1,10,1,null,false,true,'no match');
             test_assert_same([],$emptyFilter['messages']);
             test_assert_same($page['alertAttentionCounts'],$emptyFilter['alertAttentionCounts']);
+            test_assert_same($page['reviewCounts'],$emptyFilter['reviewCounts']);
             test_assert_same($writes,(int)$pdo->query('SELECT total_changes()')->fetchColumn());
             test_assert_same(range(4,1),array_map('intval',array_column($forms->workspace(1,10,5,null,false,true)['messages'],'id')));
             test_assert_same([30],array_map('intval',array_column($forms->workspace(1,10,null,null,true,true)['messages'],'id')));

@@ -108,6 +108,7 @@ class FormService
         $messageSearch = self::messageSearch($messageSearch);
         if ($messageSearch === null) { throw new RuntimeException('Invalid message search.'); }
         if (self::reviewFilter($review) === null) { throw new RuntimeException('Invalid message review filter.'); }
+        $reviewCounts = null;
         $service = $this->app->services()->forCustomer($customerId, $serviceId);
         if (!$service || ($service['service_type'] ?? null) !== 'website_hosting'
             || !is_array($service['website'] ?? null)) {
@@ -124,6 +125,14 @@ class FormService
             $countQuery = $this->app->db()->pdo()->prepare('SELECT
                 COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NULL THEN 1 ELSE 0 END), 0) AS inbox_count,
                 COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS archive_count,
+                COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NULL AND m.inbox_reviewed_at IS NULL
+                    THEN 1 ELSE 0 END), 0) AS inbox_needs_review,
+                COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NOT NULL AND m.inbox_reviewed_at IS NULL
+                    THEN 1 ELSE 0 END), 0) AS archive_needs_review,
+                COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NULL AND m.inbox_reviewed_at IS NULL AND ' . self::ATTENTION_STATE . '
+                    THEN 1 ELSE 0 END), 0) AS inbox_attention_needs_review,
+                COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NOT NULL AND m.inbox_reviewed_at IS NULL AND ' . self::ATTENTION_STATE . '
+                    THEN 1 ELSE 0 END), 0) AS archive_attention_needs_review,
                 COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NULL AND ' . self::ATTENTION_STATE . '
                     THEN 1 ELSE 0 END), 0) AS inbox_attention,
                 COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NOT NULL AND ' . self::ATTENTION_STATE . '
@@ -134,6 +143,11 @@ class FormService
             $counts = $countQuery->fetch(PDO::FETCH_ASSOC);
             $folderCounts = ['inbox'=>(int)($counts['inbox_count'] ?? 0), 'archive'=>(int)($counts['archive_count'] ?? 0)];
             $alertAttentionCounts = ['inbox'=>(int)($counts['inbox_attention'] ?? 0), 'archive'=>(int)($counts['archive_attention'] ?? 0)];
+            $folder = $archiveView ? 'archive' : 'inbox';
+            $total = $alertAttention ? $alertAttentionCounts[$folder] : $folderCounts[$folder];
+            $needsKey = $folder . ($alertAttention ? '_attention_needs_review' : '_needs_review');
+            $needs = (int) ($counts[$needsKey] ?? 0);
+            $reviewCounts = ['needs' => $needs, 'reviewed' => $total - $needs];
         }
         // Keep the full visitor message and contact fields on detail only.
         $content = $submissionId !== null
@@ -209,7 +223,7 @@ class FormService
             'alertAttentionCounts'=>$alertAttentionCounts,
             'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null,
             'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention, 'messageSearch'=>$messageSearch, 'messageSourcePage'=>$sourcePage,
-            'folderCounts'=>$folderCounts, 'messageDates'=>$dates, 'messageReview'=>$review];
+            'folderCounts'=>$folderCounts, 'messageDates'=>$dates, 'messageReview'=>$review, 'reviewCounts'=>$reviewCounts];
     }
 
     public static function reviewFilter(mixed $value): ?string

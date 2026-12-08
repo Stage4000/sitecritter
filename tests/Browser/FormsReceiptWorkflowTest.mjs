@@ -1089,7 +1089,12 @@ test('a Forms owner reviews a message and resets it without archiving, sending o
             headers:{refresh:'0; url='+destination.href,'cache-control':'no-store'},body:''});
     });
     await page.goto(inbox+'?q=Sample+visitor');
-    await page.getByRole('navigation',{name:'Review status filter',exact:true}).getByRole('link',{name:'Needs review',exact:true}).press('Enter');
+    const reviewFilter=page.getByRole('navigation',{name:'Review status filter',exact:true});
+    const needs=reviewFilter.getByRole('link',{name:'Needs review',exact:true});
+    assert.equal(await needs.getAttribute('aria-describedby'),'message-review-needs-total');
+    assert.match(await page.locator('#message-review-needs-total').textContent(),/before search, page, or date filters/);
+    assert.match(await page.locator('#message-review-scope').textContent(),/entire folder/);
+    await needs.press('Enter');
     await page.waitForURL(u=>u.searchParams.get('review')==='needs');
     await page.getByRole('link',{name:/Sample visitor 27/}).press('Enter');
     await page.getByRole('heading',{name:'Message from Sample visitor 27',exact:true}).waitFor();
