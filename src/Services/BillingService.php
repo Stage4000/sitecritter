@@ -1438,8 +1438,9 @@ class BillingService
                   AND i.due_at <= DATE_SUB(NOW(), INTERVAL {$graceDays} DAY)
                 FOR UPDATE");
             $invoice->execute(['invoice'=>$invoiceId,'customer'=>$customerId]);
-            $orderId = $invoice->fetchColumn();
-            if ($orderId === false) {
+            // PDO returns false when there is no qualifying invoice; real order IDs are positive.
+            $orderId = (int) $invoice->fetchColumn();
+            if ($orderId < 1) {
                 if (!$pdo->commit()) { throw new RuntimeException('Billing suspension decision could not be confirmed.'); }
                 return false;
             }
@@ -1449,7 +1450,7 @@ class BillingService
                   AND (s.suspension_reason IS NULL OR s.suspension_reason='')
                   AND (s.status='active' OR (s.status='runtime_ready' AND s.service_type='website_hosting'))
                 LIMIT 1 FOR UPDATE");
-            $locked->execute(['order_id'=>(int) $orderId,'service'=>$serviceId,'customer'=>$customerId]);
+            $locked->execute(['order_id'=>$orderId,'service'=>$serviceId,'customer'=>$customerId]);
             if ($locked->fetchColumn() === false) {
                 if (!$pdo->commit()) { throw new RuntimeException('Billing suspension decision could not be confirmed.'); }
                 return false;
