@@ -74,10 +74,14 @@ with smtplib.LMTP("/run/sc-lmtp-pilot/lmtp", timeout=10) as client:
     require(client.send_message(message) == {}, "LMTP did not accept the application-provisioned mailbox")
 with inbox() as conn:
     require(conn.login(ACCOUNT, PASSWORD)[0] == "OK", "Native IMAP refused the application-provisioned mailbox")
+    quota_type, quota_data = conn.getquotaroot("INBOX")
+    require(quota_type == "OK" and re.search(r"STORAGE\s+\d+\s+1048576\b", repr(quota_data)) is not None,
+            "Native IMAP did not report the fixed purchased quota (1,048,576 KiB)")
     require(conn.select("INBOX", readonly=True) == ("OK", [b"1"]), "Expected one actual locally delivered message")
     result, parts = conn.fetch("1", "(BODY.PEEK[])")
     require(result == "OK" and any(isinstance(row, tuple) and re.search(rb"The app created this inbox", row[1])
                 for row in parts), "Native IMAP did not return the exact delivered payload")
+print("SC_APPLICATION_PURCHASED_QUOTA_VISIBLE_OK", flush=True)
 print("SC_APPLICATION_PROVISIONED_NATIVE_MAILBOX_OK", flush=True)
 
 
