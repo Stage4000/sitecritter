@@ -287,13 +287,14 @@ for (const width of [320, 1280]) {
         await followHistoryLink(page,nav.getByRole('link',{name:'Older backups'}),'/services/10?backup_status=failed&backup_page=2#backup-history');
         await status.filter({hasText:'Showing backups 11–19 of 19. Page 2 of 2.'}).waitFor({state:'visible'});
         assert.equal(await records.count(),9);
+        // Chromium can finish applying the current fragment after navigation commits.
+        // Let that navigation finish before moving focus to the next link.
+        await page.waitForLoadState('load');
         const completed=page.getByRole('link',{name:'View last completed backup (#41)'});
         assert.equal(await completed.getAttribute('href'),'/services/10?backup_reference=41#backup-record-41');
-        // Wait for the newly rendered link before sending a native keypress.
-        // Verify the navigation and focused record independently of subresource loading.
         await completed.waitFor({state:'visible'});
         await completed.focus();
-        assert.equal(await completed.evaluate(link=>document.activeElement===link),true);
+        await completed.and(page.locator(':focus')).waitFor({state:'visible'});
         await Promise.all([
             page.waitForURL('**/services/10?backup_reference=41#backup-record-41',{waitUntil:'commit'}),
             page.keyboard.press('Enter'),
