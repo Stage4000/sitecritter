@@ -485,7 +485,12 @@ test('dashboard status takes owners straight to matching websites and keeps invo
     await Promise.all([page.waitForURL(setupTarget,{waitUntil:'commit'}),setup.evaluate(link=>link.click())]);
     await websites.getByRole('article',{name:'New website',exact:true}).waitFor();
     assert.equal(await status.getByRole('link',{name:'In setup',exact:true}).getAttribute('aria-current'),'true');
-    await follow(page,status.getByRole('link',{name:'All websites',exact:true}),origin+'/dashboard?invoice_search=44#websites');
+    const all = status.getByRole('link',{name:'All websites',exact:true});
+    const allTarget=origin+'/dashboard?invoice_search=44#websites';
+    assert.equal(new URL(await all.getAttribute('href'),origin).href,allTarget);
+    await Promise.all([page.waitForURL(allTarget,{waitUntil:'commit'}),all.evaluate(link=>link.click())]);
+    await all.and(page.locator('[aria-current="true"]')).waitFor({state:'visible'});
+    await websites.getByRole('article',{name:'First website',exact:true}).waitFor();
     assert.equal(await websites.getByRole('article').count(),3);
     await fits(page);
 });
