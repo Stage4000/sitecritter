@@ -375,9 +375,11 @@ final class SiteConnectionService
      */
     private function compareFinishedChecks(array $latest, array $previous, string $binding, ?array $head, string $now): ?array
     {
-        if (!$this->storedPositive($previous['id'] ?? null)
-            || !$this->storedTime($previous['completed_at'] ?? null) || !$this->storedTime($latest['completed_at'] ?? null)
-            || $previous['completed_at'] > $latest['completed_at'] || $latest['completed_at'] > $now) {
+        $previousTime = $previous['completed_at'] ?? null;
+        $latestTime = $latest['completed_at'] ?? null;
+        if (!$this->storedPositive($previous['id'] ?? null) || !is_string($previousTime) || !is_string($latestTime)
+            || !$this->storedTime($previousTime) || !$this->storedTime($latestTime)
+            || $previousTime > $latestTime || $latestTime > $now) {
             return null;
         }
 
@@ -390,7 +392,7 @@ final class SiteConnectionService
             if (!is_string($from) || !is_string($to)) { return null; }
             if ($from !== $to) { $changes[$step] = ['from'=>$from,'to'=>$to]; }
         }
-        return ['previousId'=>(int)$previous['id'],'previousAt'=>$this->utc($previous['completed_at']),'changes'=>$changes];
+        return ['previousId'=>(int)$previous['id'],'previousAt'=>$this->utc($previousTime),'changes'=>$changes];
     }
 
     /** @param array<mixed> $value */
