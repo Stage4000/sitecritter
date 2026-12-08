@@ -60,6 +60,7 @@ $app->router()->post('/orders', [App\Controllers\CustomerController::class, 'cre
 $app->router()->post('/orders/free-website', [App\Controllers\CustomerController::class, 'startFreeWebsite']);
 $app->router()->post('/billing/checkout', [App\Controllers\CustomerController::class, 'startStripeCheckout']);
 $app->router()->get('/billing/invoices/{id}/summary', [App\Controllers\CustomerController::class, 'downloadInvoiceSummary']);
+$app->router()->get('/billing/invoices/{id}', [App\Controllers\CustomerInvoiceDetailsController::class, 'details']);
 $app->router()->get('/services/{id}', [App\Controllers\CustomerController::class, 'serviceDetail']);
 $app->router()->get('/services/{id}/connection', [App\Controllers\SiteConnectionController::class, 'workspace']);
 $app->router()->post('/services/{id}/connection', [App\Controllers\SiteConnectionController::class, 'save']);
@@ -158,6 +159,7 @@ $app->router()->post('/admin/services/{id}/suspend', [App\Controllers\AdminContr
 $app->router()->post('/admin/services/{id}/reactivate', [App\Controllers\AdminController::class, 'reactivateService']);
 $app->router()->post('/admin/services/{id}/backups/{backupId}/restore', [App\Controllers\AdminController::class, 'restoreBackup']);
 $app->router()->get('/admin/jobs', [App\Controllers\AdminController::class, 'jobs']);
+$app->router()->get('/admin/registrar-holds', [App\Controllers\AdminController::class, 'registrarHoldQueue']);
 $app->router()->get('/admin/jobs/{id}', [App\Controllers\AdminController::class, 'jobDetail']);
 $app->router()->post('/admin/jobs/{id}/withdraw-backup-restore', [App\Controllers\AdminController::class, 'withdrawBackupRestore']);
 $app->router()->post('/admin/jobs/{id}/registrar-review', [App\Controllers\AdminController::class, 'reviewRegistrarOperation']);

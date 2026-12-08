@@ -234,6 +234,8 @@ body:is(.support-inbox, .support-inbox-page) {
 }
 
 .support-inbox .support-preference-actions { padding-block: .125rem .25rem; }
+.support-inbox .support-alert-audience { margin-block: .75rem; }
+.support-inbox .support-alert-audience select { width: min(100%, 25rem); }
 .support-inbox .support-quiet-hours summary { cursor: pointer; font-weight: 650; padding-block: .4rem; min-block-size: 44px; }
 .support-inbox #quiet-hours-form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
 .support-inbox #quiet-hours-form label { flex: 0 1 9rem; }

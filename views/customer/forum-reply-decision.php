@@ -20,6 +20,10 @@ $decisionCursorSeparator = str_contains($moderationPath, '?') ? '&' : '?';
             <p>Status: <strong><?= $reply['is_hidden']?'Hidden':'Visible' ?></strong></p>
             <p class="forum-description mb-0"><?= e($reply['body_text']) ?></p>
         </section>
+        <?php if (!empty($replyOutsideFilter)): ?>
+            <p>This reply no longer appears in the <?= $returnVisibility === 'hidden' ? 'Hidden replies' : 'Visible replies' ?> list.
+                <a class="site-link" href="<?= e($repliesPath) ?>">Open all replies</a> to find it again.</p>
+        <?php endif; ?>
     <?php endif; ?>
     <?php if($available||$posted): ?>
         <form method="post" action="<?= e($moderationPath) ?>" class="card card-body my-4 d-grid gap-3">

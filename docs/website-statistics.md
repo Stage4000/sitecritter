@@ -162,6 +162,13 @@ sampling claim or filtering claim. Publisher integration and genuine collection
 accuracy remain separate.
 
 
+When only part of the selected date range has saved totals, **Show complete
+dates** opens the longest consecutive run inside that range, favoring the newer
+run on ties. It keeps the site's reporting timezone and includes verified zero
+days, but never bridges a missing day or fills it with zero. The normal report
+checks still govern totals, previous-period comparisons and CSV downloads for
+the shorter selection. Nothing is written or collected.
+
 ### Local aggregate batch boundary
 
 The private CLI accepts only aggregate totals on standard input. It is disabled
@@ -205,3 +212,28 @@ still require separate acceptance.
 to a private CSV and labels every row Selected or Previous. Both periods must
 have verified saved totals for each day in the same source timezone. The existing
 single-period download remains available when only the selected period is complete.
+
+### Read-only retention inventory
+
+Before proposing a retention period or repurposing a pilot site, an operator
+can preview how many **aggregate day rows** precede a proposed local cutoff
+(exclusive). The report also counts current rows at or after the cutoff and
+other binding/timezone rows **for the same current owner** separately. It never
+reports visitor/view counts, identifiers, or per-day data. Wrong ownership,
+ambiguous Builder binding and future/invalid cutoffs fail closed; an empty
+valid scope reports zeros. The output is a point-in-time estimate of stored
+row inventory, not a purge plan, proof of purge or a count of dates with traffic.
+
+From a disposable pilot only, set `SITECRITTER_PRIVATE_STATISTICS_RETENTION_PREVIEW=1`,
+use the pinned service/timezone and socket DSN from above, and supply
+`SITECRITTER_PILOT_STATISTICS_PREVIEW_DB_USER` and
+`SITECRITTER_PILOT_STATISTICS_PREVIEW_DB_PASSWORD` for a dedicated account
+with `SELECT` only on services, websites and the daily aggregate table. For
+example, with fixture customer 1 and no Builder row:
+
+`php bin/statistics-retention-preview.php 2026-11-01 1 0`
+
+No delete or apply mode exists. Historical rows for previous customers and
+data held by backups or the upstream source are outside this inventory.
+Retention duration, deletion, backup expiry, notices/consent and production
+operation still require separate acceptance.

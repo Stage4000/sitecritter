@@ -140,6 +140,15 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02');
         assert.equal(await page.locator('#statistics-status').textContent(),'Historical saved totals');
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
+        const visitorChart=page.getByRole('region',{name:'Estimated visitors by day',exact:true});
+        await activate(page.getByRole('link',{name:'See the daily visitor chart',exact:true}),url=>url.hash==='#statistics-estimated-visitors');
+        assert.equal(await visitorChart.evaluate(el=>document.activeElement===el),true);
+        assert.match(await visitorChart.innerText(),/0 to 12 estimated visitors/);
+        assert.equal(await visitorChart.locator('.stats-estimate-zero').count(),1);
+        assert.equal(await visitorChart.locator('.stats-estimate-bar').evaluate(el=>el.style.height),'100%');
+        assert.equal(await visitorChart.locator('.stats-estimate-missing').count(),0);
+        await activate(visitorChart.getByRole('link',{name:'Go to the Traffic data table',exact:true}),url=>url.hash==='#statistics-traffic-table');
+        assert.equal(await page.locator('#statistics-traffic-table').evaluate(el=>el===document.activeElement),true);
         assert.deepEqual(await page.getByRole('table').locator('tbody td').allTextContents(),['0','0','12','18']);
         assert.equal(await page.locator('.stats-chart .stats-zero').count(),1);
         assert.equal(await page.locator('.stats-chart-prior').count(),0,'Missing prior history is not a chart of zeros');
@@ -161,6 +170,18 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         assert.equal(await page.getByRole('link',{name:'Download daily totals (CSV)',exact:true}).count(),0);
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        const completeRange = page.getByRole('link',{name:/^Show complete dates:/});
+        assert.equal(await completeRange.count(),0);
+        await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-09-30&end=2026-10-03');
+        assert.equal(await page.locator('#statistics-status').textContent(),'History incomplete');
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
+        assert.equal(await completeRange.textContent(),'Show complete dates: 1 Oct 2026 to 2 Oct 2026');
+        assert.ok((await completeRange.boundingBox()).height>=44);
+        const completeUrl='https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02&timezone=UTC';
+        await activate(completeRange,completeUrl);
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
+        assert.equal(await completeRange.count(),0);
+        assert.equal(await page.getByRole('link',{name:'Download daily totals (CSV)',exact:true}).count(),1);
         fixture='saved-compare';
         await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02');
         const compareCsv=page.getByRole('link',{name:'Download both periods (CSV)',exact:true});
@@ -293,6 +314,14 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
             mode=state;
             await page.goto('https://statistics.example.test/services/10/statistics');
             assert.match(await page.locator('#statistics').innerText(),/Synthetic preview — not real traffic/);
+            if(state==='empty') {
+                assert.equal(await page.locator('.stats-estimate-zero').count(),7);
+                assert.equal(await page.locator('.stats-estimate-bar').count(),0);
+            }
+            if(state==='partial') {
+                assert.equal(await page.locator('.stats-estimate-missing').count(),1);
+                assert.equal(await page.locator('.stats-estimate-day').count(),7);
+            }
             if(state==='ready') {
                 assert.deepEqual(await page.locator('.stats-value').allTextContents(),['20','40']);
                 assert.equal(await page.locator('ol li').count(),2);
@@ -312,12 +341,28 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
                 assert.ok(await largest(charts.nth(1)) < 100);
                 assert.equal(await charts.nth(0).locator('.stats-day').count(),7);
                 assert.equal(await charts.nth(1).locator('.stats-day').count(),7);
+                const paired=page.locator('#statistics-paired-days');
+                assert.equal(await paired.getAttribute('open'),null);
+                const pairedToggle=paired.locator('summary');
+                await pairedToggle.focus();
+                assert.ok((await pairedToggle.boundingBox()).height>=44);
+                await pairedToggle.press('Enter');
+                const pairedRows=paired.getByRole('table').locator('tbody tr');
+                assert.equal(await pairedRows.count(),7);
+                assert.deepEqual(await pairedRows.first().locator('time').allTextContents(),['2026-11-01','2026-10-25']);
+                assert.deepEqual(await pairedRows.locator('td:last-child').allTextContents(),
+                    ['1 more','3 more','2 more','6 more','5 more','9 more','7 more']);
 
             }
             if(state==='empty') {assert.deepEqual(await page.locator('.stats-value').allTextContents(),['0','0']);assert.match(await page.locator('#statistics-pages + p').innerText(),/Ranked/);assert.match(await page.locator('#statistics').innerText(),/No eligible page views/);}
-            if(state==='partial') {assert.equal(await page.locator('.stats-chart:not(.stats-chart-prior) .stats-missing').count(),1);assert.match(await page.locator('#statistics-status').innerText(),/History incomplete/);}
+            if(state==='partial') {assert.equal(await page.locator('.stats-chart:not(.stats-chart-prior) .stats-missing').count(),1);assert.match(await page.locator('#statistics-status').innerText(),/History incomplete/);assert.equal(await page.locator('#statistics-paired-days').count(),0,'Do not compare when a source day is unavailable.');}
+            if(state==='empty') {
+                const paired=page.locator('#statistics-paired-days');
+                await paired.locator('summary').press('Enter');
+                assert.deepEqual(await paired.locator('tbody tr td:last-child').allTextContents(),Array(7).fill('No change'));
+            }
             if(state==='stale') assert.match(await page.locator('#statistics-status').innerText(),/Update overdue/);
-            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,state+' should fit the viewport');
             await assertTextContrast(page,'#statistics',state,contrastEvidence);
             // Shared navigation supplies its inline leave guard; statistics must
             // still introduce no writes, collection scripts or script downloads.

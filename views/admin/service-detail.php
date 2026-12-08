@@ -241,7 +241,18 @@
 
             <div class="card table-card mt-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Backups</h2>
+                    <h2 class="h5 mb-3" id="saved-backups" tabindex="-1">Backups</h2>
+                    <?php if (isset($localBackupVerification)): ?>
+                        <section class="border rounded p-3 mb-3" aria-labelledby="local-backup-verification">
+                            <h3 class="h6" id="local-backup-verification" tabindex="-1">Local check for backup #<?= (int) $localBackupVerification['reference'] ?></h3>
+                            <p class="mb-1"><?= e(match ($localBackupVerification['status']) {
+                                'matched' => 'The local file matches the saved size and checksum.',
+                                'unverified' => 'The local file could not be verified. It may be missing, changed, or lack usable verification details.',
+                                default => 'No completed backup with that reference is available in this service history.',
+                            }) ?></p>
+                            <p class="small text-muted mb-0">Read-only check. This does not test a restore, verify a remote copy, or change the website.</p>
+                        </section>
+                    <?php endif; ?>
                     <p class="small text-muted"><?= e(\App\Services\BackupRecoveryScope::DESCRIPTION) ?></p>
                     <?php
                     $offsiteVisibleBackupIds = array_fill_keys(array_column($service['backups'], 'id'), true);
@@ -289,6 +300,11 @@
                                 <?php endif; ?>
                                 <?php if ($backup['last_error']): ?>
                                     <div class="small text-danger"><?= e($backup['last_error']) ?></div>
+                                <?php endif; ?>
+                                <?php if (isset($offsiteCopyReview) && $backup['status'] === 'completed'): ?>
+                                    <p class="mb-2 mt-2"><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
+                                        href="/admin/services/<?= (int) $service['id'] ?>?verify_saved_backup=<?= (int) $backup['id'] ?>#local-backup-verification"
+                                        aria-label="Verify local file for backup #<?= (int) $backup['id'] ?>">Verify local backup file</a></p>
                                 <?php endif; ?>
                                 <?php if ($legacyRestore && $backup['status'] === 'completed' && !\App\Services\BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)): ?>
                                     <p class="small text-warning mt-2 mb-0">Verification metadata unavailable. Create a new backup before restoring.</p>

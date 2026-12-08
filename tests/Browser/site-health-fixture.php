@@ -17,6 +17,7 @@ $id = match ($argv[1] ?? '') {
     '31' => 31,
     '32' => 32,
     '33' => 33,
+    '34' => 34,
     default => 10,
 };
 $service = ['id'=>$id,'product_name'=>'Hosting','name'=>'Synthetic website '.$id,'service_type'=>'website_hosting',
@@ -25,7 +26,7 @@ $service = ['id'=>$id,'product_name'=>'Hosting','name'=>'Synthetic website '.$id
     'events'=>[],'domains'=>[],'dns_records'=>[],'certificates'=>[],'child_services'=>[],'mailboxes'=>[],
     'mail_forwarders'=>[],'mail_settings'=>['hostname'=>'mail.example.test','imap_port'=>993,'pop_port'=>995,'smtp_port'=>465,'security'=>'SSL/TLS'],
     'dns_nameservers'=>['ns1.example.test','ns2.example.test']];
-if ($id === 10 || $id === 32) {
+if (in_array($id, [10, 32, 34], true)) {
     $service['domains'] = [['id'=>2,'is_primary'=>1,'domain_name'=>'synthetic.example.test','status'=>'pending_dns',
         'dns_target'=>'203.0.113.1','delegation_checked_at'=>gmdate('Y-m-d H:i:s',time()-172800),
         'delegation_error'=>null,'registrar_provider'=>null,'registrar_status'=>null,'expires_at'=>null]];
@@ -37,6 +38,19 @@ if ($id === 10 || $id === 32) {
         'content_summary'=>['has_website'=>true,'coverage'=>App\Services\BackupRecoveryScope::coverage(true),
             'integrity'=>['sha256'=>str_repeat('a',64),'size_bytes'=>123]]]];
 }
+if ($id === 34) {
+    $service['website']['publish_status'] = 'published';
+    array_unshift($service['backups'], ['id'=>2,'status'=>'failed','backup_type'=>'manual','completed_at'=>null,
+        'created_at'=>gmdate('Y-m-d H:i:s',time()-240),'storage_path'=>null,'size_bytes'=>null,'last_error'=>'PRIVATE_BACKUP_FAILURE']);
+    if (($argv[2] ?? '') !== '') {
+        // A burst of newer records arrives between the overview and exact lookup.
+        for ($later = 3; $later <= 14; $later++) {
+            array_unshift($service['backups'], ['id'=>$later,'status'=>'queued','backup_type'=>'manual','completed_at'=>null,
+                'created_at'=>gmdate('Y-m-d H:i:s',time()-120),'storage_path'=>null,'size_bytes'=>null,'last_error'=>null]);
+        }
+    }
+}
+$backupReferenceInput = $argv[2] ?? null;
 if ($id === 22) {
     $service['builder_enabled'] = 0;
     $service['website'] = ['id'=>2,'builder_enrolled'=>1,'publish_status'=>'unpublished',
@@ -64,11 +78,11 @@ if ($id === 33) {
     $service['certificates'][0]['expires_at'] = gmdate('Y-m-d H:i:s',time()+25*86400);
 }
 if ($id === 28 || $id === 29) {
-    $savedConnectionObservation = ['completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 29,
+    $savedConnectionObservation = ['id'=>900 + $id, 'completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 29,
         'dns'=>'passed','tls'=>'unavailable','content'=>'not_checked'];
 }
 if (in_array($id, [30, 31, 32], true)) {
-    $savedConnectionObservation = ['completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 31,
+    $savedConnectionObservation = ['id'=>900 + $id, 'completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 31,
         'dns'=>'failed','tls'=>'not_checked','content'=>'failed'];
 }
 $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);

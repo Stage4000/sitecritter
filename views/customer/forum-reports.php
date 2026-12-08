@@ -42,7 +42,7 @@ $detailSuffix = '?' . http_build_query($detailQuery);
     <details class="site-module-help">
         <summary>What happens when I resolve a report?</summary>
         <p>Resolving moves the saved report to the Resolved queue and records your decision. It does not lock the thread or change what visitors can see. Reopen the report if it needs another review.</p>
-        <p>Search matches thread titles and report reasons. Punctuation is literal; discussion messages and private decision notes are excluded.</p>
+        <p>Enter a reference like #42 to find one saved report. Other searches match thread titles and report reasons literally, not discussion messages or private decision notes.</p>
     </details>
 
     <nav class="site-module-tabs forum-report-filters" aria-label="Report status">
@@ -55,7 +55,7 @@ $detailSuffix = '?' . http_build_query($detailQuery);
         <?php if ($reportCategory !== null): ?><input type="hidden" name="category" value="<?= (int) $reportCategory['id'] ?>"><?php endif; ?>
         <label for="report-search" class="form-label mb-0">Search thread titles or report reasons</label>
         <input type="search" id="report-search" name="q" class="form-control" maxlength="120" value="<?= e($reportSearch->value) ?>" aria-describedby="report-search-hint<?= $reportSearch->error !== '' ? ' report-search-error' : '' ?>"<?= $reportSearch->error !== '' ? ' aria-invalid="true"' : '' ?>>
-        <p id="report-search-hint" class="mb-0">Search this website's <?= $resolved ? 'resolved' : 'open' ?> reports.</p>
+        <p id="report-search-hint" class="mb-0">Search this website's <?= $resolved ? 'resolved' : 'open' ?> reports by text or enter a reference like #42.</p>
         <label for="report-sort" class="form-label mb-0">Report order</label>
         <select id="report-sort" name="sort" class="form-select">
             <option value="newest"<?= !$oldestFirst ? ' selected' : '' ?>>Newest first</option>
@@ -75,6 +75,8 @@ $detailSuffix = '?' . http_build_query($detailQuery);
             <?php if ($before !== null): ?>
                 <p>There are no more reports in this group. You can return to the first page without changing the filter.</p>
                 <div><a class="site-link" href="<?= e($filterPath) ?>"><?= e($firstPage) ?></a></div>
+            <?php elseif ($reportSearch->reportId !== null): ?>
+                <p>No report with that reference matches this view. Check the other status above or clear the category filter, if one is applied.</p>
             <?php elseif ($reportSearch->term !== ''): ?>
                 <p>No <?= $resolved ? 'resolved' : 'open' ?> reports match this search. Try a shorter title or reason, clear the search, or check the other status above.</p>
             <?php elseif ($resolved): ?>
@@ -94,7 +96,8 @@ $detailSuffix = '?' . http_build_query($detailQuery);
                         <span class="badge <?= $resolved ? 'text-bg-secondary' : 'text-bg-primary' ?>"><?= $resolved ? 'Resolved' : 'Open' ?></span>
                     </div>
                     <p class="forum-description mb-0"><?= e($item['reason']) ?></p>
-                    <div><a class="site-link" href="<?= e($queuePath . '/' . (int) $item['id'] . $detailSuffix) ?>" aria-label="Review report for <?= e($item['thread_title']) ?>">Review report</a></div>
+                    <p class="small text-body-secondary mb-0" id="report-reference-<?= (int) $item['id'] ?>">Report #<?= (int) $item['id'] ?></p>
+                    <div><a class="site-link" href="<?= e($queuePath . '/' . (int) $item['id'] . $detailSuffix) ?>" aria-describedby="report-reference-<?= (int) $item['id'] ?>" aria-label="Review report for <?= e($item['thread_title']) ?>">Review report</a></div>
                 </li>
             <?php endforeach; ?>
         </ul>

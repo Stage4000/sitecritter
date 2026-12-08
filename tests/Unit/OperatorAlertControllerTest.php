@@ -97,6 +97,7 @@ return [
             test_assert_same(200,$status);
             test_assert_same('private, no-store, max-age=0',$headers['Cache-Control']);
             test_assert_true(str_contains($html,'Saved platform errors'));
+            test_assert_true(str_contains($html,'Last 24 hours') && str_contains($html,'All retained'));
             test_assert_true(str_contains($html,'2026-12-07 08:00:00 UTC'));
             test_assert_true(!str_contains($html,$journal['reference']));
             test_assert_true(!str_contains($html,'requests.jsonl'));

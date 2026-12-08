@@ -55,6 +55,7 @@ final class BlogService
                 $articleSummary += ['summary' => $content['summary'], 'author_name' => $content['author_name'], 'category' => $content['category']];
                 $articlePhotos[(int)$row['id']] = ['asset' => $content['asset_id'], 'alt' => $content['alt_text']];
             } elseif ($includeTopics) {
+                $articleSummary['revision'] = (int) $row['revision'];
                 $articleSummary['category'] = $content['category'];
                 $articleSummary['summary'] = $content['summary'];
             }

@@ -94,6 +94,52 @@ async function environment(t, width, remember=false, legacySetup=true, firstBack
     return { context, visitor, agent, origin, fixture, directory };
 }
 
+test('browser readiness checks local capability without asking permission or showing an alert', {timeout:30000}, async t=>{
+    const {context,agent,origin,fixture}=await environment(t,320);
+    await context.addInitScript(()=>{
+        window.readinessCalls={prompt:0,lookup:0,shown:0};
+        window.readinessPermission='default';
+        window.readinessScope='/support/';
+        window.Notification=class {
+            constructor(){window.readinessCalls.shown++}
+            static get permission(){return window.readinessPermission}
+            static async requestPermission(){window.readinessCalls.prompt++;return 'denied'}
+        };
+        Object.defineProperty(navigator.serviceWorker,'getRegistration',{configurable:true,value:async path=>{
+            if(path==='/support/')window.readinessCalls.lookup++;
+            if(window.readinessScope===null)return new Promise(()=>{});
+            return {scope:new URL(window.readinessScope,location.href).href,active:{scriptURL:new URL('/support/sw.js',location.href).href}};
+        }});
+    });
+    const before=fixture('counts');
+    await agent.goto(origin+'/support/');
+    const panel=agent.locator('#support-browser-readiness');
+    await panel.locator('summary').press('Enter');
+    assert.equal(await panel.getByRole('status').innerText(),'No browser check has run.');
+    const check=panel.getByRole('button',{name:'Check this browser',exact:true});
+    await check.press('Enter');
+    await panel.getByText('A support worker is registered',{exact:true}).waitFor();
+    assert.equal(await panel.locator('[data-readiness="permission"]').innerText(),'Not decided in this browser');
+    assert.match(await panel.getByRole('status').innerText(),/No alert was sent and no setting changed/);
+    assert.deepEqual(await agent.evaluate(()=>window.readinessCalls),{prompt:0,lookup:1,shown:0});
+    await agent.evaluate(()=>{
+        window.readinessPermission='denied';
+        window.readinessScope='/';
+        Object.defineProperty(navigator,'onLine',{configurable:true,value:false});
+    });
+    await check.press('Enter');
+    await panel.getByText('Blocked in browser settings',{exact:true}).waitFor();
+    assert.equal(await panel.locator('[data-readiness="network"]').innerText(),'Browser reports offline');
+    assert.equal(await panel.locator('[data-readiness="worker"]').innerText(),'No active support worker was found');
+    assert.deepEqual(await agent.evaluate(()=>window.readinessCalls),{prompt:0,lookup:2,shown:0});
+    assert.equal(await check.evaluate(button=>document.activeElement===button),true);
+    await agent.evaluate(()=>{window.readinessScope=null;});
+    await check.press('Enter');
+    await panel.getByText('Support worker status did not respond',{exact:true}).waitFor();
+    assert.deepEqual(await agent.evaluate(()=>window.readinessCalls),{prompt:0,lookup:3,shown:0});
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.equal(fixture('counts'),before);
+});
 test('fixture retries a loopback backend bind collision without changing the visitor origin', {timeout:30000}, async t => {
     const occupied = net.createServer(socket => socket.destroy());
     occupied.listen(0, '127.0.0.1');
@@ -344,9 +390,10 @@ test('offline visitor reply stays visible and reconnect never silently resends i
     const { context, visitor, agent, origin, fixture } = await environment(t, 390);
     await create(visitor); await open(agent, origin);
     await context.setOffline(true);
+    await visitor.locator('#connection-status').filter({ hasText: 'Your browser is offline' }).waitFor();
     await visitor.getByLabel('Message', { exact: true }).fill('Keep this offline reply');
     await visitor.getByRole('button', { name: 'Send message' }).click();
-    await visitor.locator('#status').filter({ hasText: 'You are offline' }).waitFor();
+    await visitor.locator('#connection-status').filter({ hasText: 'Your browser is offline' }).waitFor();
     assert.equal(await visitor.getByLabel('Message', { exact: true }).inputValue(), 'Keep this offline reply');
     assert.equal(JSON.parse(fixture('counts')).messages, 1);
     await context.setOffline(false);
@@ -492,6 +539,59 @@ test('scheduled quiet hours silence only browser notices and never replay them',
     await agent.getByRole('button',{name:'Clear quiet hours',exact:true}).press('Enter');
     await agent.locator('#quiet-hours-status').filter({hasText:'No quiet hours set.'}).waitFor();
     assert.equal(await start.inputValue(),'');
+});
+
+test('assigned-only browser alerts leave other saved support activity visible', {timeout:60000}, async t=>{
+    const {agent,origin,fixture}=await environment(t,320);
+    fixture('alert-audience-tickets');
+    await agent.addInitScript(()=>{
+        window.audienceAlerts=[];window.audiencePermissionRequests=0;window.audienceCloses=0;
+        class FixtureNotification {
+            static permission='default';
+            static async requestPermission(){window.audiencePermissionRequests++;this.permission='granted';return 'granted'}
+            constructor(title,options){window.audienceAlerts.push([title,options.body])}
+            close(){window.audienceCloses++}
+        }
+        Object.defineProperty(window,'Notification',{value:FixtureNotification,configurable:true});
+    });
+    await agent.goto(origin+'/support/?workspace=1');
+    const mine=agent.getByRole('button',{name:/Mine alert ticket/});
+    const other=agent.getByRole('button',{name:/Other alert ticket/});
+    const unassigned=agent.getByRole('button',{name:/Unassigned alert ticket/});
+    await mine.waitFor();
+    const scope=agent.getByLabel('Browser alerts for',{exact:true});
+    assert.equal(await scope.inputValue(),'all');
+    await scope.press('End');
+    assert.equal(await scope.inputValue(),'mine');
+    assert.equal(await agent.evaluate(()=>window.audiencePermissionRequests),0);
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+    await agent.reload();
+    await mine.waitFor();
+    assert.equal(await scope.inputValue(),'mine');
+    await agent.getByRole('button',{name:'Enable notifications',exact:true}).press('Enter');
+    await agent.getByRole('button',{name:'Disable notifications',exact:true}).waitFor();
+    fixture('alert-audience-reply','other','first');
+    fixture('alert-audience-reply','unassigned','first');
+    await agent.getByRole('button',{name:/Other alert ticket .*1 unread/}).waitFor();
+    await agent.getByRole('button',{name:/Unassigned alert ticket .*1 unread/}).waitFor();
+    await agent.locator('#inbox-unread-count').filter({hasText:'2 tickets with unread activity'}).waitFor();
+    assert.deepEqual(await agent.evaluate(()=>window.audienceAlerts),[]);
+    fixture('alert-audience-reply','mine','first');
+    await agent.waitForFunction(()=>window.audienceAlerts.length===1);
+    assert.deepEqual(await agent.evaluate(()=>window.audienceAlerts),[['SiteCritter support','Your support inbox has new activity.']]);
+    fixture('alert-audience-reassign');
+    await agent.waitForFunction(()=>window.audienceCloses===1);
+    fixture('alert-audience-reply','mine','second');
+    await agent.getByRole('button',{name:/Mine alert ticket .*2 unread/}).waitFor();
+    assert.equal(await agent.evaluate(()=>window.audienceAlerts.length),1);
+    await scope.press('Home');
+    assert.equal(await scope.inputValue(),'all');
+    fixture('alert-audience-reply','other','second');
+    await agent.waitForFunction(()=>window.audienceAlerts.length===2);
+    await agent.getByRole('button',{name:/Other alert ticket .*2 unread/}).waitFor();
+    assert.equal(await other.count(),1);
+    assert.equal(await unassigned.count(),1);
+    assert.equal(await agent.evaluate(()=>window.audiencePermissionRequests),1);
 });
 
 test('a browser notification failure leaves durable messages and the active inbox working', { timeout: 60000 }, async t => {
@@ -1430,7 +1530,7 @@ for(const mode of ['polling','validation','recovery','pending']){
    await visitor.getByRole('button',{name:'Send message',exact:true}).click();
    await visitor.locator('#status').filter({hasText:'Retry keeps its original ID.'}).waitFor();
   }else await visitor.getByLabel('Message',{exact:true}).fill('Keep this offline message draft');
-  if(mode!=='pending'){await context.setOffline(true);await visitor.locator('#status').filter({hasText:'You are offline.'}).waitFor();}
+  if(mode!=='pending'){await context.setOffline(true);await visitor.locator('#connection-status').filter({hasText:'Your browser is offline.'}).waitFor();}
   let protectedNotice=mode==='pending'?await visitor.locator('#status').innerText():'';
   if(mode==='validation'){
    await visitor.getByLabel('Message',{exact:true}).fill('   ');
@@ -1446,8 +1546,8 @@ for(const mode of ['polling','validation','recovery','pending']){
    await visitor.locator('#status').filter({hasText:'Recovery was not confirmed.'}).waitFor();
    protectedNotice=await visitor.locator('#status').innerText();
   }
-  let failHistory=mode!=='polling';
-  if(failHistory){
+  let failHistory=true;
+  {
    let failures=0;
    await context.route('**/support-api.php',async route=>{
     if(failHistory&&route.request().postDataJSON()?.action==='visitor-history'){
@@ -1464,6 +1564,7 @@ for(const mode of ['polling','validation','recovery','pending']){
   failHistory=false;await context.setOffline(false);
   await visitor.getByText('You: New message on the older page',{exact:true}).waitFor();
   if(mode==='polling'){
+   await visitor.locator('#connection-status').filter({hasText:'Your browser is back online.'}).waitFor();
    await visitor.locator('#status').filter({hasText:'Connected. Your saved conversation is available.'}).waitFor({timeout:2000});
    assert.equal(await visitor.locator('#status').getAttribute('data-error'),'false');
    assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'Keep this offline message draft');
@@ -1749,7 +1850,7 @@ if (shard) {
     // compatibility shard also runs the existing non-SupportDesk browser files.
     const weights = [
         [/^support visitor\/agent keyboard|: (validation|recovery|pending)$/, 21],
-        [/^a browser notification failure|^saved visitor recovery|^scheduled quiet hours|^saved Support queue filters/, 16],
+        [/^a browser notification failure|^saved visitor recovery|^scheduled quiet hours|^assigned-only browser alerts|^saved Support queue filters/, 16],
         [/^late reply |^uncertain support reply|: polling$/, 11],
         [/^fixture retries|^visitor message saved times|^recovering a conversation/, 9],
         [/^older support tickets|^rejected message drafts|^offline visitor reply|^polling preserves|^an unsent reply|^manager setup|^default assigned inbox|^ticket links|^stable ticket references|^choosing yourself|^saved visitor conversation topic|^replaced visitor conversation/, 6],

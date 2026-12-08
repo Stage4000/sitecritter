@@ -78,6 +78,9 @@ $connectionShowObservation = static function (array $observation, bool $detail =
                 <h3><?= e($title) ?></h3>
                 <p class="connection-state connection-state-<?= e($part['state']) ?>"><?= e($unfinished ? 'No confirmed result' : ($connectionStates[$part['state']] ?? 'Unavailable')) ?></p>
                 <p><?= e($partDescription) ?></p>
+                <?php if ($kind === 'tls' && !$unfinished && $part['state'] === 'passed' && is_string($observation['tlsExpiresAt'] ?? null)): ?>
+                    <p>Certificate presented at this check expires <time datetime="<?= e($observation['tlsExpiresAt']) ?>"><?= e($connectionTime($observation['tlsExpiresAt'])) ?></time>. This is a saved observation, not the certificate currently served.</p>
+                <?php endif; ?>
                 <p class="connection-time"><?= $part['observedAt'] !== null ? 'Observed ' . e($connectionTime($part['observedAt'])) : 'No observation time recorded' ?></p>
                 <?php if ($detail): ?><a href="<?= e($kind === 'dns' ? $connectionBase . '#domains' : ($kind === 'tls' ? $connectionBase . '#ssl' : ($connectionTarget !== null ? '#connection-file-instructions' : $connectionBase . '#primary-domain'))) ?>"><?= e($kind === 'dns' ? 'Review this domain’s setup' : ($kind === 'tls' ? 'Review this website’s HTTPS details' : 'Review verification file instructions')) ?></a><?php endif; ?>
                 <?php if ($detail && $kind === 'content' && $part['reason'] === 'http_status' && is_int($httpStatus) && $httpStatus >= 300 && $httpStatus < 400): ?><a href="<?= e($connectionBase . '#domains') ?>">Review the primary domain</a><?php endif; ?>
@@ -159,7 +162,12 @@ $connectionShowObservation = static function (array $observation, bool $detail =
     </section>
     <?php endif; ?>
     <details class="connection-panel connection-disclosure" id="connection-history"<?= !empty($connectionHistoryOpen) ? ' open' : '' ?>><summary>Previous checks<?= $connectionWorkspace['history'] !== [] ? ' (' . count($connectionWorkspace['history']) . ' shown)' : '' ?></summary>
-        <?php if ($connectionWorkspace['history'] === []): ?><p>No check history is recorded.</p><?php endif; ?>
+        <?php $currentHistory = !empty($connectionWorkspace['currentHistory']); ?>
+        <nav class="connection-secondary-links" aria-label="Connection history scope">
+            <a href="<?= e($connectionPath . '?history=1#connection-history') ?>"<?= !$currentHistory ? ' aria-current="page"' : '' ?>>All saved checks</a>
+            <a href="<?= e($connectionPath . '?history=1&history_scope=current#connection-history') ?>"<?= $currentHistory ? ' aria-current="page"' : '' ?>>Current verification file</a>
+        </nav>
+        <?php if ($connectionWorkspace['history'] === []): ?><p><?= $currentHistory ? 'No checks are on this page for the current verification file and website address. Older files and website addresses are listed under All saved checks.' : 'No check history is recorded.' ?></p><?php endif; ?>
         <?php foreach ($connectionWorkspace['history'] as $historyEntry): ?>
             <details class="connection-history-entry">
                 <summary>Check #<?= (int) $historyEntry['id'] ?> · <?= e($connectionAttemptStates[$historyEntry['state']] ?? 'Outcome unavailable') ?> · <?= e($historyEntry['hostname']) ?> · <?= e($connectionTime($historyEntry['requestedAt'])) ?></summary>
@@ -169,7 +177,8 @@ $connectionShowObservation = static function (array $observation, bool $detail =
                 <?php endif; ?>
             </details>
         <?php endforeach; ?>
-        <nav aria-label="Connection check history pages"><a href="<?= e($connectionPath . '?history=1#connection-history') ?>">Newest checks</a><?php if ($connectionWorkspace['nextBefore'] !== null): ?><a href="<?= e($connectionPath . '?before=' . (int) $connectionWorkspace['nextBefore'] . '&history=1#connection-history') ?>">Older checks</a><?php endif; ?></nav>
+        <?php $historyFilterSuffix = $currentHistory ? '&history_scope=current' : ''; ?>
+        <nav aria-label="Connection check history pages"><a href="<?= e($connectionPath . '?history=1' . $historyFilterSuffix . '#connection-history') ?>">Newest checks</a><?php if ($connectionWorkspace['nextBefore'] !== null): ?><a href="<?= e($connectionPath . '?before=' . (int) $connectionWorkspace['nextBefore'] . '&history=1' . $historyFilterSuffix . '#connection-history') ?>">Older checks</a><?php endif; ?></nav>
     </details>
     <details class="connection-panel connection-disclosure"><summary>What this check can tell you</summary><p>A successful check observed this hostname on one public address at that time. It does not verify every address, page, application feature, native hosting isolation or recovery.</p><p>Saved DNS and certificate records are separate information. This page does not update them.</p><div class="connection-secondary-links"><a href="<?= e($connectionBase . '#domains') ?>">Saved domain and DNS information</a><a href="<?= e($connectionBase . '#ssl') ?>">Saved HTTPS information</a><a href="<?= e($connectionBase . '#backups') ?>">Backup coverage and recovery activity</a></div></details>
     <p><a href="<?= e($connectionBase) ?>">Back to website overview</a></p>

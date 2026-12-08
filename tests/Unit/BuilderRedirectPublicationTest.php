@@ -71,7 +71,9 @@ return [
     'corrupt current release refuses delivery but keeps prior verified rollback reachable' => static function()use($with):void{$with(static function($f):void{
         $first=$f->publish();$f->rename();$second=$f->publish();$q=$f->app->db()->pdo()->prepare('UPDATE website_builder_releases SET payload_json=:payload WHERE id=:id');$q->execute(['payload'=>'{"id":"bad","manifestJson":"bad","files":{}}','id'=>$second]);
         test_assert_throws(fn()=>$f->publication->selected(1,10),RuntimeException::class,'checksum');
-        test_assert_true($f->publication->context(1,10)['selected_error']!==null);
+        $failedContext=$f->publication->context(1,10);
+        test_assert_true($failedContext['selected_error']!==null);
+        test_assert_same(null,$failedContext['selected_page_bindings']);
         $f->publication->rollback(1,10,1,$f->revision(),$first);test_assert_same($first,$f->publication->selected(1,10)['id']);
     });},
     'deleted draft page cannot change selected routes until explicit publication' => static function()use($with):void{$with(static function($f):void{
