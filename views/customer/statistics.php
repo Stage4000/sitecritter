@@ -132,6 +132,12 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
                     <span>Includes only saved totals for these dates, not individual visits or page paths.</span>
                 </p>
             <?php endif; ?>
+            <?php if (is_string($statisticsComparisonExportQuery ?? null)): ?>
+                <p class="stats-note">
+                    <a href="/services/<?= e($site['id']) ?>/statistics?<?= e($statisticsComparisonExportQuery) ?>">Download both periods (CSV)</a>
+                    <span>Includes one row per saved day, labeled Selected or Previous.</span>
+                </p>
+            <?php endif; ?>
             <?php if ($blankChart): ?>
                 <div class="stats-empty-chart"><strong>No traffic history to chart</strong><p><?= $savedPilot ? 'No verified figures are available for this view.' : 'Traffic has not been collected for this website. Changing the dates only changes which days are shown; it does not import data.' ?></p></div>
             <?php else: ?>

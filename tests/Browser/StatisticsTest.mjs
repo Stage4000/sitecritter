@@ -161,6 +161,15 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         assert.equal(await page.getByRole('link',{name:'Download daily totals (CSV)',exact:true}).count(),0);
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        fixture='saved-compare';
+        await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02');
+        const compareCsv=page.getByRole('link',{name:'Download both periods (CSV)',exact:true});
+        assert.match(await compareCsv.getAttribute('href'),/download_daily=comparison&/);
+        await compareCsv.focus();
+        assert.equal(await compareCsv.evaluate(el=>el===document.activeElement),true);
+        const [comparisonDownload]=await Promise.all([page.waitForEvent('download'),compareCsv.press('Enter')]);
+        assert.equal(comparisonDownload.suggestedFilename(),'sitecritter-daily-statistics-comparison.csv');
+        assert.match(readFileSync(await comparisonDownload.path(),'utf8'),/Selected,2026-10-01,UTC,0,0\r\nSelected,2026-10-02,UTC,12,18\r\nPrevious,2026-09-29,UTC,4,6\r\nPrevious,2026-09-30,UTC,0,0/);
         fixture='saved-pacific';
         const plain=await page.goto('https://statistics.example.test/services/10/statistics');
         assert.equal(plain.status(),200);

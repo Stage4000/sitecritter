@@ -77,6 +77,39 @@ return [
             test_assert_same(0,$fixture->observer->calls);
         }, ['statistics_pilot_service'=>10]);
     },
+    'Comparison export requires two complete authorized periods and preserves zeros and labels' => static function (): void {
+        statistics_custom_hosting_fixture(static function ($fixture,$send): void {
+            $db=$fixture->pdo;
+            statistics_saved_days_schema($db);
+            statistics_saved_day($db,'2026-09-29',6,4,'2026-09-30 00:00:00');
+            statistics_saved_day($db,'2026-09-30',9,5,'2026-10-01 00:00:00',10,2);
+            statistics_saved_day($db,'2026-10-01',0,0,'2026-10-02 00:00:00');
+            statistics_saved_day($db,'2026-10-02',19,11,'2026-10-03 00:00:00');
+            $range=['period'=>'custom','start'=>'2026-10-01','end'=>'2026-10-02'];
+            $query=['download_daily'=>'comparison'] + $range;
+            $missing=$send(query:$query);
+            test_assert_same(422,$missing['status']);
+            test_assert_true(!isset($missing['headers']['Content-Disposition']));
+            test_assert_true(str_contains($send(query:$range)['body'],'Download daily totals (CSV)'));
+            test_assert_true(!str_contains($send(query:$range)['body'],'Download both periods (CSV)'));
+            statistics_saved_day($db,'2026-09-30',0,0,'2026-10-01 00:00:00');
+            $before=$db->query('SELECT total_changes()')->fetchColumn();
+            $db->exec('PRAGMA query_only=ON');
+            $complete=$send(query:$query);
+            test_assert_same(200,$complete['status']);
+            test_assert_same('attachment; filename="sitecritter-daily-statistics-comparison.csv"',$complete['headers']['Content-Disposition']);
+            test_assert_same('private, no-store',$complete['headers']['Cache-Control']);
+            test_assert_same("Period,Local date,Reporting timezone,Estimated visitors (daily),Page views\r\n"
+                . "Selected,2026-10-01,UTC,0,0\r\nSelected,2026-10-02,UTC,11,19\r\n"
+                . "Previous,2026-09-29,UTC,4,6\r\nPrevious,2026-09-30,UTC,0,0\r\n",$complete['body']);
+            test_assert_true(str_contains($send(query:$range)['body'],'Download both periods (CSV)'));
+            test_assert_same(422,$send(query:$query+['timezone'=>'America/Los_Angeles'])['status']);
+            $fixture->actor=2;
+            test_assert_same(404,$send(query:$query)['status']);
+            test_assert_same($before,$db->query('SELECT total_changes()')->fetchColumn());
+            test_assert_same(0,$fixture->observer->calls);
+        }, ['statistics_pilot_service'=>10]);
+    },
     'Missing and invalid saved days never become zero or fall back to a fabricated result' => static function (): void {
         statistics_custom_hosting_fixture(static function ($fixture, $send): void {
             $db = $fixture->pdo;

@@ -75,41 +75,58 @@ final class StatisticsController
                 }
             }
         }
-        $csv = $status === 200 && $pilot && $canDownload && in_array($report['state'] ?? null, ['ready', 'stale'], true)
-            ? self::dailyCsv($report['daily'] ?? null, $period) : null;
+        $exportable = $status === 200 && $pilot && $canDownload && in_array($report['state'] ?? null, ['ready', 'stale'], true);
+        $csv = $exportable ? self::dailyCsv($report['daily'] ?? null, $period) : null;
+        $comparison = $csv === null ? null
+            : self::dailyCsv($report['daily'] ?? null, $period, $report['previousDaily'] ?? false);
         if ($download !== null) {
             $headers = ['Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
                 'X-Content-Type-Options'=>'nosniff', 'X-Robots-Tag'=>'noindex, nofollow'];
-            if ($download !== '1' || $csv === null) {
+            $requestedCsv = match ($download) { '1' => $csv, 'comparison' => $comparison, default => null };
+            if ($requestedCsv === null) {
                 return new Response('A complete saved daily report is not available for download.', $status === 503 ? 503 : 422,
                     $headers + ['Content-Type'=>'text/plain; charset=utf-8']);
             }
-            return new Response($csv, 200, $headers + ['Content-Type'=>'text/csv; charset=utf-8',
-                'Content-Disposition'=>'attachment; filename="sitecritter-saved-daily-statistics.csv"']);
+            $filename = $download === 'comparison' ? 'sitecritter-daily-statistics-comparison.csv' : 'sitecritter-saved-daily-statistics.csv';
+            return new Response($requestedCsv, 200, $headers + ['Content-Type'=>'text/csv; charset=utf-8',
+                'Content-Disposition'=>'attachment; filename="' . $filename . '"']);
         }
-        $dailyExportQuery = $csv === null ? null : http_build_query(['download_daily'=>'1', 'period'=>'custom',
-            'start'=>$period->start->format('Y-m-d'), 'end'=>$period->end->format('Y-m-d'), 'timezone'=>$period->timezone],
-            '', '&', PHP_QUERY_RFC3986);
+        $exportPeriod = ['period'=>'custom', 'start'=>$period->start->format('Y-m-d'),
+            'end'=>$period->end->format('Y-m-d'), 'timezone'=>$period->timezone];
+        $dailyExportQuery = $csv === null ? null
+            : http_build_query(['download_daily'=>'1'] + $exportPeriod, '', '&', PHP_QUERY_RFC3986);
+        $comparisonExportQuery = $comparison === null ? null
+            : http_build_query(['download_daily'=>'comparison'] + $exportPeriod, '', '&', PHP_QUERY_RFC3986);
         return $this->app->render('customer/statistics', ['site'=>$site, 'service'=>$site, 'workspaceSection'=>'statistics',
             'workspaceHasSiteRecord'=>$site['website_id'] !== null,
             'canEdit'=>BuilderEnrollmentPolicy::allows($site + ['website'=>['builder_enrolled'=>$site['builder_enrolled']]]), 'period'=>$period,
-            'report'=>$report, 'notice'=>$notice, 'statisticsSourceZone'=>$sourceZone, 'statisticsDailyExportQuery'=>$dailyExportQuery], $status)
+            'report'=>$report, 'notice'=>$notice, 'statisticsSourceZone'=>$sourceZone, 'statisticsDailyExportQuery'=>$dailyExportQuery,
+            'statisticsComparisonExportQuery'=>$comparisonExportQuery], $status)
             ->withHeaders(['Cache-Control'=>'private, no-store']);
     }
-    private static function dailyCsv(mixed $daily, StatisticsPeriod $period): ?string
+    private static function dailyCsv(mixed $daily, StatisticsPeriod $period, mixed $previous = null): ?string
     {
-        if (!is_array($daily) || !array_is_list($daily) || count($daily) !== $period->days
-            || preg_match('/\A[A-Za-z][A-Za-z0-9_+\/.\-]*\z/D', $period->timezone) !== 1) {
+        if (preg_match('/\A[A-Za-z][A-Za-z0-9_+\/.\-]*\z/D', $period->timezone) !== 1) {
             return null;
         }
-        $dates = $period->dates();
-        $csv = ["Local date,Reporting timezone,Estimated visitors (daily),Page views"];
-        foreach ($daily as $index => $row) {
-            if (!is_array($row) || ($row['date'] ?? null) !== $dates[$index]
-                || !is_int($row['visitors'] ?? null) || !is_int($row['views'] ?? null)) {
+        $comparison = $previous !== null;
+        $header = 'Local date,Reporting timezone,Estimated visitors (daily),Page views';
+        $csv = [$comparison ? 'Period,' . $header : $header];
+        $ranges = [[$daily, $period->dates(), $comparison ? 'Selected,' : '']];
+        if ($comparison) {
+            $ranges[] = [$previous, $period->dates(true), 'Previous,'];
+        }
+        foreach ($ranges as [$rows, $dates, $prefix]) {
+            if (!is_array($rows) || !array_is_list($rows) || count($rows) !== $period->days) {
                 return null;
             }
-            $csv[] = implode(',', [$dates[$index], $period->timezone, $row['visitors'], $row['views']]);
+            foreach ($rows as $index => $row) {
+                if (!is_array($row) || ($row['date'] ?? null) !== $dates[$index]
+                    || !is_int($row['visitors'] ?? null) || !is_int($row['views'] ?? null)) {
+                    return null;
+                }
+                $csv[] = $prefix . implode(',', [$dates[$index], $period->timezone, $row['visitors'], $row['views']]);
+            }
         }
         return implode("\r\n", $csv) . "\r\n";
     }
