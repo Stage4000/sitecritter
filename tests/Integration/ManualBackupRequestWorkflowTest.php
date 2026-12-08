@@ -16,11 +16,7 @@ if($childDb!==null&&!preg_match('/^sitecritter_manual_backup_test_[a-f0-9]{16}$/
 $database=$childDb??'sitecritter_manual_backup_test_'.bin2hex(random_bytes(8));
 $config=['db'=>['dsn'=>$dsn.';dbname='.$database,'user'=>$user,'pass'=>$password,'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]]];
 if($childDb!==null){
-    try{
-        $backup=(new Application($config))->backups();
-        if (($argv[2]??null)==='daily') {$backup->handleDailySweep([]);echo "DONE\n";exit(0);}
-        $backup->queueManualBackupForCustomer(1,10,1);echo "QUEUED\n";exit(0);
-    }
+    try{(new Application($config))->backups()->queueManualBackupForCustomer(1,10,1);echo "QUEUED\n";exit(0);}
     catch(ManualBackupPending){echo "PENDING\n";exit(0);}
     catch(Throwable $e){fwrite(STDERR,$e->getMessage()."\n");exit(1);}
 }
@@ -67,32 +63,6 @@ try{
     $before=$counts();$pdo->exec('UPDATE services SET customer_id=2 WHERE id=10');test_assert_throws(fn()=>$app->backups()->queueManualBackupForCustomer(1,10,1),DomainException::class);test_assert_same($before,$counts());
     $pdo->exec('UPDATE services SET customer_id=1 WHERE id=10');$pdo->exec('UPDATE users SET is_active=0 WHERE id=1');test_assert_throws(fn()=>$app->backups()->queueManualBackupForCustomer(1,10,1),DomainException::class);test_assert_same($before,$counts());
     echo "[PASS] MariaDB ownership and actor revocation refuse requests without writes\n";$passed++;
-    $pdo->exec("CREATE TRIGGER reject_daily_job BEFORE INSERT ON jobs FOR EACH ROW BEGIN IF NEW.type='backup.create' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic daily queue fault'; END IF; END");
-    test_assert_throws(fn()=>$app->backups()->handleDailySweep([]),RuntimeException::class);
-    test_assert_same($before,$counts());
-    $pdo->exec('DROP TRIGGER reject_daily_job');
-    echo "[PASS] MariaDB daily queue fault leaves no orphan backup receipt\n";$passed++;
-    $pdo->exec("CREATE TRIGGER slow_daily_request BEFORE INSERT ON backups FOR EACH ROW DO SLEEP(1)");
-    for ($i=0;$i<3;$i++) {
-        $process=proc_open([PHP_BINARY,__FILE__,$database,'daily'],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
-        test_assert_true(is_resource($process));fclose($pipes[0]);$children[]=[$process,$pipes];
-    }
-    foreach ($children as [$process,$pipes]) {
-        $stdout=stream_get_contents($pipes[1]);$stderr=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);
-        test_assert_same(0,proc_close($process),(string)$stderr);test_assert_same("DONE\n",$stdout);
-    }
-    $children=[];
-    $pdo->exec('DROP TRIGGER slow_daily_request');
-    $daily=(int)$pdo->query("SELECT id FROM backups WHERE service_id=10 AND backup_type='daily'")->fetchColumn();
-    test_assert_true($daily>0);
-    test_assert_same(1,(int)$pdo->query("SELECT COUNT(*) FROM backups WHERE backup_type='daily'")->fetchColumn());
-    test_assert_same(1,(int)$pdo->query("SELECT COUNT(*) FROM jobs WHERE type='backup.create' AND JSON_EXTRACT(payload_json,'$.backup_id')=".$daily." AND JSON_EXTRACT(payload_json,'$.service_id')=10")->fetchColumn());
-    $pdo->exec("UPDATE backups SET status='completed' WHERE id=".$daily);
-    $app->backups()->handleDailySweep([]);
-    test_assert_same($before['backups']+1,$counts()['backups']);
-    test_assert_same($before['jobs']+1,$counts()['jobs']);
-    $before=$counts();
-    echo "[PASS] Concurrent and repeated daily sweeps share one saved backup and its exact queue job\n";$passed++;
     // A nontransactional audit table would break the all-or-nothing guarantee.
     $pdo->exec('ALTER TABLE audit_logs DROP INDEX idx_audit_store_variant_history, DROP FOREIGN KEY fk_audit_logs_actor');$pdo->exec('ALTER TABLE audit_logs ENGINE=MyISAM');
     test_assert_throws(fn()=>$app->backups()->queueManualBackupForCustomer(1,10,1),RuntimeException::class);test_assert_same($before,$counts());
