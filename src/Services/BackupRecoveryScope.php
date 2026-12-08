@@ -95,6 +95,37 @@ final class BackupRecoveryScope
             : 'This restore request was withdrawn.';
     }
 
+    /** @param array<mixed> $entry An already authorized saved restore record. */
+    public static function savedExecutionTime(array $entry): ?string
+    {
+        if (($entry['status'] ?? null) !== 'completed') {
+            return null;
+        }
+        $requested = \App\Support\SavedTimestamp::parse($entry['created_at'] ?? null);
+        $started = \App\Support\SavedTimestamp::parse($entry['started_at'] ?? null);
+        $completed = \App\Support\SavedTimestamp::parse($entry['completed_at'] ?? null);
+        if ($started === null || $completed === null || $completed < $started
+            || ($requested !== null && $started < $requested)) {
+            return null;
+        }
+
+        $remaining = $completed->getTimestamp() - $started->getTimestamp();
+        if ($remaining === 0) {
+            return 'Less than 1 second';
+        }
+
+        $parts = [];
+        foreach ([86400=>'day', 3600=>'hour', 60=>'minute', 1=>'second'] as $seconds => $unit) {
+            $value = intdiv($remaining, $seconds);
+            if ($value !== 0) {
+                $parts[] = $value . ' ' . $unit . ($value === 1 ? '' : 's');
+                $remaining %= $seconds;
+            }
+        }
+
+        return implode(', ', $parts);
+    }
+
     /** @param array<mixed> $service The already authorized service record. */
     public static function savedRestoreNote(array $service, int $reference): ?string
     {
@@ -124,6 +155,10 @@ final class BackupRecoveryScope
             $completed = \App\Support\SavedTimestamp::parse($entry['completed_at'] ?? null);
             if (in_array($status, ['Completed on record', 'Failed', 'Withdrawn'], true) && $completed !== null) {
                 $lines[] = 'Outcome recorded: ' . $completed->format('Y-m-d H:i:s') . ' UTC';
+            }
+            $elapsed = self::savedExecutionTime($entry);
+            if ($elapsed !== null) {
+                $lines[] = 'Recorded execution time: ' . $elapsed . ' (not website downtime).';
             }
             $withdrawn = self::savedWithdrawalExplanation($entry);
             if ($withdrawn !== null) {
