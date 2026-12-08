@@ -87,8 +87,19 @@ final class SiteConnectionHttps
             try {
                 /** @var array<string,mixed>|false $info */
                 $info = curl_getinfo($curl);
-                $expires = self::leafExpiry($info === false ? null : ($info['certinfo'] ?? null));
-                if ($expires !== null) { $result['tlsExpiresAt'] = $expires; }
+                /** @var mixed $chain */
+                $chain = $info === false ? null : ($info['certinfo'] ?? null);
+                /** @var mixed $leaf */
+                $leaf = is_array($chain) && is_array($chain[0] ?? null) ? ($chain[0]['Cert'] ?? null) : null;
+                if (is_string($leaf) && strlen($leaf) <= 16384 && str_starts_with($leaf, '-----BEGIN CERTIFICATE-----')) {
+                    /** @var array<string,mixed>|false $parsed */
+                    $parsed = @openssl_x509_parse($leaf, false);
+                    /** @var mixed $expiry */
+                    $expiry = is_array($parsed) ? ($parsed['validTo_time_t'] ?? null) : null;
+                    if (is_int($expiry) && $expiry > time()) {
+                        $result['tlsExpiresAt'] = gmdate('Y-m-d\TH:i:s\Z', $expiry);
+                    }
+                }
             } catch (Throwable) { /* Do not downgrade a verified connection if metadata is unavailable. */ }
             return $result;
         } catch (Throwable) {
@@ -96,18 +107,5 @@ final class SiteConnectionHttps
         } finally {
             unset($curl);
         }
-    }
-
-    private static function leafExpiry(mixed $chain): ?string
-    {
-        $leaf = is_array($chain) && is_array($chain[0] ?? null) ? ($chain[0]['Cert'] ?? null) : null;
-        if (!is_string($leaf) || strlen($leaf) > 16384 || !str_starts_with($leaf, '-----BEGIN CERTIFICATE-----')) {
-            return null;
-        }
-        /** @var array<string,mixed>|false $parsed */
-        $parsed = @openssl_x509_parse($leaf, false);
-        /** @var mixed $expiry */
-        $expiry = is_array($parsed) ? ($parsed['validTo_time_t'] ?? null) : null;
-        return is_int($expiry) && $expiry > time() ? gmdate('Y-m-d\TH:i:s\Z', $expiry) : null;
     }
 }
