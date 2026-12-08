@@ -34,6 +34,10 @@ $coverage = sprintf('%d of %d selected %s %s verified data.',
     $daysWithData, $selectedDays, $selectedDays === 1 ? 'day' : 'days', $daysWithData === 1 ? 'has' : 'have');
 $previousDaily = $report['previousDaily'] ?? [];
 $hasPreviousDaily = array_filter($previousDaily, static fn (array $day): bool => $day['views'] !== null) !== [];
+if ($savedPilot && $state === 'partial' && $daysWithData === 0 && $hasPreviousDaily) {
+    $stateTitle = 'No saved totals for the selected dates';
+    $stateText = 'The previous period has saved data. Missing dates in the selected period do not mean zero traffic.';
+}
 $canPairDays = $report['views'] !== null && $report['previousViews'] !== null && $previousDaily !== []
     && count($previousDaily) === count($report['daily']);
 $canPairVisitorDays = $canPairDays && is_int($report['visitors'] ?? null) && is_int($report['previousVisitors'] ?? null)
@@ -167,6 +171,9 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
         <?php if (isset($statisticsCompleteSubrange)): ?>
             <p><a href="/services/<?= e($site['id']) ?>/statistics?<?= e($statisticsCompleteSubrange['query']) ?>">Show complete dates: <?= e($statisticsCompleteSubrange['label']) ?></a></p>
             <p>See totals for this shorter period. The missing days are not counted as zero.</p>
+        <?php elseif (isset($statisticsPreviousSubrange)): ?>
+            <p><a href="/services/<?= e($site['id']) ?>/statistics?<?= e($statisticsPreviousSubrange['query']) ?>">Show earlier complete dates: <?= e($statisticsPreviousSubrange['label']) ?></a></p>
+            <p>Open a separate report for the verified dates from the previous period.</p>
         <?php endif; ?>
     </section>
     <section class="stats-cards" aria-label="Traffic summaries">

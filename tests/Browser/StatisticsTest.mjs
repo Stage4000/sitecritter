@@ -183,6 +183,14 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
         assert.equal(await completeRange.count(),0);
         assert.equal(await page.getByRole('link',{name:'Download daily totals (CSV)',exact:true}).count(),1);
+        await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-04&end=2026-10-06');
+        assert.equal(await page.locator('#statistics-status').textContent(),'No saved totals for the selected dates');
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
+        assert.equal(await page.getByRole('link',{name:'Download daily totals (CSV)',exact:true}).count(),0);
+        const earlier = page.getByRole('link',{name:'Show earlier complete dates: 1 Oct 2026 to 2 Oct 2026',exact:true});
+        assert.ok((await earlier.boundingBox()).height>=44);
+        await activate(earlier,completeUrl);
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
         fixture='saved-compare';
         await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-03');
         const gaps=page.locator('details').filter({has:page.getByText('See dates without verified totals',{exact:true})});

@@ -167,7 +167,9 @@ dates** opens the longest consecutive run inside that range, favoring the newer
 run on ties. It keeps the site's reporting timezone and includes verified zero
 days, but never bridges a missing day or fills it with zero. The normal report
 checks still govern totals, previous-period comparisons and CSV downloads for
-the shorter selection. Nothing is written or collected.
+the shorter selection. If no selected day has data but a shorter verified run exists in the previous
+period, a separate link opens those earlier dates in the same timezone. It never
+adds them to the selected totals. Nothing is written or collected.
 
 ### Local aggregate batch boundary
 
