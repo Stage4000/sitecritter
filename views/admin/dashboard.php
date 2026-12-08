@@ -132,7 +132,7 @@ $secondaryMetrics = [
                     <div class="card h-100"><div class="card-body">
                         <h3 class="h6 mb-3"><?= e($group) ?></h3>
                         <?php if ($group === 'Email and delivery'): ?>
-                            <a class="d-inline-block small mb-3" href="/admin/mail/failed-mailboxes">Review failed mailboxes</a>
+                            <a class="d-inline-flex align-items-center small mb-3" style="min-height:44px" href="/admin/mail/failed-mailboxes">Review failed mailboxes</a>
                         <?php endif; ?>
                         <dl class="mb-0">
                             <?php foreach ($groupMetrics as $key => $label): ?>
