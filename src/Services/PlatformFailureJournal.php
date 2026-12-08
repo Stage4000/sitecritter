@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\SavedTimestamp;
 use PDOException;
 use Throwable;
 
@@ -95,67 +96,103 @@ final class PlatformFailureJournal
         if (preg_match('/\A[a-f0-9]{24}\z/D', $reference) !== 1) {
             return ['status' => 'invalid', 'record' => null];
         }
-        $unavailable = ['status' => 'unavailable', 'record' => null];
+        $snapshot = $this->readSnapshot();
+        if ($snapshot === null) {
+            return ['status' => 'unavailable', 'record' => null];
+        }
+        $record = $snapshot['records'][$reference] ?? null;
+        return ['status' => $record === null ? 'missing' : 'found', 'record' => $record];
+    }
+
+    /**
+     * @return array{status:'available'|'unavailable',counts:array{application:int,database:int,type:int},latest:?string,nearCapacity:bool}
+     */
+    public function summary(): array
+    {
+        $snapshot = $this->readSnapshot();
+        $counts = ['application' => 0, 'database' => 0, 'type' => 0];
+        $latest = null;
+        if ($snapshot === null) {
+            return ['status' => 'unavailable', 'counts' => $counts, 'latest' => null, 'nearCapacity' => false];
+        }
+        foreach ($snapshot['records'] as $record) {
+            ++$counts[$record['category']];
+            if ($latest === null || strcmp($record['time'], $latest) > 0) {
+                $latest = $record['time'];
+            }
+        }
+        return [
+            'status' => 'available',
+            'counts' => $counts,
+            'latest' => $latest,
+            'nearCapacity' => $snapshot['bytes'] * 10 >= self::JOURNAL_BYTES * 9,
+        ];
+    }
+
+    /**
+     * @return array{bytes:int,records:array<string,array{reference:string,time:string,category:'application'|'database'|'type'}>}|null
+     */
+    private function readSnapshot(): ?array
+    {
         $handle = null;
         try {
             $directory = $this->privateDirectory();
             if ($directory === null) {
-                return $unavailable;
+                return null;
             }
             $file = $directory . '/requests.jsonl';
             clearstatcache(true, $file);
             $before = @lstat($file);
             if ($before === false || ($before['mode'] & 0170000) !== self::REGULAR_FILE
                 || ($before['mode'] & 0077) !== 0 || $before['nlink'] !== 1) {
-                return $unavailable;
+                return null;
             }
             $handle = @fopen($file, 'rb');
             if ($handle === false || !@flock($handle, LOCK_SH | LOCK_NB)) {
-                return $unavailable;
+                return null;
             }
             $open = @fstat($handle);
             if ($open === false || ($open['mode'] & 0170000) !== self::REGULAR_FILE
                 || ($open['mode'] & 0077) !== 0 || $open['nlink'] !== 1
                 || $open['dev'] !== $before['dev'] || $open['ino'] !== $before['ino']
                 || $open['size'] < 0 || $open['size'] > self::JOURNAL_BYTES) {
-                return $unavailable;
+                return null;
             }
             $snapshot = @stream_get_contents($handle, self::JOURNAL_BYTES + 1);
             if (!is_string($snapshot) || strlen($snapshot) !== $open['size']
                 || ($snapshot !== '' && !str_ends_with($snapshot, "\n"))) {
-                return $unavailable;
+                return null;
             }
-            $match = null;
+            $records = [];
             foreach (explode("\n", substr($snapshot, 0, -1)) as $line) {
                 if ($line === '' && $snapshot === '') {
                     break;
                 }
                 if (strlen($line) > 384) {
-                    return $unavailable;
+                    return null;
                 }
                 $row = json_decode($line, true, 4, JSON_THROW_ON_ERROR);
                 if (!is_array($row) || count($row) !== 5 || ($row['version'] ?? null) !== 1
                     || ($row['source'] ?? null) !== 'platform_request') {
-                    return $unavailable;
+                    return null;
                 }
                 $id = $row['reference'] ?? null;
                 $time = $row['time'] ?? null;
                 $category = $row['category'] ?? null;
                 if (!is_string($id) || preg_match('/\A[a-f0-9]{24}\z/D', $id) !== 1
                     || !is_string($time) || preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\z/D', $time) !== 1
+                    || SavedTimestamp::parse($time) === null
                     || ($category !== 'application' && $category !== 'database' && $category !== 'type')) {
-                    return $unavailable;
+                    return null;
                 }
-                if ($id === $reference) {
-                    if ($match !== null) {
-                        return $unavailable;
-                    }
-                    $match = ['reference' => $id, 'time' => $time, 'category' => $category];
+                if (isset($records[$id])) {
+                    return null;
                 }
+                $records[$id] = ['reference' => $id, 'time' => $time, 'category' => $category];
             }
-            return ['status' => $match === null ? 'missing' : 'found', 'record' => $match];
+            return ['bytes' => $open['size'], 'records' => $records];
         } catch (Throwable) {
-            return $unavailable;
+            return null;
         } finally {
             if (is_resource($handle)) {
                 @fclose($handle);

@@ -142,6 +142,12 @@ for(const [width,javascript,theme] of [[320,false,'light'],[1440,true,'dark']])t
     const link=page.getByRole('link',{name:'Look up an error reference',exact:true});
     await Promise.all([page.waitForURL('**/admin/alerts?request_ref='),link.press('Enter')]);
     assert.equal(await page.getByRole('heading',{name:'Look up an error reference',exact:true}).count(),1);
+    const summary=page.getByRole('region',{name:'Saved platform errors'});
+    assert.equal(await summary.getByText('Database errors',{exact:true}).count(),1);
+    assert.equal(await summary.getByText('1',{exact:true}).count(),1);
+    assert.equal(await summary.locator('time').getAttribute('datetime'),'2026-12-07T08:00:00Z');
+    assert.ok(!(await summary.innerText()).includes(ref));
+    await fits(page);
     const entry=page.getByRole('textbox',{name:'Error reference',exact:true});
     await entry.fill(ref.toUpperCase());
     await activate(page,page.getByRole('button',{name:'Find reference',exact:true}));

@@ -25,3 +25,10 @@ rotate, send, or automatically delete files.
 ## Find a reference
 
 When capture is enabled, a direct Super Admin can open **Operator alerts → Look up an error reference** and enter the code from the 500 page. The lookup returns only the matching code, timestamp in UTC, and predefined error category. It neither opens raw exception details nor changes the alert queue or journal. A missing reference does not establish that the failure never happened. Requests made while the journal is locked, invalid, or unavailable return a retryable unavailable result rather than a partial record.
+
+The blank lookup page also summarizes the current file by predefined category
+and shows the latest saved UTC time. The summary distinguishes empty from
+unavailable (including an unreadable, locked, or malformed file) and warns at
+90% of the file limit so an operator can rotate it before collection stops.
+It does not expose references or raw events in bulk. Counts are only for the
+current file and do not establish capture uptime or coverage.

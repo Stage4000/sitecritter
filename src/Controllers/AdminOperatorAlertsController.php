@@ -57,13 +57,14 @@ final class AdminOperatorAlertsController
         $value = is_string($raw) && strlen($raw) <= 96 ? strtolower(trim($raw)) : null;
         $lookup = ['status'=>'start','record'=>null];
         $status = 200;
+        $journal = new PlatformFailureJournal($this->app->config('paths.root', ''));
+        $summary = $value === '' ? $journal->summary() : null;
         if ($value !== '') {
             if ($value === null || preg_match('/\A[a-f0-9]{24}\z/D', $value) !== 1) {
                 $lookup['status'] = 'invalid';
                 $status = 422;
                 $value = '';
             } else {
-                $journal = new PlatformFailureJournal($this->app->config('paths.root', ''));
                 $lookup = $journal->lookup($value);
                 $status = match ($lookup['status']) {
                     'found' => 200,
@@ -76,6 +77,7 @@ final class AdminOperatorAlertsController
         return $this->app->render('admin/operator-alerts', [
             'requestReferenceLookup' => $lookup,
             'requestReferenceValue' => $value,
+            'requestFailureSummary' => $summary,
         ], $status)->withHeaders(self::HEADERS);
     }
 

@@ -40,6 +40,48 @@ function platform_journal_cleanup(string $root, string $file): void
 }
 
 return [
+    'summary groups only retained events, warns near capacity and fails closed without changing the file' => static function (): void {
+        [$root,$file,$journal]=platform_journal_fixture();
+        try {
+            $empty=['application'=>0,'database'=>0,'type'=>0];
+            test_assert_same(['status'=>'available','counts'=>$empty,'latest'=>null,'nearCapacity'=>false],$journal->summary());
+            $ids=[];
+            foreach ([new PDOException('PRIVATE_DATABASE'),new TypeError('PRIVATE_TYPE'),new RuntimeException('PRIVATE_APP')] as $error) {
+                $ids[]=$journal->record($error);
+            }
+            $projection=$journal->summary();
+            test_assert_same(['application'=>1,'database'=>1,'type'=>1],$projection['counts']);
+            foreach ($ids as $id) {
+                test_assert_true(is_string($id) && !str_contains(json_encode($projection,JSON_THROW_ON_ERROR),$id));
+            }
+            test_assert_same(false,$projection['nearCapacity']);
+            $snapshot='';
+            for ($i=0;strlen($snapshot)<59000;++$i) {
+                $snapshot.=json_encode([
+                    'version'=>1, 'reference'=>str_pad(dechex($i),24,'0',STR_PAD_LEFT),
+                    'time'=>$i===0?'2026-12-07T08:00:00Z':'2026-12-06T18:00:00Z',
+                    'source'=>'platform_request','category'=>'application',
+                ],JSON_THROW_ON_ERROR)."\n";
+            }
+            file_put_contents($file,$snapshot);
+            test_assert_same([
+                'status'=>'available','counts'=>['application'=>$i,'database'=>0,'type'=>0],
+                'latest'=>'2026-12-07T08:00:00Z','nearCapacity'=>true,
+            ],$journal->summary());
+            test_assert_same($snapshot,file_get_contents($file));
+            $blocked=fopen($file,'r+b');
+            test_assert_true(flock($blocked,LOCK_EX|LOCK_NB));
+            $unavailable=['status'=>'unavailable','counts'=>$empty,'latest'=>null,'nearCapacity'=>false];
+            test_assert_same($unavailable,$journal->summary());
+            fclose($blocked);
+            foreach ([rtrim($snapshot), $snapshot.strtok($snapshot,"\n")."\n",
+                str_replace('2026-12-07','2026-02-31',$snapshot)] as $bad) {
+                file_put_contents($file,$bad);
+                test_assert_same($unavailable,$journal->summary());
+                test_assert_same($bad,file_get_contents($file));
+            }
+        } finally {platform_journal_cleanup($root,$file);}
+    },
     'lookup returns one safe saved record without touching bytes or revealing other references' => static function (): void {
         [$root,$file,$journal]=platform_journal_fixture();
         try {
