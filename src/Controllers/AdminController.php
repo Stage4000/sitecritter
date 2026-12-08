@@ -39,15 +39,16 @@ class AdminController
         $page = filter_var($request->input('page', '1'), FILTER_VALIDATE_INT, [
             'options' => ['min_range' => 1, 'max_range' => DomainExpiryQueue::MAX_PAGE],
         ]);
+        $filter = DomainExpiryQueue::filter($request->input('view'));
         try {
-            $queue = DomainExpiryQueue::listing($this->app->db()->pdo(), new DateTimeImmutable(), $page === false ? 1 : $page);
+            $queue = DomainExpiryQueue::listing($this->app->db()->pdo(), new DateTimeImmutable(), $page === false ? 1 : $page, $filter);
         } catch (\Throwable) {
-            return $this->app->render('admin/domain-expiry', ['unavailable' => true], 503)->withHeaders([
+            return $this->app->render('admin/domain-expiry', ['unavailable' => true, 'expiryFilter' => $filter], 503)->withHeaders([
                 'Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer',
             ]);
         }
 
-        return $this->app->render('admin/domain-expiry', $queue)->withHeaders([
+        return $this->app->render('admin/domain-expiry', $queue + ['expiryFilter' => $filter])->withHeaders([
             'Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer',
         ]);
     }

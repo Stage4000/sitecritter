@@ -171,6 +171,13 @@ test('Staff domain expiry links to the exact saved record and retains paging on 
     const record = page.getByRole('link', {name:'Review domain record #31',exact:true});
     assert.equal(await record.getAttribute('href'), '/admin/services/10#domain-31');
     assert.equal(await page.getByRole('link', {name:'Next page',exact:true}).getAttribute('href'), '/admin/domains/expiring?page=2');
+    const views = page.getByRole('navigation', {name:'Domain expiry filters'});
+    assert.equal(await views.getByRole('link', {name:'Due or passed on record'}).getAttribute('aria-current'), 'page');
+    const gaps = views.getByRole('link', {name:'No saved expiry date',exact:true});
+    assert.equal(await gaps.getAttribute('href'), '/admin/domains/expiring?view=missing');
+    assert.ok((await gaps.boundingBox()).height >= 44);
+    await gaps.focus();
+    assert.equal(await gaps.evaluate(el => el === document.activeElement), true);
     await record.focus();
     assert.equal(await record.evaluate(el => el === document.activeElement), true);
     assert.equal(await page.locator('.site-admin form').count(), 0);
