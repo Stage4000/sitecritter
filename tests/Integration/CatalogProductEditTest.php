@@ -213,12 +213,18 @@ try {
     if ($argv[3]==='remove') {
         $app->catalog()->removeProductFromSale((int)$argv[4], $argv[6], 1);
         echo 'removed';
+    } elseif ($argv[3]==='inboxes') {
+        $app->billing()->createOrderWithInboxQuantity(1, (int)$argv[5], 2, (int)$argv[4], '2');
+        echo 'ordered';
     } else {
         $app->billing()->createOrderFromPlan(1, (int)$argv[5], 2);
         echo 'ordered';
     }
 } catch (RuntimeException $e) {
     if ($argv[3]==='order' && $e->getMessage()==='The selected plan is not available.') { echo 'unavailable'; exit(0); }
+    if (in_array($argv[3], ['order','inboxes'], true) && $e->getMessage()==='The selected plan changed. Review the current details and try again.') {
+        echo 'changed'; exit(0);
+    }
     fwrite(STDERR,$e->getMessage()); exit(1);
 }
 CHILD;
@@ -277,9 +283,34 @@ CHILD;
     }
     echo "[PASS] Order and product removal serialize in both transaction orderings\n";
 
+    foreach (['website_hosting','email_service'] as $type) {
+        $seatOrder = $type === 'email_service';
+        $field = $seatOrder ? 'billing_unit_amount' : 'price_monthly';
+        $app->catalog()->createProductWithPlan($offer + ['service_type'=>$type, $field=>'11.23'],1);
+        $pendingPlan=(int)$pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
+        $before=catalog_counts($pdo);
+        $pdo->beginTransaction();
+        try {
+            $pdo->exec("UPDATE plans SET $field=12.34 WHERE id=$pendingPlan");
+            $worker=$spawn($seatOrder?'inboxes':'order',$host,$pendingPlan,'');
+            $waitFor("SELECT COUNT(*) FROM information_schema.PROCESSLIST
+                WHERE ID<>CONNECTION_ID() AND TIME>=1 AND INFO LIKE 'SELECT pl.*, p.service_type%FROM products%' AND INFO LIKE '%FOR UPDATE%'");
+            $pdo->commit();
+        } finally {
+            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        }
+        test_assert_same('changed',$read($worker));
+        test_assert_same($before,catalog_counts($pdo));
+        $retried=$seatOrder ? $app->billing()->createOrderWithInboxQuantity(1,$pendingPlan,2,$host,'2')
+            : $app->billing()->createOrderFromPlan(1,$pendingPlan,2);
+        test_assert_same($seatOrder?'24.68':'12.34',$pdo->query("SELECT total_amount FROM invoices WHERE id=$retried")->fetchColumn());
+    }
+    test_assert_same('8.34',$pdo->query("SELECT current_amount FROM subscriptions WHERE service_id=$emailService")->fetchColumn());
+    echo "[PASS] Changed website and inbox prices under lock leave no invoices or entitlements; retry uses current terms\n";
+
 } finally {
     $_SESSION = $previous;
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE '.chr(96).$database.chr(96));
 }
-echo "Passed: 4; Failed: 0\n";
+echo "Passed: 5; Failed: 0\n";
