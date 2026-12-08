@@ -428,7 +428,8 @@ final class SiteWorkspaceController
             $dates = $this->messageDates($request);
             $review = \App\Services\FormService::reviewFilter($request->input('review', ''));
             $context = $this->app->forms()->workspace((int)($user['customer_id'] ?? 0), $serviceId, $before,
-                $submission, $request->input('view') === 'archived', $request->input('alerts') === 'attention', $messageSearch ?? '', $this->sourcePage($request), $dates, $review ?? '');
+                $submission, $request->input('view') === 'archived', $request->input('alerts') === 'attention', $messageSearch ?? '', $this->sourcePage($request), $dates, $review ?? '',
+                $detail && $messageSearch !== null && $dates !== null && $review !== null);
             $context['canChangeInbox'] = in_array('customer', (array)($user['roles'] ?? []), true);
             $context['canExportMessages'] = $context['canChangeInbox'] && !$this->app->auth()->inCustomerSupport();
             $context['batchInbox'] = !$detail && $request->input('organize') === '1';
