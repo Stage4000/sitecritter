@@ -673,6 +673,27 @@ test('invoice history limits past cards without hiding payments or losing filter
     await follow(page,page.getByRole('link',{name:'Newer past invoices'}),url+'&invoice_history_page=2#invoices-history-heading');
     await fits(page);
 });
+test('invoice totals follow the matching unpaid rows and retain each saved currency at 320px',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false});
+    await page.goto(origin+'/dashboard?invoice_fixture=currency');
+    const group=page.getByRole('region',{name:'Needs payment',exact:true});
+    assert.match(await group.innerText(),/Total on matching unpaid and overdue invoices: 12.40 EUR · 20.00 USD/);
+    assert.match(await page.locator('#invoice-47').innerText(),/12.40 EUR/);
+    assert.match(await page.locator('#invoice-45').innerText(),/19.99 USD/);
+    const form=page.getByRole('form',{name:'Filter invoices'});
+    assert.equal(await form.locator('input[type=search]').count(),1);
+    await page.goto(origin+'/dashboard?invoice_fixture=currency&invoice_search=Studio#invoices');
+    assert.match(await group.innerText(),/Total on matching unpaid and overdue invoices: 20.00 USD/);
+    assert.equal(await page.locator('#invoice-47').count(),0);
+    assert.equal(await page.locator('#invoice-48').count(),1);
+    assert.equal(await page.locator('#invoice-49').count(),1);
+    await page.goto(origin+'/dashboard?invoice_balance_fixture=invalid#invoices');
+    assert.match(await group.innerText(),/A total is unavailable/);
+    assert.doesNotMatch(await group.innerText(),/Total on matching unpaid/);
+    assert.match(await page.locator('#invoice-47').innerText(),/Saved amount unavailable/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
 test('a Stripe return finds an older saved invoice without treating the URL as payment proof',async t=>{
     const {page}=await environment(t,{width:1280,javascript:false,invoiceHistory:true});
     await page.goto(origin+'/dashboard?checkout_invoice=101&payment=success#invoice-101');
