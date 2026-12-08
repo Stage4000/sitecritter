@@ -32,7 +32,10 @@ Older and newer result links retain the search. Opening a result keeps a link
 back to that list page; searching and browsing never edit an estimate.
 
 The workspace has no autosave. Totals in the editor describe saved working
-values until a Save action includes the entered values. Fixed copies can be
+values until a Save action includes the entered values. When JavaScript is
+available, changing a quantity previews the item total using exact saved cents
+without writing anything. Invalid quantities or changed item terms withhold the
+preview. The Save actions still verify current prices and availability. Fixed copies can be
 printed with the browser's Print command; navigation/account controls are
 omitted from the print layout.
 
