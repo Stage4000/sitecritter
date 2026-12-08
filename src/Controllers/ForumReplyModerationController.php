@@ -52,12 +52,13 @@ final class ForumReplyModerationController
             'threadRevision'=>$posted?$this->retained($request->bodyInput('thread_revision'),10):(string)$context['thread']['revision'],
             'categoryRevision'=>$posted?$this->retained($request->bodyInput('category_revision'),10):(string)$context['category']['revision']];
         $repliesPath='/services/'.$service.'/forum/threads/'.$thread.'/replies';
-        $path=$repliesPath.'/'.$reply.'/moderation';
-        $replyListPath=$repliesPath;
-        if ($replyBefore!==null) {
-            $path.='?reply_before='.$replyBefore;
-            $replyListPath.='?before='.$replyBefore;
-        }
+        $requestedVisibility=$request->input('visibility');
+        $visibility=in_array($requestedVisibility,['visible','hidden'],true) ? $requestedVisibility : null;
+        $reviewContext=http_build_query(['reply_before'=>$replyBefore,'visibility'=>$visibility]);
+        $listContext=http_build_query(['before'=>$replyBefore,'visibility'=>$visibility]);
+        $path=$repliesPath.'/'.$reply.'/moderation'.($reviewContext!==''?'?'.$reviewContext:'');
+        $replyListPath=$repliesPath.($listContext!==''?'?'.$listContext:'');
+        $replyOutsideFilter=$available && $visibility!==null && (!empty($context['reply']['is_hidden'])!==($visibility==='hidden'));
         if ($posted && $available) {
             try {
                 $csrf=$request->bodyInput('_csrf');
@@ -80,7 +81,8 @@ final class ForumReplyModerationController
         }
         $data=array_merge($context,['workspaceSection'=>'forum','workspaceForumEditor'=>true,'reason'=>$reason,'action'=>$action,
             'values'=>$values,'posted'=>$posted,'paused'=>$paused,'available'=>$available,'notice'=>$notice,
-            'moderationPath'=>$path,'repliesPath'=>$repliesPath,'replyListPath'=>$replyListPath,'before'=>$before]);
+            'moderationPath'=>$path,'repliesPath'=>$repliesPath,'replyListPath'=>$replyListPath,
+            'replyOutsideFilter'=>$replyOutsideFilter,'returnVisibility'=>$visibility,'before'=>$before]);
         return new Response($this->app->view()->render('customer/forum-reply-decision',$data),$status,
             ['Content-Type'=>'text/html; charset=utf-8','Cache-Control'=>'private, no-store']);
     }
