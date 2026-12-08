@@ -157,7 +157,9 @@ final class PublicStoreCatalogController
                 return $path . ($parameters === [] ? '' : '?' . http_build_query($parameters, '', '&', PHP_QUERY_RFC3986));
             };
             $photoLink = static fn (array $photo): string => StoreCatalogUrls::mediaPath($key, $photo['sha256'], $photo['extension']);
-            $html = (new StoreCatalogRenderer())->render($catalog['snapshot'], $link, $photoLink, $kind, $id, $query);
+            $revision = $catalog['publication']['revision'] ?? null;
+            $html = (new StoreCatalogRenderer())->render($catalog['snapshot'], $link, $photoLink, $kind, $id, $query,
+                shoppingListRevision: is_int($revision) && $revision > 0 ? $revision : null);
             return $this->response($request, $html, 200);
         } catch (DomainException | InvalidArgumentException) {
             return $this->unavailable($request, 404);
