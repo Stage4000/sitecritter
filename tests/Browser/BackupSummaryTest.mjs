@@ -310,3 +310,35 @@ for (const width of [320, 1280]) {
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     });
 }
+
+
+test('completed backup records show comparable page counts without claiming file verification at 320px', async t=>{
+    const context=await browser.newContext({viewport:{width:320,height:950},javaScriptEnabled:false});
+    t.after(()=>context.close());
+    await context.route('**/*',route=>{
+        const request=route.request(),url=new URL(request.url());
+        assert.equal(url.origin,origin);
+        assert.equal(request.method(),'GET');
+        if(url.pathname==='/services/10'){
+            const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),'counts'],{encoding:'utf8'});
+            assert.equal(php.status,0,php.stderr);assert.equal(php.stderr,'');
+            return route.fulfill({contentType:'text/html',body:php.stdout});
+        }
+        const asset=assets.get(url.pathname);
+        return asset?route.fulfill({contentType:asset[0],body:asset[1]}):route.fulfill({status:204});
+    });
+    const page=await context.newPage();
+    await page.goto(origin+'/services/10');
+    const older=page.locator('#backup-record-39');
+    assert.match(await older.innerText(),/Recorded Builder pages: 0/);
+    assert.match(await older.innerText(),/Newest comparable recorded count: 4/);
+    assert.match(await older.innerText(),/counts don.t identify individual pages or verify the backup files/);
+    assert.match(await page.locator('#backup-record-38').innerText(),/Recorded published page revisions: 6/);
+    assert.equal(await page.locator('#backup-record-38').getByRole('link',{name:'backup #41',exact:true}).count(),0);
+    assert.doesNotMatch(await page.locator('#backup-record-40').innerText(),/Recorded Builder pages:/);
+    const link=older.getByRole('link',{name:'backup #41',exact:true});
+    assert.equal(await link.getAttribute('href'),'#backup-record-41');
+    await link.focus();await page.keyboard.press('Enter');
+    await page.locator('#backup-record-41:focus').waitFor({state:'visible'});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});

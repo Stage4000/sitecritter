@@ -49,6 +49,27 @@ final class BackupRecoveryScope
         };
     }
 
+    /** @return array{kind:'builder'|'checked',count:int}|null */
+    public static function savedBuilderPageCount(mixed $summary): ?array
+    {
+        if (!is_array($summary) || !is_array($summary['coverage'] ?? null)
+            || ($summary['has_website'] ?? false) !== true
+            || !BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)) {
+            return null;
+        }
+        $count = $summary['page_count'] ?? null;
+        if (!is_int($count) || $count < 0) { return null; }
+        $coverage = $summary['coverage'];
+        if (($summary['version'] ?? null) === 1 && ($coverage['scope'] ?? null) === self::BUILDER_METADATA
+            && ($coverage['builder_metadata'] ?? false) === true) {
+            return ['kind'=>'builder','count'=>$count];
+        }
+        if (self::checkedReleaseId($summary) !== null) {
+            return ['kind'=>'checked','count'=>$count];
+        }
+        return null;
+    }
+
     /** @param array<mixed> $service The already authorized service record. */
     public static function savedRecordNote(array $service, int $reference): ?string
     {
@@ -71,6 +92,10 @@ final class BackupRecoveryScope
             }
             if ($status === 'Completed on record') {
                 $lines[] = 'Recorded coverage: ' . self::savedCoverageLabel($entry['content_summary'] ?? null);
+                $pages = self::savedBuilderPageCount($entry['content_summary'] ?? null);
+                if ($pages !== null) {
+                    $lines[] = ($pages['kind'] === 'checked' ? 'Recorded published page revisions: ' : 'Recorded Builder pages: ') . $pages['count'];
+                }
                 $hasIntegrity = is_array($entry['content_summary'] ?? null)
                     && BackupSnapshotIntegrity::isVerifiable($entry['content_summary']['integrity'] ?? null);
                 $lines[] = $hasIntegrity ? 'Integrity metadata: on record; not checked by this download.'

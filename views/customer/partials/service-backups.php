@@ -15,6 +15,16 @@
                     break;
                 }
             }
+            $recordedPageCounts = [];
+            $newestCountByKind = [];
+            foreach ($service['backups'] as $entry) {
+                $recordId = $backupReference($entry['id'] ?? null);
+                if ($recordId === false || ($entry['status'] ?? null) !== 'completed') { continue; }
+                $pages = \App\Services\BackupRecoveryScope::savedBuilderPageCount($entry['content_summary'] ?? null);
+                if ($pages === null) { continue; }
+                $recordedPageCounts[$recordId] = $pages;
+                $newestCountByKind[$pages['kind']] ??= ['id'=>$recordId,'count'=>$pages['count']];
+            }
             $visibleBackupReferences = [];
             foreach ($service['backups'] as $entry) {
                 $id = $backupReference($entry['id'] ?? null);
@@ -286,6 +296,16 @@
                                 </div>
                                 <?php if (($backup['status'] ?? '') === 'completed'): ?>
                                     <div class="small site-backup-muted">Recorded coverage: <?= e(\App\Services\BackupRecoveryScope::savedCoverageLabel($backup['content_summary'] ?? null)) ?></div>
+                                    <?php if ($reference !== false && isset($recordedPageCounts[$reference])): ?>
+                                        <?php $pages = $recordedPageCounts[$reference]; $newest = $newestCountByKind[$pages['kind']]; ?>
+                                        <p class="small site-backup-muted mb-1">
+                                            <?= $pages['kind'] === 'checked' ? 'Recorded published page revisions:' : 'Recorded Builder pages:' ?> <?= $pages['count'] ?>.
+                                            <?php if ($newest['id'] !== $reference): ?>
+                                                Newest comparable recorded count: <?= $newest['count'] ?> (<a class="site-link site-backup-jump" href="<?= e($backupLink($newest['id'])) ?>">backup #<?= $newest['id'] ?></a>).
+                                            <?php endif; ?>
+                                        </p>
+                                        <p class="small site-backup-muted mb-1">These counts don’t identify individual pages or verify the backup files.</p>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                                 <?php if ($reference !== false && !empty($restoresByBackup[$reference])): ?>
                                     <div class="mt-2">
