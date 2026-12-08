@@ -94,6 +94,52 @@ async function environment(t, width, remember=false, legacySetup=true, firstBack
     return { context, visitor, agent, origin, fixture, directory };
 }
 
+test('browser readiness checks local capability without asking permission or showing an alert', {timeout:30000}, async t=>{
+    const {context,agent,origin,fixture}=await environment(t,320);
+    await context.addInitScript(()=>{
+        window.readinessCalls={prompt:0,lookup:0,shown:0};
+        window.readinessPermission='default';
+        window.readinessScope='/support/';
+        window.Notification=class {
+            constructor(){window.readinessCalls.shown++}
+            static get permission(){return window.readinessPermission}
+            static async requestPermission(){window.readinessCalls.prompt++;return 'denied'}
+        };
+        Object.defineProperty(navigator.serviceWorker,'getRegistration',{configurable:true,value:async path=>{
+            if(path==='/support/')window.readinessCalls.lookup++;
+            if(window.readinessScope===null)return new Promise(()=>{});
+            return {scope:new URL(window.readinessScope,location.href).href,active:{scriptURL:new URL('/support/sw.js',location.href).href}};
+        }});
+    });
+    const before=fixture('counts');
+    await agent.goto(origin+'/support/');
+    const panel=agent.locator('#support-browser-readiness');
+    await panel.locator('summary').press('Enter');
+    assert.equal(await panel.getByRole('status').innerText(),'No browser check has run.');
+    const check=panel.getByRole('button',{name:'Check this browser',exact:true});
+    await check.press('Enter');
+    await panel.getByText('A support worker is registered',{exact:true}).waitFor();
+    assert.equal(await panel.locator('[data-readiness="permission"]').innerText(),'Not decided in this browser');
+    assert.match(await panel.getByRole('status').innerText(),/No alert was sent and no setting changed/);
+    assert.deepEqual(await agent.evaluate(()=>window.readinessCalls),{prompt:0,lookup:1,shown:0});
+    await agent.evaluate(()=>{
+        window.readinessPermission='denied';
+        window.readinessScope='/';
+        Object.defineProperty(navigator,'onLine',{configurable:true,value:false});
+    });
+    await check.press('Enter');
+    await panel.getByText('Blocked in browser settings',{exact:true}).waitFor();
+    assert.equal(await panel.locator('[data-readiness="network"]').innerText(),'Browser reports offline');
+    assert.equal(await panel.locator('[data-readiness="worker"]').innerText(),'No active support worker was found');
+    assert.deepEqual(await agent.evaluate(()=>window.readinessCalls),{prompt:0,lookup:2,shown:0});
+    assert.equal(await check.evaluate(button=>document.activeElement===button),true);
+    await agent.evaluate(()=>{window.readinessScope=null;});
+    await check.press('Enter');
+    await panel.getByText('Support worker status did not respond',{exact:true}).waitFor();
+    assert.deepEqual(await agent.evaluate(()=>window.readinessCalls),{prompt:0,lookup:3,shown:0});
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.equal(fixture('counts'),before);
+});
 test('fixture retries a loopback backend bind collision without changing the visitor origin', {timeout:30000}, async t => {
     const occupied = net.createServer(socket => socket.destroy());
     occupied.listen(0, '127.0.0.1');
