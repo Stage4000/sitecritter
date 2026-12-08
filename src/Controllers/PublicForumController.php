@@ -74,8 +74,8 @@ final class PublicForumController
                 $searchError = $error->getMessage();
             }
             if ($kind === 'thread' && $searchError === null) {
-                $from = $request->input('from');
-                if (in_array($from, ['index', 'category'], true)) {
+                $from = match ($request->input('from')) { 'index' => 'index', 'category' => 'category', default => null };
+                if ($from !== null) {
                     try {
                         $pageNumber = ForumReadingSearch::page($request->input('page'));
                         if ($pageNumber > 1) { $returnList = $from; }

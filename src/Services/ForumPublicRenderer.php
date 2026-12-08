@@ -9,6 +9,13 @@ use DomainException;
 /** Standalone reading of a validated publication snapshot, with no application layout or session data. */
 final class ForumPublicRenderer
 {
+    /** @param array<mixed> $entry */
+    private static function readingId(array $entry): int
+    {
+        if (!is_int($entry['id'] ?? null)) { throw new DomainException('Reading unavailable.'); }
+        return $entry['id'];
+    }
+
     /** @param array<mixed> $snapshot
      * @param callable(string,?int):string $link
      * @param null|array{backUrl:string} $preview
@@ -36,6 +43,7 @@ final class ForumPublicRenderer
             foreach ($categories as $entry) { if ($entry['id'] === $thread['categoryId']) { $category = $entry; break; } }
             if ($category === null) { throw new DomainException('Reading unavailable.'); }
         }
+        $categoryId = $category === null ? null : self::readingId($category);
         $searchable = $preview === null && $thread === null;
         $visibleThreads = ForumReadingSearch::filter($threads, $searchable ? $query : '', $kind === 'category' ? $id : null);
         $matchingCount = count($visibleThreads);
@@ -109,10 +117,10 @@ final class ForumPublicRenderer
     <?php if ($kind !== 'index'): ?>
         <nav aria-label="Discussion navigation">
             <?php if ($preview === null && $thread !== null && $pageNumber > 1 && in_array($returnList, ['index','category'], true)): ?>
-                <a href="<?= $returnList === 'category' ? $url('category', $category['id'], true, $pageNumber) : $url('index', null, true, $pageNumber) ?>#discussion-results">Back to discussions, page <?= $pageNumber ?></a>
+                <a href="<?= $returnList === 'category' ? $url('category', $categoryId, true, $pageNumber) : $url('index', null, true, $pageNumber) ?>#discussion-results">Back to discussions, page <?= $pageNumber ?></a>
             <?php endif; ?>
             <a href="<?= $url('index') ?>">All discussions</a>
-            <?php if ($thread !== null): ?><a href="<?= $url('category', $category['id']) ?>"><?= $escape($category['name']) ?></a><?php endif; ?>
+            <?php if ($thread !== null && $category !== null): ?><a href="<?= $url('category', $categoryId) ?>"><?= $escape($category['name']) ?></a><?php endif; ?>
         </nav>
     <?php endif; ?>
     <header class="reading-intro">
@@ -138,7 +146,7 @@ final class ForumPublicRenderer
         <?php if ($visibleThreads === []): ?><p>No published discussions match this search in this category.</p><?php endif; ?>
         <ul class="threads reading-list">
         <?php foreach ($visibleThreads as $entry): ?>
-            <li><h2><a class="thread-link" href="<?= $url('thread', $entry['id'], true, $pageNumber) ?>"><?= $escape($entry['title']) ?></a></h2></li>
+            <li><h2><a class="thread-link" href="<?= $url('thread', self::readingId($entry), true, $pageNumber) ?>"><?= $escape($entry['title']) ?></a></h2></li>
         <?php endforeach; ?>
         </ul><?php $pageLinks(); ?></section>
     <?php else: ?>
@@ -153,7 +161,7 @@ final class ForumPublicRenderer
             <?php if ($visibleThreads === []): ?><p>No published discussions match this search.</p><?php endif; ?>
             <ul class="threads reading-list">
             <?php foreach ($visibleThreads as $entry): ?>
-                <li><h3><a class="thread-link" href="<?= $url('thread', $entry['id'], true, $pageNumber) ?>"><?= $escape($entry['title']) ?></a></h3>
+                <li><h3><a class="thread-link" href="<?= $url('thread', self::readingId($entry), true, $pageNumber) ?>"><?= $escape($entry['title']) ?></a></h3>
                 <?php foreach ($categories as $threadCategory): if ($threadCategory['id'] === $entry['categoryId']): ?><p class="thread-meta"><?= $escape($threadCategory['name']) ?></p><?php break; endif; endforeach; ?>
                 </li>
             <?php endforeach; ?>
