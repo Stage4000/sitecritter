@@ -1434,7 +1434,7 @@ class BackupService
                     throw new RuntimeException('SFTP upload was rejected by the storage server.');
                 }
             } finally {
-                curl_close($curl);
+                unset($curl);
             }
         } finally {
             fclose($fp);
