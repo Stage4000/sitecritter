@@ -205,7 +205,7 @@ final class BlogController
         $status = 200;
         $now = $this->timePreviewClock ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $plannerReturn = \App\Services\BlogPlannerQuery::returnContext($request->only([
-            'planner_month','planner_timezone','planner_view','planner_q','planner_topic','planner_day','planner_cancelled',
+            'planner_month','planner_timezone','planner_view','planner_q','planner_topic','planner_day','planner_cancelled','planner_timing',
         ]), $now);
         if ($write && $article !== null) {
             try {
@@ -356,6 +356,16 @@ final class BlogController
             if ($mode === 'list') { $context['articlePlans'] = $this->app->blog()->publicationPlansForDrafts($customer, $service, array_column($context['articles'], 'id')); }
         }catch(\DomainException){return $this->app->render('customer/articles-unavailable',[],404);}
         catch(\Throwable){return $this->app->render('customer/articles-unavailable',[],503);}
+        $verifyRelease = $mode === 'list' && !$titleSearchInvalid && $r->input('check_release') === '1';
+        if ($verifyRelease) {
+            try {
+                $versions = (new BlogCheckedPublication($this->app))->selectedArticleVersions($customer, $service);
+                $context['selectedBlogState'] = $versions === null ? 'none' : 'verified';
+                $context['selectedBlogVersions'] = $versions ?? [];
+            } catch (\Throwable) {
+                $context['selectedBlogState'] = 'unavailable';
+            }
+        }
         $draftListContext = '';
         if ($id !== null && in_array($mode, ['edit', 'preview', 'save'], true)) {
             $returnQuery = $this->articleListReturnQuery($r, $id);
@@ -419,7 +429,8 @@ final class BlogController
         $context=array_merge($context,['values'=>$values,'revision'=>$revision,'notice'=>$notice,'unsaved'=>$unsaved,'recoveryRequired'=>$recoveryRequired,'workspaceSection'=>'articles','workspaceArticleIndex'=>$mode==='list','message'=>null,'before'=>$before,'topic'=>$topic,'titleSearch'=>$titleSearch,
             'draftIdentity'=>(int)$user['id'].':'.$customer.':'.$service.':'.(int)$context['website']['id'].':'.($id??0)]);
         $response = $this->app->render('customer/'.($mode==='list'?'articles-index':($mode==='preview'?'article-preview':'article-editor')),$context,$status);
-        return isset($context['draftCopySource']) ? $response->withHeaders(['Cache-Control'=>'private, no-store']) : $response;
+        return $verifyRelease || isset($context['draftCopySource'])
+            ? $response->withHeaders(['Cache-Control'=>'private, no-store']) : $response;
     }
 
     private function saveInlineDraft(Request $request): Response
@@ -495,6 +506,7 @@ final class BlogController
             $titleSearch = BlogService::titleSearch($request->input('q', ''));
             if ($titleSearch === null) { return null; }
             if ($titleSearch !== '') { $query['q'] = $titleSearch; }
+            if ($request->input('check_release') === '1') { $query['check_release'] = '1'; }
             $before = $request->input('before');
             if ($before !== null) {
                 $query['before'] = $this->number($before, 1);

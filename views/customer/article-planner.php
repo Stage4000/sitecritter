@@ -42,6 +42,13 @@ $plannerMonthName = (new DateTimeImmutable($query->month . '-01', new DateTimeZo
 <label for="planner-view">View</label><select id="planner-view" name="view"><option value="agenda"<?= $query->view === 'agenda' ? ' selected' : '' ?>>Agenda</option><option value="calendar"<?= $query->view === 'calendar' ? ' selected' : '' ?>>Month calendar</option></select>
 <label for="planner-search">Saved title contains</label><input id="planner-search" name="q" type="search" maxlength="80" value="<?= e($query->title) ?>">
 <label for="planner-topic">Exact saved topic (optional)</label><input id="planner-topic" name="topic" maxlength="80" value="<?= e($query->topic ?? '') ?>" aria-describedby="planner-topic-help"><small id="planner-topic-help">Spelling, accents and capitalization stay significant.</small>
+<label for="planner-timing">Planned time</label>
+<select id="planner-timing" name="timing" aria-describedby="planner-timing-help">
+<?php foreach ([''=>'All planned times','past'=>'Now or earlier','upcoming'=>'After now'] as $timing => $label): ?>
+<option value="<?= e($timing) ?>"<?= $query->timing === $timing ? ' selected' : '' ?>><?= e($label) ?></option>
+<?php endforeach; ?>
+</select>
+<small id="planner-timing-help">Filters saved times only. Whether a time has passed does not tell you whether the article was published.</small>
 <label class="planner-check"><input type="checkbox" name="cancelled" value="1"<?= $query->includeCancelled ? ' checked' : '' ?>> Include cancelled private plans</label>
 <button type="submit">Show planner</button>
 </form>
@@ -88,7 +95,7 @@ $plannerMonthName = (new DateTimeImmutable($query->month . '-01', new DateTimeZo
 <details><summary class="site-link">About calendar downloads</summary><p>This file includes all matching plans in the selected month, including later pages. It contains private article titles and recorded times. Treat it as private. It is a snapshot; later changes do not sync, and it does not confirm publication.</p></details>
 <?php else: ?><p class="article-notice">Use title or topic filters to choose at most <?= \App\Services\BlogEditorialPlanner::CALENDAR_LIMIT ?> plans before downloading the month.</p><?php endif; ?>
 <?php endif; ?>
-<?php if ($plans === []): ?><p class="article-notice"><?= $total > 0 ? 'There are no more plans on this page. Open the first plan page to start again.' : 'No matching plans in this month. Choose a saved draft below, another month, or clear your title and topic filters.' ?></p><?php endif; ?>
+<?php if ($plans === []): ?><p class="article-notice"><?= $total > 0 ? 'There are no more plans on this page. Open the first plan page to start again.' : 'No matching plans in this month. Choose a saved draft below, another month, or clear your filters.' ?></p><?php endif; ?>
 <form class="article-form" method="post" action="<?= e($plannerBase . '/review') ?>">
 <?= csrf_input() ?><?php $plannerHidden($plannerState); ?>
 <fieldset<?= !$plannerActionsAllowed ? ' disabled' : '' ?> class="planner-batch-selection"><legend class="visually-hidden">Choose saved plans to move</legend>

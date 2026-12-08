@@ -35,7 +35,10 @@ class FormService
     private const FOLDER_COUNT_SCOPE = "s.id=:service AND s.customer_id=:customer AND w.id=:website
         AND s.service_type='website_hosting' AND " . self::RECEIPT_SCOPE;
     /** @var string */
-    private const ATTENTION_STATE = "d.state IN ('failed_preflight', 'unknown')";
+    private const ATTENTION_STATE = "(d.state IN ('failed_preflight', 'unknown')
+        OR (d.state = 'sending' AND d.updated_at <= alert_window.stale_before))";
+    /** @var string */
+    private const ATTENTION_WINDOW_JOIN = ' CROSS JOIN (SELECT :email_stale_before AS stale_before) alert_window ';
 
     public function __construct(private readonly Application $app)
     {
@@ -86,9 +89,9 @@ class FormService
     /** Standalone workspace, including sites not enrolled in the builder.
      * @return array<mixed>
      */
-    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null, ?FormInboxDateRange $dates = null, string $review = ''): array
+    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null, ?FormInboxDateRange $dates = null, string $review = '', bool $includeOlder = false): array
     {
-        return $this->readWorkspace($customerId, $serviceId, $before, $submissionId, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, $review, false);
+        return $this->readWorkspace($customerId, $serviceId, $before, $submissionId, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, $review, false, $includeOlder);
     }
 
     /** One bounded, current snapshot of the selected folder and filters, without internal alert data.
@@ -99,8 +102,8 @@ class FormService
         return $this->readWorkspace($customerId, $serviceId, null, null, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, $review, true)['export'];
     }
 
-    /** @return ($export is true ? array{export:list<array<string,mixed>>} : array<mixed>) */
-    private function readWorkspace(int $customerId, int $serviceId, ?int $before, ?int $submissionId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, ?FormInboxDateRange $dates, string $review, bool $export): array
+    /** @return ($export is true ? array{export:list<array<string,mixed>>} : ($olderOnly is true ? array{olderMessageId:?int} : array<mixed>)) */
+    private function readWorkspace(int $customerId, int $serviceId, ?int $before, ?int $submissionId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, ?FormInboxDateRange $dates, string $review, bool $export, bool $includeOlder = false, bool $olderOnly = false): array
     {
         if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1) || ($submissionId !== null && $submissionId < 1) || ($sourcePage !== null && $sourcePage < 1)) {
             throw new RuntimeException('Website messages are unavailable.');
@@ -115,12 +118,27 @@ class FormService
         }
         $websiteId = (int) $service['website']['id'];
         $scope = ['service'=>$serviceId, 'customer'=>$customerId, 'website'=>$websiteId];
+        $pdo = $this->app->db()->pdo();
+        // Use the database's clock (also used for the saved handoff time) and
+        // share the cutoff across the list, detail, export, and folder counts.
+        $includeAttentionWindow = !$export || $alertAttention;
+        $staleBefore = '';
+        if ($includeAttentionWindow) {
+            $clock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+                ? 'SELECT DATE_SUB(NOW(), INTERVAL 15 MINUTE)' : "SELECT DATETIME('now', '-15 minutes')";
+            $statement = $pdo->query($clock);
+            $cutoff = $statement === false ? false : $statement->fetchColumn();
+            if (!is_string($cutoff) || $cutoff === '') {
+                throw new RuntimeException('The email alert time window is unavailable.');
+            }
+            $staleBefore = $cutoff;
+        }
         $alertAttentionCounts = ['inbox'=>0, 'archive'=>0];
         // Folder totals are independent of paging and filters, but retain the same
         // website and valid-receipt boundary as the message list.
         // The unique intent is optional; alert counts use the filter's saved states.
         $folderCounts = ['inbox'=>0, 'archive'=>0];
-        if ($submissionId === null && !$export) {
+        if ($submissionId === null && !$export && !$olderOnly) {
             $countQuery = $this->app->db()->pdo()->prepare('SELECT
                 COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NULL THEN 1 ELSE 0 END), 0) AS inbox_count,
                 COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS archive_count,
@@ -128,9 +146,9 @@ class FormService
                     THEN 1 ELSE 0 END), 0) AS inbox_attention,
                 COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NOT NULL AND ' . self::ATTENTION_STATE . '
                     THEN 1 ELSE 0 END), 0) AS archive_attention
-                FROM website_form_submissions m' . self::RECEIPT_PAGE_JOIN . self::FOLDER_COUNT_JOIN
+                FROM website_form_submissions m' . self::RECEIPT_PAGE_JOIN . self::FOLDER_COUNT_JOIN . self::ATTENTION_WINDOW_JOIN
                 . ' WHERE ' . self::FOLDER_COUNT_SCOPE);
-            $countQuery->execute($scope);
+            $countQuery->execute($scope + ['email_stale_before'=>$staleBefore]);
             $counts = $countQuery->fetch(PDO::FETCH_ASSOC);
             $folderCounts = ['inbox'=>(int)($counts['inbox_count'] ?? 0), 'archive'=>(int)($counts['archive_count'] ?? 0)];
             $alertAttentionCounts = ['inbox'=>(int)($counts['inbox_attention'] ?? 0), 'archive'=>(int)($counts['archive_attention'] ?? 0)];
@@ -145,12 +163,13 @@ class FormService
                        m.created_at, m.inbox_archived_at, m.inbox_revision, m.inbox_reviewed_at,
                        m.page_id IS NULL AS page_removed, " . self::RECEIPT_TITLE . ",
                        d.id AS email_intent_id,d.state AS email_state,d.attempts AS email_attempts,d.updated_at AS email_updated_at,
-                       d.config_revision,d.recipient";
+                       d.config_revision,d.recipient, CASE WHEN " . self::ATTENTION_STATE . " THEN 1 ELSE 0 END AS email_needs_attention";
         $sql = "SELECT " . $projection . "
                 FROM website_form_submissions m" . self::RECEIPT_PAGE_JOIN . "
                 INNER JOIN websites w ON w.id=m.website_id
                 INNER JOIN services s ON s.id=w.service_id
-                LEFT JOIN form_delivery_intents d ON d.submission_id=m.id AND d.website_id=w.id AND d.service_id=s.id AND d.customer_id=s.customer_id
+                LEFT JOIN form_delivery_intents d ON d.submission_id=m.id AND d.website_id=w.id AND d.service_id=s.id AND d.customer_id=s.customer_id"
+                . ($includeAttentionWindow ? self::ATTENTION_WINDOW_JOIN : '') . "
                 WHERE s.id=:service AND s.customer_id=:customer AND w.id=:website
                   AND s.service_type='website_hosting' AND " . self::RECEIPT_SCOPE;
         if ($submissionId !== null) { $sql .= ' AND m.id=:submission'; }
@@ -159,7 +178,7 @@ class FormService
             if ($review !== '') {
                 $sql .= $review === 'reviewed' ? ' AND m.inbox_reviewed_at IS NOT NULL' : ' AND m.inbox_reviewed_at IS NULL';
             }
-            if ($alertAttention) { $sql .= " AND d.state IN ('failed_preflight', 'unknown')"; }
+            if ($alertAttention) { $sql .= ' AND ' . self::ATTENTION_STATE; }
             if ($before !== null) { $sql .= ' AND m.id<:before'; }
             if ($sourcePage !== null) { $sql .= ' AND COALESCE(m.source_page_id,m.page_id)=:source_page'; }
             if ($dates?->from !== null) { $sql .= ' AND m.created_at>=:date_from'; }
@@ -168,13 +187,15 @@ class FormService
                 $sql .= " AND (m.submitted_name LIKE :search_name ESCAPE '!' OR m.submitted_email LIKE :search_email ESCAPE '!' OR m.submitted_message LIKE :search_body ESCAPE '!')";
             }
         }
-        $sql .= ' ORDER BY m.id DESC LIMIT ' . ($export ? (string) (FormsInboxCsv::MAX_MESSAGES + 1) : ($submissionId !== null ? '1' : (string) (self::INBOX_PAGE_SIZE + 1)));
+        $sql .= ' ORDER BY m.id DESC LIMIT ' . ($export ? (string) (FormsInboxCsv::MAX_MESSAGES + 1) : (($submissionId !== null || $olderOnly) ? '1' : (string) (self::INBOX_PAGE_SIZE + 1)));
+        if ($olderOnly) { $sql = 'SELECT inbox_next.id FROM (' . $sql . ') inbox_next'; }
         $query = $this->app->db()->pdo()->prepare($sql);
         $parameters = ['service'=>$serviceId, 'customer'=>$customerId, 'website'=>$websiteId];
         if ($submissionId !== null) { $parameters['submission']=$submissionId; }
         elseif ($before !== null) { $parameters['before']=$before; }
         if ($submissionId === null && $sourcePage !== null) { $parameters['source_page']=$sourcePage; }
         foreach ($parameters as $key=>$value) { $query->bindValue($key, $value, PDO::PARAM_INT); }
+        if ($includeAttentionWindow) { $query->bindValue('email_stale_before', $staleBefore, PDO::PARAM_STR); }
         if ($submissionId === null && $dates?->from !== null) {
             $query->bindValue('date_from', $dates->from . ' 00:00:00', PDO::PARAM_STR);
         }
@@ -185,9 +206,21 @@ class FormService
             $pattern = '%' . strtr($messageSearch, ['!'=>'!!', '%'=>'!%', '_'=>'!_']) . '%';
             foreach (['search_name','search_email','search_body'] as $key) { $query->bindValue($key, $pattern, PDO::PARAM_STR); }
         }
-        $query->execute();$messages = $query->fetchAll(PDO::FETCH_ASSOC);
+        $query->execute();
+        if ($olderOnly) {
+            return ['olderMessageId'=>CustomerSupportGrants::id($query->fetchColumn())];
+        }
+        $messages = $query->fetchAll(PDO::FETCH_ASSOC);
         if ($export) { return ['export'=>$messages]; }
         if ($submissionId !== null && $messages === []) { throw new RuntimeException('Website message is unavailable.'); }
+        $olderMessage = null;
+        if ($includeOlder && $submissionId !== null) {
+            // Reuse the inbox's scope and filters, but select only the first older ID.
+            // Do not read another visitor's message body just to build a navigation link.
+            $older = $this->readWorkspace($customerId, $serviceId, min($before ?? $submissionId, $submissionId), null,
+                $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, $review, false, false, true);
+            $olderMessage = $older['olderMessageId'];
+        }
         $deliverySettings=$this->app->formDelivery()->settingsForCustomer($customerId,$serviceId);
         foreach ($messages as &$entry) {
             $entry['email_state']=$entry['email_state']??'not_recorded';
@@ -205,7 +238,7 @@ class FormService
         return ['service'=>['id'=>$serviceId, 'name'=>(string)$service['name']],
             'website'=>['id'=>$websiteId, 'name'=>(string)$service['website']['name']],
             'canEdit'=>BuilderEnrollmentPolicy::allows($service), 'messages'=>$messages, 'delivery_settings'=>$deliverySettings,
-            'message'=>$submissionId !== null ? $messages[0] : null,
+            'message'=>$submissionId !== null ? ($messages[0] ?? null) : null, 'olderMessageId'=>$olderMessage,
             'alertAttentionCounts'=>$alertAttentionCounts,
             'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null,
             'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention, 'messageSearch'=>$messageSearch, 'messageSourcePage'=>$sourcePage,

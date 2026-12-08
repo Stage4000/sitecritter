@@ -117,6 +117,7 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         <p>Contact form messages are saved here even if an email alert is delayed, turned off, or not sent.</p>
         <p>Keep messages that need attention in the inbox. You can restore archived messages at any time.</p>
         <p>Folder and email alert totals include the entire folder for this website, not just the current search or filter.</p>
+        <p>The attention filter includes alerts that started at least 15 minutes ago and still have no recorded result.</p>
         <p>Times are shown as recorded. This screen does not show a timezone.</p>
     </details>
     <?php if ($messageOrganize): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, $before, organize: false)) ?>">Done organizing</a><?php endif; ?>

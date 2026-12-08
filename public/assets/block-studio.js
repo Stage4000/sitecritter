@@ -23,6 +23,9 @@
     const paletteNext = studio.querySelector('[data-palette-next]');
     const palettePageSize = 24;
     let palettePage = 0;
+    const paletteFitToggle = studio.querySelector('[data-palette-fit]');
+    const pageVisibility = form.querySelector('[name="access_visibility"]');
+    let paletteFitOnly = false;
     const favoritesToggle = studio.querySelector('[data-palette-favorites]');
     const favoritesStatus = studio.querySelector('[data-palette-favorite-status]');
     const favoritesLimit = 60;
@@ -147,9 +150,13 @@
         }
         undoButton.hidden = removedBlocks.length === 0;
         undoButton.disabled = stack.length >= 30;
-        paletteOptions.querySelectorAll('[data-insert]').forEach(option => {
-            option.disabled = stack.length >= 30 || (option.dataset.insert === 'form' && stack.some(block => block.type === 'form'));
-        });
+        if (!palette.hidden && paletteFitOnly && !paletteFitToggle?.closest('[data-starter-control]')?.hidden) {
+            filterPalette();
+        } else {
+            paletteOptions.querySelectorAll('[data-insert]').forEach(option => {
+                option.disabled = stack.length >= 30 || (option.dataset.insert === 'form' && stack.some(block => block.type === 'form'));
+            });
+        }
     }
     function move(index, target) {
         if (index === target || !stack[index] || target < 0 || target >= stack.length) return;
@@ -168,8 +175,12 @@
         const terms = paletteSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
         const category = paletteCategory?.value || '';
         const source = recentOnly ? recentBlocks.map(key => catalogByKey.get(key)).filter(Boolean) : catalog;
+        const hasForm = stack.some(block => block.type === 'form');
+        const membersOnly = pageVisibility?.value === 'members';
         const matches = source.filter(entry => (!favoritesOnly || favorites.has(entry.favoriteKey))
-            && (!category || entry.category === category) && terms.every(term => entry.search.includes(term)));
+            && (!category || entry.category === category) && terms.every(term => entry.search.includes(term))
+            && (!paletteFitOnly || (stack.length < 30 && !(hasForm && entry.type === 'form')
+                && (!membersOnly || !sectionPublicOnly({type: entry.type, ...entry.content})))));
         const count = matches.length;
         const pages = Math.max(1, Math.ceil(count / palettePageSize));
         palettePage = Math.max(0, Math.min(palettePage, pages - 1));
@@ -181,6 +192,11 @@
             : recentOnly
                 ? (recentBlocks.length === 0 ? 'No recently used blocks yet. Insert a starter block to see it here.' : 'No recently used blocks match. Try a different search or category.')
                 : 'No blocks match. Try a different search.';
+        if (paletteFitOnly && count === 0) {
+            paletteEmpty.textContent = stack.length >= 30
+                ? 'This draft already has 30 blocks. Remove a block before inserting another.'
+                : 'No matching starter blocks fit this draft. Turn off Only blocks that fit, or try a different search or category.';
+        }
         if (clearRecentButton) clearRecentButton.hidden = !recentOnly || recentBlocks.length === 0;
         if (paletteResultStatus) paletteResultStatus.textContent = count === 0
             ? '0 matching blocks.' : String(start + 1) + '–' + Math.min(start + palettePageSize, count) + ' of ' + count + ' blocks.';
@@ -215,6 +231,8 @@
             paletteSearch.value = '';
             favoritesOnly = false;
             recentOnly = false;
+            paletteFitOnly = false;
+            paletteFitToggle?.setAttribute('aria-pressed', 'false');
             favoritesToggle?.setAttribute('aria-pressed', 'false');
             recentToggle?.setAttribute('aria-pressed', 'false');
             if (favoritesStatus) favoritesStatus.textContent = '';
@@ -1020,6 +1038,18 @@
     studio.querySelector('[data-close-palette]').addEventListener('click', () => setPalette(false));
     paletteSearch.addEventListener('input', () => { palettePage = 0; filterPalette(true); });
     paletteCategory?.addEventListener('change', () => { palettePage = 0; filterPalette(true); });
+    paletteFitToggle?.addEventListener('click', () => {
+        paletteFitOnly = !paletteFitOnly;
+        paletteFitToggle.setAttribute('aria-pressed', String(paletteFitOnly));
+        palettePage = 0;
+        filterPalette(true);
+    });
+    pageVisibility?.addEventListener('change', () => {
+        if (!palette.hidden && paletteFitOnly && !paletteFitToggle?.closest('[data-starter-control]')?.hidden) {
+            palettePage = 0;
+            filterPalette(true);
+        }
+    });
     favoritesToggle?.addEventListener('click', () => {
         favoritesOnly = !favoritesOnly;
         recentOnly = false;

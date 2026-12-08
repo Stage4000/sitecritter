@@ -37,9 +37,10 @@ final class AdminCertificateExpiryController
         $page = filter_var($request->input('page', '1'), FILTER_VALIDATE_INT, [
             'options'=>['min_range'=>1, 'max_range'=>CertificateExpiryQueue::MAX_PAGE],
         ]);
-        $queue = CertificateExpiryQueue::listing($this->app->db()->pdo(), new DateTimeImmutable(), $page === false ? 1 : $page);
+        $filter = CertificateExpiryQueue::filter($request->input('view'));
+        $queue = CertificateExpiryQueue::listing($this->app->db()->pdo(), new DateTimeImmutable(), $page === false ? 1 : $page, $filter);
 
-        return $this->app->render('admin/certificate-expiry', $queue)->withHeaders([
+        return $this->app->render('admin/certificate-expiry', $queue + ['certificateFilter'=>$filter])->withHeaders([
             'Cache-Control'=>'private, no-store',
             'Referrer-Policy'=>'no-referrer',
         ]);

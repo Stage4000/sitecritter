@@ -102,6 +102,46 @@ return [
             test_assert_same($count, (int) $fixture->pdo->query('SELECT COUNT(*) FROM site_connection_operations')->fetchColumn());
         } finally { $fixture->close(); }
     },
+    'saved check review shows the exact authorized older result without fallback or observation' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            $path = '/services/10/connection';
+            $fixture->prepare();
+            $fixture->observer->mode('mismatch');
+            $fixture->check();
+            $prior = (string) $fixture->pdo->query("SELECT MAX(id) FROM site_connection_operations WHERE operation='check'")->fetchColumn();
+            $fixture->advance(61);
+            $fixture->observer->mode('passed');
+            $fixture->check();
+            $count = (int) $fixture->pdo->query('SELECT COUNT(*) FROM site_connection_operations')->fetchColumn();
+            $fixture->advance(901);
+            $fixture->pdo->exec("UPDATE domains SET domain_name='example.edu' WHERE service_id=10 AND is_primary=1");
+            [$status, $headers, $body] = $fixture->dispatch('GET', $path, [], ['review_check' => $prior]);
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($headers['Cache-Control'], 'no-store'));
+            test_assert_same('no-referrer', $headers['Referrer-Policy']);
+            test_assert_true(str_contains($body, 'Saved connection check #' . $prior));
+            test_assert_true(str_contains($body, 'example.com') && !str_contains($body, 'example.edu'));
+            foreach (['Needs attention', 'earlier target or verification file', 'over 15 minutes old', '/services/10#site-health'] as $expected) {
+                test_assert_true(str_contains($body, $expected));
+            }
+            test_assert_true(!str_contains($body, 'Download verification file'));
+            test_assert_true(!preg_match('/[a-f0-9]{32}|PRIVATE_/', $body));
+            foreach ([['99999', 404], ['0', 422], ['01', 422], [[$prior], 422]] as [$id, $expected]) {
+                [$status, , $body] = $fixture->dispatch('GET', $path, [], ['review_check' => $id, 'summary' => '1']);
+                test_assert_same($expected, $status);
+                test_assert_true(!str_contains($body, 'example.com'));
+            }
+            [$status] = $fixture->dispatch('GET', '/services/11/connection', [], ['review_check' => $prior]);
+            test_assert_same(404, $status);
+            $fixture->actor = 2;
+            [$status, , $body] = $fixture->dispatch('GET', $path, [], ['review_check' => $prior]);
+            test_assert_same(404, $status);
+            test_assert_true(!str_contains($body, 'example.com'));
+            test_assert_same(2, $fixture->observer->calls);
+            test_assert_same($count, (int) $fixture->pdo->query('SELECT COUNT(*) FROM site_connection_operations')->fetchColumn());
+        } finally { $fixture->close(); }
+    },
     'connection workspace GET action query does not create a challenge and custom sites need no Builder row' => static function (): void {
         $fixture = new SiteConnectionFixture();
         try {

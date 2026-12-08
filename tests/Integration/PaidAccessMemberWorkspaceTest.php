@@ -146,6 +146,10 @@ try {
     test_assert_count(2,$receipt['receipt']['rows']);foreach($receipt['receipt']['rows'] as $row) {test_assert_same($now+7*86400,$row['expiresAt']);}
     $detail=$service()->detail(1,10,1,$member);test_assert_count(1,$detail['currentPages']);test_assert_count(1,$detail['currentPdfs']);
     $listed=$service()->directory(1,10,1);$listedMember=array_values(array_filter($listed['members'],static fn(array $r):bool=>$r['id']===$member))[0];test_assert_same(2,$listedMember['currentAccessCount']);
+    $needs=$service()->directory(1,10,1,['state'=>'no-access']);
+    test_assert_true(!in_array($member,array_column($needs['members'],'id'),true));
+    test_assert_true($needs['members']!==[]);
+    test_assert_same([0],array_values(array_unique(array_column($needs['members'],'currentAccessCount'))));
     $pass('read-only review uses exact published generation revision and inherited attachment while one save clock atomically grants page and independent PDF with colliding IDs');
 
     $rawCode=$fixture->app->paidAccessDownloads()->issueCode(1,10,1,$member);

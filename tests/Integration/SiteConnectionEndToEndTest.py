@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Owner routes, downloaded file, actual DNS/TLS443, SQL results and recovery; no external routes."""
 import base64
+from datetime import datetime, timezone
 import functools
 import http.server
 import importlib.util
@@ -93,6 +94,12 @@ def inside(preconfigured=False):
             post(Forms(html).action('prepare')); html = current(); old_url, filename, proof = install(html)
             fields = Forms(html).action('check'); post(fields)
             result = call('state'); assert result['workspace']['latest']['content']['state'] == 'passed'
+            cert = ssl._ssl._test_decode_cert(str(directory / 'server.crt'))
+            expiry = datetime.fromtimestamp(ssl.cert_time_to_seconds(cert['notAfter']), tz=timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+            assert result['workspace']['latest']['tlsExpiresAt'] == expiry
+            html = current()
+            assert f'datetime="{expiry}"' in html and 'Certificate presented at this check expires' in html
+            assert 'BEGIN CERTIFICATE' not in html
             assert result['legacyHash'] == initial['legacyHash'] and not result['auditContainsProof']
             assert len(requests) == 1 and requests[-1]['path'] == '/' + filename
             cases.append('Real owner download is served at the saved hostname over verified pinned DNS and HTTPS443')

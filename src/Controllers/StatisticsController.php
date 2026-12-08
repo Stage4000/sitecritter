@@ -75,6 +75,8 @@ final class StatisticsController
                 }
             }
         }
+        $completeSubrange = $pilot && $status === 200 && ($report['state'] ?? null) === 'partial'
+            ? $period->completeSubrange($report['daily'] ?? null) : null;
         $exportable = $status === 200 && $pilot && $canDownload && in_array($report['state'] ?? null, ['ready', 'stale'], true);
         $csv = $exportable ? self::dailyCsv($report['daily'] ?? null, $period) : null;
         $comparison = $csv === null ? null
@@ -101,7 +103,7 @@ final class StatisticsController
             'workspaceHasSiteRecord'=>$site['website_id'] !== null,
             'canEdit'=>BuilderEnrollmentPolicy::allows($site + ['website'=>['builder_enrolled'=>$site['builder_enrolled']]]), 'period'=>$period,
             'report'=>$report, 'notice'=>$notice, 'statisticsSourceZone'=>$sourceZone, 'statisticsDailyExportQuery'=>$dailyExportQuery,
-            'statisticsComparisonExportQuery'=>$comparisonExportQuery], $status)
+            'statisticsComparisonExportQuery'=>$comparisonExportQuery, 'statisticsCompleteSubrange'=>$completeSubrange], $status)
             ->withHeaders(['Cache-Control'=>'private, no-store']);
     }
     private static function dailyCsv(mixed $daily, StatisticsPeriod $period, mixed $previous = null): ?string

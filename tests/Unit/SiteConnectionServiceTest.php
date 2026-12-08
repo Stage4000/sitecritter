@@ -234,6 +234,37 @@ return [
             test_assert_same([],array_values(array_intersect(array_column($page['history'],'id'),array_column($older['history'],'id'))));
         } finally {$f->close();}
     },
+    'Current connection history scopes the exact file and target before paging without writing or probing' => static function():void {
+        $f=new SiteConnectionFixture();
+        try {
+            test_assert_same([], $f->service()->workspace(1,10,1,currentHistory:true)['history']);
+            $f->prepare();
+            $old=$f->check();
+            $w=$f->workspace();
+            $f->service()->prepare(1,10,1,$w['revision'],$w['targetBinding'],str_repeat('c',32),true,true);
+            test_assert_same([], $f->service()->workspace(1,10,1,currentHistory:true)['history']);
+            $f->advance(61);
+            $new=$f->check();
+            $insert=$f->pdo->prepare("INSERT INTO site_connection_operations(service_id,customer_id,actor_user_id,operation,request_key,request_fingerprint,expected_revision,result_revision,target_binding,domain_id,hostname,challenge_id,challenge_version,state,requested_at)
+                SELECT service_id,customer_id,actor_user_id,operation,?,request_fingerprint,expected_revision,result_revision,target_binding,domain_id,?,challenge_id,challenge_version,'superseded',requested_at FROM site_connection_operations WHERE id=?");
+            for($copy=0;$copy<23;$copy++) {$insert->execute([str_pad(dechex($copy),32,'0',STR_PAD_LEFT),'example.com',$new['id']]);}
+            $insert->execute([str_repeat('d',32),'other.example.com',$new['id']]);
+            $before=$f->rows('site_connection_operations');
+            $page=$f->service()->workspace(1,10,1,currentHistory:true);
+            test_assert_count(20,$page['history']);
+            $older=$f->service()->workspace(1,10,1,$page['nextBefore'],true);
+            test_assert_count(4,$older['history']);
+            test_assert_same(null,$older['nextBefore']);
+            test_assert_same($new['id'],$older['history'][3]['id']);
+            test_assert_same([],array_values(array_intersect(array_column($page['history'],'id'),array_column($older['history'],'id'))));
+            test_assert_true(!in_array($old['id'],array_column($older['history'],'id'),true));
+            test_assert_same($before,$f->rows('site_connection_operations'));
+            test_assert_same(2,$f->observer->calls);
+            $f->pdo->exec("UPDATE domains SET domain_name='changed.example.com' WHERE id=30");
+            test_assert_same([], $f->service()->workspace(1,10,1,currentHistory:true)['history']);
+            test_assert_count(20,$f->workspace()['history']);
+        } finally {$f->close();}
+    },
     'Connection audit and begin commit rollback failures preserve atomic preparation and safe records' => static function():void {
         foreach(['begin','before','after','audit'] as $fault) {
             $f=new SiteConnectionFixture();
