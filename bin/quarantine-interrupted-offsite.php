@@ -6,7 +6,7 @@ if (PHP_SAPI !== 'cli') {
     exit(64);
 }
 $options = [];
-foreach (array_slice($argv, 1) as $arg) {
+foreach (array_slice($argv ?? [], 1) as $arg) {
     if ($arg === '--workers-stopped' && !isset($options['stopped'])) {
         $options['stopped'] = true;
         continue;
