@@ -33,7 +33,7 @@ final class SavedMailboxStorage
 
     public function __construct(private readonly PDO $db) {}
 
-    /** @return array<int,array{usedBytes:int,limitBytes:int,observedAt:string,stale:bool}> */
+    /** @return array<int,array{usedBytes:int,limitBytes:int,observedAt:string,stale:bool,capacityWarning: 'near'|'reached'|null}> */
     public function read(int $customer, int $service, DateTimeImmutable $now): array
     {
         if ($customer < 1 || $service < 1) { return []; }
@@ -49,7 +49,9 @@ final class SavedMailboxStorage
         $values = [];
         foreach ($rows as $row) {
             $sample = MailboxStorageObservation::validate($row['usage_kib'],$row['limit_kib'],$row['observed_at'],(int)$row['quota_mb'],$now);
-            if ($sample !== null) { $values[(int)$row['id']] = $sample; }
+            if ($sample !== null) {
+                $values[(int)$row['id']] = $sample + ['capacityWarning'=>MailboxStorageObservation::capacityWarning($sample)];
+            }
         }
         return $values;
     }
