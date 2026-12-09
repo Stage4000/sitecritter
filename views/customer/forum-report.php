@@ -116,6 +116,15 @@ $submittedDecision = match ($submittedAction) {
             <?php endif; ?>
         </section>
     <?php endif; ?>
+    <?php if (($queueNeighbors ?? []) !== []): ?>
+        <nav class="d-flex flex-wrap gap-3 mb-3" aria-label="Reports on this queue page">
+            <?php foreach (['previous' => 'Previous matching report', 'next' => 'Next matching report'] as $direction => $label): ?>
+                <?php if (isset($queueNeighbors[$direction])): ?>
+                    <a class="site-link" href="<?= e($queuePath . '/' . $queueNeighbors[$direction] . $queueQueryString) ?>"><?= e($label) ?></a>
+                <?php endif; ?>
+            <?php endforeach; ?>
+        </nav>
+    <?php endif; ?>
     <nav aria-label="Report navigation">
         <a class="site-link" href="<?= e($threadPath) ?>">Back to thread</a>
         <?php if ($newReport): ?><a class="site-link" href="<?= e($queueReturnPath) ?>">Back to owner reports</a><?php endif; ?>

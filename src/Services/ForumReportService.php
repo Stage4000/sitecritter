@@ -76,7 +76,7 @@ final class ForumReportService
         ];
     }
 
-    /** @return array<mixed> */
+    /** @return array<string, mixed> */
     public function report(int $customerId, int $serviceId, int $reportId, ?int $before = null): array
     {
         $params = ['service' => $serviceId, 'customer' => $customerId, 'report' => $reportId];

@@ -347,3 +347,42 @@ test('reply moderation preserves visibility and older-page context with no JavaS
     assert.match(untrusted.body,/href="\/services\/10\/forum\/threads\/1\/replies\?before=3"/);
     assert.equal((await fixture({path:decide.replace('/services/10','/services/11')})).status,404);
 });
+
+test('Review adjacent reports without leaving the filtered owner queue page', {timeout:30000}, async t => {
+    const {page,fixture}=await environment(t,320,false);
+    const base=root+'/reports';
+    const token={_csrf:'forum-browser-token'};
+    const created=await fixture({method:'POST',path:root+'/categories/1/threads/new',form:{
+        ...token,action:'save',category_revision:'1',create_key:'9'.repeat(32),title:'Trail discussion',body:'The original discussion'}});
+    assert.equal(created.status,303);
+    for(const [index,reason] of ['Triage first','Other topic','Triage third','Triage fourth'].entries()){
+        const saved=await fixture({method:'POST',path:root+'/threads/1/report',form:{
+            ...token,thread_revision:'1',category_revision:'1',create_key:String(index+1).repeat(32),reason}});
+        assert.equal(saved.status,303);
+    }
+    const earlier=await fixture({path:base});
+    await page.goto(origin+base+'?state=open&before=4&q=Triage&category=1');
+    await keyboard(page,page.getByRole('listitem').filter({hasText:'Triage third'}).getByRole('link',{name:'Review report for Trail discussion'}));
+    const navigation=page.getByRole('navigation',{name:'Reports on this queue page'});
+    await navigation.waitFor();
+    assert.equal(await navigation.getByRole('link',{name:'Previous matching report'}).count(),0);
+    const next=navigation.getByRole('link',{name:'Next matching report'});
+    const nextHref=await next.getAttribute('href');
+    assert.ok(nextHref.startsWith(base+'/1?'));
+    const scope=new URL(nextHref,origin).searchParams;
+    assert.deepEqual(Object.fromEntries(scope),{queue_state:'open',queue_before:'4',queue_q:'Triage',queue_category:'1'});
+    await keyboard(page,next);
+    await page.waitForURL(origin+nextHref);
+    assert.equal(await navigation.getByRole('link',{name:'Next matching report'}).count(),0);
+    assert.match(await navigation.getByRole('link',{name:'Previous matching report'}).getAttribute('href'),/\/reports\/3\?/);
+    const unchanged=await fixture({path:base});
+    for(const field of ['reports','reportDecisions','threads','audits'])assert.deepEqual(unchanged[field],earlier[field],field);
+    await page.goto(origin+base+'/3?queue_state=open&queue_after=1&queue_q=Triage&queue_category=1&queue_sort=oldest');
+    assert.match(await navigation.getByRole('link',{name:'Next matching report'}).getAttribute('href'),/\/reports\/4\?/);
+    for(const query of ['', '?queue_state=resolved', '?queue_state=open&queue_q=%233', '?queue_state=open&queue_before%5B%5D=5']){
+        await page.goto(origin+base+'/3'+query);
+        assert.equal(await navigation.count(),0);
+    }
+    assert.equal((await fixture({path:base+'/3?queue_state=open',customer:2})).status,404);
+    await fits(page);
+});
