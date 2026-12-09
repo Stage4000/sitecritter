@@ -1211,7 +1211,7 @@ class BackupService
         $statement->execute(['id' => $restoreId]);
         $restore = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return $restore ?: null;
+        return $restore !== false ? $restore : null;
     }
 
     private function hasDailyBackupForToday(PDO $pdo, int $serviceId): bool
