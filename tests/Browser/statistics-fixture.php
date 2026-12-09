@@ -5,7 +5,7 @@ require dirname(__DIR__).'/bootstrap.php';
 require dirname(__DIR__).'/Support/BuilderSocialLinksFixture.php';
 require dirname(__DIR__).'/Support/StatisticsFixture.php';
 $mode=$argv[2] ?? 'unavailable';
-if (in_array($mode, ['custom-hosting','saved-pilot','saved-pacific','saved-compare'], true)) {
+if (in_array($mode, ['custom-hosting','saved-pilot','saved-pacific','saved-compare','saved-prior-zero'], true)) {
     require dirname(__DIR__) . '/Support/SiteConnectionFixture.php';
     $pilot = $mode !== 'custom-hosting';
     $zone = $mode === 'saved-pacific' ? 'America/Los_Angeles' : 'UTC';
@@ -31,7 +31,11 @@ if (in_array($mode, ['custom-hosting','saved-pilot','saved-pacific','saved-compa
                     statistics_saved_day($custom->pdo, '2026-09-30', 0, 0, '2026-10-01 00:00:00');
                 }
                 statistics_saved_day($custom->pdo, '2026-10-01', 0, 0, '2026-10-02 00:00:00');
-                statistics_saved_day($custom->pdo, '2026-10-02', 18, 12, '2026-10-03 00:00:00');
+                if ($mode === 'saved-prior-zero') {
+                    statistics_saved_day($custom->pdo, '2026-10-02', 0, 0, '2026-10-03 00:00:00');
+                } else {
+                    statistics_saved_day($custom->pdo, '2026-10-02', 18, 12, '2026-10-03 00:00:00');
+                }
             }
         }
         $uri = $argv[1] ?? '/services/10';
