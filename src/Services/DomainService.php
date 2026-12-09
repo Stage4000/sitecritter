@@ -286,9 +286,11 @@ class DomainService
             throw new RuntimeException('Delegation check job is missing a valid service or domain reference.');
         }
 
-        $statement = $this->app->db()->pdo()->prepare(
-            'SELECT * FROM domains WHERE id = :id AND service_id = :service_id LIMIT 1'
-        );
+        $pdo = $this->app->db()->pdo();
+        $binding = 'SELECT d.domain_name, d.customer_id
+                    FROM domains d JOIN services s ON s.id = d.service_id AND s.customer_id = d.customer_id
+                    WHERE d.id = :id AND d.service_id = :service_id LIMIT 1';
+        $statement = $pdo->prepare($binding);
         $statement->execute([
             'id' => $domainId,
             'service_id' => $serviceId,
@@ -307,12 +309,28 @@ class DomainService
         $policy = new DomainDelegationPolicy();
         $delegated = $policy->matchesExpectedNameservers($observedNameservers, $expectedNameservers);
 
-        if ($delegated) {
-            $this->markDelegationReady($serviceId, $domainId, $expectedNameservers);
-            return;
+        // The resolver runs without database locks. Publish only if the exact
+        // hostname and owner are still bound to the same service afterwards.
+        $pdo->beginTransaction();
+        try {
+            $guard = $pdo->prepare($binding . ($pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
+            $guard->execute(['id' => $domainId, 'service_id' => $serviceId]);
+            $current = $guard->fetch(\PDO::FETCH_ASSOC);
+            if (!is_array($current) || $current['domain_name'] !== $domain['domain_name']
+                || (int) $current['customer_id'] !== (int) $domain['customer_id']) {
+                $pdo->commit();
+                return;
+            }
+            if ($delegated) {
+                $this->markDelegationReady($serviceId, $domainId, (int) $current['customer_id'], (string) $current['domain_name'], $expectedNameservers);
+            } else {
+                $this->markDelegationPending($serviceId, $domainId, $expectedNameservers, $observedNameservers);
+            }
+            $pdo->commit();
+        } catch (\Throwable $throwable) {
+            $pdo->rollBack();
+            throw $throwable;
         }
-
-        $this->markDelegationPending($serviceId, $domainId, $expectedNameservers, $observedNameservers);
     }
 
     /**
@@ -730,61 +748,58 @@ class DomainService
     /**
      * @param list<string> $expectedNameservers
      */
-    private function markDelegationReady(int $serviceId, int $domainId, array $expectedNameservers): void
+    private function markDelegationReady(int $serviceId, int $domainId, int $customerId, string $hostname, array $expectedNameservers): void
     {
         $pdo = $this->app->db()->pdo();
-        $pdo->beginTransaction();
 
-        try {
-            $zoneUpdate = $pdo->prepare(
-                'UPDATE dns_zones SET status = :status, updated_at = NOW() WHERE domain_id = :domain_id'
-            );
-            $zoneUpdate->execute([
-                'status' => 'active',
-                'domain_id' => $domainId,
-            ]);
+        $zoneUpdate = $pdo->prepare(
+            'UPDATE dns_zones SET status = :status, updated_at = NOW()
+             WHERE domain_id = :domain_id AND service_id = :service_id AND customer_id = :customer_id
+               AND zone_name = :hostname'
+        );
+        $zoneUpdate->execute([
+            'status' => 'active',
+            'domain_id' => $domainId,
+            'service_id' => $serviceId,
+            'customer_id' => $customerId,
+            'hostname' => $hostname,
+        ]);
 
-            $domainUpdate = $pdo->prepare(
-                "UPDATE domains
-                 SET status = CASE WHEN status IN ('ssl_active', 'active') THEN status ELSE :status END,
-                     delegation_checked_at = NOW(),
-                     delegation_error = NULL,
-                     updated_at = NOW()
-                 WHERE id = :id"
-            );
-            $domainUpdate->execute([
-                'status' => 'dns_ready',
-                'id' => $domainId,
-            ]);
+        $domainUpdate = $pdo->prepare(
+            "UPDATE domains
+             SET status = CASE WHEN status IN ('ssl_active', 'active') THEN status ELSE :status END,
+                 delegation_checked_at = NOW(),
+                 delegation_error = NULL,
+                 updated_at = NOW()
+             WHERE id = :id"
+        );
+        $domainUpdate->execute([
+            'status' => 'dns_ready',
+            'id' => $domainId,
+        ]);
 
-            $event = $pdo->prepare(
-                'INSERT INTO service_events (service_id, event_type, message, created_at)
-                 VALUES (:service_id, :event_type, :message, NOW())'
-            );
-            $event->execute([
-                'service_id' => $serviceId,
-                'event_type' => 'dns_ready',
-                'message' => 'Nameserver delegation verified. Domain is DNS-ready for SSL issuance via ' . implode(', ', $expectedNameservers) . '.',
-            ]);
+        $event = $pdo->prepare(
+            'INSERT INTO service_events (service_id, event_type, message, created_at)
+             VALUES (:service_id, :event_type, :message, NOW())'
+        );
+        $event->execute([
+            'service_id' => $serviceId,
+            'event_type' => 'dns_ready',
+            'message' => 'Nameserver delegation verified. Domain is DNS-ready for SSL issuance via ' . implode(', ', $expectedNameservers) . '.',
+        ]);
 
-            $this->app->notifications()->notifyService(
-                $serviceId,
-                'domain.delegation_verified',
-                'Domain delegation verified',
-                'Your domain delegation has been verified and the domain is ready for SSL issuance.',
-                ['domain_id' => $domainId]
-            );
+        $this->app->notifications()->notifyService(
+            $serviceId,
+            'domain.delegation_verified',
+            'Domain delegation verified',
+            'Your domain delegation has been verified and the domain is ready for SSL issuance.',
+            ['domain_id' => $domainId]
+        );
 
-            $this->app->audit()->log(null, 'domain.delegation_verified', 'domain', $domainId, [
-                'service_id' => $serviceId,
-                'nameservers' => $expectedNameservers,
-            ]);
-
-            $pdo->commit();
-        } catch (\Throwable $throwable) {
-            $pdo->rollBack();
-            throw $throwable;
-        }
+        $this->app->audit()->log(null, 'domain.delegation_verified', 'domain', $domainId, [
+            'service_id' => $serviceId,
+            'nameservers' => $expectedNameservers,
+        ]);
     }
 
     /**
