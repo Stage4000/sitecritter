@@ -15,6 +15,16 @@
                     break;
                 }
             }
+            $recordedPageCounts = [];
+            $newestCountByKind = [];
+            foreach ($service['backups'] as $entry) {
+                $recordId = $backupReference($entry['id'] ?? null);
+                if ($recordId === false || ($entry['status'] ?? null) !== 'completed') { continue; }
+                $pages = \App\Services\BackupRecoveryScope::savedBuilderPageCount($entry['content_summary'] ?? null);
+                if ($pages === null) { continue; }
+                $recordedPageCounts[$recordId] = $pages;
+                $newestCountByKind[$pages['kind']] ??= ['id'=>$recordId,'count'=>$pages['count']];
+            }
             $visibleBackupReferences = [];
             foreach ($service['backups'] as $entry) {
                 $id = $backupReference($entry['id'] ?? null);
@@ -58,16 +68,19 @@
             $selectedBackup = $restoreSearchActive && $restoreTarget !== false
                 ? ($backupByRestore[$restoreTarget] ?? false) : $lookupReference;
             $historyFiltered = $backupSearchActive || $restoreSearchActive;
-            $statusOptions = [''=>'All statuses','completed'=>'Completed','failed'=>'Failed','pending'=>'Queued or running'];
+            $statusOptions = [''=>'All statuses','completed'=>'Completed','failed'=>'Failed','pending'=>'Queued or running','restore-request'=>'Has a saved restore request'];
             $statusInput = $backupStatusInput ?? '';
             $validBackupStatus = is_string($statusInput) && array_key_exists($statusInput, $statusOptions);
             // Exact reference lookups always search across all statuses.
             $savedStatusFilter = !$historyFiltered && $validBackupStatus ? $statusInput : '';
+            $backupsWithRestoreRequests = array_fill_keys(array_values($backupByRestore), true);
             $statusRows = $savedStatusFilter === '' ? $service['backups'] : array_values(array_filter(
                 $service['backups'],
-                static fn (array $entry): bool => $savedStatusFilter === 'pending'
-                    ? in_array($entry['status'] ?? null, ['queued','running'], true)
-                    : ($entry['status'] ?? null) === $savedStatusFilter
+                static fn (array $entry): bool => match ($savedStatusFilter) {
+                    'pending' => in_array($entry['status'] ?? null, ['queued','running'], true),
+                    'restore-request' => isset($backupsWithRestoreRequests[$backupReference($entry['id'] ?? null)]),
+                    default => ($entry['status'] ?? null) === $savedStatusFilter,
+                }
             ));
             $perPage = 10;
             $backupCount = count($statusRows);
@@ -201,7 +214,7 @@
                                 </div>
                             </form>
                             <?php if (!$validBackupStatus): ?><p class="small site-backup-muted mb-0" role="status">That backup status isn’t available. Showing all statuses.</p><?php endif; ?>
-                            <?php if ($savedStatusFilter !== ''): ?><p class="small site-backup-muted mb-0" role="status"><?= $backupCount ?> of <?= count($service['backups']) ?> saved backups match this status.</p><?php endif; ?>
+                            <?php if ($savedStatusFilter !== ''): ?><p class="small site-backup-muted mb-0" role="status"><?= $backupCount ?> of <?= count($service['backups']) ?> saved backups <?= $savedStatusFilter === 'restore-request' ? 'have a saved restore request' : 'match this status' ?>.</p><?php endif; ?>
                         <?php endif; ?>
                         <?php if (count($service['backups']) > 1 || $backupSearchActive): ?>
                             <form method="get" role="search" aria-label="Find a saved backup" action="<?= e($backupHistoryPath) ?>#backup-history">
@@ -243,7 +256,7 @@
                         <?php elseif (!$service['backups']): ?>
                             <p class="site-backup-muted mb-0">No backups yet.</p>
                         <?php elseif ($backupHistory === []): ?>
-                            <p class="site-backup-muted mb-0">No saved backups match this status.</p>
+                            <p class="site-backup-muted mb-0"><?= $savedStatusFilter === 'restore-request' ? 'No saved backups have a restore request.' : 'No saved backups match this status.' ?></p>
                         <?php endif; ?>
                         <?php if ($restoreOutsideHistory): ?>
                             <section class="site-backup-record site-backup-restore-target rounded p-3"
@@ -289,6 +302,16 @@
                                 </div>
                                 <?php if (($backup['status'] ?? '') === 'completed'): ?>
                                     <div class="small site-backup-muted">Recorded coverage: <?= e(\App\Services\BackupRecoveryScope::savedCoverageLabel($backup['content_summary'] ?? null)) ?></div>
+                                    <?php if ($reference !== false && isset($recordedPageCounts[$reference])): ?>
+                                        <?php $pages = $recordedPageCounts[$reference]; $newest = $newestCountByKind[$pages['kind']]; ?>
+                                        <p class="small site-backup-muted mb-1">
+                                            <?= $pages['kind'] === 'checked' ? 'Recorded published page revisions:' : 'Recorded Builder pages:' ?> <?= $pages['count'] ?>.
+                                            <?php if ($newest['id'] !== $reference): ?>
+                                                Newest comparable recorded count: <?= $newest['count'] ?> (<a class="site-link site-backup-jump" href="<?= e($backupLink($newest['id'])) ?>">backup #<?= $newest['id'] ?></a>).
+                                            <?php endif; ?>
+                                        </p>
+                                        <p class="small site-backup-muted mb-1">These counts don’t identify individual pages or verify the backup files.</p>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                                 <?php if ($reference !== false && !empty($restoresByBackup[$reference])): ?>
                                     <div class="mt-2">

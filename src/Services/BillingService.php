@@ -84,8 +84,8 @@ class BillingService
                 }
             }
 
-            // Serialize final admission with product retirement. An order that has
-            // not reserved the active offer cannot proceed after it leaves sale.
+            // Serialize final admission with edits and retirement. An order
+            // must use the same purchase terms on both sides of this lock.
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $available = $pdo->prepare('SELECT pl.*, p.service_type
                 FROM products p INNER JOIN plans pl ON pl.product_id = p.id
@@ -95,10 +95,20 @@ class BillingService
             if (!is_array($lockedPlan)) {
                 throw new RuntimeException('The selected plan is not available.');
             }
+            $changed = 'The selected plan changed. Review the current details and try again.';
+            try {
+                $lockedPrice = RecurringPrice::forOrder($lockedPlan, $quantity);
+            } catch (RuntimeException $error) {
+                throw new RuntimeException($changed, 0, $error);
+            }
+            if ($lockedPrice !== $price || $lockedPlan['currency'] !== $plan['currency']
+                || $lockedPlan['service_type'] !== $plan['service_type']
+                || ($lockedPlan['billing_model'] ?? null) !== ($plan['billing_model'] ?? null)) {
+                throw new RuntimeException($changed);
+            }
             $rawOnly = $rawPilot->restricted($lockedPlan);
             if ($rawOnly) {
-                if ($quantity !== null || $parentServiceId !== null
-                    || RecurringPrice::forOrder($lockedPlan, null) !== $price || $lockedPlan['currency'] !== $plan['currency']) {
+                if ($quantity !== null || $parentServiceId !== null) {
                     throw new RuntimeException('The selected hosting plan changed or is not available.');
                 }
                 $rawPilot->assertMayOrder($pdo, $lockedPlan, $customerId, $lock);
@@ -1304,85 +1314,116 @@ class BillingService
 
     private function markInvoicesOverdue(): void
     {
-        $statement = $this->app->db()->query(
-            "SELECT i.id AS invoice_id, i.customer_id, i.order_id, oi.service_id
-             FROM invoices i
-             INNER JOIN orders o ON o.id = i.order_id
-             INNER JOIN order_items oi ON oi.order_id = o.id
-             WHERE i.status = 'unpaid' AND i.due_at < NOW()"
-        );
-        $items = $statement->fetchAll(PDO::FETCH_ASSOC);
-
-        foreach ($items as $item) {
-            $pdo = $this->app->db()->pdo();
-            $pdo->beginTransaction();
-
-            try {
-                $updateInvoice = $pdo->prepare(
-                    'UPDATE invoices SET status = :status, updated_at = NOW() WHERE id = :id'
-                );
-                $updateInvoice->execute([
-                    'status' => 'overdue',
-                    'id' => $item['invoice_id'],
-                ]);
-
-                $updateOrder = $pdo->prepare(
-                    'UPDATE orders SET status = :status, updated_at = NOW() WHERE id = :id'
-                );
-                $updateOrder->execute([
-                    'status' => 'overdue',
-                    'id' => $item['order_id'],
-                ]);
-
-                $updateService = $pdo->prepare(
-                    'UPDATE services SET billing_status = :billing_status, updated_at = NOW() WHERE id = :id'
-                );
-                $updateService->execute([
-                    'billing_status' => 'overdue',
-                    'id' => $item['service_id'],
-                ]);
-
-                $event = $pdo->prepare(
-                    'INSERT INTO service_events (service_id, event_type, message, created_at)
-                     VALUES (:service_id, :event_type, :message, NOW())'
-                );
-                $event->execute([
-                    'service_id' => $item['service_id'],
-                    'event_type' => 'invoice_overdue',
-                    'message' => 'Invoice #' . $item['invoice_id'] . ' is overdue.',
-                ]);
-
-                $this->app->notifications()->notifyCustomer(
-                    (int) $item['customer_id'],
-                    'billing.invoice_overdue',
-                    'Invoice overdue',
-                    'An invoice is overdue and may lead to service suspension if it remains unpaid.',
-                    [
-                        'invoice_id' => (int) $item['invoice_id'],
-                        'service_id' => (int) $item['service_id'],
-                    ]
-                );
-
-                $pdo->commit();
-            } catch (\Throwable $throwable) {
-                $pdo->rollBack();
-                throw $throwable;
+        $pdo = $this->app->db()->pdo();
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if (!in_array($driver, ['mysql', 'sqlite'], true) || $pdo->inTransaction()) {
+            throw new RuntimeException('Invoice collection requires an independent transactional database.');
+        }
+        if ($driver === 'mysql') {
+            $engines = $pdo->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+                AND TABLE_NAME IN ('invoices','orders','order_items','services','service_events','notifications','jobs')");
+            $tables = $engines === false ? [] : $engines->fetchAll(PDO::FETCH_COLUMN);
+            if (count($tables) !== 7 || array_filter($tables, static fn ($engine): bool => strtoupper((string) $engine) !== 'INNODB') !== []) {
+                throw new RuntimeException('Invoice collection requires transactional InnoDB tables.');
             }
+        }
+
+        // The sweep list is only a hint. A payment or another sweep may win
+        // before this worker acquires its invoice, order and service locks.
+        $due = $pdo->query("SELECT id FROM invoices WHERE status='unpaid' AND due_at<NOW() ORDER BY id");
+        if ($due === false) { throw new RuntimeException('Invoice collection candidates are unavailable.'); }
+        foreach ($due->fetchAll(PDO::FETCH_COLUMN) as $invoiceId) {
+            $this->markOneInvoiceOverdue($pdo, $driver, (int) $invoiceId);
+        }
+    }
+
+    private function markOneInvoiceOverdue(PDO $pdo, string $driver, int $invoiceId): void
+    {
+        if (!$pdo->beginTransaction()) { throw new RuntimeException('Invoice collection could not begin.'); }
+        try {
+            $lock = $driver === 'mysql' ? ' FOR UPDATE' : '';
+            if ($driver === 'sqlite') {
+                $pdo->prepare('UPDATE invoices SET id=id WHERE id=?')->execute([$invoiceId]);
+            }
+            // Acquire locks in settlement order: invoice/order first, then
+            // every exact service by ID. Read the current rows after waiting.
+            $invoice = $pdo->prepare("SELECT i.order_id, i.customer_id AS invoice_customer_id,
+                o.customer_id AS order_customer_id, i.status, o.status AS order_status,
+                CASE WHEN i.due_at < NOW() THEN 1 ELSE 0 END AS due
+                FROM invoices i JOIN orders o ON o.id=i.order_id WHERE i.id=?" . $lock);
+            $invoice->execute([$invoiceId]);
+            $bound = $invoice->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($bound) || $bound['status'] !== 'unpaid' || !in_array($bound['order_status'], ['pending', 'unpaid'], true)
+                || (int) $bound['due'] !== 1 || (int) $bound['invoice_customer_id'] < 1
+                || (int) $bound['invoice_customer_id'] !== (int) $bound['order_customer_id']) {
+                if (!$pdo->commit()) { throw new RuntimeException('Invoice collection commit could not be confirmed.'); }
+                return;
+            }
+
+            $orderId = (int) $bound['order_id'];
+            $customerId = (int) $bound['invoice_customer_id'];
+            $items = $pdo->prepare('SELECT oi.service_id, s.customer_id FROM order_items oi
+                LEFT JOIN services s ON s.id=oi.service_id WHERE oi.order_id=? ORDER BY s.id,oi.id' . $lock);
+            $items->execute([$orderId]);
+            $serviceIds = [];
+            foreach ($items->fetchAll(PDO::FETCH_ASSOC) as $item) {
+                $serviceId = (int) $item['service_id'];
+                if ($serviceId < 1 || isset($serviceIds[$serviceId]) || (int) $item['customer_id'] !== $customerId) {
+                    $serviceIds = [];
+                    break;
+                }
+                $serviceIds[$serviceId] = $serviceId;
+            }
+            if ($serviceIds === []) {
+                if (!$pdo->commit()) { throw new RuntimeException('Invoice collection commit could not be confirmed.'); }
+                return;
+            }
+
+            $invoiceWrite = $pdo->prepare("UPDATE invoices SET status='overdue', updated_at=NOW() WHERE id=? AND status='unpaid'");
+            $invoiceWrite->execute([$invoiceId]);
+            $orderWrite = $pdo->prepare("UPDATE orders SET status='overdue', updated_at=NOW() WHERE id=? AND status IN ('pending','unpaid')");
+            $orderWrite->execute([$orderId]);
+            if ($invoiceWrite->rowCount() !== 1 || $orderWrite->rowCount() !== 1) {
+                throw new RuntimeException('Invoice collection binding changed.');
+            }
+
+            $serviceWrite = $pdo->prepare("UPDATE services SET billing_status='overdue', updated_at=NOW() WHERE id=? AND customer_id=?");
+            $event = $pdo->prepare("INSERT INTO service_events (service_id,event_type,message,created_at) VALUES (?,'invoice_overdue',?,NOW())");
+            foreach ($serviceIds as $serviceId) {
+                $serviceWrite->execute([$serviceId, $customerId]);
+                $event->execute([$serviceId, 'Invoice #' . $invoiceId . ' is overdue.']);
+                $this->app->notifications()->notifyCustomer(
+                    $customerId, 'billing.invoice_overdue', 'Invoice overdue',
+                    'An invoice is overdue and may lead to service suspension if it remains unpaid.',
+                    ['invoice_id' => $invoiceId, 'service_id' => $serviceId]
+                );
+            }
+            if (!$pdo->commit()) { throw new RuntimeException('Invoice collection commit could not be confirmed.'); }
+        } catch (\Throwable $throwable) {
+            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            throw $throwable;
         }
     }
 
     private function queueBillingSuspensions(): void
     {
+        $this->collectBillingSuspensions($this->admitBillingSuspension(...));
+    }
+
+    /** @param callable(int, int, int, int): bool $admit */
+    private function collectBillingSuspensions(callable $admit): void
+    {
         $graceDays = max(0, (int) $this->app->config('billing.suspension_grace_days', 7));
         $statement = $this->app->db()->query(
             "SELECT DISTINCT i.id AS invoice_id, oi.service_id
              FROM invoices i
-             INNER JOIN orders o ON o.id = i.order_id
+             INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id
              INNER JOIN order_items oi ON oi.order_id = o.id
-             INNER JOIN services s ON s.id = oi.service_id
+             INNER JOIN services s ON s.id = oi.service_id AND s.customer_id = i.customer_id
              WHERE i.status = 'overdue'
                AND i.due_at <= DATE_SUB(NOW(), INTERVAL {$graceDays} DAY)
-               AND (s.status = 'active' OR (s.status = 'runtime_ready' AND s.service_type = 'website_hosting'))"
+               AND (s.status = 'active' OR (s.status = 'runtime_ready' AND s.service_type = 'website_hosting'))
+             ORDER BY i.id, oi.service_id"
         );
         $services = $statement->fetchAll(PDO::FETCH_ASSOC);
         $queuedServiceIds = [];
@@ -1390,10 +1431,9 @@ class BillingService
         foreach ($services as $candidate) {
             $serviceId = (int) $candidate['service_id'];
 
-            if (in_array($serviceId, $queuedServiceIds, true)) {
+            if (isset($queuedServiceIds[$serviceId])) {
                 continue;
             }
-            $queuedServiceIds[] = $serviceId;
 
             // Rehydrate the current website enrollment; plan entitlement alone is insufficient.
             $service = $this->app->services()->forAdmin($serviceId);
@@ -1413,8 +1453,74 @@ class BillingService
                 }
             }
 
-            $reason = 'Automatic billing suspension for overdue invoice #' . $candidate['invoice_id'] . '.';
-            $this->app->operations()->queueSuspend($serviceId, $reason, null);
+            if ($admit($serviceId, (int) $candidate['invoice_id'], (int) $service['customer_id'], $graceDays)) {
+                $queuedServiceIds[$serviceId] = true;
+            }
+        }
+    }
+
+    /**
+     * Reserve the exact overdue invoice before admitting database-only
+     * suspension work. The worker still controls external/runtime effects.
+     */
+    private function admitBillingSuspension(int $serviceId, int $invoiceId, int $customerId, int $graceDays): bool
+    {
+        $pdo = $this->app->db()->pdo();
+        if ($serviceId < 1 || $invoiceId < 1 || $customerId < 1 || $graceDays < 0) {
+            throw new RuntimeException('Billing suspension requires exact saved references.');
+        }
+        $this->assertBillingSuspensionStorage($pdo);
+        if (!$pdo->beginTransaction()) { throw new RuntimeException('Billing suspension admission could not start.'); }
+        try {
+            // Payment uses the same invoice/order-before-service lock order.
+            $invoice = $pdo->prepare("SELECT i.order_id FROM invoices i
+                JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
+                WHERE i.id=:invoice AND i.customer_id=:customer AND i.status='overdue'
+                  AND i.due_at <= DATE_SUB(NOW(), INTERVAL {$graceDays} DAY)
+                FOR UPDATE");
+            $invoice->execute(['invoice'=>$invoiceId,'customer'=>$customerId]);
+            // PDO returns false when there is no qualifying invoice; real order IDs are positive.
+            $orderId = (int) $invoice->fetchColumn();
+            if ($orderId < 1) {
+                if (!$pdo->commit()) { throw new RuntimeException('Billing suspension decision could not be confirmed.'); }
+                return false;
+            }
+            $locked = $pdo->prepare("SELECT s.id FROM services s
+                JOIN order_items oi ON oi.service_id=s.id AND oi.order_id=:order_id
+                WHERE s.id=:service AND s.customer_id=:customer AND s.parent_hold_service_id IS NULL
+                  AND (s.suspension_reason IS NULL OR s.suspension_reason='')
+                  AND (s.status='active' OR (s.status='runtime_ready' AND s.service_type='website_hosting'))
+                LIMIT 1 FOR UPDATE");
+            $locked->execute(['order_id'=>$orderId,'service'=>$serviceId,'customer'=>$customerId]);
+            if ($locked->fetchColumn() === false) {
+                if (!$pdo->commit()) { throw new RuntimeException('Billing suspension decision could not be confirmed.'); }
+                return false;
+            }
+
+            $reason = 'Automatic billing suspension for overdue invoice #' . $invoiceId . '.';
+            $this->app->serviceLifecycle()->markSuspending($serviceId,$reason);
+            $this->app->queue()->dispatch('service.suspend', [
+                'service_id'=>$serviceId,'expected_customer_id'=>$customerId,
+                'reason'=>$reason,'overdue_invoice_id'=>$invoiceId,
+            ], null);
+            if (!$pdo->commit()) { throw new RuntimeException('Billing suspension commit could not be confirmed.'); }
+            return true;
+        } catch (\Throwable $error) {
+            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            throw $error;
+        }
+    }
+
+    private function assertBillingSuspensionStorage(PDO $pdo): void
+    {
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql' || $pdo->inTransaction()) {
+            throw new RuntimeException('Billing suspension requires an independent transactional database.');
+        }
+        $engines = $pdo->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+            AND TABLE_NAME IN ('invoices','orders','order_items','services','service_events','jobs')");
+        $tables = $engines === false ? [] : $engines->fetchAll(PDO::FETCH_COLUMN);
+        if (count($tables) !== 6 || array_filter($tables, static fn ($engine): bool => strtoupper((string) $engine) !== 'INNODB') !== []) {
+            throw new RuntimeException('Billing suspension requires transactional InnoDB tables.');
         }
     }
 

@@ -15,23 +15,31 @@ if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn)
 $user = (string) getenv('MIGRATION_TEST_USER');
 $password = (string) getenv('MIGRATION_TEST_PASSWORD');
 
-function mailboxRaceApp(string $dsn, string $user, string $password): Application
+function mailboxRaceApp(string $dsn, string $user, string $password, ?string $mailRoot = null): Application
 {
     return new Application([
         'db' => ['dsn'=>$dsn, 'user'=>$user, 'pass'=>$password, 'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]],
+        'paths' => ['mail' => $mailRoot],
         'dns' => ['runtime_mode'=>'simulated'],
         'mail' => ['host'=>'mail.fixture.example','ip'=>'192.0.2.14','dkim_public_key'=>'synthetic-public-placeholder'],
     ]);
 }
 
-if (($argv[1] ?? '') === '--mailbox-seat-child') {
+if (in_array($argv[1] ?? '', ['--mailbox-seat-child', '--mailbox-provision-child'], true)) {
     $input = json_decode((string)stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
     test_assert_true(is_array($input) && preg_match('/\Asitecritter_mailbox_test_[0-9a-f]{12}\z/D', (string)($input['database'] ?? '')) === 1);
-    $child = mailboxRaceApp($dsn . ';dbname=' . $input['database'], $user, $password);
+    $mailRoot = sys_get_temp_dir() . '/' . $input['database'];
+    $child = mailboxRaceApp($dsn . ';dbname=' . $input['database'], $user, $password, $mailRoot);
     $pdo = $child->db()->pdo();
     $pdo->exec('SET SESSION innodb_lock_wait_timeout=8');
     echo (int)$pdo->query('SELECT CONNECTION_ID()')->fetchColumn() . "\n";
     flush();
+    if ($argv[1] === '--mailbox-provision-child') {
+        test_assert_true(is_dir($mailRoot) && !is_link($mailRoot));
+        $child->email()->handleMailboxProvision(['payload' => ['mailbox_id' => $input['mailbox']]]);
+        echo "DONE\n";
+        exit(0);
+    }
     try {
         $id = $child->email()->createMailbox((int)$input['customer'], (int)$input['service'], [
             'local_part'=>$input['local'], 'domain_id'=>$input['domain'], 'password'=>bin2hex(random_bytes(24)),
@@ -46,12 +54,12 @@ if (($argv[1] ?? '') === '--mailbox-seat-child') {
     exit(0);
 }
 
-/** @param array{customer:int,service:int,domain:int,actor:int,local:string} $scope
+/** @param array{customer:int,service:int,domain:int,actor:int,local:string}|array{mailbox:int} $scope
  * @return array{resource,resource,resource,int}
  */
-function startMailboxSeatChild(string $database, array $scope): array
+function startMailboxSeatChild(string $database, array $scope, bool $provision = false): array
 {
-    $child = proc_open([PHP_BINARY, __FILE__, '--mailbox-seat-child'], [0=>['pipe','r'], 1=>['pipe','w'], 2=>['pipe','w']], $pipes);
+    $child = proc_open([PHP_BINARY, __FILE__, $provision ? '--mailbox-provision-child' : '--mailbox-seat-child'], [0=>['pipe','r'], 1=>['pipe','w'], 2=>['pipe','w']], $pipes);
     test_assert_true(is_resource($child), 'Could not start competing mailbox request.');
     fwrite($pipes[0], json_encode(['database'=>$database]+$scope, JSON_THROW_ON_ERROR));
     fclose($pipes[0]);
@@ -85,12 +93,16 @@ $database='sitecritter_mailbox_test_'.bin2hex(random_bytes(6));
 $server->exec("CREATE DATABASE `$database` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
 $children=[];
 $gate=null;
+$mailRoot = sys_get_temp_dir() . '/' . $database;
+$createdMailRoot = false;
 try {
-    $fixture=mailboxRaceApp($dsn.';dbname='.$database,$user,$password);
+    test_assert_true(mkdir($mailRoot, 0700));
+    $createdMailRoot = true;
+    $fixture=mailboxRaceApp($dsn.';dbname='.$database,$user,$password,$mailRoot);
     $pdo=$fixture->db()->pdo();
     foreach (['001_initial.sql','002_operational_details.sql','003_hosting_foundation.sql','008_email_services.sql',
         '009_service_operations_and_notifications.sql','011_backup_restore_support.sql','012_subscription_billing.sql',
-        '013_service_hierarchy.sql','020_parent_cascade_hold.sql','057_product_billing_terms.sql'] as $file) {
+        '013_service_hierarchy.sql','020_parent_cascade_hold.sql','057_product_billing_terms.sql','100_mailbox_hold_restore_provenance.sql'] as $file) {
         $schema=file_get_contents(dirname(__DIR__,2).'/migrations/'.$file);
         test_assert_true(is_string($schema));
         $pdo->exec($schema);
@@ -166,11 +178,117 @@ try {
     test_assert_same(512,(int)$legacy->fetchColumn());
     test_assert_same(1024,(int)$pdo->query('SELECT quota_mb FROM mailboxes WHERE service_id=22')->fetchColumn());
     echo "[PASS] Legacy inbox creation retains its custom quota; existing purchased inbox remains unchanged\n";
+
+    $mailboxId = (int)$rows[0][0];
+    $payload = ['payload' => ['mailbox_id' => $mailboxId]];
+    $getMailbox = static function (int $id) use ($pdo): array {
+        $q = $pdo->prepare('SELECT * FROM mailboxes WHERE id=?');
+        $q->execute([$id]);
+        $row = $q->fetch(PDO::FETCH_ASSOC);
+        test_assert_true(is_array($row));
+        return $row;
+    };
+    $completed = static fn (): array => [
+        (int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='mailbox_provisioned'")->fetchColumn(),
+        (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE event_type='email.mailbox_provisioned'")->fetchColumn(),
+        (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='email.mailbox_provisioned'")->fetchColumn(),
+    ];
+
+    $gate->beginTransaction();
+    test_assert_same(12, (int)$gate->query('SELECT id FROM services WHERE id=12 FOR UPDATE')->fetchColumn());
+    $children['first'] = startMailboxSeatChild($database, ['mailbox' => $mailboxId], true);
+    $children['second'] = startMailboxSeatChild($database, ['mailbox' => $mailboxId], true);
+    $blocked = 0;
+    for ($i = 0; $i < 27; $i++) {
+        $pending->execute([$children['first'][3], $children['second'][3]]);
+        $blocked = (int)$pending->fetchColumn();
+        $pending->closeCursor();
+        if ($blocked === 2) { break; }
+        usleep(150000);
+    }
+    test_assert_same(2, $blocked, 'Both workers must attempt to provision the same queued mailbox concurrently.');
+    $gate->commit();
+    foreach (array_keys($children) as $key) {
+        $child = $children[$key]; unset($children[$key]);
+        test_assert_same('DONE', finishMailboxSeatChild($child));
+    }
+    test_assert_same([1, 1, 1], $completed());
+    $row = $getMailbox($mailboxId);
+    test_assert_same('active', $row['status']);
+    test_assert_true(!empty($row['provisioned_at']));
+    test_assert_true(is_dir($row['mailbox_path'] . '/Maildir/new'));
+    echo "[PASS] Concurrent mailbox provisioning creates one ready event, notification, and audit\n";
+
+    $fixture->email()->updateMailboxStatus(1, 12, $mailboxId, 'suspended', 101);
+    $fixture->email()->applyServiceHold(12, true);
+    $paused = $getMailbox($mailboxId);
+    test_assert_same(0, (int)$paused['restore_after_service_hold']);
+    $metadataPath = $paused['mailbox_path'] . '/mailbox.json';
+    $metadata = file_get_contents($metadataPath);
+    $fixture->email()->handleMailboxProvision($payload);
+    test_assert_same($paused, $getMailbox($mailboxId));
+    test_assert_same($metadata, file_get_contents($metadataPath));
+    $fixture->email()->applyServiceHold(12, false);
+    test_assert_same('suspended', $getMailbox($mailboxId)['status']);
+    $change = $pdo->prepare("UPDATE mailboxes SET status='failed', last_error='Storage review' WHERE id=?");
+    $change->execute([$mailboxId]);
+    $drifted = $getMailbox($mailboxId);
+    $fixture->email()->handleMailboxProvision($payload);
+    test_assert_same($drifted, $getMailbox($mailboxId));
+    test_assert_same([1, 1, 1], $completed());
+    echo "[PASS] Completed provisioning replay preserves customer pause, hold provenance and later storage failure\n";
+
+    $fixture->email()->applyServiceHold(23, true);
+    $legacyJob = ['payload' => ['mailbox_id' => $legacyId]];
+    $pdo->exec("CREATE TRIGGER reject_provision_audit BEFORE INSERT ON audit_logs FOR EACH ROW
+        BEGIN IF NEW.action='email.mailbox_provisioned' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic audit failure'; END IF; END");
+    test_assert_throws(fn () => $fixture->email()->handleMailboxProvision($legacyJob), PDOException::class, 'synthetic audit failure');
+    $failed = $getMailbox($legacyId);
+    test_assert_same('failed', $failed['status']);
+    test_assert_same(null, $failed['provisioned_at']);
+    test_assert_same([1, 1, 1], $completed());
+    $pdo->exec('DROP TRIGGER reject_provision_audit');
+    $fixture->email()->handleMailboxProvision($legacyJob);
+    $held = $getMailbox($legacyId);
+    test_assert_same('suspended', $held['status']);
+    test_assert_same(1, (int)$held['restore_after_service_hold']);
+    $fixture->email()->applyServiceHold(23, false);
+    test_assert_same('active', $getMailbox($legacyId)['status']);
+    test_assert_same([2, 2, 2], $completed());
+    echo "[PASS] First provisioning rolls back on audit failure; retry respects the service hold and can release it\n";
+
+    $otherMailbox = (int)$rows[1][0];
+    $savedOther = $getMailbox($otherMailbox);
+    $setIdentity = $pdo->prepare('UPDATE mailboxes SET email_address=? WHERE id=?');
+    $setIdentity->execute(['unrelated@beta.example', $otherMailbox]);
+    $otherJob = ['payload' => ['mailbox_id' => $otherMailbox]];
+    test_assert_throws(fn () => $fixture->email()->handleMailboxProvision($otherJob), RuntimeException::class, 'valid saved address');
+    $refused = $getMailbox($otherMailbox);
+    test_assert_same('failed', $refused['status']);
+    test_assert_same(null, $refused['mailbox_path']);
+    test_assert_same(null, $refused['provisioned_at']);
+    test_assert_same(false, is_dir($mailRoot . '/service-22'));
+    test_assert_same([2, 2, 2], $completed());
+    $setIdentity->execute([$savedOther['email_address'], $otherMailbox]);
+    $fixture->email()->handleMailboxProvision($otherJob);
+    test_assert_same('active', $getMailbox($otherMailbox)['status']);
+    test_assert_same([3, 3, 3], $completed());
+    echo "[PASS] Stored address must match the intended mailbox before local storage is created\n";
 } finally {
     if ($gate instanceof PDO && $gate->inTransaction()) { $gate->rollBack(); }
     foreach ($children as [$process,$out,$err]) {
         proc_terminate($process);
         fclose($out); fclose($err); proc_close($process);
+    }
+    if ($createdMailRoot) {
+        $files = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($mailRoot, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($files as $file) {
+            if ($file->isDir() && !$file->isLink()) { rmdir($file->getPathname()); }
+            else { unlink($file->getPathname()); }
+        }
+        rmdir($mailRoot);
     }
     $server->exec("DROP DATABASE `$database`");
 }

@@ -58,6 +58,31 @@ if (($argv[1] ?? '') === '--order-email-addon') {
     exit(0);
 }
 
+function settlement_overdue_transition(Application $app, int $invoice): void
+{
+    // Execute the real transition on an invoice ID already observed by a sweep.
+    // This fixes the timing of selection without any application test hooks.
+    $billing = $app->billing();
+    (new ReflectionMethod($billing, 'markOneInvoiceOverdue'))->invoke($billing, $app->db()->pdo(), 'mysql', $invoice);
+}
+
+if (($argv[1] ?? '') === '--collections-worker') {
+    $input = json_decode((string) stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+    $app = settlement_app($input['dsn'], $user, $password);
+    $pdo = $app->db()->pdo();
+    $pdo->exec('SET SESSION innodb_lock_wait_timeout=5');
+    echo 'READY ' . $pdo->query('SELECT CONNECTION_ID()')->fetchColumn() . "\n";
+    fflush(STDOUT);
+    try {
+        settlement_overdue_transition($app, $input['invoice']);
+        echo "DONE\n";
+    } catch (PDOException $error) {
+        if (($error->errorInfo[1] ?? null) !== 1020 || $pdo->inTransaction()) { throw $error; }
+        echo "RETRY\n";
+    }
+    exit(0);
+}
+
 if (($argv[1] ?? '') === '--worker') {
     $input = json_decode((string) stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
     $app = settlement_app($input['dsn'], $user, $password);
@@ -664,6 +689,92 @@ try {
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM mailboxes WHERE service_id='.(int)$email['email_id'])->fetchColumn());
     echo "[PASS] A paused parent refuses child purchase; resumed parent admits exactly two billed inbox seats after signed replay\n";
 
+    $prepareDue = static function () use ($app, $pdo): array {
+        $invoice = $app->billing()->createOrderFromPlan(1, 1, null);
+        $lookup = $pdo->prepare('SELECT i.order_id,oi.service_id FROM invoices i JOIN order_items oi ON oi.order_id=i.order_id WHERE i.id=?');
+        $lookup->execute([$invoice]); $ids = $lookup->fetch(PDO::FETCH_ASSOC);
+        test_assert_true(is_array($ids));
+        $pdo->prepare('UPDATE invoices SET due_at=DATE_SUB(NOW(), INTERVAL 1 MINUTE) WHERE id=?')->execute([$invoice]);
+        return [$invoice, (int) $ids['order_id'], (int) $ids['service_id']];
+    };
+    $overdueNoticeCount = static function (int $invoice) use ($pdo): int {
+        $q = $pdo->prepare("SELECT COUNT(*) FROM notifications WHERE event_type='billing.invoice_overdue'
+            AND JSON_UNQUOTE(JSON_EXTRACT(context_json,'$.invoice_id')) = ?");
+        $q->execute([(string) $invoice]); return (int) $q->fetchColumn();
+    };
+    [$due, $order, $dueService] = $prepareDue();
+    settlement_deliver($app, $due, 1);
+    settlement_overdue_transition($app, $due);
+    test_assert_same('paid', $pdo->query("SELECT status FROM invoices WHERE id=$due")->fetchColumn());
+    test_assert_same('paid', $pdo->query("SELECT status FROM orders WHERE id=$order")->fetchColumn());
+    test_assert_true($pdo->query("SELECT billing_status FROM services WHERE id=$dueService")->fetchColumn() !== 'overdue');
+    test_assert_same(0, $overdueNoticeCount($due));
+    echo "[PASS] Signed payment wins over a previously selected overdue candidate without reversing settlement\n";
+
+    [$due, $order, $dueService] = $prepareDue();
+    $locker->beginTransaction();
+    $locker->query("SELECT id FROM invoices WHERE id=$due FOR UPDATE")->fetchColumn();
+    $collectors = [];
+    try {
+        for ($i=0; $i<2; $i++) {
+            $child = proc_open([PHP_BINARY, __FILE__, '--collections-worker'], [['pipe','r'], ['pipe','w'], ['pipe','w']], $pipes);
+            test_assert_true(is_resource($child));
+            $collectors[] = [$child, $pipes];
+            fwrite($pipes[0], json_encode(['dsn'=>$fixtureDsn,'invoice'=>$due], JSON_THROW_ON_ERROR)); fclose($pipes[0]);
+            stream_set_timeout($pipes[1], 7); stream_set_timeout($pipes[2], 7);
+            $line = fgets($pipes[1]);
+            test_assert_true(is_string($line) && preg_match('/^READY ([0-9]+)\n$/D',$line,$match)===1);
+            $watch = $server->prepare('SELECT INFO,TIME_MS FROM information_schema.PROCESSLIST WHERE ID=? AND DB=?');
+            $deadline = microtime(true)+3;
+            do {
+                $watch->execute([(int)$match[1],$database]);
+                $waiting = $watch->fetch(PDO::FETCH_ASSOC); $watch->closeCursor();
+                if (is_array($waiting) && (float) $waiting['TIME_MS']>=25 && str_contains((string) $waiting['INFO'],'FOR UPDATE')) { break; }
+                usleep(20000);
+            } while (microtime(true)<$deadline);
+            test_assert_true(is_array($waiting) && (float) $waiting['TIME_MS']>=25 && str_contains((string) $waiting['INFO'],'FOR UPDATE'));
+        }
+        $locker->rollBack();
+        foreach ($collectors as [$child,$pipes]) {
+            $state = trim((string) stream_get_contents($pipes[1]));
+            $error = (string) stream_get_contents($pipes[2]);
+            fclose($pipes[1]); fclose($pipes[2]);
+            test_assert_same(0,proc_close($child),$error);
+            test_assert_true(in_array($state,['DONE','RETRY'],true),$error);
+        }
+        settlement_overdue_transition($app, $due);
+        test_assert_same('overdue',$pdo->query("SELECT status FROM invoices WHERE id=$due")->fetchColumn());
+        test_assert_same('overdue',$pdo->query("SELECT status FROM orders WHERE id=$order")->fetchColumn());
+        test_assert_same(1,(int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE service_id=$dueService AND event_type='invoice_overdue'")->fetchColumn());
+        test_assert_same(1,$overdueNoticeCount($due));
+    } finally {
+        if ($locker->inTransaction()) { $locker->rollBack(); }
+        foreach ($collectors as [$child,$pipes]) {
+            foreach ($pipes as $pipe) { if (is_resource($pipe)) { fclose($pipe); } }
+            if (is_resource($child)) { proc_terminate($child); proc_close($child); }
+        }
+    }
+    echo "[PASS] Native concurrent collection attempts record one overdue transition and notification per service\n";
+
+    [$due, $order, $dueService] = $prepareDue();
+    $pdo->exec("CREATE TRIGGER reject_collection_notice BEFORE INSERT ON notifications
+        FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic collection storage failure'");
+    try {
+        test_assert_throws(static fn()=>settlement_overdue_transition($app,$due),PDOException::class);
+    } finally {
+        $pdo->exec('DROP TRIGGER reject_collection_notice');
+    }
+    test_assert_same('unpaid',$pdo->query("SELECT status FROM invoices WHERE id=$due")->fetchColumn());
+    test_assert_same('pending',$pdo->query("SELECT status FROM orders WHERE id=$order")->fetchColumn());
+    test_assert_true($pdo->query("SELECT billing_status FROM services WHERE id=$dueService")->fetchColumn()!=='overdue');
+    test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE service_id=$dueService AND event_type='invoice_overdue'")->fetchColumn());
+    test_assert_same(0,$overdueNoticeCount($due));
+    $pdo->exec("UPDATE order_items SET service_id=2 WHERE order_id=$order");
+    settlement_overdue_transition($app,$due);
+    test_assert_same('unpaid',$pdo->query("SELECT status FROM invoices WHERE id=$due")->fetchColumn());
+    test_assert_same(0,$overdueNoticeCount($due));
+    echo "[PASS] Overdue marking rolls back state and notices together and refuses a foreign order item\n";
+
     $unsupportedInvoice = $app->billing()->createOrderFromPlan(1, 1, null);
     $pdo->exec('ALTER TABLE payments DROP FOREIGN KEY fk_payments_invoice; ALTER TABLE payments ENGINE=MyISAM');
     test_assert_throws(static fn() => settlement_deliver($app, $unsupportedInvoice, 1), RuntimeException::class, 'InnoDB');
@@ -676,4 +787,4 @@ try {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE `' . $database . '`');
 }
-echo "Passed: 16; Failed: 0\n";
+echo "Passed: 21; Failed: 0\n";

@@ -34,7 +34,7 @@ function workspace_navigation_schema(PDO $pdo, object $fixture): void
         CREATE TABLE invoices (id INTEGER PRIMARY KEY,order_id INTEGER,customer_id INTEGER);
         CREATE TABLE orders (id INTEGER PRIMARY KEY,order_type TEXT);
         CREATE TABLE subscriptions (id INTEGER PRIMARY KEY,service_id INTEGER,customer_id INTEGER);
-        CREATE TABLE notifications (id INTEGER PRIMARY KEY,customer_id INTEGER);
+        CREATE TABLE notifications (id INTEGER PRIMARY KEY,customer_id INTEGER, status TEXT NOT NULL DEFAULT 'queued');
         INSERT INTO services (id,customer_id,plan_id,name,service_type,status,billing_status)
         VALUES (11,1,1,'Second synthetic website','website_hosting','active','paid'),
                (12,2,1,'Foreign synthetic website','website_hosting','active','paid');

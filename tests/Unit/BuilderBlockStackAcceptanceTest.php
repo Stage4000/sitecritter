@@ -75,6 +75,43 @@ return [
             test_assert_true(str_contains($published, '/forms/submit/20/' . $id));
         });
     },
+    'draft-only block content is kept privately and absent from preview then actual publication until explicitly included' => static function (): void {
+        with_builder_media_fixture(static function ($fixture): void {
+            $builder = $fixture->application()->builder();
+            $rows = [
+                ['type'=>'hero','heading'=>'Main visible heading','body'=>'Main visible body.'],
+                ['type'=>'cta','draft_only'=>true,'heading'=>'Synthetic tucked away heading','body'=>'Never publish this pending copy.',
+                    'button'=>['label'=>'Pending button','url'=>'https://fixture.invalid/draft-only-button']],
+                ['type'=>'features','heading'=>'Second visible heading','items'=>['A visible feature']],
+            ];
+            $input = ['title'=>'Hide one saved block','slug'=>'/held-block','content_mode'=>'blocks'];
+            $input['block_stack_json'] = json_encode($rows, JSON_THROW_ON_ERROR);
+            $id = $builder->createPage(1,10,$input,null);
+            $page = $builder->pageForCustomerService(1,10,$id);
+            test_assert_same(true, $page['block_stack'][1]['draft_only']);
+            test_assert_same('Synthetic tucked away heading', $page['block_stack'][1]['heading']);
+            test_assert_same(true, BuilderBlockStack::recover($input['block_stack_json'])[1]['draft_only']);
+            $builder->publishWebsite(1,10,null);
+            $preview = $builder->previewHtml(1,10,$id);
+            $published = $fixture->publishedHtml('held-block/index.html');
+            foreach ([$preview,$published] as $html) {
+                test_assert_true(str_contains($html,'Main visible heading') && str_contains($html,'Second visible heading'));
+                foreach (['Synthetic tucked away heading','pending copy','Pending button','draft-only-button'] as $notPublic) {
+                    test_assert_true(!str_contains($html,$notPublic),$notPublic);
+                }
+            }
+            $page = $builder->pageForCustomerService(1,10,$id);
+            test_assert_same(true, $page['block_stack'][1]['draft_only']);
+            $rows[1]['draft_only'] = false;
+            $input['block_stack_json'] = json_encode($rows,JSON_THROW_ON_ERROR);
+            $input['access_revision'] = (string) $page['page']['current_revision_id'];
+            $builder->saveDraft(1,10,$id,$input,null);
+            test_assert_true(str_contains($builder->previewHtml(1,10,$id),'Synthetic tucked away heading'));
+            test_assert_same($published,$fixture->publishedHtml('held-block/index.html'));
+            $builder->publishWebsite(1,10,null);
+            test_assert_true(str_contains($fixture->publishedHtml('held-block/index.html'),'Synthetic tucked away heading'));
+        });
+    },
     'block input is bounded allowlisted and request-local recovery preserves the submitted order' => static function (): void {
         $input = ['title' => 'Text', 'slug' => '/text', 'content_mode' => 'blocks'];
         foreach (['{}', '[null]', '[{"type":"html"}]', '[{"type":"form"},{"type":"form"}]',
@@ -82,7 +119,7 @@ return [
             '[{"type":"content","image_url":"//example.test/a.png"}]',
             '[{"type":"content","image_url":"https://platform.example.test/uploads/service-99/private.png"}]',
             '[{"type":"content","image_url":"/uploads/service-99/private.png"}]',
-            '[{"type":"form","enabled":"yes"}]'] as $json) {
+            '[{"type":"form","enabled":"yes"}]', '[{"type":"form","draft_only":true}]', '[{"type":"content","draft_only":"true"}]'] as $json) {
             test_assert_throws(static fn () => BuilderBlockStack::parse($json, [], 'https://platform.example.test'), BuilderPageValidationException::class);
         }
         test_assert_same(false, BuilderBlockStack::parse('[{"type":"form"}]', [], 'https://platform.example.test')[0]['enabled']);
@@ -102,6 +139,8 @@ return [
         test_assert_true(!BuilderBlockStack::hasPublicOnlyContent([$blocks[0]]));
         test_assert_true(!$quality->evaluatePage([], ['version' => 2, 'sections' => [$blocks[0]]])['publish_blocked']);
         test_assert_true($quality->evaluatePage([], ['version' => 2, 'sections' => []])['publish_blocked']);
+        $blocks[0]['draft_only'] = true;
+        test_assert_true($quality->evaluatePage([], ['version' => 2, 'sections' => [$blocks[0]]])['publish_blocked']);
         test_assert_true($quality->evaluatePage([], ['version' => 1, 'sections' => [$blocks[0]]])['publish_blocked']);
     },
 ];

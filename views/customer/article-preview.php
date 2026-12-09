@@ -3,7 +3,7 @@
 $articleBase = '/services/' . (int)$service['id'] . '/articles';
 $inboxBase = $articleBase . '?view=approvals';
 $approvalLabels = ['all'=>'All records','pending'=>'Pending records','needs_review'=>'Needs review',
-    'cancelled'=>'Cancelled or unavailable plan','selected'=>'Selection recorded'];
+    'cancelled'=>'Cancelled or unavailable plan','selected'=>'Selection recorded','due'=>'Time reached'];
 ?>
 <div class="site-workspace">
 <header class="site-module-header"><div><p class="site-module-eyebrow"><?= e($website['name']) ?></p><h1>Recorded release approvals</h1><p class="site-module-description">Review saved approval records and the drafts they refer to.</p></div></header>
@@ -23,10 +23,11 @@ Opening this page does not publish, create an approval, or run a job.</p>
 <p class="small mb-0" id="approval-topic-help">Use the spelling, accents and capitalization in the current saved draft.</p>
 </form>
 <nav class="article-actions" aria-label="Recorded approval states">
-<?php foreach ($counts as $state=>$count): ?><a class="site-link" href="<?= e($query->url((int)$service['id'],['state'=>$state,'after'=>null])) ?>"><?= e($approvalLabels[$state]) ?> (<?= (int)$count ?>)</a><?php endforeach; ?>
+<?php foreach ($counts + ['due'=>$dueCount] as $state=>$count): ?><a class="site-link" href="<?= e($query->url((int)$service['id'],['state'=>$state,'after'=>null])) ?>"><?= e($approvalLabels[$state]) ?> (<?= (int)$count ?>)</a><?php endforeach; ?>
 </nav>
 <p><?= (int)$total ?> matching records. Showing <?= count($entries) ?>, up to 50 per page, ordered by recorded UTC time and article.
 Counts use your title and topic filters before paging. Labels and topics come from current saved drafts.</p>
+<?php if ($query->state === 'due'): ?><p>These records are still pending and their recorded time has been reached. Processing and live publication are not confirmed.</p><?php endif; ?>
 <?php if ($entries === []): ?>
 <div class="article-notice site-empty-state"><p>No matching approval records are on this page. Choose another state, clear filters or return to the first page.</p>
 <p>A private time plan alone does not create a release approval. Open a saved draft preview to find the release review when it is available for this website.</p>

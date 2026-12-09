@@ -25,7 +25,7 @@ for (const width of [390, 1280]) {
             if (/^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) {
                 return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
             }
-            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32', '/services/33', '/services/34'].includes(url.pathname));
+            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32', '/services/33', '/services/34', '/services/35', '/services/36'].includes(url.pathname));
             requests++;
             const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1), url.searchParams.get('backup_reference') || ''], { encoding: 'utf8' });
             assert.equal(result.status, 0, result.stderr);
@@ -162,6 +162,20 @@ for (const width of [390, 1280]) {
         assert.equal(await page.locator('[id^="backup-record-"]').count(), 1, 'Exact lookup excludes the earlier copy and newly arrived records.');
         assert.equal(requests, beforeBackup + 1, 'The link makes only one GET to saved history.');
 
+        await page.goto('https://health.example.test/services/34');
+        await openLaunchChecklist();
+        const olderCopy = failedBackup.getByRole('link', { name: 'Review earlier completed backup #1', exact: true });
+        assert.match(await failedBackup.innerText(), /not proof that the backup can be restored/);
+        await olderCopy.focus();
+        assert.equal(await olderCopy.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+        assert.ok((await olderCopy.boundingBox()).height >= 44);
+        const beforeOlder = requests;
+        await Promise.all([page.waitForURL('**/34?backup_reference=1#backup-record-1'), page.keyboard.press('Enter')]);
+        await page.locator('#backup-record-1:focus').waitFor();
+        assert.match(await page.locator('#backup-record-1').innerText(), /Completed/);
+        assert.equal(await page.locator('[id^="backup-record-"]').count(), 1);
+        assert.equal(requests, beforeOlder + 1, 'The earlier backup link makes only one GET to saved history.');
+
         for (const [id, stale] of [[28, false], [29, true]]) {
             await page.goto('https://health.example.test/services/'+id);
             await openLaunchChecklist();
@@ -175,6 +189,24 @@ for (const width of [390, 1280]) {
             assert.equal(await panel.getByRole('link', {name:'Check website connection'}).getAttribute('href'), '/services/'+id+'/connection');
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         }
+        for (const id of [35,36]) {
+            await page.goto('https://health.example.test/services/'+id);
+            await openLaunchChecklist();
+            const observation=panel.getByRole('region',{name:'Last saved connection check'});
+            assert.equal(await observation.locator('time').last().getAttribute('datetime'),'2026-12-07T12:00:00Z');
+            assert.match(await observation.innerText(),/does not confirm which certificate visitors get now/);
+            assert.equal(await observation.getByText('Review HTTPS now.',{exact:true}).count(), id===35 ? 1 : 0);
+            if(id===35) {
+                const check=observation.getByRole('link',{name:'Check website connection again'});
+                await check.focus();
+                assert.ok((await check.boundingBox()).height>=44);
+                assert.equal(await check.getAttribute('href'),'/services/35/connection');
+            } else {
+                assert.match(await observation.innerText(),/over 15 minutes old/);
+            }
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+        }
+
         await page.goto('https://health.example.test/services/28#site-health');
         await panel.waitFor({state:'visible'});
         for (const [id, expectedPriority] of [[30, 'Website connection'], [31, null], [32, 'Publish state']]) {
@@ -397,5 +429,50 @@ for (const width of [320, 1280]) {
         assert.equal(await pages.evaluate(el => el === document.activeElement), true);
         assert.equal(await pages.getByRole('link', { name: 'Create your first page', exact: true }).getAttribute('href'), '/services/10/builder/pages/create');
         assert.deepEqual(documents, ['/services/10', '/services/10/builder']);
+    });
+}
+
+for (const width of [320, 1280]) {
+    test(`custom-site operations opens the authorized connection screen by keyboard at ${width}px`, async t => {
+        const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+        t.after(() => browser.close());
+        const page = await browser.newPage({ viewport: { width, height: 840 }, javaScriptEnabled: false });
+        const origin = 'https://health.example.test';
+        const trail = [];
+        await page.route('**/*', async route => {
+            const request = route.request();
+            const url = new URL(request.url());
+            assert.equal(url.origin, origin);
+            assert.equal(request.method(), 'GET');
+            trail.push(url.pathname);
+            if (url.pathname === '/services/51/connection') {
+                return route.fulfill({ contentType: 'text/html', body: '<main><h1>Website connection</h1></main>' });
+            }
+            assert.equal(url.pathname, '/services/51');
+            const mode = url.searchParams.get('fixture') ?? 'owner';
+            const code = `$mode=$argv[1]; $primaryTlsDomain=$mode==="missing" ? null : ["id"=>2]; $service=["id"=>51,
+                "connection_workspace_available"=>$mode!=="restricted", "parent_hold_service_id"=>$mode==="held" ? 7 : null];
+                require $argv[2];`;
+            const php = spawnSync(process.env.PHP_BINARY || 'php', ['-r', code, mode,
+                fileURLToPath(new URL('../../views/customer/partials/custom-website-operations.php', import.meta.url))], { encoding: 'utf8' });
+            assert.equal(php.status, 0, php.stderr);
+            assert.equal(php.stderr, '');
+            return route.fulfill({ contentType:'text/html', body:`<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}${appCss}${panelCss}</style><main>${php.stdout}</main></html>` });
+        });
+        await page.goto(origin+'/services/51');
+        const link = page.getByRole('link', {name:'Check public website access',exact:true});
+        assert.equal(await link.getAttribute('href'),'/services/51/connection');
+        assert.ok((await link.boundingBox()).height >= 44);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        assert.deepEqual(trail, ['/services/51']);
+        await link.focus();
+        await Promise.all([page.waitForURL(origin+'/services/51/connection'),page.keyboard.press('Enter')]);
+        assert.equal(await page.getByRole('heading',{name:'Website connection'}).count(),1);
+        assert.deepEqual(trail, ['/services/51','/services/51/connection']);
+        for (const mode of ['restricted','held','missing']) {
+            await page.goto(origin + '/services/51?fixture=' + mode);
+            assert.equal(await link.count(),0);
+            assert.equal(await page.getByRole('link',{name:'Review backup coverage'}).count(),1);
+        }
     });
 }

@@ -21,6 +21,10 @@ try {
             $fixture->actor = 1;
             $fixture->publish(range(200, 225)); // Disposable, synthetic publication only.
         }
+        if (isset($input['fontPair'])) {
+            $fixture->pdo->prepare('UPDATE websites SET theme_json=? WHERE id=20')
+                ->execute([json_encode(['accent' => '#abc', 'font_pair' => $input['fontPair']], JSON_THROW_ON_ERROR)]);
+        }
         if (isset($input['privateEdit'])) {
             $fixture->pdo->prepare('UPDATE forum_threads SET title=?,body_text=?,revision=revision+1 WHERE id=100')
                 ->execute([$input['privateEdit']['title'],$input['privateEdit']['body']]);
