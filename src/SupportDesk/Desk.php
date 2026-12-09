@@ -338,6 +338,30 @@ final class Desk
     public function inbox(int $workspace, Actor $actor, int $before = PHP_INT_MAX, string $status = '', string $search = '', string $assignment = '', string $reading = '',
         string $order = '', ?int $beforeActivity = null): array
     {
+        return $this->inboxRows($workspace, $actor, $before, $status, $search, $assignment, $reading, $order, $beforeActivity, false);
+    }
+
+    /** @return array{tickets: list<array<mixed>>, next: array{before: int, before_activity?: int}|null} */
+    public function inboxPage(int $workspace, Actor $actor, int $before = PHP_INT_MAX, string $status = '', string $search = '',
+        string $assignment = '', string $reading = '', string $order = '', ?int $beforeActivity = null): array
+    {
+        $tickets = $this->inboxRows($workspace, $actor, $before, $status, $search, $assignment, $reading, $order, $beforeActivity, true);
+        $next = null;
+        if (count($tickets) > 100) {
+            array_pop($tickets);
+            $last = $tickets[99];
+            $next = ['before' => (int) $last['id']];
+            if ($order === 'activity') {
+                $next['before_activity'] = (int) $last['updated_at'];
+            }
+        }
+        return ['tickets' => $tickets, 'next' => $next];
+    }
+
+    /** @return list<array<mixed>> */
+    private function inboxRows(int $workspace, Actor $actor, int $before, string $status, string $search, string $assignment, string $reading,
+        string $order, ?int $beforeActivity, bool $lookAhead): array
+    {
         if ($actor->kind !== 'agent') { throw new SupportError('Agent required.',403); }
         $this->member($workspace,$actor->userId);
         if (!in_array($status, ['', 'open', 'pending', 'resolved'], true)) { throw new SupportError('Choose a valid ticket status.'); }
@@ -388,7 +412,7 @@ final class Desk
             FROM support_conversations c WHERE c.workspace_id=?' . $cursorFilter . ($status !== '' ? ' AND c.status=?' : '') . $searchFilter . $assignmentFilter;
         // Filter the same actor-scoped count before pagination, on both SQLite and MySQL.
         if ($reading !== '') { $sql = 'SELECT * FROM (' . $sql . ') support_inbox WHERE unread' . ($reading === 'unread' ? '>0' : '=0'); }
-        $s = $this->db->prepare($sql . ($activityOrder ? ' ORDER BY updated_at DESC, id DESC' : ' ORDER BY id DESC') . ' LIMIT 100');
+        $s = $this->db->prepare($sql . ($activityOrder ? ' ORDER BY updated_at DESC, id DESC' : ' ORDER BY id DESC') . ($lookAhead ? ' LIMIT 101' : ' LIMIT 100'));
         $s->execute($parameters); return array_values($s->fetchAll(PDO::FETCH_ASSOC));
     }
 
