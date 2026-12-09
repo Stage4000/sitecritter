@@ -3,7 +3,7 @@
     if (!form || !window.fetch || !window.FormData || !window.AbortController || !Object.fromEntries || !Element.prototype.replaceChildren) return;
     let initial;
     try { initial = JSON.parse(form.dataset.settingsSnapshot); } catch { return; }
-    const fields = ['website_name', 'accent_color', 'font_pair', 'footer_text', 'default_seo_title', 'default_seo_description', 'business_name', 'business_phone', 'business_email', 'business_address', 'social_links'];
+    const fields = ['website_name', 'accent_color', 'font_pair', 'content_language', 'footer_text', 'default_seo_title', 'default_seo_description', 'business_name', 'business_phone', 'business_email', 'business_address', 'social_links'];
     const roles = ['display','heading','subheading','body','small'];
     const styleFields = roles.flatMap(role => ['text_' + role + '_family', 'text_' + role + '_size']);
     if (styleFields.every(field => form.elements.namedItem(field))) fields.push(...styleFields);
@@ -15,7 +15,9 @@
     const feedback = document.getElementById('builder-settings-feedback');
     const comparison = document.getElementById('builder-settings-comparison');
     if (!identity || !version || !button || !status || !feedback || !comparison || fields.some(field => !controls[field]) || !/^[a-f0-9]{64}$/.test(version.value)) return;
+    const supportedLanguages = new Set(Array.from(controls.content_language.options, option => option.value).filter(Boolean));
     const validValues = value => value && ['original', 'modern', 'editorial', 'humanist'].includes(value.font_pair) && fields.every(field => typeof value[field] === 'string' && value[field].length <= 65536)
+        && supportedLanguages.has(value.content_language)
         && styleFields.filter(field => fields.includes(field)).every(field => Array.from(controls[field].options).some(option => option.value === value[field])
             || (field.endsWith('_family') && /^google-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value[field]) && value[field].length <= 107));
     if (!validValues(initial.values)) return;
@@ -50,13 +52,13 @@
         pending = true; button.disabled = true; form.setAttribute('aria-busy', 'true');
         feedback.hidden = true; comparison.hidden = true;
         const serverErrors = document.getElementById('builder-settings-errors'); if (serverErrors) serverErrors.hidden = true;
-        for (const id of ['settings-name-error', 'settings-font-error']) {
+        for (const id of ['settings-name-error', 'settings-font-error', 'settings-language-error']) {
             const nativeError = document.getElementById(id);
             if (nativeError) { nativeError.hidden = true; nativeError.classList.remove('d-block'); }
         }
         for (const field of fields) {
             controls[field].removeAttribute('aria-invalid');
-            const descriptions = (controls[field].getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && !['settings-name-error', 'settings-font-error', feedback.id].includes(id));
+            const descriptions = (controls[field].getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && !['settings-name-error', 'settings-font-error', 'settings-language-error', feedback.id].includes(id));
             if (descriptions.length) controls[field].setAttribute('aria-describedby', descriptions.join(' ')); else controls[field].removeAttribute('aria-describedby');
         }
         status.textContent = 'Saving settings…';

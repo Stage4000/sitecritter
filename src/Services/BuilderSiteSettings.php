@@ -6,6 +6,22 @@ namespace App\Services;
 
 class BuilderSiteSettings
 {
+    /** @return array<string,string> Canonical language tags supported for authored Builder documents. */
+    public static function documentLanguages(): array
+    {
+        return [
+            'en'=>'English','en-GB'=>'English (United Kingdom)','es'=>'Spanish','es-MX'=>'Spanish (Mexico)',
+            'fr'=>'French','fr-CA'=>'French (Canada)','de'=>'German','it'=>'Italian','nl'=>'Dutch',
+            'pt'=>'Portuguese','pt-BR'=>'Portuguese (Brazil)','pl'=>'Polish','ja'=>'Japanese','ko'=>'Korean',
+            'zh-Hans'=>'Chinese (Simplified)','zh-Hant'=>'Chinese (Traditional)','vi'=>'Vietnamese',
+        ];
+    }
+
+    public static function documentLanguage(mixed $value): ?string
+    {
+        return is_string($value) && isset(self::documentLanguages()[$value]) ? $value : null;
+    }
+
     public static function accentColor(mixed $value): ?string
     {
         return is_string($value) && preg_match('/\A#(?:[0-9a-f]{3}|[0-9a-f]{6})\z/i', $value) === 1 ? $value : null;
@@ -19,6 +35,7 @@ class BuilderSiteSettings
         return [
             'accent' => '#0d6efd',
             'font_pair' => 'original',
+            'content_language' => 'en',
             'footer_text' => '',
             'default_seo_title' => '',
             'default_seo_description' => '',
@@ -50,6 +67,10 @@ class BuilderSiteSettings
         foreach ($this->defaults() as $key => $default) {
             if ($key === 'font_pair') {
                 $normalized[$key] = BuilderTypography::normalize($settings[$key] ?? $default);
+                continue;
+            }
+            if ($key === 'content_language') {
+                $normalized[$key] = self::documentLanguage($settings[$key] ?? null) ?? 'en';
                 continue;
             }
             if ($key === 'social_links') {
@@ -89,6 +110,10 @@ class BuilderSiteSettings
         if (!BuilderTypography::valid($fontPair)) {
             throw new \RuntimeException('Choose one of the available typography styles.');
         }
+        $language = self::documentLanguage(array_key_exists('content_language',$input) ? $input['content_language'] : $current['content_language']);
+        if ($language === null) {
+            throw new \RuntimeException('Choose one of the listed website content languages.');
+        }
         $websiteName = trim((string) ($input['website_name'] ?? ''));
         $businessName = trim((string) ($input['business_name'] ?? ''));
 
@@ -103,6 +128,7 @@ class BuilderSiteSettings
         return [
             'accent' => trim((string) ($input['accent_color'] ?? $current['accent'])) ?: $current['accent'],
             'font_pair' => $fontPair,
+            'content_language' => $language,
             'footer_text' => trim((string) ($input['footer_text'] ?? $current['footer_text'])),
             'default_seo_title' => trim((string) ($input['default_seo_title'] ?? $current['default_seo_title'])),
             'default_seo_description' => trim((string) ($input['default_seo_description'] ?? $current['default_seo_description'])),

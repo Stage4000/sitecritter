@@ -266,3 +266,44 @@ test('one searchable catalog assigns an installed font to the active role withou
  assert.equal(responses.at(-1).state.events,1);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+test('a 320px keyboard owner chooses saved Builder content language without translating the panel',async t=>{
+ const {page,fixture,posts}=await environment(t,{width:320,theme:'dark',javascript:false});
+ await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ const select=page.getByLabel('Website content language',{exact:true});
+ assert.equal(await select.inputValue(),'en');
+ assert.equal(await page.locator('html').getAttribute('lang'),'en');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.ok((await select.boundingBox()).height>=44);
+ const before=await page.locator('[name=settings_version]').inputValue();
+ await select.press('End');
+ assert.equal(await select.inputValue(),'vi');
+ await page.locator('#builder-site-settings button[type=submit]').press('Enter');
+ await page.waitForFunction(version=>document.querySelector('[name=settings_version]').value!==version, before);
+ assert.equal(posts.length,1);assert.equal(posts[0].content_language,'vi');
+ assert.equal(await select.inputValue(),'vi');
+ assert.equal(await page.locator('html').getAttribute('lang'),'en');
+ const preview=await fixture({control:'page-preview'});
+ assert.match(preview.html,/<html lang="vi">/);
+ assert.match(preview.html,/Preview mode/);
+});
+
+test('inline settings reject an unrecognized content language and never acknowledge an unknown language receipt',async t=>{
+ const {page,fixture,responses,posts}=await environment(t,{intercept:(route,r,form,count)=>{
+  if(count!==2)return deliver(route,r);
+  const result=JSON.parse(r.body);result.snapshot.values.content_language='zz-malformed';
+  return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(result)});
+ }});
+ const select=page.getByLabel('Website content language',{exact:true});
+ const revision=await page.locator('[name=settings_version]').inputValue();
+ await select.evaluate(el=>el.add(new Option('Not supported','zz-malformed')));
+ await select.selectOption('zz-malformed');await save(page);await waitStatus(page,'settings edits are unsaved');
+ assert.equal(responses.at(-1).status,422);
+ assert.equal(responses.at(-1).state.events,0);
+ assert.equal(await select.getAttribute('aria-invalid'),'true');
+ await select.selectOption('fr-CA');await save(page);await waitStatus(page,'Save unconfirmed');
+ assert.equal(await select.inputValue(),'fr-CA');
+ assert.equal(await page.locator('[name=settings_version]').inputValue(),revision);
+ assert.equal(posts.length,2);
+ assert.match((await fixture({control:'page-preview'})).html,/<html lang="fr-CA">/);
+});
