@@ -42,6 +42,12 @@ $usageBack = $mediaBase . ($usageQuery === [] ? '' : '?' . http_build_query($usa
                 <li class="text-break">
                     <a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $usedOn['id'] ?>">Edit <?= e($usedOn['title']) ?></a>
                     <span>(<?= e($usedOn['route']) ?>): <?= (int) $usedOn['uses'] ?> <?= $usedOn['uses'] === 1 ? 'use' : 'uses' ?></span>
+                    <ul class="mb-2">
+                        <?php foreach ($usedOn['blocks'] as $block): ?>
+                            <li>Block <?= (int) $block['position'] ?>: <?= e($block['label']) ?> · <?= (int) $block['uses'] ?> <?= $block['uses'] === 1 ? 'use' : 'uses' ?><?= $block['draft_only'] ? ' · Draft only' : '' ?></li>
+                        <?php endforeach; ?>
+                        <?php if ($usedOn['more_blocks'] > 0): ?><li><?= (int) $usedOn['more_blocks'] ?> more <?= $usedOn['more_blocks'] === 1 ? 'block uses' : 'blocks use' ?> this photo. Open the page to see all blocks.</li><?php endif; ?>
+                    </ul>
                 </li>
             <?php endforeach; ?></ul>
         <?php endif; ?>

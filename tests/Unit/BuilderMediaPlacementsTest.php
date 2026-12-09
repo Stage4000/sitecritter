@@ -56,7 +56,12 @@ return [
             $before=$fixture->state();
             $report=(new BuilderMediaPlacements($app))->inspect(1,10,7,$image['id']);
             test_assert_same(['image_id'=>$image['id'],'image_name'=>'Shared image.png','pages'=>[
-                ['id'=>$home,'title'=>'Home','route'=>'/','uses'=>4]],
+                ['id'=>$home,'title'=>'Home','route'=>'/','uses'=>4,'blocks'=>[
+                    ['position'=>1,'label'=>'Hero','uses'=>1,'draft_only'=>false],
+                    ['position'=>2,'label'=>'Gallery','uses'=>1,'draft_only'=>true],
+                    ['position'=>3,'label'=>'Text','uses'=>1,'draft_only'=>false],
+                    ['position'=>4,'label'=>'Service cards','uses'=>1,'draft_only'=>false],
+                ],'more_blocks'=>0]],
                 'excluded'=>1,'unavailable'=>1,'truncated'=>false],$report);
             foreach (['private-member','Private member','malformed-private','Malformed private','Private warning',$path] as $excluded) {
                 test_assert_true(!str_contains(json_encode($report,JSON_THROW_ON_ERROR),$excluded));
@@ -69,6 +74,23 @@ return [
             }
             test_assert_throws(static fn()=>$service->inspect(2,10,8,$image['id']),DomainException::class);
             test_assert_throws(static fn()=>$service->inspect(1,10,9,$image['id']),DomainException::class);
+            test_assert_same($before,$fixture->state());
+        } finally { $fixture->cleanup(); }
+    },
+    'Builder image placement breakdown preserves totals while capping block rows' => static function ():void {
+        $fixture=media_placement_fixture(getenv('SITECRITTER_BUILDER_MEDIA_USAGE_MYSQL')==='1');
+        try {
+            $pdo=$fixture->source->db()->pdo();
+            $image=$fixture->seed(10,'Repeated local image.png');
+            $sections=[['type'=>'cta','body'=>'Image name mentioned in text']];
+            for($i=0;$i<10;++$i){$sections[]=['type'=>'gallery','items'=>[$image['public_path'],$image['public_path']]];}
+            media_placement_write_revision($pdo,$fixture->builder->homePageId,['version'=>2,'sections'=>$sections]);
+            $before=$fixture->state();
+            $report=(new BuilderMediaPlacements($fixture->source))->inspect(1,10,7,$image['id']);
+            test_assert_same(20,$report['pages'][0]['uses']);
+            test_assert_same(2,$report['pages'][0]['more_blocks']);
+            test_assert_same(range(2,9),array_column($report['pages'][0]['blocks'],'position'));
+            test_assert_same(array_fill(0,8,2),array_column($report['pages'][0]['blocks'],'uses'));
             test_assert_same($before,$fixture->state());
         } finally { $fixture->cleanup(); }
     },

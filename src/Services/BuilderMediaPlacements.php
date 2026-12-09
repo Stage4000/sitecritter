@@ -15,6 +15,10 @@ use Throwable;
  * This cannot prove that an image is safe to remove from other content or live releases.
  *
  * @psalm-api Private read-only boundary used by the authenticated Media route.
+ * @psalm-type BlockUse = array{position:int,label:string,uses:int,draft_only:bool}
+ * @psalm-type PageUse = array{id:int,title:string,route:string,uses:int,blocks:list<BlockUse>,more_blocks:int}
+ * @phpstan-type BlockUse array{position:int,label:string,uses:int,draft_only:bool}
+ * @phpstan-type PageUse array{id:int,title:string,route:string,uses:int,blocks:list<BlockUse>,more_blocks:int}
  */
 final class BuilderMediaPlacements
 {
@@ -22,10 +26,12 @@ final class BuilderMediaPlacements
     private const MAX_PAGES = 100;
     /** @var int */
     private const MAX_SCHEMA_BYTES = 262144;
+    /** @var int */
+    private const MAX_VISIBLE_BLOCK_USES = 8;
 
     public function __construct(private readonly Application $app) {}
 
-    /** @return array{image_id:int,image_name:string,pages:list<array{id:int,title:string,route:string,uses:int}>,excluded:int,unavailable:int,truncated:bool} */
+    /** @return array{image_id:int,image_name:string,pages:list<PageUse>,excluded:int,unavailable:int,truncated:bool} */
     public function inspect(int $customer, int $service, int $actor, int $asset): array
     {
         $pdo = $this->app->db()->pdo();
@@ -74,7 +80,7 @@ final class BuilderMediaPlacements
         return ['site'=>$site,'path'=>$image['public_path'],'name'=>trim($name) !== '' && strlen($name) <= 255 ? $name : 'Website image'];
     }
 
-    /** @return array{pages:list<array{id:int,title:string,route:string,uses:int}>,excluded:int,unavailable:int,truncated:bool} */
+    /** @return array{pages:list<PageUse>,excluded:int,unavailable:int,truncated:bool} */
     private static function inspectCurrent(PDO $pdo, int $site, string $path, string $origin, bool $mysql): array
     {
         $length = $mysql ? 'OCTET_LENGTH(r.content_json)' : 'LENGTH(CAST(r.content_json AS BLOB))';
@@ -89,20 +95,23 @@ final class BuilderMediaPlacements
         $truncated = false;
         while (is_array($row=$query->fetch(PDO::FETCH_ASSOC))) {
             if (++$seen > self::MAX_PAGES) { $truncated=true;break; }
-            $uses = self::placementCount($row['schema_json'] ?? null,$aliases);
-            if ($uses === 'protected') { ++$excluded;continue; }
+            $placement = self::placements($row['schema_json'] ?? null,$aliases);
+            if ($placement === 'protected') { ++$excluded;continue; }
             $id=filter_var($row['id'] ?? null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
-            if (!is_int($uses) || $id === false || !is_string($row['title'] ?? null) || !is_string($row['slug'] ?? null)) {
+            if ($placement === null || $id === false || !is_string($row['title'] ?? null) || !is_string($row['slug'] ?? null)) {
                 ++$unavailable;continue;
             }
-            if ($uses > 0) { $pages[]=['id'=>$id,'title'=>$row['title'],'route'=>$row['slug'],'uses'=>$uses]; }
+            if ($placement['uses'] > 0) { $pages[]=['id'=>$id,'title'=>$row['title'],'route'=>$row['slug']] + $placement; }
         }
         $query->closeCursor();
         return ['pages'=>$pages,'excluded'=>$excluded,'unavailable'=>$unavailable,'truncated'=>$truncated];
     }
 
-    /** @param list<string> $aliases @return int|'protected'|null */
-    private static function placementCount(mixed $raw, array $aliases): int|string|null
+    /**
+     * @param list<string> $aliases
+     * @return array{uses:int,blocks:list<BlockUse>,more_blocks:int}|'protected'|null
+     */
+    private static function placements(mixed $raw, array $aliases): array|string|null
     {
         if (!is_string($raw) || $raw === '' || strlen($raw) > self::MAX_SCHEMA_BYTES) { return null; }
         try {
@@ -117,14 +126,24 @@ final class BuilderMediaPlacements
         } catch (JsonException|RuntimeException) { return null; }
         if ((array_key_exists('version',$schema) && !in_array($schema['version'],[1,2],true))
             || !is_array($schema['sections'] ?? null) || !array_is_list($schema['sections'])) { return null; }
-        $uses=0;
+        $uses=0; $blocks=[]; $more=0; $position=0;
         foreach ($schema['sections'] as $section) {
+            ++$position;
             if (!$section instanceof stdClass) { return null; }
             $urls=self::sectionImages($section);
             if ($urls === null) { return null; }
-            foreach ($urls as $url) { if (in_array($url,$aliases,true)) { ++$uses; } }
+            $blockUses=0;
+            foreach ($urls as $url) { if (in_array($url,$aliases,true)) { ++$blockUses; } }
+            if ($blockUses === 0) { continue; }
+            $uses += $blockUses;
+            if (count($blocks) >= self::MAX_VISIBLE_BLOCK_USES) { ++$more; continue; }
+            $label=match($section->type ?? null){
+                'hero'=>'Hero', 'content'=>'Text', 'cards'=>'Service cards', 'gallery'=>'Gallery', 'testimonials'=>'Testimonials',
+                default=>'Image block',
+            };
+            $blocks[]=['position'=>$position,'label'=>$label,'uses'=>$blockUses,'draft_only'=>($section->draft_only ?? null) === true];
         }
-        return $uses;
+        return ['uses'=>$uses,'blocks'=>$blocks,'more_blocks'=>$more];
     }
 
     /** @return list<string>|null */

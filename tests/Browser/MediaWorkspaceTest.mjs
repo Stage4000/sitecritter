@@ -759,6 +759,9 @@ test('an owner finds exact saved Builder image uses on a phone without broadenin
     assert.match(await edit.getAttribute('href'),/^\/services\/10\/builder\/pages\/\d+$/);
     assert.ok((await edit.boundingBox()).height>=44);
     assert.match(await report.innerText(),/2 uses/);
+    assert.equal(await report.getByText('Block 1: Hero · 1 use',{exact:true}).count(),1);
+    assert.equal(await report.getByText('Block 2: Gallery · 1 use · Draft only',{exact:true}).count(),1);
+    assert.equal(await report.getByText(/Block 3:/).count(),0,'A text mention is not an image placement');
     assert.match(await report.innerText(),/Some saved pages could not be checked/);
     assert.doesNotMatch(await report.innerText(),/Secret schedule fixture|secret-schedule-fixture|Synthetic members only/i);
     await fits(page);
