@@ -83,6 +83,11 @@ while (($line = fgets(STDIN)) !== false) {
     $path = parse_url($uri, PHP_URL_PATH);
     if (in_array($path, ['/billing/invoices/130','/billing/invoices/131'], true)) {
         $_SERVER['REQUEST_URI'] = $uri;
+        if ($path === '/billing/invoices/130') {
+            parse_str((string)parse_url($uri, PHP_URL_QUERY), $invoiceQuery);
+            $amount = ($invoiceQuery['invoice_fixture'] ?? '') === 'difference' ? '8.99' : '9.00';
+            $app->db()->pdo()->prepare('UPDATE invoice_items SET amount=? WHERE id=2')->execute([$amount]);
+        }
         $response = $invoiceRouter->dispatch(new App\Http\Request('GET', $path, [], [], '', []), $app);
         $html = (new ReflectionProperty(App\Http\Response::class, 'body'))->getValue($response);
         echo json_encode(['html'=>$html], JSON_THROW_ON_ERROR) . "\n";
