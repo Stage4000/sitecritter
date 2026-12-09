@@ -369,6 +369,21 @@ class OnboardingService
             }
         }
 
+        if (($service['service_type'] ?? null) === 'email_service' && $serviceId > 0) {
+            $activity = '/services/' . $serviceId . '#service-activity';
+            if ($status === 'failed') {
+                return $this->step('Email setup needs attention', 'blocked',
+                    'Email setup did not complete. Review the service activity and contact SiteCritter support with the service name. Do not place another order to retry setup.',
+                    'Review email service activity', $activity);
+            }
+            if (in_array($service['billing_status'] ?? null, ['paid', 'current'], true)
+                && in_array($status, ['queued', 'provisioning'], true)) {
+                return $this->step('Email setup is in progress', 'waiting',
+                    'No new order is needed. Wait for this email service to be active before creating a mailbox.',
+                    'Review email service activity', $activity);
+            }
+        }
+
         return match ($status) {
             'active' => $this->step('Finish service setup', 'complete', 'The service is provisioned and ready for launch tasks.'),
             'awaiting_payment' => $this->step('Finish service setup', 'action', 'Review unpaid invoices for this service before setup can continue.', 'Review unpaid invoices',

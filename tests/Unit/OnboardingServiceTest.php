@@ -24,8 +24,26 @@ return [
         $waived = $onboarding->serviceChecklist(array_replace($base, ['status' => 'queued', 'billing_status' => 'current']));
         test_assert_same('Website setup is in progress', $waived['next_step']['title']);
         test_assert_true(!str_contains($waived['next_step']['description'], 'payment recorded'));
-        $email = $onboarding->serviceChecklist(array_replace($base, ['status' => 'queued', 'service_type' => 'email_service']));
-        test_assert_same('Finish service setup', $email['next_step']['title']);
+    },
+    'email setup distinguishes unpaid, queued, and failed service records without retrying or exposing errors' => static function (): void {
+        $onboarding = new OnboardingService();
+        $base = ['id'=>77, 'service_type'=>'email_service', 'billing_status'=>'current', 'parent_service'=>['id'=>44],
+            'last_error'=>'private mail filesystem failure', 'suspension_reason'=>'synthetic private value'];
+        foreach (['queued'=>'waiting', 'provisioning'=>'waiting', 'failed'=>'blocked'] as $state=>$status) {
+            $service = $base + ['status'=>$state];
+            $service['onboarding'] = $onboarding->serviceChecklist($service);
+            $step = $service['onboarding']['next_step'];
+            test_assert_same($status, $step['status']);
+            test_assert_same('/services/77#service-activity', $step['action_url']);
+            test_assert_same($step['action_url'], $onboarding->dashboardSummary([$service])['action_url']);
+            test_assert_true(!str_contains($step['description'], 'private'));
+            test_assert_true(!str_contains($step['description'], 'payment recorded'));
+            test_assert_same('blocked', $service['onboarding']['steps'][2]['status']);
+        }
+        $unpaid = $onboarding->serviceChecklist(array_replace($base, ['status'=>'awaiting_payment', 'billing_status'=>'unpaid']));
+        test_assert_same('/dashboard?invoice_status=needs_payment&invoice_service=77#invoices', $unpaid['next_step']['action_url']);
+        $held = $onboarding->serviceChecklist(array_replace($base, ['status'=>'suspended']));
+        test_assert_same('/services/77', $held['next_step']['action_url']);
     },
     'hosting-only onboarding does not require builder enrollment' => static function (): void {
         $service = ['id'=>1,'service_type'=>'website_hosting','status'=>'active','builder_enabled'=>0,
