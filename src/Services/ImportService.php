@@ -164,6 +164,7 @@ class ImportService
             $parsed = $this->parseImport((string) $import['storage_path'], (string) $import['original_filename'], $htmlDescriptions);
             $this->applyImport((int) $import['website_id'], $parsed, $htmlDescriptions, $import);
         } catch (\Throwable $throwable) {
+            $publicError = BuilderImportFailureMessage::fromFailure($throwable);
             $failed = $this->app->db()->pdo()->prepare(
                 'UPDATE import_jobs
                  SET status = :status,
@@ -175,7 +176,7 @@ class ImportService
             $failed->execute([
                 'status' => 'failed',
                 'stage' => 'failed',
-                'last_error' => $throwable->getMessage(),
+                'last_error' => $publicError,
                 'id' => $importJobId,
             ]);
 
@@ -191,7 +192,7 @@ class ImportService
                 'We could not complete the site import.',
                 [
                     'import_job_id' => $importJobId,
-                    'error' => $throwable->getMessage(),
+                    'error' => $publicError,
                 ]
             );
 
@@ -297,6 +298,9 @@ class ImportService
         $jobs = $statement->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($jobs as &$job) {
+            if (($job['last_error'] ?? null) !== null) {
+                $job['last_error'] = BuilderImportFailureMessage::fromRecorded($job['last_error']);
+            }
             $job['report'] = $job['report_json']
                 ? json_decode((string) $job['report_json'], true) ?: []
                 : [];
