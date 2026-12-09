@@ -82,6 +82,27 @@ try {
         $result = null;
         switch ($command['op'] ?? '') {
             case 'state': $result = $fixture->state(); break;
+            case 'seed-builder-placements':
+                if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+                    && !in_array('status',array_column($pdo->query('PRAGMA table_info(customers)')->fetchAll(),'name'),true)) {
+                    $pdo->exec("ALTER TABLE customers ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
+                }
+                $q=$pdo->prepare('SELECT public_path FROM website_assets WHERE id=? AND website_id=20');
+                $q->execute([(int)$command['id']]);$image=$q->fetchColumn();
+                if (!is_string($image)) { throw new RuntimeException('Synthetic image missing.'); }
+                $protected=!empty($command['protect_contact']);
+                $definitions=[
+                    $fixture->builder->homePageId=>['version'=>2,'sections'=>[['type'=>'hero','image_url'=>$image],
+                        ['type'=>'gallery','items'=>[$image],'draft_only'=>true],['type'=>'cta','body'=>'Text mentions '.$image]]],
+                    $fixture->builder->contactPageId=>['version'=>2,'sections'=>[['type'=>'hero','image_url'=>$protected?$image:'']]],
+                ];
+                if ($protected) {
+                    $definitions[$fixture->builder->contactPageId]['page_access']=['mode'=>'members','offer_id'=>9,'offer_revision'=>1,'visitor_copy'=>'Synthetic members only'];
+                    $pdo->prepare("UPDATE website_pages SET title='Secret schedule fixture',slug='/secret-schedule-fixture' WHERE id=?")->execute([$fixture->builder->contactPageId]);
+                }
+                $update=$pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=(SELECT current_revision_id FROM website_pages WHERE id=?)');
+                foreach ($definitions as $pageId=>$data) { $update->execute([json_encode($data,JSON_THROW_ON_ERROR),$pageId]); }
+                $result = true; break;
             case 'seed':
                 $result = $fixture->seed((int) $command['service'], $command['name'] ?? 'Sample image.png', $command['description'] ?? 'A sample image.'); break;
             case 'actor':

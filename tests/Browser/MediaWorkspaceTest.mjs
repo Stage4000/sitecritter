@@ -729,3 +729,47 @@ test('owners can download exact managed image bytes safely by keyboard without c
     assert.match(unauthenticated.headers().location, /^\/login/);
     assert.equal(unauthenticated.headers()['content-disposition'], undefined);
 });
+
+test('an owner finds exact saved Builder image uses on a phone without broadening ownership or changing any drafts',{timeout:30000},async t=>{
+    const {page,context,control,origin}=await environment(t,{javaScriptEnabled:false,colorScheme:'dark',viewport:{width:320,height:950}});
+    const shared=await control({op:'seed',service:10,name:'Shared trail photo.png'});
+    const unused=await control({op:'seed',service:10,name:'Unplaced trail photo.png'});
+    const other=await control({op:'seed',service:11,name:'Other website photo.png'});
+    const foreign=await control({op:'seed',service:12,name:'Foreign library photo.png'});
+    await control({op:'seed-builder-placements',id:shared.id});
+    const initial=await control({op:'state'});
+    const base=origin+'/services/10/media';
+    const response=await page.goto(base+'?q=trail');
+    assert.equal(response.status(),200);
+    const unusedLink=page.getByRole('link',{name:'Saved Builder uses: Unplaced trail photo.png'});
+    assert.ok((await unusedLink.boundingBox()).height>=44);
+    await unusedLink.press('Enter');
+    await page.getByRole('region',{name:'Saved Builder uses: Unplaced trail photo.png'}).getByText('No uses found in current saved Builder pages.',{exact:true}).waitFor();
+    await page.getByRole('link',{name:'Close saved Builder uses',exact:true}).press('Enter');
+    assert.equal(new URL(page.url()).searchParams.get('q'),'trail');
+    assert.equal(new URL(page.url()).searchParams.has('used_in_builder'),false);
+    assert.deepEqual(await control({op:'state'}),initial);
+    await control({op:'seed-builder-placements',id:shared.id,protect_contact:true});
+    const protectedState=await control({op:'state'});
+    await page.getByRole('link',{name:'Saved Builder uses: Shared trail photo.png',exact:true}).press('Enter');
+    const report=page.getByRole('region',{name:'Saved Builder uses: Shared trail photo.png'});
+    await report.waitFor();
+    const edit=report.getByRole('link',{name:'Edit Home',exact:true});
+    assert.match(await edit.getAttribute('href'),/^\/services\/10\/builder\/pages\/\d+$/);
+    assert.ok((await edit.boundingBox()).height>=44);
+    assert.match(await report.innerText(),/2 uses/);
+    assert.match(await report.innerText(),/Some saved pages could not be checked/);
+    assert.doesNotMatch(await report.innerText(),/Secret schedule fixture|secret-schedule-fixture|Synthetic members only/i);
+    await fits(page);
+    for(const asset of [other,foreign]) {
+        const denied=await context.request.get(base+'?used_in_builder='+asset.id);
+        assert.equal(denied.status(),404);
+        assert.doesNotMatch(await denied.text(),/Other website photo|Foreign library photo|Saved Builder uses/);
+    }
+    const uncertain=await page.goto(base+'?used_in_builder='+unused.id);
+    assert.equal(uncertain.status(),200);
+    assert.match(uncertain.headers()['cache-control'],/private, no-store/);
+    assert.equal(uncertain.headers()['referrer-policy'],'no-referrer');
+    await page.getByText('No uses could be verified in the pages checked. Other saved pages might still use this image.',{exact:true}).waitFor();
+    assert.deepEqual(await control({op:'state'}),protectedState);
+});
