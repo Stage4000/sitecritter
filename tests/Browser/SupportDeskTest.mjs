@@ -279,8 +279,38 @@ for (const width of [390, 1280]) {
         assert.match(await visitorStatus.innerText(), /a new saved reply moves this ticket back to Open/);
         const queueStatus = agent.getByLabel('Ticket status', {exact:true});
         const applyQueueStatus = agent.getByRole('button', {name:'Filter tickets',exact:true});
-        await queueStatus.selectOption('open');
-        await keyboard(agent, applyQueueStatus);
+        // Hold exactly one real polling response so the keyboard submission races a busy inbox.
+        // At the other viewport retain the ordinary user journey.
+        if(width===1280){
+            let signalPoll, releasePoll, finishPoll, captured=false;
+            const pollCaptured=new Promise(resolve=>{signalPoll=resolve});
+            const release=new Promise(resolve=>{releasePoll=resolve});
+            const pollFinished=new Promise(resolve=>{finishPoll=resolve});
+            const keepPoll=async route=>{
+                const url=new URL(route.request().url());
+                if(captured||url.searchParams.get('action')!=='inbox'||url.searchParams.get('status')!=='')return route.continue();
+                captured=true;
+                const realResponse=await route.fetch();
+                signalPoll();
+                try{await release;await route.fulfill({response:realResponse});}
+                finally{finishPoll();}
+            };
+            await agent.route('**/support-api.php?*',keepPoll);
+            try{
+                await pollCaptured;
+                await queueStatus.selectOption('open');
+                await keyboard(agent, applyQueueStatus);
+                assert.equal(await queueStatus.inputValue(),'open','Polling must not discard an explicitly submitted filter');
+                assert.match(await agent.locator('#status').innerText(),/Applying your ticket filters/);
+            }finally{
+                releasePoll();
+                if(captured)await pollFinished;
+                await agent.unroute('**/support-api.php?*',keepPoll);
+            }
+        }else{
+            await queueStatus.selectOption('open');
+            await keyboard(agent, applyQueueStatus);
+        }
         await agent.getByRole('button', {name:/Synthetic browser ticket/}).waitFor({state:'hidden'});
         await visitor.getByLabel('Message', {exact:true}).fill('I have a new update');
         await keyboard(visitor, visitor.getByRole('button', {name:'Send message',exact:true}));
