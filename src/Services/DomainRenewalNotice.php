@@ -25,17 +25,47 @@ final class DomainRenewalNotice
             }
             $id = (int) ($domain['id'] ?? 0);
             $name = (string) ($domain['domain_name'] ?? '');
-            $saved = (string) ($domain['expires_at'] ?? '');
-            if ($id < 1 || $name === '' || preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})(?: [0-9]{2}:[0-9]{2}:[0-9]{2})?$/D', $saved, $parts) !== 1
-                || !checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
+            $date = self::savedDate($domain['expires_at'] ?? null);
+            if ($id < 1 || $name === '' || $date === null) {
                 continue;
             }
-            $date = substr($saved, 0, 10);
             if ($date <= $cutoff) {
                 $notices[] = ['id' => $id, 'name' => $name, 'date' => $date, 'past' => $date < $today];
             }
         }
         usort($notices, static fn (array $a, array $b): int => [$a['date'], $a['id']] <=> [$b['date'], $b['id']]);
         return $notices;
+    }
+
+    /** @param array<array<mixed>> $domains
+     *  @return list<array{id:int,name:string,date:?string,refreshFailed:bool}>
+     */
+    public static function needsRecordReview(array $domains): array
+    {
+        $review = [];
+        foreach ($domains as $domain) {
+            if (empty($domain['registrar_provider']) || !in_array($domain['registrar_status'] ?? null, ['active', 'expired'], true)) {
+                continue;
+            }
+            $id = (int) ($domain['id'] ?? 0);
+            if (!is_string($domain['domain_name'] ?? null)) {
+                continue;
+            }
+            $name = $domain['domain_name'];
+            $date = self::savedDate($domain['expires_at'] ?? null);
+            $failed = !empty($domain['registrar_last_error']);
+            if ($id > 0 && trim($name) !== '' && ($date === null || $failed)) {
+                $review[] = ['id'=>$id, 'name'=>$name, 'date'=>$date, 'refreshFailed'=>$failed];
+            }
+        }
+        usort($review, static fn(array $a, array $b): int => [$a['name'], $a['id']] <=> [$b['name'], $b['id']]);
+        return $review;
+    }
+
+    public static function savedDate(mixed $value): ?string
+    {
+        return is_string($value)
+            && preg_match('/^([1-9][0-9]{3})-([0-9]{2})-([0-9]{2})(?: (?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9])?$/D',$value,$parts) === 1
+            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]) ? substr($value, 0, 10) : null;
     }
 }

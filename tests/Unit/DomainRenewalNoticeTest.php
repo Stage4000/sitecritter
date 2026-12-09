@@ -25,4 +25,24 @@ return [
         test_assert_same(['2026-11-30', '2026-12-02', '2027-01-01'], array_column($notices, 'date'));
         test_assert_same([true, false, false], array_column($notices, 'past'));
     },
+    'Only known managed domains need review for unusable dates or failed refresh' => static function (): void {
+        $row = static fn(int $id,string $name,?string $date,?string $provider='namesilo',string $status='active',?string $error=null): array =>
+            ['id'=>$id,'domain_name'=>$name,'expires_at'=>$date,'registrar_provider'=>$provider,
+                'registrar_status'=>$status,'registrar_last_error'=>$error];
+        $records = DomainRenewalNotice::needsRecordReview([
+            $row(1,'later.example.invalid','2026-12-01 00:00:00','namesilo','expired','private diagnostic'),
+            $row(2,'empty.example.invalid',null),
+            $row(3,'malformed.example.invalid','2026-12-01 28:61:00'),
+            $row(4,'valid.example.invalid','2026-12-31 00:00:00'),
+            $row(5,'external.example.invalid',null,null),
+            $row(6,'pending.example.invalid',null,'namesilo','pending'),
+        ]);
+        test_assert_same([2,1,3], array_column($records,'id'));
+        test_assert_same([null,'2026-12-01',null], array_column($records,'date'));
+        test_assert_same([false,true,false], array_column($records,'refreshFailed'));
+        test_assert_true(!str_contains(json_encode($records, JSON_THROW_ON_ERROR),'private diagnostic'));
+        test_assert_same(null, DomainRenewalNotice::savedDate('0000-00-00 00:00:00'));
+        test_assert_same(null, DomainRenewalNotice::savedDate('2027-02-29 00:00:00'));
+        test_assert_same('2028-02-29', DomainRenewalNotice::savedDate('2028-02-29 23:59:59'));
+    },
 ];

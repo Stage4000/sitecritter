@@ -358,6 +358,23 @@
                         </section>
                     <?php endif; ?>
 
+                    <?php if (!empty($registrarRecordReview)): ?>
+                        <section class="alert alert-warning mb-3" aria-labelledby="domain-expiry-review-heading">
+                            <h3 class="h6 mb-2" id="domain-expiry-review-heading">Registrar records to check</h3>
+                            <p class="small mb-2">These saved records can’t confirm when a domain expires. Before renewing, open the domain details and verify its registrar record. Your website’s DNS result is separate.</p>
+                            <ul class="mb-0 ps-3">
+                                <?php foreach ($registrarRecordReview as $entry): ?>
+                                    <li class="small">
+                                        <a class="alert-link d-inline-flex align-items-center text-break" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>#connected-domain-<?= (int) $entry['id'] ?>"><?= e($entry['name']) ?></a>:
+                                        <?php if ($entry['refreshFailed']): ?>Last registrar update did not complete.<?php endif; ?>
+                                        <?php if ($entry['date'] === null): ?>No usable expiry date on record.
+                                        <?php else: ?>Previous saved expiry: <time datetime="<?= e($entry['date']) ?>"><?= e($entry['date']) ?></time>.<?php endif; ?>
+                                    </li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </section>
+                    <?php endif; ?>
+
                     <?php if ($isWebsiteService && count($service['domains']) > 1): ?>
                         <form method="get" action="/services/<?= (int) $service['id'] ?>#domains" role="search" aria-label="Find connected domain" class="mb-3">
                             <label class="form-label" for="connected-domain-search">Find connected domain</label>
@@ -408,8 +425,11 @@
                                 <?php if (!empty($domain['registrar_provider'])): ?>
                                     <div class="small text-muted mt-1">Registrar: <?= e((string) $domain['registrar_provider']) ?> / status <?= e((string) ($domain['registrar_status'] ?? 'pending')) ?></div>
                                 <?php endif; ?>
-                                <?php if (!empty($domain['expires_at'])): ?>
-                                    <div class="small text-muted mt-1">Registrar expiry: <?= e((string) $domain['expires_at']) ?></div>
+                                <?php $savedRegistrarExpiry = \App\Services\DomainRenewalNotice::savedDate($domain['expires_at'] ?? null); ?>
+                                <?php if (!empty($domain['registrar_provider']) && $savedRegistrarExpiry !== null): ?>
+                                    <div class="small text-muted mt-1"><?= empty($domain['registrar_last_error']) ? 'Saved registrar expiry' : 'Previous saved registrar expiry' ?>:
+                                        <time datetime="<?= e($savedRegistrarExpiry) ?>"><?= e($savedRegistrarExpiry) ?></time>
+                                    </div>
                                 <?php endif; ?>
                                 <?php if (!empty($domain['delegation_error'])): ?>
                                     <div class="small text-muted mt-2"><?= e((string) $domain['delegation_error']) ?></div>
