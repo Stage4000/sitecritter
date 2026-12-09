@@ -165,6 +165,7 @@ class SslService
     }
 
     /**
+     * @psalm-api JobQueue dispatches this scheduled worker entry point.
      * @param array<mixed> $job
      */
     public function handleRenewalSweep(array $job): void
@@ -425,7 +426,10 @@ class SslService
         $statement->bindValue('certificate_id', $certificateId, PDO::PARAM_INT);
         $statement->execute();
         try {
-            while (($encoded = $statement->fetchColumn()) !== false) {
+            while (true) {
+                /** @var mixed $encoded */
+                $encoded = $statement->fetchColumn();
+                if ($encoded === false) { return false; }
                 /** @var mixed $payload */
                 $payload = is_string($encoded) ? json_decode($encoded, true) : null;
                 if (!is_array($payload) || CustomerSupportGrants::id($payload['certificate_id'] ?? null) !== $certificateId) {
@@ -439,7 +443,6 @@ class SslService
                     return true;
                 }
             }
-            return false;
         } finally {
             $statement->closeCursor();
         }
