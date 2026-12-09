@@ -13,7 +13,13 @@ $plannerTimePath = static function(int $article, string $local, string $zone) us
         + $query->handoff(), '', '&', PHP_QUERY_RFC3986);
 };
 $plannerGroups = [];
-foreach ($plans as $entry) $plannerGroups[$entry['displayDate']][] = $entry;
+$hasMovablePlans = false;
+foreach ($plans as $entry) {
+    $plannerGroups[$entry['displayDate']][] = $entry;
+    $hasMovablePlans = $hasMovablePlans || $entry['movable'];
+}
+$hasDraftFilters = $query->title !== '' || $query->topic !== null;
+$clearPlannerSearch = ['q'=>null, 'topic'=>null, 'after'=>null, 'draft_before'=>null];
 $plannerMonthName = (new DateTimeImmutable($query->month . '-01', new DateTimeZone('UTC')))->format('F Y');
 ?>
 <div class="site-workspace article-planner-workspace">
@@ -77,7 +83,7 @@ $plannerMonthName = (new DateTimeImmutable($query->month . '-01', new DateTimeZo
 <?php endif; ?>
 </section>
 <?php endif; ?>
-<section id="planner-plans" aria-labelledby="planner-month-heading">
+<section id="planner-plans" tabindex="-1" aria-labelledby="planner-month-heading">
 <h2 id="planner-month-heading"><?= e($plannerMonthName) ?> in <?= e($query->timezone) ?></h2>
 <nav class="article-actions" aria-label="Planner months">
 <?php if (($todayUrl = $query->todayUrl((int)$service['id'])) !== null): ?>
@@ -95,7 +101,16 @@ $plannerMonthName = (new DateTimeImmutable($query->month . '-01', new DateTimeZo
 <details><summary class="site-link">About calendar downloads</summary><p>This file includes all matching plans in the selected month, including later pages. It contains private article titles and recorded times. Treat it as private. It is a snapshot; later changes do not sync, and it does not confirm publication.</p></details>
 <?php else: ?><p class="article-notice">Use title or topic filters to choose at most <?= \App\Services\BlogEditorialPlanner::CALENDAR_LIMIT ?> plans before downloading the month.</p><?php endif; ?>
 <?php endif; ?>
-<?php if ($plans === []): ?><p class="article-notice"><?= $total > 0 ? 'There are no more plans on this page. Open the first plan page to start again.' : 'No matching plans in this month. Choose a saved draft below, another month, or clear your filters.' ?></p><?php endif; ?>
+<?php if ($plans === []): ?>
+<div class="article-notice">
+<p><?= $total > 0 ? 'There are no more plans on this page.' : 'No matching plans in this month. Choose a saved draft below or try another month.' ?></p>
+<?php if ($total > 0): ?>
+<a class="site-link" href="<?= e($query->url((int)$service['id'], ['after'=>null])) ?>#planner-plans">Show the first page of plans</a>
+<?php elseif ($hasDraftFilters || $query->timing !== '' || $query->includeCancelled): ?>
+<a class="site-link" href="<?= e($query->url((int)$service['id'], $clearPlannerSearch + ['timing'=>null, 'cancelled'=>null])) ?>#planner-plans">Clear plan filters</a>
+<?php endif; ?>
+</div>
+<?php endif; ?>
 <form class="article-form" method="post" action="<?= e($plannerBase . '/review') ?>">
 <?= csrf_input() ?><?php $plannerHidden($plannerState); ?>
 <fieldset<?= !$plannerActionsAllowed ? ' disabled' : '' ?> class="planner-batch-selection"><legend class="visually-hidden">Choose saved plans to move</legend>
@@ -125,16 +140,20 @@ $plannerMonthName = (new DateTimeImmutable($query->month . '-01', new DateTimeZo
 <?php if ($dayPlans === []): ?><p><a class="site-link" href="<?= e($query->url((int)$service['id'], ['day'=>$calendarDay['date']])) ?>#planner-drafts">Plan a draft for this day</a></p><?php endif; ?>
 </section>
 <?php endforeach; ?></div>
+<?php if ($hasMovablePlans): ?>
 <fieldset class="planner-move-controls"><legend>Move selected private plans</legend>
 <p>Choose up to 20 future plans tied to their current saved article versions. Review all old and new times before anything moves. A clock change, stale plan or unavailable article blocks the whole move.</p>
 <label for="planner-shift">Calendar days to move (negative means earlier)</label><input id="planner-shift" name="shift_days" type="number" min="-365" max="365" step="1" value="<?= e($shiftDays) ?>" required aria-describedby="planner-shift-help"><small id="planner-shift-help">For example, 7 moves each plan one week later, keeping its own local clock and named timezone. Zero does not move plans.</small>
 <button type="submit">Review planned moves</button>
 </fieldset>
+<?php elseif ($plans !== []): ?>
+<p class="article-notice">No plans on this page can be moved together. Open a time plan to review it individually.</p>
+<?php endif; ?>
 </fieldset>
 </form>
 <?php if ($nextAfter !== null): ?><p><a class="site-link" href="<?= e($query->url((int)$service['id'], ['after'=>$nextAfter])) ?>#planner-plans">More plans in this month</a></p><?php endif; ?>
 </section>
-<section id="planner-drafts" aria-labelledby="planner-drafts-heading">
+<section id="planner-drafts" tabindex="-1" aria-labelledby="planner-drafts-heading">
 <h2 id="planner-drafts-heading">Choose a saved draft to plan</h2>
 <p>These matching drafts have no active private time plan. Start a time check, then save the plan only after reviewing its exact UTC result.</p>
 <form class="article-form" method="get" action="<?= e($plannerBase) ?>">
@@ -143,7 +162,14 @@ $plannerMonthName = (new DateTimeImmutable($query->month . '-01', new DateTimeZo
 <button type="submit">Choose planning day</button>
 </form>
 <p>Selected day: <strong><?= e($query->day) ?></strong>. The initial time below is 09:00 in <?= e($query->timezone) ?>; you can change it before checking.</p>
-<?php if ($drafts === []): ?><p>No matching drafts without an active plan are on this page. Check another draft page, clear the filters, or write a new article.</p><?php endif; ?>
+<?php if ($drafts === []): ?>
+<div class="article-notice">
+<p>No matching drafts without an active plan are on this page.</p>
+<?php if ($hasDraftFilters): ?>
+<p><a class="site-link" href="<?= e($query->url((int)$service['id'], $clearPlannerSearch)) ?>#planner-drafts">Clear draft title and topic filters</a></p>
+<?php endif; ?>
+</div>
+<?php endif; ?>
 <div class="planner-draft-choices">
 <?php foreach ($drafts as $draft): ?><article class="planner-draft-choice"><h3><?= e($draft['title']) ?></h3><p>Saved version <?= (int)$draft['revision'] ?><?= $draft['topic'] !== '' ? ' · '.e($draft['topic']) : '' ?></p>
 <a class="site-link" href="<?= e($plannerTimePath($draft['id'], $query->day . 'T09:00', $query->timezone)) ?>">Plan this saved draft</a>
