@@ -84,6 +84,11 @@ final class SiteHealthChecklist
         } elseif (($certificate['status'] ?? '') === 'active' && $issuer === 'unknown') {
             $sslText = 'The saved record does not identify a supported certificate issuer. Live HTTPS has not been verified.';
         } elseif ($exactWebsiteRecord && ($certificate['status'] ?? null) === 'active'
+            && is_string($domain['domain_name'] ?? null) && $domain['domain_name'] !== ''
+            && ($certificate['common_name'] ?? null) !== $domain['domain_name']) {
+            $sslText = 'The saved certificate does not match the current primary domain. Review HTTPS details before sharing this website.';
+            $issued = null;
+        } elseif ($exactWebsiteRecord && ($certificate['status'] ?? null) === 'active'
             && $issued !== null && $expires !== null && $expires > $issued
             && is_string($domain['domain_name'] ?? null) && $domain['domain_name'] !== ''
             && ($certificate['common_name'] ?? null) === $domain['domain_name']
@@ -289,6 +294,7 @@ final class SiteHealthChecklist
             }
             $expiration = SavedTimestamp::parse($certificate['expires_at'] ?? null);
             if (($certificate['status'] ?? null) === 'active' && empty($certificate['last_error'])
+                && ($certificate['common_name'] ?? null) === $host
                 && CertificateEvidence::issuer($certificate['provider'] ?? null) === 'issued'
                 && $this->time($certificate['issued_at'] ?? null, $now) !== null
                 && $expiration !== null && $expiration > $now) {
