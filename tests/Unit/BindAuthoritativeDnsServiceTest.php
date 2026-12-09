@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Services\BindAuthoritativeDnsService;
 use App\Services\BindZoneRenderer;
+use App\Services\BindZoneFilePublication;
 
 return [
     'bind zone renderer outputs soa, ns, and record lines with fqdn normalization' => static function (): void {
@@ -71,8 +72,81 @@ return [
             }
 
             if (is_dir($zoneDir)) {
+                @unlink($zoneFile . '.lock');
                 @rmdir($zoneDir);
             }
+        }
+    },
+    'a failed authoritative reload restores the former disk contents but does not attempt another reload' => static function (): void {
+        $dir = sys_get_temp_dir() . '/sc-dns-keep-' . bin2hex(random_bytes(8));
+        mkdir($dir,0700);
+        $zone = $dir . '/fixture.invalid.zone';
+        $old = "; existing complete zone\n";
+        $calls = 0;
+        file_put_contents($zone,$old);
+        chmod($zone,0640);
+        try {
+            $bind = new BindAuthoritativeDnsService([
+                'runtime_mode'=>'bind', 'bind_zone_dir'=>$dir, 'bind_reload_command'=>'synthetic reload only',
+                'nameservers'=>['ns1.fixture.invalid','ns2.fixture.invalid'],
+            ], null, static function () use (&$calls,$zone): array {
+                $calls++;
+                test_assert_true(str_contains((string) file_get_contents($zone), '@ 3600 IN A 203.0.113.10'));
+                return ['exit_code'=>1,'stderr'=>'Synthetic could not confirm reload'];
+            });
+            test_assert_throws(static fn () => $bind->syncZone('fixture.invalid',[
+                ['type'=>'A','host'=>'@','value'=>'203.0.113.10','ttl'=>3600,'priority'=>null],
+            ]), RuntimeException::class, 'prior disk state was restored; the live zone is unverified');
+            test_assert_same(1,$calls);
+            test_assert_same($old,file_get_contents($zone));
+            clearstatcache(true,$zone);
+            test_assert_same(0640,fileperms($zone) & 0777);
+            test_assert_same([],glob($dir . '/.zone-stage-*'));
+        } finally {
+            @unlink($zone);
+            @unlink($zone . '.lock');
+            rmdir($dir);
+        }
+    },
+    'failed first reload leaves no unmanaged candidate and does not erase a separate confirmed edit' => static function (): void {
+        $dir = sys_get_temp_dir() . '/sc-dns-keep-' . bin2hex(random_bytes(8));
+        mkdir($dir,0700);
+        $zone = $dir . '/fixture.invalid.zone';
+        try {
+            test_assert_throws(static fn () => BindZoneFilePublication::publish($zone,'candidate',static function (): void {
+                throw new RuntimeException('synthetic reload failure');
+            }), RuntimeException::class, 'prior disk state was restored');
+            test_assert_same(false,file_exists($zone));
+
+            file_put_contents($zone,'prior');
+            test_assert_throws(static fn () => BindZoneFilePublication::publish($zone,'candidate',static function () use ($zone): void {
+                file_put_contents($zone,'independent maintenance edit');
+                throw new RuntimeException('synthetic ambiguous reload');
+            }), RuntimeException::class, 'zone recovery could not be confirmed');
+            test_assert_same('independent maintenance edit',file_get_contents($zone));
+        } finally {
+            @unlink($zone);
+            @unlink($zone . '.lock');
+            rmdir($dir);
+        }
+    },
+    'a second publisher cannot replace a candidate while its reload is being confirmed' => static function (): void {
+        $dir = sys_get_temp_dir() . '/sc-dns-keep-' . bin2hex(random_bytes(8));
+        mkdir($dir,0700);
+        $zone = $dir . '/fixture.invalid.zone';
+        try {
+            $result = BindZoneFilePublication::publish($zone, 'chosen', static function () use ($zone): string {
+                test_assert_throws(static fn () => BindZoneFilePublication::publish($zone,'different',static fn (): string => 'wrong'),
+                    RuntimeException::class,'busy or unavailable');
+                test_assert_same('chosen',file_get_contents($zone));
+                return 'confirmed-by-fixture';
+            });
+            test_assert_same('confirmed-by-fixture',$result);
+            test_assert_same('chosen',file_get_contents($zone));
+        } finally {
+            @unlink($zone);
+            @unlink($zone . '.lock');
+            rmdir($dir);
         }
     },
     'bind authoritative dns service noops when runtime mode is simulated' => static function (): void {

@@ -74,29 +74,18 @@ class BindAuthoritativeDnsService
         );
 
         $zoneFile = rtrim($zoneDirectory, '/\\') . DIRECTORY_SEPARATOR . $zoneName . '.zone';
-        $written = @file_put_contents($zoneFile, $zoneContent);
-
-        if ($written === false) {
-            throw new RuntimeException('Failed to write authoritative DNS zone file: ' . $zoneFile);
-        }
-
         $reloadCommand = trim((string) ($this->config['bind_reload_command'] ?? 'rndc reload ' . $zoneName));
-        $commandResult = null;
-
-        if ($reloadCommand !== '') {
-            $commandResult = $this->executeCommand($reloadCommand);
-
-            if ($commandResult['exit_code'] !== 0) {
-                $message = trim($commandResult['stderr']);
-                if ($message === '') {
-                    $message = trim($commandResult['stdout']);
-                }
-
-                throw new RuntimeException('Failed to reload authoritative DNS zone: ' . ($message !== '' ? $message : 'unknown error'));
+        $commandStdout = BindZoneFilePublication::publish($zoneFile, $zoneContent, function () use ($reloadCommand): string {
+            if ($reloadCommand === '') {
+                return '';
             }
-        }
-
-        $commandStdout = $commandResult !== null ? $commandResult['stdout'] : '';
+            $result = $this->executeCommand($reloadCommand);
+            if ($result['exit_code'] !== 0) {
+                // Do not reissue a reload after an ambiguous failure.
+                throw new RuntimeException('The configured authoritative reload command failed.');
+            }
+            return $result['stdout'];
+        });
 
         return [
             'enabled' => true,
