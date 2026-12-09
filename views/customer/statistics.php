@@ -184,6 +184,10 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
             <p>Open a separate report for the verified dates from the previous period.</p>
         <?php endif; ?>
     </section>
+    <?php if (isset($report['olderSavedDay'])): ?>
+        <p class="stats-note"><a href="/services/<?= e($site['id']) ?>/statistics?<?= e($report['olderSavedDay']['query']) ?>">Open an older saved day: <?= e($report['olderSavedDay']['label']) ?></a>.
+            This opens a separate report in <?= e($period->timezone) ?>. It does not fill missing dates.</p>
+    <?php endif; ?>
     <section class="stats-cards" aria-label="Traffic summaries">
         <article class="stats-card"><h2>Estimated visitors</h2><div class="stats-value"><?= $number($report['visitors']) ?></div><p><?= e($compare($report['visitors'], $report['previousVisitors'])) ?></p><p>Sum of daily visitor estimates. A returning browser can count again on another day; this is not unique people.</p><?php if ($daysWithVisitorEstimates !== []): ?><a href="#statistics-estimated-visitors">See the daily visitor chart</a><?php endif; ?></article>
         <article class="stats-card"><h2>Page views</h2><div class="stats-value"><?= $number($report['views']) ?></div><p><?= e($compare($report['views'], $report['previousViews'])) ?></p></article>

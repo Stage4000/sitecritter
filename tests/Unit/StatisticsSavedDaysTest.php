@@ -237,4 +237,40 @@ return [
             test_assert_same(null,$read()['previousViews']);
         });
     },
+    'An empty Statistics range offers its nearest older verified day without filling missing dates' => static function (): void {
+        statistics_custom_hosting_fixture(static function ($fixture, $send): void {
+            $db = $fixture->pdo;
+            statistics_saved_days_schema($db);
+            statistics_saved_day($db,'2026-09-29',15,7,'2026-09-30 07:00:00',zone:'America/Los_Angeles');
+            statistics_saved_day($db,'2026-10-01',0,0,'2026-10-02 07:00:00',zone:'America/Los_Angeles');
+            statistics_saved_day($db,'2026-10-02',91404,15,'2026-10-03 07:00:00',10,2,0,'America/Los_Angeles');
+            statistics_saved_day($db,'2026-10-03',91808,37,'2026-10-04 07:00:00',10,1,40,'America/Los_Angeles');
+            statistics_saved_day($db,'2026-10-04',91909,70,'2026-10-05 00:00:00');
+            $noData=['period'=>'custom','start'=>'2026-10-09','end'=>'2026-10-10','timezone'=>'America/Los_Angeles'];
+            $link='Open an older saved day: 2026-10-01';
+            $db->exec('PRAGMA query_only=ON');
+            $before=$db->query('SELECT total_changes()')->fetchColumn();
+            $res=$send(query:$noData);
+            test_assert_same(200,$res['status']);
+            test_assert_true(str_contains($res['body'],'No saved totals for these dates'));
+            test_assert_true(str_contains($res['body'],$link));
+            test_assert_true(str_contains($res['body'],'start=2026-10-01&amp;end=2026-10-01&amp;timezone=America%2FLos_Angeles'));
+            test_assert_true(!str_contains($res['body'],'Download daily totals (CSV)'));
+            test_assert_true(!str_contains($res['body'],'91,404') && !str_contains($res['body'],'91,808') && !str_contains($res['body'],'91,909'));
+            $day=array_replace($noData,['start'=>'2026-10-01','end'=>'2026-10-01']);
+            test_assert_true(str_contains($send(query:$day)['body'],'Historical saved totals'));
+            test_assert_true(!str_contains($send(query:$day)['body'],$link));
+            test_assert_same(422,$send(query:$noData+['download_daily'=>'1'])['status']);
+            $fixture->actor=2;
+            test_assert_same(404,$send(query:$noData)['status']);
+            $fixture->actor=1;
+            test_assert_same($before,$db->query('SELECT total_changes()')->fetchColumn());
+            test_assert_same(0,$fixture->observer->calls);
+            $db->exec('PRAGMA query_only=OFF');
+            $db->exec("UPDATE website_statistics_pilot_days SET finalized_at_utc='2026-10-02 06:59:59' WHERE customer_id=1 AND local_date='2026-10-01'");
+            $invalid=$send(query:$noData);
+            test_assert_same(200,$invalid['status']);
+            test_assert_true(!str_contains($invalid['body'],'Open an older saved day'));
+        }, ['statistics_pilot_service'=>10,'statistics_pilot_timezone'=>'America/Los_Angeles']);
+    },
 ];
