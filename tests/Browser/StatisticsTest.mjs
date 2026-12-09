@@ -150,6 +150,11 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         await activate(visitorChart.getByRole('link',{name:'Go to the Traffic data table',exact:true}),url=>url.hash==='#statistics-traffic-table');
         assert.equal(await page.locator('#statistics-traffic-table').evaluate(el=>el===document.activeElement),true);
         assert.deepEqual(await page.getByRole('table').locator('tbody td').allTextContents(),['0','0','12','18']);
+        const finalized=page.locator('#statistics-traffic-table tbody th time');
+        assert.equal(await finalized.count(),2);
+        assert.match(await finalized.first().getAttribute('datetime'),/^2026-10-02T/);
+        assert.match(await finalized.last().getAttribute('datetime'),/^2026-10-03T/);
+        assert.match(await finalized.first().innerText(),/UTC$/);
         assert.equal(await page.locator('.stats-chart .stats-zero').count(),1);
         assert.equal(await page.locator('.stats-chart-prior').count(),0,'Missing prior history is not a chart of zeros');
         assert.equal(await page.locator('#statistics-visitor-comparison').count(),0,'No visitor comparison with missing previous dates');
@@ -168,6 +173,7 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         assert.match(readFileSync(await download.path(),'utf8'),/2026-10-01,UTC,0,0\r\n2026-10-02,UTC,12,18/);
         await activate(page.getByRole('link',{name:'Previous period',exact:true}),url=>url.searchParams.get('start')==='2026-09-29');
         assert.equal(await page.locator('#statistics-status').textContent(),'No saved totals for these dates');
+        assert.equal(await page.locator('#statistics-traffic-table tbody th time').count(),0);
         assert.equal(await page.getByRole('link',{name:'Download daily totals (CSV)',exact:true}).count(),0);
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

@@ -16,6 +16,9 @@ $daysWithVisitorEstimates = array_filter($report['daily'], static fn (array $day
 $visitorScale = max([0, ...array_map(static fn (array $day): int => (int) $day['visitors'], $daysWithVisitorEstimates)]);
 $state = $report['state'];
 $savedPilot = !empty($report['savedPilot']);
+$dailyFinalized = static fn (array $row): ?\DateTimeImmutable => $savedPilot && $row['views'] !== null
+    ? \App\Support\SavedTimestamp::parse($row['finalizedAt'] ?? null)
+    : null;
 $blankChart = in_array($state, ['unavailable','noSavedDays','savedDaysError','savedZoneMismatch'], true);
 $messages = [
     'unavailable'=>['Collection not connected', 'Visitor statistics are not being collected by this feature. No historical traffic has been imported. The dashes below mean there is no data to report, not that your site received zero visits.'],
@@ -208,14 +211,14 @@ $maximum = max(1, ...array_map(static fn (array $day): int => (int) ($day['views
                     <div class="stats-range"><span><?= e($period->previousStart->format('d M')) ?></span><span><?= e($period->start->modify('-1 day')->format('d M')) ?></span></div>
                 <?php endif; ?>
             <?php endif; ?>
-            <details id="statistics-traffic-table" tabindex="-1"<?= $blankChart ? '' : ' open' ?>><summary>Traffic data table</summary><table><caption>Daily totals · <?= e($period->timezone) ?>. — means unavailable.</caption><thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead><tbody><?php foreach ($report['daily'] as $row): ?><tr><th scope="row"><?= e($row['date']) ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody></table></details>
+            <details id="statistics-traffic-table" tabindex="-1"<?= $blankChart ? '' : ' open' ?>><summary>Traffic data table</summary><table><caption>Daily totals · <?= e($period->timezone) ?>. — means unavailable.</caption><thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead><tbody><?php foreach ($report['daily'] as $row): ?><tr><th scope="row"><?= e($row['date']) ?><?php if (($finalized = $dailyFinalized($row)) !== null): ?><br><small class="stats-note">Finalized <time datetime="<?= e($finalized->format('Y-m-d\TH:i:s\Z')) ?>"><?= e($finalized->format('d M Y H:i:s')) ?> UTC</time></small><?php endif; ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody></table></details>
             <?php if ($hasPreviousDaily): ?>
                 <details id="statistics-previous-daily">
                     <summary>Previous period daily totals</summary>
                     <table>
                         <caption><?= e($period->previousStart->format('d M Y')) ?> – <?= e($period->start->modify('-1 day')->format('d M Y')) ?> · <?= e($period->timezone) ?>. — means unavailable, not zero.</caption>
                         <thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead>
-                        <tbody><?php foreach ($previousDaily as $row): ?><tr><th scope="row"><?= e($row['date']) ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody>
+                        <tbody><?php foreach ($previousDaily as $row): ?><tr><th scope="row"><?= e($row['date']) ?><?php if (($finalized = $dailyFinalized($row)) !== null): ?><br><small class="stats-note">Finalized <time datetime="<?= e($finalized->format('Y-m-d\TH:i:s\Z')) ?>"><?= e($finalized->format('d M Y H:i:s')) ?> UTC</time></small><?php endif; ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody>
                     </table>
                 </details>
             <?php endif; ?>
