@@ -7,6 +7,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
 require_once __DIR__ . '/screenshot-builder-section-contexts.php';
+require_once __DIR__ . '/screenshot-builder-project-preview-contexts.php';
 require_once __DIR__ . '/screenshot-workspace-contexts.php';
 require_once __DIR__ . '/screenshot-media-description-contexts.php';
 require_once __DIR__ . '/screenshot-forum-publication-contexts.php';
@@ -181,6 +182,9 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/my-access/{portalKey}/pages/{pageId}', 'member/private-page', 'public'],
     ];
     $builderSectionScreens = screenshot_builder_section_screens();
+    $builderProjectScreens = screenshot_builder_project_preview_screens();
+    $ownedFixtureSources[] = 'tests/Browser/screenshot-builder-project-preview-contexts.php';
+    $controllerExtensions += $builderProjectScreens['routes'];
     $forumPublicationScreens = screenshot_forum_publication_screens();
     $mediaDescriptionScreens = screenshot_media_description_screens();
     array_push($ownedFixtureSources, 'tests/Browser/screenshot-media-description-contexts.php', 'tests/Browser/screenshot-owned-images.mjs', 'public/assets/media-descriptions.css');
@@ -442,6 +446,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     }
     $save('state-forum-publication-review', $forumPublicationScreens['review'],
         ['kind' => 'state', 'view' => 'customer/forum-publication-review', 'role' => 'customer']);
+    foreach ($builderProjectScreens['states'] as $state => $screen) {
+        $save('state-' . $state, $screen['html'], ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'],
+            'renderer'=>'actual owner Builder project preview on disposable SQL']);
+    }
     foreach ($builderSectionScreens['states'] as $state => $screen) {
         $save('state-' . $state, $screen['html'],
             ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'],

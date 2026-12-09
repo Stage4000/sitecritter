@@ -30,6 +30,7 @@ test('Current actual route/view/template registry is readable and nonempty', () 
         + (existsSync(resolve(root, 'src/Controllers/StoreVariantBatchesController.php')) ? 2 : 0)
         + (existsSync(resolve(root, 'src/Controllers/StoreStockCountsController.php')) ? 2 : 0)
         + (existsSync(resolve(root, 'src/Controllers/BuilderSectionsController.php')) ? 5 : 0)
+        + (existsSync(resolve(root, 'src/Controllers/BuilderProjectPreviewController.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/admin/failed-mailboxes.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/customer/invoice-details.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/customer/store-product-sheet.php')) ? 1 : 0);
@@ -98,6 +99,8 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.views.includes('customer/builder-support-widget'));
     assert.ok(actual.routes.some(r => r.route === '/services/{id}/builder/releases'));
     assert.ok(actual.views.includes('customer/builder-publication'));
+    assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/builder/project-preview' && isHtmlRoute(r)));
+    assert.ok(actual.views.includes('customer/builder-project-preview'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/builder/content-export' && !isHtmlRoute(r)));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/builder/sections/download' && !isHtmlRoute(r)));
     assert.ok(actual.partials.includes('customer/partials/builder-content-export'));

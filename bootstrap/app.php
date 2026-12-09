@@ -111,6 +111,8 @@ $app->router()->post('/services/{id}/builder/settings', [App\Controllers\Builder
 $app->router()->get('/services/{id}/builder/support', [App\Controllers\BuilderController::class, 'supportWidget']);
 $app->router()->post('/services/{id}/builder/support', [App\Controllers\BuilderController::class, 'supportWidget']);
 $app->router()->post('/services/{id}/builder/publish', [App\Controllers\BuilderController::class, 'publish']);
+$app->router()->get('/services/{id}/builder/project-preview', [App\Controllers\BuilderProjectPreviewController::class, 'show']);
+$app->router()->post('/services/{id}/builder/project-preview', [App\Controllers\BuilderProjectPreviewController::class, 'preview']);
 $app->router()->get('/services/{id}/builder/releases', [App\Controllers\BuilderPublicationController::class, 'show']);
 $app->router()->post('/services/{id}/builder/releases', [App\Controllers\BuilderPublicationController::class, 'update']);
 $app->router()->post('/services/{id}/builder/unpublish', [App\Controllers\BuilderController::class, 'unpublish']);

@@ -442,7 +442,7 @@ jobs:
           node --test --test-concurrency=2 tests/Browser/SignupFunnelTest.mjs tests/Browser/FormsReceiptWorkflowTest.mjs
           node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/StoreVariantBatchWorkflowTest.mjs
-          node --test tests/Browser/MediaWorkspaceTest.mjs
+          node --test --test-concurrency=2 tests/Browser/MediaWorkspaceTest.mjs tests/Browser/BuilderProjectPreviewTest.mjs
           node --test tests/Browser/MediaDescriptionWorkflowTest.mjs
           node --test tests/Browser/PlatformIllustrationLayoutTest.mjs
           node --test --test-concurrency=2 tests/Browser/StoreWorkflowTest.mjs tests/Browser/BlogReleaseReviewTest.mjs tests/Browser/ForumReplyTest.mjs

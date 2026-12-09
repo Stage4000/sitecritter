@@ -50,7 +50,7 @@ final class BuilderProjectDraftProjection
                     }
                 }
                 foreach ($textFields as $field) {
-                    if (array_key_exists($field,$section)) { $block[$field] = self::plainText($section[$field]); }
+                    if (array_key_exists($field,$section)) { $block[$field] = BuilderProjectDraftPage::text($section[$field]); }
                 }
                 $style = $section['style'] ?? [];
                 if (!is_array($style) || array_diff_key($style,['layout'=>true,'tone'=>true,'spacing'=>true]) !== []) {
@@ -67,7 +67,7 @@ final class BuilderProjectDraftProjection
                     if (!is_array($button) || array_diff_key($button,['label'=>true,'url'=>true]) !== []) {
                         throw new DomainException('A saved project button uses unsupported settings.');
                     }
-                    $label = self::plainText($button['label'] ?? '');
+                    $label = BuilderProjectDraftPage::text($button['label'] ?? '');
                     $route = self::linkRoute($button['url'] ?? '',$routes,$unresolved);
                     if ($route !== null) {
                         $routeRefs[$route] = true;
@@ -80,7 +80,7 @@ final class BuilderProjectDraftProjection
                     $routeRefs[$route] = true;
                     $block[$field . '_route'] = $route;
                     foreach ($labels as $label) {
-                        if (array_key_exists($label,$section)) { $block[$label] = self::plainText($section[$label]); }
+                        if (array_key_exists($label,$section)) { $block[$label] = BuilderProjectDraftPage::text($section[$label]); }
                     }
                 }
                 $path = $section['image_url'] ?? '';
@@ -117,7 +117,7 @@ final class BuilderProjectDraftProjection
                     $placement = $seenPaths[$path];
                     $imageRefs[$placement['asset']] = true;
                     $block['image_asset'] = $placement['asset'];
-                    $block['image_alt'] = self::plainText(is_string($section['image_alt'] ?? null) ? $section['image_alt'] : $placement['alt']);
+                    $block['image_alt'] = BuilderProjectDraftPage::text(is_string($section['image_alt'] ?? null) ? $section['image_alt'] : $placement['alt']);
                 }
                 $sections[] = $block;
             }
@@ -125,13 +125,13 @@ final class BuilderProjectDraftProjection
             self::countBytes($total, strlen($bytes));
             $file = 'pages/' . $pageId . '.json';
             $members[$file] = $bytes;
-            $pageRecords[] = ['id'=>$pageId,'title'=>self::plainText($page['title']),'route'=>$page['route'],
-                'seo_title'=>self::plainText($page['seo_title']),'seo_description'=>self::plainText($page['seo_description']),
+            $pageRecords[] = ['id'=>$pageId,'title'=>BuilderProjectDraftPage::text($page['title']),'route'=>$page['route'],
+                'seo_title'=>BuilderProjectDraftPage::text($page['seo_title']),'seo_description'=>BuilderProjectDraftPage::text($page['seo_description']),
                 'file'=>$file,'bytes'=>strlen($bytes),'sha256'=>hash('sha256',$bytes),
                 'asset_refs'=>array_keys($imageRefs),'route_refs'=>array_keys($routeRefs)];
         }
         $manifest = json_encode(['format'=>BuilderProjectManifest::FORMAT,'version'=>BuilderProjectManifest::VERSION,
-            'site'=>array_map(self::plainText(...),$snapshot['site']),'pages'=>$pageRecords,'assets'=>$assets,
+            'site'=>array_map(BuilderProjectDraftPage::text(...),$snapshot['site']),'pages'=>$pageRecords,'assets'=>$assets,
             'omitted'=>['protected_pages'=>$snapshot['report']['protected_pages'],'unavailable_media'=>0,'unresolved_links'=>$unresolved]],
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         self::countBytes($total, strlen($manifest));
@@ -149,16 +149,6 @@ final class BuilderProjectDraftProjection
         if ($canonical !== null && isset($routes[$canonical])) { return $canonical; }
         ++$unresolved;
         return null;
-    }
-
-    private static function plainText(mixed $value): string
-    {
-        if (!is_string($value) || strlen($value) > 65536 || !mb_check_encoding($value,'UTF-8')
-            || preg_match('/[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f]/D',$value) !== 0
-            || preg_match('~<\s*/?\s*[a-z][^>]*>~iD',$value) !== 0) {
-            throw new DomainException('A saved Builder text field is unsupported or oversized; no code or markup was packaged.');
-        }
-        return $value;
     }
 
     private static function countBytes(int &$bytes, int $more): void

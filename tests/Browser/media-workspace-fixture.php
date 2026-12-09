@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/WebsiteMediaFixture.php';
+require_once dirname(__DIR__) . '/Support/BuilderProjectPreviewFixture.php';
 require_once dirname(__DIR__) . '/Support/BuilderImportCancellationFixture.php';
 
 if (PHP_SAPI === 'cli-server') {
@@ -81,6 +82,26 @@ try {
         $pdo = $fixture->source->db()->pdo();
         $result = null;
         switch ($command['op'] ?? '') {
+            case 'project-setup':
+                prepareBuilderProjectPreviewFixture($pdo);
+                $page = '{"version":1,"blocks":[{"type":"hero","heading":"Never reflected draft title","image_asset":"media-one","image_alt":""}]}';
+                $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1cAAAAASUVORK5CYII=',true);
+                $manifest = ['format'=>App\Services\BuilderProjectManifest::FORMAT,'version'=>1,
+                    'site'=>['name'=>'Private incoming project name','accent'=>'#336699','footer_text'=>'','seo_title'=>'','seo_description'=>''],
+                    'pages'=>[['id'=>'home','title'=>'Private incoming page title','route'=>'/','seo_title'=>'','seo_description'=>'',
+                        'file'=>'pages/home.json','bytes'=>strlen($page),'sha256'=>hash('sha256',$page),'asset_refs'=>['media-one'],'route_refs'=>[]]],
+                    'assets'=>[['id'=>'media-one','file'=>'media/media-one.png','mime'=>'image/png','bytes'=>strlen($png),'sha256'=>hash('sha256',$png)]],
+                    'omitted'=>['protected_pages'=>1,'unavailable_media'=>0,'unresolved_links'=>2]];
+                $result = base64_encode(App\Services\BuilderProjectDraftPackageWriter::write(json_encode($manifest,JSON_THROW_ON_ERROR),[
+                    'pages/home.json'=>$page,'media/media-one.png'=>$png,
+                ])); break;
+            case 'project-stale':
+                $pdo->exec("UPDATE websites SET name='Changed fresh project target' WHERE id=23"); break;
+            case 'project-target-state':
+                $result = ['target'=>$pdo->query('SELECT id,service_id,name,publish_status,theme_json FROM websites WHERE id=23')->fetch(PDO::FETCH_ASSOC),
+                    'pages'=>(int)$pdo->query('SELECT COUNT(*) FROM website_pages WHERE website_id=23')->fetchColumn(),
+                    'releases'=>(int)$pdo->query('SELECT COUNT(*) FROM website_builder_releases WHERE website_id=23')->fetchColumn(),
+                    'site_state'=>$fixture->state()]; break;
             case 'state': $result = $fixture->state(); break;
             case 'seed-builder-placements':
                 if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'

@@ -22,3 +22,19 @@ The internal source pipeline builds an editable project from one authenticated o
 
 - On a new, eligible, authorized empty Builder draft only, independently verify ZIP member bytes, validate every native block and local reference, remap image IDs and admitted routes to fresh destination identities, and report omissions and limits without fetching anything. Preview is read-only and bound to destination, owner and exact package digest. Show enough content for the owner to inspect without exposing unrelated tenant data or automatically resolving private/unknown paths.
 - Explicit draft creation rechecks owner/eligibility, digest, destination still empty and storage capacity even if another request wrote after preview. Stage files within intended storage only, rollback rows and staged files on failure, and allow safe idempotent retries. Do not publish/activate automatically; older selected release/site bytes and original owner files remain unchanged.
+
+### Implemented local round-trip proof
+
+Current saved pages, eligible route metadata and the bytes plus text defaults of referenced native pictures are captured under one owner's site transaction. Package image IDs are independent of upload URLs and apply per binary; each placement captures the effective plain alternative, including an explicit empty decorative alternative. Timestamps are fixed for reproducible bytes. The private scratch ZIP is re-opened and verified before returning its bytes; no working file survives output, and there is no download route.
+
+The first supported page shape is inert hero, content and image blocks with plain text, validated style tokens and links only to other included routes. Unsupported structured content and unavailable image bytes refuse the whole archive. Protected drafts are reported only by count; unresolved links and their linked label are omitted, counted and not fetched. The 64-distinct-image limit is explicit and the 65th refuses without any partial bytes.
+
+Read admission for editable use is a strict dry-run in addition to ZIP integrity checks. It validates each versioned page, confirms references exactly match admitted member inventory, and refuses unrecognized fields/blocks, duplicate decoded keys, orphan labels, unresolved links, malformed styles and active markup. It returns safe structured data and never establishes authority to upload, save, replace, publish or download. Existing generic archive-only verification still distinguishes structural integrity from editability.
+
+The eventual authenticated workflow still has to authorize the target project, prove it is new/empty and lock the eligibility through the explicit draft save; remap package-local IDs to fresh owned asset records and roll back every file/page if the commit fails. No such UI, write path or change to the native hosting boundary is included here.
+
+### Owner-facing preview-only checkpoint
+
+The empty Builder page links to a no-JavaScript multipart preview. The app checks the real signed-in customer, active service and genuinely empty site before and after inspecting the upload; the submitted target fingerprint must still match. The HTTP response is private/no-store/no-referrer and includes counts only. No page, media, import job, settings, release or filesystem destination is changed.
+
+Existing managed uploads are public under the web root, so explicit draft Save cannot safely reuse that write path. Preserve any later package images separately until checked publication; the first vertical proof should fit one page and one original image inside the existing six-megabyte checked artifact limit. The package inspection limit is not itself a promise that all bytes can be published.
