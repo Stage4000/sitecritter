@@ -201,6 +201,27 @@ return [
         test_assert_same('failed', $checks[2]['state']);
         test_assert_same('/services/23#website', $checks[2]['action_url']);
     },
+    'Prepared prepaid custom hosting is pending without inventing Builder publication or backup coverage' => static function (): void {
+        $health = new SiteHealthChecklist();
+        $service = ['id'=>39,'service_type'=>'website_hosting','status'=>'runtime_ready','builder_enabled'=>1,
+            'events'=>[['event_type'=>'raw_hosting_prepaid']]];
+        $checks = $health->checks($service);
+        test_assert_same('Website delivery', $checks[2]['title']);
+        test_assert_same('pending', $checks[2]['state']);
+        test_assert_same('', $checks[2]['verified_at']);
+        test_assert_same('/services/39#website', $checks[2]['action_url']);
+        test_assert_true(str_contains($checks[2]['description'], 'not public yet'));
+        test_assert_same('not covered', $checks[3]['state']);
+        test_assert_same(null, $health->savedPublicAddress($service));
+
+        $ordinary = array_replace($service,['events'=>[]]);
+        test_assert_same('Publish state', $health->checks($ordinary)[2]['title']);
+        $ambiguous = array_replace($service,['events'=>array_merge($service['events'], $service['events'])]);
+        test_assert_same('Publish state', $health->checks($ambiguous)[2]['title']);
+        $enrolled = array_replace($service,['website'=>['id'=>390,'builder_enrolled'=>1,'publish_status'=>'draft']]);
+        test_assert_same('Publish state', $health->checks($enrolled)[2]['title']);
+        test_assert_same('/services/39/builder#builder-pages', $health->checks($enrolled)[2]['action_url']);
+    },
     'Launch checklist opens saved Builder pages only for actionable publication states and enrolled access' => static function (): void {
         $health = new SiteHealthChecklist();
         $service = ['id'=>29,'service_type'=>'website_hosting','status'=>'active','builder_enabled'=>1,
