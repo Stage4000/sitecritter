@@ -238,14 +238,13 @@
                     <?php elseif ($isWebsiteService && in_array($service['website']['builder_enrolled'] ?? null, [1, '1', true], true)): ?>
                         <p>This website is enrolled in Builder, but Builder editing isn’t available on this plan.</p>
                         <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#site-health">Review the saved publication status</a>
-                    <?php elseif ($isWebsiteService && $service['status'] === 'active'
-                        && (empty($service['builder_enabled']) || !is_array($service['website'] ?? null))): ?>
+                    <?php elseif ($isWebsiteService && $service['status'] === 'active'): ?>
                         <?php require __DIR__ . '/partials/custom-website-operations.php'; ?>
-                    <?php elseif ($service['website']): ?>
-                        <p class="mb-3">This website is not enrolled in the builder. Existing custom or legacy website files remain under your current workflow and are not converted automatically.</p>
-                        <?php if ($service['service_type'] === 'website_hosting' && !empty($service['builder_enabled'])): ?>
-                            <p class="small text-muted">Only an empty website directory can be enrolled here. If you already have website files or old builder content, contact support to plan a backed-up migration instead. Enrollment lets the builder manage future published output.</p>
-                            <?php if ($service['status'] === 'active'): ?>
+                        <?php if (!empty($service['builder_enabled']) && is_array($service['website'] ?? null)
+                            && empty($service['parent_hold_service_id'])): ?>
+                            <details class="site-service-advanced mt-3">
+                                <summary>Optional: use Builder for an empty website</summary>
+                                <p class="small text-muted mt-2">Only an empty website directory can be enrolled here. Existing website files are not converted automatically. If you already have files or old Builder content, contact support to plan a backed-up migration instead. Enrollment lets Builder manage future published output.</p>
                                 <form method="post" action="/services/<?= e((string) $service['id']) ?>/enroll-builder">
                                     <?= csrf_input() ?>
                                     <div class="form-check mb-3">
@@ -254,10 +253,10 @@
                                     </div>
                                     <button class="btn btn-outline-primary" type="submit">Enable website builder</button>
                                 </form>
-                            <?php endif; ?>
-                        <?php else: ?>
-                            <p class="mb-0">This plan hosts your custom website. The website builder is not required.</p>
+                            </details>
                         <?php endif; ?>
+                    <?php elseif (!$isWebsiteService && $service['website']): ?>
+                        <p class="mb-0">This website is not enrolled in the builder. Existing custom or legacy website files remain under your current workflow and are not converted automatically.</p>
                     <?php elseif ($isWebsiteService): ?>
                         <?php require __DIR__ . '/partials/website-setup-pending.php'; ?>
                     <?php else: ?>
