@@ -196,4 +196,21 @@ for($i=0;$i<44;$i++){$populate->execute([$sizeTicket,'transcript-byte-'.sprintf(
 for($i=0;$i<250;$i++){$populate->execute([$rowsTicket,'transcript-row-'.sprintf('%04d',$i),'a']);}
 support_denied(fn()=>$desk->publicTranscript(1,$sizeTicket,$agent),413);
 support_denied(fn()=>$desk->publicTranscript(1,$rowsTicket,$agent),413);
+// Replying with new information resumes a pending ticket without changing its assignment.
+$pendingVisitor = Actor::visitor($token);
+$pendingId = (int) $desk->start('site-a','pending-visitor-case',$token,'Pending visitor follow-up','Synthetic first message')['id'];
+$desk->update(1,$pendingId,$agent,1,'pending',1);
+$desk->send(1,$pendingId,$agent,'pending-note-fixture','Private pending note',true);
+$desk->send(1,$pendingId,$agent,'pending-agent-fixture','Public agent reply');
+support_check($desk->history(1,$pendingId,$agent)['ticket']['status']==='pending','agent replies and notes leave pending unchanged');
+support_check($desk->inbox(1,$agent,PHP_INT_MAX,'open','#'.$pendingId,'mine')===[],'pending ticket stays out of Open before visitor replies');
+support_denied(fn()=>$desk->send(2,$pendingId,$pendingVisitor,'pending-foreign-case','Must stay private'),404);
+$desk->send(1,$pendingId,$pendingVisitor,'pending-visitor-reply','New update from visitor');
+$openPending=$desk->inbox(1,$agent,PHP_INT_MAX,'open','#'.$pendingId,'mine');
+support_check(count($openPending)===1 && (int)$openPending[0]['assigned_user_id']===1,'new visitor reply returns to Open without reassigning');
+$reopened=$desk->history(1,$pendingId,$agent)['ticket'];
+$desk->update(1,$pendingId,$agent,(int)$reopened['version'],'pending',1);
+$beforeReplay=$desk->history(1,$pendingId,$agent);
+support_check($desk->send(1,$pendingId,$pendingVisitor,'pending-visitor-reply','New update from visitor')['duplicate']===true,'visitor retry is acknowledged once');
+support_check($beforeReplay===$desk->history(1,$pendingId,$agent),'late retry does not undo a newer pending state');
 echo "PASS: ".$GLOBALS['support_assertions']." support security/lifecycle assertions\n";

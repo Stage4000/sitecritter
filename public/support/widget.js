@@ -54,7 +54,7 @@ function showConversationTopic(value){
 function showTicketState(value){
  const labels={
   open:'Last recorded ticket status: Open. Your conversation is saved here.',
-  pending:'Last recorded ticket status: Pending. Support has marked this conversation as waiting for a next step.',
+  pending:'Last recorded ticket status: Pending. Support is waiting for a next step. If you have an update, a new saved reply moves this ticket back to Open.',
   resolved:'Last recorded ticket status: Resolved. If you need more help, send another message here. A saved message reopens this ticket.'
  };
  const text=['open','pending','resolved'].includes(value)?labels[value]:'Last recorded ticket status: Not available.';
