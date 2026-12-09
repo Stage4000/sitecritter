@@ -194,11 +194,17 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     const field=finder.getByRole('searchbox',{name:'Find by backup reference'});
     assert.equal(await finder.getByRole('button',{name:'Find backup',exact:true}).isVisible(),true);
     const submitReference=async (reference,encoded)=>{
+        // Native hash focus from a preceding navigation can land after DOM
+        // assertions resolve. It must settle before moving focus to the input.
+        await page.waitForLoadState('load');
+        const currentHash=new URL(page.url()).hash;
+        assert.ok(currentHash==='#backup-history'||currentHash==='#restore-request-7');
+        await page.locator(currentHash+':focus').waitFor({state:'visible'});
         await field.fill(reference);
-        // Submit natively from the already-focused input, not a second focus target.
+        await field.and(page.locator(':focus')).waitFor({state:'visible'});
         await Promise.all([
             page.waitForURL(origin+'/services/10?backup_reference='+encoded+'#backup-history',{waitUntil:'commit'}),
-            field.press('Enter'),
+            page.keyboard.press('Enter'),
         ]);
     };
     await submitReference('#0042','%230042');
@@ -210,8 +216,18 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     assert.notEqual(await backupNote.getAttribute('download'),null);
     assert.equal(await page.locator('#backup-record-41').count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    await page.getByRole('link',{name:'View restore request #7',exact:true}).press('Enter');
-    await page.waitForURL(origin+'/services/10?backup_reference=%230042#restore-request-7');
+    // The preceding native search committed before its hash focus. Let the
+    // browser settle it before moving the keyboard to this in-page link.
+    await page.waitForLoadState('load');
+    await page.locator('#backup-history:focus').waitFor({state:'visible'});
+    const exactRequestLink=page.getByRole('link',{name:'View restore request #7',exact:true});
+    assert.equal(await exactRequestLink.getAttribute('href'),'#restore-request-7');
+    await exactRequestLink.focus();
+    await exactRequestLink.and(page.locator(':focus')).waitFor({state:'visible'});
+    await Promise.all([
+        page.waitForURL(origin+'/services/10?backup_reference=%230042#restore-request-7',{waitUntil:'commit'}),
+        page.keyboard.press('Enter'),
+    ]);
     await page.locator('#restore-request-7:focus').waitFor({state:'visible'});
     const exactRestore=page.getByRole('region',{name:'Restore request #7',exact:true});
     assert.match(await exactRestore.innerText(),/on backup #41, outside the current filter/);

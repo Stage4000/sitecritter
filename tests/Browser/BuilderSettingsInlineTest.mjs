@@ -307,3 +307,15 @@ test('inline settings reject an unrecognized content language and never acknowle
  assert.equal(posts.length,2);
  assert.match((await fixture({control:'page-preview'})).html,/<html lang="fr-CA">/);
 });
+
+test('unbound Builder still offers the private site import form',async t=>{
+ const {page,posts}=await environment(t,{width:320,javascript:false});
+ const upload=page.getByLabel('Upload site export',{exact:true});
+ await upload.waitFor();
+ assert.equal(await upload.getAttribute('type'),'file');
+ const form=upload.locator('xpath=ancestor::form');
+ assert.equal(await form.getAttribute('action'),'/services/10/builder/imports');
+ assert.equal(await form.getAttribute('enctype'),'multipart/form-data');
+ await form.getByRole('button',{name:'Queue import',exact:true}).waitFor();
+ assert.equal(posts.length,0);
+});

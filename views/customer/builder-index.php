@@ -93,6 +93,49 @@
                 </div>
             <?php else: ?>
             <?php
+            // Describe the exact saved pages; the POST rechecks this scope and both revisions under locks.
+            $savedHomepage = null;
+            $homepageMarkers = 0;
+            $homepageTargets = [];
+            foreach ($website['pages'] as $homepageCandidate) {
+                $candidateSlug = (string) ($homepageCandidate['slug'] ?? '');
+                $isHomepage = (int) ($homepageCandidate['is_homepage'] ?? 0) === 1;
+                if ($isHomepage || $candidateSlug === '/') { ++$homepageMarkers; }
+                if ($isHomepage && $candidateSlug === '/' && (int) ($homepageCandidate['current_revision_id'] ?? 0) > 0) {
+                    $savedHomepage = $homepageCandidate;
+                } elseif (!$isHomepage && $candidateSlug !== '/' && (int) ($homepageCandidate['current_revision_id'] ?? 0) > 0) {
+                    $homepageTargets[] = $homepageCandidate;
+                }
+            }
+            ?>
+            <?php if ($homepageTargets !== []): ?>
+                <details class="border rounded bg-body text-body px-3 mb-3" id="builder-homepage-switch">
+                    <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Change the saved homepage</summary>
+                    <?php if ($homepageMarkers === 1 && $savedHomepage !== null): ?>
+                    <p id="builder-homepage-switch-help">The new homepage moves to <strong>/</strong>. Give <strong><?= e($savedHomepage['title']) ?></strong> a different, unused address. This changes saved drafts only.</p>
+                    <form method="post" action="/services/<?= (int) $service['id'] ?>/builder/homepage" class="mb-3" aria-describedby="builder-homepage-switch-help builder-homepage-switch-review">
+                        <?= csrf_input() ?>
+                        <input type="hidden" name="home" value="<?= (int) $savedHomepage['id'] ?>:<?= (int) $savedHomepage['current_revision_id'] ?>">
+                        <label class="form-label" for="builder-homepage-target">New homepage</label>
+                        <select class="form-select mb-3" id="builder-homepage-target" name="target" required style="min-height:44px">
+                            <option value="">Choose a saved page</option>
+                            <?php foreach ($homepageTargets as $homepageTarget): ?>
+                                <option value="<?= (int) $homepageTarget['id'] ?>:<?= (int) $homepageTarget['current_revision_id'] ?>"><?= e($homepageTarget['title']) ?> (<?= e($homepageTarget['slug']) ?>)</option>
+                            <?php endforeach; ?>
+                        </select>
+                        <label class="form-label" for="builder-former-home-address">New address for the current homepage</label>
+                        <input class="form-control mb-3" id="builder-former-home-address" name="old_address" type="text" inputmode="url" autocapitalize="off" spellcheck="false" required maxlength="190" placeholder="/our-story" style="min-height:44px">
+                        <p id="builder-homepage-switch-review">The old address of your new homepage may stop working after publishing. No redirect is added automatically. Review links and redirects before publishing.</p>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="builder-homepage-confirm" name="confirm" value="1" required>
+                            <label class="form-check-label d-inline-flex align-items-center" for="builder-homepage-confirm" style="min-height:44px">Change both saved page addresses</label>
+                        </div>
+                        <button class="btn btn-primary" type="submit" style="min-height:44px">Save homepage switch</button>
+                    </form>
+                    <?php else: ?><p>Builder needs exactly one saved homepage at <strong>/</strong> before switching. Review the page addresses below.</p><?php endif; ?>
+                </details>
+            <?php endif; ?>
+            <?php
             $builderPageSearch = $builderPageSearch ?? '';
             $builderPageQuality = $builderPageQuality ?? '';
             $builderPagesUrl = '/services/' . (int) $service['id'] . '/builder#builder-pages-heading';
@@ -371,6 +414,9 @@
             <div class="card table-card mt-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Site import</h2>
+                    <?php if (!empty($website['checked_release_binding'])): ?>
+                        <p class="mb-3">Imports are unavailable on this site because it uses reviewed releases. To bring in pages from another site, use a separate empty Builder site before it uses reviewed releases. Previous import reports remain below.</p>
+                    <?php else: ?>
                     <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/imports" enctype="multipart/form-data" class="mb-4">
                         <?= csrf_input() ?>
                         <div class="mb-3">
@@ -380,7 +426,9 @@
                         </div>
                         <button class="btn btn-outline-primary" type="submit">Queue import</button>
                     </form>
+                    <?php endif; ?>
                     <div class="vstack gap-3">
+                        <h3 class="h6 mb-0" id="builder-import-history">Import history</h3>
                         <?php if (!$website['import_jobs']): ?>
                             <p class="text-muted mb-0">No imports uploaded yet.</p>
                         <?php endif; ?>
@@ -399,6 +447,14 @@
                                 <?php endif; ?>
                                 <?php if ($job['last_error']): ?>
                                     <div class="small text-danger"><?= e($job['last_error']) ?></div>
+                                <?php endif; ?>
+                                <?php if (!empty($builder_content_export_allowed) && $job['status'] === 'queued'): ?>
+                                    <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/imports/<?= (int) $job['id'] ?>/cancel">
+                                        <?= csrf_input() ?>
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm" aria-label="Cancel queued import: <?= e((string) $job['original_filename']) ?>">Cancel queued import</button>
+                                    </form>
+                                <?php elseif ($job['status'] === 'cancelled'): ?>
+                                    <p class="small text-muted mb-0">This upload was cancelled before processing. The record stays here for reference.</p>
                                 <?php endif; ?>
                             </div>
                         <?php endforeach; ?>

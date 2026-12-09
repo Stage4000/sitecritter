@@ -139,6 +139,10 @@ class ImportService
             throw new RuntimeException('Import job not found.');
         }
 
+        // The queue claim and cancellation compete on the same job row. This
+        // guard also prevents a stale/manual callback from reviving a cancellation.
+        if (($import['status'] ?? null) === 'cancelled') { return; }
+
         try {
             $service = $this->app->services()->forAdmin((int) $import['service_id']);
             if (!$service || !BuilderEnrollmentPolicy::allows($service)) {
@@ -152,8 +156,9 @@ class ImportService
                 throw new RuntimeException('Stored import source file is missing.');
             }
             $this->markRunning($importJobId, 'parsing');
-            $parsed = $this->parseImport((string) $import['storage_path'], (string) $import['original_filename']);
-            $report = $this->applyImport((int) $import['website_id'], $parsed);
+            $htmlDescriptions = new HtmlImportSeoDescriptions();
+            $parsed = $this->parseImport((string) $import['storage_path'], (string) $import['original_filename'], $htmlDescriptions);
+            $report = $this->applyImport((int) $import['website_id'], $parsed, $htmlDescriptions);
 
             $update = $this->app->db()->pdo()->prepare(
                 'UPDATE import_jobs
@@ -314,22 +319,22 @@ class ImportService
     }
 
     /**
-     * @return array{pages:list<array{title:string,slug:string,text:string}>,summary:array{detected_format:string,page_count:int},unsupported:list<string>,requires_empty_draft?:bool}
+     * @return array{pages:list<array{title:string,slug:string,text:string,button?:array{label:string,url:string}|null}>,summary:array{detected_format:string,page_count:int},unsupported:list<string>,requires_empty_draft?:bool}
      */
-    private function parseImport(string $storagePath, string $originalFilename): array
+    private function parseImport(string $storagePath, string $originalFilename, HtmlImportSeoDescriptions $htmlDescriptions): array
     {
         $extension = strtolower(pathinfo($originalFilename, PATHINFO_EXTENSION));
 
         return match ($extension) {
             'json' => $this->parseJsonImport($storagePath),
             'html', 'htm' => $this->parseHtmlImport($storagePath, $originalFilename),
-            'zip' => $this->parseZipImport($storagePath),
+            'zip' => $this->parseZipImport($storagePath, $htmlDescriptions),
             default => throw new RuntimeException('Unsupported import source format.'),
         };
     }
 
     /**
-     * @return array{pages:list<array{title:string,slug:string,text:string}>,summary:array{detected_format:string,page_count:int},unsupported:list<string>,requires_empty_draft?:bool}
+     * @return array{pages:list<array{title:string,slug:string,text:string,button?:array{label:string,url:string}|null}>,summary:array{detected_format:string,page_count:int},unsupported:list<string>,requires_empty_draft?:bool}
      */
     private function parseJsonImport(string $storagePath): array
     {
@@ -362,7 +367,7 @@ class ImportService
     }
 
     /**
-     * @return array{pages:list<array{title:string,slug:string,text:string}>,summary:array{detected_format:string,page_count:int},unsupported:list<string>,requires_empty_draft?:bool}
+     * @return array{pages:list<array{title:string,slug:string,text:string,button?:array{label:string,url:string}|null}>,summary:array{detected_format:string,page_count:int},unsupported:list<string>,requires_empty_draft?:bool}
      */
     private function parseHtmlImport(string $storagePath, string $originalFilename): array
     {
@@ -391,9 +396,9 @@ class ImportService
     }
 
     /**
-     * @return array{pages:list<array{title:string,slug:string,text:string}>,summary:array{detected_format:string,page_count:int},unsupported:list<string>,requires_empty_draft?:bool}
+     * @return array{pages:list<array{title:string,slug:string,text:string,button?:array{label:string,url:string}|null}>,summary:array{detected_format:string,page_count:int},unsupported:list<string>,requires_empty_draft?:bool}
      */
-    private function parseZipImport(string $storagePath): array
+    private function parseZipImport(string $storagePath, HtmlImportSeoDescriptions $htmlDescriptions): array
     {
         if (!class_exists(\ZipArchive::class)) {
             throw new RuntimeException('ZIP import requires the PHP ZipArchive extension.');
@@ -411,8 +416,10 @@ class ImportService
 
         try {
             ['entries' => $entries, 'routes' => $routes] = HtmlImportArchive::inspect($zip);
+            $fileNames = array_column($entries, 'name', 'index');
+            $linkRoutes = new HtmlImportLinkRoutes($fileNames, $routes);
             if ($routes !== []) {
-                $unsupported[] = 'HTML pages were converted to editable text-first sections. Images, styles, scripts, navigation, forms, blog and store functionality were not imported. Original file URLs (such as /about.html) are not redirects.';
+                $unsupported[] = 'HTML pages became editable text-first sections. The first labeled link to another imported page can become the page button. Review other navigation, links and anchors manually. Images, styles, scripts, forms, blog and store functionality were not imported. Original file URLs (such as /about.html) are not redirects.';
             }
 
             foreach ($entries as $entry) {
@@ -439,6 +446,9 @@ class ImportService
                 }
 
                 $slug = $routes[$entry['index']];
+                if (!$htmlDescriptions->take($slug, $content)) {
+                    $unsupported[] = 'The original SEO description on ' . $slug . ' could not be verified. Add one in the draft if needed.';
+                }
                 $title = $this->matchPattern('/<title>(.*?)<\/title>/is', $content);
                 if ($title === null || $title === '') {
                     $title = pathinfo($entry['name'], PATHINFO_FILENAME);
@@ -448,13 +458,14 @@ class ImportService
                     $body = $content;
                 }
                 $body = preg_replace('~<(script|style)\b[^>]*>.*?</\1\s*>~is', ' ', $body) ?? $body;
+                // Inspect the full document so a base href in its head cannot be missed.
+                ['button' => $button, 'review' => $links] = HtmlImportArchive::reviewLinks($content, $linkRoutes, $entry['name'], $slug, $remainingLinkSamples);
                 $pages[] = [
                     'title' => $this->cleanText($title) ?: 'Imported page',
                     'slug' => $slug,
                     'text' => trim(strip_tags(html_entity_decode($body, ENT_QUOTES | ENT_HTML5, 'UTF-8'))),
+                    'button' => $button,
                 ];
-
-                $links = HtmlImportArchive::linkReviewSamples($body, $remainingLinkSamples);
                 if ($links !== []) {
                     $unsupported[] = 'Original local links to review on ' . $slug . ': ' . implode(', ', $links);
                     $remainingLinkSamples -= count($links);
@@ -482,7 +493,7 @@ class ImportService
     }
 
     /**
-     * @return list<array{title:string,slug:string,text:string}>
+     * @return list<array{title:string,slug:string,text:string,button?:array{label:string,url:string}|null}>
      */
     private function extractPagesFromData(mixed $data): array
     {
@@ -523,7 +534,7 @@ class ImportService
     }
 
     /**
-     * @return array{title:string,slug:string,text:string}|null
+     * @return array{title:string,slug:string,text:string,button?:array{label:string,url:string}|null}|null
      */
     private function mapPageNode(mixed $node): ?array
     {
@@ -547,8 +558,8 @@ class ImportService
     }
 
     /**
-     * @param list<array{title:string,slug:string,text:string}> $pages
-     * @return list<array{title:string,slug:string,text:string}>
+     * @param list<array{title:string,slug:string,text:string,button?:array{label:string,url:string}|null}> $pages
+     * @return list<array{title:string,slug:string,text:string,button?:array{label:string,url:string}|null}>
      */
     private function deduplicatePages(array $pages): array
     {
@@ -576,10 +587,10 @@ class ImportService
     }
 
     /**
-     * @param array{pages?:list<array{title?:string,slug?:string,text?:string}>,summary?:array{detected_format:string,page_count:int},unsupported?:list<string>,requires_empty_draft?:bool} $parsed
+     * @param array{pages?:list<array{title?:string,slug?:string,text?:string,button?:array{label:string,url:string}|null}>,summary?:array{detected_format:string,page_count:int},unsupported?:list<string>,requires_empty_draft?:bool} $parsed
      * @return array<mixed>
      */
-    private function applyImport(int $websiteId, array $parsed): array
+    private function applyImport(int $websiteId, array $parsed, ?HtmlImportSeoDescriptions $htmlDescriptions = null): array
     {
         $pages = $parsed['pages'] ?? [];
         $unsupported = $parsed['unsupported'] ?? [];
@@ -643,12 +654,12 @@ class ImportService
                     'title' => $title,
                     'slug' => $slug === '//' ? '/' : $slug,
                     'seo_title' => $title,
-                    'seo_description' => 'Imported from a previous site export.',
+                    'seo_description' => $requiresEmptyDraft ? $htmlDescriptions?->forRoute($slug === '//' ? '/' : $slug) : 'Imported from a previous site export.',
                     'is_homepage' => $slug === '/' ? 1 : 0,
                 ]);
 
                 $pageId = (int) $pdo->lastInsertId();
-                $schema = $this->buildImportedSchema($title, $page['text'] ?? '');
+                $schema = $this->buildImportedSchema($title, $page['text'] ?? '', $requiresEmptyDraft, $page['button'] ?? null);
 
                 $insertRevision->execute([
                     'page_id' => $pageId,
@@ -689,9 +700,10 @@ class ImportService
 
 
     /**
+     * @param array{label:string,url:string}|null $button
      * @return array<mixed>
      */
-    private function buildImportedSchema(string $title, string $text): array
+    private function buildImportedSchema(string $title, string $text, bool $htmlArchive, ?array $button): array
     {
         $paragraphs = preg_split('/\r\n|\r|\n{2,}/', $text) ?: [];
         $paragraphs = array_values(array_filter(array_map(
@@ -712,7 +724,7 @@ class ImportService
                     'subheading' => $summary,
                     'body' => 'Imported from a previous site export. Review and refine this page before publishing.',
                     'image_url' => '',
-                    'button' => [
+                    'button' => $htmlArchive ? ($button ?? ['label' => '', 'url' => '']) : [
                         'label' => 'Contact us',
                         'url' => '#contact',
                     ],

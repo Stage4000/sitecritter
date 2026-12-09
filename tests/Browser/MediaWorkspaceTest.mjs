@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import {mkdirSync, readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {environment, png, webp, browser, fits} from './media-workspace-environment.mjs';
+import './builder-import-cancel-cases.mjs';
 
 test('a chooser rejects controls replaced by a Builder redraw without changing the draft', {timeout:30000},async t=>{
     const {page,context,control,origin}=await environment(t);
@@ -56,6 +57,61 @@ test('real multipart upload records actual image bytes and reuses the existing c
     await page.goto(origin + '/services/10/articles/new');
     assert.equal(await page.getByLabel('Photo from this website', {exact: true}).getByRole('option', {name: 'Photo.php'}).count(), 1);
     await fits(page);
+});
+
+test('identical uploads reuse an available image without new storage or an audit event, even at quota', {timeout: 30000}, async t => {
+    const {page, context, control, origin, upload} = await environment(t);
+    const first = await upload({description: '  A garden in spring.  '});
+    assert.equal(first.status(), 303);
+    const state = await control({op: 'state'});
+    assert.equal(state.assets.length, 1);
+    await control({op: 'quota', full: true});
+    assert.equal((await upload()).status(), 303);
+    assert.deepEqual(await control({op: 'state'}), state);
+    await page.goto(origin + '/services/10/media');
+    await page.getByRole('status').filter({hasText: 'This image is already in this website’s media library.'}).waitFor();
+    assert.equal(await page.getByRole('heading', {name: 'Garden.png', exact: true}).count(), 1);
+    const image = await context.request.get(origin + '/services/10/media/' + state.assets[0].id + '/image');
+    assert.equal(image.status(), 200);
+    assert.deepEqual(await image.body(), png);
+    assert.equal((await upload({description: 'Different description.'})).status(), 422);
+    assert.deepEqual(await control({op: 'state'}), state);
+});
+
+test('new metadata, different bytes, missing originals and another tenant never reuse the same entry', {timeout: 35000}, async t => {
+    const {context, control, origin, upload, login} = await environment(t);
+    assert.equal((await upload()).status(), 303);
+    const original = (await control({op: 'state'})).assets[0];
+    for (const input of [{name: 'garden.png'}, {description: 'a Garden in spring.'},
+        {bytes: Buffer.concat([png, Buffer.from([1])])}, {bytes: Buffer.concat([png, Buffer.from([2])])}]) {
+        assert.equal((await upload(input)).status(), 303);
+    }
+    const before = await control({op: 'state'});
+    assert.equal(before.assets.length, 5);
+    assert.equal(before.files.length, 5);
+    await control({op: 'remove-image', id: original.id});
+    assert.equal((await upload()).status(), 303);
+    const repaired = await control({op: 'state'});
+    assert.equal(repaired.assets.length, 6);
+    assert.equal(repaired.files.length, 5);
+    assert.ok(repaired.assets.some(asset => asset.id !== original.id && asset.public_path !== original.public_path
+        && asset.original_name === original.original_name));
+    assert.equal((await context.request.get(origin + '/services/10/media/' + original.id + '/image')).status(), 404);
+    await login('other-media-owner@example.test');
+    const media = await context.request.get(origin + '/services/12/media');
+    assert.equal(media.status(), 200);
+    const token = (await media.text()).match(/name="_csrf" value="([a-f0-9]+)"/)[1];
+    const response = await context.request.post(origin + '/services/12/media', {multipart: {_csrf: token,
+        alt_text: 'A garden in spring.', asset: {name: 'Garden.png', mimeType: 'image/png', buffer: png}}, maxRedirects: 0});
+    assert.equal(response.status(), 303);
+    const after = await control({op: 'state'});
+    assert.equal(after.assets.length, 7);
+    assert.equal(after.files.length, 6);
+    assert.equal(after.audits, before.audits + 2);
+    assert.equal(after.events, before.events + 2);
+    const foreign = after.assets.find(asset => asset.website_id === 22);
+    assert.match(foreign.public_path, /^\/uploads\/service-12\//);
+    assert.equal((await context.request.get(origin + '/services/10/media/' + original.id + '/image')).status(), 404);
 });
 
 test('invalid image content size and CSRF leave no asset file or success receipt', {timeout: 30000}, async t => {
@@ -355,7 +411,9 @@ if (process.env.SITECRITTER_MEDIA_MYSQL === '1') {
         assert.deepEqual(await control({op: 'state'}), before);
     });
 
-    test('two real HTTP workers serialize the last image-storage slot', {timeout: 30000}, async t => {
+    for (const identical of [false, true]) test(identical
+        ? 'two MariaDB HTTP workers reuse identical uploads when only one storage slot remains'
+        : 'two real HTTP workers serialize the last image-storage slot', {timeout: 30000}, async t => {
         const {context, control, origin, ready, csrf, upload} = await environment(t);
         assert.equal(ready.database, 'mysql'); assert.ok(ready.secondaryOrigin);
         await control({op: 'seed', service: 10}); await control({op: 'near-quota'});
@@ -367,9 +425,10 @@ if (process.env.SITECRITTER_MEDIA_MYSQL === '1') {
         const otherToken = (await otherMedia.text()).match(/name="_csrf" value="([a-f0-9]+)"/)[1];
         const ownerToken = await csrf(); const before = await control({op: 'state'});
         const results = await Promise.all([upload({token: ownerToken}), colleague.request.post(ready.secondaryOrigin + '/services/10/media', {
-            multipart: {_csrf: otherToken, alt_text: 'Concurrent image', asset: {name: 'Concurrent.png', mimeType: 'image/png', buffer: png}}, maxRedirects: 0,
+            multipart: {_csrf: otherToken, alt_text: identical ? 'A garden in spring.' : 'Concurrent image',
+            asset: {name: identical ? 'Garden.png' : 'Concurrent.png', mimeType: 'image/png', buffer: png}}, maxRedirects: 0,
         })]);
-        assert.deepEqual(results.map(result => result.status()).sort(), [303, 422]);
+        assert.deepEqual(results.map(result => result.status()).sort(), identical ? [303, 303] : [303, 422]);
         const after = await control({op: 'state'});
         assert.equal(after.assets.length, before.assets.length + 1); assert.equal(after.files.length, before.files.length + 1);
         assert.equal(after.audits, before.audits + 1); assert.equal(after.events, before.events + 1);
@@ -669,4 +728,48 @@ test('owners can download exact managed image bytes safely by keyboard without c
     assert.equal(unauthenticated.status(), 302);
     assert.match(unauthenticated.headers().location, /^\/login/);
     assert.equal(unauthenticated.headers()['content-disposition'], undefined);
+});
+
+test('an owner finds exact saved Builder image uses on a phone without broadening ownership or changing any drafts',{timeout:30000},async t=>{
+    const {page,context,control,origin}=await environment(t,{javaScriptEnabled:false,colorScheme:'dark',viewport:{width:320,height:950}});
+    const shared=await control({op:'seed',service:10,name:'Shared trail photo.png'});
+    const unused=await control({op:'seed',service:10,name:'Unplaced trail photo.png'});
+    const other=await control({op:'seed',service:11,name:'Other website photo.png'});
+    const foreign=await control({op:'seed',service:12,name:'Foreign library photo.png'});
+    await control({op:'seed-builder-placements',id:shared.id});
+    const initial=await control({op:'state'});
+    const base=origin+'/services/10/media';
+    const response=await page.goto(base+'?q=trail');
+    assert.equal(response.status(),200);
+    const unusedLink=page.getByRole('link',{name:'Saved Builder uses: Unplaced trail photo.png'});
+    assert.ok((await unusedLink.boundingBox()).height>=44);
+    await unusedLink.press('Enter');
+    await page.getByRole('region',{name:'Saved Builder uses: Unplaced trail photo.png'}).getByText('No uses found in current saved Builder pages.',{exact:true}).waitFor();
+    await page.getByRole('link',{name:'Close saved Builder uses',exact:true}).press('Enter');
+    assert.equal(new URL(page.url()).searchParams.get('q'),'trail');
+    assert.equal(new URL(page.url()).searchParams.has('used_in_builder'),false);
+    assert.deepEqual(await control({op:'state'}),initial);
+    await control({op:'seed-builder-placements',id:shared.id,protect_contact:true});
+    const protectedState=await control({op:'state'});
+    await page.getByRole('link',{name:'Saved Builder uses: Shared trail photo.png',exact:true}).press('Enter');
+    const report=page.getByRole('region',{name:'Saved Builder uses: Shared trail photo.png'});
+    await report.waitFor();
+    const edit=report.getByRole('link',{name:'Edit Home',exact:true});
+    assert.match(await edit.getAttribute('href'),/^\/services\/10\/builder\/pages\/\d+$/);
+    assert.ok((await edit.boundingBox()).height>=44);
+    assert.match(await report.innerText(),/2 uses/);
+    assert.match(await report.innerText(),/Some saved pages could not be checked/);
+    assert.doesNotMatch(await report.innerText(),/Secret schedule fixture|secret-schedule-fixture|Synthetic members only/i);
+    await fits(page);
+    for(const asset of [other,foreign]) {
+        const denied=await context.request.get(base+'?used_in_builder='+asset.id);
+        assert.equal(denied.status(),404);
+        assert.doesNotMatch(await denied.text(),/Other website photo|Foreign library photo|Saved Builder uses/);
+    }
+    const uncertain=await page.goto(base+'?used_in_builder='+unused.id);
+    assert.equal(uncertain.status(),200);
+    assert.match(uncertain.headers()['cache-control'],/private, no-store/);
+    assert.equal(uncertain.headers()['referrer-policy'],'no-referrer');
+    await page.getByText('No uses could be verified in the pages checked. Other saved pages might still use this image.',{exact:true}).waitFor();
+    assert.deepEqual(await control({op:'state'}),protectedState);
 });

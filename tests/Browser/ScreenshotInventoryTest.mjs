@@ -32,10 +32,7 @@ test('Current actual route/view/template registry is readable and nonempty', () 
         + (existsSync(resolve(root, 'src/Controllers/BuilderSectionsController.php')) ? 5 : 0)
         + (existsSync(resolve(root, 'views/admin/failed-mailboxes.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/customer/invoice-details.php')) ? 1 : 0);
-    const publishedZip = actual.routes.filter(r => r.method === 'GET' && r.route === '/services/{id}/builder/published-zip');
-    assert.equal(publishedZip.length, 1);
-    assert.ok(!isHtmlRoute(publishedZip[0]));
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 124 + addedHtmlGets + publishedZip.length);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 124 + addedHtmlGets);
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/store/products/catalog.csv' && !isHtmlRoute(r)));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/billing/invoices/{id}/summary' && !isHtmlRoute(r)));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/billing/invoices/{id}' && isHtmlRoute(r)));
@@ -300,22 +297,6 @@ test('Stock worksheet CSV exclusion requires the exact guarded download controll
     assert.throws(() => withRouteSource(prefix + "[App\\Controllers\\StoreProductsController::class, 'variants']);", () => {}), /Text download route handler changed/);
 });
 
-
-test('Published Builder ZIP is inventoried only as the exact guarded binary download', () => {
-    const route = '/services/{id}/builder/published-zip';
-    const prefix = "$app->router()->get('/', $handler);\n$app->router()->get('" + route + "', ";
-    withRouteSource(prefix + "[App\\Controllers\\BuilderController::class, 'downloadPublishedZip']);", actual => {
-        const excluded = validateCoverage(actual, fixture());
-        assert.equal(excluded.length, 1);
-        assert.equal(excluded[0].route, route);
-        assert.equal(excluded[0].status, 'excluded-binary-download');
-        assert.match(excluded[0].reason, /Private published website ZIP attachment/);
-    });
-    for (const wrong of ["[App\\Controllers\\OtherController::class, 'downloadPublishedZip']",
-        "[App\\Controllers\\BuilderController::class, 'index']", '$handler']) {
-        assert.throws(() => withRouteSource(prefix + wrong + ');', () => {}), /Binary download route handler changed/);
-    }
-});
 
 test('Saved Builder content JSON attachment exclusion requires its exact handler and path', () => {
     const route = '/services/{id}/builder/content-export';

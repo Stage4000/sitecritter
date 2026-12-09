@@ -218,6 +218,18 @@
                             <input class="form-check-input" type="checkbox" name="is_homepage" id="is_homepage" value="1" <?= (int) $page['is_homepage'] === 1 ? 'checked' : '' ?>>
                             <label class="form-check-label" for="is_homepage">Set as homepage</label>
                         </div>
+<div class="form-check mt-2">
+    <input type="hidden" name="hide_from_navigation" value="0">
+    <input class="form-check-input" type="checkbox" name="hide_from_navigation" id="builder-page-hide-navigation" value="1"
+           aria-describedby="builder-page-navigation-help<?= isset($draftErrors['hide_from_navigation']) ? ' builder-page-navigation-error' : '' ?>"
+           <?= isset($draftErrors['hide_from_navigation']) ? 'aria-invalid="true"' : '' ?>
+           <?= ($page['hide_from_navigation'] ?? '0') === '1' ? 'checked' : '' ?>>
+    <label class="form-check-label" for="builder-page-hide-navigation">Hide this page from the site menu</label>
+</div>
+<div class="form-text" id="builder-page-navigation-help">After publishing, people can still open the page by its address. The homepage always stays in the menu.</div>
+<?php if (isset($draftErrors['hide_from_navigation'])): ?>
+    <div class="invalid-feedback d-block" id="builder-page-navigation-error"><?= htmlspecialchars((string) $draftErrors['hide_from_navigation'], ENT_QUOTES, 'UTF-8') ?></div>
+<?php endif; ?>
 <details class="builder-secondary"><summary>Search listing and page appearance</summary>                        <div class="mb-3">
                             <label class="form-label" for="builder-page-seo-title">SEO title</label>
                             <input class="form-control" id="builder-page-seo-title" type="text" name="seo_title" value="<?= e((string) $page['seo_title']) ?>">
@@ -225,6 +237,21 @@
                         <div class="mb-3">
                             <label class="form-label" for="builder-page-seo-description">SEO description</label>
                             <textarea class="form-control" id="builder-page-seo-description" name="seo_description" rows="4"><?= e((string) $page['seo_description']) ?></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <?php $searchExcluded = ($page['exclude_from_search'] ?? null) === '1'
+                                || (!isset($page['exclude_from_search']) && \App\Services\BuilderPageSearchVisibility::excluded($page['current_content'] ?? null)); ?>
+                            <div class="form-check">
+                                <input type="hidden" name="exclude_from_search" value="0">
+                                <input class="form-check-input" type="checkbox" id="builder-page-exclude-search" name="exclude_from_search" value="1"
+                                       aria-describedby="builder-page-search-help<?= isset($draftErrors['exclude_from_search']) ? ' builder-page-search-error' : '' ?>"
+                                       <?= isset($draftErrors['exclude_from_search']) ? 'aria-invalid="true"' : '' ?> <?= $searchExcluded ? 'checked' : '' ?>>
+                                <label class="form-check-label" for="builder-page-exclude-search">Ask search engines not to list this page</label>
+                            </div>
+                            <div class="form-text" id="builder-page-search-help">Applies after publishing. Anyone with the address can still open the page; this does not make it private.</div>
+                            <?php if (isset($draftErrors['exclude_from_search'])): ?>
+                                <div class="invalid-feedback d-block" id="builder-page-search-error"><?= e((string) $draftErrors['exclude_from_search']) ?></div>
+                            <?php endif; ?>
                         </div>
                         <div class="mb-3">
                             <label class="form-label" for="page-accent">Accent color</label>

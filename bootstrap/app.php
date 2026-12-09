@@ -85,12 +85,12 @@ $app->router()->post('/services/{id}/forwarders/{forwarderId}/destination', [App
 $app->router()->get('/services/{id}/builder', [App\Controllers\BuilderController::class, 'index']);
 $app->router()->post('/services/{id}/builder', [App\Controllers\BuilderController::class, 'reviewLinks']);
 $app->router()->get('/services/{id}/builder/content-export', [App\Controllers\BuilderController::class, 'downloadContent']);
-$app->router()->get('/services/{id}/builder/published-zip', [App\Controllers\BuilderController::class, 'downloadPublishedZip']);
 $app->router()->get('/services/{id}/builder/blog-layout', [App\Controllers\BlogController::class, 'layout']);
 $app->router()->post('/services/{id}/builder/blog-layout', [App\Controllers\BlogController::class, 'saveLayout']);
 $app->router()->get('/services/{id}/builder/blog-layout/preview', [App\Controllers\BlogController::class, 'previewIndex']);
 $app->router()->post('/services/{id}/builder/assets', [App\Controllers\BuilderController::class, 'uploadAsset']);
 $app->router()->post('/services/{id}/builder/imports', [App\Controllers\BuilderController::class, 'uploadImport']);
+$app->router()->post('/services/{id}/builder/imports/{importId}/cancel', [App\Controllers\BuilderImportCancellationController::class, 'cancel']);
 $app->router()->get('/services/{id}/builder/sections', [App\Controllers\BuilderSectionsController::class, 'index']);
 $app->router()->get('/services/{id}/builder/sections/download', [App\Controllers\BuilderSectionsController::class, 'download']);
 $app->router()->get('/services/{id}/builder/sections/capture', [App\Controllers\BuilderSectionsController::class, 'capture']);
@@ -101,6 +101,7 @@ $app->router()->get('/services/{id}/builder/sections/{sectionId}', [App\Controll
 $app->router()->post('/services/{id}/builder/sections/{sectionId}', [App\Controllers\BuilderSectionsController::class, 'detail']);
 $app->router()->get('/services/{id}/builder/pages/create', [App\Controllers\BuilderController::class, 'createPage']);
 $app->router()->post('/services/{id}/builder/pages', [App\Controllers\BuilderController::class, 'storePage']);
+$app->router()->post('/services/{id}/builder/homepage', [App\Controllers\BuilderHomepageController::class, 'store']);
 $app->router()->get('/services/{id}/builder/pages/{pageId}', [App\Controllers\BuilderController::class, 'editPage']);
 $app->router()->post('/services/{id}/builder/pages/{pageId}', [App\Controllers\BuilderController::class, 'updatePage']);
 $app->router()->post('/services/{id}/builder/pages/{pageId}/revisions/restore', [App\Controllers\BuilderController::class, 'restoreRevision']);

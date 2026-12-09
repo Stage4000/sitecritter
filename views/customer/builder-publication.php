@@ -6,6 +6,8 @@ $reviewPages = is_array($reviewManifest) ? ($reviewManifest['pages'] ?? []) : []
 $reviewPageBindings = [];
 foreach ($reviewPages as $reviewPageBinding) { $reviewPageBindings[(int) $reviewPageBinding['page_id']] = $reviewPageBinding; }
 $selectedId = $redirect_state['selected_release_id'] ?? null;
+$suggestionChoices = $suggestion_tokens ?? [];
+$stagedRedirectText = !empty($submitted['stage']);
 ?>
 <div class="container py-4 site-workspace publication-workspace" data-workspace-unsaved="<?= ($submitted ?? null) !== null ? 'true' : 'false' ?>" data-redirect-revision="<?= e((string) $redirect_state['revision']) ?>">
     <style>
@@ -57,7 +59,7 @@ $selectedId = $redirect_state['selected_release_id'] ?? null;
             <ol>
                 <li><a href="#redirect-draft">Edit redirect draft</a></li>
                 <li><a href="#saved-link-checks">Jump to saved link checks</a></li>
-                <li><?php if (($candidate ?? null) !== null): ?><a href="#checked-release-confirmation">Review checked release</a><?php else: ?><span>No checked release ready</span><?php endif; ?></li>
+                <li><?php if ($stagedRedirectText): ?><a href="#redirect-draft">Save or discard unsaved redirects</a><?php elseif (($candidate ?? null) !== null): ?><a href="#checked-release-confirmation">Review checked release</a><?php else: ?><span>No checked release ready</span><?php endif; ?></li>
             </ol>
         </nav>
     </section>
@@ -122,7 +124,7 @@ $selectedId = $redirect_state['selected_release_id'] ?? null;
         <?php endif; ?>
         <?php if (($release_error ?? null) !== null): ?><p role="alert" class="alert alert-warning"><?= e($release_error) ?></p><?php endif; ?>
     </section>
-    <?php if (($candidate ?? null) !== null): ?><form class="release-review-select site-builder-release-stage site-builder-release-commit" aria-labelledby="checked-release-confirmation" method="post" action="/services/<?= e((string) $service['id']) ?>/builder/releases">
+    <?php if (($candidate ?? null) !== null && !$stagedRedirectText): ?><form class="release-review-select site-builder-release-stage site-builder-release-commit" aria-labelledby="checked-release-confirmation" method="post" action="/services/<?= e((string) $service['id']) ?>/builder/releases">
         <h2 id="checked-release-confirmation" tabindex="-1">Select this saved website release</h2><p>Only the saved pages listed above and the saved redirect draft are included. Unsaved editor changes are not included. This preserves the reviewed files and selects them together; it does not activate hosting or deploy a live site.</p>
         <?= csrf_input() ?><input type="hidden" name="revision" value="<?= e((string) $redirect_state['revision']) ?>"><input type="hidden" name="candidate" value="<?= e($candidate['id']) ?>">
         <label><input type="checkbox" name="confirm" value="1" required> I approve selecting this reviewed release.</label>
@@ -131,10 +133,22 @@ $selectedId = $redirect_state['selected_release_id'] ?? null;
     <details class="release-review-advanced" id="redirect-draft-options" <?= ($submitted ?? null) !== null || $suggestions !== [] ? 'open' : '' ?>>
         <summary>Redirect draft and page exclusions</summary>
         <p>Use these settings when a page address changes or a page should be left out. Changes apply only after you save the draft and select a fresh reviewed release.</p>
-    <?php if ($suggestions !== []): ?><section><h2>Changed page addresses</h2><p>Review these suggestions before adding them to your redirect draft. Nothing is added automatically.</p><ul><?php foreach ($suggestions as $suggestion): ?><li><code><?= e($suggestion) ?></code></li><?php endforeach; ?></ul></section><?php endif; ?>
+    <?php if ($suggestions !== [] && $suggestionChoices === []): ?><section><h2>Changed page addresses</h2><p>No current verified suggestions are available. Review saved addresses before entering a redirect.</p></section><?php endif; ?>
     <form class="site-builder-release-stage" aria-labelledby="redirect-draft" method="post" action="/services/<?= e((string) $service['id']) ?>/builder/releases">
-        <?= csrf_input() ?><input type="hidden" name="revision" value="<?= e((string) $redirect_state['revision']) ?>">
-        <h2 id="redirect-draft" tabindex="-1">Redirect draft</h2><label for="redirect-rules">Same-site redirects</label>
+        <?= csrf_input() ?><input type="hidden" name="revision" value="<?= e((string) ($submitted['revision'] ?? $redirect_state['revision'])) ?>">
+        <h2 id="redirect-draft" tabindex="-1">Redirect draft</h2>
+        <?php if ($suggestionChoices !== []): ?>
+        <div class="mb-3">
+            <label for="redirect-suggestion">Suggested address change</label>
+            <select class="form-select" name="suggestion" id="redirect-suggestion" aria-describedby="redirect-suggestion-help">
+                <option value="">Choose an address change</option>
+                <?php foreach ($suggestionChoices as $suggestionToken=>$suggestionLine): ?><option value="<?= e($suggestionToken) ?>"><?= e($suggestionLine) ?></option><?php endforeach; ?>
+            </select>
+            <p class="small mb-1" id="redirect-suggestion-help">Add a checked address change to the text below. Nothing is saved or published by this step.</p>
+            <button class="btn btn-secondary" type="submit" name="action" value="stage_suggestion" formaction="/services/<?= (int) $service['id'] ?>/builder/releases#redirect-draft">Add to unsaved redirects</button>
+        </div>
+        <?php endif; ?>
+        <label for="redirect-rules">Same-site redirects</label>
         <textarea class="form-control" id="redirect-rules" name="redirects" rows="5" maxlength="8192" aria-describedby="redirect-help"><?= e((string) ($submitted['rules'] ?? $redirect_state['rules_text'])) ?></textarea>
         <p id="redirect-help">One rule per line, such as /old-page -&gt; /new-page. Up to 20 rules and five hops. Loops, occupied, reserved or foreign addresses are refused. Remove a rule here to stop it in the next release.</p>
         <fieldset><legend>Pages to leave out of the next release</legend><p>Editor drafts are retained. A removed address needs a redirect to a remaining public page if old links should continue working.</p>
