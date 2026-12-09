@@ -644,6 +644,10 @@
                                     </div>
                                     <?php $mailNotice('business-email', (int) $mailbox['id']); ?>
                                     <div class="small text-muted mb-3">Quota <?= e((string) $mailbox['quota_mb']) ?> MB<?php if ($mailbox['provisioned_at']): ?> / provisioned <?= e((string) $mailbox['provisioned_at']) ?><?php endif; ?></div>
+                                    <?php if (\App\Services\EmailDirectorySearch::savedServiceHold($mailbox)): ?>
+                                        <p class="small mb-1"><strong>Email service hold on record.</strong> The mailbox status above is saved separately. This is not a live sign-in check.</p>
+                                    <?php endif; ?>
+
                                     <?php if (isset($savedMailboxStorage)):
                                         $storageSample = $savedMailboxStorage[(int)$mailbox['id']] ?? null;
                                     ?>
