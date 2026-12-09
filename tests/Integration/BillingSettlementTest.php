@@ -34,6 +34,30 @@ function settlement_deliver(Application $app, int $invoiceId, int $customerId, i
     $app->billing()->handleStripeWebhook($payload, $signature);
 }
 
+if (($argv[1] ?? '') === '--order-email-addon') {
+    $input = json_decode((string) stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+    if (!is_string($input['database'] ?? null)
+        || preg_match('/\Asitecritter_settlement_test_[a-f0-9]{16}\z/D', $input['database']) !== 1
+        || !is_int($input['plan'] ?? null) || $input['plan'] < 1 || !is_int($input['parent'] ?? null) || $input['parent'] < 1) {
+        exit(2);
+    }
+    $app = settlement_app($dsn . ';dbname=' . $input['database'], $user, $password);
+    $pdo = $app->db()->pdo();
+    $pdo->exec('SET SESSION innodb_lock_wait_timeout=8');
+    echo 'READY ' . $pdo->query('SELECT CONNECTION_ID()')->fetchColumn() . "\n";
+    flush();
+    try {
+        $invoice = $app->billing()->createOrderWithInboxQuantity(1, $input['plan'], null, $input['parent'], '2');
+        echo 'ORDERED ' . $invoice;
+    } catch (RuntimeException $error) {
+        if ($error->getMessage() !== 'The selected website hosting service must be active before adding business email.') {
+            throw $error;
+        }
+        echo 'HELD';
+    }
+    exit(0);
+}
+
 function settlement_overdue_transition(Application $app, int $invoice): void
 {
     // Execute the real transition on an invoice ID already observed by a sweep.
@@ -599,6 +623,72 @@ try {
     }
     echo "[PASS] Initial and renewal subscription currency conflicts roll back lifecycle work and permit corrected signed retries\n";
 
+    $app->catalog()->createProductWithPlan(['product_name'=>'Synthetic email', 'plan_name'=>'Two test inboxes',
+        'description'=>'Disposable add-on', 'service_type'=>'email_service', 'billing_unit_amount'=>'4.17',
+        'storage_gb'=>1, 'email_accounts'=>5], null);
+    $emailPlan = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
+    $parentInvoice = $app->billing()->createOrderFromPlan(1, 1, null);
+    settlement_deliver($app, $parentInvoice, 1);
+    $parent = (int) $pdo->query("SELECT oi.service_id FROM order_items oi JOIN invoices i ON i.order_id=oi.order_id WHERE i.id=$parentInvoice")->fetchColumn();
+    // Record synthetic runtime availability; this test doesn't execute native provisioning.
+    $pdo->exec("UPDATE services SET status='active' WHERE id=$parent");
+    $snapshot = static function () use ($pdo): array {
+        return array_map(static fn (string $table): int => (int) $pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn(),
+            ['orders','order_items','invoices','invoice_items','services','subscriptions','jobs','notifications','audit_logs','payments']);
+    };
+    $before = $snapshot();
+    $locker->beginTransaction();
+    $locker->exec("UPDATE services SET status='suspended' WHERE id=$parent");
+    $pipes = [];
+    $process = proc_open([PHP_BINARY, __FILE__, '--order-email-addon'], [['pipe','r'], ['pipe','w'], ['pipe','w']], $pipes);
+    test_assert_true(is_resource($process));
+    fwrite($pipes[0], json_encode(['database'=>$database, 'plan'=>$emailPlan, 'parent'=>$parent], JSON_THROW_ON_ERROR)); fclose($pipes[0]);
+    stream_set_timeout($pipes[1], 10);
+    try {
+        $ready = fgets($pipes[1]);
+        test_assert_true(is_string($ready) && preg_match('/^READY ([0-9]+)\n$/D', $ready, $match) === 1);
+        $query = $server->prepare('SELECT INFO, TIME_MS FROM information_schema.PROCESSLIST WHERE ID=:id AND DB=:database');
+        $waited = false;
+        $deadline = microtime(true) + 4;
+        do {
+            $query->execute(['id'=>(int)$match[1], 'database'=>$database]);
+            $row = $query->fetch(PDO::FETCH_ASSOC); $query->closeCursor();
+            $sql = is_array($row) ? (string) $row['INFO'] : '';
+            $waited = is_array($row) && (float)$row['TIME_MS'] >= 50
+                && (str_contains($sql,'FROM services') && str_contains($sql,'FOR UPDATE') || str_contains($sql,'INSERT INTO services'));
+            if (!$waited) { usleep(20_000); }
+        } while (!$waited && microtime(true)<$deadline);
+        test_assert_true($waited, 'The email order did not reach the held service row.');
+        $locker->commit();
+        $outcome = trim(stream_get_contents($pipes[1]));
+        $stderr = stream_get_contents($pipes[2]);
+    } finally {
+        if ($locker->inTransaction()) { $locker->rollBack(); }
+        fclose($pipes[1]); fclose($pipes[2]);
+        $exit = proc_close($process);
+    }
+    test_assert_same(0,$exit,$stderr);
+    test_assert_same('HELD',$outcome);
+    test_assert_same($before,$snapshot());
+    $pdo->exec("UPDATE services SET status='active' WHERE id=$parent");
+    $emailInvoice = $app->billing()->createOrderWithInboxQuantity(1, $emailPlan, null, $parent, '2');
+    settlement_deliver($app, $emailInvoice, 1, 834);
+    settlement_deliver($app, $emailInvoice, 1, 834);
+    $email = $pdo->query("SELECT i.status AS payment_status, i.total_amount, s.id AS email_id, s.parent_service_id,
+            s.purchased_mailbox_slots, sub.billing_quantity, sub.billing_unit_amount
+        FROM invoices i JOIN order_items oi ON oi.order_id=i.order_id
+        JOIN services s ON s.id=oi.service_id JOIN subscriptions sub ON sub.service_id=s.id WHERE i.id=$emailInvoice")->fetch();
+    test_assert_same('paid',$email['payment_status']);
+    test_assert_same('8.34',$email['total_amount']);
+    test_assert_same($parent,(int)$email['parent_service_id']);
+    test_assert_same(2,(int)$email['purchased_mailbox_slots']);
+    test_assert_same(2,(int)$email['billing_quantity']);
+    test_assert_same('4.17',$email['billing_unit_amount']);
+    test_assert_same(1,(int)$pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$emailInvoice")->fetchColumn());
+    test_assert_same('active',$pdo->query("SELECT status FROM services WHERE id=$parent")->fetchColumn());
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM mailboxes WHERE service_id='.(int)$email['email_id'])->fetchColumn());
+    echo "[PASS] A paused parent refuses child purchase; resumed parent admits exactly two billed inbox seats after signed replay\n";
+
     $prepareDue = static function () use ($app, $pdo): array {
         $invoice = $app->billing()->createOrderFromPlan(1, 1, null);
         $lookup = $pdo->prepare('SELECT i.order_id,oi.service_id FROM invoices i JOIN order_items oi ON oi.order_id=i.order_id WHERE i.id=?');
@@ -697,4 +787,4 @@ try {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE `' . $database . '`');
 }
-echo "Passed: 20; Failed: 0\n";
+echo "Passed: 21; Failed: 0\n";
