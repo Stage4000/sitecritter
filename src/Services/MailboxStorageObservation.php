@@ -31,6 +31,25 @@ final class MailboxStorageObservation
         ];
     }
 
+    /**
+     * Warn from an exact saved byte count, not a rounded display value.
+     * @param array{usedBytes:int,limitBytes:int,observedAt:string,stale:bool} $sample
+     * @return 'near'|'reached'|null
+     */
+    public static function capacityWarning(array $sample): ?string
+    {
+        $limit = $sample['limitBytes'];
+        $used = $sample['usedBytes'];
+        if ($sample['stale'] || $limit <= 0 || $used < 0) {
+            return null;
+        }
+        if ($used >= $limit) {
+            return 'reached';
+        }
+        // Ceiling of 90%, without float rounding or multiplying large counts.
+        return $used >= $limit - intdiv($limit, 10) ? 'near' : null;
+    }
+
     private static function count(mixed $value): ?int
     {
         if (!is_int($value) && (!is_string($value) || preg_match('/\A(?:0|[1-9][0-9]{0,15})\z/D',$value)!==1)) {

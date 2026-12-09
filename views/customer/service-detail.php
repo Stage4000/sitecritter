@@ -657,6 +657,7 @@
                                         <?php if ($storageSample === null): ?>
                                             <p class="small text-muted">Storage use: no verified measurement saved.</p>
                                         <?php else:
+                                            $storageWarning = $storageSample['capacityWarning'] ?? null;
                                             $usedMiB = $storageSample['usedBytes'] / 1048576;
                                             $amount = $storageSample['usedBytes'] === 0 ? '0 MiB' : ($usedMiB < 0.1 ? 'less than 0.1 MiB' : number_format($usedMiB, 1) . ' MiB');
                                         ?>
@@ -664,6 +665,14 @@
                                                 · <time datetime="<?= e($storageSample['observedAt']) ?>"><?= e($storageSample['observedAt']) ?></time>.
                                                 <?= $storageSample['stale'] ? 'This measurement is more than 24 hours old.' : 'This is not a live reading.' ?>
                                             </p>
+                                            <?php if ($storageWarning !== null): ?>
+                                                <div class="alert alert-warning small" aria-label="Recorded mailbox capacity">
+                                                    <p class="mb-1"><strong><?= $storageWarning === 'reached'
+                                                        ? 'At or above the mailbox limit when measured'
+                                                        : 'Near the mailbox limit when measured' ?></strong></p>
+                                                    <p class="mb-0">Check current storage in your mail app. If the mailbox is still close to full, free up space or ask SiteCritter support about more storage. This measurement does not confirm a delivery problem.</p>
+                                                </div>
+                                            <?php endif; ?>
                                         <?php endif; ?>
                                     <?php endif; ?>
                                     <?php if ($mailbox['status'] === 'failed' || !empty($mailbox['last_error'])): ?>

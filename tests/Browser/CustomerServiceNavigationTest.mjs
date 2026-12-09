@@ -1305,6 +1305,22 @@ test('saved mailbox storage distinguishes measured zero, stale samples and missi
     assert.doesNotMatch(await active.innerText(),/recorded storage use|verified measurement saved/i);
 });
 
+test('mailbox capacity warns only from recent verified samples at 320px',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    const active=page.getByRole('region',{name:'info@first.example.invalid',exact:true});
+    const suspended=page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
+    for(const [sample,label] of [['near','Near the mailbox limit when measured'],['reached','At or above the mailbox limit when measured']]){
+        await page.goto(origin+'/services/11?storage_fixture='+sample+'#saved-mailboxes');
+        assert.ok(await active.getByText(label,{exact:true}).isVisible());
+        assert.match(await active.innerText(),/does not confirm a delivery problem/);
+        assert.equal(await suspended.getByText(/mailbox limit when measured/).count(),0);
+        await fits(page);
+    }
+    await page.goto(origin+'/services/11?storage_fixture=old-reached#saved-mailboxes');
+    assert.match(await active.innerText(),/more than 24 hours old/);
+    assert.equal(await active.getByText(/mailbox limit when measured/).count(),0);
+});
+
 test('a saved order opens its exact invoice, including older paid history, without a payment banner',async t=>{
     const {page}=await environment(t,{width:320,javascript:false,invoiceHistory:true});
     await page.goto(origin+'/dashboard?invoice_search=%23101#invoice-101');

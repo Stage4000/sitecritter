@@ -28,4 +28,15 @@ return [
             test_assert_same(null,MailboxStorageObservation::validate($used,$reportedLimit,$stamp,$quota,$now));
         }
     },
+    'Capacity warnings use recent exact readings and integer thresholds' => static function (): void {
+        $sample = ['usedBytes'=>0,'limitBytes'=>101,'observedAt'=>'2026-12-08T07:00:00Z','stale'=>false];
+        foreach ([0=>null, 90=>null, 91=>'near', 100=>'near', 101=>'reached', 120=>'reached'] as $used=>$expected) {
+            test_assert_same($expected, MailboxStorageObservation::capacityWarning(array_replace($sample,['usedBytes'=>$used])));
+        }
+        test_assert_same(null, MailboxStorageObservation::capacityWarning(array_replace($sample,['usedBytes'=>120,'stale'=>true])));
+        test_assert_same(null, MailboxStorageObservation::capacityWarning(array_replace($sample,['limitBytes'=>0])));
+        test_assert_same('near', MailboxStorageObservation::capacityWarning(array_replace($sample,[
+            'limitBytes'=>PHP_INT_MAX,'usedBytes'=>PHP_INT_MAX-1,
+        ])));
+    },
 ];
