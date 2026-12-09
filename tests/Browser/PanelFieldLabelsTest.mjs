@@ -90,7 +90,11 @@ for (const view of ['customer/builder-page-form', 'admin/templates', 'admin/serv
 test('Site import label activates the native file chooser and keeps its format help', async t => {
     const page = await open(t, entries.find(e => e.view === 'customer/builder-index'));
     const input = page.getByLabel('Upload site export', { exact: true }); assert.equal(await input.getAttribute('type'), 'file');
-    assert.match(await page.locator('#' + await input.getAttribute('aria-describedby')).textContent(), /JSON, HTML, or ZIP/);
+    const help = await page.locator('#' + await input.getAttribute('aria-describedby')).textContent();
+    assert.match(help, /HTML ZIP:[\s\S]*index\.html or index\.htm/);
+    assert.match(help, /Compatible Builder JSON[\s\S]*single HTML files/);
+    assert.match(help, /Site\.pro Backup\/Restore archives are not HTML exports/);
+    assert.match(help, /Editable \.sitecritter project files need a separate importer/);
     const chooserEvent = page.waitForEvent('filechooser'); await page.locator('label[for="' + await input.getAttribute('id') + '"]').click();
     const chooser = await chooserEvent; assert.equal(chooser.isMultiple(), false); await chooser.setFiles([]);
 });
