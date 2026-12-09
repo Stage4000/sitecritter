@@ -5,17 +5,17 @@ use App\Services\SavedMailDnsGuide;
 
 return [
     'Email DNS checklist separates saved records by exact zone and flags sample or ambiguous entries' => static function (): void {
-        $row=static fn(string $zone,string $type,string $host,string $value):array=>['zone_name'=>$zone,'type'=>$type,'host'=>$host,'value'=>$value];
+        $row=static fn(string $zone,string $type,string $host,string $value,?int $priority=null):array=>['zone_name'=>$zone,'type'=>$type,'host'=>$host,'value'=>$value,'priority'=>$priority];
         $domain='first.example.invalid';
         $second='second.example.invalid';
         $records=[
-            $row($domain,'MX','@','mail.first.example.invalid'),
+            $row($domain,'MX','@','mail.first.example.invalid',10),
             $row($domain,'TXT',$domain.'.','"v=spf1 -all"'),
             $row($domain,'TXT','@','v=spf1 mx -all'),
             $row($domain,'TXT','default._domainkey.'.$domain.'.','v=DKIM1; k=rsa; p=replace-with-public-key'),
             $row($domain,'TXT','_dmarc','v=DMARC1; p=none'),
             $row($second,'CNAME','selector._domainkey','key.provider.example.invalid.'),
-            $row($second,'MX','@','.'),
+            $row($second,'MX','@','.',0),
             $row($second,'TXT','_extra','v=spf1 -all'),
             $row($second,'TXT','selector._domainkey.' . $domain . '.','v=DKIM1; p=not-ours'),
             $row('foreign.example.invalid','TXT','@','v=spf1 -all'),
@@ -25,6 +25,30 @@ return [
         test_assert_same(['MX'=>'Saved','SPF'=>'Review multiple saved SPF entries','DKIM'=>'Review an empty or sample key','DMARC'=>'Saved'],$guide[0]['entries']);
         test_assert_same(['MX'=>'Review the saved no-mail MX entry','SPF'=>'Not listed here','DKIM'=>'Saved delegation, not checked','DMARC'=>'Not listed here'],$guide[1]['entries']);
         test_assert_true(!str_contains(json_encode($guide,JSON_THROW_ON_ERROR),'not-ours'));
+    },
+    'Saved MX guide distinguishes conflicting no-mail rows from valid or incomplete exchanger records' => static function (): void {
+        $zone='only.example.invalid';
+        $row=static fn(string $value,mixed $priority,string $host='@'):array=>[
+            'zone_name'=>$zone,'host'=>$host,'type'=>'MX','value'=>$value,'priority'=>$priority];
+        $valid=$row('mail.'.$zone.'.','10');
+        $null=$row('.',0);
+        foreach ([
+            [[$valid,$null],'Review conflicting saved MX entries: no-mail and mail servers are both listed'],
+            [[$null,$row('.','0')],'Review more than one saved no-mail MX entry'],
+            [[$row('.',10)],'Review the saved MX destination or priority'],
+            [[$row('https://mail.example.invalid',10)],'Review the saved MX destination or priority'],
+            [[$row('192.0.2.7',10)],'Review the saved MX destination or priority'],
+            [[$row('mail.example.invalid..',10)],'Review the saved MX destination or priority'],
+            [[$valid,$row('mail2.example.invalid',null)],'Review the saved MX destination or priority'],
+            [[$row('mail.example.invalid',65536)],'Review the saved MX destination or priority'],
+            [[$row('mail.example.invalid',65535),$valid],'Saved'],
+            [[$row('.',0,'mail.'.$zone.'.'),$valid],'Saved'],
+            [[$null],'Review the saved no-mail MX entry'],
+        ] as [$records,$expected]) {
+            $other=array_replace($null,['zone_name'=>'foreign.example.invalid']);
+            $entries=SavedMailDnsGuide::summarize([['domain_name'=>$zone]],[$other,...$records])[0]['entries'];
+            test_assert_same($expected,$entries['MX']);
+        }
     },
     'Empty or unrelated rows stay unknown rather than implying configuration or delivery' => static function (): void {
         $zone='only.example.invalid';

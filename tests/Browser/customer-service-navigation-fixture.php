@@ -251,6 +251,11 @@ while (($line = fgets(STDIN)) !== false) {
                 'value'=>'v=spf1 -all','ttl'=>3600];
             $data['service']=$service;
         }
+        if ($service['service_type'] === 'email_service' && ($query['mail_dns_fixture'] ?? '') === 'conflict') {
+            $service['dns_records'][] = ['zone_name'=>'first.example.invalid','type'=>'MX','host'=>'@',
+                'value'=>'.','ttl'=>600,'priority'=>0];
+            $data['service']=$service;
+        }
         $data['dnsRecordFilter'] = App\Services\SavedDnsRecordFilter::apply($service['dns_records'], $query['dns_type'] ?? null, $query['dns_host'] ?? null);
         if ($path === '/services/12' && in_array($query['domain_fixture'] ?? null, ['primary', 'no-primary', 'two-primaries'], true)) {
             $service['domains'] = [

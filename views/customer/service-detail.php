@@ -589,7 +589,11 @@
                                     <h3 class="h6 text-break"><?= e($mailZone['domain']) ?></h3>
                                     <dl class="row g-2 mb-0">
                                         <?php foreach ($mailZone['entries'] as $label=>$state): ?>
-                                            <div class="col-12 col-sm-6"><dt><?= e($label) ?></dt><dd class="mb-0"><?= e($state) ?></dd></div>
+                                            <div class="col-12 col-sm-6">
+                                                <dt><?= e($label) ?></dt><dd class="mb-0"><span><?= e($state) ?></span><?php if ($label === 'MX' && str_starts_with($state, 'Review')): ?>
+                                                    <br><a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int)($parentId > 0 ? $parentId : $service['id']) ?>?dns_type=MX#dns-records">Review saved MX records</a>
+                                                <?php endif; ?></dd>
+                                            </div>
                                         <?php endforeach; ?>
                                     </dl>
                                 </section>

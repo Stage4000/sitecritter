@@ -1101,6 +1101,24 @@ test('saved email DNS checklist distinguishes a missing or sample record on a ph
     await fits(page);
 });
 
+test('saved email DNS conflict opens the owning website’s MX records without running a DNS check',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11?mail_dns_fixture=conflict#mail-connection');
+    const guide=page.locator('#saved-mail-dns-checklist');
+    await guide.getByText('Saved email DNS checklist',{exact:true}).press('Enter');
+    const warning=guide.getByText('Review conflicting saved MX entries: no-mail and mail servers are both listed',{exact:true});
+    await warning.waitFor();
+    await fits(page);
+    const link=guide.getByRole('link',{name:'Review saved MX records',exact:true});
+    assert.equal(await link.getAttribute('href'),'/services/10?dns_type=MX#dns-records');
+    assert.ok((await link.boundingBox()).height>=44);
+    await Promise.all([page.waitForURL('**/services/10?dns_type=MX#dns-records'),link.press('Enter')]);
+    const section=page.locator('#dns-records');
+    await section.waitFor();
+    assert.ok((await section.innerText()).includes('mail.example.invalid'));
+    assert.ok(!(await section.innerText()).includes('selector._domainkey'));
+});
+
 test('mail setup shows the configured TLS mode for each protocol and omits disabled POP',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/11?mail_profile=split#mail-connection');
