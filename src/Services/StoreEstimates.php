@@ -93,6 +93,43 @@ final class StoreEstimates
         return $catalog + ['savedEstimate' => $saved, 'lines' => $lines, 'totalMinor' => $total];
     }
 
+    /** Exact immutable amounts only; omit the private title, notes, and SKUs. */
+    public function copyText(int $customer, int $service, int $estimate, int $copy): string
+    {
+        $saved = $this->copy($customer, $service, $estimate, $copy);
+        if (!is_array($saved['lines'] ?? null) || !is_int($saved['totalMinor'] ?? null)) {
+            throw new RuntimeException('Saved estimate could not be verified.');
+        }
+        $text = [
+            'SiteCritter fixed estimate #' . $copy,
+            'Saved item estimate - not an order or payment receipt.',
+            '',
+        ];
+        foreach ($saved['lines'] as $line) {
+            if (!is_array($line) || !is_string($line['product_name'] ?? null)) {
+                throw new RuntimeException('Saved estimate line could not be verified.');
+            }
+            $item = self::documentLabel($line['product_name']);
+            if (is_string($line['variant_name'] ?? null)) {
+                $item .= ' / ' . self::documentLabel($line['variant_name']);
+            }
+            $text[] = $item;
+            $text[] = '  Quantity: ' . StoreEstimateMath::minor($line['quantity'] ?? null);
+            $text[] = '  Unit price: ' . StoreCheckoutDrafts::formatAmount(StoreEstimateMath::minor($line['unit_price_minor'] ?? null)) . ' USD';
+            $text[] = '  Line subtotal: ' . StoreCheckoutDrafts::formatAmount(StoreEstimateMath::minor($line['subtotal_minor'] ?? null)) . ' USD';
+            $text[] = '';
+        }
+        $text[] = 'Fixed item total: ' . StoreCheckoutDrafts::formatAmount($saved['totalMinor']) . ' USD';
+        $text[] = 'Tax, delivery and final checkout are not included. Stock is not reserved and no payment is taken.';
+        return implode("\n", $text) . "\n";
+    }
+
+    private static function documentLabel(string $value): string
+    {
+        $label = trim(preg_replace('/[\p{Cc}\p{Zl}\p{Zp}\x{202A}-\x{202E}\x{2066}-\x{2069}]+/u', ' ', $value) ?? '');
+        return $label === '' ? 'Saved item' : $label;
+    }
+
     /** @return array<mixed> */
     public function review(int $customer, int $service, int $estimate, int $line): array
     {

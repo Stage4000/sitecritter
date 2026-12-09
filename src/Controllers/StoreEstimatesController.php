@@ -44,6 +44,18 @@ final class StoreEstimatesController
             if ($operator instanceof Response) { return $operator; }
             [$customer, $service] = $operator;
             $id = in_array($mode, ['index', 'new'], true) ? null : $this->identifier($request->route('estimateId'));
+            if ($mode === 'copy' && $request->input('download') === 'text') {
+                if (!\App\Services\PlatformSuperAdmin::isDirectSession() || $this->app->auth()->inCustomerSupport()) {
+                    return $this->unavailable(null, 404);
+                }
+                $copyId = $this->identifier($request->route('copyId'));
+                $text = $this->app->storeEstimates()->copyText($customer, $service, $id ?? 0, $copyId);
+                return new Response($text, 200, [
+                    'Content-Type'=>'text/plain; charset=utf-8',
+                    'Content-Disposition'=>'attachment; filename="sitecritter-estimate-' . $copyId . '.txt"',
+                    'X-Robots-Tag'=>'noindex, nofollow',
+                ]);
+            }
             $context = $this->context($request, $mode, $customer, $service, $id);
             return $this->app->render('customer/store-estimate-' . $mode, $context + ['entry' => [], 'notice' => '', 'paused' => false]);
         } catch (DomainException) { return $this->unavailable($service, 404); }

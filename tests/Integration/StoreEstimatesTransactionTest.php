@@ -83,6 +83,12 @@ try{
     test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM website_store_estimate_copies')->fetchColumn());
     test_assert_same(1,(int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='store.estimate_copy_saved'")->fetchColumn());
     echo "[PASS] MariaDB simultaneous fixed-copy saves create one immutable copy and one audit event\n";++$passed;
+    $savedText=$model->copyText(1,10,1,1);
+    $fixedTotal=App\Services\StoreCheckoutDrafts::formatAmount($quantity*1990);
+    test_assert_true(str_contains($savedText,'Fixed item total: '.$fixedTotal.' USD'));
+    test_assert_true(str_contains($savedText,'Quantity: '.$quantity));
+    test_assert_true(!str_contains($savedText,'Kit'));
+
 
     $results=$pair(['action'=>'draft','revision'=>3,'quantity'=>5,'key'=>'same-operation'],['action'=>'draft','revision'=>3,'quantity'=>6,'key'=>'same-operation']);
     $states=array_column($results,'state');sort($states);test_assert_same(['conflict','ok'],$states);
@@ -147,6 +153,11 @@ try{
     test_assert_same([],$model->workspace(1,10,null,null,null,'#9223372036854775808')['estimates']);
     test_assert_same($before,$state());
     echo "[PASS] MariaDB exact reference ignores stale pagination and stays private and read-only\n";++$passed;
+
+    test_assert_same($savedText,$model->copyText(1,10,1,1));
+    test_assert_throws(fn()=>$model->copyText(2,11,1,1),App\Services\StoreEstimateNotFound::class);
+    test_assert_same($before,$state());
+    echo "[PASS] MariaDB download retains exact frozen amounts and cannot cross website owners\n";++$passed;
 
     echo "Cases: $passed\n";
 }finally{$server->exec('DROP DATABASE IF EXISTS `'.$database.'`');}

@@ -1,5 +1,9 @@
 <?php $estimateHeading = 'Fixed estimate copy ' . $savedEstimate['id']; $estimateCopyView = true; require __DIR__ . '/partials/store-estimate-start.php'; ?>
     <nav aria-label="Saved estimate actions"><a class="site-link" href="<?= e($estimatePath) ?>">Back to working estimate</a><a class="site-link" href="<?= e($estimatesPath) ?>">All multi-item estimates</a><a class="site-link" href="<?= e($estimatePath . '/copies/' . (int) $savedEstimate['id'] . '/reuse') ?>">Use this copy for a new estimate</a></nav>
+    <p><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
+        href="<?= e($estimatePath . '/copies/' . (int) $savedEstimate['id'] . '?download=text') ?>">Download fixed estimate (.txt)</a>
+        <span class="d-block small">Includes saved items and amounts, not the private name, notes or SKUs.</span>
+    </p>
     <h2 class="h4"><?= e($savedEstimate['title']) ?></h2>
     <p>Fixed copy from working version <?= e((string) $savedEstimate['draft_revision']) ?>. Saved <?= e($savedEstimate['created_at']) ?> (recorded time).</p>
     <p>This copy keeps the recorded item terms below. Later working-estimate edits, current prices and stock do not change it.</p>
