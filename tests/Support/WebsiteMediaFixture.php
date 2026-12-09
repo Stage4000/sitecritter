@@ -6,7 +6,7 @@ require_once __DIR__ . '/FormsDeliveryFixture.php';
 require_once __DIR__ . '/WorkspaceNavigationSchema.php';
 
 /** SQLite grammar compatibility only; identity, passwords and sessions are real. */
-class WebsiteMediaFixturePDO extends PDO
+trait WebsiteMediaFixtureFaults
 {
     public ?string $commitFault = null;
 
@@ -28,15 +28,31 @@ class WebsiteMediaFixturePDO extends PDO
     }
 }
 
+class WebsiteMediaFixturePDO extends PDO
+{
+    use WebsiteMediaFixtureFaults;
+}
+
+if (class_exists(\Pdo\Sqlite::class)) {
+    class WebsiteMediaFixtureSqlite extends \Pdo\Sqlite
+    {
+        use WebsiteMediaFixtureFaults;
+    }
+}
+
 class WebsiteMediaFixtureDatabase extends App\Database\Database
 {
-    private WebsiteMediaFixturePDO $connection;
+    private WebsiteMediaFixturePDO|WebsiteMediaFixtureSqlite $connection;
 
     public function __construct(array $config, string $root)
     {
         parent::__construct($config);
-        $this->connection = new WebsiteMediaFixturePDO($config['dsn'], $config['user'], $config['pass'], $config['options']);
-        if ($this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+        $this->connection = str_starts_with($config['dsn'], 'sqlite:') && class_exists(\Pdo\Sqlite::class)
+            ? new WebsiteMediaFixtureSqlite($config['dsn'], $config['user'], $config['pass'], $config['options'])
+            : new WebsiteMediaFixturePDO($config['dsn'], $config['user'], $config['pass'], $config['options']);
+        if ($this->connection instanceof WebsiteMediaFixtureSqlite) {
+            $this->connection->createFunction('NOW', static fn (): string => gmdate('Y-m-d H:i:s'));
+        } elseif ($this->connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
             $this->connection->sqliteCreateFunction('NOW', static fn (): string => gmdate('Y-m-d H:i:s'));
         }
         $this->connection->commitFault = $root . '/commit-fault';
