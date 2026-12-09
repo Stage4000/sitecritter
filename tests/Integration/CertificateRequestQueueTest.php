@@ -122,6 +122,13 @@ try {
         INSERT INTO certificates (service_id,domain_id,common_name,status,provider,issued_at,expires_at,created_at,updated_at)
           VALUES (1,4,'mismatch.example.invalid','active','internal-simulated',DATE_SUB(NOW(),INTERVAL 88 DAY),
             DATE_ADD(NOW(),INTERVAL 2 DAY),NOW(),NOW())");
+    $certificateId = (int) $pdo->query('SELECT id FROM certificates WHERE domain_id=1')->fetchColumn();
+    $wrongTarget = json_encode(['certificate_id' => $certificateId, 'service_id' => 2, 'domain_id' => 2], JSON_THROW_ON_ERROR);
+    $stale = $pdo->prepare("INSERT INTO jobs(type,status,payload_json,attempts,max_attempts,available_at,created_at,updated_at)
+        VALUES('ssl.renew_certificate','queued',?,0,5,NOW(),NOW(),NOW())");
+    $stale->execute([$wrongTarget]);
+    $staleJob = (int) $pdo->lastInsertId();
+    $currentRenewals = " FROM jobs WHERE type='ssl.renew_certificate' AND id<>" . $staleJob;
     $locker->beginTransaction();
     $locker->query('SELECT id FROM services WHERE id=1 FOR UPDATE')->fetchColumn();
     for ($i = 0; $i < 4; ++$i) {
@@ -132,7 +139,7 @@ try {
         $workers[] = [$process,$pipes];
         test_assert_same("READY\n", fgets($pipes[1]));
     }
-    test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM jobs WHERE type='ssl.renew_certificate'")->fetchColumn());
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*)' . $currentRenewals)->fetchColumn());
     $locker->commit();
     foreach ($workers as [$process,$pipes]) {
         $output=stream_get_contents($pipes[1]);$error=stream_get_contents($pipes[2]);
@@ -141,12 +148,12 @@ try {
     }
     $workers=[];
     $counts=static fn():array=>[
-        (int)$pdo->query("SELECT COUNT(*) FROM jobs WHERE type='ssl.renew_certificate'")->fetchColumn(),
+        (int)$pdo->query('SELECT COUNT(*)' . $currentRenewals)->fetchColumn(),
         (int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_renewal_queued'")->fetchColumn(),
         (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='ssl.renewal_queued'")->fetchColumn(),
     ];
     test_assert_same([1,1,1],$counts());
-    $renewal=$pdo->query("SELECT payload_json FROM jobs WHERE type='ssl.renew_certificate'")->fetchColumn();
+    $renewal=$pdo->query('SELECT payload_json' . $currentRenewals)->fetchColumn();
     $renewalTarget = json_decode($renewal, true);
     test_assert_same(['certificate_id' => (int) $pdo->query("SELECT id FROM certificates WHERE domain_id=1")->fetchColumn(),
         'service_id' => 1, 'domain_id' => 1], $renewalTarget);
@@ -156,7 +163,9 @@ try {
     $pdo->exec("UPDATE services SET parent_hold_service_id=NULL WHERE id=1");
     $app->ssl()->handleRenewalSweep([]);
     test_assert_same([1,1,1],$counts());
-    echo "[PASS] Concurrent sweeps queue exactly one renewal and matching records; foreign, held and DNS-unready targets are skipped.\n";
+    $savedStale = $pdo->query('SELECT status,payload_json FROM jobs WHERE id=' . $staleJob)->fetch();
+    test_assert_same(['status' => 'queued', 'payload_json' => $wrongTarget], $savedStale);
+    echo "[PASS] Four concurrent sweeps enqueue one exact renewal despite a stale job bound to another service; the stale receipt is unchanged.\n";
 
     $pdo->exec("UPDATE services SET status='active' WHERE id=2;
         CREATE TRIGGER reject_renewal_audit BEFORE INSERT ON audit_logs FOR EACH ROW
