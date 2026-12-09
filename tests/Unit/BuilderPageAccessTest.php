@@ -157,7 +157,11 @@ return [
             }
             test_assert_true(str_contains($send('GET', $preview . '?access_preview=active')['body'], 'Private member-only copy'));
             test_assert_same('/login', $send('GET', $preview . '?access_preview=active', [], null)['headers']['Location']);
-            test_assert_same('/services/10/builder', $send('GET', $preview . '?access_preview=active', [], 1, 'support')['headers']['Location']);
+            $supportPreview = $send('GET', $preview . '?access_preview=active', [], 1, 'support');
+            test_assert_same(404, $supportPreview['status']);
+            test_assert_same('private, no-store', $supportPreview['headers']['Cache-Control']);
+            test_assert_true(!isset($supportPreview['headers']['Location']));
+            test_assert_true(!str_contains($supportPreview['body'], 'Private member-only copy'));
             test_assert_true(!str_contains($send('GET', $preview . '?access_preview=active', [], 2)['body'], 'Private member-only copy'));
 
             $compatSave = $input;

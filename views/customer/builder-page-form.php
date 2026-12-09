@@ -432,6 +432,9 @@
                                         <span>Revision <?= e((string) $revision['revision_number']) ?></span>
                                         <span class="text-muted"><?= e((string) $revision['created_at']) ?></span>
                                         <?php if ($restoreEnabled && (int) $revision['id'] !== (int) $page['current_revision_id']): ?>
+                                            <a class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center" style="min-height:44px"
+                                               target="_blank" rel="noopener" aria-label="Preview revision <?= e((string) $revision['revision_number']) ?> in a new tab"
+                                               href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>/preview?history_revision=<?= e((string) $revision['id']) ?>">Preview</a>
                                             <button class="btn btn-outline-secondary btn-sm" type="submit" form="builder-revision-restore-form"
                                                     name="source_revision" value="<?= e((string) $revision['id']) ?>"
                                                     aria-label="Restore revision <?= e((string) $revision['revision_number']) ?> as draft"

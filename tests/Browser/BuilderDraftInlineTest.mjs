@@ -46,7 +46,7 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
         const form = Object.fromEntries(new URLSearchParams(req.postData() || ''));
         if (req.method() === 'POST') posts.push(form);
         else if (req.isNavigationRequest() && url.pathname === path) ++documents;
-        const r = await fixture({ method: req.method(), path: url.pathname, form, headers: { HTTP_ACCEPT: req.headers().accept || '' } }); responses.push({ ...r, browserUrl: url.href, requestMethod: req.method() });
+        const r = await fixture({ method: req.method(), path: url.pathname, query: Object.fromEntries(url.searchParams), form, headers: { HTTP_ACCEPT: req.headers().accept || '' } }); responses.push({ ...r, browserUrl: url.href, requestMethod: req.method() });
         assert.deepEqual(r.state.published, initial.state.published, 'Draft saves never alter published file bytes');
         assert.equal(String(r.state.page.published_revision_id), String(initial.state.page.published_revision_id));
         assert.equal(r.state.page.is_published, initial.state.page.is_published);
@@ -260,6 +260,27 @@ test('Builder stale revision pauses without adopting the peer revision or replay
     assert.equal(lastSave(responses).state.page.title, 'Peer saved title'); assert.notEqual(String(peer.state.page.current_revision_id), old);
     await title(page).press('Control+s'); assert.equal(posts.length, 1); assert.equal(await title(page).inputValue(), 'Keep my stale draft');
 });
+test('Builder opens an exact saved-history preview by keyboard without altering the editor', async t => {
+    const { page, fixture, posts, responses } = await environment(t, { width: 320, javascript: false });
+    const priorRevision = await version(page).inputValue();
+    await fixture({ control: 'peer' });
+    await page.reload();
+    const currentRevision = await version(page).inputValue();
+    assert.notEqual(currentRevision, priorRevision);
+    const choice = page.getByRole('link', { name: 'Preview revision 1 in a new tab', exact: true });
+    const opened = page.waitForEvent('popup');
+    await choice.press('Enter');
+    const history = await opened;
+    await history.getByText('Private preview of revision 1', { exact: true }).waitFor();
+    assert.equal(new URL(history.url()).searchParams.get('history_revision'), priorRevision);
+    assert.equal(await history.getByRole('link', { name: 'Back to revision history' }).count(), 1);
+    const response = responses.find(r => r.browserUrl.includes('history_revision='));
+    assert.equal(response.headers['Cache-Control'], 'private, no-store');
+    assert.match(response.headers['Content-Security-Policy'], /form-action 'none'/);
+    assert.equal(await version(page).inputValue(), currentRevision);
+    assert.equal(posts.length, 0);
+    await history.close();
+});
 test('Builder restores a historical design through the real no-JS keyboard form at 320px', async t => {
     const { page, fixture, posts, responses } = await environment(t, { width: 320, javascript: false });
     const opened = responses.find(r => r.requestMethod === 'GET' && r.state.page.title === 'Contact');
@@ -305,9 +326,14 @@ for (const control of ['signed-out', 'admin', 'other-customer', 'plan-revoked', 
             // The lazy preview may finish while the save response is still in flight.
             // Force that ordering using the actual fixture's harmless preview GET.
             const probeUrl = origin + path + '/preview?test=response-order';
-            await editorPage.evaluate(url => fetch(url), probeUrl);
-            assert.equal(responses.find(response => response.browserUrl === probeUrl)?.status, 302,
-                'The background preview redirects independently of the rejected save');
+            const probe = await editorPage.evaluate(async url => {
+                const response = await fetch(url);
+                return {status:response.status,redirected:response.redirected,cache:response.headers.get('cache-control'),body:await response.text()};
+            }, probeUrl);
+            assert.deepEqual(probe, {status:404,redirected:false,cache:'private, no-store',
+                body:'The saved page preview is unavailable. Return to Builder and choose a saved page.'},
+                'The background preview fails privately without redirecting independently of the rejected save');
+            assert.equal(responses.find(response => response.browserUrl === probeUrl)?.status, 404);
         }
         return deliver(route, result);
     } });
