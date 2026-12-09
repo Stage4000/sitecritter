@@ -442,6 +442,83 @@ class BuilderService
         });
     }
 
+    /**
+     * Recover visual content into a new immutable draft without changing the page's
+     * identity, access state, publication, or any other revision metadata.
+     *
+     * @psalm-api Called by the authenticated Builder revision-restore form.
+     */
+    public function restoreDraftDesign(int $customerId, int $serviceId, int $pageId, int $sourceRevision, int $expectedCurrent, int $actorUserId): void
+    {
+        if ($pageId < 1 || $sourceRevision < 1 || $expectedCurrent < 1 || $actorUserId < 1
+            || $sourceRevision === $expectedCurrent) {
+            throw new BuilderPageValidationException(['revision' => 'Choose an earlier saved page revision.']);
+        }
+        $context = $this->websiteForCustomerService($customerId, $serviceId);
+        if (!isset($context['website']) || !is_array($context['website'])) {
+            throw new RuntimeException('The website editor is unavailable.');
+        }
+        $websiteId = filter_var($context['website']['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (!is_int($websiteId)) {
+            throw new RuntimeException('The website editor is unavailable.');
+        }
+        $pdo = $this->app->db()->pdo();
+        BuilderDraftTransaction::run($pdo, function () use ($pdo, $websiteId, $customerId, $serviceId, $pageId, $sourceRevision, $expectedCurrent, $actorUserId): void {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $this->lockBuilderPages($websiteId, $customerId, $serviceId, $lock, $pageId);
+            $page = $this->fetchPage($websiteId, $pageId);
+            if ($page === null || (int) ($page['current_revision_id'] ?? 0) !== $expectedCurrent) {
+                throw new BuilderPageValidationException(['revision' => 'The saved draft changed or is unavailable. Reopen its history before restoring.'], true);
+            }
+
+            $query = $pdo->prepare('SELECT content_json FROM website_page_revisions WHERE id = :revision AND page_id = :page' . $lock);
+            $query->execute(['revision' => $sourceRevision, 'page' => $pageId]);
+            $old = self::restorableDraftSchema($query->fetchColumn());
+            $current = self::restorableDraftSchema($page['current_content_json'] ?? null);
+            $restored = array_replace($current, ['version' => $old['version'], 'theme' => $old['theme'], 'sections' => $old['sections']]);
+
+            $id = $this->insertRevision($pageId, (int) $page['latest_revision_number'] + 1, $restored);
+            $update = $pdo->prepare('UPDATE website_pages SET current_revision_id = :revision, updated_at = NOW()
+                WHERE id = :page AND website_id = :website AND current_revision_id = :expected');
+            $update->execute(['revision' => $id, 'page' => $pageId, 'website' => $websiteId, 'expected' => $expectedCurrent]);
+            if ($update->rowCount() !== 1) {
+                throw new BuilderPageValidationException(['revision' => 'The saved draft changed. Reopen its history before restoring.'], true);
+            }
+            $event = $pdo->prepare("INSERT INTO service_events (service_id, event_type, message, created_at)
+                VALUES (:service, 'page_draft_restored', 'An earlier page design was restored as a new draft.', NOW())");
+            $event->execute(['service' => $serviceId]);
+            $this->app->audit()->log($actorUserId, 'builder.page_draft_restored', 'website_page', $pageId,
+                ['service_id' => $serviceId, 'source_revision_id' => $sourceRevision, 'previous_revision_id' => $expectedCurrent, 'revision_id' => $id]);
+        });
+    }
+
+    /** @return array{version:int,theme:array<mixed>,sections:list<array<mixed>>, ...} */
+    private static function restorableDraftSchema(mixed $json): array
+    {
+        return self::verifiedRestorableDraft(is_string($json) ? json_decode($json, true) : null);
+    }
+
+    /** @return array{version:int,theme:array<mixed>,sections:list<array<mixed>>, ...} */
+    private static function verifiedRestorableDraft(mixed $schema): array
+    {
+        if (!is_array($schema) || !is_int($schema['version'] ?? null) || !in_array($schema['version'], [1, BuilderBlockStack::VERSION], true)
+            || !isset($schema['theme'], $schema['sections']) || !is_array($schema['theme'])
+            || !is_array($schema['sections']) || !array_is_list($schema['sections']) || array_key_exists('page_access', $schema)) {
+            throw new BuilderPageValidationException(['revision' => 'Only another verified, unrestricted saved design on this page can be restored.']);
+        }
+        $schema['sections'] = array_map(
+            /** @return array<mixed> */
+            static function (mixed $section): array {
+                if (!is_array($section) || !is_string($section['type'] ?? null)) {
+                    throw new BuilderPageValidationException(['revision' => 'That saved design is not compatible with this editor.']);
+                }
+                return $section;
+            },
+            $schema['sections']
+        );
+        return $schema;
+    }
+
     public function publishWebsite(int $customerId, int $serviceId, ?int $actorUserId): void
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);

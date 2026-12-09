@@ -394,12 +394,22 @@
                 <?php if ($mode === 'edit'): ?>
                     <div class="card table-card">
                         <div class="card-body">
-                            <h2 class="h5 mb-3">Revision history</h2>
+                            <h2 class="h5 mb-3" id="builder-revision-history" tabindex="-1">Revision history</h2>
+                            <?php $restoreEnabled = empty($draft_unsaved) && ($access_policy ?? null) === null && (int) ($page['current_revision_id'] ?? 0) > 0; ?>
+                            <?php if ($restoreEnabled): ?>
+                                <p class="small text-body-secondary">Restore an earlier design as a new draft. This replaces the open editor’s content, not its address or live page.</p>
+                            <?php endif; ?>
                             <div class="vstack gap-2">
                                 <?php foreach ($page['revisions'] as $revision): ?>
-                                    <div class="border rounded p-2 bg-body-tertiary small d-flex justify-content-between align-items-center">
+                                    <div class="border rounded p-2 bg-body-tertiary small d-flex flex-wrap gap-2 justify-content-between align-items-center">
                                         <span>Revision <?= e((string) $revision['revision_number']) ?></span>
                                         <span class="text-muted"><?= e((string) $revision['created_at']) ?></span>
+                                        <?php if ($restoreEnabled && (int) $revision['id'] !== (int) $page['current_revision_id']): ?>
+                                            <button class="btn btn-outline-secondary btn-sm" type="submit" form="builder-revision-restore-form"
+                                                    name="source_revision" value="<?= e((string) $revision['id']) ?>"
+                                                    aria-label="Restore revision <?= e((string) $revision['revision_number']) ?> as draft"
+                                                    style="min-height:44px">Restore as draft</button>
+                                        <?php endif; ?>
                                     </div>
                                 <?php endforeach; ?>
                             </div>
@@ -710,6 +720,12 @@
             </div>
         </div>
     </form>
+    <?php if (!empty($restoreEnabled)): ?>
+        <form id="builder-revision-restore-form" method="post" action="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>/revisions/restore">
+            <?= csrf_input() ?>
+            <input type="hidden" name="expected_revision" value="<?= e((string) $page['current_revision_id']) ?>">
+        </form>
+    <?php endif; ?>
 </div>
 
 <style>

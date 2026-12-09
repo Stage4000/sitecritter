@@ -7,6 +7,7 @@ $fixture = new Tests\Support\BuilderSocialLinksFixture();
 try {
     $app = builder_draft_controller_application($fixture); $pdo = $app->db()->pdo();
     $app->router()->get('/services/{id}/builder/pages/{pageId}/preview', [App\Controllers\BuilderController::class, 'previewPage']);
+    $app->router()->post('/services/{id}/builder/pages/{pageId}/revisions/restore', [App\Controllers\BuilderController::class, 'restoreRevision']);
     $_SESSION = ['_csrf_token' => 'synthetic-browser-token'];
     $app->builder()->publishWebsite(1, 10, 7);
     $state = static function () use ($pdo, $fixture): array {
