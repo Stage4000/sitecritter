@@ -3,5 +3,11 @@
 declare(strict_types=1);
 namespace App\Services;
 
-/** Known no-op: existing manual work must not be duplicated. */
-final class ManualBackupPending extends \DomainException {}
+/** Known no-op: the exception code is the positive reference of the pending backup. */
+final class ManualBackupPending extends \DomainException
+{
+    public function __construct(int $backupId)
+    {
+        parent::__construct('A manual backup is already queued or running. Check its status below.', $backupId);
+    }
+}

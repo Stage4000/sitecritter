@@ -47,8 +47,8 @@ if($childDb!==null && ($argv[2]??'') === 'capture'){
     exit(0);
 }
 if($childDb!==null){
-    try{(new Application($config))->backups()->queueManualBackupForCustomer(1,10,1);echo "QUEUED\n";exit(0);}
-    catch(ManualBackupPending){echo "PENDING\n";exit(0);}
+    try{$receipt=(new Application($config))->backups()->requestManualBackupForCustomer(1,10,1);echo "QUEUED ".$receipt['backup_id']."\n";exit(0);}
+    catch(ManualBackupPending $pending){echo "PENDING ".$pending->getCode()."\n";exit(0);}
     catch(Throwable $e){fwrite(STDERR,$e->getMessage()."\n");exit(1);}
 }
 $server=new PDO($dsn,$user,$password,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);$server->exec('CREATE DATABASE `'.$database.'`');
@@ -72,8 +72,9 @@ try{
     for($i=0;$i<2;$i++){$pipes=[];$process=proc_open([PHP_BINARY,__FILE__,$database],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);if(!is_resource($process)){throw new RuntimeException('Unable to start request process.');}fclose($pipes[0]);$children[]=[$process,$pipes];}
     $outcomes=[];
     foreach($children as [$process,$pipes]){$stdout=stream_get_contents($pipes[1]);$stderr=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);$code=proc_close($process);test_assert_same(0,$code,(string)$stderr);$outcomes[]=trim((string)$stdout);}
-    $children=[];sort($outcomes);test_assert_same(['PENDING','QUEUED'],$outcomes);test_assert_same(['backups'=>1,'service_events'=>1,'notifications'=>1,'jobs'=>2,'audit_logs'=>3],$counts());
-    $pdo->exec('DROP TRIGGER slow_backup_request');echo "[PASS] MariaDB concurrent customer requests produce one complete request only\n";$passed++;
+    $children=[];sort($outcomes);$firstBackup=(int)$pdo->query('SELECT id FROM backups')->fetchColumn();
+    test_assert_true($firstBackup>0);test_assert_same(['PENDING '.$firstBackup,'QUEUED '.$firstBackup],$outcomes);test_assert_same(['backups'=>1,'service_events'=>1,'notifications'=>1,'jobs'=>2,'audit_logs'=>3],$counts());
+    $pdo->exec('DROP TRIGGER slow_backup_request');echo "[PASS] MariaDB concurrent customer requests return the same exact saved backup reference without duplicate work\n";$passed++;
     $pdo->exec("UPDATE backups SET status='running'");test_assert_throws(fn()=>$app->backups()->queueManualBackupForCustomer(1,10,1),ManualBackupPending::class);
     $pdo->exec("UPDATE backups SET status='completed'; UPDATE jobs SET status='completed' WHERE type='backup.create'");$secondJob=$app->backups()->queueManualBackupForCustomer(1,10,1);test_assert_same(2,$counts()['backups']);
     echo "[PASS] MariaDB running work blocks duplicates and terminal work permits a new explicit request\n";$passed++;

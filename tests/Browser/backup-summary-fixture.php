@@ -4,11 +4,39 @@ if (PHP_SAPI !== 'cli') { exit(1); }
 require dirname(__DIR__) . '/bootstrap.php';
 
 $scenario = $argv[1] ?? '';
+if ($scenario === 'manual-post') {
+    require dirname(__DIR__) . '/Support/ManualBackupFixture.php';
+    $_SESSION = ['_csrf_token'=>'synthetic-backup-summary'];
+    $fixture = manual_backup_fixture();
+    $pdo = $fixture->db()->pdo();
+    $pdo->exec("INSERT INTO backups(id,service_id,backup_type,status,created_at) VALUES(41,10,'manual','failed',NOW())");
+    if (($argv[2] ?? '') === 'repeat') {
+        $fixture->backups()->queueManualBackupForCustomer(1, 10, 1);
+        $pdo->exec("INSERT INTO backups(id,service_id,backup_type,status,created_at) VALUES(43,10,'daily','completed',NOW())");
+    }
+    $app = new class ($fixture->backups()) extends App\Application {
+        public function __construct(private readonly App\Services\BackupService $fixture) { parent::__construct([]); }
+        public function backups(): App\Services\BackupService { return $this->fixture; }
+        public function auth(): App\Services\AuthService
+        {
+            return new class ($this) extends App\Services\AuthService {
+                public function refreshUser(): ?array { return ['id'=>1, 'customer_id'=>1, 'roles'=>['customer']]; }
+            };
+        }
+    };
+    parse_str($argv[3] ?? '', $body);
+    $request = new App\Http\Request('POST', '/services/10/backups', [], $body, '', [], [], ['id'=>'10']);
+    $response = (new App\Controllers\CustomerController($app))->createBackup($request);
+    $headers = (new ReflectionProperty($response, 'headers'))->getValue($response);
+    echo json_encode(['location'=>$headers['Location'], 'flashes'=>consume_flashes(),
+        'manualCount'=>(int) $pdo->query("SELECT COUNT(*) FROM backups WHERE id>41 AND backup_type='manual'")->fetchColumn()], JSON_THROW_ON_ERROR);
+    exit;
+}
 $backupReferenceInput = $argv[2] ?? null;
 $restoreReferenceInput = $argv[3] ?? null;
 $backupPageInput = $argv[4] ?? null;
 $backupStatusInput = $argv[5] ?? null;
-if (!in_array($scenario, ['failure', 'pending', 'completed', 'custom', 'email', 'paged', 'withdrawn', 'counts'], true)) { exit(1); }
+if (!in_array($scenario, ['failure', 'pending', 'completed', 'custom', 'email', 'paged', 'withdrawn', 'counts', 'manual-receipt'], true)) { exit(1); }
 
 $_SESSION = ['_csrf_token' => 'synthetic-backup-summary'];
 $base = ['backup_type' => 'manual', 'storage_path' => null, 'size_bytes' => null, 'last_error' => null];
@@ -39,6 +67,11 @@ $service = ['id' => 10, 'website' => $recordOnly ? null : ['id' => 11],
         ['id' => 8, 'backup_id' => 999, 'status' => 'completed', 'created_at' => '2026-12-01 08:00:00'],
         ['id' => 6, 'backup_id' => 38, 'status' => 'completed', 'created_at' => '2026-11-30 08:00:00'],
     ]];
+if ($scenario === 'manual-receipt') {
+    $manual_backup_pending = true;
+    $service['backups'] = [['id'=>43, 'backup_type'=>'daily'] + $older, ['id'=>42] + $queued, ['id'=>41] + $failed];
+    $service['backup_restores'] = [];
+}
 if ($scenario === 'counts') {
     $integrity = ['sha256'=>str_repeat('b',64),'size_bytes'=>21];
     $withCount = ['version'=>1,'has_website'=>true,'coverage'=>\App\Services\BackupRecoveryScope::coverage(true),'integrity'=>$integrity];

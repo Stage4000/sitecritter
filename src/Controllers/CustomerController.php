@@ -934,10 +934,11 @@ class CustomerController
             return $this->app->redirect($destination);
         }
         try {
-            $this->app->backups()->queueManualBackupForCustomer((int) ($user['customer_id'] ?? 0), $serviceId, (int) $user['id']);
-        } catch (\App\Services\ManualBackupPending) {
+            $receipt = $this->app->backups()->requestManualBackupForCustomer((int) ($user['customer_id'] ?? 0), $serviceId, (int) $user['id']);
+            $reference = $receipt['backup_id'];
+        } catch (\App\Services\ManualBackupPending $pending) {
             flash('info', 'A manual backup is already queued or running. Check its status below.');
-            return $this->app->redirect($destination);
+            return $this->app->redirect('/services/' . $serviceId . '?backup_reference=' . $pending->getCode() . '#backup-record-' . $pending->getCode());
         } catch (\DomainException) {
             flash('danger', 'This service is unavailable. No backup was requested.');
             return $this->app->redirect('/dashboard');
@@ -946,7 +947,7 @@ class CustomerController
             return $this->app->redirect($destination);
         }
         flash('success', 'Backup requested. It is queued, not finished. Check its status below.');
-        return $this->app->redirect($destination);
+        return $this->app->redirect('/services/' . $serviceId . '?backup_reference=' . $reference . '#backup-record-' . $reference);
     }
 
     /**
