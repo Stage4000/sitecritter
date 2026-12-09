@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import {mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {environment, png, webp, browser, fits} from './media-workspace-environment.mjs';
+import './builder-import-cancel-cases.mjs';
 
 test('a chooser rejects controls replaced by a Builder redraw without changing the draft', {timeout:30000},async t=>{
     const {page,context,control,origin}=await environment(t);

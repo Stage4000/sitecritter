@@ -504,6 +504,7 @@ class Application
             \App\Controllers\MediaDescriptionsController::class => new \App\Controllers\MediaDescriptionsController($this),
             \App\Controllers\MediaController::class => new \App\Controllers\MediaController($this),
             BuilderController::class => new BuilderController($this),
+            \App\Controllers\BuilderImportCancellationController::class => new \App\Controllers\BuilderImportCancellationController($this),
             \App\Controllers\BuilderSectionsController::class => new \App\Controllers\BuilderSectionsController($this),
             \App\Controllers\BuilderPublicationController::class => new \App\Controllers\BuilderPublicationController($this),
             \App\Controllers\BlogReleaseController::class => new \App\Controllers\BlogReleaseController($this),

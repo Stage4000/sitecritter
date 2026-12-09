@@ -370,6 +370,7 @@
                         <button class="btn btn-outline-primary" type="submit">Queue import</button>
                     </form>
                     <div class="vstack gap-3">
+                        <h3 class="h6 mb-0" id="builder-import-history">Import history</h3>
                         <?php if (!$website['import_jobs']): ?>
                             <p class="text-muted mb-0">No imports uploaded yet.</p>
                         <?php endif; ?>
@@ -388,6 +389,14 @@
                                 <?php endif; ?>
                                 <?php if ($job['last_error']): ?>
                                     <div class="small text-danger"><?= e($job['last_error']) ?></div>
+                                <?php endif; ?>
+                                <?php if (!empty($builder_content_export_allowed) && $job['status'] === 'queued'): ?>
+                                    <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/imports/<?= (int) $job['id'] ?>/cancel">
+                                        <?= csrf_input() ?>
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm" aria-label="Cancel queued import: <?= e((string) $job['original_filename']) ?>">Cancel queued import</button>
+                                    </form>
+                                <?php elseif ($job['status'] === 'cancelled'): ?>
+                                    <p class="small text-muted mb-0">This upload was cancelled before processing. The record stays here for reference.</p>
                                 <?php endif; ?>
                             </div>
                         <?php endforeach; ?>

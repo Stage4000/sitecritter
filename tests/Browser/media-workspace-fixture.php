@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/WebsiteMediaFixture.php';
+require_once dirname(__DIR__) . '/Support/BuilderImportCancellationFixture.php';
 
 if (PHP_SAPI === 'cli-server') {
     $root = getenv('SITECRITTER_MEDIA_FIXTURE_ROOT');
@@ -69,6 +70,7 @@ function media_fixture_http(WebsiteMediaFixture $fixture): array
     throw new RuntimeException('Disposable HTTP fixture stopped.');
 }
 $servers = [];
+$importClaimWorker = null;
 try {
     $servers[] = media_fixture_http($fixture);
     if (getenv('SITECRITTER_MEDIA_MYSQL') === '1') { $servers[] = media_fixture_http($fixture); }
@@ -164,12 +166,19 @@ try {
                 $result = true; break;
             case 'revoke-held': $pdo->exec('DELETE FROM user_roles WHERE user_id=7'); $pdo->commit(); break;
             case 'enrollment': $pdo->exec('UPDATE websites SET builder_enrolled=' . (!empty($command['enabled']) ? '1' : '0') . ' WHERE service_id=10'); break;
-            default: throw new RuntimeException('Unknown fixture operation.');
+            default:
+                if (!is_string($command['op'] ?? null) || !str_starts_with($command['op'], 'import-')) {
+                    throw new RuntimeException('Unknown fixture operation.');
+                }
+                $result = builderImportCancellationFixture($fixture, $fixture->source, $command, $importClaimWorker); break;
         }
         echo json_encode(['result' => $result], JSON_THROW_ON_ERROR) . "\n"; flush();
     }
 } finally {
     if ($fixture->source->db()->pdo()->inTransaction()) { $fixture->source->db()->pdo()->rollBack(); }
+    if (is_array($importClaimWorker)) {
+        [$worker, $pipes] = $importClaimWorker; proc_terminate($worker); fclose($pipes[1]); fclose($pipes[2]); proc_close($worker);
+    }
     foreach ($servers as [$process,$pipes]) { fclose($pipes[0]); proc_terminate($process); proc_close($process); }
     foreach (glob($fixture->root . '/uploads/service-*') ?: [] as $directory) { if (is_link($directory)) { unlink($directory); } }
     $fixture->cleanup();
