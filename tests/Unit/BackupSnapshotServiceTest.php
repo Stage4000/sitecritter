@@ -10,6 +10,7 @@ function backup_service_integrity_fixture(callable $test, array $releaseBindings
 {
     $root=sys_get_temp_dir().'/sitecritter-backup-service-'.bin2hex(random_bytes(8));
     mkdir($root.'/service-1/public',0700,true);
+    mkdir($root.'/backups/service-1',0700,true);
     file_put_contents($root.'/service-1/public/index.html','Customer output');
     try { $test(new BackupSnapshotApplication($root, $releaseBindings),$root); }
     finally {
@@ -114,7 +115,7 @@ return [
         backup_service_integrity_fixture(static function (BackupSnapshotApplication $app, string $root): void {
             $pdo = $app->db()->pdo();
             $service = new BackupService($app);
-            $path = $root . '/legacy-before-binding.json';
+            $path = $root . '/backups/service-1/backup-1.json';
             $metadata = BackupSnapshotIntegrity::write($path, '{"version":1,"website":{"name":"Old copy"}}');
             $snapshot = $pdo->prepare("INSERT INTO backups (id, service_id, status, storage_path, content_summary_json) VALUES (1, 1, 'completed', :path, :summary)");
             $snapshot->execute(['path' => $path, 'summary' => json_encode(['has_website' => true, 'integrity' => $metadata], JSON_THROW_ON_ERROR)]);
@@ -158,7 +159,7 @@ return [
     },
     'Restore worker rechecks integrity after queueing and leaves website output unchanged'=>static function():void {
         backup_service_integrity_fixture(static function($app,$root):void {
-            $path=$root.'/snapshot.json';
+            $path=$root.'/backups/service-1/backup-1.json';
             $metadata=BackupSnapshotIntegrity::write($path,'{"website":{"name":"Original"}}');
             $statement=$app->db()->pdo()->prepare("INSERT INTO backups (id,service_id,status,storage_path,content_summary_json) VALUES (1,1,'completed',:path,:summary)");
             $statement->execute(['path'=>$path,'summary'=>json_encode(['has_website'=>true,'integrity'=>$metadata])]);
@@ -170,11 +171,58 @@ return [
             test_assert_true(str_contains($app->db()->pdo()->query('SELECT last_error FROM backup_restores')->fetchColumn(),'integrity check failed'));
         });
     },
+    'Restore rejects a snapshot with trailing bytes before changing saved or public content' => static function (): void {
+        backup_service_integrity_fixture(static function (BackupSnapshotApplication $app, string $root): void {
+            $pdo = $app->db()->pdo();
+            $pdo->exec("INSERT INTO backups (id,service_id,status) VALUES (1,1,'queued')");
+            $service = new BackupService($app);
+            $service->handle(['payload' => ['backup_id' => 1]]);
+            $restore = $service->queueRestore(1, 1, null);
+            $path = $pdo->query('SELECT storage_path FROM backups WHERE id=1')->fetchColumn();
+            $before = $pdo->query('SELECT * FROM websites')->fetchAll();
+            file_put_contents($path, "\n", FILE_APPEND);
+            test_assert_throws(
+                static fn () => $service->handleRestore(['payload' => ['backup_restore_id' => $restore, 'backup_id' => 1]]),
+                RuntimeException::class,
+                'integrity check failed'
+            );
+            test_assert_same('failed', $pdo->query('SELECT status FROM backup_restores')->fetchColumn());
+            test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE service_id=1 AND event_type='backup_restore_failed'")->fetchColumn());
+            test_assert_same($before, $pdo->query('SELECT * FROM websites')->fetchAll());
+            test_assert_same('Customer output', file_get_contents($root . '/service-1/public/index.html'));
+            test_assert_same([], $app->output->synced);
+        });
+    },
+    'Restore refuses an identical backup file recorded under another service' => static function (): void {
+        backup_service_integrity_fixture(static function (BackupSnapshotApplication $app, string $root): void {
+            $pdo = $app->db()->pdo();
+            $pdo->exec("INSERT INTO backups (id,service_id,status) VALUES (1,1,'queued')");
+            $service = new BackupService($app);
+            $service->handle(['payload' => ['backup_id' => 1]]);
+            $restore = $service->queueRestore(1, 1, null);
+            $original = (string) $pdo->query('SELECT storage_path FROM backups WHERE id=1')->fetchColumn();
+            $foreign = $root . '/backups/service-2/backup-1.json';
+            mkdir(dirname($foreign), 0700);
+            test_assert_true(copy($original, $foreign));
+            $stmt = $pdo->prepare('UPDATE backups SET storage_path = :path WHERE id=1');
+            $stmt->execute(['path' => $foreign]);
+            $before = $pdo->query('SELECT * FROM websites')->fetchAll();
+            test_assert_throws(
+                static fn () => $service->handleRestore(['payload' => ['backup_restore_id' => $restore, 'backup_id' => 1]]),
+                RuntimeException::class,
+                'snapshot file could not be found'
+            );
+            test_assert_same('failed', $pdo->query('SELECT status FROM backup_restores')->fetchColumn());
+            test_assert_same($before, $pdo->query('SELECT * FROM websites')->fetchAll());
+            test_assert_same('Customer output', file_get_contents($root . '/service-1/public/index.html'));
+            test_assert_same([], $app->output->synced);
+        });
+    },
     'Already queued legacy restore fails visibly before website mutation'=>static function():void {
         backup_service_integrity_fixture(static function($app,$root):void {
-            file_put_contents($root.'/snapshot.json','{"website":{"name":"Legacy"}}');
+            file_put_contents($root.'/backups/service-1/backup-1.json','{"website":{"name":"Legacy"}}');
             $statement=$app->db()->pdo()->prepare("INSERT INTO backups (id,service_id,status,storage_path,content_summary_json) VALUES (1,1,'completed',:path,'{\"has_website\":true}')");
-            $statement->execute(['path'=>$root.'/snapshot.json']);
+            $statement->execute(['path'=>$root.'/backups/service-1/backup-1.json']);
             $app->db()->pdo()->exec("INSERT INTO backup_restores (id,service_id,backup_id,status) VALUES (1,1,1,'queued')");
             test_assert_throws(static fn()=>(new BackupService($app))->handleRestore(['payload'=>['backup_restore_id'=>1,'backup_id'=>1]]),RuntimeException::class,'Create a new backup');
             test_assert_same('failed',$app->db()->pdo()->query('SELECT status FROM backup_restores')->fetchColumn());
@@ -183,9 +231,9 @@ return [
     },
     'Already queued restore with absent summary gives fresh-backup guidance'=>static function():void {
         backup_service_integrity_fixture(static function($app,$root):void {
-            file_put_contents($root.'/snapshot.json','{}');
+            file_put_contents($root.'/backups/service-1/backup-1.json','{}');
             $statement=$app->db()->pdo()->prepare("INSERT INTO backups (id,service_id,status,storage_path) VALUES (1,1,'completed',:path)");
-            $statement->execute(['path'=>$root.'/snapshot.json']);
+            $statement->execute(['path'=>$root.'/backups/service-1/backup-1.json']);
             $app->db()->pdo()->exec("INSERT INTO backup_restores (id,service_id,backup_id,status) VALUES (1,1,1,'queued')");
             test_assert_throws(static fn()=>(new BackupService($app))->handleRestore(['payload'=>['backup_restore_id'=>1,'backup_id'=>1]]),RuntimeException::class,'Create a new backup');
             test_assert_same('failed',$app->db()->pdo()->query('SELECT status FROM backup_restores')->fetchColumn());

@@ -7,6 +7,7 @@ use App\Services\BackupService;
 function backup_restore_replay_fixture(callable $test): void {
     $root=sys_get_temp_dir().'/sitecritter-restore-replay-'.bin2hex(random_bytes(8));
     mkdir($root.'/service-1/public',0700,true);
+    mkdir($root.'/backups/service-1',0700,true);
     file_put_contents($root.'/service-1/public/index.html','Customer output');
     try { $test(new \Tests\Support\BackupSnapshotApplication($root),$root); }
     finally {
@@ -19,7 +20,7 @@ function backup_restore_replay_fixture(callable $test): void {
 function seed_restore_replay_backup($app, string $root): void {
     $snapshot=['service'=>['id'=>1],'website'=>['name'=>'Fixture','site_path'=>$root.'/service-1/public','publish_status'=>'draft','published_at'=>null,'theme'=>[],'pages'=>[]]];
     $bytes=json_encode($snapshot,JSON_THROW_ON_ERROR);
-    $path=$root.'/synthetic-snapshot.json';
+    $path=$root.'/backups/service-1/backup-1.json';
     file_put_contents($path,$bytes);
     $statement=$app->db()->pdo()->prepare('UPDATE backups SET status=:status,storage_path=:path,content_summary_json=:summary WHERE id=1');
     $statement->execute(['status'=>'completed','path'=>$path,'summary'=>json_encode(['has_website'=>true,'integrity'=>['sha256'=>hash('sha256',$bytes),'size_bytes'=>strlen($bytes)]],JSON_THROW_ON_ERROR)]);

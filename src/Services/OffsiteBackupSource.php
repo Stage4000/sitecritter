@@ -41,14 +41,8 @@ final class OffsiteBackupSource
 
     public static function read(string $root, int $serviceId, int $backupId, mixed $path, mixed $summaryJson): string
     {
-        if ($root === '' || !is_string($path) || $path === '') {
-            throw new RuntimeException('The backup file is missing from its expected service directory.');
-        }
-        $rootPath = realpath($root);
-        $stored = realpath($path);
-        if ($rootPath === false || $stored === false
-            || $stored !== rtrim($rootPath, DIRECTORY_SEPARATOR) . '/service-' . $serviceId . '/backup-' . $backupId . '.json'
-            || is_link($path) || !is_file($stored)) {
+        $stored = BackupSnapshotIntegrity::resolveSavedPath($root, $serviceId, $backupId, $path);
+        if ($stored === null) {
             throw new RuntimeException('The backup file is missing from its expected service directory.');
         }
         /** @var mixed $summary */

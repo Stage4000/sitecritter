@@ -51,6 +51,49 @@ $tests = [
             test_assert_throws(static fn () => BackupSnapshotIntegrity::read($path, $metadata, 2), RuntimeException::class, 'integrity check failed');
         });
     },
+    'Uncapped formats honor the exact saved size without changing valid historical receipts' => static function (): void {
+        snapshot_integrity_fixture(static function (string $root): void {
+            $path = $root . '/backup.json';
+            $metadata = BackupSnapshotIntegrity::write($path, '');
+            test_assert_same('', BackupSnapshotIntegrity::read($path, $metadata));
+            file_put_contents($path, ' ');
+            test_assert_throws(static fn () => BackupSnapshotIntegrity::read($path, $metadata),
+                RuntimeException::class, 'integrity check failed');
+
+            $metadata = BackupSnapshotIntegrity::write($path, '{}');
+            file_put_contents($path, '{} ');
+            test_assert_throws(static fn () => BackupSnapshotIntegrity::read($path, $metadata),
+                RuntimeException::class, 'integrity check failed');
+            test_assert_throws(static fn () => BackupSnapshotIntegrity::read($path, $metadata, 256),
+                RuntimeException::class, 'integrity check failed');
+            $metadata['size_bytes'] = PHP_INT_MAX;
+            test_assert_throws(static fn () => BackupSnapshotIntegrity::read($path, $metadata),
+                RuntimeException::class, 'exceeds the supported size');
+        });
+    },
+    'Saved backup paths resolve only to the generated local service file' => static function (): void {
+        snapshot_integrity_fixture(static function (string $root): void {
+            $dir = $root . '/service-1';
+            $path = $dir . '/backup-5.json';
+            mkdir($dir, 0700);
+            try {
+                file_put_contents($path, '{}');
+                file_put_contents($dir . '/backup-6.json', '{}');
+                test_assert_same($path, BackupSnapshotIntegrity::resolveSavedPath($root, 1, 5, $path));
+                test_assert_same($path, BackupSnapshotIntegrity::resolveSavedPath($root . '/', 1, 5, $root . '//service-1/backup-5.json'));
+                test_assert_same(null, BackupSnapshotIntegrity::resolveSavedPath($root, 2, 5, $path));
+                test_assert_same(null, BackupSnapshotIntegrity::resolveSavedPath($root, 1, 5, $dir . '/backup-6.json'));
+                unlink($path);
+                symlink($dir . '/backup-6.json', $path);
+                test_assert_same(null, BackupSnapshotIntegrity::resolveSavedPath($root, 1, 5, $path));
+            } finally {
+                foreach ([$path, $dir . '/backup-6.json'] as $file) {
+                    if (is_file($file) || is_link($file)) { unlink($file); }
+                }
+                rmdir($dir);
+            }
+        });
+    },
     'Snapshot verification reports missing files' => static function():void {
         snapshot_integrity_fixture(static function($root):void {
             test_assert_throws(static fn()=>BackupSnapshotIntegrity::read($root.'/missing.json',['sha256'=>str_repeat('a',64),'size_bytes'=>2]),RuntimeException::class,'read backup snapshot');
