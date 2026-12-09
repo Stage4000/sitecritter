@@ -284,6 +284,9 @@ class BuilderService
 
             $pageId = (int) $pdo->lastInsertId();
 
+            if (($input['exclude_from_search'] ?? null) === '1') {
+                $schema['exclude_from_search'] = true;
+            }
             $revisionId = $this->insertRevision($pageId, 1, $schema);
 
             $updatePage = $pdo->prepare(
@@ -399,6 +402,12 @@ class BuilderService
                 $reset->execute(['website_id' => $websiteId]);
             }
 
+            $excludeFromSearch = isset($input['exclude_from_search'])
+                ? $input['exclude_from_search'] === '1'
+                : BuilderPageSearchVisibility::excluded($current['current_content_json']);
+            if ($excludeFromSearch) {
+                $schema['exclude_from_search'] = true;
+            }
             $revisionId = $this->insertRevision($pageId, $revisionNumber, $schema);
             $metadata = ['title' => $title, 'slug' => $slug,
                 'seo_title' => trim((string) ($input['seo_title'] ?? $title)) ?: $title,
@@ -1634,6 +1643,8 @@ class BuilderService
         $accentText = $this->accentTextColor($accent);
         $title = htmlspecialchars((string) ($metadata['title'] ?: $page['title']), ENT_QUOTES, 'UTF-8');
         $description = htmlspecialchars((string) ($metadata['description'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $searchVisibilityTag = BuilderPageSearchVisibility::excluded($schema)
+            ? "\n    <meta name=\"robots\" content=\"noindex\">" : '';
         $canonicalTag = $canonical === '' ? '' : "\n    <link rel=\"canonical\" href=\""
             . htmlspecialchars($canonical, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">';
 
@@ -1804,7 +1815,7 @@ HTML;
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{$title}</title>
-    <meta name="description" content="{$description}">{$canonicalTag}
+    <meta name="description" content="{$description}">{$canonicalTag}{$searchVisibilityTag}
     <style>
         :root { --accent: {$accent}; --accent-text: {$accentText}; --bg: #f8fafc; --ink: #0f172a; --muted: #475569; }
         * { box-sizing: border-box; }

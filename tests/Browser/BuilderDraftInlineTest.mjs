@@ -217,6 +217,32 @@ test('Builder aborts an unconfirmed save after its actual timeout and never repl
     await submitAtSaveDeadline(page, page.locator('#builder-save-button'), entered, '#builder-editor-form[data-draft-paused="true"]');
     assert.equal(await version(page).inputValue(), old); assert.equal(await title(page).inputValue(), 'Keep timed-out draft'); assert.equal(posts.length, 1); release();
 });
+test('Builder search preference saves by keyboard at 320px without JavaScript', async t => {
+    const { page, posts } = await environment(t, { width: 320, javascript: false });
+    const choice = page.getByRole('checkbox', { name: 'Ask search engines not to list this page' });
+    const previous = await version(page).inputValue();
+    assert.equal(await choice.isChecked(), false);
+    assert.match(await page.locator('#builder-page-search-help').textContent(), /does not make it private/);
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    const searchHelp = page.locator('#builder-page-search-help');
+    assert.equal(await searchHelp.evaluate(node => node.parentElement.querySelector('.form-check')?.parentElement === node.parentElement), true);
+    assert.ok(await searchHelp.evaluate(node => {
+        const help = node.getBoundingClientRect(), group = node.parentElement.getBoundingClientRect();
+        return help.width >= group.width - 1 && node.scrollWidth <= node.clientWidth + 1 && help.right <= group.right + 1;
+    }), 'Search help must wrap across the available width without crowding the checkbox at 200%.');
+
+    await choice.press('Space');
+    assert.equal(await choice.isChecked(), true);
+    await page.locator('#builder-save-button').press('Enter');
+    await page.waitForFunction(old => {
+        const current = document.querySelector('[name=access_revision]')?.value;
+        return current && current !== old;
+    }, previous);
+    const searchDetails = page.getByText('Search listing and page appearance', { exact: true });
+    if (!(await searchDetails.locator('..').getAttribute('open'))) await searchDetails.press('Enter');
+    assert.equal(await choice.isChecked(), true);
+    assert.equal(posts.at(-1).exclude_from_search, '1');
+});
 test('Builder validation preserves values and the slug help while allowing correction', async t => {
     const { page, responses, posts } = await environment(t); const revision = await version(page).inputValue();
     await title(page).fill('Retained invalid draft'); await page.getByRole('textbox', { name: 'Page address', exact: true }).fill('/'); await save(page); await waitIdle(page);

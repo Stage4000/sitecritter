@@ -194,11 +194,17 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     const field=finder.getByRole('searchbox',{name:'Find by backup reference'});
     assert.equal(await finder.getByRole('button',{name:'Find backup',exact:true}).isVisible(),true);
     const submitReference=async (reference,encoded)=>{
+        // Native hash focus from a preceding navigation can land after DOM
+        // assertions resolve. It must settle before moving focus to the input.
+        await page.waitForLoadState('load');
+        const currentHash=new URL(page.url()).hash;
+        assert.ok(currentHash==='#backup-history'||currentHash==='#restore-request-7');
+        await page.locator(currentHash+':focus').waitFor({state:'visible'});
         await field.fill(reference);
-        // Submit natively from the already-focused input, not a second focus target.
+        await field.and(page.locator(':focus')).waitFor({state:'visible'});
         await Promise.all([
             page.waitForURL(origin+'/services/10?backup_reference='+encoded+'#backup-history',{waitUntil:'commit'}),
-            field.press('Enter'),
+            page.keyboard.press('Enter'),
         ]);
     };
     await submitReference('#0042','%230042');
