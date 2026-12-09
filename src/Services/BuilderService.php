@@ -1065,8 +1065,9 @@ class BuilderService
         $this->app->managedContentPaths()->assertServicePages($serviceId, $pages);
 
         if (!$pages) {
-            $this->writePublishedRootHtml(
-                rtrim((string) $website['site_path'], '/\\'),
+            $sitePath = rtrim((string) $website['site_path'], '/\\');
+            BuilderPublishedPageFile::write(
+                $sitePath, $sitePath,
                 $this->renderServiceSuspendedPlaceholder((string) $context['service']['customer_name'], $reason)
             );
 
@@ -1112,8 +1113,9 @@ class BuilderService
         $publishedPages = $this->publishedPages((int) $website['id']);
 
         if (!$publishedPages) {
-            $this->writePublishedRootHtml(
-                rtrim((string) $website['site_path'], '/\\'),
+            $sitePath = rtrim((string) $website['site_path'], '/\\');
+            BuilderPublishedPageFile::write(
+                $sitePath, $sitePath,
                 $this->renderUnpublishedPlaceholder((string) $context['service']['customer_name'])
             );
 
@@ -1146,8 +1148,9 @@ class BuilderService
         $website = $context['website'];
 
         if ((string) ($website['publish_status'] ?? 'draft') !== 'published') {
-            $this->writePublishedRootHtml(
-                rtrim((string) $website['site_path'], '/\\'),
+            $sitePath = rtrim((string) $website['site_path'], '/\\');
+            BuilderPublishedPageFile::write(
+                $sitePath, $sitePath,
                 $this->renderUnpublishedPlaceholder((string) $context['service']['customer_name'])
             );
 
@@ -1157,8 +1160,9 @@ class BuilderService
         $publishedPages = $this->publishedPages((int) $website['id']);
 
         if (!$publishedPages) {
-            $this->writePublishedRootHtml(
-                rtrim((string) $website['site_path'], '/\\'),
+            $sitePath = rtrim((string) $website['site_path'], '/\\');
+            BuilderPublishedPageFile::write(
+                $sitePath, $sitePath,
                 $this->renderUnpublishedPlaceholder((string) $context['service']['customer_name'])
             );
 
@@ -1661,11 +1665,6 @@ class BuilderService
             ['title' => $title, 'seo_title' => $title . ' | Template preview', 'slug' => '/'],
             $schema, $nav, true, '', '', $base
         );
-    }
-
-    private function writePublishedRootHtml(string $sitePath, string $html): void
-    {
-        BuilderPublishedPageFile::write($sitePath, $sitePath, $html);
     }
 
     /**
@@ -2794,17 +2793,16 @@ HTML;
     }
 
     /**
-     * @return array<mixed>
+     * @return array{service:array<mixed>,website:array<mixed>}|null
      */
     private function websiteContextForService(int $serviceId): ?array
     {
         $service = $this->app->services()->forAdmin($serviceId);
 
-        if (!$service || !$service['website']) {
+        $website = $service['website'] ?? null;
+        if (!is_array($service) || !is_array($website) || $website === []) {
             return null;
         }
-
-        $website = $service['website'];
 
         return [
             'service' => $service,

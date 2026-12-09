@@ -6,7 +6,10 @@ namespace App\Services;
 
 use RuntimeException;
 
-/** Replace one legacy Builder HTML output without truncating its currently served file. */
+/**
+ * Replace one legacy Builder HTML output without truncating its currently served file.
+ * @psalm-api Entry point for Builder publish and service lifecycle hooks.
+ */
 final class BuilderPublishedPageFile
 {
     public static function write(string $siteRoot, string $directory, string $html): void
@@ -48,6 +51,7 @@ final class BuilderPublishedPageFile
      * Only use the fixed file name inside an already authorized, canonical local Builder site root.
      * @psalm-taint-escape file
      * @psalm-taint-escape ssrf
+     * @psalm-taint-escape url_component
      */
     private static function destination(string $siteRoot, string $directory): string
     {
