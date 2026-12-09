@@ -441,3 +441,43 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
         await context.unrouteAll({behavior:'wait'});
     });
 }
+
+test('empty Statistics periods link to the nearest older owned saved day at 390px',async t=>{
+    const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:390,height:900},javaScriptEnabled:false});
+    await page.route('**/*',async route=>{
+        const url=new URL(route.request().url());
+        assert.equal(route.request().method(),'GET');
+        if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')
+            return route.fulfill({contentType:'text/css',body:readFileSync(process.env.FORMS_BOOTSTRAP_CSS)});
+        assert.equal(url.origin,'https://statistics.example.test');
+        if(url.pathname==='/favicon.ico') return route.fulfill({status:204});
+        if(url.pathname.startsWith('/assets/')){
+            assert.match(url.pathname,/^\/assets\/[a-zA-Z0-9_./-]+\.(css|js|webp|svg|png)$/);
+            const type={css:'text/css',js:'text/javascript',svg:'image/svg+xml',png:'image/png',webp:'image/webp'}[url.pathname.split('.').at(-1)];
+            return route.fulfill({contentType:type,body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+        }
+        assert.equal(url.pathname,'/services/10/statistics');
+        const result=spawnSync(process.env.PHP_BINARY||'php',[
+            fileURLToPath(new URL('./statistics-fixture.php',import.meta.url)),url.pathname+url.search,'saved-pilot',
+        ],{encoding:'utf8'});
+        assert.equal(result.status,0,result.stderr);
+        assert.equal(result.stderr,'');
+        const value=JSON.parse(result.stdout);
+        assert.equal(value.writes,0);
+        assert.equal(value.observations,0);
+        return route.fulfill({status:value.status,headers:value.headers??{},contentType:'text/html',body:value.html});
+    });
+    const base='https://statistics.example.test/services/10/statistics';
+    await page.goto(base+'?period=custom&start=2026-10-15&end=2026-10-17');
+    assert.equal(await page.locator('#statistics-status').textContent(),'No saved totals for these dates');
+    assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
+    const oldDay=page.getByRole('link',{name:'Open an older saved day: 2026-10-02',exact:true});
+    assert.ok((await oldDay.boundingBox()).height>=44);
+    await oldDay.focus();
+    await Promise.all([page.waitForURL(base+'?period=custom&start=2026-10-02&end=2026-10-02&timezone=UTC'),page.keyboard.press('Enter')]);
+    assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
+    assert.equal(await oldDay.count(),0);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});

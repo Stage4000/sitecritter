@@ -41,17 +41,13 @@ final class StatisticsSavedDays
         $saved = [];
         $latest = null;
         foreach ($rows as $row) {
-            $date = $row['local_date'];
-            $views = filter_var($row['views'], FILTER_VALIDATE_INT, ['options'=>['min_range'=>0,'max_range'=>100000000]]);
-            $visitors = filter_var($row['visitor_days'], FILTER_VALIDATE_INT, ['options'=>['min_range'=>0,'max_range'=>100000000]]);
-            $stamp = $row['finalized_at_utc'];
-            $finalized = is_string($stamp) ? DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $stamp, $utc) : false;
-            if (!is_string($date) || !isset($allowed[$date]) || isset($saved[$date]) || $views === false
-                || $visitors === false || $visitors > $views || !$finalized || $finalized->format('Y-m-d H:i:s') !== $stamp
-                || $finalized > $now || $finalized < (new DateTimeImmutable($date, $zone))->modify('+1 day')) {
+            $day = self::verifiedDay($row, $zone, $utc, $now);
+            $date = $day['date'];
+            if (!isset($allowed[$date]) || isset($saved[$date])) {
                 throw new DomainException('Invalid saved daily statistics.');
             }
-            $saved[$date] = ['date'=>$date,'views'=>$views,'visitors'=>$visitors,
+            $finalized = $day['finalized'];
+            $saved[$date] = ['date'=>$date,'views'=>$day['views'],'visitors'=>$day['visitors'],
                 'finalizedAt'=>$finalized->format('Y-m-d\TH:i:s\Z')];
             // The freshest saved selected day represents when this period was last finalized.
             if (in_array($date, $currentDates, true) && ($latest === null || $finalized > $latest)) {
@@ -73,6 +69,60 @@ final class StatisticsSavedDays
             'previousViews'=>$priorComplete ? array_sum(array_column($previous,'views')) : null,
             'previousVisitors'=>$priorComplete ? array_sum(array_column($previous,'visitors')) : null,
             'daily'=>$current,'previousDaily'=>$previous];
+    }
+
+    /**
+     * At most one indexed saved day before both empty periods, re-bound to
+     * the current service and website. No inference across gaps.
+     * @return array{query:string,label:string}|null
+     */
+    public static function olderSavedDay(PDO $pdo, int $service, int $customer, int $website, StatisticsPeriod $period, DateTimeImmutable $now): ?array
+    {
+        $before = $period->previousStart->format('Y-m-d');
+        if ($before <= '2000-01-01') { return null; }
+        $query = $pdo->prepare("SELECT a.local_date,a.views,a.visitor_days,a.finalized_at_utc
+            FROM website_statistics_pilot_days a
+            JOIN services s ON s.id=a.service_id AND s.customer_id=a.customer_id AND s.service_type='website_hosting'
+            LEFT JOIN websites w ON w.service_id=s.id
+            WHERE a.service_id=:service AND a.customer_id=:customer AND a.website_binding=:website
+              AND a.website_binding=COALESCE(w.id,0) AND a.reporting_zone=:zone
+              AND (SELECT COUNT(*) FROM websites exact_website WHERE exact_website.service_id=s.id)<=1
+              AND a.local_date >= '2000-01-01' AND a.local_date < :before
+            ORDER BY a.local_date DESC LIMIT 1");
+        $query->execute(['service'=>$service,'customer'=>$customer,'website'=>$website,
+            'zone'=>$period->timezone,'before'=>$before]);
+        $row = $query->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) { return null; }
+        try {
+            $day = self::verifiedDay($row,$period->zone,new DateTimeZone('UTC'),$now);
+        } catch (DomainException) {
+            return null;
+        }
+        $date = $day['date'];
+        return [
+            'query'=>http_build_query(['period'=>'custom','start'=>$date,'end'=>$date,'timezone'=>$period->timezone], '', '&', PHP_QUERY_RFC3986),
+            'label'=>$date,
+        ];
+    }
+
+    /**
+     * @param array<mixed> $row
+     * @return array{date:string,views:int,visitors:int,finalized:DateTimeImmutable}
+     */
+    private static function verifiedDay(array $row, DateTimeZone $zone, DateTimeZone $utc, DateTimeImmutable $now): array
+    {
+        $date = $row['local_date'] ?? null;
+        $views = filter_var($row['views'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>0,'max_range'=>100000000]]);
+        $visitors = filter_var($row['visitor_days'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>0,'max_range'=>100000000]]);
+        $stamp = $row['finalized_at_utc'] ?? null;
+        $boundary = is_string($date) && strlen($date) === 10 ? DateTimeImmutable::createFromFormat('!Y-m-d',$date,$zone) : false;
+        $finalized = is_string($stamp) ? DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $stamp, $utc) : false;
+        if (!is_string($date) || !$boundary || $boundary->format('Y-m-d') !== $date || $views === false
+            || $visitors === false || $visitors > $views || !$finalized || $finalized->format('Y-m-d H:i:s') !== $stamp
+            || $finalized > $now || $finalized < $boundary->modify('+1 day')) {
+            throw new DomainException('Invalid saved daily statistics.');
+        }
+        return ['date'=>$date,'views'=>$views,'visitors'=>$visitors,'finalized'=>$finalized];
     }
 
     /** @return array<mixed> */
