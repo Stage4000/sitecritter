@@ -21,27 +21,54 @@ final class CertificateExpiryQueue
         JOIN domains d ON d.id=c.domain_id AND d.service_id=c.service_id
         JOIN services s ON s.id=d.service_id AND s.customer_id=d.customer_id
         ";
-    /** @var string */
-    private const RENEWAL = "
+    private static function renewal(string $matches): string
+    {
+        return "
         LEFT JOIN job_attempts latest ON latest.id = (
             SELECT a.id FROM jobs j JOIN job_attempts a ON a.job_id=j.id
             WHERE j.type='ssl.renew_certificate'
-              AND CASE WHEN JSON_VALID(j.payload_json) THEN JSON_EXTRACT(j.payload_json, '$.certificate_id')=c.id ELSE 0 END
+              AND " . $matches . "
               AND a.status IN ('completed','requeued','failed')
             ORDER BY j.id DESC, a.id DESC LIMIT 1
         )";
-    /** @var string */
-    private const PENDING_RENEWAL = "
+    }
+
+    private static function pendingRenewal(string $matches): string
+    {
+        return "
         LEFT JOIN jobs pending ON pending.id = (
             SELECT j.id FROM jobs j
             WHERE j.type='ssl.renew_certificate' AND j.status IN ('queued','running')
-              AND CASE WHEN JSON_VALID(j.payload_json) THEN JSON_EXTRACT(j.payload_json, '$.certificate_id')=c.id ELSE 0 END
+              AND " . $matches . "
             ORDER BY j.id DESC LIMIT 1
         )";
+    }
+
+    /** Match the same exact positive ID forms and legacy bindings admitted by the worker. */
+    private static function matchingTarget(PDO $pdo): string
+    {
+        $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        $fields = [];
+        foreach (['certificate_id' => 'c.id', 'service_id' => 'c.service_id', 'domain_id' => 'c.domain_id'] as $key => $column) {
+            $path = '$.' . $key;
+            $extract = "JSON_EXTRACT(j.payload_json, '$path')";
+            $value = $mysql ? "JSON_UNQUOTE($extract)" : $extract;
+            $type = $mysql ? "LOWER(JSON_TYPE($extract))" : "JSON_TYPE(j.payload_json, '$path')";
+            $textType = $mysql ? 'string' : 'text';
+            $fields[$key] = [$type, "($type IN ('integer', '$textType') AND HEX($value) = HEX(CAST($column AS CHAR)))"];
+        }
+        [$serviceType, $service] = $fields['service_id'];
+        [$domainType, $domain] = $fields['domain_id'];
+        [, $certificate] = $fields['certificate_id'];
+
+        return "CASE WHEN JSON_VALID(j.payload_json) THEN $certificate AND "
+            . "(($serviceType IS NULL AND $domainType IS NULL) OR ($service AND $domain)) ELSE 0 END";
+    }
+
     /** @var string */
     private const FILTER = "
         WHERE c.status='active' AND HEX(c.provider)=HEX('acme-dns01-certbot')
-          AND s.service_type='website_hosting' AND s.status='active' AND s.parent_hold_service_id IS NULL
+          AND s.service_type='website_hosting' AND s.status IN ('active','runtime_ready') AND s.parent_hold_service_id IS NULL
           AND d.domain_name <> '' AND HEX(c.common_name)=HEX(d.domain_name)
           AND c.issued_at >= '1000-01-01 00:00:00' AND c.expires_at > c.issued_at AND c.expires_at <= ?";
 
@@ -58,7 +85,7 @@ final class CertificateExpiryQueue
     public static function count(PDO $pdo, DateTimeImmutable $now, string $filter = 'all'): int
     {
         $statement = $pdo->prepare('SELECT COUNT(*) ' . self::FROM
-            . ($filter === 'renewal-failed' ? self::RENEWAL : '') . self::FILTER . self::narrowing($filter));
+            . ($filter === 'renewal-failed' ? self::renewal(self::matchingTarget($pdo)) : '') . self::FILTER . self::narrowing($filter));
         $params = self::windowParams($now, $filter);
         if ($statement === false || !$statement->execute($params)) {
             throw new RuntimeException('The saved certificate count is unavailable.');
@@ -74,10 +101,11 @@ final class CertificateExpiryQueue
         $lastPage = min(self::MAX_PAGE, max(1, (int) ceil($total / self::PAGE_SIZE)));
         $page = max(1, min($lastPage, $page));
         $offset = ($page - 1) * self::PAGE_SIZE;
+        $matches = self::matchingTarget($pdo);
         $statement = $pdo->prepare('SELECT c.id, c.service_id, d.domain_name, c.expires_at,
                 latest.job_id AS renewal_job_id, latest.finished_at AS renewal_failed_at, latest.status AS renewal_attempt_status,
                 pending.id AS pending_renewal_job_id, pending.status AS pending_renewal_status '
-            . self::FROM . self::RENEWAL . self::PENDING_RENEWAL . self::FILTER
+            . self::FROM . self::renewal($matches) . self::pendingRenewal($matches) . self::FILTER
             . self::narrowing($filter) . ' ORDER BY c.expires_at ASC, c.id ASC LIMIT ? OFFSET ?');
         $params = self::windowParams($now, $filter);
         $params[] = self::PAGE_SIZE;

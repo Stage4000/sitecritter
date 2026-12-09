@@ -121,6 +121,35 @@ return [
         test_assert_same([1],array_column($failed['records'],'id'));
         test_assert_same([2],array_column($failed['records'],'pendingRenewalJobId'));
     },
+    'Staff review includes a ready runtime and ignores a renewal bound to another service or domain' => static function () use ($fixture): void {
+        $pdo = $fixture();
+        $pdo->exec("UPDATE services SET status='runtime_ready' WHERE id=1;
+            INSERT INTO certificates VALUES
+              (1,1,11,'right.example','active','acme-dns01-certbot','2026-11-01 00:00:00','2026-12-10 00:00:00',NULL)");
+        $job = $pdo->prepare("INSERT INTO jobs VALUES (?,'ssl.renew_certificate',?,?)");
+        foreach ([
+            [1, '{"certificate_id":1}', 'failed'],
+            [2, '{"certificate_id":1,"service_id":"1","domain_id":11}', 'queued'],
+            [3, '{"certificate_id":1,"service_id":2,"domain_id":13}', 'running'],
+            [4, '{"certificate_id":1,"service_id":1,"domain_id":13}', 'running'],
+            [5, '{"certificate_id":1,"service_id":null}', 'running'],
+            [6, '{"certificate_id":1,"service_id":1}', 'running'],
+            [7, '{"certificate_id":true,"service_id":1,"domain_id":11}', 'running'],
+            [8, '{"certificate_id":1,"service_id":1,"domain_id":13}', 'failed'],
+        ] as $row) { $job->execute($row); }
+        $pdo->exec("INSERT INTO job_attempts VALUES
+            (1,1,'failed','2026-12-07 02:00:00',NULL),
+            (2,8,'completed','2026-12-07 04:00:00',NULL)");
+        $pdo->exec('PRAGMA query_only=ON');
+        $now = new DateTimeImmutable('2026-12-07T22:00:00Z');
+        $near = CertificateExpiryQueue::listing($pdo, $now, 1, 'next-10-days');
+        test_assert_same([1], array_column($near['records'], 'id'));
+        test_assert_same([2], array_column($near['records'], 'pendingRenewalJobId'));
+        test_assert_same([1], array_column($near['records'], 'renewalJobId'));
+        $failed = CertificateExpiryQueue::listing($pdo, $now, 1, 'renewal-failed');
+        test_assert_same(1, $failed['total']);
+        test_assert_same([1], array_column($failed['records'], 'renewalJobId'));
+    },
     'expiry review bounds pages and keeps tied dates in deterministic order' => static function () use ($fixture): void {
         $pdo=$fixture();
         $add=$pdo->prepare("INSERT INTO certificates VALUES (?,1,11,'right.example','active','acme-dns01-certbot','2026-11-01 00:00:00','2026-12-10 00:00:00',NULL)");
@@ -154,11 +183,13 @@ return [
     },
     'staff expiry route is read-only and preserves the exact service and certificate link' => static function () use ($fixture): void {
         $pdo=$fixture();
+        $pdo->exec("UPDATE services SET status='runtime_ready' WHERE id=1");
         $pdo->exec("INSERT INTO certificates VALUES
             (9,1,11,'right.example','active','acme-dns01-certbot','2002-01-01 00:00:00','2002-02-01 00:00:00','PRIVATE DIAGNOSTIC')");
         $pdo->prepare('INSERT INTO jobs (id,type,payload_json) VALUES (?,?,?)')->execute([33,'ssl.renew_certificate','{"certificate_id":9}']);
         $pdo->exec("INSERT INTO job_attempts VALUES (1,33,'failed','2002-02-01 00:00:00','PRIVATE DIAGNOSTIC')");
         $pdo->prepare('INSERT INTO jobs VALUES (?,?,?,?)')->execute([34,'ssl.renew_certificate','{"certificate_id":9}','running']);
+        $pdo->prepare('INSERT INTO jobs VALUES (?,?,?,?)')->execute([35,'ssl.renew_certificate','{"certificate_id":9,"service_id":2,"domain_id":13}','running']);
         $pdo->exec('PRAGMA query_only=ON');
         $auth=new class extends App\Services\AuthService {
             public bool $admin=false;
@@ -203,6 +234,7 @@ return [
             test_assert_true(str_contains($html,'href="/admin/jobs/34">Review pending renewal job #34'));
             test_assert_true(str_contains($html,'Latest renewal attempt failed'));
             test_assert_true(str_contains($html,'/admin/jobs/33'));
+            test_assert_true(!str_contains($html,'/admin/jobs/35'));
             $filtered = $controller->index(new App\Http\Request('GET','/admin/certificates/expiring',['view'=>'renewal-failed'],[],'',[],[],[]));
             $filteredHtml=(new ReflectionProperty($filtered,'body'))->getValue($filtered);
             test_assert_true(str_contains($filteredHtml,'view=renewal-failed" aria-current="page">Latest renewal failed'));
