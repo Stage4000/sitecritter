@@ -44,6 +44,9 @@ outside this read-only screen and their live-provider acceptance is not claimed.
   shows Website delivery as unknown rather than implying that publishing is required.
   The manual guide can show a saved address only for a canonical primary domain
   with a current matching certificate record. The address is not a live test.
+  When a fresh saved check for that exact primary domain reports a DNS or HTTPS
+  failure, the guide links to the saved check instead of offering the address.
+  Old checks and verification-file-only failures do not suppress the manual URL.
 - A healthy **backup record** requires a completion within 48 hours, a stored
   path, declared website content with Builder metadata coverage, and the checksum
   and byte count metadata required by restore. Missing or invalid evidence stays

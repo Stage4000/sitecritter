@@ -25,7 +25,7 @@ for (const width of [390, 1280]) {
             if (/^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) {
                 return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
             }
-            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32', '/services/33', '/services/34', '/services/35', '/services/36', '/services/37', '/services/38', '/services/39'].includes(url.pathname));
+            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32', '/services/33', '/services/34', '/services/35', '/services/36', '/services/37', '/services/38', '/services/39', '/services/40', '/services/41', '/services/42', '/services/43'].includes(url.pathname));
             requests++;
             const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1), url.searchParams.get('backup_reference') || ''], { encoding: 'utf8' });
             assert.equal(result.status, 0, result.stderr);
@@ -217,6 +217,28 @@ for (const width of [390, 1280]) {
             } else {
                 assert.match(await observation.innerText(),/over 15 minutes old/);
             }
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+        }
+
+        for (const [id, blocked] of [[30,true], [31,false], [40,true], [41,false], [42,false], [43,false]]) {
+            await page.goto('https://health.example.test/services/'+id);
+            await openLaunchChecklist();
+            const guide = panel.locator('details').filter({has:page.getByText('Check your site before sharing it',{exact:true})});
+            const before = requests;
+            await guide.locator('summary').press('Enter');
+            const savedLink = guide.getByRole('link',{name:'open in a new tab',exact:true});
+            const review = guide.getByRole('link',{name:'Review the connection check',exact:true});
+            if (blocked) {
+                assert.equal(await savedLink.count(),0);
+                assert.equal(await guide.getByText(/recent check of this address found a DNS or HTTPS problem/).count(),1);
+                assert.equal(await review.getAttribute('href'),'/services/'+id+'/connection?review_check='+(900+id));
+                await review.focus();
+                assert.ok((await review.boundingBox()).height>=44);
+            } else {
+                assert.equal(await savedLink.getAttribute('href'),'https://custom.example.test/');
+                assert.equal(await review.count(),0);
+            }
+            assert.equal(requests,before,'The guide only reads the saved check and does not open the public website.');
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
         }
 
