@@ -10,6 +10,8 @@ use RuntimeException;
  * Private append-only store for a verified encrypted raw-site capture.
  * The protected worker, not this class, authorizes the current attempt and
  * atomically records the returned receipt in its independent ledger.
+ *
+ * @psalm-api Public entry point for the independently composed raw recovery worker.
  */
 final class RawSiteBackupStore
 {
