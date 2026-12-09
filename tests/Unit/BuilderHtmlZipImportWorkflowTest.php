@@ -48,7 +48,29 @@ return ['Builder HTML ZIP upload creates route-correct drafts and keeps original
         test_assert_true(is_array($job));
         $duplicate = uploadBuilderHtmlZip($app, $fixture, $source);
         test_assert_true(is_array($duplicate));
+        $before = static fn (): array => [
+            (int) $pdo->query('SELECT COUNT(*) FROM website_pages')->fetchColumn(),
+            (int) $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn(),
+            (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='site_import_completed'")->fetchColumn(),
+            (int) $pdo->query("SELECT COUNT(*) FROM notifications WHERE event_type='site_import.completed'")->fetchColumn(),
+        ];
+        $importId = (int) $job['payload']['import_job_id'];
+        $receipt = static fn (): array => $pdo->query('SELECT status,completed_at,report_json FROM import_jobs WHERE id=' . $importId)->fetch();
+        $pdo->exec("CREATE TRIGGER fail_completion_audit BEFORE INSERT ON audit_logs
+            WHEN NEW.action='site_import.completed'
+            BEGIN SELECT RAISE(ABORT, 'Synthetic import completion audit failure'); END");
+        test_assert_throws(static fn () => $app->imports()->handle($job), PDOException::class, 'Synthetic import completion audit failure');
+        test_assert_same([0, 0, 0, 0], $before());
+        test_assert_same(['status'=>'failed','completed_at'=>null,'report_json'=>null], $receipt());
+        $pdo->exec('DROP TRIGGER fail_completion_audit');
         $app->imports()->handle($job);
+        $finished = $receipt();
+        test_assert_same('partial', $finished['status']);
+        test_assert_same([3, 3, 1, 1], $before());
+        // Simulate a queue acknowledgement lost after the transaction committed.
+        $app->imports()->handle($job);
+        test_assert_same($finished, $receipt());
+        test_assert_same([3, 3, 1, 1], $before());
         test_assert_throws(static fn () => $app->imports()->handle($duplicate), RuntimeException::class, 'empty Builder');
         test_assert_same('Keep the previously served static website.', file_get_contents($sentinel));
         $pages = $pdo->query('SELECT slug, is_homepage, is_published FROM website_pages ORDER BY slug')->fetchAll();
