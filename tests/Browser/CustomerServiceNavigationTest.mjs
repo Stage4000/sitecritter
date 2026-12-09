@@ -1410,3 +1410,20 @@ test('paid renewal keeps invoice and service restoration separate at 320px witho
     await follow(page,link,origin+'/services/11');
     await page.getByRole('heading',{name:'First email service',exact:true}).first().waitFor();
 });
+
+
+test('unverified registrar records lead to the exact owned domain without submitting a renewal',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false});
+    await page.goto(origin+'/services/17?registrar_record_fixture=1&domain_search=first#domains');
+    const review=page.getByRole('region',{name:'Registrar records to check',exact:true});
+    assert.match(await review.innerText(),/Last registrar update did not complete.*Previous saved expiry: 2026-11-01/s);
+    assert.match(await review.innerText(),/second.example.invalid.*No usable expiry date on record/s);
+    assert.doesNotMatch(await page.locator('#domains').innerText(),/PRIVATE_REGISTRAR_DIAGNOSTIC|0000-00-00/);
+    assert.match(await page.locator('#connected-domain-21').innerText(),/Previous saved registrar expiry: 2026-11-01/);
+    assert.equal(await page.locator('#connected-domain-22').count(),0);
+    const exact=review.getByRole('link',{name:'second.example.invalid',exact:true});
+    assert.ok((await exact.boundingBox()).height>=44);
+    await fits(page);
+    await follow(page,exact,origin+'/services/17#connected-domain-22');
+    assert.equal(await page.locator('#connected-domain-22').evaluate(el=>el===document.activeElement),true);
+});

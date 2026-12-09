@@ -260,6 +260,17 @@ while (($line = fgets(STDIN)) !== false) {
             ]);
         }
         $domainSearch = $service['service_type'] === 'website_hosting' ? App\Services\DashboardServiceSearch::query($query['domain_search'] ?? null) : '';
+        if ($path === '/services/17' && ($query['registrar_record_fixture'] ?? null) === '1') {
+            $service['domains'][0] = array_replace($service['domains'][0], [
+                'expires_at'=>'2026-11-01 00:00:00','registrar_provider'=>'namesilo',
+                'registrar_status'=>'active','registrar_last_error'=>'PRIVATE_REGISTRAR_DIAGNOSTIC',
+            ]);
+            $service['domains'][1] = array_replace($service['domains'][1], [
+                'expires_at'=>'0000-00-00 00:00:00','registrar_provider'=>'namesilo','registrar_status'=>'active',
+            ]);
+        }
+        $data['registrarRecordReview'] = $service['service_type'] === 'website_hosting'
+            ? App\Services\DomainRenewalNotice::needsRecordReview($service['domains']) : [];
         $connectedDomains = $service['domains'];
         if ($domainSearch !== '') {
             $connectedDomains = array_values(array_filter($connectedDomains, static fn (array $domain): bool =>

@@ -513,6 +513,9 @@ class CustomerController
         $domainSearch = $service['service_type'] === 'website_hosting'
             ? \App\Services\DashboardServiceSearch::query($request->input('domain_search')) : '';
         $connectedDomains = array_values(array_filter((array) ($service['domains'] ?? []), 'is_array'));
+        $registrarRecordReview = $service['service_type'] === 'website_hosting'
+            ? \App\Services\DomainRenewalNotice::needsRecordReview($connectedDomains)
+            : [];
         if ($service['service_type'] === 'website_hosting' && $domainSearch !== '') {
             $connectedDomains = array_values(array_filter($connectedDomains, static fn (array $domain): bool =>
                 is_string($domain['domain_name'] ?? null) && stripos($domain['domain_name'], $domainSearch) !== false));
@@ -578,6 +581,7 @@ class CustomerController
             'domain_check_feedback' => $this->takeDomainCheckFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']),
             'service' => $service,
             'domainSearch' => $domainSearch,
+            'registrarRecordReview' => $registrarRecordReview,
             'connectedDomains' => $connectedDomains,
             'backupPageInput' => $request->input('backup_page'),
             'backupStatusInput' => $request->input('backup_status'),
