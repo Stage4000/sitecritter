@@ -275,6 +275,7 @@ class DomainService
 
     /**
      * @param array<mixed> $job
+     * @psalm-api DNS delegation entry point called by bin/worker.php.
      */
     public function handleDelegationCheck(array $job): void
     {
