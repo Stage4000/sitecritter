@@ -207,6 +207,7 @@ class JobQueue
             if ($job === false || $job['type'] !== 'backup.offsite_replicate' || !$this->lockRunningAttempt($pdo, $job, $attemptId)) {
                 throw new DomainException('The selected job is not the current interrupted offsite attempt.');
             }
+            /** @var mixed $payload */
             $payload = json_decode((string) $job['payload_json'], true, 8);
             $backupId = is_array($payload) ? CustomerSupportGrants::id($payload['backup_id'] ?? null) : null;
             $copyId = is_array($payload) ? CustomerSupportGrants::id($payload['replication_id'] ?? null) : null;
