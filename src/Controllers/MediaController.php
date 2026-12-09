@@ -42,13 +42,14 @@ final class MediaController
 
     public function upload(Request $request, bool $legacy = false): Response
     {
-        $context = null;
         $description = '';
         try {
             $actor = $this->customer();
             if ($actor instanceof Response) { return $actor; }
             $service = $this->number($request->route('id'));
-            $context = $this->media()->workspace((int) $actor['customer_id'], $service, (int) $actor['id']);
+            $customerId = $this->number($actor['customer_id'] ?? null);
+            $actorId = $this->number($actor['id'] ?? null);
+            $this->media()->workspace($customerId, $service, $actorId);
             $nativeProduct = $this->nativeProduct($request, $actor, $service, true);
         } catch (DomainException) { return $this->unavailable(404); }
         catch (Throwable) { return $this->unavailable(503); }
@@ -62,8 +63,10 @@ final class MediaController
             if (!is_string($description) || $file === null) {
                 throw new DomainException('Choose an image and enter a short description, or leave the description blank.');
             }
-            $this->media()->upload((int) $actor['customer_id'], $service, (int) $actor['id'], $file, $description);
-            flash('success', 'Image added to this website’s media library. Your pages, articles and product drafts have not changed.');
+            $asset = $this->media()->upload($customerId, $service, $actorId, $file, $description);
+            \App\Support\FlashMessages::add('success', $asset['reused']
+                ? 'This image is already in this website’s media library. Your storage and drafts have not changed.'
+                : 'Image added to this website’s media library. Your pages, articles and product drafts have not changed.');
             $picker = $this->pickerToken($request);
             $path = $legacy ? '/services/' . $service . '/builder#builder-media' : '/services/' . $service . '/media';
             if (!$legacy && $picker !== null) { $path .= '?pick=1#request=' . $picker; }

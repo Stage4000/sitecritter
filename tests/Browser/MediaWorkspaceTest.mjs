@@ -58,6 +58,61 @@ test('real multipart upload records actual image bytes and reuses the existing c
     await fits(page);
 });
 
+test('identical uploads reuse an available image without new storage or an audit event, even at quota', {timeout: 30000}, async t => {
+    const {page, context, control, origin, upload} = await environment(t);
+    const first = await upload({description: '  A garden in spring.  '});
+    assert.equal(first.status(), 303);
+    const state = await control({op: 'state'});
+    assert.equal(state.assets.length, 1);
+    await control({op: 'quota', full: true});
+    assert.equal((await upload()).status(), 303);
+    assert.deepEqual(await control({op: 'state'}), state);
+    await page.goto(origin + '/services/10/media');
+    await page.getByRole('status').filter({hasText: 'This image is already in this website’s media library.'}).waitFor();
+    assert.equal(await page.getByRole('heading', {name: 'Garden.png', exact: true}).count(), 1);
+    const image = await context.request.get(origin + '/services/10/media/' + state.assets[0].id + '/image');
+    assert.equal(image.status(), 200);
+    assert.deepEqual(await image.body(), png);
+    assert.equal((await upload({description: 'Different description.'})).status(), 422);
+    assert.deepEqual(await control({op: 'state'}), state);
+});
+
+test('new metadata, different bytes, missing originals and another tenant never reuse the same entry', {timeout: 35000}, async t => {
+    const {context, control, origin, upload, login} = await environment(t);
+    assert.equal((await upload()).status(), 303);
+    const original = (await control({op: 'state'})).assets[0];
+    for (const input of [{name: 'garden.png'}, {description: 'a Garden in spring.'},
+        {bytes: Buffer.concat([png, Buffer.from([1])])}, {bytes: Buffer.concat([png, Buffer.from([2])])}]) {
+        assert.equal((await upload(input)).status(), 303);
+    }
+    const before = await control({op: 'state'});
+    assert.equal(before.assets.length, 5);
+    assert.equal(before.files.length, 5);
+    await control({op: 'remove-image', id: original.id});
+    assert.equal((await upload()).status(), 303);
+    const repaired = await control({op: 'state'});
+    assert.equal(repaired.assets.length, 6);
+    assert.equal(repaired.files.length, 5);
+    assert.ok(repaired.assets.some(asset => asset.id !== original.id && asset.public_path !== original.public_path
+        && asset.original_name === original.original_name));
+    assert.equal((await context.request.get(origin + '/services/10/media/' + original.id + '/image')).status(), 404);
+    await login('other-media-owner@example.test');
+    const media = await context.request.get(origin + '/services/12/media');
+    assert.equal(media.status(), 200);
+    const token = (await media.text()).match(/name="_csrf" value="([a-f0-9]+)"/)[1];
+    const response = await context.request.post(origin + '/services/12/media', {multipart: {_csrf: token,
+        alt_text: 'A garden in spring.', asset: {name: 'Garden.png', mimeType: 'image/png', buffer: png}}, maxRedirects: 0});
+    assert.equal(response.status(), 303);
+    const after = await control({op: 'state'});
+    assert.equal(after.assets.length, 7);
+    assert.equal(after.files.length, 6);
+    assert.equal(after.audits, before.audits + 2);
+    assert.equal(after.events, before.events + 2);
+    const foreign = after.assets.find(asset => asset.website_id === 22);
+    assert.match(foreign.public_path, /^\/uploads\/service-12\//);
+    assert.equal((await context.request.get(origin + '/services/10/media/' + original.id + '/image')).status(), 404);
+});
+
 test('invalid image content size and CSRF leave no asset file or success receipt', {timeout: 30000}, async t => {
     const {control, upload, csrf} = await environment(t);
     const before = await control({op: 'state'});
@@ -355,7 +410,9 @@ if (process.env.SITECRITTER_MEDIA_MYSQL === '1') {
         assert.deepEqual(await control({op: 'state'}), before);
     });
 
-    test('two real HTTP workers serialize the last image-storage slot', {timeout: 30000}, async t => {
+    for (const identical of [false, true]) test(identical
+        ? 'two MariaDB HTTP workers reuse identical uploads when only one storage slot remains'
+        : 'two real HTTP workers serialize the last image-storage slot', {timeout: 30000}, async t => {
         const {context, control, origin, ready, csrf, upload} = await environment(t);
         assert.equal(ready.database, 'mysql'); assert.ok(ready.secondaryOrigin);
         await control({op: 'seed', service: 10}); await control({op: 'near-quota'});
@@ -367,9 +424,10 @@ if (process.env.SITECRITTER_MEDIA_MYSQL === '1') {
         const otherToken = (await otherMedia.text()).match(/name="_csrf" value="([a-f0-9]+)"/)[1];
         const ownerToken = await csrf(); const before = await control({op: 'state'});
         const results = await Promise.all([upload({token: ownerToken}), colleague.request.post(ready.secondaryOrigin + '/services/10/media', {
-            multipart: {_csrf: otherToken, alt_text: 'Concurrent image', asset: {name: 'Concurrent.png', mimeType: 'image/png', buffer: png}}, maxRedirects: 0,
+            multipart: {_csrf: otherToken, alt_text: identical ? 'A garden in spring.' : 'Concurrent image',
+            asset: {name: identical ? 'Garden.png' : 'Concurrent.png', mimeType: 'image/png', buffer: png}}, maxRedirects: 0,
         })]);
-        assert.deepEqual(results.map(result => result.status()).sort(), [303, 422]);
+        assert.deepEqual(results.map(result => result.status()).sort(), identical ? [303, 303] : [303, 422]);
         const after = await control({op: 'state'});
         assert.equal(after.assets.length, before.assets.length + 1); assert.equal(after.files.length, before.files.length + 1);
         assert.equal(after.audits, before.audits + 1); assert.equal(after.events, before.events + 1);
