@@ -938,7 +938,7 @@ class CustomerController
             $reference = $receipt['backup_id'];
         } catch (\App\Services\ManualBackupPending $pending) {
             flash('info', 'A manual backup is already queued or running. Check its status below.');
-            return $this->app->redirect('/services/' . $serviceId . '?backup_reference=' . $pending->backupId . '#backup-record-' . $pending->backupId);
+            return $this->app->redirect('/services/' . $serviceId . '?backup_reference=' . $pending->getCode() . '#backup-record-' . $pending->getCode());
         } catch (\DomainException) {
             flash('danger', 'This service is unavailable. No backup was requested.');
             return $this->app->redirect('/dashboard');

@@ -48,7 +48,7 @@ if($childDb!==null && ($argv[2]??'') === 'capture'){
 }
 if($childDb!==null){
     try{$receipt=(new Application($config))->backups()->requestManualBackupForCustomer(1,10,1);echo "QUEUED ".$receipt['backup_id']."\n";exit(0);}
-    catch(ManualBackupPending $pending){echo "PENDING ".$pending->backupId."\n";exit(0);}
+    catch(ManualBackupPending $pending){echo "PENDING ".$pending->getCode()."\n";exit(0);}
     catch(Throwable $e){fwrite(STDERR,$e->getMessage()."\n");exit(1);}
 }
 $server=new PDO($dsn,$user,$password,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);$server->exec('CREATE DATABASE `'.$database.'`');
