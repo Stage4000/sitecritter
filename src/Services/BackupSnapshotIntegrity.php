@@ -11,26 +11,53 @@ class BackupSnapshotIntegrity
     /** @return array{sha256: string, size_bytes: int} */
     public static function write(string $path, string $payload): array
     {
-        $directory = dirname($path);
-        $temporary = is_dir($directory) ? @tempnam($directory, '.backup-') : false;
-        if ($temporary === false || realpath(dirname($temporary)) !== realpath($directory)) {
-            if (is_string($temporary)) { unlink($temporary); }
-            throw new RuntimeException('Failed to stage backup snapshot.');
+        $directory = realpath(dirname($path));
+        if ($directory === false || !is_dir($directory)) {
+            throw new RuntimeException('Failed to open backup snapshot directory.');
         }
-        $metadata = ['sha256' => hash('sha256', $payload), 'size_bytes' => strlen($payload)];
+        $directoryHandle = @fopen($directory, 'rb');
+        if (!is_resource($directoryHandle)) {
+            throw new RuntimeException('Failed to open backup snapshot directory.');
+        }
+
+        $temporary = null;
         try {
-            $bytes = @file_put_contents($temporary, $payload);
-            if ($bytes !== strlen($payload)) {
-                throw new RuntimeException('Failed to write complete backup snapshot.');
+            $stagedPath = @tempnam($directory, '.backup-');
+            if (is_string($stagedPath)) {
+                $temporary = $stagedPath;
             }
-            // Verify staged bytes before publishing, not just the source string.
+            if ($temporary === null || realpath(dirname($temporary)) !== $directory) {
+                throw new RuntimeException('Failed to stage backup snapshot.');
+            }
+            $metadata = ['sha256' => hash('sha256', $payload), 'size_bytes' => strlen($payload)];
+            $fileHandle = @fopen($temporary, 'r+b');
+            if (!is_resource($fileHandle)) {
+                throw new RuntimeException('Failed to open staged backup snapshot.');
+            }
+            try {
+                if (@fwrite($fileHandle, $payload) !== $metadata['size_bytes'] || !@fflush($fileHandle) || !@fsync($fileHandle)) {
+                    throw new RuntimeException('Failed to synchronize complete backup snapshot.');
+                }
+            } finally {
+                fclose($fileHandle);
+            }
+
+            // Verify synchronized bytes, not just the source string.
             self::read($temporary, $metadata);
-            if (!@rename($temporary, $path)) {
+            if (realpath(dirname($path)) !== $directory || !@rename($temporary, $path)) {
                 throw new RuntimeException('Failed to publish backup snapshot.');
             }
+            if (!@fsync($directoryHandle)) {
+                // The name may be visible, but callers must not mark the backup complete.
+                throw new RuntimeException('Backup snapshot publication could not be synchronized.');
+            }
+
             return $metadata;
         } finally {
-            if (is_file($temporary)) { unlink($temporary); }
+            fclose($directoryHandle);
+            if ($temporary !== null && is_file($temporary)) {
+                @unlink($temporary);
+            }
         }
     }
 
