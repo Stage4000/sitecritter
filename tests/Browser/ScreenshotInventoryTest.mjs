@@ -31,7 +31,8 @@ test('Current actual route/view/template registry is readable and nonempty', () 
         + (existsSync(resolve(root, 'src/Controllers/StoreStockCountsController.php')) ? 2 : 0)
         + (existsSync(resolve(root, 'src/Controllers/BuilderSectionsController.php')) ? 5 : 0)
         + (existsSync(resolve(root, 'views/admin/failed-mailboxes.php')) ? 1 : 0)
-        + (existsSync(resolve(root, 'views/customer/invoice-details.php')) ? 1 : 0);
+        + (existsSync(resolve(root, 'views/customer/invoice-details.php')) ? 1 : 0)
+        + (existsSync(resolve(root, 'views/customer/store-product-sheet.php')) ? 1 : 0);
     assert.equal(actual.routes.filter(r => r.method === 'GET').length, 124 + addedHtmlGets);
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/store/products/catalog.csv' && !isHtmlRoute(r)));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/billing/invoices/{id}/summary' && !isHtmlRoute(r)));

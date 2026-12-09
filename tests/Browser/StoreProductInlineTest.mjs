@@ -205,3 +205,44 @@ for(const options of [{javascript:false},{fetch:false},{asset:false}])test(`Stor
     const e=await environment(t,options);await name(e.page).fill('Native saved product');await save(e.page);await form(e.page).locator('[name=revision][value="2"]').waitFor({state:'attached'});
     assert.equal(e.posts[0].status,302);assert.ok(e.documents()>=2);assert.equal(await name(e.page).inputValue(),'Native saved product');
 });
+
+
+test('Store product sheet checks exact rows and conflicts without saving or exposing another service', {timeout:30000}, async t=>{
+    const {page,context,origin,control}=await mediaEnvironment(t,{viewport:{width:320,height:950},colorScheme:'dark',javaScriptEnabled:false});
+    const initial=await control({op:'state'});
+    assert.ok(initial.products[0].sku);
+    await page.goto(origin+'/services/10/store/products');
+    const link=page.getByRole('link',{name:'Check a draft product sheet',exact:true});
+    assert.ok((await link.boundingBox()).height>=44);
+    await Promise.all([page.waitForURL('**/store/products/sheet-preview'),link.press('Enter')]);
+    const csv=page.getByLabel('Product sheet (CSV text)',{exact:true});
+    const sheet=['name,sku,price_usd,description','"New mug, blue",NEW-SKU,0.00,"Quoted, plain"',
+        'Existing copy,'+initial.products[0].sku+',12.34,','A,DUP,9,','B,dup,10,','Invalid price,BAD,1.123,'].join(String.fromCharCode(10));
+    await csv.fill(sheet);
+    const button=page.getByRole('button',{name:'Check product sheet',exact:true});
+    const [review]=await Promise.all([page.waitForNavigation({waitUntil:'load'}),button.press('Enter')]);
+    assert.equal(review.status(),422);
+    assert.equal(review.headers()['cache-control'],'private, no-store, max-age=0');
+    const result=page.getByRole('region',{name:'Private check results',exact:true});
+    assert.match(await result.innerText(),/New mug, blue[\s\S]*0\.00 USD/);
+    assert.match(await result.innerText(),/A saved product or option in this Store already uses this SKU/);
+    assert.equal(await result.getByText('This SKU appears more than once in the sheet.',{exact:false}).count(),2);
+    assert.match(await result.innerText(),/valid USD price/);
+    assert.equal(await csv.inputValue(),sheet);
+    await csv.fill(['name,sku,price_usd,description','Clean mug,CLEAN,12.5,'].join(String.fromCharCode(10)));
+    const [clean]=await Promise.all([page.waitForNavigation({waitUntil:'load'}),button.press('Enter')]);
+    assert.equal(clean.status(),200);
+    assert.match(await result.innerText(),/No products were saved or published/);
+    assert.match(await result.innerText(),/12\.50 USD/);
+    const csrfFailure=await context.request.post(origin+'/services/10/store/products/sheet-preview',{form:{sheet}});
+    assert.equal(csrfFailure.status(),419);
+    const denied=await context.request.get(origin+'/services/999/store/products/sheet-preview');
+    assert.equal(denied.status(),404);
+    assert.equal((await denied.text()).includes('Product sheet (CSV text)'),false);
+    assert.deepEqual(await control({op:'state'}),initial);
+    await fits(page);
+    await control({op:'actor',change:'admin'});
+    const wrongRole=await context.request.get(origin+'/services/10/store/products/sheet-preview',{maxRedirects:0});
+    assert.ok([302,403,404].includes(wrongRole.status()));
+    assert.equal((await wrongRole.text()).includes('Product sheet (CSV text)'),false);
+});

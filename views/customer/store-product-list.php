@@ -63,6 +63,7 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
     <?php if (empty($productSearchInvalid) && empty($productAvailabilityInvalid) && empty($productOptionStockInvalid)): ?>
         <section class="card card-body mb-4" aria-label="Product catalog worksheet">
             <h2 class="h5">Review your saved catalog</h2>
+            <p class="mb-2"><a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productsPath . '/sheet-preview') ?>">Check a draft product sheet</a>. Preview a separate CSV template without saving products.</p>
             <p class="mb-2">Download up to 5,000 matching product drafts across all pages. This private CSV records saved names, SKUs, prices and availability settings; it does not publish or change anything.</p>
             <a class="site-link" href="<?= e($productsPath . '/catalog.csv' . ($hasProductFilters ? '?' . http_build_query(array_filter(['q'=>$productSearch, 'availability'=>$productAvailability, 'option_stock'=>$productOptionStock], static fn (string $value): bool => $value !== ''), '', '&', PHP_QUERY_RFC3986) : '')) ?>">Download matching product drafts (CSV)</a>
         </section>

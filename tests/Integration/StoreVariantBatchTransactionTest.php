@@ -73,6 +73,20 @@ try{
  $request=static function(string $prefix,string $label)use($model,$rows,$key):array{$r=$rows($prefix);$k=$key($label);$review=$model->review(1,10,100,1,$r,1,$k);return ['rows'=>$r,'key'=>$k,'fingerprint'=>$review['fingerprint']];};
  $save=static fn(array $r):array=>$model->create(1,10,100,1,$r['rows'],1,$r['key'],$r['fingerprint'],true);
  $pass=static function(string $label)use(&$passed):void{++$passed;echo '[PASS] MariaDB '.$label."\n";};
+ $sheetState = $state();
+ $store = new App\Services\StoreProducts($app);
+ $sheet = "name,sku,price_usd,description\nA,OTHER-PRODUCT,0.00,\nB,OTHER-VARIANT,9.50,\nC,FOREIGN-ONLY,99999999.99,";
+ $pdo->exec('START TRANSACTION READ ONLY');
+ try {
+  $preview = $store->draftSheetPreview(1,10,$sheet);
+  test_assert_same(['0.00','9.50','99999999.99'],array_column($preview['rows'],'price'));
+  test_assert_same(['A saved product or option in this Store already uses this SKU.','A saved product or option in this Store already uses this SKU.',null],array_column($preview['rows'],'issue'));
+  test_assert_throws(fn()=>$store->draftSheetPreview(1,11,$sheet),DomainException::class);
+  test_assert_same($sheetState,$state());
+ } finally {
+  $pdo->rollBack();
+ }
+ $pass('read-only draft sheet checks owned product and option SKUs without borrowing a foreign match');
  $pair=static function(array $left,array $right)use($database,$pdo,$server):array{
   $workers=[];$results=[];$pdo->beginTransaction();try{$pdo->query('SELECT id FROM websites WHERE id=20 FOR UPDATE')->closeCursor();
    foreach([$left,$right] as $r){$process=proc_open([PHP_BINARY,__FILE__,'--worker'],[['pipe','r'],['pipe','w'],['pipe','w']],$pipes);test_assert_true(is_resource($process));stream_set_timeout($pipes[1],10);stream_set_timeout($pipes[2],10);$workers[]=[$process,$pipes];fwrite($pipes[0],json_encode(['database'=>$database,'request'=>$r],JSON_THROW_ON_ERROR)."\n");fflush($pipes[0]);test_assert_same("ready\n",fgets($pipes[1]));}
