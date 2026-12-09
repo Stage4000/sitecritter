@@ -25,7 +25,7 @@ for (const width of [390, 1280]) {
             if (/^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) {
                 return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
             }
-            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32', '/services/33', '/services/34', '/services/35', '/services/36', '/services/37', '/services/38', '/services/39'].includes(url.pathname));
+            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32', '/services/33', '/services/34', '/services/35', '/services/36', '/services/37', '/services/38', '/services/39', '/services/40', '/services/41'].includes(url.pathname));
             requests++;
             const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1), url.searchParams.get('backup_reference') || ''], { encoding: 'utf8' });
             assert.equal(result.status, 0, result.stderr);
@@ -219,6 +219,21 @@ for (const width of [390, 1280]) {
             }
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
         }
+
+        await page.goto('https://health.example.test/services/40');
+        await openLaunchChecklist();
+        const pastVerification = panel.getByRole('region', {name:'Last saved connection check'});
+        assert.match(await pastVerification.innerText(), /verification file for this check has expired/);
+        assert.equal(await pastVerification.getByRole('link', {name:'Review saved check #940'}).getAttribute('href'), '/services/40/connection?review_check=940');
+        assert.equal(await panel.getByRole('heading', {name:'Review first: Website connection'}).count(), 0);
+        await page.goto('https://health.example.test/services/41');
+        await openLaunchChecklist();
+        const pastCertificate = panel.getByRole('region', {name:'Last saved connection check'});
+        assert.deepEqual(await pastCertificate.locator('dd').allTextContents(), ['Passed','Passed then; observed certificate expired','Passed']);
+        const httpsPriority = panel.getByRole('region', {name:'Review first: HTTPS connection'});
+        assert.match(await httpsPriority.innerText(), /Recheck to see what visitors get now/);
+        assert.equal(await httpsPriority.getByRole('link', {name:'Check website connection again'}).getAttribute('href'), '/services/41/connection');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
         await page.goto('https://health.example.test/services/28#site-health');
         await panel.waitFor({state:'visible'});

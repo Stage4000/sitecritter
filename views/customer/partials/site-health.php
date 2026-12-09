@@ -18,8 +18,10 @@ $connectionRecordId = \App\Services\CustomerSupportGrants::id($savedConnectionOb
 $connectionRecordUrl = $connectionRecordId !== null ? $connectionUrl . '?review_check=' . $connectionRecordId : null;
 $connectionChecks = ['dns' => 'Public DNS', 'tls' => 'HTTPS connection', 'content' => 'Verification file'];
 $failedConnectionChecks = [];
+$verificationExpired = ($savedConnectionObservation['verificationExpired'] ?? false) === true;
+$observedCertificateExpired = ($savedConnectionObservation['observedCertificateExpired'] ?? false) === true;
 if (($service['service_type'] ?? null) === 'website_hosting' && is_array($savedConnectionObservation ?? null)
-    && $savedConnectionObservation['stale'] === false) {
+    && $savedConnectionObservation['stale'] === false && !$verificationExpired) {
     foreach ($connectionChecks as $kind => $label) {
         if ($savedConnectionObservation[$kind] === 'failed') {
             $failedConnectionChecks[] = $label;
@@ -33,6 +35,16 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
         'detail' => 'Needs attention in the saved check: ' . implode(', ', $failedConnectionChecks) . '.',
         'action_label' => 'Review website connection',
         'action_url' => $connectionRecordUrl ?? $connectionUrl,
+    ];
+}
+if ($highest < $reviewPriority['failed'] && $failedConnectionChecks === [] && $observedCertificateExpired
+    && ($savedConnectionObservation['tlsExpiryAttention'] ?? false) === true) {
+    $reviewFirst = [
+        'title' => 'HTTPS connection',
+        'state' => 'recorded',
+        'detail' => 'The certificate seen by the saved check has expired. Recheck to see what visitors get now.',
+        'action_label' => 'Check website connection again',
+        'action_url' => $connectionUrl,
     ];
 }
 ?>
@@ -51,11 +63,14 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
                     <?php if ($savedConnectionObservation['stale']): ?>
                         <p class="small mb-2">This check is over 15 minutes old. Run a new check before relying on it.</p>
                     <?php endif; ?>
+                    <?php if ($verificationExpired): ?>
+                        <p class="small mb-2">The verification file for this check has expired. Prepare a new file and run the check again before relying on this result.</p>
+                    <?php endif; ?>
                     <dl class="row mb-0">
                         <?php foreach ($connectionChecks as $kind => $label): ?>
                             <dt class="col-sm-6"><?= e($label) ?></dt>
                             <dd class="col-sm-6"><?= e(match ($savedConnectionObservation[$kind]) {
-                                'passed'=>'Passed', 'failed'=>'Needs attention', 'not_checked'=>'Not checked', default=>'Unavailable',
+                                'passed'=>$kind === 'tls' && $observedCertificateExpired ? 'Passed then; observed certificate expired' : 'Passed', 'failed'=>'Needs attention', 'not_checked'=>'Not checked', default=>'Unavailable',
                             }) ?></dd>
                         <?php endforeach; ?>
                     </dl>
@@ -64,7 +79,7 @@ if ($highest < $reviewPriority['failed'] && $failedConnectionChecks !== []) {
                             <time datetime="<?= e($savedConnectionObservation['tlsExpiresAt']) ?>"><?= e(str_replace(['T','Z'], [' ',' UTC'], $savedConnectionObservation['tlsExpiresAt'])) ?></time>.
                             This does not confirm which certificate visitors get now.</p>
                         <?php if ($savedConnectionObservation['tlsExpiryAttention'] ?? false): ?>
-                            <p class="small mb-2"><strong>Review HTTPS now.</strong> The date is within a day or has passed.
+                            <p class="small mb-2"><strong>Review HTTPS now.</strong> <?= $observedCertificateExpired ? 'The previously observed certificate has expired.' : 'The date is within a day.' ?>
                                 <a class="health-next" href="<?= e($connectionUrl) ?>">Check website connection again</a></p>
                         <?php endif; ?>
                     <?php endif; ?>

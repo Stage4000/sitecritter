@@ -24,6 +24,8 @@ $id = match ($argv[1] ?? '') {
     '37' => 37,
     '38' => 38,
     '39' => 39,
+    '40' => 40,
+    '41' => 41,
     default => 10,
 };
 $service = ['id'=>$id,'product_name'=>'Hosting','name'=>'Synthetic website '.$id,'service_type'=>'website_hosting',
@@ -113,6 +115,17 @@ if (in_array($id, [35, 36], true)) {
     $savedConnectionObservation = ['id'=>900 + $id, 'completedAt'=>'2026-12-06T21:30:00Z',
         'stale'=>$id === 36, 'dns'=>'passed', 'tls'=>'passed', 'content'=>'passed',
         'tlsExpiresAt'=>'2026-12-07T12:00:00Z', 'tlsExpiryAttention'=>$id === 35];
+}
+if ($id === 40 || $id === 41) {
+    $service['status'] = 'active';
+    $savedConnectionObservation = ['id'=>900 + $id, 'completedAt'=>'2026-12-06T21:30:00Z',
+        'stale'=>false, 'dns'=>'passed', 'tls'=>'passed', 'content'=>$id === 40 ? 'failed' : 'passed'];
+    if ($id === 40) {
+        $savedConnectionObservation['verificationExpired'] = true;
+    } else {
+        $savedConnectionObservation += ['tlsExpiresAt'=>'2026-12-06T21:40:00Z',
+            'tlsExpiryAttention'=>true, 'observedCertificateExpired'=>true];
+    }
 }
 $publicationView = $argv[3] ?? '';
 // The general health fixture exercises saved records whose plan no longer includes Builder.
