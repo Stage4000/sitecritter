@@ -329,6 +329,12 @@ test('open a saved Builder draft directly from the overview by keyboard without 
  const page=await ctx.newPage();
  const overview=await page.goto(origin+base);
  assert.equal(overview.status(),200);
+ const tools=page.locator('.builder-tools-panel');
+ await tools.locator(':scope>summary').press('Enter');
+ await page.getByText('Imports are unavailable on this site because it uses reviewed releases.',{exact:false}).waitFor();
+ assert.equal(await page.getByLabel('Upload site export').count(),0);
+ assert.equal(await page.getByRole('button',{name:'Queue import',exact:true}).count(),0);
+ await page.getByText('No imports uploaded yet.',{exact:true}).waitFor();
  const shortcut=page.getByRole('link',{name:'Preview saved draft: Contact (new tab)',exact:true});
  assert.equal(await shortcut.getAttribute('href'),previewPath);
  assert.equal(await shortcut.getAttribute('rel'),'noopener noreferrer');
