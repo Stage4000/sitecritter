@@ -120,7 +120,9 @@ final class BuilderReleaseCandidate
             $relative = ltrim($page['slug'], '/') . 'index.html';
             $pageFiles[$relative] = $render($page, $schema, $navigation, $canonical);
             $bindings[] = ['page_id' => $page['id'], 'revision_id' => $revision, 'path' => $path, 'canonical' => $canonical];
-            $sitemap .= '  <url><loc>' . htmlspecialchars($canonical, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</loc></url>' . "\n";
+            if (!BuilderPageSearchVisibility::excluded($schema)) {
+                $sitemap .= '  <url><loc>' . htmlspecialchars($canonical, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</loc></url>' . "\n";
+            }
         }
         $files = ($selectedFonts?->apply($pageFiles) ?? $pageFiles) + $fontFiles;
         $files['sitemap.xml'] = $sitemap . "</urlset>\n";
