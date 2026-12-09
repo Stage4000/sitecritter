@@ -165,6 +165,7 @@ class SslService
     }
 
     /**
+     * @psalm-api JobQueue dispatches this scheduled worker entry point.
      * @param array<mixed> $job
      */
     public function handleRenewalSweep(array $job): void
@@ -217,13 +218,15 @@ class SslService
                 if (!is_array($current) || !is_string($current['domain_name'] ?? null) || $current['domain_name'] === ''
                     || ($current['provider'] ?? null) !== $this->certificateProvider()
                     || ($current['common_name'] ?? null) !== $current['domain_name']
-                    || !$policy->shouldQueueRenewal($current, $now, $windowDays)
-                    || $this->hasQueuedRenewalJob($id)) {
+                    || !$policy->shouldQueueRenewal($current, $now, $windowDays)) {
                     return;
                 }
                 $domainId = CustomerSupportGrants::id($current['domain_id'] ?? null);
                 if ($domainId === null) {
                     throw new RuntimeException('The saved renewal domain is invalid.');
+                }
+                if ($this->hasQueuedRenewalJob($id, $serviceId, $domainId, $mysql)) {
+                    return;
                 }
                 $jobId = $this->app->queue()->dispatch('ssl.renew_certificate', [
                     'certificate_id' => $id, 'service_id' => $serviceId, 'domain_id' => $domainId,
@@ -408,20 +411,41 @@ class SslService
         }
     }
 
-    private function hasQueuedRenewalJob(int $certificateId): bool
+    private function hasQueuedRenewalJob(int $certificateId, int $serviceId, int $domainId, bool $mysql): bool
     {
+        $certificate = "JSON_EXTRACT(payload_json, '$.certificate_id')";
+        if ($mysql) { $certificate = "JSON_UNQUOTE($certificate)"; }
         $statement = $this->app->db()->pdo()->prepare(
-            "SELECT id
+            "SELECT payload_json
              FROM jobs
              WHERE type = 'ssl.renew_certificate'
                AND status IN ('queued', 'running')
-               AND CASE WHEN JSON_VALID(payload_json) THEN JSON_EXTRACT(payload_json, '$.certificate_id') = :certificate_id ELSE 0 END
-             LIMIT 1"
+               AND CASE WHEN JSON_VALID(payload_json)
+                    THEN HEX($certificate) = HEX(CAST(:certificate_id AS CHAR)) ELSE 0 END"
         );
         $statement->bindValue('certificate_id', $certificateId, PDO::PARAM_INT);
         $statement->execute();
-
-        return (bool) $statement->fetchColumn();
+        try {
+            while (true) {
+                /** @var mixed $encoded */
+                $encoded = $statement->fetchColumn();
+                if ($encoded === false) { return false; }
+                /** @var mixed $payload */
+                $payload = is_string($encoded) ? json_decode($encoded, true) : null;
+                if (!is_array($payload) || CustomerSupportGrants::id($payload['certificate_id'] ?? null) !== $certificateId) {
+                    continue;
+                }
+                // Old certificate-only jobs still represent this target. A
+                // newer job must bind both current IDs, just like the worker.
+                if ((!array_key_exists('service_id', $payload) && !array_key_exists('domain_id', $payload))
+                    || (CustomerSupportGrants::id($payload['service_id'] ?? null) === $serviceId
+                        && CustomerSupportGrants::id($payload['domain_id'] ?? null) === $domainId)) {
+                    return true;
+                }
+            }
+        } finally {
+            $statement->closeCursor();
+        }
     }
 
     private function recordRenewalQueued(int $serviceId, int $certificateId, string $domainName): void

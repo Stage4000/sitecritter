@@ -145,6 +145,34 @@ return [
         test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_renewed'")->fetchColumn());
         test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='ssl.renewed'")->fetchColumn());
     },
+    'A stale queued renewal cannot block the current exact target, but a valid job still prevents duplicates' => static function (): void {
+        [$pdo, $ssl] = initial_ssl_worker_fixture(static function (): void {
+            throw new RuntimeException('A sweep must not contact the certificate issuer.');
+        });
+        $pdo->exec("CREATE TABLE jobs(id INTEGER PRIMARY KEY, type TEXT, status TEXT, payload_json TEXT,
+            attempts INT, max_attempts INT, available_at TEXT, created_at TEXT, updated_at TEXT);
+            UPDATE certificates SET status='active',provider='acme-dns01-certbot',
+                issued_at='2025-01-01 00:00:00',expires_at='2025-02-01 00:00:00' WHERE id=5");
+        $seed = $pdo->prepare("INSERT INTO jobs(type, status, payload_json) VALUES ('ssl.renew_certificate', ?, ?)");
+        foreach ([
+            ['running', '{"certificate_id":5,"service_id":2,"domain_id":4}'],
+            ['queued', '{"certificate_id":5,"service_id":1,"domain_id":4}'],
+            ['queued', '{"certificate_id":5,"service_id":null}'],
+            ['running', '{"certificate_id":5,"domain_id":3}'],
+            ['queued', '{"certificate_id":"05","service_id":1,"domain_id":3}'],
+        ] as $row) { $seed->execute($row); }
+        $ssl->handleRenewalSweep([]);
+        $ssl->handleRenewalSweep([]);
+        test_assert_same(6, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+        $new = $pdo->query('SELECT payload_json FROM jobs ORDER BY id DESC LIMIT 1')->fetchColumn();
+        test_assert_same(['certificate_id' => 5, 'service_id' => 1, 'domain_id' => 3], json_decode($new, true, 32, JSON_THROW_ON_ERROR));
+        test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_renewal_queued'")->fetchColumn());
+        $pdo->exec("UPDATE jobs SET status='completed' WHERE id=6");
+        $seed->execute(['running', '{"certificate_id":"5"}']);
+        $ssl->handleRenewalSweep([]);
+        test_assert_same(7, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+        test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='ssl.renewal_queued'")->fetchColumn());
+    },
     'Transient provider errors leave an unchanged pending target eligible for retry' => static function (): void {
         $calls = 0;
         [$pdo, $ssl] = initial_ssl_worker_fixture(static function () use (&$calls): void {
