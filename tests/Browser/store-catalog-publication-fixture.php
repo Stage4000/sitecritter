@@ -15,6 +15,10 @@ try {
         if(isset($input['privateEdit'])) {
             $fixture->pdo->prepare('UPDATE website_store_products SET name=?,description=?,revision=revision+1 WHERE id=100')->execute([$input['privateEdit']['name'],$input['privateEdit']['description']]);
         }
+        if (isset($input['privatePrice'])) {
+            $fixture->pdo->prepare('UPDATE website_store_products SET price_usd=?,revision=revision+1 WHERE id=100')
+                ->execute([$input['privatePrice']]);
+        }
         if(!empty($input['removeSourcePhoto'])) {@unlink($fixture->photoPath());}
         if(!empty($input['clearPhotoBinding'])) {$fixture->pdo->exec("UPDATE website_store_products SET image_asset_id=NULL,image_alt_text='',revision=revision+1 WHERE id=100");}
         if(isset($input['commitFault'])) {
