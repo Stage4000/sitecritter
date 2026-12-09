@@ -322,10 +322,20 @@ class BuilderController
         }
         $state = $request->input('access_preview', 'visitor');
         $font = $request->input('preview_font');
+        $revision = $request->input('reviewed_revision') === null
+            ? null
+            : filter_var($request->input('reviewed_revision'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $fontHeaders = ['Content-Type' => 'font/woff2', 'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff', 'Cross-Origin-Resource-Policy' => 'same-origin'];
         if ($font !== null && (!is_string($font) || preg_match('/\A[a-f0-9]{64}\.woff2\z/D', $font) !== 1)) {
             return new Response('', 404, $fontHeaders);
+        }
+
+        $previewHeaders = ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store'];
+        if ($revision === false) {
+            return $font === null
+                ? new Response('This preview link is invalid. Reopen the release review.', 400, $previewHeaders)
+                : new Response('', 404, $fontHeaders);
         }
 
         try {
@@ -334,7 +344,8 @@ class BuilderController
                 (int) $request->route('id'),
                 (int) $request->route('pageId'),
                 is_string($state) ? $state : 'visitor',
-                in_array('customer', $roles, true)
+                in_array('customer', $roles, true),
+                $revision
             );
         } catch (RuntimeException $exception) {
             if ($font !== null) return new Response('', 404, $fontHeaders);
@@ -343,11 +354,21 @@ class BuilderController
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
 
+        if ($document === []) {
+            if ($font !== null) return new Response('', 404, $fontHeaders);
+            $reviewUrl = '/services/' . (int) $request->route('id') . '/builder/releases#release-saved-pages';
+            return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+                . '<title>Saved preview changed</title><main><h1>Saved preview changed</h1>'
+                . '<p>This saved page changed after you opened the release review. Nothing was published.</p>'
+                . '<p><a href="' . $reviewUrl . '">Reopen the release review</a></p></main></html>',
+                409, $previewHeaders);
+        }
+
         if ($font !== null) {
             $bytes = $document['fonts/' . $font] ?? null;
             return $bytes === null ? new Response('', 404, $fontHeaders) : new Response($bytes, 200, $fontHeaders);
         }
-        return new Response($document['index.html'], 200, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store']);
+        return new Response($document['index.html'], 200, $previewHeaders);
     }
 
     public function applyTemplate(Request $request): Response

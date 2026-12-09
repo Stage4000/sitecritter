@@ -71,6 +71,7 @@ $selectedId = $redirect_state['selected_release_id'] ?? null;
                 $id = (int) $page['id'];
                 $leftOut = in_array($id, json_decode($redirect_state['omitted_json'], true), true);
                 $pageBinding = $reviewPageBindings[$id] ?? null;
+                $previewRevision = (int) ($pageBinding['revision_id'] ?? $page['current_revision_id'] ?? 0);
                 $selectedPage = $selected_page_bindings[$id] ?? null;
                 $savedMatches = $selectedPage !== null && $selectedPage['revision'] === (int) ($page['current_revision_id'] ?? 0)
                     && $selectedPage['path'] === $page['slug'];
@@ -89,7 +90,9 @@ $selectedId = $redirect_state['selected_release_id'] ?? null;
                         </p>
                     <?php endif; ?>
                 </div>
-                <a href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= $id ?>/preview" target="_blank" rel="noopener noreferrer">Preview saved <?= e($page['title']) ?><span class="visually-hidden"> (new tab)</span></a>
+                <?php if ($previewRevision > 0): ?>
+                    <a href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= $id ?>/preview?reviewed_revision=<?= $previewRevision ?>" target="_blank" rel="noopener noreferrer">Preview saved <?= e($page['title']) ?><span class="visually-hidden"> (new tab)</span></a>
+                <?php else: ?><p>No saved revision to preview.</p><?php endif; ?>
             </li>
             <?php endforeach; ?>
         </ul><?php endif; ?>
