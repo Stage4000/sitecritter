@@ -170,3 +170,33 @@ test('owners can find active members without grants by keyboard without changing
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.deepEqual(JSON.parse(fixture('stats')),before);
 });
+
+test('owner finds an exact member number among duplicate names and returns from an empty results page',{timeout:45000},async t=>{
+ const e=await environment(t,320,'dark',false),{page,origin,fixture,context}=e;
+ const first=await add(e), second=await add(e), memberId=first.split('/').at(-1);
+ const saved=JSON.parse(fixture('stats')),postCount=e.responses.length;
+ await page.goto(origin+base);
+ await keyboard(page,page.locator('summary').filter({hasText:'Find members'}));
+ await page.getByRole('searchbox',{name:'Member name or number',exact:true}).fill('#'+memberId);
+ await keyboard(page,page.getByRole('button',{name:'Find members',exact:true}));
+ await page.waitForURL(url=>url.searchParams.get('q')==='#'+memberId);
+ const members=page.getByRole('list',{name:'Members',exact:true});
+ assert.equal(await members.getByRole('listitem').count(),1);
+ assert.equal(await members.getByRole('link',{name:'Maya <member>',exact:true}).getAttribute('href'),first);
+ assert.notEqual(first,second);
+ await page.goto(page.url()+'&before='+memberId);
+ await page.getByRole('heading',{name:'No older matching members',exact:true}).waitFor();
+ await keyboard(page,page.getByRole('link',{name:'First matching members page',exact:true}));
+ await page.waitForURL(url=>!url.searchParams.has('before')&&url.searchParams.get('q')==='#'+memberId);
+ await page.getByLabel('Members shown',{exact:true}).selectOption('removed');
+ await keyboard(page,page.getByRole('button',{name:'Find members',exact:true}));
+ await page.getByRole('heading',{name:'No matching members',exact:true}).waitFor();
+ await keyboard(page,page.getByRole('link',{name:'Clear member search',exact:true}));
+ await page.waitForURL(url=>url.searchParams.get('state')==='removed'&&!url.searchParams.has('q'));
+ const foreign=await context.request.get(origin+base.replace('/services/10/','/services/11/')+'?q=%23'+memberId);
+ assert.equal(foreign.status(),404);
+ assert.doesNotMatch(await foreign.text(),/Maya/);
+ assert.equal(e.responses.length,postCount);
+ assert.deepEqual(JSON.parse(fixture('stats')),saved);
+ await capture(e,'member-reference');
+});

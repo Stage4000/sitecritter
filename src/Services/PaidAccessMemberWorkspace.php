@@ -41,7 +41,17 @@ final class PaidAccessMemberWorkspace
         $website=$ctx['website']??null;
         $websiteId=is_array($website)?($website['id']??null):null;
         if(!is_int($websiteId)||$websiteId<1){throw new DomainException('Member website unavailable.',404);}
-        $params=['website'=>$websiteId,'search'=>PaidAccessMemberQuery::like($search),'asset_now'=>$now,'page_now'=>$now];
+        $params=['website'=>$websiteId,'asset_now'=>$now,'page_now'=>$now];
+        $reference=trim($search, ' ');
+        if (preg_match('/\A#[0-9]+\z/D',$reference)===1) {
+            $memberId=CustomerSupportGrants::id(substr($reference,1));
+            // A mistyped numeric reference must not fall back to a broader name search.
+            if ($memberId===null) { $where.=' AND 1=0'; }
+            else { $where.=' AND m.id=:member';$params['member']=$memberId; }
+        } else {
+            $where.=" AND m.name LIKE :search ESCAPE '!'";
+            $params['search']=PaidAccessMemberQuery::like($search);
+        }
         if($before!==null){$where.=' AND m.id<:before';$params['before']=$before;}
         // Keep the counts and the filter on the same saved access rules and one instant.
         $rows=$this->query->rows("SELECT id,name,revoked_at,access_count FROM (
@@ -57,7 +67,7 @@ final class PaidAccessMemberWorkspace
                       AND (g.expires_at IS NULL OR g.expires_at>:page_now))
                 ELSE 0 END AS access_count
             FROM paid_access_members m
-            WHERE m.website_id=:website AND m.name LIKE :search ESCAPE '!'".$where."
+            WHERE m.website_id=:website".$where."
         ) AS member_rows".($state==='no-access'?' WHERE access_count=0':'').' ORDER BY id DESC LIMIT 21',$params);
         $next=count($rows)>20?(int)$rows[19]['id']:null;
         $members=[];
