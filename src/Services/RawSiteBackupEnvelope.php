@@ -9,6 +9,8 @@ use RuntimeException;
 /**
  * Authenticated private envelope for two already authorized native captures.
  * Not a worker, key reader, repository, public download or restore effect.
+ *
+ * @psalm-api Public entry point for the independently composed raw recovery worker.
  */
 final class RawSiteBackupEnvelope
 {
