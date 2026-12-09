@@ -64,13 +64,17 @@ final class ForumPublicationSnapshot
     private static function validate(array $snapshot): void
     {
         self::keys($snapshot, ['schema', 'site', 'categories', 'threads']);
-        if ($snapshot['schema'] !== 1 || !is_array($snapshot['site']) || !is_array($snapshot['categories'])
+        if (!in_array($snapshot['schema'], [1, 2], true) || !is_array($snapshot['site']) || !is_array($snapshot['categories'])
             || !is_array($snapshot['threads']) || !array_is_list($snapshot['categories']) || !array_is_list($snapshot['threads'])
             || count($snapshot['threads']) < 1 || count($snapshot['threads']) > self::MAX_THREADS
             || count($snapshot['categories']) < 1 || count($snapshot['categories']) > self::MAX_THREADS) {
             throw new InvalidArgumentException('The public Forum snapshot could not be verified.');
         }
-        self::keys($snapshot['site'], ['name', 'accent']);
+        self::keys($snapshot['site'], $snapshot['schema'] === 2 ? ['name', 'accent', 'fontPair'] : ['name', 'accent']);
+        if ($snapshot['schema'] === 2 && (!BuilderTypography::valid($snapshot['site']['fontPair'])
+            || $snapshot['site']['fontPair'] === 'original')) {
+            throw new InvalidArgumentException('The public Forum typography could not be verified.');
+        }
         self::text($snapshot['site']['name'], 255);
         if (!is_string($snapshot['site']['accent']) || preg_match('/^#(?:[a-f0-9]{3}|[a-f0-9]{6})$/D', $snapshot['site']['accent']) !== 1) {
             throw new InvalidArgumentException('The public Forum accent could not be verified.');

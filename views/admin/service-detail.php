@@ -117,7 +117,7 @@
                             <p class="text-muted mb-0">No domains attached.</p>
                         <?php endif; ?>
                         <?php foreach ($service['domains'] as $domain): ?>
-                            <div class="border rounded p-3 bg-white">
+                            <div id="domain-<?= (int) ($domain['id'] ?? 0) ?>" tabindex="-1" class="border rounded p-3 bg-white">
                                 <div class="d-flex justify-content-between align-items-start">
                                     <div>
                                         <div class="fw-semibold"><?= e($domain['domain_name']) ?></div>
@@ -129,7 +129,7 @@
                                             <div class="small text-muted">Registrar expiry: <?= e((string) $domain['expires_at']) ?></div>
                                         <?php endif; ?>
                                         <?php if (!empty($domain['registrar_last_error'])): ?>
-                                            <div class="small text-danger mt-1"><?= e((string) $domain['registrar_last_error']) ?></div>
+                                            <div class="small text-danger mt-1">The last registrar update could not confirm this information.</div>
                                         <?php endif; ?>
                                     </div>
                                     <span class="<?= e(status_class($domain['status'])) ?>"><?= e($domain['status']) ?></span>
@@ -187,22 +187,55 @@
 
             <div class="card table-card mt-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Provisioning steps</h2>
+                    <h2 class="h5 mb-3" id="provisioning-steps">Provisioning steps</h2>
                     <div class="vstack gap-3">
                         <?php if (empty($service['provisioning_steps'])): ?>
                             <p class="text-muted mb-0">No provisioning step telemetry recorded yet.</p>
                         <?php endif; ?>
                         <?php foreach (($service['provisioning_steps'] ?? []) as $step): ?>
+                            <?php
+                            // Never render persisted worker messages, arbitrary step keys or provider context.
+                            [$stepLabel, $nextCheck] = match ($step['step_key'] ?? null) {
+                                'lifecycle.mark_provisioning' => ['Start service setup', 'Check the saved service and billing status.'],
+                                'filesystem.ensure_site_structure' => ['Prepare website storage', 'Ask an operator to check website storage availability and permissions.'],
+                                'website.ensure_baseline_content' => ['Prepare website metadata', 'Check whether this service has its expected website record.'],
+                                'filesystem.ensure_backup_directory' => ['Prepare backup storage', 'Ask an operator to check backup storage availability and permissions.'],
+                                'runtime.ensure_active' => ['Prepare website runtime', 'Ask an operator to check whether the website runtime is available.'],
+                                'native.runtime_ready_held' => ['Prepare isolated runtime', 'Check the isolated runtime with an operator. This step does not publish the website.'],
+                                'filesystem.ensure_mail_storage' => ['Prepare mail storage', 'Ask an operator to check mail storage availability and permissions.'],
+                                'events.record_email_service_provisioned' => ['Record mail service setup', 'Check the saved email service and its activity history.'],
+                                'lifecycle.mark_active' => ['Record service activation', 'Check the saved service status before taking further action.'],
+                                default => ['Other provisioning step', 'Ask an operator to review this step.'],
+                            };
+                            $stepStatus = match ($step['status'] ?? null) {
+                                'running' => 'Running',
+                                'completed' => 'Completed',
+                                'failed' => 'Failed',
+                                default => 'Unknown',
+                            };
+                            $jobId = \App\Services\CustomerSupportGrants::id($step['job_id'] ?? null);
+                            $stepServiceId = \App\Services\CustomerSupportGrants::id($step['service_id'] ?? null);
+                            if ($stepServiceId !== \App\Services\CustomerSupportGrants::id($service['id'] ?? null)) {
+                                $jobId = null;
+                            }
+                            ?>
                             <div class="border rounded p-3 bg-white">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                                     <div>
-                                        <div class="fw-semibold"><?= e((string) $step['step_key']) ?></div>
-                                        <?php if (!empty($step['message'])): ?>
-                                            <div class="small text-muted"><?= e((string) $step['message']) ?></div>
+                                        <div class="fw-semibold"><?= e($stepLabel) ?></div>
+                                        <?php if ($stepStatus === 'Failed'): ?>
+                                            <p class="small text-muted mb-1"><?= e($nextCheck) ?></p>
                                         <?php endif; ?>
                                     </div>
-                                    <span class="<?= e(status_class((string) $step['status'])) ?>"><?= e((string) $step['status']) ?></span>
+                                    <span class="<?= e(status_class(strtolower($stepStatus))) ?>"><?= e($stepStatus) ?></span>
                                 </div>
+                                <?php if ($jobId !== null && $stepServiceId !== null): ?>
+                                    <?php if ($fullAdminPanel): ?>
+                                        <a class="btn btn-outline-secondary mb-2" href="/admin/jobs/<?= $jobId ?>#provisioning-step-timeline">Review provisioning job #<?= $jobId ?></a>
+                                    <?php else: ?>
+                                        <p class="small mb-1">Provisioning job reference: #<?= $jobId ?></p>
+                                    <?php endif; ?>
+                                <?php endif; ?>
                                 <div class="small text-muted">
                                     Started <?= e((string) $step['started_at']) ?>
                                     <?php if (!empty($step['completed_at'])): ?>

@@ -79,6 +79,9 @@ test('authored hero designs retain typed copy owned media and accessible respons
  `;
  const data=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',php],{cwd:root,encoding:'utf8',maxBuffer:32*1024*1024}));
  const readDocument=fixtureDocumentReader(data.styles);
+ // Image bytes are fixture data, not a new decode per viewport and output.
+ // Chromium still fetches and decodes every real served image.
+ const fixtureMedia=new Map(Object.entries(data.media).map(([path,base64])=>[path,Buffer.from(base64,'base64')]));
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});t.after(()=>browser.close());
  const ids=new Set(data.rows.map(r=>r.id));
  const requested=[...new Set((process.env.BUILDER_HERO_IDS||'').split(',').filter(Boolean))];
@@ -89,7 +92,8 @@ test('authored hero designs retain typed copy owned media and accessible respons
   const page=await browser.newPage({viewport:{width,height:900}});let current='';const unexpected=[];
   await page.route('**/*',route=>{
    const u=new URL(route.request().url());
-   if(['https://hero-audit.example.test','https://platform.example.test'].includes(u.origin)&&data.media[u.pathname])return route.fulfill({contentType:'image/webp',body:Buffer.from(data.media[u.pathname],'base64')});
+   const image=fixtureMedia.get(u.pathname);
+   if(['https://hero-audit.example.test','https://platform.example.test'].includes(u.origin)&&image)return route.fulfill({contentType:'image/webp',body:image});
    if(u.origin==='https://hero-audit.example.test'&&u.pathname==='/case')return route.fulfill({contentType:'text/html',body:current});
    if(u.pathname==='/favicon.ico')return route.fulfill({status:204});
    unexpected.push(u.href);return route.abort();
@@ -99,14 +103,23 @@ test('authored hero designs retain typed copy owned media and accessible respons
    await page.goto('https://hero-audit.example.test/case?i='+i+'&kind='+kind);
    const hero=page.locator('[data-builder-block][data-layout="'+row.id+'"]');
    assert.equal(await hero.count(),1);
-   assert.equal(await hero.locator('[data-builder-hero-design]').count(),1,'local Bootstrap decoration is opt-in');
-   for(const value of [row.content.heading,row.content.subheading,row.content.body])assert.ok((await hero.textContent()).includes(value));
+   // Read the same DOM/layout metrics together instead of crossing the
+   // Playwright/browser boundary once per field for every rendered variant.
+   const metrics=await hero.evaluate(el=>({
+    decoration:el.querySelectorAll('[data-builder-hero-design]').length,
+    text:el.textContent,
+    fitsPage:document.documentElement.scrollWidth<=innerWidth,
+    fitsContent:[el,...el.querySelectorAll('.builder-block-copy,.lead,.content-copy')].every(n=>n.scrollWidth<=n.clientWidth+1),
+   }));
+   assert.equal(metrics.decoration,1,'local Bootstrap decoration is opt-in');
+   for(const value of [row.content.heading,row.content.subheading,row.content.body])assert.ok(metrics.text.includes(value));
    assert.equal(await page.getByRole('heading',{level:1,name:row.content.heading,exact:true}).count(),1,'first hero provides the meaningful page heading');
-   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,row.id+' document fits '+width+' '+row.tone);
-   assert.equal(await hero.evaluate(el=>[el,...el.querySelectorAll('.builder-block-copy,.lead,.content-copy')].every(n=>n.scrollWidth<=n.clientWidth+1)),true,row.id+' content fits '+width);
+   assert.equal(metrics.fitsPage,true,row.id+' document fits '+width+' '+row.tone);
+   assert.equal(metrics.fitsContent,true,row.id+' content fits '+width);
    const action=hero.getByRole('link',{name:row.content.button.label,exact:true});
-   const box=await action.boundingBox();assert.ok(box&&box.height>=44&&box.width>=44,'readable action target '+row.id);
-   assert.equal(await action.getAttribute('href'),'/contact/');
+   const target=await action.evaluate(el=>{const box=el.getBoundingClientRect();return{height:box.height,width:box.width,href:el.getAttribute('href')};});
+   assert.ok(target.height>=44&&target.width>=44,'readable action target '+row.id);
+   assert.equal(target.href,'/contact/');
    if(row.id==='hero-proposal-statement'){
     const layout=await hero.evaluate(el=>{
      const measure=selector=>{const n=el.querySelector(selector);if(!n)return null;const r=n.getBoundingClientRect();return{left:r.left,top:r.top,bottom:r.bottom,centerY:r.top+r.height/2,font:parseFloat(getComputedStyle(n).fontSize)};};
@@ -170,8 +183,9 @@ test('authored hero designs retain typed copy owned media and accessible respons
    for(const metric of contrast)assert.ok(metric.ratio+.01>=metric.minimum,row.id+' '+row.tone+' text contrast '+JSON.stringify(metric));
    if(row.photo){
     const image=hero.getByAltText(row.content.image_alt,{exact:true});
-    assert.equal(await image.evaluate((img,width)=>img.complete&&img.naturalWidth===width,row.image.width),true,'owned local media actually loads');
-    if(kind==='checked')assert.equal(await image.getAttribute('src'),row.image.checkedPath,'checked media resolves from the immutable release');
+    const media=await image.evaluate(img=>({complete:img.complete,naturalWidth:img.naturalWidth,src:img.getAttribute('src')}));
+    assert.ok(media.complete&&media.naturalWidth===row.image.width,'owned local media actually loads');
+    if(kind==='checked')assert.equal(media.src,row.image.checkedPath,'checked media resolves from the immutable release');
     assert.equal(await hero.getByAltText('Private fixture metadata must never replace authored alternative text',{exact:true}).count(),0);
    }else assert.equal(await hero.locator('img').count(),0,'no empty image frame or image request');
    if(process.env.BUILDER_HERO_EVIDENCE&&kind==='checked'&&row.tone===row.defaultTone&&width!==768){

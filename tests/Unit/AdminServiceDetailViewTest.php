@@ -31,11 +31,27 @@ return [
             'events' => [],
             'provisioning_steps' => [
                 [
-                    'step_key' => 'website.ensure_baseline_content',
+                    'step_key' => 'website.ensure_baseline_content', 'service_id' => '21', 'job_id' => '39',
                     'status' => 'completed',
-                    'message' => 'Starter homepage revision created.',
+                    'message' => 'synthetic-old-success-detail',
                     'started_at' => '2026-04-24 07:58:00',
                     'completed_at' => '2026-04-24 07:58:05',
+                ],
+                [
+                    'step_key' => 'filesystem.ensure_mail_storage', 'service_id' => 21, 'job_id' => 40,
+                    'status' => 'failed', 'message' => 'synthetic-private-provider-error',
+                    'context' => ['details' => 'synthetic-private-worker-context'],
+                    'started_at' => '2026-04-24 07:58:10', 'completed_at' => '2026-04-24 07:58:15',
+                ],
+                [
+                    'step_key' => 'synthetic-private-unknown-key', 'service_id' => 22, 'job_id' => 41,
+                    'status' => 'synthetic-private-unknown-status', 'message' => null,
+                    'started_at' => '2026-04-24 07:58:20', 'completed_at' => null,
+                ],
+                [
+                    'step_key' => 'lifecycle.mark_active', 'service_id' => 21, 'job_id' => '42not-a-job',
+                    'status' => 'running', 'message' => null,
+                    'started_at' => '2026-04-24 07:58:25', 'completed_at' => null,
                 ],
             ],
             'certificates' => [],
@@ -54,9 +70,11 @@ return [
         require dirname(__DIR__, 2) . '/views/admin/service-detail.php';
         $output = (string) ob_get_clean();
 
+        test_assert_true(str_contains($output, '/admin/jobs/39#provisioning-step-timeline'));
+        test_assert_true(str_contains($output, '/admin/jobs/40#provisioning-step-timeline'));
+        test_assert_true(!str_contains($output, '/admin/jobs/41'));
+        test_assert_true(!str_contains($output, '/admin/jobs/42'));
         test_assert_true(str_contains($output, 'Provisioning steps'));
-        test_assert_true(str_contains($output, 'website.ensure_baseline_content'));
-        test_assert_true(str_contains($output, 'Starter homepage revision created.'));
         $fixtureExpiry = gmdate('Y-m-d H:i:s', time()+86400*89);
         $service['certificates'] = [
             ['id'=>27,'common_name'=>'fixture.example.test','provider'=>'acme-dns01-certbot',
@@ -80,7 +98,6 @@ return [
             test_assert_true(!str_contains($certificateHtml,$secret));
         }
         $service['certificates']=[];
-
 
         foreach([false,true] as $verifiable) {
             $summary=['has_website'=>true];
@@ -129,5 +146,16 @@ return [
         test_assert_true(str_contains($output, 'Provisioning steps'));
         test_assert_true(!str_contains($output, '/backups/1/restore'));
         test_assert_true(!str_contains($output, '/admin/services/21/suspend'));
+        foreach (['Prepare website metadata', 'Completed', '2026-04-24 07:58:05', 'Prepare mail storage', 'Failed',
+            'Ask an operator to check mail storage availability and permissions.', 'Other provisioning step',
+            'Unknown', 'Running'] as $visible) {
+            test_assert_true(str_contains($output, $visible), $visible);
+        }
+        foreach (['synthetic-old-success-detail', 'synthetic-private-', '/admin/jobs/41', '/admin/jobs/42'] as $hidden) {
+            test_assert_true(!str_contains($output, $hidden), $hidden);
+        }
+
+        test_assert_true(str_contains($output, 'Provisioning job reference: #40'));
+        test_assert_true(!str_contains($output, '/admin/jobs/40'));
     },
 ];

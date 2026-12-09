@@ -44,7 +44,7 @@ final class CustomerInvoiceDetailsController
         try {
             // Keep ownership, invoice metadata, and recorded invoice lines in one
             // statement. Do not infer charges from current plans or service names.
-            $query = $this->app->db()->pdo()->prepare('SELECT i.status, i.total_amount, i.currency, i.due_at, i.paid_at,
+            $query = $this->app->db()->pdo()->prepare('SELECT i.status, i.total_amount, i.currency, i.due_at, i.paid_at, o.order_type,
                     item.id AS item_id, item.description, item.amount
                 FROM invoices i
                 INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id
@@ -54,7 +54,7 @@ final class CustomerInvoiceDetailsController
             $query->bindValue('invoice', $invoice, PDO::PARAM_INT);
             $query->bindValue('customer', $customer, PDO::PARAM_INT);
             $query->execute();
-            /** @var list<array{status:string,total_amount:string|int|float,currency:string,due_at:string,paid_at:?string,item_id:int|string|null,description:?string,amount:string|int|float|null}> $records */
+            /** @var list<array{status:string,total_amount:string|int|float,currency:string,due_at:string,paid_at:?string,order_type:string,item_id:int|string|null,description:?string,amount:string|int|float|null}> $records */
             $records = $query->fetchAll(PDO::FETCH_ASSOC);
             if ($records === []) {
                 return new Response('Invoice not found.', 404, self::HEADERS);
@@ -79,9 +79,38 @@ final class CustomerInvoiceDetailsController
                 'paidAt'=>$header['paid_at'] ?? '',
                 'lines'=>$lines,
                 'linesLimited'=>$limited,
+                'renewalService'=>$header['status'] === 'paid' && $header['order_type'] === 'renewal'
+                    ? $this->paidRenewalService($invoice, $customer) : null,
             ])->withHeaders(self::HEADERS);
         } catch (Throwable) {
             return new Response('Invoice details are temporarily unavailable. Return to the dashboard and try again.', 503, self::HEADERS);
+        }
+    }
+
+    /** @return array{id:int,status:string,billing:string}|null */
+    private function paidRenewalService(int $invoice, int $customer): ?array
+    {
+        try {
+            // Never pick a service from a mixed invoice. The subscription must
+            // identify this exact paid renewal as its latest recorded invoice.
+            $query = $this->app->db()->pdo()->prepare("SELECT s.id,s.status,s.billing_status
+                FROM invoices i
+                JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id AND o.order_type='renewal'
+                JOIN services s ON s.id=(SELECT CASE WHEN COUNT(*)=1 THEN MIN(item.service_id) ELSE NULL END
+                    FROM order_items item WHERE item.order_id=o.id) AND s.customer_id=i.customer_id
+                JOIN subscriptions sub ON sub.service_id=s.id AND sub.customer_id=i.customer_id AND sub.last_invoice_id=i.id
+                WHERE i.id=? AND i.customer_id=? AND i.status='paid'
+                LIMIT 2");
+            $query->execute([$invoice, $customer]);
+            $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+            if (count($rows) !== 1) { return null; }
+            $row = $rows[0];
+            $id = CustomerSupportGrants::id($row['id'] ?? null);
+            if ($id === null || !is_string($row['status'] ?? null) || !is_string($row['billing_status'] ?? null)) { return null; }
+            return ['id'=>$id,'status'=>$row['status'],'billing'=>$row['billing_status']];
+        } catch (Throwable) {
+            // A service lookup failure must not hide the recorded paid receipt.
+            return null;
         }
     }
 }

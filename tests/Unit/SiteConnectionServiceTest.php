@@ -188,6 +188,48 @@ return [
             test_assert_same(null,$f->workspace()['comparison']);
         } finally {$f->close();}
     },
+    'Connection comparison reports certificate expiry changes only with two validated dates' => static function (): void {
+        $f=new SiteConnectionFixture();
+        try {
+            $f->prepare(); $f->observer->mode('passed');
+            $f->observer->result['tlsExpiresAt']='2027-01-01T12:34:56Z'; $old=$f->check()['id'];
+            $f->advance(61); $f->check();
+            test_assert_same(null,$f->workspace()['comparison']['certificateExpiryChange']);
+            $f->advance(61); $f->observer->result['tlsExpiresAt']='2027-02-01T12:34:56Z'; $latest=$f->check()['id'];
+            $change=['from'=>'2027-01-01T12:34:56Z','to'=>'2027-02-01T12:34:56Z'];
+            test_assert_same([],$f->workspace()['comparison']['changes']);
+            test_assert_same($change,$f->workspace()['comparison']['certificateExpiryChange']);
+            test_assert_same($change,$f->service()->selectedComparison(1,10,1,$latest,$old)['certificateExpiryChange']);
+            $f->advance(61); $f->observer->mode('passed'); $f->check();
+            test_assert_same(null,$f->workspace()['comparison']['certificateExpiryChange']);
+            test_assert_same(4,$f->observer->calls);
+        } finally {$f->close();}
+    },
+    'A selected comparison accepts only an older completed check for the same owner, address and verification file' => static function (): void {
+        $f=new SiteConnectionFixture();
+        try {
+            $f->prepare(); $f->observer->mode('mismatch'); $earlier=$f->check()['id'];
+            $f->advance(61); $f->observer->mode('passed'); $f->check();
+            $f->advance(61); $latest=$f->check()['id'];
+            test_assert_same([],$f->workspace()['comparison']['changes']);
+            $before=$f->rows('site_connection_operations');
+            $comparison=$f->service()->selectedComparison(1,10,1,$latest,$earlier);
+            test_assert_same($earlier,$comparison['previousId']);
+            test_assert_same(['content'=>['from'=>'failed','to'=>'passed']],$comparison['changes']);
+            test_assert_throws(fn()=>$f->service()->selectedComparison(1,10,1,$latest,$latest),\App\Services\SiteConnectionNotFound::class);
+            test_assert_throws(fn()=>$f->service()->selectedComparison(1,10,1,$latest,1),\App\Services\SiteConnectionNotFound::class);
+            test_assert_same($before,$f->rows('site_connection_operations'));
+            test_assert_same(3,$f->observer->calls);
+            test_assert_throws(fn()=>$f->service()->selectedComparison(2,10,2,$latest,$earlier),\App\Services\SiteConnectionNotFound::class);
+            $f->pdo->exec('UPDATE services SET parent_hold_service_id=11 WHERE id=10');
+            test_assert_throws(fn()=>$f->service()->selectedComparison(1,10,1,$latest,$earlier),\App\Services\SiteConnectionNotFound::class);
+            $f->pdo->exec('UPDATE services SET parent_hold_service_id=NULL WHERE id=10');
+            $w=$f->workspace();
+            $f->service()->prepare(1,10,1,$w['revision'],$w['targetBinding'],str_repeat('9',32),true,true);
+            $f->advance(61); $newest=$f->check()['id'];
+            test_assert_throws(fn()=>$f->service()->selectedComparison(1,10,1,$newest,$earlier),\App\Services\SiteConnectionNotFound::class);
+        } finally {$f->close();}
+    },
     'Connection history preserves failed reasons and bounded keyset pages without raw transport data' => static function():void {
         $f=new SiteConnectionFixture();
         try {

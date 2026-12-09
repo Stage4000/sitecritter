@@ -26,10 +26,7 @@ final class RawHostingRecurringBilling
         $existing = $pdo->prepare('SELECT 1 FROM raw_hosting_invoice_coverage WHERE subscription_id=? AND starts_at_utc=?');
         $existing->execute([$sub['id'], $date]);
         if ($existing->fetchColumn() !== false) return null;
-        $prior = $pdo->prepare("SELECT c.id FROM raw_hosting_invoice_coverage c JOIN invoices i ON i.id=c.invoice_id
-            WHERE c.subscription_id=? AND c.invoice_id=? AND c.ends_at_utc=? AND i.status='paid' AND i.paid_at IS NOT NULL");
-        $prior->execute([$sub['id'], $sub['last_invoice_id'], $date]);
-        if ($prior->fetchColumn() === false) throw new RuntimeException('Raw renewal requires the previous paid coverage.');
+        self::requirePreviousPaidCoverage($pdo, $sub, $start);
         $period = self::period($pdo, $sub, $start);
         // USD Stripe minimum. Keep the service and quote unchanged rather than
         // silently rounding up, waiving, or billing at a different anchor.
@@ -57,6 +54,7 @@ final class RawHostingRecurringBilling
     {
         if (!$pdo->inTransaction()) throw new RuntimeException('Raw settlement requires a locked billing transaction.');
         $start = self::date($sub['current_period_ends_at']);
+        self::requirePreviousPaidCoverage($pdo, $sub, $start);
         $expected = self::period($pdo, $sub, $start);
         $q = $pdo->prepare("SELECT c.starts_at_utc,c.ends_at_utc,c.period_kind,c.amount_cents,c.currency,i.total_amount,i.currency AS invoice_currency
             FROM raw_hosting_invoice_coverage c JOIN invoices i ON i.id=c.invoice_id
@@ -72,6 +70,36 @@ final class RawHostingRecurringBilling
             throw new RuntimeException('Raw renewal invoice does not match its frozen coverage.');
         }
         return ['starts_at'=>$start, 'ends_at'=>self::date($row['ends_at_utc'])];
+    }
+
+    /** @param array<mixed> $sub */
+    private static function requirePreviousPaidCoverage(PDO $pdo, array $sub, DateTimeImmutable $end): void
+    {
+        $prior = $pdo->prepare("SELECT c.starts_at_utc,c.amount_cents,c.currency,i.total_amount
+            FROM raw_hosting_invoice_coverage c
+            JOIN invoices i ON i.id=c.invoice_id
+            JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
+            JOIN order_items oi ON oi.order_id=o.id AND oi.service_id=?
+            JOIN payments p ON p.invoice_id=i.id
+            WHERE c.subscription_id=? AND c.invoice_id=? AND c.ends_at_utc=?
+              AND i.customer_id=? AND i.status='paid' AND i.paid_at IS NOT NULL
+              AND o.status='paid' AND o.paid_at IS NOT NULL
+              AND ((c.period_kind='first' AND o.order_type='initial')
+                OR (c.period_kind IN ('bridge','monthly') AND o.order_type='renewal'))
+              AND o.currency=i.currency AND i.currency=c.currency
+              AND o.total_amount=i.total_amount AND oi.quantity=1
+              AND oi.unit_amount=i.total_amount AND oi.total_amount=i.total_amount
+              AND p.gateway='stripe' AND p.amount=i.total_amount
+              AND (SELECT COUNT(*) FROM order_items item_count WHERE item_count.order_id=o.id)=1
+              AND (SELECT COUNT(*) FROM payments receipts WHERE receipts.invoice_id=i.id)=1");
+        $prior->execute([$sub['service_id'], $sub['id'], $sub['last_invoice_id'],
+            $end->format('Y-m-d H:i:s'), $sub['customer_id']]);
+        $row = $prior->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row) || $row['currency'] !== 'USD' || $sub['currency'] !== 'USD'
+            || self::date($row['starts_at_utc']) != self::date($sub['current_period_starts_at'])
+            || (int) $row['amount_cents'] !== UsdAmount::minorUnits($row['total_amount'], $row['currency'])) {
+            throw new RuntimeException('Raw renewal requires the previous exact paid coverage.');
+        }
     }
 
     /** @param array<mixed> $sub

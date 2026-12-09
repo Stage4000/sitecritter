@@ -13,6 +13,7 @@ use App\Services\BackupRecoveryScope;
 use App\Services\BuilderService;
 use App\Services\CheckedBuilderReleaseBackup;
 use App\Services\CertificateExpiryQueue;
+use App\Services\DomainExpiryQueue;
 use DateTimeImmutable;
 use App\Services\CustomerSupportGrants;
 use App\Services\PlatformSuperAdmin;
@@ -25,6 +26,31 @@ class AdminController
 {
     public function __construct(private readonly Application $app)
     {
+    }
+
+    /** @psalm-api */
+    public function expiringDomains(Request $request): Response
+    {
+        $guard = $this->requireAdmin();
+        if ($guard instanceof Response) {
+            return $guard;
+        }
+
+        $page = filter_var($request->input('page', '1'), FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1, 'max_range' => DomainExpiryQueue::MAX_PAGE],
+        ]);
+        $filter = DomainExpiryQueue::filter($request->input('view'));
+        try {
+            $queue = DomainExpiryQueue::listing($this->app->db()->pdo(), new DateTimeImmutable(), $page === false ? 1 : $page, $filter);
+        } catch (\Throwable) {
+            return $this->app->render('admin/domain-expiry', ['unavailable' => true, 'expiryFilter' => $filter], 503)->withHeaders([
+                'Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer',
+            ]);
+        }
+
+        return $this->app->render('admin/domain-expiry', $queue + ['expiryFilter' => $filter])->withHeaders([
+            'Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer',
+        ]);
     }
 
     public function dashboard(Request $request): Response
@@ -47,15 +73,7 @@ class AdminController
                 'mailboxes' => $this->countQuery('SELECT COUNT(*) FROM mailboxes'),
                 'subscriptions' => $this->countQuery("SELECT COUNT(*) FROM subscriptions WHERE status = 'active'"),
                 'pending_domains' => $this->countQuery("SELECT COUNT(*) FROM domains WHERE status = 'pending_dns'"),
-                'expiring_registered_domains' => $this->countQuery(
-                    "SELECT COUNT(*)
-                     FROM domains
-                     WHERE registrar_provider IS NOT NULL
-                       AND registrar_provider <> ''
-                       AND registrar_status = 'active'
-                       AND expires_at IS NOT NULL
-                       AND expires_at <= DATE_ADD(NOW(), INTERVAL 30 DAY)"
-                ),
+                'expiring_registered_domains' => DomainExpiryQueue::count($this->app->db()->pdo(), new DateTimeImmutable()),
                 'failed_mailboxes' => $this->countQuery("SELECT COUNT(*) FROM mailboxes WHERE status = 'failed'"),
                 'queued_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status = 'queued'"),
                 'failed_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status = 'failed'"),
@@ -1029,7 +1047,7 @@ class AdminController
     }
 
     /**
-     * @return array<mixed>
+     * @return array<mixed>|Response
      */
     private function requireAdmin(): array|Response
     {

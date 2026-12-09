@@ -31,9 +31,16 @@ return [
             test_assert_same('scheduled', $review['schedule']['status']);
             test_assert_same('2030-04-10T06:05', $review['schedule']['localTime']);
             test_assert_same('America/New_York', $review['schedule']['timezone']);
+            test_assert_same(false, $review['schedule']['dueWaiting']);
+            $waiting = $fixture->blog->ownerReview(1, 10, 1, $article, 1, null, $due);
+            test_assert_same('scheduled', $waiting['schedule']['status']);
+            test_assert_same(true, $waiting['schedule']['dueWaiting']);
+            test_assert_same(null, $fixture->blog->selectedDelivery(1, 10));
             test_assert_same(['selected' => 1, 'review' => 0], $fixture->blog->publishDueSchedules($due));
             test_assert_same($release['id'], $fixture->blog->selectedDelivery(1, 10)['id']);
             test_assert_same('selected', $fixture->pdo->query('SELECT status FROM website_blog_scheduled_releases')->fetchColumn());
+            $selected = $fixture->blog->ownerReview(1, 10, 1, $article, 1, null, $due);
+            test_assert_same(false, $selected['schedule']['dueWaiting']);
             test_assert_same(['selected' => 0, 'review' => 0], $fixture->blog->publishDueSchedules($due->modify('+1 hour')));
             test_assert_same(1, (int) $fixture->pdo->query('SELECT generation FROM website_blog_release_heads')->fetchColumn());
             test_assert_same(1, (int) $fixture->pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='blog.checked_release_selected'")->fetchColumn());

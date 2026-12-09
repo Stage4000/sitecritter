@@ -1,3 +1,4 @@
+import { submitAtSaveDeadline } from './save-deadline-clock.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -12,7 +13,7 @@ const publicRoot = fileURLToPath(new URL('../../public', import.meta.url));
 const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS); let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
-async function environment(t, { width = 390, theme = 'light', javascript = true, fetch = true, asset = true, blocks = true, deferEnhancement = false, intercept } = {}) {
+async function environment(t, { width = 390, theme = 'light', javascript = true, fetch = true, asset = true, blocks = true, deferEnhancement = false, clock = false, intercept } = {}) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./builder-draft-save-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let stderr = ''; child.stderr.on('data', data => stderr += data); const completed = once(child, 'exit');
@@ -57,6 +58,7 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
         return deliver(route, r);
     });
     const page = await context.newPage(); page.setDefaultTimeout(5000); page.on('pageerror', error => errors.push(error.message));
+    if (clock) await page.clock.install();
     await page.goto(origin + path, { waitUntil: deferEnhancement ? 'commit' : 'load' });
     await page.getByText('Search listing and page appearance',{exact:true}).click();
     return { page, context, fixture, posts, responses, releaseEnhancement, documents: () => documents };
@@ -82,6 +84,32 @@ for (const kind of ['metadata', 'block order']) test(`Builder retains ${kind} ed
     const dialog = await prompt; assert.equal(dialog.type(), 'beforeunload'); await dialog.dismiss(); await leave;
     assert.equal(kind === 'metadata' ? await title(page).inputValue() : await page.locator('[data-stack-input]').inputValue(), retained);
     assert.equal(posts.length, 0); await save(page); await waitIdle(page); assert.equal(posts.length, 1);
+});
+test('keep a visual block in the draft only, then restore it for publication by keyboard', async t => {
+    const {page,posts,responses,fixture} = await environment(t,{width:320,theme:'dark'});
+    const block = page.locator('.studio-card').nth(1);
+    const draftText = 'Synthetic draft-only callout, kept for later';
+    await block.locator('summary').first().press('Enter');
+    await block.getByRole('textbox',{name:'Heading',exact:true}).fill(draftText);
+    const hold = block.getByRole('button',{name:'Keep in draft only: block 2',exact:true});
+    await hold.press('Enter');
+    assert.equal(await block.getByText('Draft only · not published',{exact:true}).count(),1);
+    assert.equal(JSON.parse(await page.locator('[data-stack-input]').inputValue())[1].draft_only,true);
+    assert.equal(await page.locator('#builder-save-status').textContent(),'Unsaved changes');
+    await save(page); await waitIdle(page);
+    assert.equal(posts.length,1);
+    const saved = JSON.parse(lastSave(responses).state.page.content_json);
+    assert.equal(saved.sections[1].heading,draftText);
+    assert.equal(saved.sections[1].draft_only,true);
+    const preview = await fixture({method:'GET',path:path+'/preview',form:{},headers:{}});
+    assert.equal(preview.status,200);
+    assert.ok(!preview.body.includes(draftText));
+    await block.getByRole('button',{name:'Include in next publish: block 2',exact:true}).press('Enter');
+    assert.equal(JSON.parse(await page.locator('[data-stack-input]').inputValue())[1].draft_only,undefined);
+    await save(page); await waitIdle(page);
+    assert.equal(posts.length,2);
+    const restored = await fixture({method:'GET',path:path+'/preview',form:{},headers:{}});
+    assert.ok(restored.body.includes(draftText));
 });
 test('Builder legacy fields save inline when the separate block enhancement is unavailable', async t => {
     const { page, responses, documents } = await environment(t, { blocks: false });
@@ -179,11 +207,14 @@ test('Builder expired CSRF pauses the editor without adopting a revision', async
     await title(page).fill('Keep expired-session text'); await save(page); await waitPaused(page);
     assert.equal(lastSave(responses).status, 419); assert.equal(await version(page).inputValue(), old); assert.equal(posts.length, 1);
 });
-test('Builder aborts an unconfirmed save after its actual timeout and never replays it', { timeout: 45000 }, async t => {
-    let release; const gate = new Promise(resolve => release = resolve); t.after(() => release());
-    const { page, posts } = await environment(t, { intercept: async (route, r) => { await gate; try { await deliver(route, r); } catch {} } });
-    const old = await version(page).inputValue(); await title(page).fill('Keep timed-out draft'); await save(page);
-    await page.locator('#builder-editor-form[data-draft-paused="true"]').waitFor({ timeout: 35000 });
+test('Builder aborts an unconfirmed save after its actual timeout and never replays it', { timeout: 20000 }, async t => {
+    let release, reached;
+    const gate = new Promise(resolve => release = resolve);
+    const entered = new Promise(resolve => reached = resolve);
+    t.after(() => release());
+    const { page, posts } = await environment(t, { clock: true, intercept: async (route, r) => { reached(); await gate; try { await deliver(route, r); } catch {} } });
+    const old = await version(page).inputValue(); await title(page).fill('Keep timed-out draft');
+    await submitAtSaveDeadline(page, page.locator('#builder-save-button'), entered, '#builder-editor-form[data-draft-paused="true"]');
     assert.equal(await version(page).inputValue(), old); assert.equal(await title(page).inputValue(), 'Keep timed-out draft'); assert.equal(posts.length, 1); release();
 });
 test('Builder validation preserves values and the slug help while allowing correction', async t => {

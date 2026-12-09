@@ -66,7 +66,7 @@ async function loadInbox(){
  $('download-ticket-transcript').hidden=!transcriptMayDownload;
  $('ticket-transcript-help').hidden=!transcriptMayDownload;
  if(notify&&Notification.permission!=='granted')stopNotifications('Browser permission was removed. The inbox still receives updates.');
- if(visibleNotificationTicket!==null&&alertAudience==='mine'&&!result.tickets.some(ticket=>ticket.id===visibleNotificationTicket&&mayAlertFor(ticket)))closeNotification();
+ if(visibleNotificationTicket!==null&&alertAudience!=='all'&&!result.tickets.some(ticket=>ticket.id===visibleNotificationTicket&&mayAlertFor(ticket)))closeNotification();
  choices('workspace',result.workspaces,'Choose a support workspace',changedUser);if(changedUser)$('workspace').value=String(workspace);
  choices('assigned',result.agents,'Unassigned',changedUser);
  selfAssignmentControl();
@@ -584,7 +584,11 @@ $('clear-quiet-hours').onclick=()=>{
  refreshQuietHours();
 };
 function mayAlertFor(ticket){
+ if(alertAudience==='unassigned')return ticket.assigned_user_id===null;
  return alertAudience==='all'||(activeUser>0&&Number(ticket.assigned_user_id)===activeUser);
+}
+function normalizeAlertAudience(value){
+ return value==='mine'||value==='unassigned'?value:'all';
 }
 function clearAlertAudience(){
  alertAudienceScope=null;alertAudience='all';
@@ -597,12 +601,12 @@ function loadAlertAudience(){
  const scope='sc-support:alert-audience:v1:'+activeUser+':'+workspace;
  if(alertAudienceScope===scope)return;
  clearAlertAudience();alertAudienceScope=scope;
- try{if(sessionStorage.getItem(scope)==='mine')alertAudience='mine'}catch{/* The in-memory default remains available. */}
+ try{alertAudience=normalizeAlertAudience(sessionStorage.getItem(scope))}catch{/* The in-memory default remains available. */}
  $('alert-audience-choice').value=alertAudience;$('alert-audience').hidden=false;
 }
 $('alert-audience-choice').onchange=()=>{
  if(!alertAudienceScope)return;
- alertAudience=$('alert-audience-choice').value==='mine'?'mine':'all';
+ alertAudience=normalizeAlertAudience($('alert-audience-choice').value);
  closeNotification();
  try{sessionStorage.setItem(alertAudienceScope,alertAudience)}catch{/* The current window still uses the choice. */}
 };

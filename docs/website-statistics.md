@@ -167,7 +167,9 @@ dates** opens the longest consecutive run inside that range, favoring the newer
 run on ties. It keeps the site's reporting timezone and includes verified zero
 days, but never bridges a missing day or fills it with zero. The normal report
 checks still govern totals, previous-period comparisons and CSV downloads for
-the shorter selection. Nothing is written or collected.
+the shorter selection. If no selected day has data but a shorter verified run exists in the previous
+period, a separate link opens those earlier dates in the same timezone. It never
+adds them to the selected totals. Nothing is written or collected.
 
 ### Local aggregate batch boundary
 
@@ -198,12 +200,16 @@ Keep the flag off in shared and production installations until acceptance.
 
 On a disposable pilot, run `php bin/statistics-daily-import.php --preview < batch.json`
 first. Preview compares ownership, the current exact website binding and existing
-days without saving. `--apply` is separate. A batch contains 1–31 unique,
+days without saving. The preview reports `batch_sha256` for those exact input
+bytes. To apply, run `php bin/statistics-daily-import.php --apply --reviewed-sha256=VALUE < batch.json`
+with that value and the same file. Even formatting changes require a fresh
+preview. The checksum is not a permission grant; apply rechecks the active
+owner, website binding and existing days under its transaction. A batch contains 1–31 unique,
 completed local days; extra fields (including URLs or visitor identifiers),
 unfinished dates, wrong site/timezone, and conflicting replays abort the whole
 batch. An exact repeat reports unchanged and never replaces saved totals. A true
 zero remains zero; an absent date is still unknown. Stop and reconcile any
-uncertain run before retrying or repurposing the site. Tool output contains only
+uncertain run before retrying or repurposing the site. Tool output contains only the byte checksum and
 the counts of new and unchanged days, not the batch. The approved source,
 actual host collection, attribution, privacy notices/consent and retention
 still require separate acceptance.
@@ -212,6 +218,15 @@ still require separate acceptance.
 to a private CSV and labels every row Selected or Previous. Both periods must
 have verified saved totals for each day in the same source timezone. The existing
 single-period download remains available when only the selected period is complete.
+
+### Day-by-day visitor estimate comparison
+
+When both selected and previous periods have complete saved counts in the
+same timezone, the owner can compare the first day of each period, then the
+second and so on. The table labels the actual dates, reports differences as
+counts, includes recorded zero, and does not estimate missing dates or count
+unique people across the period. This is a read-only presentation of saved
+data, not collection or attribution evidence.
 
 ### Read-only retention inventory
 

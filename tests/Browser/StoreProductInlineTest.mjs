@@ -1,3 +1,4 @@
+import { submitAtSaveDeadline } from './save-deadline-clock.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
@@ -13,7 +14,7 @@ const paused=page=>page.locator('[data-store-product-form][data-save-paused=true
 const stable=(a,b)=>{for(const key of ['jobs','revisions','articles','article_revisions','published'])assert.deepEqual(b[key],a[key],key);};
 async function until(check){const end=Date.now()+7000;while(Date.now()<end){if(check())return;await new Promise(resolve=>setTimeout(resolve,20));}assert.fail('The pending save did not reach its controlled acknowledgement.');}
 
-async function environment(t,{width=390,theme='light',javascript=true,fetch=true,asset=true,defer=false,query='',beforePost,intercept}={}){
+async function environment(t,{width=390,theme='light',javascript=true,fetch=true,asset=true,defer=false,query='',beforePost,clock = false, intercept}={}){
     const e=await mediaEnvironment(t,{viewport:{width,height:950},colorScheme:theme,javaScriptEnabled:javascript});
     const {page,context,origin}=e;const initial=await e.control({op:'state'});const requests=[],posts=[],dialogs=[],errors=[];let documents=0;
     let release;const gate=new Promise(resolve=>release=resolve);t.after(()=>release());
@@ -33,6 +34,7 @@ async function environment(t,{width=390,theme='light',javascript=true,fetch=true
         return route.fulfill({response});
     });
     t.after(()=>assert.deepEqual(errors,[]));
+    if (clock) await page.clock.install();
     await page.goto(origin+path+query,{waitUntil:defer?'commit':'load'});
     if(javascript&&fetch&&asset&&!defer)await page.locator('[data-store-product-form][data-inline-active=true]').waitFor();
     return {...e,requests,posts,dialogs,initial,release,documents:()=>documents};
@@ -181,10 +183,15 @@ for(const reply of ['html','invalid-json','network'])test(`Store keeps a possibl
     assert.equal(state.products[0].name,'Possibly committed product');assert.equal(await version(e.page).inputValue(),'1');assert.equal(e.posts.length,1);
 });
 
-test('Store aborts at its actual timeout without replaying a possibly committed product save',{timeout:45000},async t=>{
-    let release;const gate=new Promise(resolve=>release=resolve);t.after(()=>release());
-    const e=await environment(t,{intercept:async(route,response)=>{await gate;try{await route.fulfill({response});}catch{}}});await name(e.page).fill('Timed out product');await save(e.page);
-    await e.page.locator('[data-store-product-form][data-save-paused=true]').waitFor({timeout:35000});assert.equal(await version(e.page).inputValue(),'1');assert.equal(e.posts.length,1);release();
+test('Store aborts at its actual timeout without replaying a possibly committed product save',{timeout:20000},async t=>{
+    let release, reached;
+    const gate = new Promise(resolve => release = resolve);
+    const entered = new Promise(resolve => reached = resolve);
+    t.after(() => release());
+    const e=await environment(t,{clock:true,intercept:async(route,response)=>{reached();await gate;try{await route.fulfill({response});}catch{}}});
+    await name(e.page).fill('Timed out product');
+    await submitAtSaveDeadline(e.page, e.page.getByRole('button',{name:'Save draft',exact:true}), entered, '[data-store-product-form][data-save-paused=true]');
+    assert.equal(await version(e.page).inputValue(),'1');assert.equal(await name(e.page).inputValue(),'Timed out product');assert.equal(e.posts.length,1);release();
 });
 
 test('Store history restoration ignores a late receipt and protects restored edits',async t=>{

@@ -630,6 +630,7 @@
         const header = node('h3', '', (index + 1) + '. ' + names[block.type]);
         const caption = node('span', 'studio-block-caption', block.heading || 'Open to edit content');
         summary.append(header, caption);
+        if (block.draft_only === true) summary.append(node('span', 'studio-block-caption', 'Draft only · not published'));
         card.append(summary);
         const controls = node('div', 'studio-actions');
         const drag = node('span', 'studio-grip', '⠿');
@@ -678,7 +679,20 @@
             last.setAttribute('aria-label', 'Move block ' + (index + 1) + ' to bottom');
             controls.append(last);
         }
-        controls.append(insertionControl('before'), insertionControl('after'), copy, remove);
+        controls.append(insertionControl('before'), insertionControl('after'), copy);
+        if (block.type !== 'form') {
+            const hidden = block.draft_only === true;
+            const visibility = button(hidden ? 'Include in next publish' : 'Keep in draft only', () => {
+                if (hidden) delete block.draft_only;
+                else block.draft_only = true;
+                sync(); draw(); focusCard(index);
+                setStatus(hidden ? 'Block included in the next publication after you save and publish.' :
+                    'Block kept in the draft only. Your current published site is unchanged until you save and publish.');
+            });
+            visibility.setAttribute('aria-label', (hidden ? 'Include in next publish: block ' : 'Keep in draft only: block ') + (index + 1));
+            controls.append(visibility);
+        }
+        controls.append(remove);
         bar.append(drag, controls);
         const canvas = node('div', 'studio-canvas studio-' + block.type);
         Object.entries({...defaults, ...block.style}).forEach(([key, value]) => canvas.dataset[key] = value);

@@ -57,6 +57,7 @@ return [
         $open = static fn (int $id, mixed $search) => $controller->serviceDetail(new Request('GET', '/services/' . $id,
             ['domain_search' => $search], [], '', [], [], ['id' => (string) $id]));
         $open(10, 'SECOND');
+        test_assert_same(null, $app->viewData['rawPaidCoverage']);
         test_assert_same('SECOND', $app->viewData['domainSearch']);
         test_assert_same([22], array_column($app->viewData['connectedDomains'], 'id'));
         test_assert_same([21, 22], array_column($app->viewData['service']['domains'], 'id'));

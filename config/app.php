@@ -16,6 +16,8 @@ return [
     'url' => env('APP_URL', 'http://localhost:8000'),
     'builder_google_fonts_root' => env('BUILDER_GOOGLE_FONTS_ROOT', ''),
     'builder_google_fonts_website' => (int) env('BUILDER_GOOGLE_FONTS_WEBSITE', '0'),
+    'mail_storage_pilot_service' => filter_var(getenv('MAIL_STORAGE_SHOW_PILOT_SERVICE'), FILTER_VALIDATE_INT,
+        ['options'=>['min_range'=>1]]) ?: 0,
     'statistics_pilot_service' => (filter_var(env('STATISTICS_PILOT_SERVICE', '0'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]) ?: 0),
     'statistics_pilot_timezone' => env('STATISTICS_PILOT_TIMEZONE', 'UTC'),
     'support_builder_enabled' => env('SUPPORT_BUILDER_WIDGETS_ENABLED', '0') === '1',

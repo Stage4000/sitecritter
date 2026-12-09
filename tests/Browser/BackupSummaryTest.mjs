@@ -82,6 +82,7 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
             const restoreEntry=page.locator('#backup-record-41 #restore-request-7');
             assert.equal(await restoreEntry.evaluate(el=>document.activeElement===el),true);
             assert.match(await restoreEntry.innerText(),/Failed \(request #7\)/);
+            assert.doesNotMatch(await restoreEntry.innerText(),/Recorded execution time/);
             assert.equal(await button.isEnabled(),true);
             for(const [label,reference] of [['View latest backup (#42)',42],['View last completed backup (#41)',41]]){
                 const link=summary.getByRole('link',{name:label,exact:true});
@@ -100,6 +101,9 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
             assert.match(await page.locator('#restore-request-7').innerText(),/Withdrawn \(request #7\).*withdrawn before the restore started/s);
             assert.equal(await page.getByRole('button',{name:/restore/i}).count(),0);
         }else if(scenario==='completed'){
+            const record = page.locator('#restore-request-7');
+            assert.match(await record.innerText(),/Recorded execution time: 3 minutes, 21 seconds\. This does not measure website downtime\./);
+            assert.doesNotMatch(await page.locator('#restore-request-6').innerText(),/Recorded execution time/);
             assert.match(await summary.innerText(),/Latest restore request\s+Completed/);
             assert.match(await summary.innerText(),/This is the saved restore result\. It does not verify your live website/);
             assert.equal(await summary.getByRole('link',{name:'View restore request #7',exact:true}).isVisible(),true);
@@ -182,13 +186,16 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     const resetRestore=recovery.getByRole('link',{name:'Show all backups'});
     await followHistoryLink(page,resetRestore,'/services/10#backup-history');
     await page.locator('#backup-record-41').waitFor({state:'attached'});
+    // The browser's native hash focus can arrive after document commit.
+    // Let it finish before the next keyboard form takes focus.
+    await page.locator('#backup-history:focus').waitFor({state:'attached'});
     const field=finder.getByRole('searchbox',{name:'Find by backup reference'});
     assert.equal(await finder.getByRole('button',{name:'Find backup',exact:true}).isVisible(),true);
     const submitReference=async (reference,encoded)=>{
         await field.fill(reference);
         // Submit natively from the already-focused input, not a second focus target.
         await Promise.all([
-            page.waitForURL(origin+'/services/10?backup_reference='+encoded+'#backup-history'),
+            page.waitForURL(origin+'/services/10?backup_reference='+encoded+'#backup-history',{waitUntil:'commit'}),
             field.press('Enter'),
         ]);
     };
@@ -286,19 +293,31 @@ for (const width of [320, 1280]) {
         assert.equal(await status.textContent(),'Showing backups 1–10 of 19. Page 1 of 2.');
         await followHistoryLink(page,nav.getByRole('link',{name:'Older backups'}),'/services/10?backup_status=failed&backup_page=2#backup-history');
         await status.filter({hasText:'Showing backups 11–19 of 19. Page 2 of 2.'}).waitFor({state:'visible'});
+        await page.locator('#backup-history:focus').waitFor({state:'attached'});
         assert.equal(await records.count(),9);
+        // Chromium can finish applying the current fragment after navigation commits.
+        // Let that navigation finish before moving focus to the next link.
+        await page.waitForLoadState('load');
         const completed=page.getByRole('link',{name:'View last completed backup (#41)'});
         assert.equal(await completed.getAttribute('href'),'/services/10?backup_reference=41#backup-record-41');
-        // Wait for the newly rendered link before sending a native keypress.
-        // Verify the navigation and focused record independently of subresource loading.
         await completed.waitFor({state:'visible'});
         await completed.focus();
-        assert.equal(await completed.evaluate(link=>document.activeElement===link),true);
+        await completed.and(page.locator(':focus')).waitFor({state:'visible'});
         await Promise.all([
             page.waitForURL('**/services/10?backup_reference=41#backup-record-41',{waitUntil:'commit'}),
             page.keyboard.press('Enter'),
         ]);
         await page.locator('#backup-record-41:focus').waitFor({state:'visible'});
+        assert.equal(await records.count(),1);
+        await page.goto(origin+'/services/10#backup-history');
+        await filters.getByLabel('Backup status').selectOption('restore-request');
+        await Promise.all([page.waitForURL('**/services/10?backup_status=restore-request#backup-history'), filters.getByRole('button',{name:'Filter backups'}).press('Enter')]);
+        await page.getByText('2 of 23 saved backups have a saved restore request.').waitFor({state:'visible'});
+        assert.deepEqual(await records.evaluateAll(rows => rows.map(row => row.id)), ['backup-record-41','backup-record-38']);
+        assert.equal(await page.locator('#restore-request-8').count(), 0);
+        assert.equal(await page.getByRole('link',{name:'View latest backup (#65)'}).getAttribute('href'),'/services/10?backup_reference=65#backup-record-65');
+        await page.goto(origin+'/services/10?backup_status=restore-request&backup_reference=42');
+        await page.locator('#backup-record-42').waitFor({state:'visible'});
         assert.equal(await records.count(),1);
         await page.goto(origin+'/services/10?backup_status=pending#backup-history');
         assert.equal(await records.count(),0);
@@ -310,3 +329,35 @@ for (const width of [320, 1280]) {
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     });
 }
+
+
+test('completed backup records show comparable page counts without claiming file verification at 320px', async t=>{
+    const context=await browser.newContext({viewport:{width:320,height:950},javaScriptEnabled:false});
+    t.after(()=>context.close());
+    await context.route('**/*',route=>{
+        const request=route.request(),url=new URL(request.url());
+        assert.equal(url.origin,origin);
+        assert.equal(request.method(),'GET');
+        if(url.pathname==='/services/10'){
+            const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),'counts'],{encoding:'utf8'});
+            assert.equal(php.status,0,php.stderr);assert.equal(php.stderr,'');
+            return route.fulfill({contentType:'text/html',body:php.stdout});
+        }
+        const asset=assets.get(url.pathname);
+        return asset?route.fulfill({contentType:asset[0],body:asset[1]}):route.fulfill({status:204});
+    });
+    const page=await context.newPage();
+    await page.goto(origin+'/services/10');
+    const older=page.locator('#backup-record-39');
+    assert.match(await older.innerText(),/Recorded Builder pages: 0/);
+    assert.match(await older.innerText(),/Newest comparable recorded count: 4/);
+    assert.match(await older.innerText(),/counts don.t identify individual pages or verify the backup files/);
+    assert.match(await page.locator('#backup-record-38').innerText(),/Recorded published page revisions: 6/);
+    assert.equal(await page.locator('#backup-record-38').getByRole('link',{name:'backup #41',exact:true}).count(),0);
+    assert.doesNotMatch(await page.locator('#backup-record-40').innerText(),/Recorded Builder pages:/);
+    const link=older.getByRole('link',{name:'backup #41',exact:true});
+    assert.equal(await link.getAttribute('href'),'#backup-record-41');
+    await link.focus();await page.keyboard.press('Enter');
+    await page.locator('#backup-record-41:focus').waitFor({state:'visible'});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});

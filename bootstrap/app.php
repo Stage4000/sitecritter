@@ -151,6 +151,7 @@ $app->router()->post('/admin/products/{id}/remove-from-sale', [App\Controllers\A
 $app->router()->get('/admin/templates', [App\Controllers\AdminController::class, 'templates']);
 $app->router()->post('/admin/templates', [App\Controllers\AdminController::class, 'storeTemplate']);
 $app->router()->get('/admin/services', [App\Controllers\AdminController::class, 'services']);
+$app->router()->get('/admin/domains/expiring', [App\Controllers\AdminController::class, 'expiringDomains']);
 $app->router()->get('/admin/certificates/expiring', [App\Controllers\AdminCertificateExpiryController::class, 'index']);
 $app->router()->get('/admin/services/{id}', [App\Controllers\AdminController::class, 'serviceDetail']);
 $app->router()->post('/admin/services/{id}/waive-initial-invoice', [App\Controllers\AdminController::class, 'waiveInitialInvoice']);

@@ -68,6 +68,29 @@ return [
         test_assert_same(false, str_contains($output, 'href="/services/10/builder"'));
         test_assert_same(false, str_contains($output, 'href="/services/10/forms"'));
 
+        // An owner can keep an existing custom deployment on an active Builder-capable plan.
+        $service['builder_enabled'] = 1;
+        $service['domains'] = [['id'=>211,'is_primary'=>1,'domain_name'=>'owned.example.test','status'=>'active',
+            'dns_target'=>'192.0.2.20','delegation_checked_at'=>null,'delegation_error'=>null,
+            'registrar_provider'=>null,'registrar_status'=>null,'expires_at'=>null]];
+        $service['connection_workspace_available'] = true;
+        $renderCustom = static function (array $service) use ($onboarding): string {
+            ob_start();
+            require dirname(__DIR__, 2) . '/views/customer/service-detail.php';
+            return (string) ob_get_clean();
+        };
+        $rawOutput = $renderCustom($service);
+        test_assert_true(str_contains($rawOutput,'id="custom-website-operations-heading"'));
+        test_assert_true(str_contains($rawOutput,'href="/services/10/connection">Check public website access'));
+        test_assert_true(str_contains($rawOutput,'does not run checks or change your site'));
+        test_assert_true(!str_contains($rawOutput,'/services/10/enroll-builder'));
+        foreach ([['connection_workspace_available'=>false], ['parent_hold_service_id'=>9], ['domains'=>[]]] as $restriction) {
+            $restricted = $renderCustom(array_replace($service,$restriction));
+            test_assert_true(!str_contains($restricted,'>Check public website access'));
+            test_assert_true(str_contains($restricted,'Review backup coverage'));
+        }
+        $service['domains'] = [];
+        unset($service['connection_workspace_available']);
         $service['website'] = ['publish_status'=>'published','site_path'=>'/fixture/public','pages'=>[]];
         foreach ([[0, 1], [0, 0], [1, 1], [1, 0], [1, null]] as [$enabled, $enrolled]) {
             $service['builder_enabled'] = $enabled;
