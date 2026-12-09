@@ -13,6 +13,40 @@ function builderImportCancellationFixture(
     $pdo = $app->db()->pdo();
     $id = (int) ($command['id'] ?? 0);
     switch ($command['op']) {
+        case 'import-prepare-format':
+            if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                $pdo->exec('DROP TABLE import_jobs; DROP TABLE notifications');
+                $migration = file_get_contents(dirname(__DIR__, 2) . '/migrations/010_site_imports.sql');
+                if ($migration === false) { throw new RuntimeException('Import schema fixture is unavailable.'); }
+                $pdo->exec(str_replace('BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY', 'INTEGER PRIMARY KEY', $migration));
+                $pdo->exec('CREATE TABLE notifications (id INTEGER PRIMARY KEY, customer_id INTEGER, channel TEXT, event_type TEXT,
+                    subject TEXT, message TEXT, status TEXT, context_json TEXT, created_at TEXT)');
+            }
+            $zip = new ZipArchive();
+            $archive = $fixture->root . '/synthetic-backup.zip';
+            if ($zip->open($archive, ZipArchive::CREATE | ZipArchive::EXCL) !== true
+                || !$zip->addFromString('synthetic-vendor-backup/restore.json', '{"backup_version":1}')
+                || !$zip->addFromString('synthetic-vendor-backup/content.bin', 'Opaque synthetic fixture')
+                || !$zip->close()) {
+                throw new RuntimeException('Could not make a synthetic backup-shaped ZIP.');
+            }
+            $bytes = file_get_contents($archive);
+            if ($bytes === false) { throw new RuntimeException('Synthetic ZIP not readable.'); }
+            return base64_encode($bytes);
+        case 'import-format-state':
+            return ['pages' => $pdo->query('SELECT * FROM website_pages ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+                'revisions' => $pdo->query('SELECT * FROM website_page_revisions ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+                'sites' => $pdo->query('SELECT * FROM websites ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+                'imports' => $pdo->query('SELECT id,status,last_error,imported_pages FROM import_jobs ORDER BY id')->fetchAll(PDO::FETCH_ASSOC)];
+        case 'import-process-format':
+            $app = $fixture->application('http://127.0.0.1:9800');
+            $job = $app->queue()->claimNext('synthetic-format-import-worker');
+            if ($job === null || $job['type'] !== 'site_import.process') {
+                throw new RuntimeException('Expected the synthetic import job, not a notification.');
+            }
+            try { $app->imports()->handle($job); }
+            catch (RuntimeException $error) { return $error->getMessage(); }
+            return null;
         case 'import-seed':
             if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
                 $fields = array_column($pdo->query('PRAGMA table_info(import_jobs)')->fetchAll(PDO::FETCH_ASSOC), 'name');
