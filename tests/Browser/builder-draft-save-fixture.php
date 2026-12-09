@@ -42,7 +42,7 @@ try {
             echo json_encode(['controlled' => true, 'state' => $state()], JSON_THROW_ON_ERROR) . "\n"; continue;
         }
         $_SERVER['REQUEST_URI'] = $input['path'];
-        $response = $app->router()->dispatch(new App\Http\Request($input['method'] ?? 'GET', $input['path'], [], $input['form'] ?? [], '', $input['headers'] ?? []), $app);
+        $response = $app->router()->dispatch(new App\Http\Request($input['method'] ?? 'GET', $input['path'], $input['query'] ?? [], $input['form'] ?? [], '', $input['headers'] ?? []), $app);
         echo json_encode(builder_draft_response($response) + ['state' => $state()], JSON_THROW_ON_ERROR) . "\n";
     }
 } finally { $fixture->cleanup(); }

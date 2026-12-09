@@ -915,6 +915,58 @@ class BuilderService
         }
     }
 
+    /**
+     * Read an immutable design, without selecting it as the draft or release.
+     * @psalm-api Invoked by the private saved-history browser preview.
+     */
+    public function previewHistoricalDesign(int $customerId, int $serviceId, int $pageId, int $revisionId): string
+    {
+        $context = $this->pageForCustomerService($customerId, $serviceId, $pageId);
+        if (!is_array($context['page'] ?? null) || !is_array($context['website'] ?? null)
+            || !is_array($context['service'] ?? null) || ($context['access_policy'] ?? null) !== null) {
+            throw new RuntimeException('The saved design is not available.');
+        }
+        $page = $context['page'];
+        $current = filter_var($page['current_revision_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (!is_int($current) || $revisionId < 1 || $current === $revisionId) {
+            throw new RuntimeException('The saved design is not available.');
+        }
+
+        $query = $this->app->db()->prepare("SELECT r.revision_number, r.content_json FROM website_page_revisions r
+            JOIN website_pages wp ON wp.id = r.page_id JOIN websites w ON w.id = wp.website_id
+            JOIN services s ON s.id = w.service_id JOIN plans p ON p.id = s.plan_id
+            WHERE r.id = :revision AND wp.id = :page AND wp.current_revision_id = :expected
+            AND s.id = :service AND s.customer_id = :customer AND s.service_type = 'website_hosting'
+            AND p.builder_enabled <> 0 AND w.builder_enrolled = 1");
+        $query->execute(['revision' => $revisionId, 'page' => $pageId, 'expected' => $current, 'service' => $serviceId, 'customer' => $customerId]);
+        $history = self::historicalDesignRow($query->fetch(PDO::FETCH_ASSOC));
+        $website = $context['website'];
+        $html = $this->renderPageHtml($this->renderSiteName($website, $context['service']), $website, $page, $history['schema'], [], true);
+        $return = '/services/' . $serviceId . '/builder/pages/' . $pageId . '#builder-revision-history';
+        $banner = '<aside role="note" aria-label="Private saved design" style="padding:1rem;background:#edf5ff;color:#182a43">'
+            . '<strong>Private preview of revision ' . $history['number'] . '</strong><p>Uses the current page address and website settings. '
+            . 'Remote resources are not loaded. Nothing was restored or published.</p><a href="' . $return . '">Back to revision history</a></aside>';
+        $count = 0;
+        $visible = preg_replace_callback('~<body\b[^>]*>~i', static fn (array $match): string => $match[0] . $banner, $html, 1, $count);
+        if ($visible === null || $count !== 1) {
+            throw new RuntimeException('The saved design preview could not be produced.');
+        }
+        return $visible;
+    }
+
+    /** @return array{number:int,schema:array{version:int,theme:array<mixed>,sections:list<array<mixed>>, ...}} */
+    private static function historicalDesignRow(mixed $row): array
+    {
+        if (!is_array($row)) {
+            throw new RuntimeException('The saved design is not available.');
+        }
+        $number = filter_var($row['revision_number'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (!is_int($number)) {
+            throw new RuntimeException('The saved design is not available.');
+        }
+        return ['number' => $number, 'schema' => self::restorableDraftSchema($row['content_json'] ?? null)];
+    }
+
     /** The library uses the real block renderer, with the current same-site theme.
      * @param array<string,mixed> $section
      */

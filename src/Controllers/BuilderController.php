@@ -349,6 +349,7 @@ class BuilderController
         ]);
     }
 
+    /** @psalm-api Registered GET route for current, reviewed and historical Builder previews. */
     public function previewPage(Request $request): Response
     {
         $user = $this->requireCustomer();
@@ -362,6 +363,9 @@ class BuilderController
         $roles = (array) ($user['roles'] ?? []);
         if (in_array('admin', $roles, true)) {
             return $this->app->redirect('/admin');
+        }
+        if ($request->input('history_revision') !== null) {
+            return $this->previewHistoricalRevision($request, (int) $user['customer_id'], in_array('customer', $roles, true));
         }
         $state = $request->input('access_preview', 'visitor');
         $font = $request->input('preview_font');
@@ -412,6 +416,28 @@ class BuilderController
             return $bytes === null ? new Response('', 404, $fontHeaders) : new Response($bytes, 200, $fontHeaders);
         }
         return new Response($document['index.html'], 200, $previewHeaders);
+    }
+
+    private function previewHistoricalRevision(Request $request, int $customerId, bool $isCustomer): Response
+    {
+        $headers = ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
+            'Referrer-Policy' => 'no-referrer', 'X-Content-Type-Options' => 'nosniff', 'X-Robots-Tag' => 'noindex',
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; "
+                . "font-src 'self' data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"];
+        $revision = self::revisionId($request->input('history_revision'));
+        if (!$isCustomer || $revision === null || $request->input('reviewed_revision') !== null
+            || $request->input('preview_font') !== null || $request->input('access_preview') !== null) {
+            return new Response('The saved design preview is unavailable.', 404, $headers);
+        }
+
+        try {
+            $html = $this->app->builder()->previewHistoricalDesign(
+                $customerId, (int) $request->route('id'), (int) $request->route('pageId'), $revision
+            );
+            return new Response($html, 200, $headers);
+        } catch (RuntimeException) {
+            return new Response('The saved design preview is unavailable. Return to the page editor and choose a saved revision.', 404, $headers);
+        }
     }
 
     public function applyTemplate(Request $request): Response
