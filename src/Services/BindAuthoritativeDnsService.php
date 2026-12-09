@@ -50,8 +50,9 @@ class BindAuthoritativeDnsService
             ];
         }
 
-        $zoneDirectory = trim((string) ($this->config['bind_zone_dir'] ?? ''));
-        if ($zoneDirectory === '') {
+        $zoneDirectory = rtrim(trim((string) ($this->config['bind_zone_dir'] ?? '')), '/');
+        if (!str_starts_with($zoneDirectory, '/')
+            || preg_match('~(?:^|/)\.\.?(/|$)|[\x00-\x1F\x7F\\\\]~', $zoneDirectory) !== 0) {
             throw new RuntimeException('DNS bind zone directory is not configured.');
         }
 
@@ -59,6 +60,7 @@ class BindAuthoritativeDnsService
             throw new RuntimeException('Failed to create DNS bind zone directory: ' . $zoneDirectory);
         }
 
+        $zoneFile = $this->localZonePath($zoneDirectory, $zoneName);
         $renderer = $this->renderer ?? new BindZoneRenderer();
         $zoneContent = $renderer->render(
             $zoneName,
@@ -73,7 +75,6 @@ class BindAuthoritativeDnsService
             trim((string) ($this->config['soa_rname'] ?? ''))
         );
 
-        $zoneFile = rtrim($zoneDirectory, '/\\') . DIRECTORY_SEPARATOR . $zoneName . '.zone';
         $reloadCommand = trim((string) ($this->config['bind_reload_command'] ?? 'rndc reload ' . $zoneName));
         $commandStdout = BindZoneFilePublication::publish($zoneFile, $zoneContent, function () use ($reloadCommand): string {
             if ($reloadCommand === '') {
@@ -148,6 +149,21 @@ class BindAuthoritativeDnsService
             'stdout' => $stdout,
             'stderr' => $stderr,
         ];
+    }
+
+    /**
+     * Constrain the installation path to a canonical local directory and the file to its immediate child.
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     */
+    private function localZonePath(string $directory, string $zone): string
+    {
+        if (realpath($directory) !== $directory
+            || preg_match('/\A[a-z0-9][a-z0-9.-]*\z/D', $zone) !== 1) {
+            throw new RuntimeException('The authoritative DNS destination is not an approved local path.');
+        }
+
+        return $directory . '/' . $zone . '.zone';
     }
 
     private function normalizeZoneName(string $zoneName): string
