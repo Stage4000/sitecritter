@@ -22,6 +22,24 @@ return [
         test_assert_same(1,EmailDirectorySearch::apply($service,'team',null,'active',null,'1',26)['mailboxPage']);
         test_assert_same(1,EmailDirectorySearch::apply($service,'team',null,'active',null,'1',200)['mailboxPage']);
     },
+    'service-hold filtering uses the saved flag rather than mailbox status and runs before paging' => static function (): void {
+        $mailboxes = [];
+        for ($id=1; $id<=28; ++$id) {
+            $mailboxes[] = ['id'=>$id,'service_id'=>38,'status'=>$id===28?'suspended':'active',
+                'email_address'=>'team'.$id.'@example.invalid','service_hold'=>match($id){25=>1,26=>'1',27=>'yes',28=>true,default=>0}];
+        }
+        $service = ['id'=>38,'service_type'=>'email_service','mailboxes'=>$mailboxes,
+            'mail_forwarders'=>[['id'=>71,'source_address'=>'orders@example.invalid']]];
+        $held=EmailDirectorySearch::apply($service,'team','orders','service_hold','example.invalid','3');
+        test_assert_same([25,26,28],array_column($held['mailboxes'],'id'));
+        test_assert_same([1,1,3],[$held['mailboxPage'],$held['mailboxPages'],$held['mailboxMatches']]);
+        test_assert_same([71],array_column($held['forwarders'],'id'));
+        test_assert_same([],EmailDirectorySearch::apply($service,'team',null,'service_hold','foreign.invalid')['mailboxes']);
+        test_assert_same([28],array_column(EmailDirectorySearch::apply($service,null,null,'suspended')['mailboxes'],'id'));
+        $exact=EmailDirectorySearch::apply($service,null,null,'service_hold',null,null,null,'14');
+        test_assert_same([14],array_column($exact['mailboxes'],'id'));
+        test_assert_same('',$exact['mailboxState']);
+    },
     'Mailbox domain is an exact saved address suffix and combines with status and search' => static function (): void {
         $service = ['service_type'=>'email_service', 'mailboxes'=>[
             ['id'=>1, 'email_address'=>'billing@North.example.invalid', 'status'=>'active'],

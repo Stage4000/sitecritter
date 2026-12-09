@@ -33,8 +33,8 @@ return [
         $policy = new \App\Services\OnboardingService();
         $service = ['id'=>317,'name'=>'Existing site','service_type'=>'website_hosting','status'=>'active',
             'product_name'=>'Website hosting','plan_name'=>'Existing site plan','billing_status'=>'current',
-            'website'=>['id'=>8], 'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'ssl_active']],
-            'certificates'=>[['domain_id'=>12,'status'=>'active','provider'=>'acme-dns01-certbot','expires_at'=>'2099-12-31 00:00:00']]];
+            'website'=>['id'=>8], 'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'ssl_active','domain_name'=>'current.example.invalid']],
+            'certificates'=>[['domain_id'=>12,'status'=>'active','provider'=>'acme-dns01-certbot','common_name'=>'current.example.invalid','expires_at'=>'2099-12-31 00:00:00']]];
         $inCustomerSupport = false;
         $invoices = $notifications = [];
         $user = ['id'=>1,'customer_id'=>2,'roles'=>['customer'],'is_active'=>1];
@@ -52,6 +52,15 @@ return [
             $markup = (string) ob_get_clean();
             test_assert_true(str_contains($markup, 'href="/services/317/connection">Check website connection</a>'));
             test_assert_true(!str_contains($markup, 'href="/services/317/builder"'));
+            $service['domains'][0]['domain_name'] = 'replacement.example.invalid';
+            $service['onboarding'] = $policy->serviceChecklist($service);
+            $services = [$service];
+            $dashboard_onboarding = $policy->dashboardSummary($services);
+            ob_start();
+            require dirname(__DIR__, 2) . '/views/customer/dashboard.php';
+            $changedMarkup = (string) ob_get_clean();
+            test_assert_true(str_contains($changedMarkup, 'href="/services/317#ssl">Review HTTPS details</a>'));
+            test_assert_true(!str_contains($changedMarkup, 'href="/services/317/connection">Check website connection</a>'));
             test_assert_same(false, \App\Controllers\SiteConnectionController::canOfferWorkspace(
                 array_replace($user,['roles'=>['customer','admin']])));
             $_SESSION['customer_support_session'] = [];

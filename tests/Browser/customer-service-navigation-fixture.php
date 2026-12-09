@@ -305,6 +305,13 @@ while (($line = fgets(STDIN)) !== false) {
                 $data['mail_action_feedback'] = ['section'=>'business-email','type'=>'success','message'=>'Mailbox password updated.','mailbox_id'=>128];
             }
         }
+        $emailSetupState = $input['emailSetupState'] ?? '';
+        if ($path === '/services/11' && in_array($emailSetupState, ['queued', 'failed', 'awaiting_payment'], true)) {
+            $service['status'] = $emailSetupState;
+            $service['billing_status'] = $emailSetupState === 'awaiting_payment' ? 'unpaid' : 'current';
+            $service['mailboxes'] = [];
+            $service['last_error'] = 'Synthetic private email setup error.';
+        }
         $data['showSavedEmailInventory'] = ($query['inventory_fixture'] ?? null) === 'owner';
         $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null, $query['mailbox_state'] ?? null, $query['mailbox_domain'] ?? null, $query['mailbox_page'] ?? null, $data['mail_action_feedback']['mailbox_id'] ?? null);
         if (isset($query['mailbox_reference'])) {

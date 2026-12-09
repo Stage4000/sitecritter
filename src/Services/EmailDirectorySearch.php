@@ -12,11 +12,18 @@ final class EmailDirectorySearch
     public const MAILBOX_STATES = [
         'active' => 'Active', 'queued' => 'Queued for setup',
         'failed' => 'Setup failed', 'suspended' => 'Suspended',
+        'service_hold' => 'On an email service hold',
     ];
 
     public static function mailboxState(mixed $input): string
     {
         return is_string($input) && isset(self::MAILBOX_STATES[$input]) ? $input : '';
+    }
+
+    /** @param array<mixed> $mailbox */
+    public static function savedServiceHold(array $mailbox): bool
+    {
+        return in_array($mailbox['service_hold'] ?? null, [1, '1', true], true);
     }
 
     public static function mailboxDomain(mixed $input): string
@@ -62,7 +69,8 @@ final class EmailDirectorySearch
         }
         if ($mailboxState !== '') {
             $mailboxes = array_values(array_filter($mailboxes,
-                static fn (array $mailbox): bool => ($mailbox['status'] ?? null) === $mailboxState));
+                static fn (array $mailbox): bool => $mailboxState === 'service_hold'
+                    ? self::savedServiceHold($mailbox) : ($mailbox['status'] ?? null) === $mailboxState));
         }
 
         $exactMailbox = $mailboxReference !== null;

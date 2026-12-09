@@ -51,7 +51,8 @@ final class StatisticsSavedDays
                 || $finalized > $now || $finalized < (new DateTimeImmutable($date, $zone))->modify('+1 day')) {
                 throw new DomainException('Invalid saved daily statistics.');
             }
-            $saved[$date] = ['date'=>$date,'views'=>$views,'visitors'=>$visitors];
+            $saved[$date] = ['date'=>$date,'views'=>$views,'visitors'=>$visitors,
+                'finalizedAt'=>$finalized->format('Y-m-d\TH:i:s\Z')];
             // The freshest saved selected day represents when this period was last finalized.
             if (in_array($date, $currentDates, true) && ($latest === null || $finalized > $latest)) {
                 $latest = $finalized;

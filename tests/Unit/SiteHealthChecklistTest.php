@@ -27,7 +27,7 @@ return [
             [['expires_at'=>'2026-11-16 12:00:00'], 'failed'],
             [['expires_at'=>'not a date'], 'stale'],
             [['issued_at'=>'2026-11-16 12:00:01'], 'unknown'],
-            [['common_name'=>'other.example.test'], 'stale'],
+            [['common_name'=>'other.example.test'], 'unknown'],
             [['domain_id'=>3], 'unknown'],
             [['provider'=>'internal-simulated'], 'unknown'],
             [['status'=>'pending'], 'pending'],
@@ -409,7 +409,7 @@ return [
         $service = ['id'=>10, 'service_type'=>'website_hosting','status'=>'active','website'=>['publish_status'=>'draft'],
             'domains'=>[['id'=>2,'is_primary'=>1,'domain_name'=>'website.example.invalid','status'=>'ssl_active']],
             'certificates'=>[['domain_id'=>7,'status'=>'active','provider'=>'acme-dns01-certbot','issued_at'=>'2026-11-16 10:00:00','expires_at'=>'2099-12-31 11:00:00'],
-                ['domain_id'=>2,'status'=>'active','provider'=>'acme-dns01-certbot','issued_at'=>'2026-11-16 10:00:00','expires_at'=>'2099-12-31 11:00:00']]];
+                ['domain_id'=>2,'status'=>'active','provider'=>'acme-dns01-certbot','common_name'=>'website.example.invalid','issued_at'=>'2026-11-16 10:00:00','expires_at'=>'2099-12-31 11:00:00']]];
         $now=new DateTimeImmutable('2026-11-16 12:00:00 UTC');
         $policy=new SiteHealthChecklist();
         test_assert_same('https://website.example.invalid/',$policy->savedPublicAddress($service,$now));
@@ -432,6 +432,15 @@ return [
         test_assert_same(null,$policy->savedPublicAddress($altered,$now));
         $altered=$service; $altered['status']='runtime_ready';
         test_assert_same(null,$policy->savedPublicAddress($altered,$now));
+        foreach (['old.example.invalid', '', null] as $savedHostname) {
+            $altered = $service;
+            $altered['certificates'][1]['common_name'] = $savedHostname;
+            $altered['certificates'][] = $service['certificates'][1];
+            test_assert_same(null, $policy->savedPublicAddress($altered, $now));
+        }
+        $altered = $service;
+        $altered['domains'][0]['domain_name'] = 'new.example.invalid';
+        test_assert_same(null, $policy->savedPublicAddress($altered, $now));
         $altered=$service; $altered['certificates'][1]['expires_at']='2026-11-16 11:00:00';
         test_assert_same(null,$policy->savedPublicAddress($altered,$now));
         $altered=$service; unset($altered['certificates'][1]);

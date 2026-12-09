@@ -12,10 +12,10 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance=''}={}) {
+async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState=''}={}) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url)),maintenance]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
-    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
+    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
     const context=await browser.newContext({viewport:{width,height:950},colorScheme:javascript?(theme==='light'?'dark':'light'):theme,javaScriptEnabled:javascript});
     if(javascript)await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
     t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);assert.equal(stderr,'');});
@@ -863,6 +863,24 @@ test('mailbox status filter preserves independent forwarder search without JavaS
     await fits(page);
 });
 
+test('service hold finds the exact saved mailbox independently of pagination and status at 320px',async t=>{
+    const {page}=await environment(t,{width:320,javascript:false,theme:'dark'});
+    await page.goto(origin+'/services/38?mailbox_search=team&forwarder_search=orders#business-email');
+    assert.equal(await page.locator('#mailbox-address-128').count(),0);
+    const filter=page.getByRole('search',{name:'Find a mailbox'});
+    await filter.getByRole('combobox',{name:'Mailbox status'}).selectOption('service_hold');
+    await Promise.all([page.waitForURL(url=>url.searchParams.get('mailbox_state')==='service_hold'),
+        filter.getByRole('button',{name:'Find'}).press('Enter')]);
+    const held=page.getByRole('region',{name:'team128@first.example.invalid',exact:true});
+    await held.waitFor();
+    assert.equal(await page.locator('.site-mailbox').count(),1);
+    assert.equal(await page.getByRole('navigation',{name:'Mailbox pages',exact:true}).count(),0);
+    assert.equal(await held.getByText('active',{exact:true}).count(),1);
+    assert.match(await held.innerText(),/Email service hold on record[.].*not a live sign-in check/s);
+    assert.equal(await page.getByRole('search',{name:'Find a forwarder'}).getByRole('searchbox').inputValue(),'orders');
+    await fits(page);
+});
+
 test('mailbox pages keep searches and the exact saved feedback without JavaScript', async t=>{
     const {page}=await environment(t,{width:320,javascript:false});
     const path=origin+'/services/38';
@@ -1220,6 +1238,30 @@ for (const width of [390, 1280]) test(`linked forwarding offers only the ready i
     assert.equal(await forwards.getByRole('button',{name:'Create forwarder',exact:true}).count(),0);
     assert.match(await forwards.innerText(),/Create and activate an inbox/);
 });
+
+for (const [state,title] of [['queued','Email setup is in progress'], ['failed','Email setup needs attention']]) {
+    test(`Email setup explains saved ${state} state without opening another order`, async t => {
+        const {page} = await environment(t, {width:320, theme:'dark', javascript:false, emailSetupState:state});
+        await page.goto(origin+'/services/11');
+        const control = page.locator('summary').filter({hasText:/^Review email setup/});
+        await control.press('Enter');
+        const setup = page.locator('#email-setup');
+        assert.ok(await setup.getByText(title,{exact:true}).isVisible());
+        assert.doesNotMatch(await setup.innerText(),/Synthetic private email setup error/);
+        assert.equal(await setup.getByRole('link',{name:'Review unpaid invoices',exact:true}).count(),0);
+        assert.equal(await page.getByRole('button',{name:'Create mailbox',exact:true}).count(),0);
+        const action = setup.getByRole('link',{name:'Review email service activity',exact:true});
+        assert.ok((await action.boundingBox()).height >= 44);
+        await action.focus();
+        assert.equal(await action.evaluate(el=>el===document.activeElement),true);
+        assert.notEqual(await action.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
+        const destination = origin+'/services/11#service-activity';
+        assert.equal(new URL(await action.getAttribute('href'), origin).href,destination);
+        await Promise.all([page.waitForURL(destination,{waitUntil:'domcontentloaded'}),action.press('Enter')]);
+        assert.equal(await page.getByRole('region',{name:'Service activity',exact:true}).evaluate(el=>el===document.activeElement),true);
+        await fits(page);
+    });
+}
 
 test('saved mailbox storage distinguishes measured zero, stale samples and missing evidence at 320px',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});

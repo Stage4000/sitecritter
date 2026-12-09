@@ -168,6 +168,11 @@ class OnboardingService
                 $issuer !== 'issued' => $this->step('Secure your site with SSL', 'action',
                     'The saved record does not identify a supported certificate issuer. Contact support before relying on HTTPS.',
                     'Review HTTPS details', $sslUrl),
+                !is_string($primaryDomain['domain_name'] ?? null) || $primaryDomain['domain_name'] === ''
+                    || ($certificate['common_name'] ?? null) !== $primaryDomain['domain_name']
+                    => $this->step('Secure your site with SSL', 'action',
+                        'The saved certificate does not match the current primary domain. Review HTTPS details before sharing this website.',
+                        'Review HTTPS details', $sslUrl),
                 $expiry === null => $this->step('Secure your site with SSL', 'action',
                     'The saved certificate has no usable expiration date. Review HTTPS details before relying on it.',
                     'Review HTTPS details', $sslUrl),
@@ -366,6 +371,21 @@ class OnboardingService
                 return $this->step('Website setup is in progress', 'waiting',
                     'No new order or domain change is needed. Check your service for updates; the website is not ready yet.',
                     'Check setup status', '/services/' . $serviceId . '#website');
+            }
+        }
+
+        if (($service['service_type'] ?? null) === 'email_service' && $serviceId > 0) {
+            $activity = '/services/' . $serviceId . '#service-activity';
+            if ($status === 'failed') {
+                return $this->step('Email setup needs attention', 'blocked',
+                    'Email setup did not complete. Review the service activity and contact SiteCritter support with the service name. Do not place another order to retry setup.',
+                    'Review email service activity', $activity);
+            }
+            if (in_array($service['billing_status'] ?? null, ['paid', 'current'], true)
+                && in_array($status, ['queued', 'provisioning'], true)) {
+                return $this->step('Email setup is in progress', 'waiting',
+                    'No new order is needed. Wait for this email service to be active before creating a mailbox.',
+                    'Review email service activity', $activity);
             }
         }
 
