@@ -6,20 +6,29 @@ import {mkdtempSync,writeFileSync,readFileSync,mkdirSync,rmSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import http from 'node:http';import https from 'node:https';import net from 'node:net';
+import http from 'node:http';import https from 'node:https';
 const {chromium}=await import(pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE||'node_modules/playwright-core/index.mjs')).href);
 const root=fileURLToPath(new URL('../..',import.meta.url)),php=process.env.PHP_BINARY||'php',base='/services/10/paid-access/members';let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium',args:['--ignore-certificate-errors']});});after(async()=>{await browser?.close();});
 function command(bin,args){const r=spawnSync(bin,args,{encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout;}
-async function freePort(){const s=net.createServer();s.listen(0,'127.0.0.1');await once(s,'listening');const p=s.address().port;await new Promise(done=>s.close(done));return p;}
 async function environment(t,width=390,theme='light',javaScriptEnabled=false){
  const directory=mkdtempSync(join(tmpdir(),'sc-paid-member-'));writeFileSync(join(directory,'.paid-member-workspace'),'disposable');
  const fixture=(...args)=>command(php,[join(root,'tests/Fixtures/PaidMemberWorkspace.php'),directory,...args]);fixture('seed');
  command('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-subj','/CN=localhost','-days','1','-keyout',join(directory,'key.pem'),'-out',join(directory,'cert.pem')]);
- const port=await freePort();const proxy=https.createServer({key:readFileSync(join(directory,'key.pem')),cert:readFileSync(join(directory,'cert.pem'))},(req,res)=>{const upstream=http.request({hostname:'127.0.0.1',port,path:req.url,method:req.method,headers:req.headers},r=>{res.writeHead(r.statusCode,r.headers);r.pipe(res)});upstream.on('error',()=>{res.writeHead(502);res.end()});req.pipe(upstream)});proxy.listen(0,'127.0.0.1');await once(proxy,'listening');const origin='https://localhost:'+proxy.address().port;
- const child=spawn(php,['-d','display_errors=0','-S','127.0.0.1:'+port,join(root,'tests/Fixtures/PaidMemberWorkspace.php')],{env:{...process.env,PAID_MEMBER_FIXTURE:directory,PAID_MEMBER_ORIGIN:origin},stdio:['ignore','ignore','pipe']});const completion=once(child,'exit');let errors='';child.stderr.on('data',v=>errors+=v);const contexts=[];
+ let port;const proxy=https.createServer({key:readFileSync(join(directory,'key.pem')),cert:readFileSync(join(directory,'cert.pem'))},(req,res)=>{if (!port) {res.writeHead(503);res.end();return;}const upstream=http.request({hostname:'127.0.0.1',port,path:req.url,method:req.method,headers:req.headers},r=>{res.writeHead(r.statusCode,r.headers);r.pipe(res)});upstream.on('error',()=>{res.writeHead(502);res.end()});req.pipe(upstream)});proxy.listen(0,'127.0.0.1');await once(proxy,'listening');const origin='https://localhost:'+proxy.address().port;
+ const child=spawn(php,['-d','display_errors=0','-S','127.0.0.1:0',join(root,'tests/Fixtures/PaidMemberWorkspace.php')],{env:{...process.env,PAID_MEMBER_FIXTURE:directory,PAID_MEMBER_ORIGIN:origin},stdio:['ignore','ignore','pipe']});const completion=once(child,'exit');let errors='';child.stderr.on('data',v=>errors+=v);const contexts=[];
  const fresh=async()=>{const c=await browser.newContext({viewport:{width,height:950},colorScheme:theme,javaScriptEnabled,ignoreHTTPSErrors:true,acceptDownloads:true});contexts.push(c);await c.route('https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css',r=>r.fulfill({contentType:'text/css',body:readFileSync(process.env.FORMS_BOOTSTRAP_CSS)}));return c;};
- const context=await fresh();t.after(async()=>{for(const c of contexts)await c.close();child.kill();await completion;proxy.closeAllConnections();await new Promise(done=>proxy.close(done));rmSync(directory,{recursive:true,force:true});});
+ t.after(async()=>{for(const c of contexts)await c.close();child.kill();await completion;proxy.closeAllConnections();await new Promise(done=>proxy.close(done));rmSync(directory,{recursive:true,force:true});});
+ // Let PHP keep its OS-allocated socket instead of releasing a preselected port.
+ const ready=/Development Server \(http:\/\/127\.0\.0\.1:(\d{1,5})\) started/;
+ for(let n=0;n<50;n++){
+  const bound=ready.exec(errors);
+  if(bound){ port=Number(bound[1]);assert.ok(port>0 && port<=65535);break; }
+  assert.equal(child.exitCode,null,'Actual PHP fixture exited before binding '+errors);
+  await new Promise(done=>setTimeout(done,50));
+ }
+ assert.ok(port,'Actual PHP fixture did not announce its listening port '+errors);
+ const context=await fresh();
  for(let n=0;n<50;n++){try{if((await context.request.post(origin+'/__fixture/owner',{timeout:500})).status()===204)break}catch{}if(n===49)assert.fail('Actual PHP fixture unavailable '+errors);await new Promise(done=>setTimeout(done,50));}
  const page=await context.newPage();page.setDefaultTimeout(6000);const responses=[];page.on('response',r=>{if(r.request().method()==='POST')responses.push({status:r.status(),url:r.url(),location:r.headers().location})});
  return {directory,fixture,origin,context,page,fresh,responses,width,theme,errors:()=>errors};
