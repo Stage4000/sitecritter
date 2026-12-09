@@ -168,6 +168,11 @@ class OnboardingService
                 $issuer !== 'issued' => $this->step('Secure your site with SSL', 'action',
                     'The saved record does not identify a supported certificate issuer. Contact support before relying on HTTPS.',
                     'Review HTTPS details', $sslUrl),
+                !is_string($primaryDomain['domain_name'] ?? null) || $primaryDomain['domain_name'] === ''
+                    || ($certificate['common_name'] ?? null) !== $primaryDomain['domain_name']
+                    => $this->step('Secure your site with SSL', 'action',
+                        'The saved certificate does not match the current primary domain. Review HTTPS details before sharing this website.',
+                        'Review HTTPS details', $sslUrl),
                 $expiry === null => $this->step('Secure your site with SSL', 'action',
                     'The saved certificate has no usable expiration date. Review HTTPS details before relying on it.',
                     'Review HTTPS details', $sslUrl),

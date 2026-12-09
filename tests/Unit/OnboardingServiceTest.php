@@ -87,9 +87,9 @@ return [
         $service = ['id' => 44, 'name' => 'Website', 'service_type' => 'website_hosting',
             'status' => 'active', 'builder_enabled' => 0,
             'domains' => [['id' => 23, 'is_primary' => 0, 'status' => 'pending_dns'],
-                ['id' => 12, 'is_primary' => '1', 'status' => 'ssl_active']],
+                ['id' => 12, 'is_primary' => '1', 'status' => 'ssl_active', 'domain_name' => 'current.example.invalid']],
             'certificates' => [['domain_id' => 23, 'status' => 'pending'],
-                ['domain_id' => '12', 'status' => 'active', 'provider' => 'acme-dns01-certbot', 'expires_at' => '2099-12-31 00:00:00']]];
+                ['domain_id' => '12', 'status' => 'active', 'provider' => 'acme-dns01-certbot', 'common_name' => 'current.example.invalid', 'expires_at' => '2099-12-31 00:00:00']]];
         $service['onboarding'] = $checklist = $onboarding->serviceChecklist($service);
         test_assert_same('complete', $checklist['steps'][1]['status']);
         test_assert_same('complete', $checklist['steps'][2]['status']);
@@ -99,8 +99,8 @@ return [
         $policy = new OnboardingService();
         $service = ['id'=>44, 'name'=>'Existing site', 'service_type'=>'website_hosting', 'status'=>'active', 'builder_enabled'=>1,
             'website'=>['id'=>6,'builder_enrolled'=>0,'publish_status'=>'published'],
-            'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'ssl_active']],
-            'certificates'=>[['domain_id'=>12,'status'=>'active','provider'=>'acme-dns01-certbot','expires_at'=>'2099-12-31 00:00:00']]];
+            'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'ssl_active','domain_name'=>'current.example.invalid']],
+            'certificates'=>[['domain_id'=>12,'status'=>'active','provider'=>'acme-dns01-certbot','common_name'=>'current.example.invalid','expires_at'=>'2099-12-31 00:00:00']]];
         $service['onboarding'] = $policy->serviceChecklist(array_replace($service, ['connection_workspace_available'=>true]));
         test_assert_same('Check your existing website', $service['onboarding']['next_step']['title']);
         test_assert_same(75, $service['onboarding']['progress']);
@@ -115,8 +115,8 @@ return [
     'ambiguous domains, payment and held service take precedence over connection checks' => static function (): void {
         $policy = new OnboardingService();
         $service = ['id'=>44,'service_type'=>'website_hosting','status'=>'active','website'=>['id'=>8],
-            'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'ssl_active'],['id'=>13,'is_primary'=>true,'status'=>'dns_ready']],
-            'certificates'=>[['domain_id'=>12,'status'=>'active','provider'=>'acme-dns01-certbot','expires_at'=>'2099-12-31 00:00:00']]];
+            'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'ssl_active','domain_name'=>'current.example.invalid'],['id'=>13,'is_primary'=>true,'status'=>'dns_ready']],
+            'certificates'=>[['domain_id'=>12,'status'=>'active','provider'=>'acme-dns01-certbot','common_name'=>'current.example.invalid','expires_at'=>'2099-12-31 00:00:00']]];
         $list = $policy->serviceChecklist(array_replace($service, ['connection_workspace_available'=>true]));
         test_assert_same('Choose one primary domain', $list['next_step']['title']);
         test_assert_same('blocked', $list['steps'][2]['status']);
@@ -131,7 +131,7 @@ return [
     'optional forwarders never reduce completed email setup progress' => static function (): void {
         $policy = new OnboardingService();
         $service = ['id'=>77,'service_type'=>'email_service','status'=>'active','parent_service'=>['id'=>44],
-            'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'ssl_active']], 'mailboxes'=>[['status'=>'active']]];
+            'domains'=>[['id'=>12,'is_primary'=>1,'status'=>'ssl_active','domain_name'=>'current.example.invalid']], 'mailboxes'=>[['status'=>'active']]];
         $service['onboarding'] = $policy->serviceChecklist($service);
         test_assert_same(100, $service['onboarding']['progress']);
         test_assert_same(3, $service['onboarding']['total']);
@@ -142,7 +142,7 @@ return [
         $onboarding = new OnboardingService();
         $service = ['id' => 44, 'service_type' => 'website_hosting', 'status' => 'active',
             'domains' => [['id' => 23, 'is_primary' => 0, 'status' => 'ssl_active'],
-                ['id' => 12, 'is_primary' => 1, 'status' => 'dns_ready']],
+                ['id' => 12, 'is_primary' => 1, 'status' => 'dns_ready', 'domain_name' => 'current.example.invalid']],
             'certificates' => [['domain_id' => 23, 'status' => 'active'],
                 ['domain_id' => 23, 'status' => 'pending'], ['status' => 'active']]];
         test_assert_same('/services/44#ssl', $onboarding->serviceChecklist($service)['next_step']['action_url']);
@@ -154,14 +154,14 @@ return [
     },
     'website onboarding does not complete on expired, missing or malformed saved certificate dates' => static function (): void {
         $service = ['id' => 44, 'service_type' => 'website_hosting', 'status' => 'active',
-            'domains' => [['id' => 12, 'is_primary' => 1, 'status' => 'dns_ready']]];
+            'domains' => [['id' => 12, 'is_primary' => 1, 'status' => 'dns_ready', 'domain_name' => 'current.example.invalid']]];
         foreach ([
             ['2000-01-01T00:00:00+01:00', 'has expired'],
             [null, 'no usable expiration date'],
             ['2099-02-30 00:00:00', 'no usable expiration date'],
             ['tomorrow', 'no usable expiration date'],
         ] as [$date, $message]) {
-            $service['certificates'] = [['domain_id' => 12, 'status' => 'active', 'provider' => 'acme-dns01-certbot', 'expires_at' => $date]];
+            $service['certificates'] = [['domain_id' => 12, 'status' => 'active', 'provider' => 'acme-dns01-certbot', 'common_name' => 'current.example.invalid', 'expires_at' => $date]];
             $step = (new OnboardingService())->serviceChecklist($service)['steps'][2];
             test_assert_same('action', $step['status']);
             test_assert_same('/services/44#ssl', $step['action_url']);
@@ -183,17 +183,24 @@ return [
     },
     'an older active certificate does not hide a newer failed or pending certificate' => static function (): void {
         $service = ['id' => 44, 'service_type' => 'website_hosting', 'status' => 'active',
-            'domains' => [['id' => 12, 'is_primary' => 1, 'status' => 'dns_ready']]];
-        $valid = ['domain_id' => 12, 'status' => 'active', 'provider' => 'acme-dns01-certbot', 'expires_at' => '2099-12-31 00:00:00'];
+            'domains' => [['id' => 12, 'is_primary' => 1, 'status' => 'dns_ready', 'domain_name' => 'current.example.invalid']]];
+        $valid = ['domain_id' => 12, 'status' => 'active', 'provider' => 'acme-dns01-certbot', 'common_name' => 'current.example.invalid', 'expires_at' => '2099-12-31 00:00:00'];
         foreach ([
             [['status'=>'failed', 'last_error'=>'private renewal diagnostic'], 'action'],
             [['status'=>'pending'], 'waiting'],
             [['status'=>'active', 'last_error'=>'private renewal diagnostic'], 'action'],
+            [['common_name'=>'former.example.invalid'], 'action'],
+            [['common_name'=>null], 'action'],
         ] as [$changes, $status]) {
             $service['certificates'] = [array_replace($valid, $changes), $valid];
             $step = (new OnboardingService())->serviceChecklist($service)['steps'][2];
             test_assert_same($status, $step['status']);
             test_assert_true(!str_contains($step['description'], 'private renewal diagnostic'));
+            if (array_key_exists('common_name', $changes)) {
+                test_assert_true(str_contains($step['description'], 'does not match the current primary domain'));
+                test_assert_true(!str_contains($step['description'], 'former.example.invalid'));
+                test_assert_same('/services/44#ssl', $step['action_url']);
+            }
         }
         $service['certificates'] = [$valid];
         $step = (new OnboardingService())->serviceChecklist($service)['steps'][2];
