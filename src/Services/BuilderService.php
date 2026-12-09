@@ -1065,8 +1065,8 @@ class BuilderService
         $this->app->managedContentPaths()->assertServicePages($serviceId, $pages);
 
         if (!$pages) {
-            $this->writePublishedHtml(
-                rtrim((string) $website['site_path'], '/\\') . '/index.html',
+            $this->writePublishedRootHtml(
+                rtrim((string) $website['site_path'], '/\\'),
                 $this->renderServiceSuspendedPlaceholder((string) $context['service']['customer_name'], $reason)
             );
 
@@ -1080,7 +1080,7 @@ class BuilderService
             $slug = (string) $page['slug'];
 
             if ($slug === '/') {
-                $this->writePublishedHtml($sitePath . '/index.html', $html);
+                BuilderPublishedPageFile::write($sitePath, $sitePath, $html);
                 continue;
             }
 
@@ -1091,7 +1091,7 @@ class BuilderService
                 throw new RuntimeException('Failed to create suspended page directory.');
             }
 
-            $this->writePublishedHtml($dir . '/index.html', $html);
+            BuilderPublishedPageFile::write($sitePath, $dir, $html);
         }
     }
 
@@ -1112,8 +1112,8 @@ class BuilderService
         $publishedPages = $this->publishedPages((int) $website['id']);
 
         if (!$publishedPages) {
-            $this->writePublishedHtml(
-                rtrim((string) $website['site_path'], '/\\') . '/index.html',
+            $this->writePublishedRootHtml(
+                rtrim((string) $website['site_path'], '/\\'),
                 $this->renderUnpublishedPlaceholder((string) $context['service']['customer_name'])
             );
 
@@ -1146,8 +1146,8 @@ class BuilderService
         $website = $context['website'];
 
         if ((string) ($website['publish_status'] ?? 'draft') !== 'published') {
-            $this->writePublishedHtml(
-                rtrim((string) $website['site_path'], '/\\') . '/index.html',
+            $this->writePublishedRootHtml(
+                rtrim((string) $website['site_path'], '/\\'),
                 $this->renderUnpublishedPlaceholder((string) $context['service']['customer_name'])
             );
 
@@ -1157,8 +1157,8 @@ class BuilderService
         $publishedPages = $this->publishedPages((int) $website['id']);
 
         if (!$publishedPages) {
-            $this->writePublishedHtml(
-                rtrim((string) $website['site_path'], '/\\') . '/index.html',
+            $this->writePublishedRootHtml(
+                rtrim((string) $website['site_path'], '/\\'),
                 $this->renderUnpublishedPlaceholder((string) $context['service']['customer_name'])
             );
 
@@ -1602,7 +1602,7 @@ class BuilderService
             $slug = (string) $page['slug'];
 
             if ($slug === '/') {
-                $this->writePublishedHtml($sitePath . '/index.html', $html);
+                BuilderPublishedPageFile::write($sitePath, $sitePath, $html);
                 continue;
             }
 
@@ -1613,7 +1613,7 @@ class BuilderService
                 throw new RuntimeException('Failed to create page publish directory.');
             }
 
-            $this->writePublishedHtml($dir . '/index.html', $html);
+            BuilderPublishedPageFile::write($sitePath, $dir, $html);
         }
     }
 
@@ -1663,11 +1663,9 @@ class BuilderService
         );
     }
 
-    private function writePublishedHtml(string $path, string $html): void
+    private function writePublishedRootHtml(string $sitePath, string $html): void
     {
-        if (@file_put_contents($path, $html) !== strlen($html)) {
-            throw new RuntimeException('Failed to write website output.');
-        }
+        BuilderPublishedPageFile::write($sitePath, $sitePath, $html);
     }
 
     /**

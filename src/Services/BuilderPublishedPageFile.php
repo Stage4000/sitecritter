@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use RuntimeException;
+
+/** Replace one legacy Builder HTML output without truncating its currently served file. */
+final class BuilderPublishedPageFile
+{
+    public static function write(string $siteRoot, string $directory, string $html): void
+    {
+        $path = self::destination($siteRoot, $directory);
+        $dir = dirname($path);
+        $before = self::snapshot($path);
+        $stage = $dir . '/.sitecritter-page-' . bin2hex(random_bytes(16));
+        $writer = @fopen($stage, 'x+b');
+        if (!is_resource($writer)) {
+            throw new RuntimeException('Failed to stage website output.');
+        }
+
+        try {
+            if (!@chmod($stage, 0600) || @fwrite($writer, $html) !== strlen($html)
+                || !@fflush($writer) || !@fsync($writer)) {
+                throw new RuntimeException('Failed to write complete website output.');
+            }
+            $entry = fstat($writer);
+            if ($entry === false
+                || ($before !== null && $entry['uid'] !== $before['uid'] && !@chown($stage, $before['uid']))
+                || ($before !== null && $entry['gid'] !== $before['gid'] && !@chgrp($stage, $before['gid']))) {
+                throw new RuntimeException('Failed to preserve website output ownership.');
+            }
+            $mode = $before === null ? (0666 & ~umask()) : ($before['mode'] & 0666);
+            if (self::destination($siteRoot, $directory) !== $path || self::snapshot($path) !== $before
+                || !@chmod($stage, $mode) || !@rename($stage, $path)) {
+                throw new RuntimeException('Failed to publish complete website output.');
+            }
+        } finally {
+            fclose($writer);
+            if (is_file($stage)) {
+                @unlink($stage);
+            }
+        }
+    }
+
+    /**
+     * Only use the fixed file name inside an already authorized, canonical local Builder site root.
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     */
+    private static function destination(string $siteRoot, string $directory): string
+    {
+        if (!str_starts_with($siteRoot, '/') || !str_starts_with($directory, '/')
+            || preg_match('/[\x00-\x1F\x7F]/', $siteRoot . $directory) !== 0) {
+            throw new RuntimeException('Website output requires a local Builder directory.');
+        }
+        clearstatcache(true);
+        $root = realpath($siteRoot);
+        $dir = realpath($directory);
+        if ($root === false || $root === '/' || $dir === false || !is_dir($dir)
+            || ($dir !== $root && !str_starts_with($dir, $root . '/'))) {
+            throw new RuntimeException('Website output is outside its Builder site directory.');
+        }
+
+        return $dir . '/index.html';
+    }
+
+    /** @return array{mode:int,uid:int,gid:int,dev:int,ino:int,size:int,mtime:int,ctime:int}|null */
+    private static function snapshot(string $path): ?array
+    {
+        clearstatcache(true, $path);
+        $entry = @lstat($path);
+        if ($entry === false) {
+            return null;
+        }
+        if (($entry['mode'] & 0170000) !== 0100000 || $entry['nlink'] !== 1) {
+            throw new RuntimeException('Website output is not an individually owned regular file.');
+        }
+
+        return ['mode'=>$entry['mode'],'uid'=>$entry['uid'],'gid'=>$entry['gid'],'dev'=>$entry['dev'],
+            'ino'=>$entry['ino'],'size'=>$entry['size'],'mtime'=>$entry['mtime'],'ctime'=>$entry['ctime']];
+    }
+}
