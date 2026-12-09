@@ -576,13 +576,13 @@ class ImportService
     }
 
     /**
-     * @param array{pages:list<array{title:string,slug:string,text:string}>,summary:array{detected_format:string,page_count:int},unsupported:list<string>,requires_empty_draft?:bool} $parsed
+     * @param array{pages?:list<array{title?:string,slug?:string,text?:string}>,summary?:array{detected_format:string,page_count:int},unsupported?:list<string>,requires_empty_draft?:bool} $parsed
      * @return array<mixed>
      */
     private function applyImport(int $websiteId, array $parsed): array
     {
-        $pages = $parsed['pages'];
-        $unsupported = $parsed['unsupported'];
+        $pages = $parsed['pages'] ?? [];
+        $unsupported = $parsed['unsupported'] ?? [];
         $requiresEmptyDraft = $parsed['requires_empty_draft'] ?? false;
 
         if (!$pages) {
@@ -634,8 +634,8 @@ class ImportService
             );
 
             foreach ($pages as $page) {
-                $title = $this->cleanText($page['title']) ?: 'Imported page';
-                $slug = trim($page['slug']);
+                $title = $this->cleanText($page['title'] ?? 'Imported page') ?: 'Imported page';
+                $slug = trim($page['slug'] ?? '/');
                 $slug = $slug === '' ? '/' : '/' . trim($slug, '/');
 
                 $insertPage->execute([
@@ -648,7 +648,7 @@ class ImportService
                 ]);
 
                 $pageId = (int) $pdo->lastInsertId();
-                $schema = $this->buildImportedSchema($title, $page['text']);
+                $schema = $this->buildImportedSchema($title, $page['text'] ?? '');
 
                 $insertRevision->execute([
                     'page_id' => $pageId,
@@ -674,7 +674,7 @@ class ImportService
             'imported_pages' => count($pages),
             'imported_assets' => 0,
             'imported_successfully' => array_map(
-                static fn (array $page): string => $page['title'],
+                static fn (array $page): string => $page['title'] ?? 'Imported page',
                 $pages
             ),
             'partially_imported' => $unsupported ? ['Visual layout was simplified into text-first builder sections.'] : [],
