@@ -11,7 +11,7 @@ const origin='https://settings.example.test',path='/services/10/builder',assetRo
 const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,{width=390,theme='light',javascript=true,fetch=true,intercept,blockFirstEnhancement=false,fontCatalog=false,fontCatalogGate}={}){
+async function environment(t,{width=390,theme='light',javascript=true,fetch=true,intercept,blockFirstEnhancement=false,fontCatalog=false,fontCatalogGate,nativeRefreshDelay=0}={}){
  const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./settings-save-fixture.php',import.meta.url)),...(fontCatalog?['font-catalog']:[])]);
  const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');assert.equal(JSON.parse((await lines.next()).value).ready,true);
  let pending=Promise.resolve();const fixture=input=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value);});pending=next.catch(()=>{});return next;};
@@ -31,7 +31,7 @@ async function environment(t,{width=390,theme='light',javascript=true,fetch=true
   if(req.method()==='POST')posts.push(form);else ++documents;
   const r=await fixture({method:req.method(),path:url.pathname,form,headers:{HTTP_ACCEPT:req.headers().accept||''}});responses.push(r);assert.deepEqual(r.state.published,['.','..']);assert.equal(JSON.stringify(r.state.session).includes('PRIVATE-SMTP'),false);
   if(req.method()==='POST'&&intercept)return intercept(route,r,form,posts.length);
-  if(r.headers.Location){const destination=new URL(r.headers.Location,url);assert.equal(destination.origin,origin);return route.fulfill({status:200,headers:{refresh:`0; url=${destination.href}`},body:''});}
+  if(r.headers.Location){const destination=new URL(r.headers.Location,url);assert.equal(destination.origin,origin);return route.fulfill({status:200,headers:{refresh:`${nativeRefreshDelay}; url=${destination.href}`},body:''});}
   return route.fulfill({status:r.status,headers:r.headers,body:r.body});
  });
  const page=await context.newPage();page.setDefaultTimeout(5000);const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
@@ -39,6 +39,11 @@ async function environment(t,{width=390,theme='light',javascript=true,fetch=true
 }
 const save=page=>page.locator('#builder-site-settings button[type=submit]').click();
 const waitStatus=(page,text)=>page.waitForFunction(text=>document.getElementById('builder-settings-status').textContent.includes(text),text);
+const waitForNativeSave=(page,version,requireClean=false)=>page.waitForFunction(({version,requireClean})=>{
+ const form=document.getElementById('builder-site-settings');
+ const savedVersion=form?.querySelector('[name=settings_version]')?.value;
+ return typeof savedVersion==='string'&&savedVersion!==version&&(!requireClean||form?.dataset.unsaved==='false');
+},{version,requireClean});
 const deliver=(route,r)=>route.fulfill({status:r.status,headers:r.headers,body:r.body});
 for(const width of [390,1440])for(const theme of ['light','dark'])test(`website settings save without reload at ${width}px ${theme}`,async t=>{
  const {page,posts,responses,documents}=await environment(t,{width,theme});await page.locator('#builder-page-filter').fill('home');const before=await page.locator('[name=settings_version]').inputValue();
@@ -83,7 +88,7 @@ for(const failure of ['wrong-identity','bad-version','html'])test(`malformed ${f
  }});const version=await page.locator('[name=settings_version]').inputValue();await page.getByLabel('Website name',{exact:true}).fill('Retained draft');await save(page);await waitStatus(page,'Save unconfirmed');assert.equal(await page.locator('[name=settings_version]').inputValue(),version);assert.equal(await page.getByLabel('Website name',{exact:true}).inputValue(),'Retained draft');assert.equal((await page.content()).includes('PRIVATE-RESPONSE-DETAIL'),false);assert.equal(posts.length,1);
 });
 for(const fallback of ['javascript','fetch'])test(`native fallback without ${fallback} still saves with scope and version`,async t=>{
- const {page,posts,documents}=await environment(t,{javascript:fallback!=='javascript',fetch:fallback!=='fetch'});const version=await page.locator('[name=settings_version]').inputValue();await page.getByLabel('Page typography',{exact:true}).selectOption('editorial');await page.getByLabel('Website name',{exact:true}).fill('Native saved');await save(page);await page.waitForFunction(version=>document.querySelector('[name=settings_version]').value!==version&&document.getElementById('builder-site-settings').dataset.unsaved==='false',version);assert.equal(posts.length,1);assert.equal(posts[0].settings_identity,'7:1:10:20');assert.match(posts[0].settings_version,/^[a-f0-9]{64}$/);assert.ok(documents()>1);assert.equal(posts[0].font_pair,'editorial');assert.equal(await page.getByLabel('Page typography',{exact:true}).inputValue(),'editorial');
+ const {page,posts,documents}=await environment(t,{javascript:fallback!=='javascript',fetch:fallback!=='fetch'});const version=await page.locator('[name=settings_version]').inputValue();await page.getByLabel('Page typography',{exact:true}).selectOption('editorial');await page.getByLabel('Website name',{exact:true}).fill('Native saved');await save(page);await waitForNativeSave(page,version,true);assert.equal(posts.length,1);assert.equal(posts[0].settings_identity,'7:1:10:20');assert.match(posts[0].settings_version,/^[a-f0-9]{64}$/);assert.ok(documents()>1);assert.equal(posts[0].font_pair,'editorial');assert.equal(await page.getByLabel('Page typography',{exact:true}).inputValue(),'editorial');
 });
 
 test('credential-bearing links are redacted on validation and never echoed in a receipt or session',async t=>{
@@ -268,7 +273,8 @@ test('one searchable catalog assigns an installed font to the active role withou
 });
 
 test('a 320px keyboard owner chooses saved Builder content language without translating the panel',async t=>{
- const {page,fixture,posts}=await environment(t,{width:320,theme:'dark',javascript:false});
+ // Hold the real fallback redirect's blank intermediate document for a moment.
+ const {page,fixture,posts}=await environment(t,{width:320,theme:'dark',javascript:false,nativeRefreshDelay:1});
  await page.evaluate(()=>document.documentElement.style.fontSize='200%');
  const select=page.getByLabel('Website content language',{exact:true});
  assert.equal(await select.inputValue(),'en');
@@ -279,7 +285,7 @@ test('a 320px keyboard owner chooses saved Builder content language without tran
  await select.press('End');
  assert.equal(await select.inputValue(),'vi');
  await page.locator('#builder-site-settings button[type=submit]').press('Enter');
- await page.waitForFunction(version=>document.querySelector('[name=settings_version]').value!==version, before);
+ await waitForNativeSave(page,before);
  assert.equal(posts.length,1);assert.equal(posts[0].content_language,'vi');
  assert.equal(await select.inputValue(),'vi');
  assert.equal(await page.locator('html').getAttribute('lang'),'en');
