@@ -9,6 +9,10 @@ return [
     'env' => env('APP_ENV', 'local'),
     'platform_failure_capture' => env('PLATFORM_FAILURE_CAPTURE', '0') === '1',
     'customer_support_enabled' => env('CUSTOMER_SUPPORT_ENABLED', '0') === '1',
+    'panel_maintenance' => [
+        'starts_at' => env('PANEL_MAINTENANCE_START_UTC', ''),
+        'ends_at' => env('PANEL_MAINTENANCE_END_UTC', ''),
+    ],
     'url' => env('APP_URL', 'http://localhost:8000'),
     'builder_google_fonts_root' => env('BUILDER_GOOGLE_FONTS_ROOT', ''),
     'builder_google_fonts_website' => (int) env('BUILDER_GOOGLE_FONTS_WEBSITE', '0'),
