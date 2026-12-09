@@ -4,7 +4,9 @@ A Builder project is an ordinary ZIP saved as **.sitecritter**. It carries edita
 
 ## Implemented boundary
 
-**This slice specifies and validates the project.json manifest only.** The validator does not open archives, read any member files, create drafts, upload images, or publish. A valid inventory is not a valid imported project. The archive bytes, each native page body, and destination authority still need independent validation before any user-facing preview or write is enabled.
+The manifest validator checks the declared inventory. The internal ZIP inspector additionally reads the exact expected members from an already opened ZIP, verifies lengths and digests, and checks each page is a JSON object and each image matches its declared MIME. Neither service extracts files, grants authority, creates drafts, uploads images, or publishes. Verified member bytes do not mean a valid imported project: native page/block validation and destination authority are still required before any user-facing preview or write is enabled.
+
+ZIP entries use only stored or Deflate compression and have no archive/member comments, encryption or special file types. Open the package read-only with consistency checking from a size-bounded real upload in the future adapter. The inspector limits total compressed member bytes to 17 MiB and checks the 16 MiB uncompressed ceiling before opening member streams. It reads bounded in-memory chunks and never extracts to a path.
 
 ## Version 1 inventory
 

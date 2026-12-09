@@ -308,7 +308,8 @@ final class WebsiteMedia
         return null;
     }
 
-    private static function imageMime(string $bytes): string
+    /** Verify native image bytes with both MIME detection and parsed dimensions. */
+    public static function imageMime(string $bytes): string
     {
         if ($bytes === '' || strlen($bytes) > self::MAX_BYTES) {
             throw new DomainException('Choose an image up to 2 MB.');
