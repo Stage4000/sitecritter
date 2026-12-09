@@ -118,6 +118,10 @@ $connectionShowObservation = static function (array $observation, bool $detail =
         <section class="connection-panel" aria-labelledby="connection-latest-heading">
             <h2 id="connection-latest-heading">Latest recorded check</h2>
             <?php $connectionShowObservation($connectionLatest); ?>
+            <?php if (($connectionWorkspace['openAddress'] ?? null) !== null): ?>
+                <p class="connection-muted">The saved check passed for this address. Opening the website visits it in your browser; it does not run another check or prove overall launch readiness.</p>
+                <p><a class="btn btn-outline-primary" href="<?= e($connectionWorkspace['openAddress']) ?>" target="_blank" rel="noopener noreferrer">Open checked website (new tab)</a></p>
+            <?php endif; ?>
             <?php $comparison = $connectionWorkspace['comparison'] ?? null; ?>
             <?php if ($comparison !== null): ?>
                 <?php $comparisonSelected = !empty($connectionWorkspace['comparisonSelected']); ?>

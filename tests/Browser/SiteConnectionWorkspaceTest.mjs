@@ -50,7 +50,7 @@ for(const [width,theme]of [[390,'light'],[1440,'dark']])test(`custom site connec
     const e=await environment(t,width,theme),{page,call,origin,capture,requests}=e;const main=page.getByRole('main');
     await page.goto(origin+path);await main.getByRole('heading',{name:'Website connection',exact:true}).waitFor();
     const prepare=main.getByRole('button',{name:'Prepare verification file',exact:true});assert.ok((await prepare.boundingBox()).y<1000,'Primary first task is reachable near the first phone screen');
-    assert.match(await main.innerText(),/example\.com/);assert.equal((await call({op:'state'})).calls,0);await capture('initial');
+    assert.match(await main.innerText(),/example\.com/);assert.equal(await main.getByRole('link',{name:'Open checked website (new tab)',exact:true}).count(),0);assert.equal((await call({op:'state'})).calls,0);await capture('initial');
     const initialForm=await fields(page,'prepare');await activate(page,prepare);await waitNotice(page,'Verification file prepared.');
     const downloadLink=main.getByRole('link',{name:'Download verification file',exact:true}),downloadPath=await downloadLink.getAttribute('href');
     const downloadEvent=page.waitForEvent('download');await activate(page,downloadLink);const download=await downloadEvent,bytes=readFileSync(await download.path());
@@ -60,11 +60,17 @@ for(const [width,theme]of [[390,'light'],[1440,'dark']])test(`custom site connec
     await capture('file-instructions');
     await activate(page,main.getByRole('button',{name:'Run check',exact:true}));await waitNotice(page,'Connection check recorded.');
     const latest=main.getByRole('region',{name:'Latest recorded check',exact:true});await latest.waitFor();assert.equal(await latest.getByText('Passed',{exact:true}).count(),3);
+    const openChecked=latest.getByRole('link',{name:'Open checked website (new tab)',exact:true});
+    assert.equal(await openChecked.getAttribute('href'),'https://example.com/');
+    assert.equal(await openChecked.getAttribute('target'),'_blank');
+    assert.equal(await openChecked.getAttribute('rel'),'noopener noreferrer');
+    await reach(page,openChecked);
+    assert.ok((await openChecked.boundingBox()).height>=44);
     const certificate=latest.getByRole('region',{name:'HTTPS connection',exact:true});
-    assert.equal(await certificate.locator('time[datetime="2027-01-01T12:34:56Z"]').textContent(),'2027-01-01 12:34:56 UTC');
+    assert.equal(await certificate.locator('time[datetime="2031-01-01T12:34:56Z"]').textContent(),'2031-01-01 12:34:56 UTC');
     assert.match(await certificate.innerText(),/Certificate presented at this check expires.*saved observation/);
     assert.equal((await call({op:'state'})).calls,1);assert.equal(await main.getByRole('button',{name:'Run check',exact:true}).isDisabled(),true);await capture('passed-observations');
-    await call({op:'advance',seconds:61});await call({op:'observer',mode:'redirect'});await page.goto(origin+path);await activate(page,main.getByRole('button',{name:'Run check',exact:true}));await waitNotice(page,'Connection check recorded.');await latest.getByText(/Redirects are not followed/).waitFor();assert.equal(await latest.getByRole('link',{name:'Review the primary domain',exact:true}).getAttribute('href'),'/services/10#domains');await capture('redirect-guidance');
+    await call({op:'advance',seconds:61});await call({op:'observer',mode:'redirect'});await page.goto(origin+path);await activate(page,main.getByRole('button',{name:'Run check',exact:true}));await waitNotice(page,'Connection check recorded.');await latest.getByText(/Redirects are not followed/).waitFor();assert.equal(await openChecked.count(),0);assert.equal(await latest.getByRole('link',{name:'Review the primary domain',exact:true}).getAttribute('href'),'/services/10#domains');await capture('redirect-guidance');
     await call({op:'advance',seconds:61});await call({op:'observer',mode:'mismatch'});await page.goto(origin+path);await activate(page,main.getByRole('button',{name:'Run check',exact:true}));await waitNotice(page,'Connection check recorded.');
     // A repeated status notice may still belong to the previous document. Wait
     // for this observation's content before inspecting the new result counts.
@@ -174,7 +180,7 @@ test('Compare an older saved check with the latest result without running anothe
     }
     const regular=latest.getByRole('region',{name:'What changed since the previous check?',exact:true});
     const expiry=regular.getByRole('listitem').filter({hasText:'Observed HTTPS certificate expiry'});
-    assert.deepEqual(await expiry.locator('time').evaluateAll(times=>times.map(time=>time.dateTime)),['2027-01-01T12:34:56Z','2027-02-01T12:34:56Z']);
+    assert.deepEqual(await expiry.locator('time').evaluateAll(times=>times.map(time=>time.dateTime)),['2031-01-01T12:34:56Z','2031-02-01T12:34:56Z']);
     assert.match(await expiry.innerText(),/dates alone do not confirm renewal/);
     assert.doesNotMatch(await regular.innerText(),/No result changed[.]/);
     const history=page.locator('#connection-history');

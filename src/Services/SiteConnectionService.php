@@ -153,12 +153,24 @@ final class SiteConnectionService
             $latest = isset($finished[0]) ? $this->observation($finished[0],$scope['binding'],$head) : null;
             $comparison = $scope['blocked'] === null && $active === null && count($finished) === 2
                 ? $this->compareFinishedChecks($finished[0], $finished[1], $scope['binding'], $head, $now) : null;
+            /** @var mixed $observedExpiry */
+            $observedExpiry = $latest['tlsExpiresAt'] ?? null;
+            // This is only a visit shortcut for the current passing observation. Do not promote
+            // a history record, in-flight check, stale proof or expired observed certificate.
+            $openAddress = $scope['target'] !== null && $scope['blocked'] === null && $active === null
+                && ($challenge['state'] ?? null) === 'active'
+                && ($latest['matchesCurrentTarget'] ?? null) === true && ($latest['isStale'] ?? null) === false
+                && ($latest['hostname'] ?? null) === $scope['target']['hostname'] && ($latest['state'] ?? null) === 'passed'
+                && ($latest['dns']['state'] ?? null) === 'passed' && ($latest['tls']['state'] ?? null) === 'passed'
+                && ($latest['content']['state'] ?? null) === 'passed'
+                && ($observedExpiry === null || (is_string($observedExpiry) && $observedExpiry > $this->utc($now)))
+                ? $scope['target']['httpsUrl'] : null;
             return ['service'=>['id'=>$service,'name'=>$scope['service']['name'],'status'=>$scope['service']['status']],
                 'website'=>$scope['website'],'revision'=>$head === null ? 0 : (int)$head['revision'],
                 'targetBinding'=>$scope['binding'],'target'=>$scope['target'],
                 'canPrepare'=>$scope['blocked']===null,'canCheck'=>$blocked===null,'blockedReason'=>$blocked,
                 'nextCheckAt'=>$next===null ? null : $this->utc($next),'challenge'=>$challenge,'activeCheck'=>$active,
-                'latest'=>$latest,'comparison'=>$comparison,
+                'latest'=>$latest,'comparison'=>$comparison,'openAddress'=>$openAddress,
                 'history'=>$history,'nextBefore'=>$nextBefore,'currentHistory'=>$currentHistory];
         });
     }
