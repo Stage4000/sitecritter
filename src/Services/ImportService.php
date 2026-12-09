@@ -71,7 +71,7 @@ class ImportService
             $insert->execute([
                 'service_id' => $serviceId,
                 'website_id' => $context['website']['id'],
-                'source_type' => 'site.pro',
+                'source_type' => $extension === 'json' ? 'site.pro' : 'file-upload',
                 'original_filename' => $originalName,
                 'storage_path' => $destination,
                 'mime_type' => $mimeType,
@@ -123,6 +123,7 @@ class ImportService
 
     /**
      * @param array<mixed> $job
+     * @psalm-api Invoked by the site_import.process worker registration.
      */
     public function handle(array $job): void
     {
@@ -313,7 +314,7 @@ class ImportService
     }
 
     /**
-     * @return array<mixed>
+     * @return array{pages:list<array{title:string,slug:string,text:string}>,summary:array{detected_format:string,page_count:int},unsupported:list<string>,requires_empty_draft?:bool}
      */
     private function parseImport(string $storagePath, string $originalFilename): array
     {
@@ -328,7 +329,7 @@ class ImportService
     }
 
     /**
-     * @return array<mixed>
+     * @return array{pages:list<array{title:string,slug:string,text:string}>,summary:array{detected_format:string,page_count:int},unsupported:list<string>,requires_empty_draft?:bool}
      */
     private function parseJsonImport(string $storagePath): array
     {
@@ -361,7 +362,7 @@ class ImportService
     }
 
     /**
-     * @return array<mixed>
+     * @return array{pages:list<array{title:string,slug:string,text:string}>,summary:array{detected_format:string,page_count:int},unsupported:list<string>,requires_empty_draft?:bool}
      */
     private function parseHtmlImport(string $storagePath, string $originalFilename): array
     {
@@ -390,7 +391,7 @@ class ImportService
     }
 
     /**
-     * @return array<mixed>
+     * @return array{pages:list<array{title:string,slug:string,text:string}>,summary:array{detected_format:string,page_count:int},unsupported:list<string>,requires_empty_draft?:bool}
      */
     private function parseZipImport(string $storagePath): array
     {
@@ -406,60 +407,82 @@ class ImportService
 
         $pages = [];
         $unsupported = [];
+        $remainingLinkSamples = 12;
 
-        for ($index = 0; $index < $zip->numFiles; $index++) {
-            $name = (string) $zip->getNameIndex($index);
-            $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
-
-            if (!in_array($extension, ['json', 'html', 'htm'], true)) {
-                continue;
+        try {
+            ['entries' => $entries, 'routes' => $routes] = HtmlImportArchive::inspect($zip);
+            if ($routes !== []) {
+                $unsupported[] = 'HTML pages were converted to editable text-first sections. Images, styles, scripts, navigation, forms, blog and store functionality were not imported. Original file URLs (such as /about.html) are not redirects.';
             }
 
-            $content = $zip->getFromIndex($index);
-
-            if (!is_string($content) || $content === '') {
-                continue;
-            }
-
-            if ($extension === 'json') {
-                try {
-                    $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
-                    $pages = array_merge($pages, $this->extractPagesFromData($data));
-                } catch (\JsonException) {
-                    $unsupported[] = 'Skipped invalid JSON inside ZIP: ' . $name;
+            foreach ($entries as $entry) {
+                if ($entry['extension'] === 'json' && $routes !== []) {
+                    // HTML exports may ship configuration or application data. It is not a Builder page.
+                    continue;
                 }
 
-                continue;
+                $content = $zip->getFromIndex($entry['index'], $entry['size'] + 1);
+                if (!is_string($content) || strlen($content) !== $entry['size'] || $content === '') {
+                    throw new RuntimeException('A ZIP page file was empty or could not be read completely.');
+                }
+
+                if ($entry['extension'] === 'json') {
+                    try {
+                        $pages = array_merge($pages, $this->extractPagesFromData(json_decode($content, true, 512, JSON_THROW_ON_ERROR)));
+                        if (count($pages) > 100) {
+                            throw new RuntimeException('A ZIP can import up to 100 Builder pages.');
+                        }
+                    } catch (\JsonException) {
+                        $unsupported[] = 'Skipped an invalid JSON file inside the ZIP.';
+                    }
+                    continue;
+                }
+
+                $slug = $routes[$entry['index']];
+                $title = $this->matchPattern('/<title>(.*?)<\/title>/is', $content);
+                if ($title === null || $title === '') {
+                    $title = pathinfo($entry['name'], PATHINFO_FILENAME);
+                }
+                $body = $this->matchPattern('/<body[^>]*>(.*)<\/body>/is', $content);
+                if ($body === null || $body === '') {
+                    $body = $content;
+                }
+                $body = preg_replace('~<(script|style)\b[^>]*>.*?</\1\s*>~is', ' ', $body) ?? $body;
+                $pages[] = [
+                    'title' => $this->cleanText($title) ?: 'Imported page',
+                    'slug' => $slug,
+                    'text' => trim(strip_tags(html_entity_decode($body, ENT_QUOTES | ENT_HTML5, 'UTF-8'))),
+                ];
+
+                $links = HtmlImportArchive::linkReviewSamples($body, $remainingLinkSamples);
+                if ($links !== []) {
+                    $unsupported[] = 'Original local links to review on ' . $slug . ': ' . implode(', ', $links);
+                    $remainingLinkSamples -= count($links);
+                }
             }
-
-            $title = $this->matchPattern('/<title>(.*?)<\/title>/is', $content) ?: pathinfo($name, PATHINFO_FILENAME);
-            $bodyHtml = $this->matchPattern('/<body[^>]*>(.*)<\/body>/is', $content) ?: $content;
-            $text = trim(strip_tags(html_entity_decode($bodyHtml, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
-            $pages[] = [
-                'title' => $this->cleanText($title) ?: 'Imported page',
-                'slug' => '/' . trim(pathinfo($name, PATHINFO_FILENAME), '/'),
-                'text' => $text,
-            ];
+        } finally {
+            $zip->close();
         }
-
-        $zip->close();
 
         if (!$pages) {
             throw new RuntimeException('No importable pages were found inside the ZIP archive.');
         }
 
+        $pages = $routes === [] ? $this->deduplicatePages($pages) : $pages;
+
         return [
-            'pages' => $this->deduplicatePages($pages),
+            'pages' => $pages,
             'summary' => [
                 'detected_format' => 'zip',
                 'page_count' => count($pages),
             ],
+            'requires_empty_draft' => $routes !== [],
             'unsupported' => $unsupported,
         ];
     }
 
     /**
-     * @return array<mixed>
+     * @return list<array{title:string,slug:string,text:string}>
      */
     private function extractPagesFromData(mixed $data): array
     {
@@ -500,7 +523,7 @@ class ImportService
     }
 
     /**
-     * @return array<mixed>
+     * @return array{title:string,slug:string,text:string}|null
      */
     private function mapPageNode(mixed $node): ?array
     {
@@ -524,8 +547,8 @@ class ImportService
     }
 
     /**
-     * @param array<mixed> $pages
-     * @return array<mixed>
+     * @param list<array{title:string,slug:string,text:string}> $pages
+     * @return list<array{title:string,slug:string,text:string}>
      */
     private function deduplicatePages(array $pages): array
     {
@@ -533,7 +556,7 @@ class ImportService
         $seen = [];
 
         foreach ($pages as $page) {
-            $slug = trim((string) ($page['slug'] ?? '/'));
+            $slug = trim($page['slug']);
             $slug = $slug === '' ? '/' : $slug;
 
             if (isset($seen[$slug])) {
@@ -553,25 +576,46 @@ class ImportService
     }
 
     /**
-     * @param array<mixed> $parsed
+     * @param array{pages?:list<array{title?:string,slug?:string,text?:string}>,summary?:array{detected_format:string,page_count:int},unsupported?:list<string>,requires_empty_draft?:bool} $parsed
      * @return array<mixed>
      */
     private function applyImport(int $websiteId, array $parsed): array
     {
         $pages = $parsed['pages'] ?? [];
         $unsupported = $parsed['unsupported'] ?? [];
+        $requiresEmptyDraft = $parsed['requires_empty_draft'] ?? false;
 
         if (!$pages) {
             throw new RuntimeException('Import parser did not produce any pages.');
         }
-        $this->app->managedContentPaths()->assertWebsiteReplacement($websiteId, $pages);
-
         $pdo = $this->app->db()->pdo();
         $pdo->beginTransaction();
 
         try {
-            $deletePages = $pdo->prepare('DELETE FROM website_pages WHERE website_id = :website_id');
-            $deletePages->execute(['website_id' => $websiteId]);
+            if ($requiresEmptyDraft) {
+                // Serialize against another import or a draft editor creating the first page.
+                if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                    $lock = $pdo->prepare('UPDATE websites SET id = id WHERE id = ?');
+                    $lock->execute([$websiteId]);
+                }
+                $suffix = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+                $website = $pdo->prepare('SELECT publish_status FROM websites WHERE id = ?' . $suffix);
+                $website->execute([$websiteId]);
+
+                if ($website->fetchColumn() !== 'draft') {
+                    throw new RuntimeException('Import an HTML ZIP into an unpublished Builder website.');
+                }
+                $page = $pdo->prepare('SELECT id FROM website_pages WHERE website_id = ? LIMIT 1');
+                $page->execute([$websiteId]);
+                if ($page->fetchColumn() !== false) {
+                    throw new RuntimeException('Import an HTML ZIP into an empty Builder website. No existing pages were replaced.');
+                }
+            }
+            $this->app->managedContentPaths()->assertWebsiteReplacement($websiteId, $pages);
+            if (!$requiresEmptyDraft) {
+                $deletePages = $pdo->prepare('DELETE FROM website_pages WHERE website_id = :website_id');
+                $deletePages->execute(['website_id' => $websiteId]);
+            }
 
             $insertPage = $pdo->prepare(
                 'INSERT INTO website_pages
@@ -589,9 +633,9 @@ class ImportService
                  WHERE id = :id'
             );
 
-            foreach ($pages as $index => $page) {
-                $title = $this->cleanText((string) ($page['title'] ?? 'Imported page')) ?: 'Imported page';
-                $slug = trim((string) ($page['slug'] ?? '/'));
+            foreach ($pages as $page) {
+                $title = $this->cleanText($page['title'] ?? 'Imported page') ?: 'Imported page';
+                $slug = trim($page['slug'] ?? '/');
                 $slug = $slug === '' ? '/' : '/' . trim($slug, '/');
 
                 $insertPage->execute([
@@ -600,11 +644,11 @@ class ImportService
                     'slug' => $slug === '//' ? '/' : $slug,
                     'seo_title' => $title,
                     'seo_description' => 'Imported from a previous site export.',
-                    'is_homepage' => $index === 0 ? 1 : 0,
+                    'is_homepage' => $slug === '/' ? 1 : 0,
                 ]);
 
                 $pageId = (int) $pdo->lastInsertId();
-                $schema = $this->buildImportedSchema($title, (string) ($page['text'] ?? ''));
+                $schema = $this->buildImportedSchema($title, $page['text'] ?? '');
 
                 $insertRevision->execute([
                     'page_id' => $pageId,
@@ -630,7 +674,7 @@ class ImportService
             'imported_pages' => count($pages),
             'imported_assets' => 0,
             'imported_successfully' => array_map(
-                static fn (array $page): string => (string) ($page['title'] ?? 'Imported page'),
+                static fn (array $page): string => $page['title'] ?? 'Imported page',
                 $pages
             ),
             'partially_imported' => $unsupported ? ['Visual layout was simplified into text-first builder sections.'] : [],
@@ -642,6 +686,7 @@ class ImportService
             ],
         ];
     }
+
 
     /**
      * @return array<mixed>

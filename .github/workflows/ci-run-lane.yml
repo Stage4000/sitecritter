@@ -72,7 +72,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
-          extensions: pdo_mysql, pdo_sqlite
+          extensions: pdo_mysql, pdo_sqlite, zip, dom
           tools: phpstan:2.1.51
 
       - name: Set up PHP
@@ -80,7 +80,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
-          extensions: pdo_mysql, pdo_sqlite
+          extensions: pdo_mysql, pdo_sqlite, zip, dom
           tools: phpstan:2.1.51
 
       - name: Verify authenticated MariaDB fixture readiness

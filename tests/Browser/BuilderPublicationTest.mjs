@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn, execFileSync} from 'node:child_process';
 import {once} from 'node:events';
+import {createServer} from 'node:http';
 import {readFileSync,mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createInterface} from 'node:readline';
@@ -18,6 +19,75 @@ function bridge(t){
  t.after(async()=>{php.stdin.end();const[code]=await done;assert.equal(code,0,stderr);});
  return input=>{const response=pending.then(async()=>{php.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value);});pending=response.catch(()=>{});return response;};
 }
+test('customer static ZIP link returns the archive and bundled pages render offline', async t => {
+    const staticFixture = fileURLToPath(new URL('./builder-published-zip-fixture.php', import.meta.url));
+    const php = process.env.PHP_BINARY || 'php';
+    const data = JSON.parse(execFileSync(php, [staticFixture], { encoding: 'utf8' }));
+    assert.equal(data.download.status, 200);
+    const privateBrowser = await chromium.launch({
+        executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium',
+        args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--disable-background-networking'],
+    });
+    const context = await privateBrowser.newContext({ viewport: { width: 320, height: 900 }, javaScriptEnabled: false, acceptDownloads: true });
+    t.after(async () => { await context.close(); await privateBrowser.close(); });
+    const builder = '/services/10/builder';
+    const outside = [];
+    let entries;
+    const serve = async handler => {
+        const server = createServer(handler);
+        server.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        t.after(() => { server.closeAllConnections(); server.close(); });
+        return 'http://127.0.0.1:' + server.address().port;
+    };
+    const panel = await serve((request, response) => {
+        if (request.url === builder) {
+            response.writeHead(data.page.status, { 'Content-Type': 'text/html' }).end(data.page.body);
+        } else if (request.url === builder + '/published-zip') {
+            response.writeHead(data.download.status, data.download.headers).end(Buffer.from(data.download.body, 'base64'));
+        } else if (request.url === '/assets/app.css') {
+            response.writeHead(200, { 'Content-Type': 'text/css' }).end(styles);
+        } else {
+            response.writeHead(404).end();
+        }
+    });
+    const offline = await serve((request, response) => {
+        const path = request.url.slice(1) + (request.url.endsWith('/') ? 'index.html' : '');
+        if (!entries?.[path]) {
+            if (request.url !== '/favicon.ico') outside.push(path);
+            response.writeHead(404).end();
+            return;
+        }
+        response.writeHead(200, { 'Content-Type': path.endsWith('.webp') ? 'image/webp' : 'text/html' })
+            .end(Buffer.from(entries[path], 'base64'));
+    });
+    let browsingOffline = false;
+    context.on('request', request => {
+        if (browsingOffline && new URL(request.url()).origin !== offline) outside.push(request.url());
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    await page.goto(panel + builder);
+    await page.locator('#builder-tools').press('Enter');
+    const link = page.getByRole('link', { name: 'Download published website (ZIP)', exact: true });
+    await link.focus();
+    assert.equal(await link.evaluate(node => node === document.activeElement), true);
+    const href = await link.getAttribute('href');
+    assert.equal(href, builder + '/published-zip');
+    const response = await context.request.get(new URL(href, panel).href);
+    assert.equal(response.status(), 200);
+    assert.match(response.headers()['content-disposition'], /sitecritter-published-[a-f0-9]{12}\.zip/);
+    const zip = await response.body();
+    entries = JSON.parse(execFileSync(php, [staticFixture, '--read'], { encoding: 'utf8', input: zip.toString('base64') }));
+    browsingOffline = true;
+    await page.goto(offline + '/');
+    await page.getByRole('link', { name: 'Contact', exact: true }).press('Enter');
+    await page.waitForURL(offline + '/contact/');
+    await page.getByText('Contact the synthetic team.').waitFor();
+    const image = page.getByRole('img', { name: 'Fixture mascot' });
+    assert.ok(await image.evaluate(node => node.complete && node.naturalWidth > 0));
+    assert.deepEqual(outside, [], 'The static fixture must not depend on the platform or remote media.');
+});
 for(const width of [390,1440]) test(`owner rename remove revert publish rollback keyboard workflow ${width}px`,async t=>{
  const call=bridge(t),ctx=await browser.newContext({viewport:{width,height:950},reducedMotion:'reduce'});t.after(()=>ctx.close());const results=[],unexpected=[];
  const host='site.customer-1.invalid', publicOrigin='https://'+host;

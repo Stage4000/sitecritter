@@ -175,8 +175,12 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     assert.equal(await status.textContent(),'Showing restore request #6 on backup #38.');
     assert.equal(await page.locator('#backup-record-38').count(),1);
     assert.equal(await page.locator('#backup-record-41').count(),0);
-    await page.getByRole('link',{name:'Jump to matching request',exact:true}).press('Enter');
-    await page.waitForURL(url=>url.hash==='#restore-request-6');
+    const jumpToMatch=page.getByRole('link',{name:'Jump to matching request',exact:true});
+    assert.equal(await jumpToMatch.getAttribute('href'),'#restore-request-6');
+    await Promise.all([
+        page.waitForURL(url=>url.hash==='#restore-request-6',{waitUntil:'commit'}),
+        jumpToMatch.press('Enter'),
+    ]);
     await page.locator('#restore-request-6:focus').waitFor({state:'visible'});
     await recoveryInput.fill('8');
     await Promise.all([
@@ -200,6 +204,9 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
             page.waitForURL(origin+'/services/10?backup_reference='+encoded+'#backup-history',{waitUntil:'commit'}),
             field.press('Enter'),
         ]);
+        // After document commit Chromium may still be focusing the native hash target.
+        // Wait before sending any subsequent keypress to another control.
+        await page.locator('#backup-history:focus').waitFor({state:'attached'});
     };
     await submitReference('#0042','%230042');
     assert.equal(await status.textContent(),'Showing backup #42 for this service.');
@@ -210,8 +217,12 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     assert.notEqual(await backupNote.getAttribute('download'),null);
     assert.equal(await page.locator('#backup-record-41').count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    await page.getByRole('link',{name:'View restore request #7',exact:true}).press('Enter');
-    await page.waitForURL(origin+'/services/10?backup_reference=%230042#restore-request-7');
+    const jumpToRestore=page.getByRole('link',{name:'View restore request #7',exact:true});
+    assert.equal(await jumpToRestore.getAttribute('href'),'#restore-request-7');
+    await Promise.all([
+        page.waitForURL(origin+'/services/10?backup_reference=%230042#restore-request-7',{waitUntil:'commit'}),
+        jumpToRestore.press('Enter'),
+    ]);
     await page.locator('#restore-request-7:focus').waitFor({state:'visible'});
     const exactRestore=page.getByRole('region',{name:'Restore request #7',exact:true});
     assert.match(await exactRestore.innerText(),/on backup #41, outside the current filter/);
@@ -312,8 +323,19 @@ for (const width of [320, 1280]) {
         await page.locator('#backup-record-41:focus').waitFor({state:'visible'});
         assert.equal(await records.count(),1);
         await page.goto(origin+'/services/10#backup-history');
-        await filters.getByLabel('Backup status').selectOption('restore-request');
-        await Promise.all([page.waitForURL('**/services/10?backup_status=restore-request#backup-history'), filters.getByRole('button',{name:'Filter backups'}).press('Enter')]);
+        // The browser can apply the hash focus after the document begins
+        // rendering. Wait for that focus before the next keyboard submission.
+        await page.locator('#backup-history:focus').waitFor({state:'visible'});
+        const restoreStatus = filters.getByLabel('Backup status');
+        await restoreStatus.selectOption('restore-request');
+        assert.equal(await restoreStatus.inputValue(),'restore-request');
+        const submitRestoreFilter = filters.getByRole('button',{name:'Filter backups'});
+        await submitRestoreFilter.focus();
+        await submitRestoreFilter.and(page.locator(':focus')).waitFor({state:'visible'});
+        await Promise.all([
+            page.waitForURL('**/services/10?backup_status=restore-request#backup-history',{waitUntil:'commit'}),
+            page.keyboard.press('Enter'),
+        ]);
         await page.getByText('2 of 23 saved backups have a saved restore request.').waitFor({state:'visible'});
         assert.deepEqual(await records.evaluateAll(rows => rows.map(row => row.id)), ['backup-record-41','backup-record-38']);
         assert.equal(await page.locator('#restore-request-8').count(), 0);

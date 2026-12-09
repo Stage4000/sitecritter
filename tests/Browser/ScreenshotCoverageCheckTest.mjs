@@ -50,6 +50,7 @@ test('Inventory-only report explicitly records zero captures and refuses overwri
         assert.deepEqual(report.exclusions.filter(r => r.status === 'excluded-binary-download').map(r => r.route).sort(), [
             '/my-access/{portalKey}/downloads/{assetId}',
             '/my-access/{portalKey}/pages/{pageId}/attachments/{generation}',
+            '/services/{id}/builder/published-zip',
         ]);
         assert.notEqual(run(directory).status, 0);assert.equal(readFileSync(join(directory, 'coverage.json'), 'utf8'), before);
     } finally { rmSync(directory, { recursive: true, force: true }); }
