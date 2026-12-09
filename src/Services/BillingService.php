@@ -12,6 +12,7 @@ use RuntimeException;
 
 class BillingService
 {
+    /** @var string */
     private const STANDARD_RENEWALS = <<<'SQL'
         SELECT sub.*, s.name AS service_name, s.status AS service_status,
                p.name AS product_name, pl.name AS plan_name
