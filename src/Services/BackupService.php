@@ -318,10 +318,13 @@ class BackupService
                     throw new \DomainException('The administrator linked to this repair request changed.');
                 }
                 [$backup, $summary, $releaseId] = $this->checkedRestoreBackup($serviceId, $backupId, $lock);
-                if (!is_file($backup['storage_path'])) {
+                $path = BackupSnapshotIntegrity::resolveSavedPath(
+                    (string) $this->app->config('paths.backups'), $serviceId, $backupId, $backup['storage_path']
+                );
+                if ($path === null) {
                     throw new \DomainException('The checked release backup file is unavailable.');
                 }
-                $bytes = BackupSnapshotIntegrity::read($backup['storage_path'], $summary['integrity'], self::MAX_CHECKED_SNAPSHOT_BYTES);
+                $bytes = BackupSnapshotIntegrity::read($path, $summary['integrity'], self::MAX_CHECKED_SNAPSHOT_BYTES);
                 $snapshot = json_decode($bytes, true, 512, JSON_THROW_ON_ERROR);
                 if (!is_array($snapshot) || ($snapshot['checked_release']['id'] ?? null) !== $releaseId) {
                     throw new \DomainException('The checked release backup does not match its saved record.');
@@ -630,10 +633,8 @@ class BackupService
             return;
         }
         $claims = new RestoreExecutionClaims($this->app);
-        $execution = $claims->claim(
-            (int) ($payload['backup_restore_id'] ?? 0),
-            (int) ($payload['backup_id'] ?? 0)
-        );
+        $backupId = (int) ($payload['backup_id'] ?? 0);
+        $execution = $claims->claim((int) ($payload['backup_restore_id'] ?? 0), $backupId);
         if ($execution === null) {
             return;
         }
@@ -641,13 +642,16 @@ class BackupService
         $serviceId = (int) $backup['service_id'];
 
         try {
-            if (!is_file((string) $backup['storage_path'])) {
+            $path = BackupSnapshotIntegrity::resolveSavedPath(
+                (string) $this->app->config('paths.backups'), $serviceId, $backupId, $backup['storage_path']
+            );
+            if ($path === null) {
                 throw new RuntimeException('Backup snapshot file could not be found.');
             }
 
             $summary = json_decode((string) ($backup['content_summary_json'] ?? ''), true);
             $payload = BackupSnapshotIntegrity::read(
-                (string) $backup['storage_path'],
+                $path,
                 is_array($summary) ? ($summary['integrity'] ?? null) : null
             );
             $snapshot = json_decode($payload, true, 512, JSON_THROW_ON_ERROR);
