@@ -65,6 +65,27 @@ $tests = [
             test_assert_true(!file_exists($root . '/service-1/public/about'));
         });
     },
+    'Restore rejects ambiguous address aliases and duplicate homepages before creating output' => static function (): void {
+        restore_fixture(static function ($root, $snapshot): void {
+            $home=$snapshot['website']['site_path'].'/index.html';
+            file_put_contents($home, 'Keep current homepage');
+            foreach ([
+                [[['slug'=>'/team'],['slug'=>'/team']], 'same website address'],
+                [[['slug'=>'/team'],['slug'=>'/team/']], 'same website address'],
+                [[['slug'=>'/About/Team/'],['slug'=>'/about/team']], 'same website address'],
+                [[['slug'=>'/'],['slug'=>'/']], 'same website address'],
+                [[['slug'=>'/','is_homepage'=>true],['slug'=>'/team','is_homepage'=>'1']], 'more than one homepage'],
+            ] as [$pages,$expected]) {
+                $snapshot['website']['pages']=$pages;
+                reject_restore($root,$snapshot,$expected);
+                test_assert_same('Keep current homepage',file_get_contents($home));
+                test_assert_true(!file_exists($snapshot['website']['site_path'].'/team'));
+            }
+            $snapshot['website']['pages'] = [['slug'=>'/','is_homepage'=>1],['slug'=>'/about/'],['slug'=>'/about/team'],['slug'=>'/team','is_homepage'=>'0']];
+            test_assert_same($snapshot['website']['site_path'],(new BackupRestorePolicy())->sitePath(1,$snapshot,$root));
+            test_assert_same('Keep current homepage',file_get_contents($home));
+        });
+    },
     'Restore rejects another service snapshot before database or file mutations' => static function (): void {
         restore_fixture(static function ($root, $snapshot): void {
             $snapshot['service']['id'] = 2;

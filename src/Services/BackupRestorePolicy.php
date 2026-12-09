@@ -38,10 +38,25 @@ class BackupRestorePolicy
         }
         // Even an unpublished snapshot can write a placeholder at the root.
         $this->assertOutput($path . '/index.html');
+        $addresses = [];
+        $hasHomepage = false;
         foreach ($pages as $page) {
             $slug = is_array($page) ? ($page['slug'] ?? null) : null;
             if (!is_string($slug) || ($slug !== '/' && !preg_match('~^/[a-z0-9_-]+(?:/[a-z0-9_-]+)*/?$~iD', $slug))) {
                 throw new RuntimeException('Backup page slug is not a safe website path.');
+            }
+            // The editor's canonical addresses are case-insensitive, and a
+            // trailing slash does not select a different generated index file.
+            $address = strtolower(rtrim($slug, '/'));
+            if (isset($addresses[$address])) {
+                throw new RuntimeException('Backup contains more than one page at the same website address.');
+            }
+            $addresses[$address] = true;
+            if (!empty($page['is_homepage'])) {
+                if ($hasHomepage) {
+                    throw new RuntimeException('Backup contains more than one homepage.');
+                }
+                $hasHomepage = true;
             }
             $directory = $path;
             foreach (array_filter(explode('/', trim($slug, '/')), static fn (string $part): bool => $part !== '') as $part) {
