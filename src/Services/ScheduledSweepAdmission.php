@@ -9,7 +9,10 @@ use PDO;
 use RuntimeException;
 use Throwable;
 
-/** Serialize the pending-job check with dispatch across scheduler processes. */
+/**
+ * Serialize the pending-job check with dispatch across scheduler processes.
+ * @psalm-api CLI entry point in bin/schedule.php.
+ */
 final class ScheduledSweepAdmission
 {
     public function __construct(private readonly Application $app)
