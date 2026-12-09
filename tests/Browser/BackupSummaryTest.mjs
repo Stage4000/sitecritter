@@ -1,6 +1,8 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import {createServer} from 'node:http';
+import {once} from 'node:events';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL, fileURLToPath} from 'node:url';
@@ -361,3 +363,68 @@ test('completed backup records show comparable page counts without claiming file
     await page.locator('#backup-record-41:focus').waitFor({state:'visible'});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+for (const width of [320,1280]) {
+    test(`manual backup POST returns to the exact queued record at ${width}px`,async t=>{
+        const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false});
+        t.after(()=>context.close());
+        const runFixture=(...args)=>{
+            const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),...args],{encoding:'utf8'});
+            assert.equal(php.status,0,php.stderr);assert.equal(php.stderr,'');
+            return php.stdout;
+        };
+        const posts=[];
+        const requests=[];
+        const server=createServer(async (request,response)=>{
+            try {
+                const url=new URL(request.url,'http://127.0.0.1');
+                if (request.method==='POST' && url.pathname==='/services/10/backups') {
+                    const chunks=[];
+                    for await (const chunk of request) chunks.push(chunk);
+                    const receipt=JSON.parse(runFixture('manual-post',posts.length?'repeat':'first',Buffer.concat(chunks).toString('utf8')));
+                    assert.equal(receipt.manualCount,1);
+                    posts.push(receipt);
+                    response.writeHead(302,{Location:receipt.location,'Cache-Control':'no-store'}).end();
+                    return;
+                }
+                if (request.method==='GET' && url.pathname==='/services/10') {
+                    requests.push(url.search);
+                    const reference=url.searchParams.get('backup_reference')||'';
+                    const html=runFixture(reference?'manual-receipt':'paged',reference,'',url.searchParams.get('backup_page')||'',url.searchParams.get('backup_status')||'');
+                    response.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'}).end(html);
+                    return;
+                }
+                if (request.method==='GET' && url.pathname==='/favicon.ico') { response.writeHead(204).end();return; }
+                const asset=assets.get(url.pathname);
+                if (request.method==='GET' && asset) { response.writeHead(200,{'Content-Type':asset[0]}).end(asset[1]);return; }
+                response.writeHead(404).end();
+            } catch (error) {
+                response.writeHead(500,{'Content-Type':'text/plain'}).end(String(error));
+            }
+        });
+        server.listen(0,'127.0.0.1');
+        await once(server,'listening');
+        t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
+        const localOrigin='http://127.0.0.1:'+server.address().port;
+        const first=await context.newPage(),stale=await context.newPage();
+        const startingUrl=localOrigin+'/services/10?backup_status=failed&backup_page=2#backups';
+        await Promise.all([first.goto(startingUrl),stale.goto(startingUrl)]);
+        for (const page of [first,stale]) {
+            const submit=page.getByRole('button',{name:'Back up builder content and settings',exact:true});
+            await submit.focus();
+            await Promise.all([
+                page.waitForURL(localOrigin+'/services/10?backup_reference=42#backup-record-42'),
+                page.keyboard.press('Enter'),
+            ]);
+            await page.locator('#backup-record-42:focus').waitFor({state:'visible'});
+            assert.match(await page.locator('#backup-record-42').innerText(),/Queued/);
+            assert.equal(await page.locator('#backup-record-43').count(),0);
+            assert.equal(await submit.isDisabled(),true);
+            assert.ok(await page.getByText('Showing backup #42 for this service.',{exact:true}).isVisible());
+        }
+        assert.deepEqual(posts.map(x=>x.flashes[0].type),['success','info']);
+        assert.deepEqual(requests.slice(-2),['?backup_reference=42','?backup_reference=42']);
+        assert.match(posts[0].flashes[0].message,/queued, not finished/);
+        assert.match(posts[1].flashes[0].message,/already queued or running/);
+    });
+}

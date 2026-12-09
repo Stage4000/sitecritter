@@ -28,8 +28,15 @@ return [
             $auth->current=['id'=>1,'customer_id'=>1,'roles'=>['customer']];$controller->createBackup($request('20'));test_assert_same('/dashboard',$app->destination);test_assert_same(0,manual_backup_counts($pdo)['backups']);consume_flashes();
             $pdo->exec("CREATE TRIGGER fail_queue BEFORE INSERT ON jobs WHEN NEW.type='backup.create' BEGIN SELECT RAISE(ABORT,'secret internal diagnostic'); END;");
             $controller->createBackup($request());$flashes=consume_flashes();test_assert_same('warning',$flashes[0]['type']);test_assert_true(str_contains($flashes[0]['message'],'could not confirm'));test_assert_true(!str_contains($flashes[0]['message'],'secret'));test_assert_same(0,manual_backup_counts($pdo)['backups']);
-            $pdo->exec('DROP TRIGGER fail_queue');$controller->createBackup($request());test_assert_same('/services/10#backups',$app->destination);$flashes=consume_flashes();test_assert_same('success',$flashes[0]['type']);test_assert_true(str_contains($flashes[0]['message'],'queued, not finished'));test_assert_same(1,manual_backup_counts($pdo)['backups']);
-            $controller->createBackup($request());$flashes=consume_flashes();test_assert_same('info',$flashes[0]['type']);test_assert_same(1,manual_backup_counts($pdo)['backups']);test_assert_same(2,manual_backup_counts($pdo)['jobs']);test_assert_true($auth->refreshes>=14);
+            $pdo->exec('DROP TRIGGER fail_queue');$controller->createBackup($request());test_assert_same('/services/10?backup_reference=1#backup-record-1',$app->destination);$flashes=consume_flashes();test_assert_same('success',$flashes[0]['type']);test_assert_true(str_contains($flashes[0]['message'],'queued, not finished'));test_assert_same(1,manual_backup_counts($pdo)['backups']);
+            // New history and another tenant's job cannot replace the active manual reference.
+            $real->backups()->queueManualBackupForCustomer(2,20,2);
+            $pdo->exec("INSERT INTO backups(service_id,backup_type,status,created_at) VALUES(10,'daily','completed',NOW())");
+            $beforeRepeat = manual_backup_counts($pdo);
+            $controller->createBackup($request());
+            test_assert_same('/services/10?backup_reference=1#backup-record-1',$app->destination);
+            $flashes=consume_flashes();test_assert_same('info',$flashes[0]['type']);
+            test_assert_same($beforeRepeat,manual_backup_counts($pdo));test_assert_true($auth->refreshes>=14);
         } finally {$_SESSION=$old;}
     },
     'Backup status help keeps request controls, progress and scope visible when closed' => static function (): void {
