@@ -2,7 +2,12 @@
 /** @var \App\Services\StatisticsPeriod $period */
 $number = static fn($value): string => $value === null ? '—' : number_format($value);
 $compare = static function ($current, $previous): string {
-    if ($current === null || $previous === null) { return 'Previous period unavailable'; }
+    if ($current === null) {
+        return $previous === null
+            ? 'Neither period has a verified total for comparison'
+            : 'Selected period unavailable; previous total is available';
+    }
+    if ($previous === null) { return 'Previous period unavailable'; }
     if ($current === $previous) { return $current === 0 ? 'No change from zero' : 'No change vs previous period'; }
     $difference = $current - $previous;
     $direction = $difference > 0 ? 'more' : 'fewer';

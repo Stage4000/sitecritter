@@ -52,7 +52,7 @@ async function assertTextContrast(page, root, state, evidence) {
     }
 }
 
-for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
+for (const [width,colorScheme] of [[320,'dark'],[390,'light'],[1280,'dark']]) {
     test(`Custom hosting discovers Statistics without a Builder record at ${width}px in ${colorScheme}`, async t => {
         const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN || '/usr/bin/chromium'});
         t.after(()=>browser.close());
@@ -140,6 +140,10 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02');
         assert.equal(await page.locator('#statistics-status').textContent(),'Historical saved totals');
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
+        const summaryComparison=page.locator('.stats-cards .stats-card p:first-of-type');
+        const unavailableBoth='Neither period has a verified total for comparison';
+        const unavailableSelected='Selected period unavailable; previous total is available';
+        assert.deepEqual(await summaryComparison.allTextContents(),Array(2).fill('Previous period unavailable'));
         const visitorChart=page.getByRole('region',{name:'Estimated visitors by day',exact:true});
         await activate(page.getByRole('link',{name:'See the daily visitor chart',exact:true}),url=>url.hash==='#statistics-estimated-visitors');
         assert.equal(await visitorChart.evaluate(el=>document.activeElement===el),true);
@@ -177,6 +181,7 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         assert.equal(await page.getByRole('link',{name:'Download daily totals (CSV)',exact:true}).count(),0);
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        assert.deepEqual(await summaryComparison.allTextContents(),Array(2).fill(unavailableBoth));
         const completeRange = page.getByRole('link',{name:/^Show complete dates:/});
         assert.equal(await completeRange.count(),0);
         await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-09-30&end=2026-10-03');
@@ -197,6 +202,16 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         assert.ok((await earlier.boundingBox()).height>=44);
         await activate(earlier,completeUrl);
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
+        for(const [kind,expected] of [['saved-pilot',['12','18']],['saved-prior-zero',['0','0']]]) {
+            fixture=kind;
+            await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-03&end=2026-10-03');
+            assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
+            assert.deepEqual(await summaryComparison.allTextContents(),Array(2).fill(unavailableSelected));
+            assert.equal(await page.locator('#statistics-paired-days,#statistics-visitor-comparison').count(),0);
+            await assertTextContrast(page,'#statistics',kind+'-selected-unavailable',contrastEvidence);
+            await activate(page.getByRole('link',{name:'Previous period',exact:true}),url=>url.searchParams.get('start')==='2026-10-02'&&url.searchParams.get('end')==='2026-10-02');
+            assert.deepEqual(await page.locator('.stats-value').allTextContents(),expected);
+        }
         fixture='saved-compare';
         await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-03');
         const gaps=page.locator('details').filter({has:page.getByText('See dates without verified totals',{exact:true})});
@@ -420,7 +435,7 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
         for (const [scenario, expected] of [
             ['tiny-change', ['1 more vs previous period (less than 0.1% increase)', '10 fewer vs previous period (1% decrease)']],
             ['zero-baseline', ['2 more vs previous period (which was zero)', 'No change vs previous period']],
-            ['unavailable', ['Previous period unavailable', 'Previous period unavailable']],
+            ['unavailable', ['Neither period has a verified total for comparison', 'Neither period has a verified total for comparison']],
         ]) {
             mode=scenario;
             await page.goto('https://statistics.example.test/services/10/statistics');
