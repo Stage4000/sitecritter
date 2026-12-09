@@ -21,7 +21,7 @@ async function environment(t,options={}){
  for(const name of ['src','views'])cpSync(join(root,name),join(directory,name),{recursive:true});mkdirSync(join(directory,'bootstrap'));mkdirSync(join(directory,'public'));
  cpSync(join(root,'public/support'),join(directory,'public/support'),{recursive:true});cpSync(join(root,'public/assets'),join(directory,'public/assets'),{recursive:true});cpSync(join(root,'public/support-api.php'),join(directory,'public/support-api.php'));
  const cert=spawnSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-subj','/CN=localhost','-days','1','-keyout',join(directory,'key.pem'),'-out',join(directory,'cert.pem')],{encoding:'utf8'});assert.equal(cert.status,0,cert.stderr);
- const backend=await port();const proxy=https.createServer({key:readFileSync(join(directory,'key.pem')),cert:readFileSync(join(directory,'cert.pem'))},(req,res)=>{const upstream=http.request({hostname:'127.0.0.1',port:backend,path:req.url,method:req.method,headers:req.headers},response=>{res.writeHead(response.statusCode,response.headers);response.pipe(res);});upstream.on('error',()=>{res.writeHead(502);res.end();});req.pipe(upstream);});proxy.listen(0,'127.0.0.1');await once(proxy,'listening');const origin='https://localhost:'+proxy.address().port;
+ let backend;const proxy=https.createServer({key:readFileSync(join(directory,'key.pem')),cert:readFileSync(join(directory,'cert.pem'))},(req,res)=>{const upstream=http.request({hostname:'127.0.0.1',port:backend,path:req.url,method:req.method,headers:req.headers},response=>{res.writeHead(response.statusCode,response.headers);response.pipe(res);});upstream.on('error',()=>{res.writeHead(502);res.end();});req.pipe(upstream);});proxy.listen(0,'127.0.0.1');await once(proxy,'listening');const origin='https://localhost:'+proxy.address().port;
  run([join(root,'tests/Fixtures/SupportBrowser.php'),directory,'seed',origin]);
  const sql=query=>run(['-r',`$db=new PDO('sqlite:'+${JSON.stringify(directory+'/fixture.sqlite')});$db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);$db->exec(${JSON.stringify(query)});`].map(s=>s.replace("'sqlite:'+","'sqlite:'.")));
  sql("CREATE TABLE customers(id INTEGER PRIMARY KEY,name TEXT);INSERT INTO customers VALUES(1,'Client A'),(2,'Client B');CREATE TABLE platform_owner(singleton INTEGER PRIMARY KEY,user_id INTEGER);INSERT INTO platform_owner VALUES(1,3);CREATE TABLE platform_super_admin_grants(user_id INTEGER PRIMARY KEY);UPDATE fixture_actor SET user_id=3;INSERT INTO support_sites VALUES(3,3,'staff-native-000003','SiteCritter requests','"+origin+"',1)");
@@ -41,13 +41,35 @@ async function environment(t,options={}){
  writeFileSync(join(directory,'bootstrap/app.php'),bootstrap);
  writeFileSync(join(directory,'public/router.php'),`<?php if(is_file(__DIR__.parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH)))return false;session_start();$app=require dirname(__DIR__).'/bootstrap/app.php';$app->router()->dispatch(App\\Http\\Request::capture(),$app)->send();`);
  const setup=run(['-r',`$app=require ${JSON.stringify(directory+'/bootstrap/app.php')};$desk=new App\\SupportDesk\\Desk($app->db()->pdo());$client=$desk->start('browser-site-000001','client-creation-0001',str_repeat('a',64),'PRIVATE CUSTOMER WEBSITE','Private client body');$native=$desk->start('staff-native-000003','native-creation-0001',str_repeat('b',64),'Platform account question','A SiteCritter requester needs help.');$db=$app->db()->pdo();$s=$db->prepare('INSERT INTO support_conversations(workspace_id,site_id,requester_hash,requester_expires,creation_key,subject,status,created_at,updated_at) VALUES(3,3,?,?,?,?,?,?,?)');for($i=0;$i<101;$i++)$s->execute([str_repeat('c',64),time()+86400,'staff-paging-'.sprintf('%04d',$i),'Queued request '.$i,'open',time(),time()]);echo json_encode(['native'=>$native['id'],'client'=>$client['id']]);`]);const ids=JSON.parse(setup);
- let stderr='';const child=spawn(php,['-d','opcache.jit=0','-d','opcache.jit_buffer_size=0','-d','display_errors=0','-d','session.save_path='+directory,'-S','127.0.0.1:'+backend,'-t',join(directory,'public'),join(directory,'public/router.php')],{env:{...process.env,SUPPORT_PUBLIC_ORIGIN:origin,SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED:'0',SUPPORT_TRUSTED_DEVICES_ENABLED:'0'},stdio:['ignore','ignore','pipe']});child.stderr.on('data',x=>stderr+=x);const exit=once(child,'exit');
+ const startBackend=()=>{
+  const child=spawn(php,['-d','opcache.jit=0','-d','opcache.jit_buffer_size=0','-d','display_errors=0','-d','session.save_path='+directory,'-S','127.0.0.1:'+backend,'-t',join(directory,'public'),join(directory,'public/router.php')],{env:{...process.env,SUPPORT_PUBLIC_ORIGIN:origin,SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED:'0',SUPPORT_TRUSTED_DEVICES_ENABLED:'0'},stdio:['ignore','ignore','pipe']});
+  const run={child,exit:once(child,'exit'),stderr:''};
+  child.stderr.on('data',chunk=>run.stderr+=chunk);
+  return run;
+ };
+ backend=options.firstBackendPort??await port();
+ let running=startBackend(),bindRetries=0,ready=false;
  const context=await browser.newContext({viewport:{width:options.width||390,height:950},ignoreHTTPSErrors:true,javaScriptEnabled:options.javascript!==false,colorScheme:options.dark?'dark':'light'});
+ t.after(async()=>{await context.close();running.child.kill();await running.exit;proxy.closeAllConnections();await new Promise(r=>proxy.close(r));rmSync(directory,{recursive:true,force:true});assert.doesNotMatch(running.stderr,/PHP (?:Warning|Fatal|Parse|Deprecated)/);});
  await context.route('https://cdn.jsdelivr.net/**',route=>route.fulfill({contentType:'text/css',body:readFileSync(process.env.FORMS_BOOTSTRAP_CSS)}));
- t.after(async()=>{await context.close();child.kill();await exit;proxy.closeAllConnections();await new Promise(r=>proxy.close(r));rmSync(directory,{recursive:true,force:true});assert.doesNotMatch(stderr,/PHP (?:Warning|Fatal|Parse|Deprecated)/);});
- for(let i=0;i<60;i++){try{if((await context.request.get(origin+'/admin/support',{maxRedirects:0})).status()===200)break;}catch{}if(i===59)assert.fail('Private server failed to start: '+stderr);await new Promise(r=>setTimeout(r,50));}
+ for(let attempt=0;attempt<60;attempt++){
+  if(running.child.exitCode!==null||running.child.signalCode!==null){
+   await running.exit;
+   const bindFailure='Failed to listen on 127.0.0.1:'+backend+' (reason: Address already in use)';
+   if(!running.stderr.includes(bindFailure)||bindRetries>=4) assert.fail('Private server exited before readiness: '+running.stderr);
+   bindRetries++;
+   backend=await port();
+   running=startBackend();
+  }
+  // Do not send requests to a port until this PHP child has actually bound it.
+  if(running.stderr.includes('(http://127.0.0.1:'+backend+') started')){
+   try{if((await context.request.get(origin+'/admin/support',{maxRedirects:0,timeout:1000})).status()===200){ready=true;break;}}catch{}
+  }
+  await new Promise(r=>setTimeout(r,50));
+ }
+ assert.ok(ready,'Private server failed to start: '+running.stderr);
  const state=()=>JSON.parse(run(['-r',`$db=new PDO('sqlite:'+${JSON.stringify(directory+'/fixture.sqlite')});echo json_encode(['messages'=>(int)$db->query('SELECT COUNT(*) FROM support_messages')->fetchColumn(),'ticket'=>$db->query('SELECT status,assigned_user_id,version FROM support_conversations WHERE id=${ids.native}')->fetch(PDO::FETCH_ASSOC)]);`.replace("'sqlite:'+","'sqlite:'.")]));
- return {context,origin,ids,sql,state,directory};
+ return {context,origin,ids,sql,state,directory,bindRetries};
 }
 test('staff batch triage stays in-house and clears its selected evidence after staff authority is revoked',{timeout:45000},async t=>{
  const e=await environment(t,{width:390});const page=await e.context.newPage();await page.goto(e.origin+'/admin/support');
@@ -127,7 +149,11 @@ for(const width of [320,390])test(`native help and shortcuts remain usable at ${
 });
 
 test('staff can copy an authorized ticket link without changing the reply or exposing private state', {timeout:60000}, async t=>{
- const e=await environment(t,{width:390});
+ const occupied=net.createServer();
+ occupied.listen(0,'127.0.0.1');await once(occupied,'listening');
+ t.after(()=>new Promise(resolve=>occupied.close(resolve)));
+ const e=await environment(t,{width:390,firstBackendPort:occupied.address().port});
+ assert.equal(e.bindRetries,1);
  await e.context.addInitScript(()=>{
   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{
    if(window.denyTicketClipboard)throw new DOMException('Clipboard denied','NotAllowedError');
