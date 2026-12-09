@@ -142,6 +142,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/forum/threads/{threadId}/report', 'customer/forum-report', 'customer'],
         ['/services/{id}/forum/reports/{reportId}', 'customer/forum-report', 'customer'],
         ['/services/{id}/store/products', 'customer/store-product-list', 'customer'],
+        ['/services/{id}/store/products/sheet-preview', 'customer/store-product-sheet', 'customer'],
         ['/services/{id}/store/products/new', 'customer/store-product-editor', 'customer'],
         ['/services/{id}/store/products/{productId}/preview', 'customer/store-product-preview', 'customer'],
         ['/services/{id}/store/products/{productId}', 'customer/store-product-editor', 'customer'],
@@ -238,6 +239,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
             continue;
         }
         $data = screenshot_workspace_context($view, $route, $base);
+        if ($view === 'customer/store-product-sheet') {
+            $data += ['site'=>['name'=>'Synthetic Store'], 'productsPath'=>'/services/10/store/products',
+                'sheetText'=>'', 'previewing'=>false, 'hasIssues'=>false, 'rows'=>[], 'notice'=>''];
+        }
         if ($view === 'customer/service-detail') {
             $data['service']['events'] = [
                 ['event_type'=>'backup_completed', 'message'=>'Builder content and settings were saved.', 'created_at'=>'2026-12-07 12:00:00'],

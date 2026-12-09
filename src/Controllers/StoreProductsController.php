@@ -26,6 +26,44 @@ final class StoreProductsController
     }
 
     public function index(Request $request): Response { return $this->handle($request, 'list'); }
+    /** @psalm-api Routed from the Store products panel for an in-page, write-free preview. */
+    public function draftSheet(Request $request): Response
+    {
+        $headers = ['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer', 'X-Content-Type-Options'=>'nosniff'];
+        try {
+            $user = $this->app->auth()->refreshUser();
+            if ($user === null) { return $this->app->redirect('/login')->withHeaders($headers); }
+            $roles = (array) ($user['roles'] ?? []);
+            if (!in_array('customer', $roles, true) || in_array('admin', $roles, true) || in_array('support', $roles, true)
+                || $this->app->auth()->inCustomerSupport() || isset($_SESSION['admin_customer_preview'])) {
+                throw new DomainException('Product sheet preview is unavailable for this session.');
+            }
+            $customer = $this->number($user['customer_id'] ?? null, 1);
+            $service = $this->number($request->route('id'), 1);
+            $previewing = $request->method() === 'POST';
+            /** @var mixed $raw */
+            $raw = $previewing ? ($request->bodyInput('sheet') ?? '') : null;
+            if ($previewing) {
+                $token = $request->bodyInput('_csrf');
+                if (!is_string($token) || !\App\Support\CsrfToken::verify($token)) {
+                    return $this->app->render('customer/store-products-unavailable',
+                        ['notice'=>'Your session needs refreshing. No product drafts were saved.'], 419)->withHeaders($headers);
+                }
+            }
+            $result = $this->app->storeProducts()->draftSheetPreview($customer, $service, $raw);
+            $hasIssues = $result['notice'] !== '' || array_filter($result['rows'], static fn (array $row): bool => $row['issue'] !== null) !== [];
+            $retain = is_string($raw) && strlen($raw) <= \App\Services\StoreProductDraftSheet::MAX_BYTES && mb_check_encoding($raw, 'UTF-8');
+            return $this->app->render('customer/store-product-sheet', $result + [
+                'productsPath'=>'/services/' . $service . '/store/products', 'sheetText'=>$retain ? $raw : '',
+                'previewing'=>$previewing, 'hasIssues'=>$hasIssues,
+            ], $hasIssues ? 422 : 200)->withHeaders($headers);
+        } catch (DomainException) {
+            return $this->app->render('customer/store-products-unavailable', [], 404)->withHeaders($headers);
+        } catch (Throwable) {
+            return $this->app->render('customer/store-products-unavailable', [], 503)->withHeaders($headers);
+        }
+    }
+
     public function catalogWorksheet(Request $request): Response
     {
         $headers = ['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer', 'X-Content-Type-Options'=>'nosniff'];

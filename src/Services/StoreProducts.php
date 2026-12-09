@@ -623,6 +623,68 @@ final class StoreProducts
         return $site;
     }
 
+    /**
+     * Review a proposed draft sheet against only this website. Preview performs no writes.
+     * A future creation action must recheck the site and SKUs under the ordinary write lock.
+     * @psalm-api The owner-only product worksheet review calls this.
+     * @return array{site:array<mixed>,rows:list<array{line:int,name:string,sku:string,price:string,description:string,issue:?string}>,notice:string}
+     */
+    public function draftSheetPreview(int $customer, int $service, mixed $raw = null): array
+    {
+        $site = $this->ownedSite($customer, $service);
+        if ($raw === null) {
+            return ['site'=>$site, 'rows'=>[], 'notice'=>''];
+        }
+        try {
+            $cells = StoreProductDraftSheet::parse($raw);
+        } catch (StoreProductValidation $error) {
+            return ['site'=>$site, 'rows'=>[], 'notice'=>$error->getMessage()];
+        }
+
+        $skuUses = [];
+        $rows = [];
+        foreach ($cells as $cell) {
+            $line = $cell['line'];
+            try {
+                $draft = $this->fields($cell + ['available'=>'0']);
+            } catch (DomainException $invalid) {
+                $rows[] = ['line'=>$line, 'name'=>'', 'sku'=>'', 'price'=>'', 'description'=>'', 'issue'=>$invalid->getMessage()];
+                continue;
+            }
+            $skuUses[$draft['sku']] = ($skuUses[$draft['sku']] ?? 0) + 1;
+            $rows[] = ['line'=>$line, 'name'=>$draft['name'], 'sku'=>$draft['sku'], 'price'=>$draft['price'],
+                'description'=>$draft['description'], 'issue'=>null];
+        }
+        $existing = [];
+        if ($skuUses !== []) {
+            $params = ['website'=>(int) $site['id']];
+            $placeholders = [];
+            foreach (array_map('strval', array_keys($skuUses)) as $index => $sku) {
+                $parameter = 'sku' . $index;
+                $placeholders[] = ':' . $parameter;
+                $params[$parameter] = $sku;
+            }
+            $marks = implode(',', $placeholders);
+            foreach (['website_store_products','website_store_variants'] as $table) {
+                foreach ($this->rows("SELECT sku FROM $table WHERE website_id = :website AND UPPER(sku) IN ($marks)", $params) as $taken) {
+                    if (is_string($taken['sku'] ?? null)) {
+                        $existing[strtoupper($taken['sku'])] = true;
+                    }
+                }
+            }
+        }
+        foreach ($rows as &$row) {
+            if ($row['issue'] !== null) { continue; }
+            if (($skuUses[$row['sku']] ?? 0) > 1) {
+                $row['issue'] = 'This SKU appears more than once in the sheet.';
+            } elseif (isset($existing[$row['sku']])) {
+                $row['issue'] = 'A saved product or option in this Store already uses this SKU.';
+            }
+        }
+        unset($row);
+        return ['site'=>$site, 'rows'=>$rows, 'notice'=>''];
+    }
+
     /** @param array<mixed> $input
      * @return array{name:string,sku:string,description:string,price:string,available:int}
      */

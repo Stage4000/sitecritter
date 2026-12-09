@@ -232,6 +232,8 @@ $app->router()->get('/services/{id}/forum/reports/{reportId}', [App\Controllers\
 $app->router()->post('/services/{id}/forum/reports/{reportId}', [App\Controllers\ForumReportController::class, 'report']);
 $app->router()->get('/services/{id}/store/products', [App\Controllers\StoreProductsController::class, 'index']);
 $app->router()->get('/services/{id}/store/products/catalog.csv', [App\Controllers\StoreProductsController::class, 'catalogWorksheet']);
+$app->router()->get('/services/{id}/store/products/sheet-preview', [App\Controllers\StoreProductsController::class, 'draftSheet']);
+$app->router()->post('/services/{id}/store/products/sheet-preview', [App\Controllers\StoreProductsController::class, 'draftSheet']);
 $app->router()->get('/services/{id}/store/publication', [App\Controllers\StoreCatalogPublicationController::class, 'workspace']);
 $app->router()->post('/services/{id}/store/publication', [App\Controllers\StoreCatalogPublicationController::class, 'workspace']);
 $app->router()->get('/services/{id}/store/publication/preview', [App\Controllers\StoreCatalogPublicationController::class, 'preview']);
