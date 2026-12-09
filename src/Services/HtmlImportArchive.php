@@ -1,0 +1,143 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Services;
+
+use DOMDocument;
+use RuntimeException;
+use ZipArchive;
+
+final class HtmlImportArchive
+{
+    /** @var int */
+    private const MAX_ENTRIES = 1000;
+    /** @var int */
+    private const MAX_PAGES = 100;
+    /** @var int */
+    private const MAX_FILE_BYTES = 1048576;
+    /** @var int */
+    private const MAX_TOTAL_BYTES = 8388608;
+
+    /**
+     * @return array{entries: list<array{index:int,name:string,size:int,extension:string}>, routes: array<int,string>}
+     */
+    public static function inspect(ZipArchive $zip): array
+    {
+        if ($zip->numFiles > self::MAX_ENTRIES) {
+            throw new RuntimeException('The ZIP contains more than 1,000 files and folders.');
+        }
+
+        $entries = [];
+        $html = [];
+        $total = 0;
+        for ($index = 0; $index < $zip->numFiles; $index++) {
+            $file = $zip->statIndex($index);
+            if ($file === false) {
+                throw new RuntimeException('Unable to read a ZIP file entry.');
+            }
+
+            $name = $file['name'];
+            if (strlen($name) > 512 || preg_match('~[\\x00-\\x1f\\x7f\\\\\\\\:]|^/|//|(?:^|/)\\.\\.?(?:/|$)~', $name) !== 0) {
+                throw new RuntimeException('The ZIP contains an unsafe file path.');
+            }
+
+            if (str_ends_with($name, '/') || str_starts_with($name, '__MACOSX/')) {
+                continue;
+            }
+            $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+            if (!in_array($extension, ['html', 'htm', 'json'], true)) {
+                continue;
+            }
+
+            $size = $file['size'];
+            $total += $size;
+            if ($size < 0 || $size > self::MAX_FILE_BYTES || $total > self::MAX_TOTAL_BYTES || count($entries) >= self::MAX_PAGES) {
+                throw new RuntimeException('Import up to 100 HTML or JSON files, at 1 MB each and 8 MB total.');
+            }
+            $entries[] = compact('index', 'name', 'size', 'extension');
+
+            if ($extension !== 'json') {
+                $html[$index] = $name;
+            }
+        }
+
+        return ['entries' => $entries, 'routes' => self::routes($html)];
+    }
+
+    /**
+     * @param array<int,string> $html
+     * @return array<int,string>
+     */
+    private static function routes(array $html): array
+    {
+        if ($html === []) {
+            return [];
+        }
+
+        $first = reset($html);
+        $wrapper = explode('/', $first, 2)[0] . '/';
+        $wrapped = true;
+        $wrappedIndex = false;
+        foreach ($html as $name) {
+            $wrapped = $wrapped && str_starts_with($name, $wrapper);
+            $wrappedIndex = $wrappedIndex || preg_match('~^index\\.html?$~iD', substr($name, strlen($wrapper))) === 1;
+        }
+        $prefix = $wrapped && $wrappedIndex ? strlen($wrapper) : 0;
+
+        $routes = [];
+        $seen = [];
+        foreach ($html as $index => $name) {
+            $path = strtolower(substr($name, $prefix));
+            if (preg_match('~^(?:[a-z0-9]+(?:-[a-z0-9]+)*/)*[a-z0-9]+(?:-[a-z0-9]+)*\\.html?$~D', $path) !== 1) {
+                throw new RuntimeException('ZIP page names must use letters, digits, and single hyphens between words.');
+            }
+            $slug = '/' . substr($path, 0, (int) strrpos($path, '.'));
+            $slug = preg_replace('~/index$~D', '', $slug) ?: '/';
+            if (strlen($slug) > 190) {
+                throw new RuntimeException('A ZIP page route exceeds 190 characters.');
+            }
+            if (isset($seen[$slug])) {
+                throw new RuntimeException('More than one ZIP page maps to the same Builder route: ' . $slug);
+            }
+            $routes[$index] = $slug;
+            $seen[$slug] = true;
+        }
+
+        if (!isset($seen['/'])) {
+            throw new RuntimeException('An HTML ZIP needs index.html or index.htm at its root, or inside one common export folder.');
+        }
+
+        return $routes;
+    }
+
+    /** @return list<string> */
+    public static function linkReviewSamples(string $html, int $limit): array
+    {
+        if ($limit <= 0) {
+            return [];
+        }
+
+        $document = new DOMDocument();
+        if (!$document->loadHTML($html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+            return [];
+        }
+
+        $samples = [];
+        foreach ($document->getElementsByTagName('a') as $link) {
+            $href = trim($link->getAttribute('href'));
+            if (str_starts_with($href, '//')) {
+                continue;
+            }
+            $path = explode('#', explode('?', $href, 2)[0], 2)[0];
+            if ($path === '' || strlen($path) > 190 || preg_match('~^[a-zA-Z0-9./_-]+$~D', $path) !== 1) {
+                continue;
+            }
+            $samples[$path] = $path;
+            if (count($samples) >= $limit) {
+                break;
+            }
+        }
+
+        return array_values($samples);
+    }
+}
