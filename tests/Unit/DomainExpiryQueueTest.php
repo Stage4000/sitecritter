@@ -1,0 +1,141 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\DomainExpiryQueue;
+
+function domain_expiry_fixture(bool $moreMissing = false): PDO
+{
+    $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $pdo->exec("CREATE TABLE services (id INTEGER PRIMARY KEY, customer_id INTEGER);
+        INSERT INTO services VALUES (10,1),(20,2);
+        CREATE TABLE domains (id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER, domain_name TEXT,
+            registrar_provider TEXT, registrar_status TEXT, expires_at TEXT, registrar_last_error TEXT);
+        INSERT INTO domains VALUES
+            (1,10,1,'past.example.invalid','namesilo','expired','2026-12-07 20:00:00','PRIVATE REGISTRAR DIAGNOSTIC'),
+            (2,10,1,'window-edge.example.invalid','namesilo','active','2027-01-07 23:59:59',NULL),
+            (3,10,1,'too-far.example.invalid','namesilo','active','2027-01-08 00:00:00',NULL),
+            (4,10,2,'foreign-binding.example.invalid','namesilo','active','2026-12-15 00:00:00',NULL),
+            (5,10,1,'no-provider.example.invalid','','active','2026-12-15 00:00:00',NULL),
+            (6,10,1,'unconfirmed.example.invalid','namesilo','pending','2026-12-15 00:00:00',NULL),
+            (7,10,1,'invalid-date.example.invalid','namesilo','active','0000-00-00 00:00:00',NULL),
+            (8,10,1,'missing-date.example.invalid','namesilo','active',NULL,NULL)");
+    $insert = $pdo->prepare("INSERT INTO domains VALUES (?,20,2,?,'namesilo','active','2026-12-07 21:00:00',NULL)");
+    foreach (range(10,39) as $id) {
+        $insert->execute([$id,'sample-'.$id.'.example.invalid']);
+    }
+    if ($moreMissing) {
+        $insert = $pdo->prepare("INSERT INTO domains VALUES (?,20,2,?,'namesilo','active',NULL,NULL)");
+        foreach (range(40,69) as $id) {
+            $insert->execute([$id, 'missing-' . $id . '.example.invalid']);
+        }
+        $pdo->exec("INSERT INTO domains VALUES
+            (70,10,2,'foreign-missing.example.invalid','namesilo','active',NULL,NULL),
+            (71,10,1,'external-missing.example.invalid','','active',NULL,NULL),
+            (72,10,1,'pending-missing.example.invalid','namesilo','pending',NULL,NULL)");
+    }
+    $pdo->exec('PRAGMA query_only=ON');
+    return $pdo;
+}
+
+return [
+    'Domain expiry queue and metric match, week-boundary, stable pagination, ownership and error projection' => static function (): void {
+        $pdo = domain_expiry_fixture();
+        $now = new DateTimeImmutable('2026-12-07T17:00:00-08:00');
+        $first = DomainExpiryQueue::listing($pdo, $now, 1);
+        $last = DomainExpiryQueue::listing($pdo, $now, 999);
+        test_assert_same(32, DomainExpiryQueue::count($pdo, $now));
+        test_assert_same(32,$first['total']);
+        test_assert_same(2,$first['lastPage']);
+        test_assert_same([1, ...range(10,38)],array_column($first['records'],'id'));
+        test_assert_same(2,$last['page']);
+        test_assert_same([39,2],array_column($last['records'],'id'));
+        test_assert_same(['id'=>1,'serviceId'=>10,'name'=>'past.example.invalid','date'=>'2026-12-07',
+            'past'=>true,'refreshFailed'=>true],$first['records'][0]);
+        test_assert_same(false,$last['records'][1]['past']);
+        test_assert_true(!str_contains((string) json_encode($first),'PRIVATE REGISTRAR DIAGNOSTIC'));
+        test_assert_same(38,(int)$pdo->query('SELECT COUNT(*) FROM domains')->fetchColumn());
+    },
+    'Missing saved expiry includes legacy zero dates and nulls, not the due queue or foreign records' => static function (): void {
+        $pdo = domain_expiry_fixture(true);
+        $now = new DateTimeImmutable('2026-12-07T17:00:00-08:00');
+        $first = DomainExpiryQueue::listing($pdo, $now, 1, 'missing');
+        $last = DomainExpiryQueue::listing($pdo, $now, 99, 'missing');
+        test_assert_same(32, DomainExpiryQueue::count($pdo, $now, 'missing'));
+        test_assert_same(32, DomainExpiryQueue::count($pdo, $now));
+        test_assert_same([7,8,...range(40,67)], array_column($first['records'], 'id'));
+        test_assert_same([68,69], array_column($last['records'], 'id'));
+        test_assert_same([32,2,2], [$last['total'],$last['page'],$last['lastPage']]);
+        test_assert_same(['id'=>7,'serviceId'=>10,'name'=>'invalid-date.example.invalid','date'=>null,
+            'past'=>false,'refreshFailed'=>false], $first['records'][0]);
+        test_assert_same('due', DomainExpiryQueue::filter(['missing']));
+        test_assert_same('due', DomainExpiryQueue::filter('future'));
+    },
+    'Domain expiry page keeps regular admins read-only and distinguishes unavailable from empty' => static function (): void {
+        $pdo = domain_expiry_fixture(true);
+        $db = new class($pdo) extends App\Database\Database {
+            public function __construct(private PDO $fixture) {}
+            public function pdo(): PDO { return $this->fixture; }
+        };
+        $auth = new class extends App\Services\AuthService {
+            public bool $allowed = false;
+            public function __construct() {}
+            public function user(): ?array { return ['id'=>1]; }
+            public function hasRole(string $role): bool { return $this->allowed && $role === 'admin'; }
+        };
+        $app = new class($auth, $db) extends App\Application {
+            public bool $unavailable = false;
+            public int $reads=0;
+            public function __construct(private App\Services\AuthService $fixtureAuth, private App\Database\Database $fixtureDb) { parent::__construct([]); }
+            public function auth(): App\Services\AuthService { return $this->fixtureAuth; }
+            public function db(): App\Database\Database {
+                $this->reads++;
+                if ($this->unavailable) { throw new RuntimeException('PRIVATE DB DIAGNOSTIC'); }
+                return $this->fixtureDb;
+            }
+            public function render(string $template, array $data = [], int $status = 200): App\Http\Response {
+                test_assert_same('admin/domain-expiry',$template);
+                extract($data, EXTR_SKIP);
+                ob_start();
+                try {
+                    require dirname(__DIR__,2).'/views/admin/domain-expiry.php';
+                    $content = (string) ob_get_contents();
+                } finally { ob_end_clean(); }
+                return new App\Http\Response($content, $status);
+            }
+        };
+        $session = $_SESSION ?? null;
+        $_SESSION = [];
+        try {
+            $controller = new App\Controllers\AdminController($app);
+            $request = new App\Http\Request('GET','/admin/domains/expiring',['page'=>['bad']],[],'',[],[],[]);
+            $controller->expiringDomains($request);
+            test_assert_same(0,$app->reads);
+            $auth->allowed = true;
+            $response = $controller->expiringDomains($request);
+            $body = (new ReflectionProperty($response,'body'))->getValue($response);
+            foreach (['/admin/services/10#domain-1','last registrar update could not confirm','not live registrar results'] as $word) {
+                test_assert_true(str_contains($body,$word),$word);
+            }
+            test_assert_true(!str_contains($body,'PRIVATE') && !str_contains($body,'<form'));
+            test_assert_same('private, no-store',(new ReflectionProperty($response,'headers'))->getValue($response)['Cache-Control']);
+            $missing = new App\Http\Request('GET','/admin/domains/expiring',['view'=>'missing','page'=>'2'],[],'',[],[],[]);
+            $response = $controller->expiringDomains($missing);
+            $body = (new ReflectionProperty($response,'body'))->getValue($response);
+            foreach (['?view=missing" aria-current="page"', 'No usable expiry date is saved',
+                '/admin/services/20#domain-68', 'Page 2 of 2', 'Previous page'] as $word) {
+                test_assert_true(str_contains($body, $word), $word);
+            }
+            test_assert_true(!str_contains($body, '<time') && !str_contains($body,'PRIVATE'));
+            $app->unavailable = true;
+            $response = $controller->expiringDomains($request);
+            $body = (new ReflectionProperty($response,'body'))->getValue($response);
+            test_assert_same(503,(new ReflectionProperty($response,'status'))->getValue($response));
+            test_assert_true(str_contains($body,'could not be loaded') && !str_contains($body,'No matching'));
+            test_assert_true(!str_contains($body,'PRIVATE'));
+        } finally {
+            if ($session === null) { unset($_SESSION); }
+            else { $_SESSION = $session; }
+        }
+    },
+];

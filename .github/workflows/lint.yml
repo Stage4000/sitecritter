@@ -5,6 +5,9 @@ on:
     branches-ignore: [main]
     tags: ['**']
   workflow_dispatch:
+  schedule:
+    # Full browser coverage on main without adding a post-merge run.
+    - cron: "23 13 * * *"
 
 # Only the first attempt on a feature branch or PR supersedes older work.
 # Tags, manual runs and deliberate reruns keep independent check evidence.
@@ -22,28 +25,33 @@ jobs:
     timeout-minutes: 4
     outputs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
+      browser_plan: ${{ steps.scope.outputs.browser_plan }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Detect documentation-only branch changes
+      - name: Choose browser coverage
         id: scope
-        if: github.event_name == 'push' && github.ref_type == 'branch' && github.run_attempt == '1'
         shell: bash
+        env:
+          EXACT_BRANCH_RUN: ${{ github.event_name == 'push' && github.ref_type == 'branch' && github.run_attempt == '1' }}
         run: |
-          # Fetch only the current main tree. An unavailable baseline keeps the full suite.
-          if git fetch --no-tags --depth=1 origin refs/heads/main &&
-             python3 bin/ci-docs-only.py FETCH_HEAD HEAD; then
-            echo 'docs_only=true' >> "$GITHUB_OUTPUT"
-            echo 'Only top-level Markdown under docs/ changed; application suites are not needed.' >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo 'Full application suite selected (code changed or the diff could not be classified).' >> "$GITHUB_STEP_SUMMARY"
+          plan='["*"]'
+          docs_only=false
+          # Scheduled, manual, tag and deliberate reruns always keep the full suite.
+          if [[ "$EXACT_BRANCH_RUN" == true ]] && git fetch --no-tags --depth=1 origin refs/heads/main; then
+            plan="$(python3 bin/ci-browser-plan.py FETCH_HEAD HEAD)" || plan='["*"]'
+            if [[ "$plan" == '[]' ]] && python3 bin/ci-docs-only.py FETCH_HEAD HEAD; then
+              docs_only=true
+            fi
           fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "browser_plan=$plan" >> "$GITHUB_OUTPUT"
+          printf 'Browser plan (%s; * means full): %s\n' "$GITHUB_EVENT_NAME" "$plan" >> "$GITHUB_STEP_SUMMARY"
 
   lanes:
     name: ${{ matrix.profile }} / ${{ matrix.lane }}
     needs: scope
-    if: needs.scope.outputs.docs_only != 'true'
     strategy:
       fail-fast: true
       matrix:
@@ -69,6 +77,10 @@ jobs:
     with:
       profile: ${{ matrix.profile }}
       lane: ${{ matrix.lane }}
+      # Keep the named lanes and required 'ci' result. Skip only work inside this workflow.
+      run_lane: ${{ (matrix.profile == 'standard' && matrix.lane == 'Browser A') || (needs.scope.outputs.docs_only != 'true' && (startsWith(matrix.lane, 'Backend') || contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), '*') || contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), format('{0}/{1}', matrix.profile, matrix.lane)))) }}
+      browser_smoke: ${{ matrix.profile == 'standard' && matrix.lane == 'Browser A' && !contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), '*') }}
+      browser_full_a: ${{ contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), '*') || contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), 'standard/Browser A') }}
 
   # Keep the existing required check name even when a lane fails or is cancelled.
   ci:
@@ -80,10 +92,9 @@ jobs:
       - name: Require the selected CI lanes to complete successfully
         env:
           SCOPE_RESULT: ${{ needs.scope.result }}
-          DOCS_ONLY: ${{ needs.scope.outputs.docs_only }}
           LANES_RESULT: ${{ needs.lanes.result }}
         run: |
-          case "$SCOPE_RESULT:$DOCS_ONLY:$LANES_RESULT" in
-            success:true:skipped|success:*:success) ;;
+          case "$SCOPE_RESULT:$LANES_RESULT" in
+            success:success) ;;
             *) echo "CI did not complete successfully (scope=$SCOPE_RESULT, lanes=$LANES_RESULT)."; exit 1 ;;
           esac

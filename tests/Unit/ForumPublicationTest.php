@@ -60,6 +60,31 @@ return [
         test_assert_throws(fn()=>$s->workspace(1,10,1,str_repeat('x',121)),InvalidArgumentException::class);
         test_assert_throws(fn()=>$s->workspace(1,10,1,'',0),InvalidArgumentException::class);
     },
+    'Forum typography is approved, backward compatible, and never projects private theme data' => static function (): void {
+        $f = new ForumPublicationFixture(); $s = $f->service();
+        $legacy = $f->publish();
+        test_assert_same(1, $s->publicReading($legacy['key'])['snapshot']['schema']);
+        $theme = $f->pdo->prepare('UPDATE websites SET theme_json=? WHERE id=20');
+        $theme->execute(['{"accent":"#abc","font_pair":"editorial","business_email":"PRIVATE-DESIGN","footer_text":"PRIVATE-DESIGN"}']);
+        $r = $f->review([100], 1);
+        test_assert_same(['name','accent','fontPair'], array_keys($r['snapshot']['site']));
+        test_assert_same(2, $r['snapshot']['schema']);
+        test_assert_same('editorial', $r['snapshot']['site']['fontPair']);
+        test_assert_true(!str_contains(json_encode($r['snapshot'], JSON_THROW_ON_ERROR), 'PRIVATE-DESIGN'));
+        test_assert_same(1, $s->publicReading($legacy['key'])['snapshot']['schema']);
+        $theme->execute(['{"accent":"#abc","font_pair":"humanist"}']);
+        test_assert_throws(fn () => $s->publish(1,10,1,[100],1,$r['fingerprint'],true), ForumPublicationConflict::class);
+        $r = $f->review([100], 1);
+        $published = $s->publish(1,10,1,[100],1,$r['fingerprint'],true);
+        test_assert_same('humanist', $s->publicReading($published['key'])['snapshot']['site']['fontPair']);
+        $theme->execute(['{"font_pair":"</style><script>"}']);
+        $default = $f->review([100], 2);
+        test_assert_same(1, $default['snapshot']['schema']);
+        test_assert_same('humanist', $s->publicReading($published['key'])['snapshot']['site']['fontPair']);
+        $forged = $r['snapshot']; $forged['site']['fontPair'] = 'arbitrary-css';
+        $raw = json_encode($forged, JSON_THROW_ON_ERROR);
+        test_assert_same(null, \App\Services\ForumPublicationSnapshot::decode($raw, hash('sha256', $raw)));
+    },
     'Forum publish binds confirmation reviewed source revision and actor before emitting a receipt' => static function (): void {
         $f=new ForumPublicationFixture();$s=$f->service();$r=$f->review();$before=$f->rows('forum_publications');
         test_assert_throws(fn ()=>$s->publish(1,10,1,[100],0,$r['fingerprint'],false),InvalidArgumentException::class);

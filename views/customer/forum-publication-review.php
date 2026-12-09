@@ -14,7 +14,7 @@
         <p>This publication uses the platform address shown here. Reading these discussions on a custom domain and member participation are not included.</p>
         <p class="mb-0"><?= $publication['state'] === 'published' ? 'The current published copy stays unchanged while you review this replacement.' : 'This address does not show this private review until you publish it.' ?></p>
     </section>
-    <div class="forum-publication-next mb-4"><a class="btn btn-outline-primary" href="<?= e($previewUrl) ?>" target="_blank" rel="noopener noreferrer">Open private reading preview (new tab)</a><p class="text-muted small mb-0">The preview uses exactly the selected content below and keeps the review open.</p></div>
+    <div class="forum-publication-next mb-4"><a class="btn btn-outline-primary" href="<?= e($previewUrl) ?>" target="_blank" rel="noopener noreferrer">Open private reading preview (new tab)</a><p class="text-muted small mb-0">The preview uses the selected content and saved site typography. It keeps this review open.</p></div>
     <section aria-labelledby="publication-review-content"><h2 class="h4" id="publication-review-content">Content to publish (<?= count($ids) ?> <?= count($ids) === 1 ? 'thread' : 'threads' ?>)</h2>
         <p>Replies, reports and author information are excluded. Changes to the private Forum will require a new review.</p>
         <details class="forum-opening-message" open><summary>Category names and descriptions included</summary>

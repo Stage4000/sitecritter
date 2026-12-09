@@ -116,6 +116,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/admin/jobs/{id}', 'admin/job-detail', 'admin'], ['/admin/audit', 'admin/audit', 'admin'],
         ['/admin/certificates/expiring', 'admin/certificate-expiry', 'admin'],
         ['/admin/registrar-holds', 'admin/registrar-holds', 'admin'],
+        ['/admin/domains/expiring', 'admin/domain-expiry', 'admin'],
         ['/services/{id}/builder/blog-layout', 'customer/blog-layout', 'customer'],
         ['/services/{id}/builder/blog-layout/preview', 'customer/blog-index-preview', 'customer'],
         ['/services/{id}/articles', 'customer/articles-index', 'customer'],
@@ -253,6 +254,11 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                     'renewalJobId'=>41,'renewalFailedAt'=>'2026-12-08 03:10:00'],
             ]];
         }
+        if ($view === 'admin/domain-expiry') {
+            $data = array_replace($data, ['total'=>31, 'page'=>1, 'lastPage'=>2, 'records'=>[
+                ['id'=>31,'serviceId'=>10,'name'=>'expired.example.invalid','date'=>'2026-12-07','past'=>true,'refreshFailed'=>true],
+            ]]);
+        }
         if ($view === 'customer/article-topics') {
             // Render saved draft/topic context only; never dispatch review or confirmation.
             $data = array_replace($data, [
@@ -328,6 +334,11 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 'backup_id' => 1, 'status' => 'running', 'created_at' => '2026-10-27 00:00:00',
                 'requested_by_name' => 'Synthetic admin', 'started_at' => '2026-10-27 00:01:00',
                 'completed_at' => null, 'notes' => null, 'last_error' => null,
+            ]];
+            $data['service']['provisioning_steps'] = [[
+                'service_id' => $data['service']['id'], 'job_id' => 39, 'step_key' => 'filesystem.ensure_site_structure',
+                'status' => 'failed', 'message' => 'synthetic-private-provisioning-output',
+                'started_at' => '2026-10-27 00:00:00', 'completed_at' => '2026-10-27 00:00:03',
             ]];
         }
         if ($view === 'support/service') {

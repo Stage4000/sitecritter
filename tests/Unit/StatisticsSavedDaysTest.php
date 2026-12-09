@@ -132,6 +132,26 @@ return [
             test_assert_same(422,$send(query:['timezone'=>[]])['status']);
         }, ['statistics_pilot_service'=>10]);
     },
+    'A range without selected data links only to consecutive earlier verified dates' => static function (): void {
+        statistics_custom_hosting_fixture(static function ($fixture, $send): void {
+            $db = $fixture->pdo;
+            statistics_saved_days_schema($db);
+            statistics_saved_day($db, '2026-10-01', 0, 0, '2026-10-02 07:00:00', zone:'America/Los_Angeles');
+            statistics_saved_day($db, '2026-10-02', 5, 4, '2026-10-03 07:00:00', zone:'America/Los_Angeles');
+            statistics_saved_day($db, '2026-10-03', 909, 50, '2026-10-04 00:00:00', 10, 2);
+            $db->exec('PRAGMA query_only=ON');
+            $range = ['period'=>'custom','start'=>'2026-10-04','end'=>'2026-10-06'];
+            $res = $send(query:$range);
+            test_assert_same(200, $res['status']);
+            test_assert_true(str_contains($res['body'], 'No saved totals for the selected dates'));
+            test_assert_true(str_contains($res['body'], 'Show earlier complete dates: 1 Oct 2026 to 2 Oct 2026'));
+            test_assert_true(str_contains($res['body'], 'start=2026-10-01&amp;end=2026-10-02&amp;timezone=America%2FLos_Angeles'));
+            test_assert_true(!str_contains($res['body'], 'Download daily totals (CSV)'));
+            test_assert_same(422, $send(query:$range + ['download_daily'=>'1'])['status']);
+            $fixture->actor = 2;
+            test_assert_same(404, $send(query:$range)['status']);
+        }, ['statistics_pilot_service'=>10,'statistics_pilot_timezone'=>'America/Los_Angeles']);
+    },
     'Saved counts require local completion after DST, known timestamps and current website binding' => static function (): void {
         statistics_custom_hosting_fixture(static function ($fixture): void {
             $db = $fixture->pdo;

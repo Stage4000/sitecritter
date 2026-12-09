@@ -9,7 +9,7 @@ use DomainException;
 
 final readonly class BlogApprovalQuery
 {
-    public const STATES = ['all','pending','needs_review','cancelled','selected'];
+    public const STATES = ['all','pending','needs_review','cancelled','selected','due'];
 
     private function __construct(public string $state, public string $title, public ?string $topic, public ?string $after) {}
 

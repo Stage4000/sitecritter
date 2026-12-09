@@ -4,3 +4,6 @@
         Verify the previous worker has stopped and review the website before arranging recovery.
     </p>
 <?php endif; ?>
+<?php if (($duration = \App\Services\BackupRecoveryScope::savedExecutionTime($restore)) !== null): ?>
+    <p class="small text-muted mt-2 mb-0">Recorded execution time: <?= e($duration) ?>. This does not measure website downtime.</p>
+<?php endif; ?>

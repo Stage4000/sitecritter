@@ -18,11 +18,18 @@ $app = new class(['name' => 'SiteCritter', 'paths' => ['views' => dirname(__DIR_
 };
 $_SESSION = ['_csrf_token' => 'synthetic-navigation-token'];
 $invoiceRouter = (static fn () => (require dirname(__DIR__, 2) . '/bootstrap/app.php')->router())();
-$app->db()->pdo()->exec("CREATE TABLE orders(id INTEGER PRIMARY KEY,customer_id INTEGER);
+$app->db()->pdo()->exec("CREATE TABLE orders(id INTEGER PRIMARY KEY,customer_id INTEGER,order_type TEXT);
     CREATE TABLE invoices(id INTEGER PRIMARY KEY,customer_id INTEGER,order_id INTEGER,status TEXT,total_amount TEXT,currency TEXT,due_at TEXT,paid_at TEXT);
     CREATE TABLE invoice_items(id INTEGER PRIMARY KEY,invoice_id INTEGER,description TEXT,amount TEXT);
-    INSERT INTO orders VALUES(99,1);
-    INSERT INTO invoices VALUES(130,1,99,'unpaid','19.00','USD','2026-12-10',NULL);
+    CREATE TABLE order_items(id INTEGER PRIMARY KEY,order_id INTEGER,service_id INTEGER);
+    CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,status TEXT,billing_status TEXT);
+    CREATE TABLE subscriptions(id INTEGER PRIMARY KEY,customer_id INTEGER,service_id INTEGER,last_invoice_id INTEGER);
+    INSERT INTO orders VALUES(99,1,'initial'),(100,1,'renewal');
+    INSERT INTO order_items VALUES(1,100,11);
+    INSERT INTO services VALUES(11,1,'reactivating','current');
+    INSERT INTO subscriptions VALUES(1,1,11,131);
+    INSERT INTO invoices VALUES(130,1,99,'unpaid','19.00','USD','2026-12-10',NULL),
+        (131,1,100,'paid','9.00','USD','2026-12-10','2026-12-08');
     INSERT INTO invoice_items VALUES(1,130,'Website hosting <North>','10.00'),(2,130,'Business email (2 inboxes)','9.00');");
 
 $domain = ['id' => 21, 'is_primary' => 1, 'domain_name' => 'first.example.invalid', 'status' => 'pending_dns',
@@ -65,7 +72,7 @@ while (($line = fgets(STDIN)) !== false) {
     $input = json_decode($line, true, 8, JSON_THROW_ON_ERROR);
     $uri = $input['path'];
     $path = parse_url($uri, PHP_URL_PATH);
-    if ($path === '/billing/invoices/130') {
+    if (in_array($path, ['/billing/invoices/130','/billing/invoices/131'], true)) {
         $_SERVER['REQUEST_URI'] = $uri;
         $response = $invoiceRouter->dispatch(new App\Http\Request('GET', $path, [], [], '', []), $app);
         $html = (new ReflectionProperty(App\Http\Response::class, 'body'))->getValue($response);
@@ -79,6 +86,11 @@ while (($line = fgets(STDIN)) !== false) {
     $authUser = $app->auth()->user();
     $data = ['app' => $app, 'authUser' => $authUser, 'flashes' => [], 'services' => $services,
         'invoices' => [], 'subscriptions' => [], 'notifications' => []];
+    if (in_array($query['storage_fixture'] ?? null, ['fresh','stale'], true)) {
+        $stale = $query['storage_fixture'] === 'stale';
+        $data['savedMailboxStorage'] = [31=>['usedBytes'=>$stale ? 4096 : 0,'limitBytes'=>1073741824,
+            'observedAt'=>'2026-12-08T07:00:00Z','stale'=>$stale]];
+    }
     if ($path === '/dashboard') {
         if (($query['subscription_fixture'] ?? null) === '1') {
             $data['subscriptions'] = [[
@@ -171,6 +183,11 @@ while (($line = fgets(STDIN)) !== false) {
         }
         if ($path === '/services/24') {
             $data['showServiceInvoices'] = ($query['setup_fixture'] ?? '') !== 'support';
+        }
+        if ($path === '/services/10' && in_array($query['coverage_fixture'] ?? null, ['owned','support'], true)) {
+            $data['showServiceInvoices'] = $query['coverage_fixture'] === 'owned';
+            $data['rawPaidCoverage'] = ['invoiceId'=>101,'label'=>'Prorated period to the next billing month',
+                'startsAt'=>'2026-11-30 12:00:00 UTC','endsAt'=>'2026-12-01 00:00:00 UTC'];
         }
         if ($path === '/services/15') { $service = array_replace($email, ['id' => 15, 'parent_service' => array_replace($website, ['customer_id' => 2])]); }
         if (in_array($path, ['/services/16', '/services/17', '/services/18', '/services/19'], true)) {

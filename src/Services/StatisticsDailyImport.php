@@ -16,11 +16,17 @@ final class StatisticsDailyImport
 {
     public const MAX_BYTES = 12288;
 
-    /** @return array{new:int,unchanged:int} */
-    public static function process(PDO $pdo, string $json, int $pilotService, mixed $pilotZone, DateTimeImmutable $now, bool $apply = false): array
+    /** @return array{new:int,unchanged:int,batch_sha256:string} */
+    public static function process(PDO $pdo, string $json, int $pilotService, mixed $pilotZone, DateTimeImmutable $now, ?string $reviewedDigest = null): array
     {
         if (strlen($json) > self::MAX_BYTES || $pilotService < 1 || !StatisticsPeriod::allowsTimezone($pilotZone)) {
             throw new DomainException('The private statistics import is not configured or the batch is too large.');
+        }
+        $digest = hash('sha256', $json);
+        $apply = $reviewedDigest !== null;
+        if ($reviewedDigest !== null && (!preg_match('/^[a-f0-9]{64}$/D', $reviewedDigest)
+            || !hash_equals($digest, $reviewedDigest))) {
+            throw new DomainException('The batch differs from the reviewed preview. Preview this exact file before applying it.');
         }
         /** @var mixed $batch */
         $batch = json_decode($json, true, 10, JSON_THROW_ON_ERROR);
@@ -61,7 +67,9 @@ final class StatisticsDailyImport
             throw new DomainException('The statistics import needs its own supported database transaction.');
         }
 
-        $pdo->beginTransaction();
+        if (!$pdo->beginTransaction()) {
+            throw new DomainException('The statistics import could not begin its transaction.');
+        }
         try {
             // Lock the parent before checking the exact website identity and immutable daily buckets.
             $lock = $apply && $driver === 'mysql' ? ' FOR UPDATE' : '';
@@ -104,12 +112,11 @@ final class StatisticsDailyImport
                 }
                 $added++;
             }
-            if ($apply) {
-                $pdo->commit();
-            } else {
-                $pdo->rollBack();
+            $finished = $apply ? $pdo->commit() : $pdo->rollBack();
+            if (!$finished) {
+                throw new \RuntimeException('The statistics import transaction outcome is unconfirmed.');
             }
-            return ['new' => $added, 'unchanged' => $unchanged];
+            return ['new' => $added, 'unchanged' => $unchanged, 'batch_sha256' => $digest];
         } catch (Throwable $error) {
             try {
                 $pdo->rollBack();

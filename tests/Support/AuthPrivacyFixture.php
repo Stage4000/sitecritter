@@ -12,6 +12,9 @@ final class AuthPrivacyIdentity extends AuthService
 {
     public bool $success = false;
     public bool $admin = false;
+    public bool $customer = false;
+    /** @var array<mixed>|null */
+    public ?array $currentUser = null;
     public int $attempts = 0;
     public int $registrations = 0;
     public int $logouts = 0;
@@ -19,8 +22,8 @@ final class AuthPrivacyIdentity extends AuthService
     public bool $receivedPassword = false;
 
     public function __construct() {}
-    public function user(): ?array { return null; }
-    public function hasRole(string $role): bool { return $role === 'admin' && $this->admin; }
+    public function user(): ?array { return $this->currentUser; }
+    public function hasRole(string $role): bool { return match($role) { 'admin'=>$this->admin, 'customer'=>$this->customer, default=>false }; }
     public function attempt(string $email, string $password): bool
     {
         $this->attempts++;
@@ -60,7 +63,7 @@ final class AuthPrivacyApplication extends Application
 
 function auth_privacy_response(AuthPrivacyApplication $app, string $path, array $input = [], string $method = 'POST'): array
 {
-    $response = $app->router()->dispatch(new Request($method, $path, [], $input, '', ['REMOTE_ADDR' => '192.0.2.51']), $app);
+    $response = $app->router()->dispatch(new Request($method, $path, $method === 'GET' ? $input : [], $method === 'POST' ? $input : [], '', ['REMOTE_ADDR' => '192.0.2.51']), $app);
     $value = static fn(string $name): mixed => (new \ReflectionProperty($response, $name))->getValue($response);
     return ['status' => $value('status'), 'body' => $value('body'), 'headers' => $value('headers')];
 }

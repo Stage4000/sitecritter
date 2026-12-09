@@ -86,7 +86,10 @@ class NotificationService
     }
 
     /**
+     * Entry point registered by the notification delivery worker.
+     *
      * @param array<mixed> $job
+     * @psalm-api
      */
     public function handleDelivery(array $job): void
     {
@@ -145,6 +148,16 @@ class NotificationService
             if ($previous !== 'queued' && !($previous === 'failed' && $recipientRetry && $this->hasUnsentRecipientHistory($row))) {
                 return null;
             }
+            if (($row['event_type'] ?? null) === 'billing.invoice_overdue' && !$this->overdueNoticeStillApplies($row)) {
+                $supersede = $this->app->db()->prepare("UPDATE notifications SET status='superseded', delivered_at=NULL
+                    WHERE id=:id AND status=:previous AND LOWER(TRIM(channel))='email'");
+                $supersede->execute(['id'=>$id,'previous'=>$previous]);
+                if ($supersede->rowCount() === 1) {
+                    $this->insertDeliveryAttempt($id, 'email', 'superseded', null, null,
+                        'The saved invoice no longer supports sending this overdue notice.');
+                }
+                return null;
+            }
             $claim = $this->app->db()->prepare("UPDATE notifications SET status = 'submitting'
                 WHERE id = :id AND status = :previous AND LOWER(TRIM(channel)) = 'email'");
             $claim->execute(['id' => $id, 'previous' => $previous]);
@@ -154,6 +167,29 @@ class NotificationService
             return ['customer_id' => (int) $row['customer_id'], 'channel' => (string) $row['channel'],
                 'subject' => (string) $row['subject'], 'message' => (string) $row['message']];
         });
+    }
+
+    /** @param array<mixed> $row */
+    private function overdueNoticeStillApplies(array $row): bool
+    {
+        $context = is_string($row['context_json'] ?? null) ? json_decode($row['context_json'], true, 16) : null;
+        if (!is_array($context)) { return false; }
+        $invoice = CustomerSupportGrants::id($context['invoice_id'] ?? null);
+        $service = CustomerSupportGrants::id($context['service_id'] ?? null);
+        $owner = CustomerSupportGrants::id($row['customer_id'] ?? null);
+        if ($invoice === null || $service === null || $owner === null) { return false; }
+
+        // Read the current business fact before claiming transport. The
+        // checkout lock is never held across sending an external email.
+        $lookup = $this->app->db()->prepare("SELECT 1 FROM invoices i
+            JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
+            JOIN order_items oi ON oi.order_id=o.id
+            JOIN services s ON s.id=oi.service_id AND s.customer_id=i.customer_id
+            WHERE i.id=:invoice AND i.customer_id=:owner AND s.id=:service
+              AND i.status='overdue' AND i.due_at<NOW()
+            LIMIT 1");
+        $lookup->execute(['invoice'=>$invoice,'owner'=>$owner,'service'=>$service]);
+        return $lookup->fetchColumn() !== false;
     }
 
     /** Only a fresh explicit retry may reopen a proven recipient-preflight failure.
@@ -196,7 +232,7 @@ class NotificationService
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT *
              FROM notifications
-             WHERE customer_id = :customer_id
+             WHERE customer_id = :customer_id AND status <> \'superseded\'
              ORDER BY id DESC
              LIMIT :limit'
         );

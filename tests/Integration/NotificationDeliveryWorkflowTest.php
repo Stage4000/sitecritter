@@ -159,6 +159,69 @@ try {
     test_assert_same(true, $app->queue()->complete((int) $job['id'], (int) $job['attempt_id']));
     echo "[PASS] A competing notification row lock denies transport before effects and permits a clean retry\n";
 
+    $pdo->exec("INSERT INTO customers (id,name,billing_email,created_at,updated_at)
+        VALUES(2,'Synthetic other owner','other@example.invalid',NOW(),NOW());
+        INSERT INTO products(id,name,service_type,created_at,updated_at)
+        VALUES(1,'Synthetic billing','email_service',NOW(),NOW());
+        INSERT INTO plans(id,product_id,name,price_monthly,currency,created_at,updated_at)
+        VALUES(1,1,'Synthetic plan',9,'USD',NOW(),NOW());
+        INSERT INTO services (id,customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at)
+        VALUES(1,1,1,'Synthetic service','email_service','active','overdue',NOW(),NOW()),
+            (2,2,1,'Foreign fixture','email_service','active','overdue',NOW(),NOW());
+        INSERT INTO orders(id,customer_id,order_type,status,total_amount,currency,created_at,updated_at)
+        VALUES(1,1,'renewal','overdue',9,'USD',NOW(),NOW()),(2,2,'renewal','overdue',9,'USD',NOW(),NOW());
+        INSERT INTO order_items(id,order_id,service_id,description,unit_amount,quantity,total_amount,created_at)
+        VALUES(1,1,1,'Synthetic charge',9,1,9,NOW()),(2,2,2,'Synthetic other charge',9,1,9,NOW());
+        INSERT INTO invoices (id,customer_id,order_id,status,total_amount,currency,due_at,created_at,updated_at)
+        VALUES(1,1,1,'overdue',9,'USD',DATE_SUB(NOW(),INTERVAL 1 DAY),NOW(),NOW()),
+            (2,2,2,'overdue',9,'USD',DATE_SUB(NOW(),INTERVAL 1 DAY),NOW(),NOW())");
+    $notice = static fn (array $scope): int => $app->notifications()->notifyCustomer(
+        1, 'billing.invoice_overdue', 'Synthetic overdue', 'A payment notice fixture.', $scope);
+    $noticeJob = static function () use ($app): array {
+        $job = $app->queue()->claimNext('synthetic-billing-notice');
+        test_assert_true(is_array($job)); return $job;
+    };
+    $assertSuperseded = static function (int $id, array $job) use ($service,$secondService,$state,$app,$pdo,&$calls): void {
+        $start = $calls;
+        $service->handleDelivery($job);
+        $secondService->handleDelivery($job);
+        test_assert_same($start,$calls);
+        test_assert_same('superseded',$state($id));
+        $safe = $pdo->query("SELECT status,provider,provider_reference FROM notification_deliveries WHERE notification_id=$id")->fetchAll(PDO::FETCH_ASSOC);
+        test_assert_same([['status'=>'superseded','provider'=>null,'provider_reference'=>null]],$safe);
+        test_assert_true(!in_array($id,array_map('intval',array_column($app->notifications()->recentForCustomer(1),'id')),true));
+        test_assert_same(true,$app->queue()->complete((int)$job['id'],(int)$job['attempt_id']));
+    };
+
+    $id = $notice(['invoice_id'=>1,'service_id'=>1]);
+    $job = $noticeJob();
+    $second->exec("UPDATE invoices SET status='paid',paid_at=NOW() WHERE id=1");
+    $assertSuperseded($id,$job);
+    $pdo->exec("UPDATE invoices SET status='overdue',paid_at=NULL WHERE id=1");
+    foreach ([['invoice_id'=>2,'service_id'=>2],['invoice_id'=>1,'service_id'=>2],['invoice_id'=>[1],'service_id'=>1],[]] as $scope) {
+        $id = $notice($scope);
+        $assertSuperseded($id,$noticeJob());
+    }
+    echo "[PASS] Paid, foreign, wrong-service and unbound notices are explicitly not sent and do not reopen on replay\n";
+
+    $id=$notice(['invoice_id'=>1,'service_id'=>1]); $job=$noticeJob(); $start=$calls;
+    $service->handleDelivery($job); $secondService->handleDelivery($job);
+    test_assert_same($start+1,$calls);
+    test_assert_same('submitted',$state($id));
+    test_assert_same(true,$app->queue()->complete((int)$job['id'],(int)$job['attempt_id']));
+    echo "[PASS] An exact still-overdue invoice uses the original transport fence once\n";
+
+    $id=$notice(['invoice_id'=>1,'service_id'=>1]); $job=$noticeJob(); $start=$calls;
+    $pdo->exec('RENAME TABLE invoices TO hidden_invoices');
+    try {
+        test_assert_throws(static fn ()=>$service->handleDelivery($job),RuntimeException::class,'storage could not be confirmed');
+        test_assert_same($start,$calls);
+        test_assert_same('queued',$state($id));
+    } finally { $pdo->exec('RENAME TABLE hidden_invoices TO invoices'); }
+    $pdo->exec("UPDATE invoices SET status='waived' WHERE id=1");
+    $assertSuperseded($id,$job);
+    echo "[PASS] Missing billing storage fails before transport and a retry sees the current state\n";
+
     $id = $create();
     $job = $app->queue()->claimNext('synthetic-nontransactional');
     test_assert_true(is_array($job));

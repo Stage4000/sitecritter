@@ -32,21 +32,60 @@ final class BackupRecoveryScope
         return is_string($id) && preg_match('/\A[a-f0-9]{64}\z/', $id) === 1 ? $id : null;
     }
 
-    public static function savedCoverageLabel(mixed $summary): string
+    /**
+     * Interpret the declared scope without borrowing evidence from another record.
+     * Older v1 summaries can declare coverage without an explicit website flag;
+     * a flag that is present must not contradict the declared coverage.
+     *
+     * @return 'checked'|'builder'|'service'|null
+     */
+    public static function recordedCoverage(mixed $summary): ?string
     {
         if (!is_array($summary) || !is_array($summary['coverage'] ?? null)) {
-            return 'Coverage for this backup is not recorded. Ask support before relying on it for recovery.';
+            return null;
+        }
+        $version = array_key_exists('version', $summary) ? $summary['version'] : 1;
+        if ($version === 2) {
+            return self::checkedReleaseId($summary) === null ? null : 'checked';
         }
         $coverage = $summary['coverage'];
-        return match ($coverage['scope'] ?? null) {
-            self::BUILDER_METADATA => match ($coverage['builder_metadata'] ?? null) {
-                true => self::DESCRIPTION,
-                false => self::SERVICE_ONLY_DESCRIPTION,
-                default => 'Coverage for this backup is not recorded. Ask support before relying on it for recovery.',
-            },
-            CheckedBuilderReleaseBackup::SCOPE => self::CHECKED_DESCRIPTION,
-            default => 'Coverage for this backup is not recorded. Ask support before relying on it for recovery.',
+        $builder = $coverage['builder_metadata'] ?? null;
+        if ($version !== 1 || ($coverage['scope'] ?? null) !== self::BUILDER_METADATA
+            || !is_bool($builder) || (array_key_exists('has_website', $summary) && $summary['has_website'] !== $builder)) {
+            return null;
+        }
+        return $builder ? 'builder' : 'service';
+    }
+
+    public static function savedCoverageLabel(mixed $summary): string
+    {
+        return match (self::recordedCoverage($summary)) {
+            'checked' => self::CHECKED_DESCRIPTION,
+            'builder' => self::DESCRIPTION,
+            'service' => self::SERVICE_ONLY_DESCRIPTION,
+            default => 'Coverage for this backup is not recorded or cannot be confirmed. Ask support before relying on it for recovery.',
         };
+    }
+
+    /** @return array{kind:'builder'|'checked',count:int}|null */
+    public static function savedBuilderPageCount(mixed $summary): ?array
+    {
+        if (!is_array($summary) || !is_array($summary['coverage'] ?? null)
+            || ($summary['has_website'] ?? false) !== true
+            || !BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)) {
+            return null;
+        }
+        $count = $summary['page_count'] ?? null;
+        if (!is_int($count) || $count < 0) { return null; }
+        $coverage = $summary['coverage'];
+        if (($summary['version'] ?? null) === 1 && ($coverage['scope'] ?? null) === self::BUILDER_METADATA
+            && ($coverage['builder_metadata'] ?? false) === true) {
+            return ['kind'=>'builder','count'=>$count];
+        }
+        if (self::checkedReleaseId($summary) !== null) {
+            return ['kind'=>'checked','count'=>$count];
+        }
+        return null;
     }
 
     /** @param array<mixed> $service The already authorized service record. */
@@ -71,6 +110,10 @@ final class BackupRecoveryScope
             }
             if ($status === 'Completed on record') {
                 $lines[] = 'Recorded coverage: ' . self::savedCoverageLabel($entry['content_summary'] ?? null);
+                $pages = self::savedBuilderPageCount($entry['content_summary'] ?? null);
+                if ($pages !== null) {
+                    $lines[] = ($pages['kind'] === 'checked' ? 'Recorded published page revisions: ' : 'Recorded Builder pages: ') . $pages['count'];
+                }
                 $hasIntegrity = is_array($entry['content_summary'] ?? null)
                     && BackupSnapshotIntegrity::isVerifiable($entry['content_summary']['integrity'] ?? null);
                 $lines[] = $hasIntegrity ? 'Integrity metadata: on record; not checked by this download.'
@@ -93,6 +136,37 @@ final class BackupRecoveryScope
         return array_key_exists('started_at', $entry) && $entry['started_at'] === null
             ? 'This request was withdrawn before the restore started.'
             : 'This restore request was withdrawn.';
+    }
+
+    /** @param array<mixed> $entry An already authorized saved restore record. */
+    public static function savedExecutionTime(array $entry): ?string
+    {
+        if (($entry['status'] ?? null) !== 'completed') {
+            return null;
+        }
+        $requested = \App\Support\SavedTimestamp::parse($entry['created_at'] ?? null);
+        $started = \App\Support\SavedTimestamp::parse($entry['started_at'] ?? null);
+        $completed = \App\Support\SavedTimestamp::parse($entry['completed_at'] ?? null);
+        if ($started === null || $completed === null || $completed < $started
+            || ($requested !== null && $started < $requested)) {
+            return null;
+        }
+
+        $remaining = $completed->getTimestamp() - $started->getTimestamp();
+        if ($remaining === 0) {
+            return 'Less than 1 second';
+        }
+
+        $parts = [];
+        foreach ([86400=>'day', 3600=>'hour', 60=>'minute', 1=>'second'] as $seconds => $unit) {
+            $value = intdiv($remaining, $seconds);
+            if ($value !== 0) {
+                $parts[] = $value . ' ' . $unit . ($value === 1 ? '' : 's');
+                $remaining %= $seconds;
+            }
+        }
+
+        return implode(', ', $parts);
     }
 
     /** @param array<mixed> $service The already authorized service record. */
@@ -124,6 +198,10 @@ final class BackupRecoveryScope
             $completed = \App\Support\SavedTimestamp::parse($entry['completed_at'] ?? null);
             if (in_array($status, ['Completed on record', 'Failed', 'Withdrawn'], true) && $completed !== null) {
                 $lines[] = 'Outcome recorded: ' . $completed->format('Y-m-d H:i:s') . ' UTC';
+            }
+            $elapsed = self::savedExecutionTime($entry);
+            if ($elapsed !== null) {
+                $lines[] = 'Recorded execution time: ' . $elapsed . ' (not website downtime).';
             }
             $withdrawn = self::savedWithdrawalExplanation($entry);
             if ($withdrawn !== null) {

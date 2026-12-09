@@ -107,6 +107,20 @@
         <div><dt>Included mailboxes</dt><dd><?= e((string) $service['email_accounts']) ?></dd></div>
     </dl>
 
+    <?php if (isset($rawPaidCoverage) && !empty($showServiceInvoices)): ?>
+        <section class="card card-body mb-4" aria-labelledby="raw-paid-coverage">
+            <h2 id="raw-paid-coverage" class="h5 mb-2">Latest paid hosting period</h2>
+            <p class="mb-2"><?= e($rawPaidCoverage['label']) ?></p>
+            <dl class="mb-2">
+                <dt>Coverage starts</dt><dd><?= e($rawPaidCoverage['startsAt']) ?></dd>
+                <dt>Coverage ends (exclusive)</dt><dd><?= e($rawPaidCoverage['endsAt']) ?></dd>
+            </dl>
+            <p class="small text-muted mb-2">These dates come from the paid invoice. They do not confirm that your site is online or predict your next charge.</p>
+            <div><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
+               href="/dashboard?invoice_search=<?= (int) $rawPaidCoverage['invoiceId'] ?>#invoice-<?= (int) $rawPaidCoverage['invoiceId'] ?>">View invoice #<?= (int) $rawPaidCoverage['invoiceId'] ?></a></div>
+        </section>
+    <?php endif; ?>
+
     <?php if ($service['suspension_reason']): ?>
         <div class="container px-0 mb-4" id="service-hold" tabindex="-1">
             <div class="alert alert-warning mb-0">
@@ -224,7 +238,8 @@
                     <?php elseif ($isWebsiteService && in_array($service['website']['builder_enrolled'] ?? null, [1, '1', true], true)): ?>
                         <p>This website is enrolled in Builder, but Builder editing isn’t available on this plan.</p>
                         <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#site-health">Review the saved publication status</a>
-                    <?php elseif ($isWebsiteService && empty($service['builder_enabled']) && $service['status'] === 'active'): ?>
+                    <?php elseif ($isWebsiteService && $service['status'] === 'active'
+                        && (empty($service['builder_enabled']) || !is_array($service['website'] ?? null))): ?>
                         <?php require __DIR__ . '/partials/custom-website-operations.php'; ?>
                     <?php elseif ($service['website']): ?>
                         <p class="mb-3">This website is not enrolled in the builder. Existing custom or legacy website files remain under your current workflow and are not converted automatically.</p>
@@ -631,6 +646,22 @@
                                     <div class="small text-muted mb-3">Quota <?= e((string) $mailbox['quota_mb']) ?> MB<?php if ($mailbox['provisioned_at']): ?> / provisioned <?= e((string) $mailbox['provisioned_at']) ?><?php endif; ?></div>
                                     <?php if (\App\Services\EmailDirectorySearch::savedServiceHold($mailbox)): ?>
                                         <p class="small mb-1"><strong>Email service hold on record.</strong> The mailbox status above is saved separately. This is not a live sign-in check.</p>
+                                    <?php endif; ?>
+
+                                    <?php if (isset($savedMailboxStorage)):
+                                        $storageSample = $savedMailboxStorage[(int)$mailbox['id']] ?? null;
+                                    ?>
+                                        <?php if ($storageSample === null): ?>
+                                            <p class="small text-muted">Storage use: no verified measurement saved.</p>
+                                        <?php else:
+                                            $usedMiB = $storageSample['usedBytes'] / 1048576;
+                                            $amount = $storageSample['usedBytes'] === 0 ? '0 MiB' : ($usedMiB < 0.1 ? 'less than 0.1 MiB' : number_format($usedMiB, 1) . ' MiB');
+                                        ?>
+                                            <p class="small">Recorded storage use: <strong><?= e($amount) ?></strong>
+                                                · <time datetime="<?= e($storageSample['observedAt']) ?>"><?= e($storageSample['observedAt']) ?></time>.
+                                                <?= $storageSample['stale'] ? 'This measurement is more than 24 hours old.' : 'This is not a live reading.' ?>
+                                            </p>
+                                        <?php endif; ?>
                                     <?php endif; ?>
                                     <?php if ($mailbox['status'] === 'failed' || !empty($mailbox['last_error'])): ?>
                                         <p class="small text-danger mb-1"><?= $mailbox['status'] === 'failed'

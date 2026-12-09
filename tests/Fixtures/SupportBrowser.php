@@ -152,12 +152,15 @@ PHP;
     $target=$argv[3]??'';
     $nonce=$argv[4]??'';
     $subject=['mine'=>'Mine alert ticket','other'=>'Other alert ticket','unassigned'=>'Unassigned alert ticket'][$target]??null;
-    if ($subject===null || !in_array($nonce,['first','second'],true)) { exit(2); }
+    if ($subject===null || !in_array($nonce,['first','second','third'],true)) { exit(2); }
     $s=$db->prepare("INSERT INTO support_messages(workspace_id,conversation_id,author_kind,author_id,client_id,visibility,body,created_at)
         SELECT 1,id,'visitor',0,?,'public','Private visitor synthetic reply',? FROM support_conversations WHERE subject=?");
     $s->execute(['alert-reply-'.$target.'-'.$nonce,time(),$subject]);
 } elseif ($command === 'alert-audience-reassign') {
-    $db->exec("UPDATE support_conversations SET assigned_user_id=4,version=version+1 WHERE subject='Mine alert ticket'");
+    $target=$argv[3]??'mine';
+    $subject=['mine'=>'Mine alert ticket','unassigned'=>'Unassigned alert ticket'][$target]??null;
+    if ($subject===null) { exit(2); }
+    $db->prepare("UPDATE support_conversations SET assigned_user_id=4,version=version+1 WHERE subject=?")->execute([$subject]);
 } elseif ($command === 'page-reply') {
     $db->exec("INSERT INTO support_messages(workspace_id,conversation_id,author_kind,author_id,client_id,visibility,body,created_at) VALUES(1,1,'visitor',0,'pagination-message-002','public','New message on the older page',2)");
 } elseif ($command === 'counts') {

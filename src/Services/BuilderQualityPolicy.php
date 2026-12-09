@@ -136,6 +136,9 @@ class BuilderQualityPolicy
         $warnings = [];
         $meaningful = false;
         foreach ($blocks as $index => $block) {
+            if (($block['draft_only'] ?? null) === true) {
+                continue;
+            }
             $label = 'Block ' . ($index + 1);
             $type = ($block['type'] ?? '');
             $heading = trim((string) ($block['heading'] ?? ''));

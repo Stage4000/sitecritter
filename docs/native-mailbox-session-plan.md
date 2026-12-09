@@ -23,3 +23,16 @@ fall back to cached success.
 This preview opens no mailbox, changes no quota and does not integrate with
 Postfix or Dovecot. A disposable daemon pilot still needs to prove actual
 login, delivery, quota enforcement and the effect of holds and rotation.
+
+## Initial mailbox provisioning retries
+
+The initial setup worker admits only queued or failed inboxes with no recorded
+provisioning. Once a mailbox has been provisioned, a repeated setup delivery
+cannot activate it, rewrite its metadata, or clear a later storage failure.
+The MariaDB worker preserves the saved service hold and only the first
+successful attempt records a ready event, notification, and audit.
+
+An unsuccessful initial attempt remains retryable. The SQL completion and
+success records roll back together on a late database failure. Local folders
+may already exist and are reused on a retry; this is not a mailbox restore or
+proof of live mail delivery.

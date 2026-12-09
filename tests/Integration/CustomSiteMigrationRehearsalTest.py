@@ -27,7 +27,11 @@ MAPPINGS = (
 )
 TARGET_FILES = ("fixture.json", "public/index.html", "database/notes.json")
 PUBLIC_ROUTES = ("/", "/harbor.css", "/health.php", "/notes")
-PRIVATE_OR_OLD_ROUTES = ("/database/notes.json", "/database/notes.sqlite", "/fixture.json", "/status.php")
+LEGACY_ROUTE = "/journal.php?chapter=2&view=notes"
+PRIVATE_OR_OLD_ROUTES = (
+    "/database/notes.json", "/database/notes.sqlite", "/fixture.json", "/status.php",
+    "/journal.php", "/journal.php?chapter=3&view=notes",
+)
 
 
 def copy_fixture(source, name, target, destination=None):
@@ -107,6 +111,13 @@ class CustomSiteMigrationRehearsal(unittest.TestCase):
                             self.assertEqual(200 if path in PUBLIC_ROUTES else 404, response.status, path)
                             if path in PUBLIC_ROUTES:
                                 bodies[path] = response.read()
+                for method in ("GET", "HEAD"):
+                    with closing(http.client.HTTPConnection(LOOPBACK, port, timeout=3)) as connection:
+                        connection.request(method, LEGACY_ROUTE)
+                        with connection.getresponse() as response:
+                            self.assertEqual(302, response.status, f"{method} {LEGACY_ROUTE}")
+                            self.assertEqual("/notes", response.getheader("Location"))
+                            self.assertEqual(b"", response.read())
                 return bodies
             finally:
                 if server.poll() is None:
@@ -177,6 +188,21 @@ class CustomSiteMigrationRehearsal(unittest.TestCase):
             )
             self.assertNotEqual(candidate_notes, previous_notes)
 
+            # Make an intentional write only to the disposable candidate's
+            # outside-webroot SQLite DB, with its serving process stopped.
+            synthetic_note = {"id": max(row["id"] for row in candidate_notes) + 1, "message": "Saved after staging"}
+            with closing(sqlite3.connect(candidate / "database/notes.sqlite")) as database, database:
+                database.execute("INSERT INTO notes (id, message) VALUES (?, ?)",
+                                 (synthetic_note["id"], synthetic_note["message"]))
+            updated_candidate_files = digests(candidate)
+            self.assertEqual(
+                {"database/notes.sqlite"},
+                {name for name, digest in candidate_files.items() if updated_candidate_files[name] != digest},
+            )
+            updated_candidate_observed = self.observe_php(candidate)
+            self.assert_public_contents(source, updated_candidate_observed, b"Harbor Notes is responding.\n",
+                                        [*candidate_notes, synthetic_note])
+
             corrupted = root / "corrupted-archive"
             shutil.copytree(archive, corrupted)
             blob = next((corrupted / "blobs").iterdir())
@@ -184,7 +210,7 @@ class CustomSiteMigrationRehearsal(unittest.TestCase):
             rejected = root / "rejected-restore"
             self.run_php(recovery, "restore-tree", corrupted, rollback_checkpoint, rejected, expected=1)
             self.assertFalse(rejected.exists())
-            self.assertEqual(candidate_observed, self.observe_php(candidate))
+            self.assertEqual(updated_candidate_observed, self.observe_php(candidate))
 
             restored = json.loads(self.run_php(recovery, "restore-tree", archive, rollback_checkpoint, rollback).stdout)
             self.assertEqual("restored_private_tree", restored["status"])
@@ -193,7 +219,10 @@ class CustomSiteMigrationRehearsal(unittest.TestCase):
             self.assertEqual(previous_files, digests(rollback))
             self.assertEqual(source_before, digests(source))
             self.assertEqual(previous_files, digests(previous))
-            self.assertEqual(candidate_files, digests(candidate))
+            # Serving the restored generation must neither expose the newer row
+            # there nor erase it from the isolated candidate directory.
+            self.assertEqual(updated_candidate_observed, self.observe_php(candidate))
+            self.assertEqual(updated_candidate_files, digests(candidate))
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ $backupReferenceInput = $argv[2] ?? null;
 $restoreReferenceInput = $argv[3] ?? null;
 $backupPageInput = $argv[4] ?? null;
 $backupStatusInput = $argv[5] ?? null;
-if (!in_array($scenario, ['failure', 'pending', 'completed', 'custom', 'email', 'paged', 'withdrawn'], true)) { exit(1); }
+if (!in_array($scenario, ['failure', 'pending', 'completed', 'custom', 'email', 'paged', 'withdrawn', 'counts'], true)) { exit(1); }
 
 $_SESSION = ['_csrf_token' => 'synthetic-backup-summary'];
 $base = ['backup_type' => 'manual', 'storage_path' => null, 'size_bytes' => null, 'last_error' => null];
@@ -23,15 +23,31 @@ $serviceOnly = ['id' => 40, 'content_summary' => ['coverage' => \App\Services\Ba
 $unknown = ['id' => 39, 'content_summary' => []] + $older;
 $checked = ['id' => 38, 'content_summary' => ['coverage' => ['scope' => \App\Services\CheckedBuilderReleaseBackup::SCOPE]]] + $older;
 $recordOnly = in_array($scenario, ['custom', 'email'], true);
+$checked['content_summary'] = [
+    'version'=>2,'has_website'=>true,
+    'coverage'=>['scope'=>\App\Services\CheckedBuilderReleaseBackup::SCOPE,'checked_release'=>true],
+    'release_id'=>str_repeat('a',64),'integrity'=>['sha256'=>str_repeat('b',64),'size_bytes'=>123],
+] + $checked['content_summary'];
+$unknown['content_summary'] = ['release_id'=>'unverified'] + $checked['content_summary'];
 $service = ['id' => 10, 'website' => $recordOnly ? null : ['id' => 11],
     'service_type' => $scenario === 'email' ? 'email_service' : 'website_hosting', 'backups' => $manual_backup_pending ? [$queued] : ($recordOnly ? [] : [$failed, $older, $serviceOnly, $unknown, $checked]),
     'backup_restores' => ($manual_backup_pending || $recordOnly) ? [] : [
         ['id' => 7, 'backup_id' => 41, 'status' => match ($scenario) {'completed'=>'completed', 'withdrawn'=>'cancelled', default=>'failed'}, 'created_at' => '2026-12-01 06:00:00',
             'started_at' => $scenario === 'withdrawn' ? null : '2026-12-01 06:15:00',
+            'completed_at' => in_array($scenario, ['completed', 'failure', 'withdrawn'], true) ? '2026-12-01 06:18:21' : null,
          'last_error' => 'SQL error: /private/fixture/site.backup', 'notes' => 'private operator notes'],
         ['id' => 8, 'backup_id' => 999, 'status' => 'completed', 'created_at' => '2026-12-01 08:00:00'],
         ['id' => 6, 'backup_id' => 38, 'status' => 'completed', 'created_at' => '2026-11-30 08:00:00'],
     ]];
+if ($scenario === 'counts') {
+    $integrity = ['sha256'=>str_repeat('b',64),'size_bytes'=>21];
+    $withCount = ['version'=>1,'has_website'=>true,'coverage'=>\App\Services\BackupRecoveryScope::coverage(true),'integrity'=>$integrity];
+    $service['backups'][1]['content_summary'] = $withCount + ['page_count'=>4];
+    $service['backups'][3]['content_summary'] = $withCount + ['page_count'=>0];
+    $service['backups'][4]['content_summary'] = ['version'=>2,'has_website'=>true,'page_count'=>6,
+        'release_id'=>str_repeat('c',64),'integrity'=>$integrity,
+        'coverage'=>['scope'=>\App\Services\CheckedBuilderReleaseBackup::SCOPE,'checked_release'=>true]];
+}
 if ($scenario === 'paged') {
     $recentFailures = [];
     foreach (range(65, 48) as $reference) {

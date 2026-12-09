@@ -84,16 +84,26 @@ $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message
     </form>
     <?php endif; ?>
     </article>
-    <?php if (isset($olderMessageId)): ?>
-        <nav aria-label="Read another website message" class="mb-3">
-            <a class="btn btn-outline-secondary d-inline-flex align-items-center text-start" style="min-height:44px"
-                href="<?= e($messageWorkspacePath . '/' . $olderMessageId . $messageListSuffix) ?>">Next older matching message</a>
+    <?php if (isset($newerMessageId) || isset($olderMessageId)): ?>
+        <nav aria-label="Read another website message" class="mb-3 d-flex flex-wrap gap-2">
+            <?php if (isset($newerMessageId)): ?>
+                <a class="btn btn-outline-secondary d-inline-flex align-items-center text-start" style="min-height:44px"
+                    href="<?= e($messageWorkspacePath . '/' . $newerMessageId . $messageListSuffix) ?>">Previous newer matching message</a>
+            <?php endif; ?>
+            <?php if (isset($olderMessageId)): ?>
+                <a class="btn btn-outline-secondary d-inline-flex align-items-center text-start" style="min-height:44px"
+                    href="<?= e($messageWorkspacePath . '/' . $olderMessageId . $messageListSuffix) ?>">Next older matching message</a>
+            <?php endif; ?>
         </nav>
     <?php endif; ?>
     <details class="site-message-delivery"<?= in_array($messageEmailState, ['failed_preflight','unknown','sending','held'], true) || !empty($message['email_can_retry']) ? ' open' : '' ?>>
         <summary>Email alert details <span class="site-message-alert-label"><?= in_array($messageEmailState, ['failed_preflight','unknown','sending','held'], true) || !empty($message['email_can_retry']) ? 'Review needed' : 'View status' ?></span></summary>
         <div>
     <h2>Email alert status</h2>
+    <?php if (!empty($canExportMessages) && !empty($message['email_saved_recipient'])): ?>
+        <p class="text-break">Address recorded for this alert: <strong><?= e($message['email_saved_recipient']) ?></strong></p>
+        <p>This is the address saved for this alert. It doesn’t confirm the alert was sent or delivered.</p>
+    <?php endif; ?>
     <p><strong><?= $emailAlertFailedBeforeSending ? 'Email alert wasn’t sent' : e(\App\Services\FormsDeliveryService::statusLabel($messageEmailState)) ?></strong></p>
     <?php if ($emailAlertFailedBeforeSending): ?>
         <p>The visitor’s message is still saved here. The alert stopped before it was handed to the mail system.</p>

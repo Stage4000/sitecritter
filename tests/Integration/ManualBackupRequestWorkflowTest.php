@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use App\Application;
+use App\Services\BackupSnapshotIntegrity;
 use App\Services\ManualBackupPending;
+use App\Services\ServiceQueryService;
 
 require dirname(__DIR__) . '/bootstrap.php';
 $dsn=getenv('MIGRATION_TEST_DSN');
@@ -15,6 +17,35 @@ $childDb=$argv[1]??null;
 if($childDb!==null&&!preg_match('/^sitecritter_manual_backup_test_[a-f0-9]{16}$/D',$childDb)){throw new RuntimeException('Invalid disposable child database.');}
 $database=$childDb??'sitecritter_manual_backup_test_'.bin2hex(random_bytes(8));
 $config=['db'=>['dsn'=>$dsn.';dbname='.$database,'user'=>$user,'pass'=>$password,'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]]];
+if($childDb!==null && ($argv[2]??'') === 'capture'){
+    $root = $argv[3] ?? '';
+    if ($root !== sys_get_temp_dir() . '/' . $childDb || is_link($root) || !is_dir($root)) {
+        throw new RuntimeException('Invalid disposable capture directory.');
+    }
+    $config['paths']['backups'] = $root;
+    $config['backup']['offsite_enabled'] = true; // Queue rows only; no transport runs.
+    $app = new class($config) extends Application {
+        public function services(): ServiceQueryService
+        {
+            return new class($this) extends ServiceQueryService {
+                public function forAdmin(int $serviceId): ?array
+                {
+                    $row = parent::forAdmin($serviceId);
+                    // Both workers must have read the queued record first.
+                    echo "CAPTURED\n";
+                    fflush(STDOUT);
+                    if (fgets(STDIN) !== "GO\n") {
+                        throw new RuntimeException('Capture barrier was not released.');
+                    }
+                    return $row;
+                }
+            };
+        }
+    };
+    $app->backups()->handle(['payload' => ['backup_id' => 100, 'service_id' => 10]]);
+    echo "DONE\n";
+    exit(0);
+}
 if($childDb!==null){
     try{(new Application($config))->backups()->queueManualBackupForCustomer(1,10,1);echo "QUEUED\n";exit(0);}
     catch(ManualBackupPending){echo "PENDING\n";exit(0);}
@@ -22,6 +53,8 @@ if($childDb!==null){
 }
 $server=new PDO($dsn,$user,$password,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);$server->exec('CREATE DATABASE `'.$database.'`');
 $children=[];$passed=0;
+$captureRoot = sys_get_temp_dir() . '/' . $database;
+$createdCaptureRoot = false;
 try{
     $app=new Application($config);$pdo=$app->db()->pdo();
     foreach(glob(dirname(__DIR__,2).'/migrations/*.sql')?:[] as $migration){$sql=file_get_contents($migration);test_assert_true(is_string($sql));$pdo->exec($sql);}
@@ -63,6 +96,68 @@ try{
     $before=$counts();$pdo->exec('UPDATE services SET customer_id=2 WHERE id=10');test_assert_throws(fn()=>$app->backups()->queueManualBackupForCustomer(1,10,1),DomainException::class);test_assert_same($before,$counts());
     $pdo->exec('UPDATE services SET customer_id=1 WHERE id=10');$pdo->exec('UPDATE users SET is_active=0 WHERE id=1');test_assert_throws(fn()=>$app->backups()->queueManualBackupForCustomer(1,10,1),DomainException::class);test_assert_same($before,$counts());
     echo "[PASS] MariaDB ownership and actor revocation refuse requests without writes\n";$passed++;
+    test_assert_true(mkdir($captureRoot, 0700));
+    $createdCaptureRoot = true;
+    $captureConfig = $config;
+    $captureConfig['paths']['backups'] = $captureRoot;
+    $captureConfig['backup']['offsite_enabled'] = true;
+    $capture = new Application($captureConfig);
+    $pdo->exec("INSERT INTO backups (id, service_id, backup_type, status, created_at)
+        VALUES (100, 10, 'manual', 'queued', NOW()), (101, 10, 'manual', 'queued', NOW())");
+    $captureJob = static fn (int $id): array => ['payload' => ['backup_id' => $id, 'service_id' => 10]];
+    $copyCounts = static function () use ($pdo): array {
+        return [
+            (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='backup_completed'")->fetchColumn(),
+            (int) $pdo->query('SELECT COUNT(*) FROM backup_offsite_replications')->fetchColumn(),
+            (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='backup.offsite_replicate'")->fetchColumn(),
+        ];
+    };
+    $pdo->exec("CREATE TRIGGER reject_copy_job BEFORE INSERT ON jobs FOR EACH ROW
+        BEGIN IF NEW.type='backup.offsite_replicate' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic copy dispatch failure'; END IF; END");
+    $beforeCopy = $copyCounts();
+    test_assert_throws(fn () => $capture->backups()->handle($captureJob(101)), PDOException::class, 'synthetic copy dispatch failure');
+    test_assert_same($beforeCopy, $copyCounts());
+    test_assert_same('failed', $pdo->query('SELECT status FROM backups WHERE id=101')->fetchColumn());
+    test_assert_same(null, $pdo->query('SELECT content_summary_json FROM backups WHERE id=101')->fetchColumn());
+    $pdo->exec('DROP TRIGGER reject_copy_job');
+    echo "[PASS] MariaDB copy dispatch failure leaves no completed capture or stranded copy record\n"; $passed++;
+
+    for ($i = 0; $i < 2; $i++) {
+        $process = proc_open([PHP_BINARY, __FILE__, $database, 'capture', $captureRoot],
+            [0 => ['pipe','r'], 1 => ['pipe','w'], 2 => ['pipe','w']], $pipes);
+        test_assert_true(is_resource($process));
+        stream_set_timeout($pipes[1], 8);
+        $children[] = [$process, $pipes];
+    }
+    foreach ($children as [, $pipes]) {
+        test_assert_same("CAPTURED\n", fgets($pipes[1]), 'Both workers must stage from a queued backup.');
+    }
+    foreach ($children as [, $pipes]) {
+        fwrite($pipes[0], "GO\n");
+    }
+    foreach ($children as $key => [$process, $pipes]) {
+        test_assert_same("DONE\n", fgets($pipes[1]));
+        foreach ($pipes as $pipe) { fclose($pipe); }
+        $code = proc_close($process);
+        unset($children[$key]);
+        test_assert_same(0, $code);
+    }
+    test_assert_same([1, 1, 1], $copyCounts());
+    $saved = $pdo->query('SELECT * FROM backups WHERE id=100')->fetch();
+    test_assert_same('completed', $saved['status']);
+    $summary = json_decode($saved['content_summary_json'], true, 512, JSON_THROW_ON_ERROR);
+    $original = BackupSnapshotIntegrity::read($saved['storage_path'], $summary['integrity']);
+    $pdo->exec("UPDATE services SET name='Edited after first capture' WHERE id=10");
+    $capture->backups()->handle($captureJob(100));
+    test_assert_same($saved, $pdo->query('SELECT * FROM backups WHERE id=100')->fetch());
+    test_assert_same($original, BackupSnapshotIntegrity::read($saved['storage_path'], $summary['integrity']));
+    test_assert_same([1, 1, 1], $copyCounts());
+    $capture->backups()->handle($captureJob(101));
+    test_assert_same('completed', $pdo->query('SELECT status FROM backups WHERE id=101')->fetchColumn());
+    test_assert_same([2, 2, 2], $copyCounts());
+    echo "[PASS] MariaDB duplicate capture preserves exact completed snapshot and only queues one copy; a failed capture retries\n"; $passed++;
+
+    $before = $counts();
     // A nontransactional audit table would break the all-or-nothing guarantee.
     $pdo->exec('ALTER TABLE audit_logs DROP INDEX idx_audit_store_variant_history, DROP FOREIGN KEY fk_audit_logs_actor');$pdo->exec('ALTER TABLE audit_logs ENGINE=MyISAM');
     test_assert_throws(fn()=>$app->backups()->queueManualBackupForCustomer(1,10,1),RuntimeException::class);test_assert_same($before,$counts());
@@ -70,5 +165,10 @@ try{
     echo "Passed: $passed; Failed: 0\n";
 }finally{
     foreach($children as [$process,$pipes]){if(is_resource($process)){proc_terminate($process);foreach($pipes as $pipe){if(is_resource($pipe)){fclose($pipe);}}proc_close($process);}}
+    if ($createdCaptureRoot) {
+        foreach (glob($captureRoot . '/service-10/backup-*.json') ?: [] as $snapshot) { unlink($snapshot); }
+        if (is_dir($captureRoot . '/service-10')) { rmdir($captureRoot . '/service-10'); }
+        rmdir($captureRoot);
+    }
     $server->exec('DROP DATABASE `'.$database.'`');
 }

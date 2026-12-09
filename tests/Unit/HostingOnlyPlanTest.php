@@ -41,8 +41,14 @@ $tests['Mixed billing suspension sweep audits unsupported hosting and continues 
     $app=new Tests\Support\MixedBillingApplication(0,'/unused');
     $app->query->servicesById[2]=['id'=>2,'customer_id'=>1,'service_type'=>'website_hosting','builder_enabled'=>1,'status'=>'active','website'=>['builder_enrolled'=>1]];
     $app->query->servicesById[3]=['id'=>3,'customer_id'=>1,'service_type'=>'email_service','builder_enabled'=>0,'status'=>'active'];
-    (new ReflectionMethod(BillingService::class,'queueBillingSuspensions'))->invoke(new BillingService($app));
-    test_assert_same([2,3],array_column(array_column($app->jobs->dispatches,'payload'),'service_id'));
+    $candidates = [];
+    $admit = static function (int $service, int $invoice, int $customer, int $grace) use (&$candidates): bool {
+        $candidates[] = [$service, $invoice, $customer, $grace];
+        return true;
+    };
+    (new ReflectionMethod(BillingService::class,'collectBillingSuspensions'))->invoke(new BillingService($app), $admit);
+    test_assert_same([[2,2,1,7],[3,3,1,7]],$candidates);
+    test_assert_same([], $app->jobs->dispatches);
     test_assert_same('billing.suspension_blocked',$app->audit()->logs[0]['action']);
     test_assert_same(1,$app->audit()->logs[0]['entity_id']);
 };

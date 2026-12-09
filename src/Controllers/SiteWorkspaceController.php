@@ -427,11 +427,15 @@ final class SiteWorkspaceController
             $messageSearch = \App\Services\FormService::messageSearch($request->input('q', ''));
             $dates = $this->messageDates($request);
             $review = \App\Services\FormService::reviewFilter($request->input('review', ''));
+            $canChangeInbox = in_array('customer', (array)($user['roles'] ?? []), true);
+            $directOwner = $canChangeInbox && !$this->app->auth()->inCustomerSupport();
+            /** @var array<string,mixed> $context The Forms workspace returns a named view model. */
             $context = $this->app->forms()->workspace((int)($user['customer_id'] ?? 0), $serviceId, $before,
                 $submission, $request->input('view') === 'archived', $request->input('alerts') === 'attention', $messageSearch ?? '', $this->sourcePage($request), $dates, $review ?? '',
-                $detail && $messageSearch !== null && $dates !== null && $review !== null);
-            $context['canChangeInbox'] = in_array('customer', (array)($user['roles'] ?? []), true);
-            $context['canExportMessages'] = $context['canChangeInbox'] && !$this->app->auth()->inCustomerSupport();
+                $detail && $messageSearch !== null && $dates !== null && $review !== null,
+                includeSavedAlertRecipient: $detail && $directOwner);
+            $context['canChangeInbox'] = $canChangeInbox;
+            $context['canExportMessages'] = $directOwner;
             $context['batchInbox'] = !$detail && $request->input('organize') === '1';
         } catch (RuntimeException $error) {
             return $this->app->render('customer/messages-unavailable', [], 404);
@@ -441,7 +445,8 @@ final class SiteWorkspaceController
         if ($dates === null) { $notices[] = 'Enter valid dates, with the starting date on or before the ending date. Showing this folder without a date filter.'; }
         if ($review === null) { $notices[] = 'Choose a valid review filter. Showing any review status.'; }
         $context['messageNotice'] = implode(' ', $notices);
-        return $this->app->render($detail ? 'customer/message-detail' : 'customer/messages-index', $context, $notices !== [] ? 422 : 200);
+        $response = $this->app->render($detail ? 'customer/message-detail' : 'customer/messages-index', $context, $notices !== [] ? 422 : 200);
+        return $detail ? $response->withHeaders(['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer']) : $response;
     }
 
     private function messagePath(Request $request, int $service, ?int $submission): string

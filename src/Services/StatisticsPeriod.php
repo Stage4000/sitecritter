@@ -74,12 +74,12 @@ final class StatisticsPeriod
      * A zero total is complete. Never combine runs across a missing day.
      * @return array{query:string,label:string}|null
      */
-    public function completeSubrange(mixed $daily): ?array
+    public function completeSubrange(mixed $daily, bool $previous = false): ?array
     {
         if (!is_array($daily) || !array_is_list($daily) || count($daily) !== $this->days) {
             return null;
         }
-        $dates = $this->dates();
+        $dates = $this->dates($previous);
         $length = 0;
         $bestLength = 0;
         $bestEnd = 0;
@@ -87,7 +87,7 @@ final class StatisticsPeriod
             if (!is_array($row) || ($row['date'] ?? null) !== $dates[$index]) {
                 return null;
             }
-            if (!is_int($row['views'] ?? null) || !is_int($row['visitors'] ?? null)) {
+            if ($dates[$index] < '2000-01-01' || !is_int($row['views'] ?? null) || !is_int($row['visitors'] ?? null)) {
                 $length = 0;
                 continue;
             }
@@ -100,8 +100,9 @@ final class StatisticsPeriod
         if ($bestLength === 0 || $bestLength === $this->days) {
             return null;
         }
-        $start = $this->start->modify('+' . ($bestEnd - $bestLength + 1) . ' days');
-        $end = $this->start->modify('+' . $bestEnd . ' days');
+        $base = $previous ? $this->previousStart : $this->start;
+        $start = $base->modify('+' . ($bestEnd - $bestLength + 1) . ' days');
+        $end = $base->modify('+' . $bestEnd . ' days');
         $label = $bestLength === 1 ? $start->format('j M Y') : $start->format('j M Y') . ' to ' . $end->format('j M Y');
         return ['query' => http_build_query(['period'=>'custom', 'start'=>$start->format('Y-m-d'),
             'end'=>$end->format('Y-m-d'), 'timezone'=>$this->timezone], '', '&', PHP_QUERY_RFC3986), 'label' => $label];

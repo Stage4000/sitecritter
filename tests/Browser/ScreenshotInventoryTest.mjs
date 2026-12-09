@@ -25,6 +25,7 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     const actual = sourceInventory(root);
     const addedHtmlGets = (existsSync(resolve(root, 'src/Controllers/MediaDescriptionsController.php')) ? 2 : 0)
         + (existsSync(resolve(root, 'views/admin/certificate-expiry.php')) ? 1 : 0)
+        + (existsSync(resolve(root, 'views/admin/domain-expiry.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'views/admin/registrar-holds.php')) ? 1 : 0)
         + (existsSync(resolve(root, 'src/Controllers/StoreVariantBatchesController.php')) ? 2 : 0)
         + (existsSync(resolve(root, 'src/Controllers/StoreStockCountsController.php')) ? 2 : 0)
@@ -61,6 +62,9 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     }
     if (actual.views.includes('admin/certificate-expiry')) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/admin/certificates/expiring' && isHtmlRoute(r)));
+    }
+    if (actual.views.includes('admin/domain-expiry')) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/admin/domains/expiring' && isHtmlRoute(r)));
     }
     if (actual.views.includes('admin/registrar-holds')) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/admin/registrar-holds' && isHtmlRoute(r)));
