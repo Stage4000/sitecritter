@@ -88,18 +88,30 @@ $tests['HTML ZIP reconciliation only selects exact known pages and never falls t
         test_assert_same(null, $paths->target('Folder/index.HTML', $href), 'Unexpected inferred match for ' . $href);
     }
 
-    $review = HtmlImportArchive::reviewLinks(
+    $review = HtmlImportArchive::editablePage(
         '<a href="missing.html?discard=secret#caption">Missing</a><a href="services/">Read &amp; compare</a>' .
         '<a href="/about#team">About</a><a href="//example.com">External</a><a href="javascript:ignored">Excluded</a>' .
         '<a href="/about">Other local link</a>',
         $paths, 'Folder/index.HTML', '/', 8
     );
-    test_assert_same(['button' => ['label' => 'Read & compare', 'url' => '/services'], 'review' => ['missing.html', '/about']], $review);
+    test_assert_same(['text' => 'MissingRead & compareAboutExternalExcludedOther local link', 'button' => ['label' => 'Read & compare', 'url' => '/services'], 'review' => ['missing.html', '/about']], $review);
     $externalBase = '<html><head><base href="https://elsewhere.test/"></head><body><a href="services/">Do not resolve</a></body></html>';
-    test_assert_same(['button' => null, 'review' => ['services/']],
-        HtmlImportArchive::reviewLinks($externalBase, $paths, 'Folder/index.HTML', '/', 8));
-    test_assert_same(['button' => ['label' => 'Read more', 'url' => '/services'], 'review' => []],
-        HtmlImportArchive::reviewLinks('<a href="/">Self</a><a href="/services">Read more</a>', $paths, 'Folder/index.HTML', '/', 0));
+    test_assert_same(['text' => 'Do not resolve', 'button' => null, 'review' => ['services/']],
+        HtmlImportArchive::editablePage($externalBase, $paths, 'Folder/index.HTML', '/', 8));
+    test_assert_same(['text' => 'SelfRead more', 'button' => ['label' => 'Read more', 'url' => '/services'], 'review' => []],
+        HtmlImportArchive::editablePage('<a href="/">Self</a><a href="/services">Read more</a>', $paths, 'Folder/index.HTML', '/', 0));
+};
+
+$tests['HTML ZIP copy preserves paragraph boundaries and decodes page text only once'] = function (): void {
+    $routes = new HtmlImportLinkRoutes([0 => 'index.html'], [0 => '/']);
+    $source = '<html><head><title>Separate page title</title></head><body><h1>Résumé</h1>'
+        . '<p>Use &lt;example&gt; and &amp;lt; as written.</p><p>First <strong>useful</strong> line<br>Second line.</p>'
+        . '<ul><li>1 &amp; 2</li><li>0</li></ul><!-- editorial note -->'
+        . '<script>Script text</script><style>Style text</style><form>Form label</form><p hidden>Hidden copy</p>'
+        . '<p><span>un</span><em>broken</em></p></body></html>';
+    $page = HtmlImportArchive::editablePage($source, $routes, 'index.html', '/', 0);
+    test_assert_same("Résumé\n\nUse <example> and &lt; as written.\n\nFirst useful line\n\nSecond line.\n\n1 & 2\n\n0\n\nunbroken", $page['text']);
+    test_assert_same(null, $page['button']);
 };
 
 return $tests;

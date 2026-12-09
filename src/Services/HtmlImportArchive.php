@@ -4,6 +4,9 @@ declare(strict_types=1);
 namespace App\Services;
 
 use DOMDocument;
+use DOMElement;
+use DOMNode;
+use DOMText;
 use RuntimeException;
 use ZipArchive;
 
@@ -115,18 +118,17 @@ final class HtmlImportArchive
         return $routes;
     }
 
-    /**
-     * @return array{button:array{label:string,url:string}|null,review:list<string>}
-     */
-    public static function reviewLinks(string $html, HtmlImportLinkRoutes $routes, string $sourceFile, string $sourceRoute, int $limit): array
+    /** @return array{text:string,button:array{label:string,url:string}|null,review:list<string>} */
+    public static function editablePage(string $html, HtmlImportLinkRoutes $routes, string $sourceFile, string $sourceRoute, int $limit): array
     {
-        $empty = ['button' => null, 'review' => []];
+        $empty = ['text' => '', 'button' => null, 'review' => []];
         if ($html === '') {
             return $empty;
         }
 
         $document = new DOMDocument();
-        if (!$document->loadHTML($html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+        $encoded = preg_match('//u', $html) === 1 ? '<?xml encoding="UTF-8">' . $html : $html;
+        if (!$document->loadHTML($encoded, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
             return $empty;
         }
 
@@ -159,6 +161,28 @@ final class HtmlImportArchive
             $samples[$path] = $path;
         }
 
-        return ['button' => $button, 'review' => array_values($samples)];
+        $text = '';
+        self::collectCopy($document->getElementsByTagName('body')->item(0) ?? $document, $text);
+        $text = preg_replace('/ +/', ' ', $text) ?? '';
+        $text = preg_replace('/ *\n[ \n]*/', "\n\n", $text) ?? '';
+        return ['text' => trim($text), 'button' => $button, 'review' => array_values($samples)];
+    }
+
+    private static function collectCopy(DOMNode $node, string &$text): void
+    {
+        if ($node instanceof DOMText) {
+            $text .= preg_replace('/[\p{Z}\p{Cc}]+/u', ' ', $node->data) ?? '';
+            return;
+        }
+        $tag = $node instanceof DOMElement ? $node->tagName : '';
+        if (in_array($tag, ['head', 'script', 'style', 'template', 'noscript', 'form', 'iframe', 'object', 'svg'], true)
+            || $node instanceof DOMElement && $node->hasAttribute('hidden')) {
+            return;
+        }
+        $boundary = in_array($tag, ['address', 'article', 'aside', 'blockquote', 'br', 'dd', 'div', 'dl', 'dt', 'figcaption',
+            'footer', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'li', 'main', 'p', 'pre', 'section', 'td', 'th', 'tr'], true);
+        if ($boundary) { $text .= "\n"; }
+        foreach ($node->childNodes as $child) { self::collectCopy($child, $text); }
+        if ($boundary) { $text .= "\n"; }
     }
 }

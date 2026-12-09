@@ -25,7 +25,9 @@ return ['Builder HTML ZIP upload creates route-correct drafts and keeps original
         $source = [
             'snapshot/services/index.html' => '<title>Our services</title><body>Service details <a href="../about/index.htm">About our team</a></body>',
             'snapshot/index.html' => '<title>Migrated homepage</title><body>Welcome <a href="missing.html?do-not-retain=yes">Missing</a><a href="services/">View services</a><script>doNotCopy()</script></body>',
-            'snapshot/about/index.htm' => '<title>About this company</title><body>About details</body>',
+            'snapshot/about/index.htm' => '<html><head><title>About this company</title></head><body><p>'
+                . str_repeat('Long opening sentence. ', 14) . '</p><p>Keep literal &lt;example&gt; and &amp;lt;.</p><p>0</p>'
+                . '<template>Do not carry this template text.</template></body></html>',
             'snapshot/settings.json' => '{"title":"Not a page"}',
         ];
 
@@ -77,6 +79,13 @@ return ['Builder HTML ZIP upload creates route-correct drafts and keeps original
         test_assert_true(preg_match('~href="/services"[^>]*>View services</a>~', $homepageHtml) === 1);
         test_assert_true(preg_match('~href="/about"[^>]*>About our team</a>~', $servicesHtml) === 1);
         test_assert_true(!str_contains($aboutHtml, 'href="#contact"'));
+        $saved = $pdo->prepare('SELECT r.content_json FROM website_pages p JOIN website_page_revisions r ON r.id=p.current_revision_id WHERE p.id=?');
+        $saved->execute([$about]);
+        $draft = json_decode((string)$saved->fetchColumn(), true, 512, JSON_THROW_ON_ERROR);
+        test_assert_same('Imported content from a previous site export.', $draft['sections'][0]['subheading']);
+        test_assert_same(rtrim(str_repeat('Long opening sentence. ', 14)) . "\n\nKeep literal <example> and &lt;.\n\n0", $draft['sections'][1]['body']);
+        test_assert_true(str_contains($aboutHtml, 'Keep literal &lt;example&gt; and &amp;lt;.'));
+        test_assert_true(!str_contains($aboutHtml, 'Do not carry this template text.'));
         test_assert_true(!str_contains($homepageHtml, 'href="missing.html'));
     });
 }];
