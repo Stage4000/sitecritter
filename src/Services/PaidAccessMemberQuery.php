@@ -77,7 +77,8 @@ final class PaidAccessMemberQuery
         if($kind==='page'){
             $page=$this->rows('SELECT id,generation,is_published FROM paid_access_private_pages WHERE website_id=:website AND id=:page'.$lock,['website'=>$website,'page'=>$id])[0]??null;
             if($page===null){throw new DomainException('Private page unavailable on this website.',404);}
-            $publication=$this->rows('SELECT pub.revision,content.title,content.body FROM paid_access_private_publications pub
+            // Browsing only needs the title; load protected bytes solely to bind a reviewed grant.
+            $publication=$this->rows('SELECT pub.revision,content.title'.($digest?',content.body':'').' FROM paid_access_private_publications pub
                 JOIN paid_access_private_page_revisions content ON content.website_id=pub.website_id AND content.page_id=pub.page_id AND content.revision=pub.revision
                 WHERE pub.website_id=:website AND pub.page_id=:page AND pub.generation=:generation'.$lock,['website'=>$website,'page'=>$id,'generation'=>$generation])[0]??null;
             if($publication===null){throw new PaidAccessMemberConflict();}
@@ -89,7 +90,13 @@ final class PaidAccessMemberQuery
             }
             $current=(int)$page['is_published']===1&&(int)$page['generation']===$generation;
             $grant=$this->rows('SELECT revision,expires_at,revoked_at FROM paid_access_page_grants WHERE website_id=:website AND member_id=:member AND page_id=:page AND generation=:generation'.$lock,['website'=>$website,'member'=>$member,'page'=>$id,'generation'=>$generation])[0]??null;
-            $title=$publication['title'];$binding+=['publicationRevision'=>(int)$publication['revision'],'bodyHash'=>hash('sha256',$publication['body']),'currentGeneration'=>(int)$page['generation'],'published'=>(int)$page['is_published']];
+            if(!is_string($publication['title']??null)){throw new PaidAccessMemberConflict();}
+            $title=$publication['title'];$binding['publicationRevision']=(int)$publication['revision'];
+            if($digest){
+                if(!is_string($publication['body']??null)){throw new PaidAccessMemberConflict();}
+                $binding['bodyHash']=hash('sha256',$publication['body']);
+            }
+            $binding+=['currentGeneration'=>(int)$page['generation'],'published'=>(int)$page['is_published']];
         }else{
             $asset=$digest?$this->asset($website,$id,$lock):($this->rows('SELECT id,label FROM paid_access_private_assets WHERE website_id=:website AND id=:asset'.$lock,['website'=>$website,'asset'=>$id])[0]??null);
             if($asset===null){throw new DomainException('Private PDF unavailable on this website.',404);}$title=$asset['label'];$binding['asset']=$asset;$current=true;

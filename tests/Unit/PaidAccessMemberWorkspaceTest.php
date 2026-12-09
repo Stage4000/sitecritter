@@ -20,6 +20,36 @@ return[
         $portal=$detail['portalKey'];test_assert_count(1,$f->app->paidAccessPages()->memberPages($portal,1));test_assert_count(1,$f->app->paidAccessDownloads()->downloads($portal,1));test_assert_true($f->app->paidAccessPages()->memberAttachment($portal,1,100,1,false)!==null);
         $saved=$f->state();$again=$s->confirm(1,10,1,1,$changes,$review['fingerprint'],str_repeat('b',32),true);test_assert_same(true,$again['replayed']);test_assert_same($receipt['receipt'],$again['receipt']);test_assert_same($saved,$f->state());
     }finally{$f->close();}},
+ 'Member browsing reads no protected page bodies but explicit grant review still binds the saved body'=>static function():void{
+    $f=new PaidAccessMemberWorkspaceFixture();
+    try{
+        $f->create();$f->create('Second member');$f->resources();
+        $s=$f->service();$changes=$f->changes();$review=$s->review(1,10,1,1,$changes);
+        $s->confirm(1,10,1,1,$changes,$review['fingerprint'],str_repeat('a',32),true);
+        $second=$s->review(1,10,1,2,$changes);
+        $reads=0;
+        $inspect=static function(string $body)use(&$reads):string{++$reads;return $body;};
+        if($f->pdo instanceof \Pdo\Sqlite){$f->pdo->createFunction('test_read_protected_body',$inspect,1);}
+        else{$f->pdo->sqliteCreateFunction('test_read_protected_body',$inspect,1);}
+        $f->pdo->exec('ALTER TABLE paid_access_private_page_revisions RENAME TO test_private_revisions;
+            CREATE VIEW paid_access_private_page_revisions AS
+            SELECT website_id,page_id,revision,title,test_read_protected_body(body) AS body FROM test_private_revisions');
+        $before=$f->state();
+        $detail=$s->detail(1,10,1,1,search:'Published');
+        test_assert_same(['Published lesson'],array_column($detail['currentPages'],'title'));
+        test_assert_same('Included PDF',$detail['currentPages'][0]['attachment']['label']);
+        $choices=$s->choices(1,10,1,2,$changes,'Published');
+        test_assert_same(['Published lesson'],array_column($choices['candidates'],'title'));
+        test_assert_count(2,$choices['selection']);
+        test_assert_same(0,$reads);
+        test_assert_true(!str_contains(json_encode([$detail,$choices]),'Private published text'));
+        $recheck=$s->review(1,10,1,2,$changes);
+        test_assert_same(1,$reads);
+        test_assert_same($second['fingerprint'],$recheck['fingerprint']);
+        test_assert_true(!str_contains(json_encode($recheck),'Private published text'));
+        test_assert_same($before,$f->state());
+    }finally{$f->close();}
+ },
  'Member saved access search matches current and historical titles before paging without changing grants'=>static function():void{
     $f=new PaidAccessMemberWorkspaceFixture();
     try {
@@ -60,8 +90,9 @@ return[
         $member=$s->revokeReview(1,10,1,1);$removed=$s->revokeMember(1,10,1,1,$member['fingerprint'],str_repeat('4',32),true);test_assert_same(false,$s->detail(1,10,1,1)['canChange']);test_assert_same(false,$s->detail(1,10,1,1)['canIssueCode']);test_assert_throws(fn()=>$s->codeReview(1,10,1,1),PaidAccessMemberConflict::class);test_assert_same($removed['receipt'],$s->revokeMember(1,10,1,1,$member['fingerprint'],str_repeat('4',32),true)['receipt']);
     }finally{$f->close();}},
  'Stale publication asset grant member or owner drift refuses the whole selection and retains meaningful choices'=>static function():void{
-    foreach(['generation','pdf','grant','member','role','hold']as$fault){$f=new PaidAccessMemberWorkspaceFixture();try{$f->create();$f->resources();$s=$f->service();$changes=$f->changes();$r=$s->review(1,10,1,1,$changes);
+    foreach(['generation','body','pdf','grant','member','role','hold']as$fault){$f=new PaidAccessMemberWorkspaceFixture();try{$f->create();$f->resources();$s=$f->service();$changes=$f->changes();$r=$s->review(1,10,1,1,$changes);
         if($fault==='generation'){$f->pdo->exec('UPDATE paid_access_private_pages SET generation=2,is_published=0 WHERE id=100');$choice=$s->choices(1,10,1,1,$changes);test_assert_same('access_changed',$choice['selection'][0]['issue']);}
+        elseif($fault==='body'){$f->pdo->exec("UPDATE paid_access_private_page_revisions SET body='Different published content' WHERE website_id=20 AND page_id=100 AND revision=1");}
         elseif($fault==='pdf'){$f->pdo->exec("UPDATE paid_access_private_assets SET content=content||'changed' WHERE id=100");}
         elseif($fault==='grant'){$f->app->paidAccessDownloads()->grant(1,10,1,1,100,0);}
         elseif($fault==='member'){$f->app->paidAccessDownloads()->revokeMember(1,10,1,1);}
