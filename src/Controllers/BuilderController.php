@@ -63,41 +63,6 @@ class BuilderController
             'Referrer-Policy' => 'no-referrer']);
     }
 
-    /** @psalm-api Direct customer route for downloading the selected checked static release. */
-    public function downloadPublishedZip(Request $request): Response
-    {
-        $headers = ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
-            'Referrer-Policy' => 'no-referrer'];
-        $plain = $headers + ['Content-Type' => 'text/plain; charset=utf-8'];
-        $auth = $this->app->auth();
-        if (array_key_exists(CustomerSupportGrants::SESSION_KEY, $_SESSION ?? []) || $auth->inCustomerSupport()) {
-            return new Response('Sign in directly as the customer to download the published website.', 403, $plain);
-        }
-        $user = $auth->refreshRealUser();
-        if ($user === null) {
-            return new Response('', 302, $headers + ['Location' => '/login']);
-        }
-        $customer = CustomerSupportGrants::id($user['customer_id'] ?? null);
-        $actor = CustomerSupportGrants::id($user['id'] ?? null);
-        $service = CustomerSupportGrants::id($request->route('id'));
-        if ($customer === null || $actor === null || $service === null) {
-            return new Response('The published website download is unavailable.', 404, $plain);
-        }
-
-        try {
-            $archive = (new \App\Services\BuilderPublishedExport($this->app))->download($customer, $service, $actor);
-        } catch (\DomainException) {
-            return new Response('The published website download is unavailable.', 404, $plain);
-        } catch (RuntimeException|\JsonException) {
-            return new Response('<p>No ZIP was downloaded. This export needs a currently published checked release containing static pages and bundled files only. Interactive forms and embeds, or unbundled resources, prevent a static download.</p>'
-                . '<p><a href="/services/' . $service . '/builder#builder-content-download">Back to Builder</a></p>', 409,
-                $headers + ['Content-Type' => 'text/html; charset=utf-8']);
-        }
-        return new Response($archive['bytes'], 200, $headers + ['Content-Type' => 'application/zip',
-            'Content-Length' => (string) strlen($archive['bytes']),
-            'Content-Disposition' => 'attachment; filename="' . $archive['filename'] . '"']);
-    }
-
     private function overview(Request $request, bool $reviewLinks): Response
     {
         $user = $this->requireCustomer();
@@ -399,8 +364,10 @@ class BuilderController
         if (in_array('admin', $roles, true)) {
             return $this->app->redirect('/admin');
         }
+        $serviceId = self::revisionId($request->route('id'));
+        $pageId = self::revisionId($request->route('pageId'));
         if ($request->input('history_revision') !== null) {
-            return $this->previewHistoricalRevision($request, (int) $user['customer_id'], in_array('customer', $roles, true));
+            return $this->previewHistoricalRevision($request, (int) $user['customer_id'], in_array('customer', $roles, true), $serviceId, $pageId);
         }
         $state = $request->input('access_preview', 'visitor');
         $font = $request->input('preview_font');
@@ -413,7 +380,13 @@ class BuilderController
             return new Response('', 404, $fontHeaders);
         }
 
-        $previewHeaders = ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store'];
+        $previewHeaders = ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
+            'Referrer-Policy' => 'no-referrer', 'X-Content-Type-Options' => 'nosniff', 'X-Robots-Tag' => 'noindex'];
+        if ($serviceId === null || $pageId === null) {
+            return $font === null
+                ? new Response('The saved page preview is unavailable. Return to Builder and choose a saved page.', 404, $previewHeaders)
+                : new Response('', 404, $fontHeaders);
+        }
         if ($revision === false) {
             return $font === null
                 ? new Response('This preview link is invalid. Reopen the release review.', 400, $previewHeaders)
@@ -423,22 +396,21 @@ class BuilderController
         try {
             $document = $this->app->builder()->previewDocument(
                 (int) $user['customer_id'],
-                (int) $request->route('id'),
-                (int) $request->route('pageId'),
+                $serviceId,
+                $pageId,
                 is_string($state) ? $state : 'visitor',
                 in_array('customer', $roles, true),
                 $revision
             );
-        } catch (RuntimeException $exception) {
-            if ($font !== null) return new Response('', 404, $fontHeaders);
-            flash('danger', $exception->getMessage());
-
-            return $this->app->redirect('/services/' . $request->route('id') . '/builder');
+        } catch (RuntimeException) {
+            return $font === null
+                ? new Response('The saved page preview is unavailable. Return to Builder and choose a saved page.', 404, $previewHeaders)
+                : new Response('', 404, $fontHeaders);
         }
 
         if ($document === []) {
             if ($font !== null) return new Response('', 404, $fontHeaders);
-            $reviewUrl = '/services/' . (int) $request->route('id') . '/builder/releases#release-saved-pages';
+            $reviewUrl = '/services/' . $serviceId . '/builder/releases#release-saved-pages';
             return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
                 . '<title>Saved preview changed</title><main><h1>Saved preview changed</h1>'
                 . '<p>This saved page changed after you opened the release review. Nothing was published.</p>'
@@ -453,21 +425,21 @@ class BuilderController
         return new Response($document['index.html'], 200, $previewHeaders);
     }
 
-    private function previewHistoricalRevision(Request $request, int $customerId, bool $isCustomer): Response
+    private function previewHistoricalRevision(Request $request, int $customerId, bool $isCustomer, ?int $serviceId, ?int $pageId): Response
     {
         $headers = ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
             'Referrer-Policy' => 'no-referrer', 'X-Content-Type-Options' => 'nosniff', 'X-Robots-Tag' => 'noindex',
             'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; "
                 . "font-src 'self' data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"];
         $revision = self::revisionId($request->input('history_revision'));
-        if (!$isCustomer || $revision === null || $request->input('reviewed_revision') !== null
+        if (!$isCustomer || $revision === null || $serviceId === null || $pageId === null || $request->input('reviewed_revision') !== null
             || $request->input('preview_font') !== null || $request->input('access_preview') !== null) {
             return new Response('The saved design preview is unavailable.', 404, $headers);
         }
 
         try {
             $html = $this->app->builder()->previewHistoricalDesign(
-                $customerId, (int) $request->route('id'), (int) $request->route('pageId'), $revision
+                $customerId, $serviceId, $pageId, $revision
             );
             return new Response($html, 200, $headers);
         } catch (RuntimeException) {

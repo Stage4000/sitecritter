@@ -266,3 +266,15 @@ test('one searchable catalog assigns an installed font to the active role withou
  assert.equal(responses.at(-1).state.events,1);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+test('unbound Builder still offers the private site import form',async t=>{
+ const {page,posts}=await environment(t,{width:320,javascript:false});
+ const upload=page.getByLabel('Upload site export',{exact:true});
+ await upload.waitFor();
+ assert.equal(await upload.getAttribute('type'),'file');
+ const form=upload.locator('xpath=ancestor::form');
+ assert.equal(await form.getAttribute('action'),'/services/10/builder/imports');
+ assert.equal(await form.getAttribute('enctype'),'multipart/form-data');
+ await form.getByRole('button',{name:'Queue import',exact:true}).waitFor();
+ assert.equal(posts.length,0);
+});

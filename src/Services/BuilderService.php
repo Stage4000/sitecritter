@@ -78,6 +78,7 @@ class BuilderService
             ? json_decode((string) $page['current_content_json'], true) ?: $this->blankSchema($page['title'])
             : $this->blankSchema($page['title']);
 
+        $page['hide_from_navigation'] = BuilderPageNavigation::hidden($page['current_content']) ? '1' : '0';
         $page['published_content'] = $page['published_content_json']
             ? json_decode((string) $page['published_content_json'], true)
             : null;
@@ -251,6 +252,7 @@ class BuilderService
         $schema = ($input['content_mode'] ?? null) === 'blocks' || array_intersect_key($input, $this->blankEditorFields()) !== []
             ? $this->submittedDraftSchema($input, $context['website'])
             : $this->blankSchema($title);
+        $schema['hide_from_navigation'] = ($input['hide_from_navigation'] ?? null) === '1';
         $pdo = $this->app->db()->pdo();
         return BuilderDraftTransaction::run($pdo, function () use ($pdo, $websiteId, $customerId, $serviceId, $input, $actorUserId, $title, $slug, $schema): int {
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
@@ -282,6 +284,9 @@ class BuilderService
 
             $pageId = (int) $pdo->lastInsertId();
 
+            if (($input['exclude_from_search'] ?? null) === '1') {
+                $schema['exclude_from_search'] = true;
+            }
             $revisionId = $this->insertRevision($pageId, 1, $schema);
 
             $updatePage = $pdo->prepare(
@@ -384,6 +389,9 @@ class BuilderService
                 }
                 $schema['page_access'] = $gate;
             }
+            $schema['hide_from_navigation'] = isset($input['hide_from_navigation'])
+                ? $input['hide_from_navigation'] === '1'
+                : BuilderPageNavigation::hidden($current['current_content_json']);
             $revisionNumber = ((int) $current['latest_revision_number']) + 1;
             $isHomepage = !empty($input['is_homepage']) ? 1 : 0;
 
@@ -394,6 +402,12 @@ class BuilderService
                 $reset->execute(['website_id' => $websiteId]);
             }
 
+            $excludeFromSearch = isset($input['exclude_from_search'])
+                ? $input['exclude_from_search'] === '1'
+                : BuilderPageSearchVisibility::excluded($current['current_content_json']);
+            if ($excludeFromSearch) {
+                $schema['exclude_from_search'] = true;
+            }
             $revisionId = $this->insertRevision($pageId, $revisionNumber, $schema);
             $metadata = ['title' => $title, 'slug' => $slug,
                 'seo_title' => trim((string) ($input['seo_title'] ?? $title)) ?: $title,
@@ -1681,11 +1695,16 @@ class BuilderService
         $accentText = $this->accentTextColor($accent);
         $title = htmlspecialchars((string) ($metadata['title'] ?: $page['title']), ENT_QUOTES, 'UTF-8');
         $description = htmlspecialchars((string) ($metadata['description'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $searchVisibilityTag = BuilderPageSearchVisibility::excluded($schema)
+            ? "\n    <meta name=\"robots\" content=\"noindex\">" : '';
         $canonicalTag = $canonical === '' ? '' : "\n    <link rel=\"canonical\" href=\""
             . htmlspecialchars($canonical, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">';
 
         $navHtml = '';
         foreach ($navPages as $navPage) {
+            if (!is_array($navPage) || !BuilderPageNavigation::visible($navPage)) {
+                continue;
+            }
             $href = (string) $navPage['slug'];
             $navTitle = htmlspecialchars((string) $navPage['title'], ENT_QUOTES, 'UTF-8');
             $navHref = htmlspecialchars($href, ENT_QUOTES, 'UTF-8');
@@ -1848,7 +1867,7 @@ HTML;
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{$title}</title>
-    <meta name="description" content="{$description}">{$canonicalTag}
+    <meta name="description" content="{$description}">{$canonicalTag}{$searchVisibilityTag}
     <style>
         :root { --accent: {$accent}; --accent-text: {$accentText}; --bg: #f8fafc; --ink: #0f172a; --muted: #475569; }
         * { box-sizing: border-box; }

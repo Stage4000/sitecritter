@@ -30,6 +30,7 @@ final class BuilderRedirectPublication
         $q->execute(['site' => $site]);
         $context['releases'] = $q->fetchAll(PDO::FETCH_ASSOC);
         $context['suggestions'] = [];
+        $context['suggestion_tokens'] = [];
         $context['selected_error'] = null;
         $context['selected_page_bindings'] = null;
         if ($context['redirect_state']['selected_release_id'] !== null) {
@@ -37,7 +38,7 @@ final class BuilderRedirectPublication
                 $selected = $this->release($site, (string) $context['redirect_state']['selected_release_id']);
                 /** @var array{pages:list<array{page_id:int,revision_id:int,path:string}>} $manifest */
                 $manifest = json_decode($selected['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
-                /** @var array{pages:list<array{id:int|string,slug:string}>} $website */
+                /** @var array{pages:list<array{id:int|string,slug:string,current_revision_id?:int|string|null}>} $website */
                 $website = $context['website'];
                 /** @var array<int,array{path:string,revision:int}> $selectedPages */
                 $selectedPages = [];
@@ -49,7 +50,14 @@ final class BuilderRedirectPublication
                 foreach ($website['pages'] as $page) {
                     $binding = $selectedPages[(int) $page['id']] ?? null;
                     if ($binding !== null && $binding['path'] !== $page['slug']) {
-                        $context['suggestions'][] = $binding['path'] . ' -> ' . $page['slug'];
+                        $line = $binding['path'] . ' -> ' . $page['slug'];
+                        $context['suggestions'][] = $line;
+                        $current = filter_var($page['current_revision_id'] ?? null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+                        if ($current !== false) {
+                            // The source release and exact destination revision are both part of the choice.
+                            $token=hash('sha256',implode(chr(0),[$selected['id'],(int)$page['id'],$current,$line]));
+                            $context['suggestion_tokens'][$token]=$line;
+                        }
                     }
                 }
                 $context['selected_page_bindings'] = $selectedPages;
@@ -59,6 +67,49 @@ final class BuilderRedirectPublication
             }
         }
         return $context;
+    }
+
+    /**
+     * Prepare an explicit checked-site suggestion for the form without changing saved state.
+     *
+     * @psalm-api Called by the registered customer release workspace controller.
+     * @param list<int> $omitted
+     * @return array{rules:string,changed:bool}
+     */
+    public function stageSuggestion(int $customer,int $service,int $revision,string $choice,string $rules,array $omitted): array
+    {
+        if (strlen($rules) > 8192 || !mb_check_encoding($rules,'UTF-8')
+            || preg_match('/\A[a-f0-9]{64}\z/D',$choice) !== 1) {
+            throw new RuntimeException('Choose a listed address change and keep the redirect text within 8 KiB.');
+        }
+        $context=$this->context($customer,$service);
+        $state=$context['redirect_state'] ?? null;
+        $options=$context['suggestion_tokens'] ?? null;
+        if (!is_array($state) || (int)($state['revision'] ?? -1) !== $revision
+            || !is_array($options) || !is_string($options[$choice] ?? null)) {
+            throw new RuntimeException('The selected release, saved pages or redirect draft changed. Reopen the review to choose a current suggestion.');
+        }
+        $line=$options[$choice];
+        $addressPair=explode(' -> ',$line,2);
+        if (count($addressPair)!==2) {
+            throw new RuntimeException('The saved address change could not be verified. Reopen the review.');
+        }
+        [$from,$to]=$addressPair;
+        $changed=true;
+        foreach (preg_split('/\R/u',$rules) ?: [] as $existing) {
+            $parts=explode('->',$existing);
+            if (count($parts)!==2 || BuilderLinkReview::pagePath(trim($parts[0]))!==$from) { continue; }
+            if (BuilderLinkReview::pagePath(trim($parts[1]))!==$to) {
+                throw new RuntimeException('Your text already redirects that starting address to a different destination. Review the existing line.');
+            }
+            $changed=false;
+        }
+        if ($changed) {
+            $separator=$rules==='' || str_ends_with($rules,"\n") || str_ends_with($rules,"\r") ? '' : "\n";
+            $rules.=$separator.$line;
+        }
+        $this->validateDraft($context,$rules,$omitted);
+        return ['rules'=>$rules,'changed'=>$changed];
     }
 
     /** @param list<int> $omitted */

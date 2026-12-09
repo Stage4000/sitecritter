@@ -217,6 +217,32 @@ test('Builder aborts an unconfirmed save after its actual timeout and never repl
     await submitAtSaveDeadline(page, page.locator('#builder-save-button'), entered, '#builder-editor-form[data-draft-paused="true"]');
     assert.equal(await version(page).inputValue(), old); assert.equal(await title(page).inputValue(), 'Keep timed-out draft'); assert.equal(posts.length, 1); release();
 });
+test('Builder search preference saves by keyboard at 320px without JavaScript', async t => {
+    const { page, posts } = await environment(t, { width: 320, javascript: false });
+    const choice = page.getByRole('checkbox', { name: 'Ask search engines not to list this page' });
+    const previous = await version(page).inputValue();
+    assert.equal(await choice.isChecked(), false);
+    assert.match(await page.locator('#builder-page-search-help').textContent(), /does not make it private/);
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    const searchHelp = page.locator('#builder-page-search-help');
+    assert.equal(await searchHelp.evaluate(node => node.parentElement.querySelector('.form-check')?.parentElement === node.parentElement), true);
+    assert.ok(await searchHelp.evaluate(node => {
+        const help = node.getBoundingClientRect(), group = node.parentElement.getBoundingClientRect();
+        return help.width >= group.width - 1 && node.scrollWidth <= node.clientWidth + 1 && help.right <= group.right + 1;
+    }), 'Search help must wrap across the available width without crowding the checkbox at 200%.');
+
+    await choice.press('Space');
+    assert.equal(await choice.isChecked(), true);
+    await page.locator('#builder-save-button').press('Enter');
+    await page.waitForFunction(old => {
+        const current = document.querySelector('[name=access_revision]')?.value;
+        return current && current !== old;
+    }, previous);
+    const searchDetails = page.getByText('Search listing and page appearance', { exact: true });
+    if (!(await searchDetails.locator('..').getAttribute('open'))) await searchDetails.press('Enter');
+    assert.equal(await choice.isChecked(), true);
+    assert.equal(posts.at(-1).exclude_from_search, '1');
+});
 test('Builder validation preserves values and the slug help while allowing correction', async t => {
     const { page, responses, posts } = await environment(t); const revision = await version(page).inputValue();
     await title(page).fill('Retained invalid draft'); await page.getByRole('textbox', { name: 'Page address', exact: true }).fill('/'); await save(page); await waitIdle(page);
@@ -300,9 +326,14 @@ for (const control of ['signed-out', 'admin', 'other-customer', 'plan-revoked', 
             // The lazy preview may finish while the save response is still in flight.
             // Force that ordering using the actual fixture's harmless preview GET.
             const probeUrl = origin + path + '/preview?test=response-order';
-            await editorPage.evaluate(url => fetch(url), probeUrl);
-            assert.equal(responses.find(response => response.browserUrl === probeUrl)?.status, 302,
-                'The background preview redirects independently of the rejected save');
+            const probe = await editorPage.evaluate(async url => {
+                const response = await fetch(url);
+                return {status:response.status,redirected:response.redirected,cache:response.headers.get('cache-control'),body:await response.text()};
+            }, probeUrl);
+            assert.deepEqual(probe, {status:404,redirected:false,cache:'private, no-store',
+                body:'The saved page preview is unavailable. Return to Builder and choose a saved page.'},
+                'The background preview fails privately without redirecting independently of the rejected save');
+            assert.equal(responses.find(response => response.browserUrl === probeUrl)?.status, 404);
         }
         return deliver(route, result);
     } });
@@ -382,4 +413,27 @@ test('The wired saved preview exposes device switches and refresh without submit
     await devices.getByRole('button', { name: 'Desktop' }).press('Enter');
     assert.notEqual(await previewFrame.evaluate(el => el.style.height), height);
     assert.equal(posts.length, 0);
+});
+
+test('Builder native menu visibility can be hidden and restored with the keyboard at 320px without JavaScript', async t => {
+    const { page, posts } = await environment(t, { width: 320, javascript: false });
+    const choice = page.getByRole('checkbox', { name: 'Hide this page from the site menu' });
+    const initial = await version(page).inputValue();
+    assert.equal(await choice.isChecked(), false);
+    assert.match(await page.locator('#' + await choice.getAttribute('aria-describedby')).textContent(), /still open the page by its address/);
+
+    await choice.press('Space');
+    assert.equal(await choice.isChecked(), true);
+    await page.locator('#builder-save-button').press('Enter');
+    await page.waitForFunction(old => document.querySelector('[name=access_revision]')?.value !== old, initial);
+    assert.equal(await choice.isChecked(), true);
+    assert.equal(posts.at(-1).hide_from_navigation, '1');
+
+    const hiddenRevision = await version(page).inputValue();
+    await choice.press('Space');
+    assert.equal(await choice.isChecked(), false);
+    await page.locator('#builder-save-button').press('Enter');
+    await page.waitForFunction(old => document.querySelector('[name=access_revision]')?.value !== old, hiddenRevision);
+    assert.equal(await choice.isChecked(), false);
+    assert.equal(posts.at(-1).hide_from_navigation, '0');
 });

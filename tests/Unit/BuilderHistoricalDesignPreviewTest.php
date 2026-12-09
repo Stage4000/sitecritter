@@ -16,6 +16,35 @@ function history_preview_test_request(BuilderDraftControllerApplication $app, in
 }
 
 return [
+    'unavailable Builder previews use a generic private response without redirects or exception detail' => static function (): void {
+        with_builder_draft_controller(static function (BuilderDraftControllerApplication $app, BuilderSocialLinksFixture $fixture): void {
+            $app->router()->get('/services/{id}/builder/pages/{pageId}/preview', [BuilderController::class, 'previewPage']);
+            $preview = static function (string $service, string $page, array $query = []) use ($app): array {
+                $path = '/services/' . $service . '/builder/pages/' . $page . '/preview';
+                return builder_draft_response($app->router()->dispatch(new Request('GET', $path, $query, [], '', []), $app));
+            };
+            $page = (string) $fixture->contactPageId;
+            test_assert_same(200, $preview('10', $page)['status']);
+            $expected = 'The saved page preview is unavailable. Return to Builder and choose a saved page.';
+            foreach ([$preview('10', '999999'), $preview('10miskey', $page), $preview('10', $page . 'miskey')] as $response) {
+                test_assert_same(404, $response['status']);
+                test_assert_same($expected, $response['body']);
+                test_assert_same('private, no-store', $response['headers']['Cache-Control']);
+                test_assert_same('no-referrer', $response['headers']['Referrer-Policy']);
+                test_assert_same('nosniff', $response['headers']['X-Content-Type-Options']);
+                test_assert_true(!isset($response['headers']['Location']));
+            }
+            $app->signedIn['customer_id'] = 2;
+            $foreign = $preview('10', $page);
+            test_assert_same(404, $foreign['status']);
+            test_assert_same($expected, $foreign['body']);
+            test_assert_true(!isset($foreign['headers']['Location']));
+            $font = $preview('10', $page, ['preview_font'=>str_repeat('a', 64) . '.woff2']);
+            test_assert_same(404, $font['status']);
+            test_assert_same('', $font['body']);
+            test_assert_same('same-origin', $font['headers']['Cross-Origin-Resource-Policy']);
+        });
+    },
     'private revision preview renders exact earlier content without selecting it or changing published bytes' => static function (): void {
         with_builder_draft_controller(static function (BuilderDraftControllerApplication $app, BuilderSocialLinksFixture $fixture): void {
             $app->router()->get('/services/{id}/builder/pages/{pageId}/preview', [BuilderController::class, 'previewPage']);

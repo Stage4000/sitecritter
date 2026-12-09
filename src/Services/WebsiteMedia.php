@@ -70,6 +70,65 @@ final class WebsiteMedia
             'workspaceSection' => 'media', 'message' => null];
     }
 
+    /**
+     * Resolve one current native upload for a future first-party project source.
+     * A managed upload proves storage scope, not copyright or redistribution rights.
+     *
+     * @psalm-api Internal native project source boundary, not a download route.
+     * @return array{status:'available',bytes:string,mime:string}|array{status:'unsupported'|'unavailable'}
+     */
+    public function originalProjectImage(int $customer, int $service, int $actor, string $publicPath): array
+    {
+        $pdo = $this->app->db()->pdo();
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if (!in_array($driver, ['mysql', 'sqlite'], true) || $pdo->inTransaction()
+            || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION || !$pdo->beginTransaction()) {
+            throw new RuntimeException('Project image inspection needs its own transactional read.');
+        }
+        try {
+            $this->verifyTables($pdo, $driver);
+            PaidAccessActor::requireCurrent($pdo, $actor, $customer, $driver === 'mysql' ? ' FOR UPDATE' : '');
+            $site = $this->owned($customer, $service, true);
+            $website = filter_var($site['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($website === false) { throw new RuntimeException('Project image website could not be verified.'); }
+            $result = $this->projectImageAt($pdo, $website, $service, $publicPath, $driver === 'mysql');
+            if (!$pdo->commit()) { throw new RuntimeException('Project image inspection could not be confirmed.'); }
+            return $result;
+        } catch (Throwable $exception) {
+            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            throw $exception;
+        }
+    }
+
+    /** @return array{status:'available',bytes:string,mime:string}|array{status:'unsupported'|'unavailable'} */
+    private function projectImageAt(PDO $pdo, int $website, int $service, string $publicPath, bool $mysql): array
+    {
+        if (preg_match('~\A/uploads/service-' . $service . '/([a-f0-9]{40}\.(?:png|jpg|gif|webp))\z~D', $publicPath, $matches) !== 1) {
+            return ['status'=>'unsupported'];
+        }
+        $query = $pdo->prepare('SELECT public_path, stored_name, size_bytes, mime_type FROM website_assets'
+            . ' WHERE website_id = :website AND public_path = :path ORDER BY id LIMIT 2'
+            . ($mysql ? ' LOCK IN SHARE MODE' : ''));
+        $query->execute(['website'=>$website,'path'=>$publicPath]);
+        $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+        $row = count($rows) === 1 ? $rows[0] : null;
+        $unavailable = ['status'=>'unavailable'];
+        if (!is_array($row) || ($row['public_path'] ?? null) !== $publicPath || ($row['stored_name'] ?? null) !== $matches[1]) {
+            return $unavailable;
+        }
+        $size = filter_var($row['size_bytes'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range'=>1,'max_range'=>self::MAX_BYTES]]);
+        $disk = $this->diskPath($publicPath, $service);
+        if ($size === false || $disk === null) { return $unavailable; }
+        $bytes = @file_get_contents($disk, false, null, 0, self::MAX_BYTES + 1);
+        if (!is_string($bytes) || strlen($bytes) !== $size) { return $unavailable; }
+        try { $mime = self::imageMime($bytes); }
+        catch (DomainException) { return $unavailable; }
+        if (($row['mime_type'] ?? null) !== $mime || !str_ends_with($matches[1], '.' . self::MIME_EXTENSIONS[$mime])) {
+            return $unavailable;
+        }
+        return ['status'=>'available','bytes'=>$bytes,'mime'=>$mime];
+    }
+
     /** @return array{bytes:string,mime:string,downloadName:string} */
     public function image(int $customer, int $service, int $actor, int $asset): array
     {
@@ -124,7 +183,7 @@ final class WebsiteMedia
     }
 
     /** @param array<mixed> $file
-     * @return array{id:int,original_name:string,public_path:string,alt_text:string}
+     * @return array{id:int,original_name:string,public_path:string,alt_text:string,reused:bool}
      */
     public function upload(int $customer, int $service, int $actor, array $file, string $description): array
     {
@@ -165,6 +224,12 @@ final class WebsiteMedia
             $usage->execute(['website' => (int) $site['id']]);
             $used = filter_var($usage->fetchColumn(), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
             if ($gigabytes === false || $used === false) { throw new RuntimeException('Image storage allowance could not be verified.'); }
+            $existing = $this->reusableUpload($pdo, (int) $site['id'], $service, $name, $mime, $description, $bytes, $driver);
+            if ($existing !== null) {
+                // The no-write path has no file or database mutation to recover.
+                if (!$pdo->commit()) { throw new RuntimeException('Image storage could not be confirmed.'); }
+                return $existing;
+            }
             if (strlen($bytes) > $gigabytes * 1073741824 - $used) {
                 throw new DomainException('This website’s image storage allowance is full. Check your plan before adding more images.');
             }
@@ -198,7 +263,7 @@ final class WebsiteMedia
             if (!@chmod($destination, 0644)) { throw new RuntimeException('The image could not be made available.'); }
             $commitAttempted = true;
             if (!$pdo->commit()) { throw new RuntimeException('Image storage could not be confirmed.'); }
-            return ['id' => $id, 'original_name' => $name, 'public_path' => $path, 'alt_text' => $description];
+            return ['id' => $id, 'original_name' => $name, 'public_path' => $path, 'alt_text' => $description, 'reused' => false];
         } catch (Throwable $error) {
             $aborted = !$commitAttempted;
             if ($pdo->inTransaction()) {
@@ -215,7 +280,36 @@ final class WebsiteMedia
         }
     }
 
-    private static function imageMime(string $bytes): string
+    /** @return array{id:int,original_name:string,public_path:string,alt_text:string,reused:bool}|null */
+    private function reusableUpload(PDO $pdo, int $website, int $service, string $name, string $mime, string $description, string $bytes, string $driver): ?array
+    {
+        // The owning website is already locked for uploads. Check only a bounded set
+        // of its own matching metadata, and never rely on a cross-site digest.
+        $query = $pdo->prepare("SELECT id, original_name, stored_name, public_path, COALESCE(alt_text, '') AS alt_text"
+            . " FROM website_assets WHERE website_id = :website AND original_name = :name AND mime_type = :mime"
+            . " AND size_bytes = :size AND COALESCE(alt_text, '') = :description ORDER BY id DESC LIMIT 8"
+            . ($driver === 'mysql' ? ' LOCK IN SHARE MODE' : ''));
+        $query->execute(['website' => $website, 'name' => $name, 'mime' => $mime, 'size' => strlen($bytes), 'description' => $description]);
+        while (is_array($candidate = $query->fetch(PDO::FETCH_ASSOC))) {
+            $path = $candidate['public_path'];
+            $stored = $candidate['stored_name'];
+            $id = (int) $candidate['id'];
+            // SQL collations can equate different strings. Retain exact filenames and
+            // accessibility descriptions, and only reuse available native upload paths.
+            if ($id < 1 || $candidate['original_name'] !== $name || $candidate['alt_text'] !== $description
+                || !is_string($stored) || preg_match('/\A[a-f0-9]{40}\.' . self::MIME_EXTENSIONS[$mime] . '\z/D', $stored) !== 1
+                || !is_string($path) || $path !== '/uploads/service-' . $service . '/' . $stored) {
+                continue;
+            }
+            $disk = $this->diskPath($path, $service);
+            if ($disk === null || @file_get_contents($disk, false, null, 0, self::MAX_BYTES + 1) !== $bytes) { continue; }
+            return ['id' => $id, 'original_name' => $name, 'public_path' => $path, 'alt_text' => $description, 'reused' => true];
+        }
+        return null;
+    }
+
+    /** Verify native image bytes with both MIME detection and parsed dimensions. */
+    public static function imageMime(string $bytes): string
     {
         if ($bytes === '' || strlen($bytes) > self::MAX_BYTES) {
             throw new DomainException('Choose an image up to 2 MB.');
@@ -288,6 +382,15 @@ final class WebsiteMedia
         return preg_match('~\A/uploads/service-' . $service . '/[A-Za-z0-9_-]+\.(?:png|jpe?g|gif|webp)\z~Di', $path) === 1;
     }
 
+    /**
+     * Accept only an existing local file at its canonical service-owned path.
+     * A stored URL/path never reaches a filesystem reader unchanged.
+     *
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     * @psalm-taint-escape url_component
+     * @psalm-taint-escape url_path
+     */
     private function diskPath(string $path, int $service): ?string
     {
         if (!self::validPath($path, $service)) { return null; }

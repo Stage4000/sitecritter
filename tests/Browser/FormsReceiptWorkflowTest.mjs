@@ -126,6 +126,9 @@ async function environment(t, { width, javascript }) {
             return route.fulfill({ status:result.status, headers:result.headers, body:result.body });
         }
         const headers = result.location ? { location: result.location } : {};
+        for (const name of ['Cache-Control','Referrer-Policy']) {
+            if (result.headers[name] !== undefined) headers[name] = result.headers[name];
+        }
         return route.fulfill({ status: result.status, contentType: 'text/html; charset=utf-8', body: result.body, headers });
     });
     const page = await context.newPage();
@@ -1208,5 +1211,37 @@ test('a long-unconfirmed Forms alert appears for review without a resend at 320p
     await page.getByRole('link',{name:'Back to messages',exact:true}).press('Enter');
     await page.waitForURL(inbox+'?alerts=attention#website-message-27');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.deepEqual(unexpected,[]);
+});
+
+test('the native owner Forms list keeps messages and filtered search URLs private', async t => {
+    const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
+    const initial=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedOneReviewed:true});
+    const privateHtml = async (suffix,status=200) => {
+        const response=await page.goto(inbox+suffix);
+        assert.equal(response.status(),status);
+        const cache=await response.headerValue('cache-control');
+        for (const directive of ['private','no-store','max-age=0']) assert.ok(cache?.split(',').map(value=>value.trim()).includes(directive));
+        assert.equal(await response.headerValue('referrer-policy'),'no-referrer');
+    };
+    await privateHtml('');
+    await page.getByRole('heading',{name:'Website messages',exact:true}).waitFor();
+    await privateHtml('?review=reviewed&q=Sample+visitor');
+    assert.equal(await page.getByText('Sample visitor 27',{exact:true}).isVisible(),true);
+    assert.equal(await page.getByText('Sample visitor 26',{exact:true}).count(),0);
+    await privateHtml('?view=archived&alerts=attention&review=reviewed&q=not-present-in-fixture');
+    const clear=page.getByRole('link',{name:'Clear review filter',exact:true});
+    const clearUrl=new URL(await clear.getAttribute('href'),platformOrigin);
+    assert.deepEqual(Object.fromEntries(clearUrl.searchParams),{view:'archived',alerts:'attention',q:'not-present-in-fixture'});
+    await clear.press('Enter');
+    await page.waitForURL(clearUrl.href);
+    await privateHtml('?review=invalid',422);
+    assert.equal(await page.getByText(/Choose a valid review filter/).isVisible(),true);
+    await privateHtml('/27?review=reviewed');
+    const csv=await fixture({method:'POST',path:'/services/10/forms/export',customer:1,form:{_csrf:'fixture-forms-token',view:'',alerts:'',q:'',source_page:'',received_from:'',received_through:'',review:'reviewed'}});
+    assert.equal(csv.status,200);
+    assert.equal(csv.headers['Referrer-Policy'],'no-referrer');
+    assert.match(csv.headers['Cache-Control'],/\bno-store\b/);
+    assert.deepEqual(csv.state,initial.state,'List/detail reads and existing export do not write or enqueue any email.');
     assert.deepEqual(unexpected,[]);
 });
