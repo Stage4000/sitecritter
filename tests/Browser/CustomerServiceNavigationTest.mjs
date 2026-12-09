@@ -1427,3 +1427,17 @@ test('unverified registrar records lead to the exact owned domain without submit
     await follow(page,exact,origin+'/services/17#connected-domain-22');
     assert.equal(await page.locator('#connected-domain-22').evaluate(el=>el===document.activeElement),true);
 });
+
+test('a completed but unpaid checkout points to the saved invoice without asserting payment', async t => {
+    const {page} = await environment(t, {width: 390, javascript: false, invoiceHistory: true});
+    await page.goto(origin + '/dashboard?checkout_invoice=130&payment=pending#invoice-130');
+    const unpaid = page.locator('#invoice-130');
+    assert.equal(await unpaid.getByText(/awaiting payment confirmation/).count(), 1);
+    assert.equal(await unpaid.getByText('Payment confirmed. This invoice is paid.').count(), 0);
+    await page.goto(origin + '/dashboard?checkout_invoice=101&payment=pending#invoice-101');
+    assert.equal(await page.locator('#invoice-101').getByText('Payment confirmed. This invoice is paid.').count(), 1);
+    assert.equal(await page.getByText(/awaiting payment confirmation/).count(), 0);
+    await page.goto(origin + '/dashboard?checkout_invoice=999&payment=pending#invoice-999');
+    assert.equal(await page.getByText(/awaiting payment confirmation/).count(), 0);
+    await fits(page);
+});
