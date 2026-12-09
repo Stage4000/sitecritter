@@ -172,6 +172,42 @@ try {
     test_assert_same([2,2,2],$counts());
     echo "[PASS] Audit failure rolls back the new job and event, and the next sweep can queue it normally.\n";
 
+    // Read the real staff queue after a service becomes runtime ready, with unrelated job records present.
+    $pdo->exec("UPDATE services SET status='runtime_ready' WHERE id=1;
+        UPDATE certificates SET provider='acme-dns01-certbot' WHERE domain_id=1");
+    $certificate = (int) $pdo->query("SELECT id FROM certificates WHERE domain_id=1")->fetchColumn();
+    $insertJob = $pdo->prepare("INSERT INTO jobs(type,status,payload_json,attempts,max_attempts,available_at,created_at,updated_at)
+        VALUES('ssl.renew_certificate',?,?,0,5,NOW(),NOW(),NOW())");
+    $insertAttempt = $pdo->prepare("INSERT INTO job_attempts(job_id,attempt_number,status,payload_json,started_at,finished_at)
+        VALUES(?,1,?,'{}',NOW(),NOW())");
+    $insertJob->execute(['failed', json_encode(['certificate_id' => $certificate], JSON_THROW_ON_ERROR)]);
+    $failedJob = (int) $pdo->lastInsertId();
+    $insertAttempt->execute([$failedJob, 'failed']);
+    $insertJob->execute(['queued', json_encode(['certificate_id' => (string) $certificate, 'service_id' => '1', 'domain_id' => 1], JSON_THROW_ON_ERROR)]);
+    $correctJob = (int) $pdo->lastInsertId();
+    foreach ([
+        ['certificate_id' => $certificate, 'service_id' => 2, 'domain_id' => 2],
+        ['certificate_id' => $certificate, 'service_id' => 1, 'domain_id' => 2],
+        ['certificate_id' => $certificate, 'service_id' => null],
+        ['certificate_id' => $certificate, 'domain_id' => 1],
+        ['certificate_id' => true, 'service_id' => 1, 'domain_id' => 1],
+    ] as $otherTarget) {
+        $insertJob->execute(['running', json_encode($otherTarget, JSON_THROW_ON_ERROR)]);
+        $insertAttempt->execute([(int) $pdo->lastInsertId(), 'completed']);
+    }
+    $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+    $pdo->exec('START TRANSACTION READ ONLY');
+    try {
+        $listing = App\Services\CertificateExpiryQueue::listing($pdo, $now, 1, 'renewal-failed');
+        test_assert_same(1, $listing['total']);
+        test_assert_same([$certificate], array_column($listing['records'], 'id'));
+        test_assert_same([$failedJob], array_column($listing['records'], 'renewalJobId'));
+        test_assert_same([$correctJob], array_column($listing['records'], 'pendingRenewalJobId'));
+    } finally {
+        $pdo->rollBack();
+    }
+    echo "[PASS] Read-only MariaDB certificate review includes runtime-ready hosting and attributes only exact or legacy renewal jobs.\n";
+
 } finally {
     if ($locker !== null && $locker->inTransaction()) {
         $locker->rollBack();
