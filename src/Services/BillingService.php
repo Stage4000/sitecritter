@@ -310,7 +310,7 @@ class BillingService
 
     public function stripeCheckoutEnabled(): bool
     {
-        return $this->stripe()->isCheckoutConfigured();
+        return $this->stripe()->isCheckoutConfigured($this->expectedStripeLiveMode());
     }
 
     /** @psalm-api Called by the authorized customer Checkout route. */
@@ -318,7 +318,7 @@ class BillingService
     {
         $stripe = $this->stripe();
 
-        if (!$stripe->isCheckoutConfigured()) {
+        if (!$stripe->isCheckoutConfigured($this->expectedStripeLiveMode())) {
             throw new RuntimeException('Stripe checkout is not configured.');
         }
 
@@ -504,8 +504,11 @@ class BillingService
         }
 
         $event = $stripe->verifyAndParseWebhook($payload, $signatureHeader);
-        if ($this->isSiteCritterDev() && ($event['livemode'] ?? null) !== false) {
-            throw new RuntimeException('This development site accepts only Stripe test-mode events.');
+        $liveMode = $this->expectedStripeLiveMode();
+        if ($liveMode !== null && ($event['livemode'] ?? null) !== $liveMode) {
+            throw new RuntimeException($liveMode
+                ? 'This production site accepts only Stripe live-mode events.'
+                : 'This development site accepts only Stripe test-mode events.');
         }
         $eventType = (string) ($event['type'] ?? '');
 
@@ -1627,15 +1630,22 @@ class BillingService
         return is_string($host) && rtrim(strtolower($host), '.') === 'test.sitecritter.com';
     }
 
+    private function expectedStripeLiveMode(): ?bool
+    {
+        if ($this->isSiteCritterDev()) {
+            return false;
+        }
+
+        $environment = (string) $this->app->config('env', '');
+        return strtolower(trim($environment)) === 'production' ? true : null;
+    }
+
     private function stripe(): StripeService
     {
         if ($this->stripeService !== null) {
             return $this->stripeService;
         }
         $config = (new PlatformIntegrationCredentials($this->app))->stripeConfig();
-        if ($this->isSiteCritterDev() && preg_match('/\A(?:sk|rk)_test_/', trim($config['secret_key'])) !== 1) {
-            $config['secret_key'] = '';
-        }
         return StripeService::fromConfig($config);
     }
 }
