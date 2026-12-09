@@ -117,7 +117,7 @@
             </dl>
             <p class="small text-muted mb-2">These dates come from the paid invoice. They do not confirm that your site is online or predict your next charge.</p>
             <div><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
-               href="/dashboard?invoice_search=<?= (int) $rawPaidCoverage['invoiceId'] ?>#invoice-<?= (int) $rawPaidCoverage['invoiceId'] ?>">View invoice #<?= (int) $rawPaidCoverage['invoiceId'] ?></a></div>
+               href="/billing/invoices/<?= (int) $rawPaidCoverage['invoiceId'] ?>">View invoice #<?= (int) $rawPaidCoverage['invoiceId'] ?></a></div>
         </section>
     <?php endif; ?>
 

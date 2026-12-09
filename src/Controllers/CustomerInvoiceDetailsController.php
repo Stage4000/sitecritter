@@ -8,6 +8,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\CustomerSupportGrants;
 use App\Services\PlatformSuperAdmin;
+use App\Services\RawHostingCoverageSummary;
 use PDO;
 use Throwable;
 
@@ -71,6 +72,8 @@ final class CustomerInvoiceDetailsController
             }
             $header = $records[0];
             return $this->app->render('customer/invoice-details', [
+                'hostingCoverage'=>$header['status'] === 'paid'
+                    ? RawHostingCoverageSummary::forInvoice($this->app->db()->pdo(), $customer, $invoice) : null,
                 'invoiceNumber'=>$invoice,
                 'invoiceStatus'=>$header['status'],
                 'invoiceTotal'=>(string) $header['total_amount'],

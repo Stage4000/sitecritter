@@ -661,9 +661,15 @@ test('an owned raw hosting period opens the exact older invoice without JavaScri
     assert.match(await coverage.innerText(),/Prorated period.*2026-11-30 12:00:00 UTC.*2026-12-01 00:00:00 UTC/s);
     assert.match(await coverage.innerText(),/do not confirm that your site is online/);
     assert.equal(await coverage.locator('form').count(),0);
-    await follow(page,coverage.getByRole('link',{name:'View invoice #101',exact:true}),origin+'/dashboard?invoice_search=101#invoice-101');
-    assert.equal(await page.locator('#invoice-101:focus').count(),1);
-    assert.equal(await page.locator('#invoice-125').count(),0);
+    await follow(page,coverage.getByRole('link',{name:'View invoice #101',exact:true}),origin+'/billing/invoices/101');
+    assert.equal(await page.getByRole('heading',{name:'Invoice #101',exact:true}).count(),1);
+    const receipt=page.getByRole('region',{name:'Paid hosting period',exact:true});
+    assert.match(await receipt.innerText(),/Prorated period.*2026-11-30 12:00:00 UTC.*2026-12-01 00:00:00 UTC/s);
+    assert.doesNotMatch(await receipt.innerText(),/2027-01-01|Monthly period/);
+    assert.equal(await page.locator('.site-workspace form').count(),0);
+    await fits(page);
+    await page.goto(origin+'/billing/invoices/125');
+    assert.match(await receipt.innerText(),/Monthly period.*2027-01-01 00:00:00 UTC/s);
     await page.goto(service+'?coverage_fixture=support');
     assert.equal(await coverage.count(),0);
 });

@@ -282,9 +282,13 @@ try {
     test_assert_same('active', $pdo->query('SELECT status FROM services WHERE plan_id=2')->fetchColumn());
     test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
     test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.reactivate'")->fetchColumn());
-    $invoiceSummary = static function (int $id, int $customer = 1) use ($config): array {
-        $receiptApp = new class($config, $customer) extends Application {
+    $invoiceSummary = static function (int $id, int $customer = 1, bool $details = false) use ($config): array {
+        $receiptApp = new class($config + ['paths'=>['views'=>dirname(__DIR__, 2).'/views']], $customer) extends Application {
             public function __construct(array $config, private readonly int $customer) { parent::__construct($config); }
+            public function render(string $template, array $data = [], int $status = 200): App\Http\Response
+            {
+                return new App\Http\Response($this->view()->renderStandalone($template, $data), $status);
+            }
             public function auth(): AuthService
             {
                 return new class($this, $this->customer) extends AuthService {
@@ -297,7 +301,9 @@ try {
             }
         };
         $receiptApp->router()->get('/billing/invoices/{id}/summary', [App\Controllers\CustomerController::class, 'downloadInvoiceSummary']);
-        $response = $receiptApp->router()->dispatch(new App\Http\Request('GET', '/billing/invoices/' . $id . '/summary', [], [], '', []), $receiptApp);
+        $receiptApp->router()->get('/billing/invoices/{id}', [App\Controllers\CustomerInvoiceDetailsController::class, 'details']);
+        $path = '/billing/invoices/' . $id . ($details ? '' : '/summary');
+        $response = $receiptApp->router()->dispatch(new App\Http\Request('GET', $path, [], [], '', []), $receiptApp);
         return [(new ReflectionProperty(App\Http\Response::class, 'status'))->getValue($response),
             (new ReflectionProperty(App\Http\Response::class, 'body'))->getValue($response)];
     };
@@ -536,13 +542,27 @@ try {
     // The latest saved period needs its exact receipt. Do not fall back to the
     // older bridge, and keep the ordinary invoice statement available.
     $monthlyInvoice = (int) $regular['invoice_id'];
+    [$detailsStatus, $detailsBody] = $invoiceSummary((int)$bridge['invoice_id'], $coverageCustomer, true);
+    test_assert_same(200, $detailsStatus);
+    test_assert_true(str_contains($detailsBody, 'Paid hosting period'));
+    test_assert_true(str_contains($detailsBody, '2026-11-15 12:00:00 UTC'));
+    test_assert_true(str_contains($detailsBody, '2026-12-01 00:00:00 UTC'));
+    test_assert_true(!str_contains($detailsBody, '2027-01-01 00:00:00 UTC'));
+    test_assert_same([404, 'Invoice not found.'], $invoiceSummary((int)$bridge['invoice_id'], $coverageCustomer + 999, true));
     $amount = $pdo->prepare('UPDATE payments SET amount=? WHERE invoice_id=?');
     $amount->execute(['12.49', $monthlyInvoice]);
     test_assert_same(null, App\Services\RawHostingCoverageSummary::latestForWebsite($pdo, $coverageCustomer, $other));
     [$summaryStatus, $summaryBody] = $invoiceSummary($monthlyInvoice);
     test_assert_same(200, $summaryStatus);
     test_assert_true(!str_contains($summaryBody, 'Recorded hosting period:'));
+    [$detailsStatus, $detailsBody] = $invoiceSummary($monthlyInvoice, $coverageCustomer, true);
+    test_assert_same(200, $detailsStatus);
+    test_assert_true(str_contains($detailsBody, 'Saved invoice'));
+    test_assert_true(!str_contains($detailsBody, 'Paid hosting period'));
     $amount->execute(['12.50', $monthlyInvoice]);
+    [$detailsStatus, $detailsBody] = $invoiceSummary($monthlyInvoice, $coverageCustomer, true);
+    test_assert_same(200, $detailsStatus);
+    test_assert_true(str_contains($detailsBody, '2027-01-01 00:00:00 UTC'));
     test_assert_same($monthlyInvoice, App\Services\RawHostingCoverageSummary::latestForWebsite($pdo, $coverageCustomer, $other)['invoiceId'] ?? null);
     echo "PASS the latest website and invoice period is withheld without the exact saved receipt.\n";
 } finally {
