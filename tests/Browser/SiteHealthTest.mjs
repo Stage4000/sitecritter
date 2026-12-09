@@ -565,3 +565,42 @@ test('prepared custom hosting stays private without a Builder step at 390px', as
     assert.equal(requests,before);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+for (const width of [390, 1280]) {
+    test('Launch links directly to the exact prior backup restore at ' + width + 'px', async t => {
+        const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+        t.after(() => browser.close());
+        const page = await browser.newPage({ viewport: { width, height: 900 }, javaScriptEnabled: false });
+        await page.route('**/*', async route => {
+            const url = new URL(route.request().url());
+            assert.equal(url.origin, 'https://health.example.test');
+            assert.equal(route.request().method(), 'GET');
+            if (url.pathname.startsWith('/assets/')) return route.abort();
+            assert.equal(url.pathname, '/services/39');
+            const result = spawnSync(process.env.PHP_BINARY || 'php', [
+                fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), '39', '', '',
+                url.searchParams.get('restore_reference') || '',
+            ], { encoding: 'utf8' });
+            assert.equal(result.status, 0, result.stderr);
+            assert.equal(result.stderr, '');
+            await route.fulfill({ contentType: 'text/html', body: result.stdout.replace('</body>', '<style>' + css + '\n' + appCss + '\n' + panelCss + '</style></body>') });
+        });
+        await page.goto('https://health.example.test/services/39');
+        const panel = page.locator('#site-health');
+        await page.locator('.site-service-guidance summary').filter({ hasText: 'Review the launch checklist' }).press('Enter');
+        const backup = panel.locator('li').filter({has: page.getByRole('heading', {name: /Backup record and coverage/})});
+        assert.match(await backup.innerText(), /The latest restore request for backup #1 failed.*does not verify recovery/);
+        assert.doesNotMatch(await backup.innerText(), /PRIVATE_RESTORE_FIXTURE|restore request #74/);
+        const link = backup.getByRole('link', {name:'Review restore request #73'});
+        assert.ok((await link.boundingBox()).height >= 44);
+        await link.focus();
+        await Promise.all([
+            page.waitForURL('https://health.example.test/services/39?restore_reference=73#restore-request-73'),
+            page.keyboard.press('Enter'),
+        ]);
+        const match = page.locator('#restore-request-73');
+        assert.equal(await match.isVisible(), true);
+        assert.match(await match.innerText(), /Failed/);
+        assert.match(await page.getByRole('status').filter({hasText:'Showing restore request #73 on backup #1'}).innerText(), /#73 on backup #1/);
+    });
+}
