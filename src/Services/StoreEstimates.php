@@ -27,10 +27,20 @@ final class StoreEstimates
         if ($id === null) {
             $parameters = $this->scope($site, $customer);
             $cursor = '';
-            if ($before !== null) { $cursor = ' AND id < :before'; $parameters['before'] = $before; }
-            if ($search !== '') {
-                $cursor .= " AND title LIKE :title_pattern ESCAPE '!'";
-                $parameters['title_pattern'] = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+            if (preg_match('/^#([0-9]+)$/D', $search, $reference) === 1) {
+                $before = null;
+                $estimateId = filter_var(ltrim($reference[1], '0'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                if ($estimateId === false) {
+                    return array_replace($catalog, ['estimates' => [], 'before' => null, 'nextBefore' => null]);
+                }
+                $cursor = ' AND id = :reference';
+                $parameters['reference'] = $estimateId;
+            } else {
+                if ($before !== null) { $cursor = ' AND id < :before'; $parameters['before'] = $before; }
+                if ($search !== '') {
+                    $cursor .= " AND title LIKE :title_pattern ESCAPE '!'";
+                    $parameters['title_pattern'] = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+                }
             }
             $items = $this->rows('SELECT id, revision, title, created_at, updated_at FROM website_store_estimates
                 WHERE website_id=:website AND customer_id=:customer' . $cursor . ' ORDER BY id DESC LIMIT 26', $parameters);

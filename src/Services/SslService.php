@@ -207,7 +207,7 @@ class SslService
                 // The service mutex fences another sweep and rechecks the current
                 // domain, owner, provider and recorded issuance before enqueuing.
                 $query = $pdo->prepare(
-                    "SELECT c.status,c.issued_at,c.expires_at,c.provider,c.common_name,d.domain_name
+                    "SELECT c.domain_id,c.status,c.issued_at,c.expires_at,c.provider,c.common_name,d.domain_name
                      FROM certificates c JOIN domains d ON d.id=c.domain_id AND d.service_id=c.service_id
                      WHERE c.id=? AND c.service_id=? AND d.customer_id=?
                        AND d.status IN ('dns_ready','ssl_active')" . ($mysql ? ' FOR UPDATE' : '')
@@ -221,7 +221,13 @@ class SslService
                     || $this->hasQueuedRenewalJob($id)) {
                     return;
                 }
-                $jobId = $this->app->queue()->dispatch('ssl.renew_certificate', ['certificate_id'=>$id], null);
+                $domainId = CustomerSupportGrants::id($current['domain_id'] ?? null);
+                if ($domainId === null) {
+                    throw new RuntimeException('The saved renewal domain is invalid.');
+                }
+                $jobId = $this->app->queue()->dispatch('ssl.renew_certificate', [
+                    'certificate_id' => $id, 'service_id' => $serviceId, 'domain_id' => $domainId,
+                ], null);
                 if ($jobId < 1) {
                     throw new RuntimeException('Certificate renewal could not be queued.');
                 }
@@ -248,28 +254,43 @@ class SslService
      */
     public function handleRenewCertificate(array $job): void
     {
-        $payload = $job['payload'] ?? [];
-        $certificateId = (int) ($payload['certificate_id'] ?? 0);
+        $payload = $job['payload'] ?? null;
+        $certificateId = is_array($payload) ? CustomerSupportGrants::id($payload['certificate_id'] ?? null) : null;
+        if (!is_array($payload) || $certificateId === null) {
+            throw new RuntimeException('SSL renewal job is missing a valid certificate_id.');
+        }
 
-        if ($certificateId < 1) {
-            throw new RuntimeException('SSL renewal job is missing a certificate_id.');
+        // Legacy jobs had only a certificate ID; they still have to pass all
+        // current ownership, provider, DNS and service-readiness checks.
+        $bound = array_key_exists('service_id', $payload) || array_key_exists('domain_id', $payload);
+        $serviceId = CustomerSupportGrants::id($payload['service_id'] ?? null);
+        $domainId = CustomerSupportGrants::id($payload['domain_id'] ?? null);
+        if ($bound && ($serviceId === null || $domainId === null)) {
+            throw new RuntimeException('SSL renewal job has an incomplete website or domain target.');
         }
 
         $pdo = $this->app->db()->pdo();
-        $statement = $pdo->prepare(
-            'SELECT cert.*, d.domain_name
-             FROM certificates cert
-             INNER JOIN domains d ON d.id = cert.domain_id
-             WHERE cert.id = :id
-             LIMIT 1'
-        );
-        $statement->execute(['id' => $certificateId]);
-        $certificate = $statement->fetch(PDO::FETCH_ASSOC);
-
-        if (!$certificate) {
-            throw new RuntimeException('Certificate record not found.');
+        if ($pdo->inTransaction()) {
+            throw new RuntimeException('SSL renewal jobs require an independent database connection.');
         }
-
+        $statement = $pdo->prepare(
+            "SELECT cert.*, d.domain_name
+             FROM certificates cert
+             JOIN domains d ON d.id = cert.domain_id AND d.service_id = cert.service_id
+             JOIN services s ON s.id = d.service_id AND s.customer_id = d.customer_id
+             WHERE cert.id = ? AND cert.status = 'active'
+               AND s.service_type = 'website_hosting' AND s.status IN ('active', 'runtime_ready')
+               AND s.parent_hold_service_id IS NULL AND d.status IN ('dns_ready', 'ssl_active')"
+        );
+        $statement->execute([$certificateId]);
+        $certificate = $statement->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($certificate) || !is_string($certificate['domain_name'] ?? null) || $certificate['domain_name'] === ''
+            || ($certificate['common_name'] ?? null) !== $certificate['domain_name']
+            || ($certificate['provider'] ?? null) !== $this->certificateProvider()
+            || ($bound && ($serviceId !== CustomerSupportGrants::id($certificate['service_id'] ?? null)
+                || $domainId !== CustomerSupportGrants::id($certificate['domain_id'] ?? null)))) {
+            throw new RuntimeException('The SSL renewal target is no longer eligible for issuance.');
+        }
         $this->activateCertificate($certificate, true);
     }
 

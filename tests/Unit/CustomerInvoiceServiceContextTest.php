@@ -69,6 +69,7 @@ return [
                     total_amount TEXT DEFAULT '19.00', currency TEXT DEFAULT 'USD',
                     due_at TEXT DEFAULT '2026-12-02', paid_at TEXT);
                 CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT);
+                CREATE TABLE invoice_items (id INTEGER PRIMARY KEY, invoice_id INTEGER, description TEXT, amount TEXT);
                 CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
                 CREATE TABLE services (id INTEGER PRIMARY KEY, customer_id INTEGER, plan_id INTEGER, name TEXT,
                     service_type TEXT, status TEXT DEFAULT 'active', billing_status TEXT DEFAULT 'paid');
@@ -76,6 +77,7 @@ return [
                 CREATE TABLE plans (id INTEGER PRIMARY KEY, product_id INTEGER, name TEXT, builder_enabled INTEGER);
                 CREATE TABLE mailboxes (id INTEGER PRIMARY KEY, service_id INTEGER, status TEXT);
                 CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER);
+                CREATE TABLE payments (invoice_id INTEGER, amount TEXT, gateway TEXT, paid_at TEXT);
                 CREATE TABLE raw_hosting_invoice_coverage (invoice_id INTEGER PRIMARY KEY, subscription_id INTEGER, period_kind TEXT,
                     starts_at_utc TEXT, ends_at_utc TEXT, amount_cents INTEGER, currency TEXT);
                 INSERT INTO products VALUES (1,'Hosting');
@@ -91,6 +93,10 @@ return [
                     (203,1,103,'unpaid'), (204,1,104,'unpaid'), (205,1,105,'waived'),
                     (206,1,106,'paid'), (207,1,107,'unpaid'), (208,2,106,'paid');
                 UPDATE invoices SET paid_at='2026-12-01 18:10:05', total_amount='82.19', currency='CAD' WHERE id=202;
+                INSERT INTO invoice_items VALUES
+                    (1,202,'Saved inbox charge' || char(13) || char(10) || 'two inboxes','93.00'),
+                    (2,202,'Saved adjustment','-10.81'),
+                    (3,205,'Waived private line','19.00'), (4,208,'Other customer line','19.00');
                 SQL);
             (new CustomerController($app))->dashboard(new Request('GET', '/dashboard', [], [], '', []));
             $invoices = array_column($app->data['invoices'], null, 'id');
@@ -137,10 +143,17 @@ return [
             test_assert_same('text/plain; charset=utf-8', $part($paid, 'headers')['Content-Type']);
             test_assert_true(str_contains($part($paid, 'body'), "Status: Paid\nInvoice total: 82.19 CAD"));
             test_assert_true(str_contains($part($paid, 'body'), 'Paid: 2026-12-01 18:10:05'));
+            test_assert_true(str_contains($part($paid, 'body'), "Recorded invoice lines:\n- Saved inbox charge two inboxes: 93.00 CAD\n- Saved adjustment: -10.81 CAD\n"));
+            test_assert_true(!str_contains($part($paid, 'body'), 'Other customer line'));
+            $app->db()->pdo()->exec("UPDATE invoice_items SET amount='-10.80' WHERE id=2");
+            $mismatch = $summary('202');
+            test_assert_same(200, $part($mismatch, 'status'));
+            test_assert_true(!str_contains($part($mismatch, 'body'), 'Recorded invoice lines:'));
+            $app->db()->pdo()->exec("UPDATE invoice_items SET amount='-10.81' WHERE id=2");
             $waived = $part($summary('205'), 'body');
             test_assert_true(str_contains($waived, 'Status: Payment waived'));
             test_assert_true(str_contains($waived, 'No payment was collected'));
-            test_assert_true(!str_contains($waived, 'Paid:'));
+            test_assert_true(!str_contains($waived, 'Paid:') && !str_contains($waived, 'Waived private line'));
             foreach (['201', '206', '208', '999', '202e0'] as $unavailable) {
                 test_assert_same(404, $part($summary($unavailable), 'status'));
             }
@@ -177,6 +190,10 @@ return [
                     (212,1,112,'paid','2026-12-01 00:00:00','19.00','USD'),
                     (213,1,113,'paid','2026-12-01 00:00:00','19.00','USD'),
                     (214,1,114,'paid','2026-12-01 00:00:00','19.00','USD');
+                INSERT INTO payments VALUES
+                    (209,'19.00','stripe','2026-12-01'), (210,'9.50','stripe','2026-12-01'),
+                    (211,'19.00','stripe','2026-12-01'), (212,'19.00','stripe','2026-12-01'),
+                    (213,'19.00','stripe','2026-12-01');
                 INSERT INTO raw_hosting_invoice_coverage VALUES
                     (209,70,'first','2026-12-05 05:00:00.123456','2027-01-05 05:00:00.000000',1900,'USD'),
                     (210,70,'bridge','2027-01-05 05:00:00','2027-02-01 00:00:00',950,'USD'),
@@ -198,6 +215,11 @@ Coverage ends (exclusive): 2027-01-05 05:00:00 UTC"));
             foreach (['210', '211'] as $bad) {
                 test_assert_true(!str_contains($part($summary($bad), 'body'), 'Recorded hosting period:'));
             }
+            $app->db()->pdo()->exec("UPDATE payments SET gateway='manual' WHERE invoice_id=209");
+            $unconfirmed = $summary('209');
+            test_assert_same(200, $part($unconfirmed, 'status'));
+            test_assert_true(str_contains($part($unconfirmed, 'body'), 'Invoice #209'));
+            test_assert_true(!str_contains($part($unconfirmed, 'body'), 'Recorded hosting period:'));
             $app->supportMode = true;
             test_assert_same(403, $part($summary('209'), 'status'));
             test_assert_same(403, $part($summary('202'), 'status'));

@@ -478,6 +478,7 @@ class EmailService
 
     /**
      * @param array<mixed> $job
+     * @psalm-api Called by the queue worker entry point outside the application scan.
      */
     public function handleMailboxProvision(array $job): void
     {
@@ -493,19 +494,32 @@ class EmailService
             throw new RuntimeException('Mailbox not found for provisioning.');
         }
 
-        $mailRoot = rtrim((string) $this->app->config('paths.mail'), '/\\');
-        $domainPath = $mailRoot . '/service-' . $mailbox['service_id'] . '/domains/' . $mailbox['domain_name'];
-        $mailboxPath = $domainPath . '/mailboxes/' . $mailbox['local_part'];
-        $maildir = $mailboxPath . '/Maildir';
+        // Only initial setup may activate an inbox. A delivered retry cannot
+        // undo a later manual pause, service hold, or storage reconciliation.
+        if ($mailbox['provisioned_at'] !== null || !in_array($mailbox['status'], ['queued', 'failed'], true)) {
+            return;
+        }
 
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->inTransaction()) {
+            throw new RuntimeException('Mailbox provisioning requires its own transaction.');
+        }
+        $serviceId = (int) $mailbox['service_id'];
+        $eligible = "id = :id AND service_id = :service_id AND provisioned_at IS NULL AND status IN ('queued', 'failed')";
+        if (!$pdo->beginTransaction()) {
+            throw new RuntimeException('Mailbox provisioning transaction could not begin.');
+        }
         try {
-            foreach ([$maildir . '/cur', $maildir . '/new', $maildir . '/tmp'] as $path) {
-                if (!is_dir($path) && !mkdir($path, 0775, true) && !is_dir($path)) {
-                    throw new RuntimeException('Failed to create mailbox directory structure.');
-                }
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $service = $pdo->prepare('SELECT id FROM services WHERE id = :id' . $lock);
+            $service->execute(['id' => $serviceId]);
+            if ($service->fetchColumn() === false) {
+                throw new RuntimeException('Email service is no longer available for provisioning.');
             }
 
-            $update = $this->app->db()->pdo()->prepare(
+            $mailboxPath = $this->provisioningPath($serviceId, $mailbox);
+            $maildir = $mailboxPath . '/Maildir';
+            $update = $pdo->prepare(
                 'UPDATE mailboxes
                  SET mailbox_path = :mailbox_path,
                      status = CASE WHEN service_hold = 1 THEN \'suspended\' ELSE \'active\' END,
@@ -513,14 +527,24 @@ class EmailService
                      provisioned_at = NOW(),
                      last_error = NULL,
                      updated_at = NOW()
-                 WHERE id = :id'
+                 WHERE ' . $eligible
             );
             $update->execute([
                 'mailbox_path' => $mailboxPath,
                 'id' => $mailboxId,
+                'service_id' => $serviceId,
             ]);
 
-            $this->persistMailboxState($mailboxId);
+            if ($update->rowCount() !== 1) {
+                self::commitMailboxProvisioning($pdo);
+                return;
+            }
+
+            foreach ([$maildir . '/cur', $maildir . '/new', $maildir . '/tmp'] as $path) {
+                if (!is_dir($path) && !mkdir($path, 0775, true) && !is_dir($path)) {
+                    throw new RuntimeException('Failed to create mailbox directory structure.');
+                }
+            }
 
             $event = $this->app->db()->pdo()->prepare(
                 'INSERT INTO service_events (service_id, event_type, message, created_at)
@@ -544,17 +568,24 @@ class EmailService
                 'service_id' => $mailbox['service_id'],
                 'mailbox_path' => $mailboxPath,
             ]);
+            $this->persistMailboxState($mailboxId);
+            self::commitMailboxProvisioning($pdo);
         } catch (\Throwable $throwable) {
-            $failed = $this->app->db()->pdo()->prepare(
+            self::rollbackMailboxProvisioning($pdo, $throwable);
+            $failed = $pdo->prepare(
                 'UPDATE mailboxes
                  SET status = :status, last_error = :last_error, updated_at = NOW()
-                 WHERE id = :id'
+                 WHERE ' . $eligible
             );
             $failed->execute([
                 'status' => 'failed',
                 'last_error' => $throwable->getMessage(),
                 'id' => $mailboxId,
+                'service_id' => $serviceId,
             ]);
+            if ($failed->rowCount() !== 1) {
+                throw $throwable;
+            }
 
             $event = $this->app->db()->pdo()->prepare(
                 'INSERT INTO service_events (service_id, event_type, message, created_at)
@@ -578,6 +609,41 @@ class EmailService
             );
 
             throw $throwable;
+        }
+    }
+
+    /**
+     * Combine the installation's absolute local root with an exact, validated mailbox identity.
+     *
+     * @param array<mixed> $mailbox
+     * @psalm-taint-escape file
+     */
+    private function provisioningPath(int $serviceId, array $mailbox): string
+    {
+        $root = rtrim((string) $this->app->config('paths.mail'), '/');
+        $local = $mailbox['local_part'] ?? null;
+        $domain = $mailbox['domain_name'] ?? null;
+        $address = is_string($local) ? BusinessEmailAddress::localAddress($local, $domain) : null;
+        if ($serviceId < 1 || $address === null || $address !== ($mailbox['email_address'] ?? null)
+            || !is_string($domain) || !is_string($local) || !str_starts_with($root, '/')
+            || preg_match('~(?:^|/)\.\.?(/|$)|[\x00-\x1F\x7F\\\\]~', $root) !== 0) {
+            throw new RuntimeException('Mailbox storage requires a valid saved address and local directory.');
+        }
+
+        return $root . '/service-' . $serviceId . '/domains/' . $domain . '/mailboxes/' . $local;
+    }
+
+    private static function commitMailboxProvisioning(PDO $pdo): void
+    {
+        if (!$pdo->commit()) {
+            throw new RuntimeException('Mailbox provisioning commit could not be confirmed.');
+        }
+    }
+
+    private static function rollbackMailboxProvisioning(PDO $pdo, \Throwable $error): void
+    {
+        if ($pdo->inTransaction() && !$pdo->rollBack()) {
+            throw new RuntimeException('Mailbox provisioning rollback could not be confirmed.', 0, $error);
         }
     }
 

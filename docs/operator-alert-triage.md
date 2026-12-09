@@ -31,3 +31,13 @@ The summary adds no capture, retention, automated repair or retry. It reads
 only the related job ID and fixed type for already-authorized page records.
 Raw payloads, source text, and private diagnostics are neither selected nor
 displayed for the summary.
+
+## Retained platform errors by day
+
+The private request-reference summary can display aggregate errors kept in
+the current journal for today so far and the previous six UTC dates, split
+into application, database and application-type errors. A zero means the
+journal contains no retained errors for that date and category, not that every
+request succeeded. Future-dated entries do not count toward the daily history.
+The table does not display error references, raw request data, worker jobs or
+customer-site events, and does not change capture or retention.

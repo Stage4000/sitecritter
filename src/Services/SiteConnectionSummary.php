@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\SavedTimestamp;
+
 /** Deliberately small projection of one recorded observation, not a live check. */
 final class SiteConnectionSummary
 {
     /**
      * @param array<string,mixed> $observation
-     * @return array{hostname:string,recorded:string,prior:bool,stale:bool,steps:list<array{label:string,status:string,next:?string,anchor:string}>}
+     * @return array{hostname:string,recorded:string,prior:bool,stale:bool,certificateExpiry:?array{dateTime:string,label:string},steps:list<array{label:string,status:string,next:?string,anchor:string}>}
      */
     public static function details(array $observation): array
     {
@@ -38,6 +40,7 @@ final class SiteConnectionSummary
             'recorded' => self::time($observation['completedAt'] ?? null),
             'prior' => ($observation['matchesCurrentTarget'] ?? false) !== true,
             'stale' => ($observation['isStale'] ?? false) === true,
+            'certificateExpiry' => self::certificateExpiry($observation),
             'steps' => $steps,
         ];
     }
@@ -58,6 +61,9 @@ final class SiteConnectionSummary
         if ($summary['stale']) {
             $lines[] = 'This observation is over 15 minutes old. Check again when ready.';
         }
+        if ($summary['certificateExpiry'] !== null) {
+            $lines[] = 'Certificate expiry at this check: ' . $summary['certificateExpiry']['label'];
+        }
         $lines[] = '';
         foreach ($summary['steps'] as $step) {
             $lines[] = $step['label'] . ': ' . $step['status'];
@@ -66,6 +72,26 @@ final class SiteConnectionSummary
             }
         }
         return implode("\n", $lines) . "\n";
+    }
+
+    /** @param array<string,mixed> $observation
+     * @return array{dateTime:string,label:string}|null
+     */
+    private static function certificateExpiry(array $observation): ?array
+    {
+        if (self::stepState($observation['tls'] ?? null) !== 'passed'
+            || !is_string($observation['tlsExpiresAt'] ?? null) || !is_string($observation['completedAt'] ?? null)) {
+            return null;
+        }
+        $expiry = $observation['tlsExpiresAt'];
+        $recorded = $observation['completedAt'];
+        $date = SavedTimestamp::parse($expiry);
+        $checkedAt = SavedTimestamp::parse($recorded);
+        if ($date === null || $checkedAt === null || $date <= $checkedAt
+            || $date->format('Y-m-d\\TH:i:s\\Z') !== $expiry || $checkedAt->format('Y-m-d\\TH:i:s\\Z') !== $recorded) {
+            return null;
+        }
+        return ['dateTime'=>$expiry, 'label'=>self::time($expiry)];
     }
 
     private static function stepState(mixed $part): string

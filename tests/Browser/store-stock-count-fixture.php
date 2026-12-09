@@ -24,6 +24,10 @@ with_store_stock_count_fixture(static function (callable $send, StoreStockCountF
             if (!is_int($id) || $id < 1 || $id > 3 || !is_int($quantity) || $quantity < 0 || $quantity > 2147483647) { throw new InvalidArgumentException('Invalid synthetic stock drift.'); }
             $change = $database->prepare('UPDATE website_store_variants SET stock_quantity=?,revision=revision+1 WHERE id=? AND website_id=20 AND product_id=1');
             $change->execute([$quantity, $id]);
+        } elseif (($input['control'] ?? '') === 'invalidate-latest-receipt') {
+            $request = $database->prepare('UPDATE website_store_stock_count_operations SET result_hash=?
+                WHERE id=(SELECT MAX(id) FROM website_store_stock_count_operations WHERE website_id=20 AND product_id=1)');
+            $request->execute([str_repeat('0', 64)]);
         } elseif (isset($input['control'])) { throw new InvalidArgumentException('Unknown synthetic fixture control.'); }
         $url = $input['path'] ?? '/services/10/store/products/1/stock-count';
         $method = $input['method'] ?? 'GET';

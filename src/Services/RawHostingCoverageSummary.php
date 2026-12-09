@@ -13,6 +13,12 @@ use RuntimeException;
 /** Read only the verified invoice’s frozen period; never estimate dates from payments or subscriptions. */
 final class RawHostingCoverageSummary
 {
+    // Correlated against the already selected invoice alias. The paid label
+    // and frozen dates alone do not establish settled coverage.
+    public const RECORDED_PAYMENT_MATCH_SQL = "(SELECT COUNT(*)=1
+        AND COUNT(CASE WHEN p.gateway='stripe' AND p.paid_at IS NOT NULL
+            AND p.amount=i.total_amount THEN 1 END)=1 FROM payments p WHERE p.invoice_id=i.id)";
+
     /**
      * @param array<mixed> $invoice
      * @return list<string>
@@ -40,7 +46,8 @@ final class RawHostingCoverageSummary
         try {
             $query = $pdo->prepare(
                 "SELECT i.id,i.status,i.paid_at,i.total_amount,i.currency,c.period_kind,c.starts_at_utc,c.ends_at_utc,
-                    c.amount_cents AS coverage_cents,c.currency AS coverage_currency
+                    c.amount_cents AS coverage_cents,c.currency AS coverage_currency,
+                    " . self::RECORDED_PAYMENT_MATCH_SQL . " AS coverage_paid_match
                  FROM raw_hosting_invoice_coverage c
                  JOIN invoices i ON i.id=c.invoice_id
                  JOIN subscriptions sub ON sub.id=c.subscription_id AND sub.customer_id=i.customer_id
@@ -82,6 +89,7 @@ final class RawHostingCoverageSummary
             default => null,
         };
         if ($label === null || ($invoice['status'] ?? null) !== 'paid' || empty($invoice['paid_at'])
+            || !in_array($invoice['coverage_paid_match'] ?? null, [1, '1', true], true)
             || ($invoice['coverage_currency'] ?? null) !== 'USD' || ($invoice['currency'] ?? null) !== 'USD') {
             return null;
         }

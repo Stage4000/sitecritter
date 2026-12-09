@@ -488,6 +488,11 @@ class BackupService
             throw new RuntimeException('Backup record does not match its service.');
         }
 
+        if ($backup['status'] === 'completed') {
+            // A delivery retry must never replace a published recovery point.
+            return;
+        }
+
         $dir = $this->app->config('paths.backups') . '/service-' . $backup['service_id'];
 
         if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
@@ -496,9 +501,6 @@ class BackupService
 
         $serviceId = (int) $backup['service_id'];
         $checkedService = BuilderService::usesCheckedReleases($this->app, $serviceId);
-        if ($checkedService && $backup['status'] === 'completed') {
-            return;
-        }
         $file = $dir . '/backup-' . $backupId . '.json';
         $pdo = $this->app->db()->pdo();
 
@@ -514,16 +516,14 @@ class BackupService
                 throw new RuntimeException('Checked release backup exceeds the supported size.');
             }
             $pdo->beginTransaction();
-            if ($checkedService) {
-                $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-                $current = $this->findBackup($backupId, $lock);
-                if ($current === null || (int) $current['service_id'] !== $serviceId) {
-                    throw new RuntimeException('Backup record changed during capture.');
-                }
-                if ($current['status'] === 'completed') {
-                    $pdo->commit();
-                    return;
-                }
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $current = $this->findBackup($backupId, $lock);
+            if ($current === null || (int) $current['service_id'] !== $serviceId) {
+                throw new RuntimeException('Backup record changed during capture.');
+            }
+            if ($current['status'] === 'completed') {
+                $pdo->commit();
+                return;
             }
             $summary['integrity'] = BackupSnapshotIntegrity::write($file, $encoded);
             $bytes = $summary['integrity']['size_bytes'];
@@ -571,6 +571,9 @@ class BackupService
                 'summary' => $summary,
             ]);
 
+            // On the production transactional DB, the copy request and its job
+            // become visible with the completed backup, or not at all.
+            $this->queueOffsiteReplication($backupId, null);
             $pdo->commit();
         } catch (\Throwable $throwable) {
             if ($pdo->inTransaction()) {
@@ -579,12 +582,14 @@ class BackupService
 
             $message = $checkedService ? 'The selected release backup could not be captured. Review the current release and try again.' : $throwable->getMessage();
             $error = $pdo->prepare(
-                "UPDATE backups SET status = :status, last_error = :last_error WHERE id = :id AND status <> 'completed'"
+                "UPDATE backups SET status = :status, last_error = :last_error
+                 WHERE id = :id AND service_id = :service_id AND status <> 'completed'"
             );
             $error->execute([
                 'status' => 'failed',
                 'last_error' => $message,
                 'id' => $backupId,
+                'service_id' => $serviceId,
             ]);
 
             if ($error->rowCount() > 0) {
@@ -599,8 +604,6 @@ class BackupService
 
             throw $throwable;
         }
-
-        $this->queueOffsiteReplication($backupId, null);
     }
 
     /**
@@ -1345,38 +1348,8 @@ class BackupService
         $port = (int) $this->app->config('backup.sftp_port', 22);
         $user = trim((string) $this->app->config('backup.sftp_user', ''));
         $password = (string) $this->app->config('backup.sftp_password', '');
-        $ipv6 = str_starts_with($host, '[') && str_ends_with($host, ']')
-            && filter_var(substr($host, 1, -1), FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
-        if ((!$ipv6 && preg_match('/\A[a-z0-9][a-z0-9.-]{0,252}\z/iD', $host) !== 1)
-            || $port < 1 || $port > 65535 || $user === '' || $password === '') {
-            throw new RuntimeException('Backup offsite SFTP endpoint or credentials are incomplete.');
-        }
-
-        // Require an explicitly named, dedicated OpenSSH host-key file. A
-        // different known-hosts file or trust-on-first-use is not a fallback.
-        $path = trim((string) $this->app->config('backup.sftp_known_hosts', ''));
-        $knownHosts = str_starts_with($path, '/') && !preg_match('/[\x00-\x1f\x7f]/', $path) ? realpath($path) : false;
-        $trusted = $knownHosts !== false && is_file($knownHosts) && is_readable($knownHosts)
-            ? @file_get_contents($knownHosts, false, null, 0, 16385) : false;
-        if ($knownHosts === false || !is_string($trusted) || strlen($trusted) > 16384) {
-            throw new RuntimeException('Configure a readable dedicated known_hosts file for the offsite SFTP server.');
-        }
-        $hostName = $ipv6 ? substr($host, 1, -1) : strtolower($host);
-        $endpoint = $port === 22 ? $hostName : '[' . $hostName . ']:' . $port;
-        $entries = [];
-        foreach (explode("\n", $trusted) as $line) {
-            $line = trim($line);
-            if ($line !== '' && !str_starts_with($line, '#')) {
-                $entries[] = $line;
-            }
-        }
-        // A one-host file also prevents the SSH library from satisfying a
-        // missing host entry with unrelated user or system trust settings.
-        if (count($entries) !== 1
-            || preg_match('/\A' . preg_quote($endpoint, '/') . '[ \t]+(?:ssh-[a-z0-9-]+|ecdsa-sha2-[a-z0-9-]+)[ \t]+[A-Za-z0-9+\/]+={0,2}(?:[ \t]+[^\x00-\x1f\x7f]*)?\z/D', $entries[0]) !== 1) {
-            throw new RuntimeException('The offsite known_hosts file must contain one verified key for the configured endpoint.');
-        }
-        return ['host'=>$host, 'port'=>$port, 'user'=>$user, 'password'=>$password, 'known_hosts'=>$knownHosts];
+        return OffsiteSftpTrust::validate($host, $port, $user, $password,
+            (string) $this->app->config('backup.sftp_known_hosts', ''));
     }
 
     protected function uploadSftp(string $localPath, string $remotePath): void

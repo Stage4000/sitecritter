@@ -54,6 +54,13 @@ function forms_fixture_restore_preserves_receipts(Application $app, Application 
     $beforeReceipts = $received();
     $beforeIntents = $delivery();
     test_assert_same('accepted', $beforeIntents[0]['state']);
+    $ownerView = $app->forms()->workspace(1, 10, submissionId: $archivedId, archiveView: true, includeSavedAlertRecipient: true);
+    $ordinaryDetail = $app->forms()->workspace(1, 10, submissionId: $archivedId, archiveView: true);
+    $ordinaryList = $app->forms()->workspace(1, 10, archiveView: true, includeSavedAlertRecipient: true);
+    test_assert_same($beforeIntents[0]['recipient'], $ownerView['message']['email_saved_recipient'] ?? null);
+    test_assert_true(!isset($ordinaryDetail['message']['email_saved_recipient']) && !isset($ordinaryDetail['message']['recipient']));
+    test_assert_true(!isset($ordinaryList['messages'][0]['email_saved_recipient']) && !isset($ordinaryList['messages'][0]['recipient']));
+    test_assert_same($beforeIntents, $delivery());
     test_assert_true(count($beforeReceipts) >= 2);
     foreach ($beforeReceipts as $receipt) {
         test_assert_same(30, (int) $receipt['source_page_id']);

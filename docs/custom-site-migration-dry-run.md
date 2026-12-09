@@ -76,14 +76,20 @@ candidate, archive, and restored target. It records the source checksum before
 staging, checks that an incomplete candidate is blocked, and copies only the
 bundled fixture artifacts. PHP on `127.0.0.1` serves the staged HTML, stylesheet
 and mapped `/health.php`. A fixture-only `/notes` route reads actual SQLite rows
-from outside the public directory using a read-only connection.
+from outside the public directory using a read-only connection. The rehearsal
+also checks the exact legacy path and query with GET and HEAD, verifies the
+redirect and output, and refuses unrecognized legacy variants.
 
 After previewing the prior target, the test stops its PHP process and captures
 its files and closed SQLite database through `install-recovery.php capture-tree`.
 It retains that manifest checksum separately from the archive. A modified copy
 of the archive is rejected. `restore-tree` reconstructs the verified prior
 target in a fresh directory, and the test compares its file checksums and
-HTTP responses against the earlier target.
+HTTP responses against the earlier target. A synthetic write to the stopped
+candidate's private database remains visible after restarting it and after
+serving the independently restored prior generation. The restored generation
+does not contain that newer row. This tests data and code separation, not an
+operator-approved policy for reconciling real writes after a cutover.
 
 The `Synthetic site and MariaDB recovery` GitHub Actions workflow runs the same
 rehearsal. For a handoff, record the source commit and test result together. An
@@ -115,3 +121,23 @@ version must meet the source's declared minimum.
 
 The cutover and rollback sections list steps for a future operator-led
 rehearsal with a verified backup. Running this command does not start a cutover.
+
+## Operator acceptance before switching traffic
+
+- Keep a verified archive of the existing code and a separate recovery point
+  for editorial data. Inventory original URLs and real bookmark queries;
+  check the exact path and query against the staged host, including its
+  redirect destination and content. Use a known-safe rollback target.
+- Verify desktop and mobile rendering with local runtime assets present and
+  third-party resources blocked. Test external store, booking and newsletter
+  links only up to their intentional handoff. Check contact links without
+  relying on markup rewritten by the old hosting or CDN.
+- If the site has an editor, write only synthetic content on staging and
+  verify it survives a service restart. Rehearse code rollback without
+  losing the candidate data; verify private storage cannot be served.
+- If the editor uses emailed sign-in links, a local mail sink demonstrates
+  application behavior, not inbox delivery. Verify the authorized sender,
+  actual hosting relay and inbox receipt with an approved test recipient
+  before disabling a working sign-in.
+- Record the test results and unresolved dependencies. These steps and the
+  loopback fixture do not constitute native-hosting or client acceptance.

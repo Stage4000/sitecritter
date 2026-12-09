@@ -284,20 +284,20 @@ test('working text and quantities keep their leave warning until an explicit suc
     assert.equal(responses.at(-1).state.website_store_estimate_copies.length,0);await fits(page);
 });
 
-test('Find private working estimates by name and return to the same results without JavaScript', async t=>{
+test('Find private working estimates by name or exact reference and return without JavaScript', async t=>{
     const {page,fixture,responses,posts}=await environment(t,320,false);
-    for(const [i,title,site] of [[1,'On-site estimate','10'],[2,'New office plan','10'],[3,'On-site private estimate','11']]){
+    for(const [i,title,site] of [[1,'On-site estimate','10'],[2,'Office plan 1','10'],[3,'On-site private estimate','11']]){
         const result=await fixture({method:'POST',path:'/services/'+site+'/store/estimates/new',
             form:{...csrf,title,notes:'Private notes',operation_key:String(i).repeat(64)}});
         assert.equal(result.status,302);
     }
     await page.goto(origin+estimates);
     const saved=responses.at(-1).state;
-    await page.getByRole('searchbox',{name:'Find by estimate name'}).fill('On-site');
+    await page.getByRole('searchbox',{name:'Find by estimate name or reference'}).fill('On-site');
     await keyboard(page,page.getByRole('button',{name:'Search estimates'}));
     await page.waitForURL('**/estimates?q=On-site');
     const link=page.getByRole('link',{name:'On-site estimate',exact:true});
-    assert.equal(await page.getByRole('link',{name:'New office plan',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Office plan 1',exact:true}).count(),0);
     assert.equal(await page.getByText('On-site private estimate',{exact:true}).count(),0);
     await keyboard(page,link);
     await page.getByRole('heading',{name:'Working estimate 1',exact:true}).waitFor();
@@ -306,7 +306,27 @@ test('Find private working estimates by name and return to the same results with
     assert.equal(await page.getByRole('searchbox').inputValue(),'On-site');
     await fits(page);
     await keyboard(page,page.getByRole('link',{name:'Clear search'}));
-    await page.getByRole('link',{name:'New office plan',exact:true}).waitFor();
+    await page.getByRole('link',{name:'Office plan 1',exact:true}).waitFor();
+    await page.getByRole('searchbox').fill('#1');
+    await keyboard(page,page.getByRole('button',{name:'Search estimates'}));
+    await page.waitForURL('**/estimates?q=%231');
+    assert.equal(await page.getByText('Estimate #1 · Working version 1',{exact:true}).count(),1);
+    assert.equal(await page.getByRole('link',{name:'Office plan 1',exact:true}).count(),0);
+    await keyboard(page,page.getByRole('link',{name:'On-site estimate',exact:true}));
+    await keyboard(page,page.getByRole('link',{name:'Back to estimate results'}));
+    await page.waitForURL('**/estimates?q=%231');
+    assert.equal(await page.getByRole('searchbox').inputValue(),'#1');
+    await fits(page);
+    await page.goto(origin+estimates+'?q=%23001&before=1');
+    assert.equal(await page.getByRole('link',{name:'On-site estimate',exact:true}).getAttribute('href'),estimates+'/1?q=%23001');
+    assert.equal(await page.getByRole('navigation',{name:'Working estimate pages'}).count(),0);
+    for (const value of ['#3','#0','#9223372036854775808']) {
+        await page.goto(origin+estimates+'?q='+encodeURIComponent(value));
+        await page.getByRole('heading',{name:'No matching estimates',exact:true}).waitFor();
+    }
+    await page.goto(origin+estimates+'?q=1');
+    assert.equal(await page.getByRole('link',{name:'Office plan 1',exact:true}).count(),1);
+    assert.equal(await page.getByRole('link',{name:'On-site estimate',exact:true}).count(),0);
     assert.deepEqual(responses.at(-1).state,saved);
     assert.equal(posts.length,0);
 });

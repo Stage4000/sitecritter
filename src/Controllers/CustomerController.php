@@ -275,7 +275,9 @@ class CustomerController
         }
         $statement = $this->app->db()->pdo()->prepare(
             "SELECT i.status, i.total_amount, i.currency, i.due_at, i.paid_at, c.period_kind,
-                    c.starts_at_utc, c.ends_at_utc, c.amount_cents AS coverage_cents, c.currency AS coverage_currency
+                    c.starts_at_utc, c.ends_at_utc, c.amount_cents AS coverage_cents, c.currency AS coverage_currency,
+                    CASE WHEN c.invoice_id IS NOT NULL THEN " . RawHostingCoverageSummary::RECORDED_PAYMENT_MATCH_SQL . "
+                        ELSE 0 END AS coverage_paid_match
              FROM invoices i
              INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id
              LEFT JOIN raw_hosting_invoice_coverage c ON c.invoice_id = i.id AND i.status = 'paid'
@@ -305,7 +307,8 @@ class CustomerController
         ];
         if ($paid && !empty($invoice['paid_at'])) {
             $lines[] = 'Paid: ' . $invoice['paid_at'];
-            $lines = [...$lines, ...RawHostingCoverageSummary::lines($invoice)];
+            $lines = [...$lines, ...RawHostingCoverageSummary::lines($invoice),
+                ...$this->savedInvoiceChargeLines($id, (int) $user['customer_id'], $invoice)];
         } elseif (!$paid) {
             $lines[] = 'No payment was collected for this invoice.';
         }
@@ -315,6 +318,53 @@ class CustomerController
             'X-Content-Type-Options' => 'nosniff',
             'Content-Disposition' => 'attachment; filename="sitecritter-invoice-' . $id . '.txt"',
         ]);
+    }
+
+    /** @param array<mixed> $invoice
+     * @return list<string>
+     */
+    private function savedInvoiceChargeLines(int $id, int $customer, array $invoice): array
+    {
+        $currency = (string) $invoice['currency'];
+        $total = $this->savedInvoiceCents($invoice['total_amount']);
+        if ($total === null || preg_match('/\A[A-Z]{3}\z/D', $currency) !== 1) {
+            return [];
+        }
+        $items = $this->app->db()->pdo()->prepare(
+            "SELECT ii.description, ii.amount
+             FROM invoice_items ii
+             INNER JOIN invoices i ON i.id=ii.invoice_id AND i.customer_id=:customer AND i.status='paid'
+             INNER JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
+             WHERE ii.invoice_id=:invoice ORDER BY ii.id LIMIT 26"
+        );
+        $items->execute(['customer' => $customer, 'invoice' => $id]);
+        $rows = $items->fetchAll(PDO::FETCH_ASSOC);
+        if ($rows === [] || count($rows) > 25) {
+            return [];
+        }
+        $sum = 0;
+        $lines = ['Recorded invoice lines:'];
+        foreach ($rows as $item) {
+            $recordedAmount = $item['amount'] ?? null;
+            if (!is_string($recordedAmount)) { return []; }
+            $amount = $this->savedInvoiceCents($recordedAmount);
+            // Do not allow a saved label to introduce a new receipt line or direction control.
+            $label = trim(preg_replace('/[\p{C}\p{Z}]+/u', ' ', (string) $item['description']) ?? '');
+            if ($amount === null || $label === '' || mb_strlen($label, 'UTF-8') > 255) {
+                return [];
+            }
+            $sum += $amount;
+            $lines[] = '- ' . $label . ': ' . $recordedAmount . ' ' . $currency;
+        }
+        return $sum === $total ? $lines : [];
+    }
+
+    private function savedInvoiceCents(mixed $amount): ?int
+    {
+        if (!is_string($amount) || preg_match('/\A(-?)([0-9]{1,8})\.([0-9]{2})\z/D', $amount, $parts) !== 1) {
+            return null;
+        }
+        return ($parts[1] === '-' ? -1 : 1) * ((int) $parts[2] * 100 + (int) $parts[3]);
     }
 
     public function startStripeCheckout(Request $request): Response
@@ -481,6 +531,19 @@ class CustomerController
         }
 
 
+        $savedMailboxStorage = null;
+        if ($service['service_type'] === 'email_service' && !$this->app->auth()->inCustomerSupport()
+            && SiteConnectionController::canOfferWorkspace($user)
+            && $this->app->config('mail_storage_pilot_service', 0) === (int)$service['id']) {
+            try {
+                $savedMailboxStorage = (new \App\Services\SavedMailboxStorage($this->app->db()->pdo()))
+                    ->read((int)$user['customer_id'],(int)$service['id'],new \DateTimeImmutable('now'));
+            } catch (\PDOException) {
+                // No observations are confirmed when storage or the migration is unavailable.
+                $savedMailboxStorage = [];
+            }
+        }
+
         /** @var mixed $configuredRenewalWindow */
         $configuredRenewalWindow = $this->app->config('ssl.renewal_window_days', 'auto');
         $managedRenewalWindow = \App\Services\CertificateEvidence::configuredIssuer($this->app->config('ssl.provider', 'simulated')) === 'acme-dns01-certbot'
@@ -508,6 +571,7 @@ class CustomerController
             'showSavedEmailInventory' => !$this->app->auth()->inCustomerSupport() && SiteConnectionController::canOfferWorkspace($user),
             'showServiceInvoices' => $showServiceInvoices,
             'savedConnectionObservation' => $savedConnectionObservation,
+            'savedMailboxStorage' => $savedMailboxStorage,
             'managedRenewalWindow' => $managedRenewalWindow,
             'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply((array) ($service['dns_records'] ?? []), $request->input('dns_type'), $request->input('dns_host')),
             'domain_check_feedback' => $this->takeDomainCheckFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']),

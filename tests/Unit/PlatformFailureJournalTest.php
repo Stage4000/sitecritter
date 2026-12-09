@@ -44,7 +44,7 @@ return [
         [$root,$file,$journal]=platform_journal_fixture();
         try {
             $empty=['application'=>0,'database'=>0,'type'=>0];
-            test_assert_same(['status'=>'available','counts'=>$empty,'recentCounts'=>$empty,'latest'=>null,'nearCapacity'=>false],$journal->summary());
+            test_assert_same(['status'=>'available','counts'=>$empty,'recentCounts'=>$empty,'dailyCounts'=>[],'latest'=>null,'nearCapacity'=>false],$journal->summary());
             $ids=[];
             foreach ([new PDOException('PRIVATE_DATABASE'),new TypeError('PRIVATE_TYPE'),new RuntimeException('PRIVATE_APP')] as $error) {
                 $ids[]=$journal->record($error);
@@ -64,15 +64,22 @@ return [
                 ],JSON_THROW_ON_ERROR)."\n";
             }
             file_put_contents($file,$snapshot);
+            $saved=$journal->summary((int) strtotime('2026-12-08T00:00:00Z'));
+            $daily=$saved['dailyCounts'];
+            unset($saved['dailyCounts']);
             test_assert_same([
                 'status'=>'available','counts'=>['application'=>$i,'database'=>0,'type'=>0],
                 'recentCounts'=>['application'=>1,'database'=>0,'type'=>0],
                 'latest'=>'2026-12-07T08:00:00Z','nearCapacity'=>true,
-            ],$journal->summary((int) strtotime('2026-12-08T00:00:00Z')));
+            ],$saved);
+            test_assert_count(7,$daily);
+            test_assert_same(['date'=>'2026-12-08','application'=>0,'database'=>0,'type'=>0],$daily[0]);
+            test_assert_same(['date'=>'2026-12-07','application'=>1,'database'=>0,'type'=>0],$daily[1]);
+            test_assert_same(['date'=>'2026-12-06','application'=>$i-1,'database'=>0,'type'=>0],$daily[2]);
             test_assert_same($snapshot,file_get_contents($file));
             $blocked=fopen($file,'r+b');
             test_assert_true(flock($blocked,LOCK_EX|LOCK_NB));
-            $unavailable=['status'=>'unavailable','counts'=>$empty,'recentCounts'=>$empty,'latest'=>null,'nearCapacity'=>false];
+            $unavailable=['status'=>'unavailable','counts'=>$empty,'recentCounts'=>$empty,'dailyCounts'=>[],'latest'=>null,'nearCapacity'=>false];
             test_assert_same($unavailable,$journal->summary());
             fclose($blocked);
             foreach ([rtrim($snapshot), $snapshot.strtok($snapshot,"\n")."\n",
@@ -101,6 +108,9 @@ return [
             $result=$journal->summary((int) strtotime('2026-12-08T12:00:00Z'));
             test_assert_same(['application'=>1,'database'=>2,'type'=>2],$result['counts']);
             test_assert_same(['application'=>1,'database'=>1,'type'=>1],$result['recentCounts']);
+            test_assert_same(['date'=>'2026-12-08','application'=>0,'database'=>1,'type'=>1],$result['dailyCounts'][0]);
+            test_assert_same(['date'=>'2026-12-07','application'=>1,'database'=>1,'type'=>0],$result['dailyCounts'][1]);
+            test_assert_same('2026-12-02',$result['dailyCounts'][6]['date']);
             test_assert_true(!str_contains(json_encode($result,JSON_THROW_ON_ERROR),str_repeat('2',24)));
             test_assert_same($snapshot,file_get_contents($file));
         } finally {platform_journal_cleanup($root,$file);}
