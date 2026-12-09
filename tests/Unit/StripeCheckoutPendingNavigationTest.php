@@ -27,7 +27,7 @@ return [
             }
         };
         $requests = [];
-        $stripe = new StripeService('synthetic-mode-key','',static function (string $method) use (&$requests): array {
+        $stripe = new StripeService('synthetic-mode-key','whsec_pending_fixture',static function (string $method) use (&$requests): array {
             $requests[] = $method;
             $response = $method === 'POST'
                 ? ['id'=>'cs_fixture_pending','url'=>'https://checkout.stripe.com/synthetic']
