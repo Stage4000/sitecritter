@@ -553,6 +553,7 @@ class CustomerController
         $showServiceInvoices = !$this->app->auth()->inCustomerSupport();
         $rawPaidCoverage = null;
         if ($showServiceInvoices && \App\Services\PlatformSuperAdmin::isDirectSession()
+            && !$this->app->auth()->hasRole('admin')
             && $service['service_type'] === 'website_hosting') {
             // Only raw prepaid websites need a second billing lookup. The
             // scoped ledger query also rechecks this marker before displaying anything.

@@ -40,9 +40,25 @@ final class RawHostingCoverageSummary
      */
     public static function latestForWebsite(PDO $pdo, int $customerId, int $serviceId): ?array
     {
-        if ($customerId < 1 || $serviceId < 1) {
+        return self::read($pdo, $customerId, $serviceId, false);
+    }
+
+    /**
+     * Look up this invoice only, even when a newer paid period exists.
+     * @return array{invoiceId:int,label:string,startsAt:string,endsAt:string}|null
+     */
+    public static function forInvoice(PDO $pdo, int $customerId, int $invoiceId): ?array
+    {
+        return self::read($pdo, $customerId, $invoiceId, true);
+    }
+
+    /** @return array{invoiceId:int,label:string,startsAt:string,endsAt:string}|null */
+    private static function read(PDO $pdo, int $customerId, int $id, bool $byInvoice): ?array
+    {
+        if ($customerId < 1 || $id < 1) {
             return null;
         }
+        $scope = $byInvoice ? 'i.id=:id' : 's.id=:id';
         try {
             $query = $pdo->prepare(
                 "SELECT i.id,i.status,i.paid_at,i.total_amount,i.currency,c.period_kind,c.starts_at_utc,c.ends_at_utc,
@@ -53,7 +69,7 @@ final class RawHostingCoverageSummary
                  JOIN subscriptions sub ON sub.id=c.subscription_id AND sub.customer_id=i.customer_id
                  JOIN services s ON s.id=sub.service_id AND s.customer_id=sub.customer_id
                  JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
-                 WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting'
+                 WHERE " . $scope . " AND s.customer_id=:customer AND s.service_type='website_hosting'
                    AND i.status='paid' AND i.paid_at IS NOT NULL AND o.status='paid' AND o.paid_at IS NOT NULL
                    AND ((o.order_type='initial' AND c.period_kind='first')
                        OR (o.order_type='renewal' AND c.period_kind IN ('bridge','monthly')))
@@ -61,12 +77,12 @@ final class RawHostingCoverageSummary
                    AND (SELECT COUNT(*) FROM service_events m WHERE m.service_id=s.id AND m.event_type='raw_hosting_prepaid')=1
                  ORDER BY c.starts_at_utc DESC,c.id DESC LIMIT 1"
             );
-            if ($query === false || !$query->execute(['service'=>$serviceId,'customer'=>$customerId])) {
+            if ($query === false || !$query->execute(['id'=>$id,'customer'=>$customerId])) {
                 return null;
             }
             $invoice = $query->fetch(PDO::FETCH_ASSOC);
         } catch (PDOException) {
-            // Optional pilot ledger, not a prerequisite for opening a website.
+            // Optional pilot ledger, not a prerequisite for reading the service or invoice.
             return null;
         }
         if (!is_array($invoice)) {

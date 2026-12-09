@@ -24,6 +24,17 @@ $statusLabel = match ($invoiceStatus) {
         </dl>
         <?php if ($invoiceStatus === 'waived'): ?><p class="mb-0">No payment was collected for this invoice.</p><?php endif; ?>
     </section>
+    <?php if (isset($hostingCoverage)): ?>
+    <section class="card card-body mb-3" aria-labelledby="invoice-hosting-period">
+        <h2 class="h5" id="invoice-hosting-period">Paid hosting period</h2>
+        <p><?= e($hostingCoverage['label']) ?></p>
+        <dl class="mb-2">
+            <dt>Coverage starts</dt><dd><?= e($hostingCoverage['startsAt']) ?></dd>
+            <dt>Coverage ends (exclusive)</dt><dd><?= e($hostingCoverage['endsAt']) ?></dd>
+        </dl>
+        <p class="mb-0">These are the dates recorded for this payment. They don’t confirm that your website is online or predict your next charge.</p>
+    </section>
+    <?php endif; ?>
     <?php if (isset($renewalService)): ?>
     <?php
     $renewalMessage = match ($renewalService['status']) {
