@@ -44,6 +44,8 @@ class ImportService
             throw new RuntimeException('Uploaded import file is not available.');
         }
 
+        BuilderImportInputLimit::assertLocalSize($tmpName, $extension);
+
         $importDir = rtrim((string) $this->app->config('paths.imports'), '/\\') . '/service-' . $serviceId;
 
         if (!is_dir($importDir) && !mkdir($importDir, 0775, true) && !is_dir($importDir)) {
@@ -369,6 +371,8 @@ class ImportService
     {
         $extension = strtolower(pathinfo($originalFilename, PATHINFO_EXTENSION));
 
+        BuilderImportInputLimit::assertLocalSize($storagePath, $extension);
+
         return match ($extension) {
             'json' => $this->parseJsonImport($storagePath),
             'html', 'htm' => $this->parseHtmlImport($storagePath, $originalFilename),
@@ -382,14 +386,10 @@ class ImportService
      */
     private function parseJsonImport(string $storagePath): array
     {
-        $raw = file_get_contents($storagePath);
-
-        if ($raw === false) {
-            throw new RuntimeException('Unable to read import source JSON.');
-        }
+        $raw = BuilderImportInputLimit::readText($storagePath, 'json');
 
         try {
-            $data = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+            $data = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
             throw new RuntimeException('Import JSON is invalid.');
         }
@@ -415,11 +415,7 @@ class ImportService
      */
     private function parseHtmlImport(string $storagePath, string $originalFilename): array
     {
-        $raw = file_get_contents($storagePath);
-
-        if ($raw === false) {
-            throw new RuntimeException('Unable to read import source HTML.');
-        }
+        $raw = BuilderImportInputLimit::readText($storagePath, 'html');
 
         $title = $this->matchPattern('/<title>(.*?)<\/title>/is', $raw) ?: pathinfo($originalFilename, PATHINFO_FILENAME);
         $bodyHtml = $this->matchPattern('/<body[^>]*>(.*)<\/body>/is', $raw) ?: $raw;
@@ -479,7 +475,7 @@ class ImportService
 
                 if ($entry['extension'] === 'json') {
                     try {
-                        $pages = array_merge($pages, $this->extractPagesFromData(json_decode($content, true, 512, JSON_THROW_ON_ERROR)));
+                        $pages = array_merge($pages, $this->extractPagesFromData(json_decode($content, true, 64, JSON_THROW_ON_ERROR)));
                         if (count($pages) > 100) {
                             throw new RuntimeException('A ZIP can import up to 100 Builder pages.');
                         }
@@ -535,8 +531,9 @@ class ImportService
     /**
      * @return list<array{title:string,slug:string,text:string,button?:array{label:string,url:string}|null}>
      */
-    private function extractPagesFromData(mixed $data): array
+    private function extractPagesFromData(mixed $data, ?int &$remaining = null): array
     {
+        $remaining ??= 100;
         $pages = [];
 
         if (is_array($data) && isset($data['pages']) && is_array($data['pages'])) {
@@ -544,6 +541,10 @@ class ImportService
                 $mapped = $this->mapPageNode($page);
 
                 if ($mapped) {
+                    if ($remaining < 1) {
+                        throw new RuntimeException(BuilderImportInputLimit::TOO_MANY_PAGES);
+                    }
+                    --$remaining;
                     $pages[] = $mapped;
                 }
             }
@@ -562,11 +563,15 @@ class ImportService
                 $mapped = $this->mapPageNode($value);
 
                 if ($mapped) {
+                    if ($remaining < 1) {
+                        throw new RuntimeException(BuilderImportInputLimit::TOO_MANY_PAGES);
+                    }
+                    --$remaining;
                     $pages[] = $mapped;
                     continue;
                 }
 
-                $pages = array_merge($pages, $this->extractPagesFromData($value));
+                $pages = array_merge($pages, $this->extractPagesFromData($value, $remaining));
             }
         }
 

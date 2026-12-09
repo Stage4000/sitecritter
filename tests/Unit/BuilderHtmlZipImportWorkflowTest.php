@@ -45,6 +45,38 @@ return ['Builder HTML ZIP upload creates route-correct drafts and keeps original
         test_assert_same(['type'=>'danger','message'=>App\Services\BuilderImportFailureMessage::UNAVAILABLE],$flash[array_key_last($flash)]);
         $pdo->exec('DROP TRIGGER fail_queue_insert');
 
+        foreach (['html'=>1048576,'json'=>4194304,'zip'=>33554432] as $extension=>$bound) {
+            $large = $fixture->root . '/reject-large-' . $extension;
+            $handle = fopen($large, 'x+b');
+            test_assert_true(is_resource($handle));
+            test_assert_true(ftruncate($handle,$bound + 1));
+            fclose($handle);
+            $oversized = new App\Http\Request('POST','/services/10/builder/imports',[],['_csrf'=>'synthetic-browser-token'],'',[],[
+                // Intentionally incorrect client-reported size: admission must read actual file bytes.
+                'import_file'=>['name'=>'export.'.$extension,'tmp_name'=>$large,'size'=>5,'error'=>UPLOAD_ERR_OK],
+            ]);
+            $response = builder_draft_response($app->router()->dispatch($oversized,$app));
+            test_assert_same(302,$response['status']);
+            test_assert_same(0,(int) $pdo->query('SELECT COUNT(*) FROM import_jobs')->fetchColumn());
+            test_assert_true(is_file($large),'Oversized inputs must be refused before storing or queuing them.');
+            $errors = consume_flashes();
+            test_assert_same(App\Services\BuilderImportInputLimit::TOO_LARGE,$errors[array_key_last($errors)]['message']);
+            unlink($large);
+        }
+
+        // A queued source can also become oversized after admission. Recheck before the ZIP parser opens it.
+        $expanded = uploadBuilderHtmlZip($app,$fixture,$source);
+        test_assert_true(is_array($expanded));
+        $expandedId = (int) $expanded['payload']['import_job_id'];
+        $stored = $pdo->query("SELECT storage_path FROM import_jobs WHERE id=$expandedId")->fetchColumn();
+        test_assert_true(is_string($stored));
+        $handle = fopen($stored,'c+b');
+        test_assert_true(is_resource($handle));
+        test_assert_true(ftruncate($handle,33554433));
+        fclose($handle);
+        test_assert_throws(static fn () => $app->imports()->handle($expanded), RuntimeException::class, 'up to 1 MB for HTML');
+        test_assert_same(2,(int) $pdo->query('SELECT COUNT(*) FROM website_pages')->fetchColumn());
+
         $blocked = uploadBuilderHtmlZip($app, $fixture, $source);
         test_assert_true(is_array($blocked));
         test_assert_throws(static fn () => $app->imports()->handle($blocked), RuntimeException::class, 'empty Builder');

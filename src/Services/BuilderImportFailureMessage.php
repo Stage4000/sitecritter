@@ -19,6 +19,8 @@ final class BuilderImportFailureMessage
     public static function fromRecorded(mixed $message): string
     {
         return match ($message) {
+            BuilderImportInputLimit::TOO_LARGE,
+            BuilderImportInputLimit::TOO_MANY_PAGES,
             'Choose an import file to continue.',
             'Import upload failed. Select a file and try again.',
             'This form cannot import editable .sitecritter project files. They need a separate importer.',
