@@ -31,12 +31,7 @@ final class HtmlImportArchive
         $html = [];
         $total = 0;
         for ($index = 0; $index < $zip->numFiles; $index++) {
-            $file = $zip->statIndex($index);
-            if ($file === false) {
-                throw new RuntimeException('Unable to read a ZIP file entry.');
-            }
-
-            $name = $file['name'];
+            ['name' => $name, 'size' => $size] = self::entryMetadata($zip->statIndex($index));
             if (strlen($name) > 512 || preg_match('~[\\x00-\\x1f\\x7f\\\\\\\\:]|^/|//|(?:^|/)\\.\\.?(?:/|$)~', $name) !== 0) {
                 throw new RuntimeException('The ZIP contains an unsafe file path.');
             }
@@ -49,7 +44,6 @@ final class HtmlImportArchive
                 continue;
             }
 
-            $size = $file['size'];
             $total += $size;
             if ($size < 0 || $size > self::MAX_FILE_BYTES || $total > self::MAX_TOTAL_BYTES || count($entries) >= self::MAX_PAGES) {
                 throw new RuntimeException('Import up to 100 HTML or JSON files, at 1 MB each and 8 MB total.');
@@ -62,6 +56,16 @@ final class HtmlImportArchive
         }
 
         return ['entries' => $entries, 'routes' => self::routes($html)];
+    }
+
+    /** @return array{name:string,size:int} */
+    private static function entryMetadata(mixed $file): array
+    {
+        if (!is_array($file) || !isset($file['name'], $file['size']) || !is_string($file['name']) || !is_int($file['size'])) {
+            throw new RuntimeException('Unable to read a ZIP file entry.');
+        }
+
+        return ['name' => $file['name'], 'size' => $file['size']];
     }
 
     /**
@@ -92,7 +96,8 @@ final class HtmlImportArchive
                 throw new RuntimeException('ZIP page names must use letters, digits, and single hyphens between words.');
             }
             $slug = '/' . substr($path, 0, (int) strrpos($path, '.'));
-            $slug = preg_replace('~/index$~D', '', $slug) ?: '/';
+            $nested = preg_replace('~/index$~D', '', $slug);
+            $slug = $nested === null || $nested === '' ? '/' : $nested;
             if (strlen($slug) > 190) {
                 throw new RuntimeException('A ZIP page route exceeds 190 characters.');
             }
@@ -113,7 +118,7 @@ final class HtmlImportArchive
     /** @return list<string> */
     public static function linkReviewSamples(string $html, int $limit): array
     {
-        if ($limit <= 0) {
+        if ($limit <= 0 || $html === '') {
             return [];
         }
 
