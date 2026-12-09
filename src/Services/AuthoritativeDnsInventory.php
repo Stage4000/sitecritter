@@ -6,7 +6,10 @@ namespace App\Services;
 
 use PDO;
 
-/** Read-only inventory of saved zone bindings and address records, not live DNS validation. */
+/**
+ * Read-only inventory of saved zone bindings and address records, not live DNS validation.
+ * @psalm-api CLI entry point in bin/dns-publication-inventory.php.
+ */
 final class AuthoritativeDnsInventory
 {
     /**
