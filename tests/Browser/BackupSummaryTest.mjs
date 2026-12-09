@@ -310,8 +310,19 @@ for (const width of [320, 1280]) {
         await page.locator('#backup-record-41:focus').waitFor({state:'visible'});
         assert.equal(await records.count(),1);
         await page.goto(origin+'/services/10#backup-history');
-        await filters.getByLabel('Backup status').selectOption('restore-request');
-        await Promise.all([page.waitForURL('**/services/10?backup_status=restore-request#backup-history'), filters.getByRole('button',{name:'Filter backups'}).press('Enter')]);
+        // The browser can apply the hash focus after the document begins
+        // rendering. Wait for that focus before the next keyboard submission.
+        await page.locator('#backup-history:focus').waitFor({state:'visible'});
+        const restoreStatus = filters.getByLabel('Backup status');
+        await restoreStatus.selectOption('restore-request');
+        assert.equal(await restoreStatus.inputValue(),'restore-request');
+        const submitRestoreFilter = filters.getByRole('button',{name:'Filter backups'});
+        await submitRestoreFilter.focus();
+        await submitRestoreFilter.and(page.locator(':focus')).waitFor({state:'visible'});
+        await Promise.all([
+            page.waitForURL('**/services/10?backup_status=restore-request#backup-history',{waitUntil:'commit'}),
+            page.keyboard.press('Enter'),
+        ]);
         await page.getByText('2 of 23 saved backups have a saved restore request.').waitFor({state:'visible'});
         assert.deepEqual(await records.evaluateAll(rows => rows.map(row => row.id)), ['backup-record-41','backup-record-38']);
         assert.equal(await page.locator('#restore-request-8').count(), 0);
