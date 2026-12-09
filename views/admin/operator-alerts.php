@@ -37,6 +37,23 @@
                 <p class="mb-2"><strong>Latest saved error:</strong>
                     <time datetime="<?= e($requestFailureSummary['latest']) ?>"><?= e(str_replace(['T','Z'], [' ', ' UTC'], $requestFailureSummary['latest'])) ?></time>
                 </p>
+                <?php if (!empty($requestFailureSummary['dailyCounts'])): ?>
+                    <details class="mb-2">
+                        <summary class="py-2" style="min-height:44px">See saved errors by UTC day</summary>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle">
+                                <caption>Today so far and the previous six UTC days. Zero means none retained in this log, not that every request succeeded.</caption>
+                                <thead><tr><th scope="col">UTC date</th><th scope="col">Application</th><th scope="col">Database</th><th scope="col">Type</th></tr></thead>
+                                <tbody>
+                                <?php foreach ($requestFailureSummary['dailyCounts'] as $row): ?>
+                                    <tr><th scope="row"><time datetime="<?= e($row['date']) ?>"><?= e($row['date']) ?></time></th>
+                                        <td><?= (int) $row['application'] ?></td><td><?= (int) $row['database'] ?></td><td><?= (int) $row['type'] ?></td></tr>
+                                <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                <?php endif; ?>
                 <?php if ($requestFailureSummary['nearCapacity']): ?>
                     <p class="mb-0">The private error log is nearly full. Ask an operator to rotate it using the approved retention procedure. New errors may not be saved once it fills.</p>
                 <?php endif; ?>

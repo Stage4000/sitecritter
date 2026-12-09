@@ -17,13 +17,13 @@ function initial_ssl_worker_fixture(callable $provider, bool $material = true): 
     ]);
     $pdo = $app->db()->pdo();
     $pdo->sqliteCreateFunction('NOW', static fn (): string => '2026-12-07 02:00:00');
-    $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,service_type TEXT,status TEXT);
+    $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,service_type TEXT,status TEXT,parent_hold_service_id INTEGER);
         CREATE TABLE domains(id INTEGER PRIMARY KEY,service_id INTEGER,customer_id INTEGER,domain_name TEXT,status TEXT,updated_at TEXT);
         CREATE TABLE certificates(id INTEGER PRIMARY KEY,service_id INTEGER,domain_id INTEGER,common_name TEXT,status TEXT,
             provider TEXT,issued_at TEXT,expires_at TEXT,last_error TEXT,updated_at TEXT);
         CREATE TABLE service_events(service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);
         CREATE TABLE audit_logs(actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
-        INSERT INTO services VALUES(1,11,'website_hosting','active'),(2,22,'website_hosting','active');
+        INSERT INTO services VALUES(1,11,'website_hosting','active',NULL),(2,22,'website_hosting','active',NULL);
         INSERT INTO domains VALUES(3,1,11,'one.example.invalid','dns_ready',NULL),(4,2,22,'two.example.invalid','dns_ready',NULL);
         INSERT INTO certificates(id,service_id,domain_id,common_name,status) VALUES
             (5,1,3,'one.example.invalid','pending'),(6,2,4,'two.example.invalid','pending')");
@@ -116,6 +116,34 @@ return [
         test_assert_same('ssl_active', $pdo->query('SELECT status FROM domains WHERE id=3')->fetchColumn());
         test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
         test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+    },
+    'Queued renewals recheck ownership, DNS, provider and holds before contacting the issuer' => static function (): void {
+        $calls = 0;
+        [$pdo, $ssl] = initial_ssl_worker_fixture(static function () use (&$calls): void { ++$calls; });
+        $pdo->exec("UPDATE certificates SET status='active',provider='acme-dns01-certbot' WHERE id=5");
+        $job = initial_ssl_worker_job();
+        foreach ([
+            ["UPDATE services SET parent_hold_service_id=2 WHERE id=1", "UPDATE services SET parent_hold_service_id=NULL WHERE id=1"],
+            ["UPDATE services SET status='suspended' WHERE id=1", "UPDATE services SET status='active' WHERE id=1"],
+            ["UPDATE domains SET status='pending_dns' WHERE id=3", "UPDATE domains SET status='dns_ready' WHERE id=3"],
+            ["UPDATE domains SET customer_id=22 WHERE id=3", "UPDATE domains SET customer_id=11 WHERE id=3"],
+            ["UPDATE certificates SET provider='internal-simulated' WHERE id=5", "UPDATE certificates SET provider='acme-dns01-certbot' WHERE id=5"],
+        ] as [$change, $reset]) {
+            $pdo->exec($change);
+            test_assert_throws(static fn () => $ssl->handleRenewCertificate($job), RuntimeException::class, 'no longer eligible');
+            test_assert_throws(static fn () => $ssl->handleRenewCertificate(['payload' => ['certificate_id' => 5]]), RuntimeException::class, 'no longer eligible');
+            $pdo->exec($reset);
+        }
+        foreach ([['certificate_id' => 5, 'service_id' => 1], ['certificate_id' => 5, 'service_id' => 2, 'domain_id' => 3],
+            ['certificate_id' => 5, 'service_id' => 1, 'domain_id' => 4], ['certificate_id' => '5extra']] as $payload) {
+            test_assert_throws(static fn () => $ssl->handleRenewCertificate(['payload' => $payload]), RuntimeException::class);
+        }
+        test_assert_same(0, $calls);
+        test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM service_events")->fetchColumn());
+        $ssl->handleRenewCertificate($job);
+        test_assert_same(1, $calls);
+        test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_renewed'")->fetchColumn());
+        test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='ssl.renewed'")->fetchColumn());
     },
     'Transient provider errors leave an unchanged pending target eligible for retry' => static function (): void {
         $calls = 0;

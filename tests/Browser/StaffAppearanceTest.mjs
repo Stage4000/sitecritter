@@ -135,6 +135,17 @@ test('Jobs table is named and scrolls by keyboard without JavaScript on a phone'
     for (let i = 0; i < 20 && await region.evaluate(el => el.scrollLeft) === 0; i++) await new Promise(r => setTimeout(r, 25));
     assert.ok(await region.evaluate(el => el.scrollLeft) > before); assert.deepEqual(await audit(page, 'dark'), []);
 });
+test('Staff service setup shows a safe next check and exact job link without JavaScript', async t => {
+    const page = await open(t, entries.find(e => e.view === 'admin/service-detail'), { width: 360, theme: 'dark', javascript: false });
+    assert.equal(await page.getByText('Prepare website storage', {exact:true}).count(), 1);
+    assert.equal(await page.getByText('Ask an operator to check website storage availability and permissions.', {exact:true}).count(), 1);
+    assert.equal(await page.getByText('synthetic-private-provisioning-output', {exact:true}).count(), 0);
+    const job = page.getByRole('link', {name:'Review provisioning job #39',exact:true});
+    assert.equal(await job.getAttribute('href'), '/admin/jobs/39#provisioning-step-timeline');
+    await job.focus();
+    assert.equal(await job.evaluate(el => el === document.activeElement), true);
+    assert.deepEqual(await audit(page, 'dark'), []);
+});
 test('Phone table headings and numeric IDs remain readable on one line', async t => {
     const page = await open(t, entries.find(e => e.view === 'admin/jobs'), { width: 360, theme: 'light' });
     const fragments = await page.locator('.site-admin .table').evaluate(table => [...table.querySelectorAll('th,td:first-child')].map(el => {
@@ -171,6 +182,13 @@ test('Staff domain expiry links to the exact saved record and retains paging on 
     const record = page.getByRole('link', {name:'Review domain record #31',exact:true});
     assert.equal(await record.getAttribute('href'), '/admin/services/10#domain-31');
     assert.equal(await page.getByRole('link', {name:'Next page',exact:true}).getAttribute('href'), '/admin/domains/expiring?page=2');
+    const views = page.getByRole('navigation', {name:'Domain expiry filters'});
+    assert.equal(await views.getByRole('link', {name:'Due or passed on record'}).getAttribute('aria-current'), 'page');
+    const gaps = views.getByRole('link', {name:'No saved expiry date',exact:true});
+    assert.equal(await gaps.getAttribute('href'), '/admin/domains/expiring?view=missing');
+    assert.ok((await gaps.boundingBox()).height >= 44);
+    await gaps.focus();
+    assert.equal(await gaps.evaluate(el => el === document.activeElement), true);
     await record.focus();
     assert.equal(await record.evaluate(el => el === document.activeElement), true);
     assert.equal(await page.locator('.site-admin form').count(), 0);

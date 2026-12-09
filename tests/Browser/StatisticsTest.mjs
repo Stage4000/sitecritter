@@ -152,6 +152,7 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         assert.deepEqual(await page.getByRole('table').locator('tbody td').allTextContents(),['0','0','12','18']);
         assert.equal(await page.locator('.stats-chart .stats-zero').count(),1);
         assert.equal(await page.locator('.stats-chart-prior').count(),0,'Missing prior history is not a chart of zeros');
+        assert.equal(await page.locator('#statistics-visitor-comparison').count(),0,'No visitor comparison with missing previous dates');
         assert.match(await page.locator('.stats-dates').innerText(),/Sampling: Not supplied/);
         assert.match(await page.locator('#statistics').innerText(),/This pilot saves only daily totals/);
         await assertTextContrast(page,'#statistics','saved-pilot',contrastEvidence);
@@ -182,6 +183,14 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
         assert.equal(await completeRange.count(),0);
         assert.equal(await page.getByRole('link',{name:'Download daily totals (CSV)',exact:true}).count(),1);
+        await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-04&end=2026-10-06');
+        assert.equal(await page.locator('#statistics-status').textContent(),'No saved totals for the selected dates');
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
+        assert.equal(await page.getByRole('link',{name:'Download daily totals (CSV)',exact:true}).count(),0);
+        const earlier = page.getByRole('link',{name:'Show earlier complete dates: 1 Oct 2026 to 2 Oct 2026',exact:true});
+        assert.ok((await earlier.boundingBox()).height>=44);
+        await activate(earlier,completeUrl);
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['12','18']);
         fixture='saved-compare';
         await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-03');
         const gaps=page.locator('details').filter({has:page.getByText('See dates without verified totals',{exact:true})});
@@ -198,6 +207,20 @@ for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
         assert.equal(requests.length,beforeGapRequests,'Opening coverage does not make a request');
         await page.goto('https://statistics.example.test/services/10/statistics?period=custom&start=2026-10-01&end=2026-10-02');
         assert.equal(await page.getByText('See dates without verified totals',{exact:true}).count(),0);
+        const visitorComparison=page.locator('#statistics-visitor-comparison');
+        const compareVisitors=visitorComparison.getByText('Compare visitor estimates day by day',{exact:true});
+        assert.equal(await visitorComparison.getAttribute('open'),null);
+        await compareVisitors.focus();
+        assert.ok((await compareVisitors.boundingBox()).height>=44);
+        await page.keyboard.press('Enter');
+        assert.equal(await compareVisitors.evaluate(el=>el===document.activeElement),true);
+        const visitorRows=visitorComparison.getByRole('table').locator('tbody tr');
+        assert.equal(await visitorRows.count(),2);
+        assert.deepEqual(await visitorRows.first().locator('time').allTextContents(),['2026-10-01','2026-09-29']);
+        assert.match(await visitorRows.first().innerText(),/0 estimated[\s\S]*4 estimated/);
+        assert.deepEqual(await visitorRows.locator('td:last-child').allTextContents(),['4 fewer','12 more']);
+        assert.match(await visitorComparison.locator('caption').textContent(),/not unique people/);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
         const compareCsv=page.getByRole('link',{name:'Download both periods (CSV)',exact:true});
         assert.match(await compareCsv.getAttribute('href'),/download_daily=comparison&/);
         await compareCsv.focus();
@@ -374,6 +397,9 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
                 const paired=page.locator('#statistics-paired-days');
                 await paired.locator('summary').press('Enter');
                 assert.deepEqual(await paired.locator('tbody tr td:last-child').allTextContents(),Array(7).fill('No change'));
+                const visitors=page.locator('#statistics-visitor-comparison');
+                await visitors.locator('summary').press('Enter');
+                assert.deepEqual(await visitors.getByRole('table').locator('tbody tr td:last-child').allTextContents(),Array(7).fill('No change'));
             }
             if(state==='stale') assert.match(await page.locator('#statistics-status').innerText(),/Update overdue/);
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,state+' should fit the viewport');

@@ -335,6 +335,11 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 'requested_by_name' => 'Synthetic admin', 'started_at' => '2026-10-27 00:01:00',
                 'completed_at' => null, 'notes' => null, 'last_error' => null,
             ]];
+            $data['service']['provisioning_steps'] = [[
+                'service_id' => $data['service']['id'], 'job_id' => 39, 'step_key' => 'filesystem.ensure_site_structure',
+                'status' => 'failed', 'message' => 'synthetic-private-provisioning-output',
+                'started_at' => '2026-10-27 00:00:00', 'completed_at' => '2026-10-27 00:00:03',
+            ]];
         }
         if ($view === 'support/service') {
             $data = array_merge($data, ['service' => ['name' => 'Synthetic website', 'product_name' => 'Website hosting', 'plan_name' => 'Starter', 'status' => 'active'],

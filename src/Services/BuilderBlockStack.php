@@ -54,8 +54,9 @@ final class BuilderBlockStack
 
         $blocks = [];
         $hasForm = false;
-        foreach ($rows as $index => $row) {
-            $position = $index + 1;
+        $position = 0;
+        foreach ($rows as $row) {
+            ++$position;
             if (!$row instanceof \stdClass || !in_array($row->type ?? null, self::TYPES, true)) {
                 self::invalid('Choose a supported type for block ' . $position . '.');
             }
@@ -66,6 +67,13 @@ final class BuilderBlockStack
                 'heading' => self::text($row->heading ?? '', 300, $position),
                 'style' => $style,
             ];
+            if (property_exists($row, 'draft_only')) {
+                $draftOnly = self::flag($row->draft_only, $position);
+                if ($draftOnly && $type === 'form') {
+                    self::invalid('Use the contact form settings to pause the form in block ' . $position . '.');
+                }
+                if ($draftOnly) { $block['draft_only'] = true; }
+            }
             $fonts = BuilderTextTypography::normalize($type, $row->text_styles ?? null);
             if ($fonts !== []) $block['text_styles'] = $fonts;
             if ($type === 'hero' || $type === 'content' || $type === 'cta' || $type === 'pricing') {
@@ -273,6 +281,9 @@ final class BuilderBlockStack
                 continue;
             }
             $block = ['type' => $row->type, 'style' => self::options(($row->style ?? null) instanceof \stdClass ? (array) $row->style : [], $row->type)];
+            if ($row->type !== 'form' && ($row->draft_only ?? null) === true) {
+                $block['draft_only'] = true;
+            }
             $fonts = BuilderTextTypography::normalize($row->type, $row->text_styles ?? null);
             if ($fonts !== []) $block['text_styles'] = $fonts;
             foreach (['heading', 'body', 'subheading', 'image_url', 'image_alt', 'intro', 'submit_label', 'success_message'] as $key) {

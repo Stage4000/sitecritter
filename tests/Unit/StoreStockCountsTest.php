@@ -219,6 +219,34 @@ return [
             test_assert_same(0,(int)$db->query('SELECT COUNT(*) FROM audit_logs WHERE action="store.variant_draft_saved"')->fetchColumn());
         });
     },
+    'An unverified receipt preserves the other history and cannot be opened or replayed' => static function (): void {
+        with_store_stock_count_fixture(static function ($send, PDO $db, $fixture, $app): void {
+            stock_count_seed($db);
+            $model = new StoreStockCounts($app);
+            $base = '/services/10/store/products/1/stock-count';
+            foreach (['Available note', 'Unavailable private note'] as $i => $note) {
+                $input = stock_count_input([1=>'7'], hash('sha256', 'receipt-integrity-' . $i));
+                $input['note'] = $note;
+                $ready = count_test_ready($model, $input);
+                $model->apply(1, 10, 1, 1, $ready);
+            }
+            $db->exec("UPDATE website_store_stock_count_operations SET result_hash='" . str_repeat('0', 64) . "' WHERE id=2");
+            $before = count_test_state($db);
+            $first = $model->workspace(1, 10, 1, 1)['savedCounts'];
+            test_assert_same([2, 1], array_column($first, 'id'));
+            test_assert_same(['id'=>2,'unverified'=>true], $first[0]);
+            $page = $send('GET', $base);
+            test_assert_same(200, $page['status']);
+            foreach (['This receipt could not be verified.', 'Available note', '?receipt=1', 'Review counts'] as $copy) {
+                test_assert_true(str_contains($page['body'], $copy));
+            }
+            test_assert_true(!str_contains($page['body'], 'Unavailable private note') && !str_contains($page['body'], '?receipt=2'));
+            test_assert_same(503, $send('GET', $base . '?receipt=2')['status']);
+            test_assert_same(404, $send('GET', '/services/11/store/products/1/stock-count?receipt=2')['status']);
+            test_assert_same(503, $send('POST', $base . '/apply', $ready + ['_csrf'=>'store-fixture-token'])['status']);
+            test_assert_same($before, count_test_state($db));
+        });
+    },
     'Human paused recovery keeps counts and note while opaque replay values stay only hidden' => static function():void {
         with_store_stock_count_fixture(static function($send,StoreStockCountFixturePdo $db,$fixture,$app):void {
             stock_count_seed($db);$model=new StoreStockCounts($app);$input=count_test_ready($model,stock_count_input())+['_csrf'=>'store-fixture-token'];$db->commitFault='after';

@@ -31,6 +31,39 @@ return [
         test_assert_same(null, BackupRecoveryScope::savedRecordNote($service,77));
         test_assert_true(str_contains(BackupRecoveryScope::savedCoverageLabel(['coverage'=>['scope'=>'builder_metadata']]), 'not recorded'));
     },
+    'saved Builder page counts distinguish exact coverage and intentionally recorded zero' => static function (): void {
+        $metadata = ['version'=>1,'has_website'=>true,'page_count'=>0,
+            'coverage'=>BackupRecoveryScope::coverage(true),
+            'integrity'=>['sha256'=>str_repeat('a',64),'size_bytes'=>12]];
+        test_assert_same(['kind'=>'builder','count'=>0],BackupRecoveryScope::savedBuilderPageCount($metadata));
+        foreach ([
+            ['page_count'=>'2'], ['page_count'=>-1], ['integrity'=>null],
+            ['has_website'=>false], ['coverage'=>BackupRecoveryScope::coverage(false)],
+        ] as $invalid) {
+            test_assert_same(null,BackupRecoveryScope::savedBuilderPageCount(array_replace($metadata,$invalid)));
+        }
+        $checked = array_replace($metadata,['version'=>2,'page_count'=>4,'release_id'=>str_repeat('b',64),
+            'coverage'=>['scope'=>\App\Services\CheckedBuilderReleaseBackup::SCOPE,'checked_release'=>true]]);
+        test_assert_same(['kind'=>'checked','count'=>4],BackupRecoveryScope::savedBuilderPageCount($checked));
+        test_assert_same(null,BackupRecoveryScope::savedBuilderPageCount(array_replace($checked,['release_id'=>'unbound'])));
+        $note=BackupRecoveryScope::savedRecordNote(['backups'=>[['id'=>41,'status'=>'completed','content_summary'=>$checked,
+            'storage_path'=>'/private/not-opened']]],41);
+        test_assert_true(is_string($note) && str_contains($note,'Recorded published page revisions: 4'));
+        test_assert_true(!str_contains((string)$note,str_repeat('b',64)) && !str_contains((string)$note,'/private/'));
+    },
+    'saved restore time uses validated start and completion only for completed requests' => static function (): void {
+        $row = ['status'=>'completed','created_at'=>'2026-12-07 12:00:00','started_at'=>'2026-12-07 12:21:00',
+            'completed_at'=>'2026-12-07 13:24:09'];
+        test_assert_same('1 hour, 3 minutes, 9 seconds',BackupRecoveryScope::savedExecutionTime($row));
+        test_assert_same('Less than 1 second',BackupRecoveryScope::savedExecutionTime(['completed_at'=>$row['started_at']]+$row));
+        foreach ([
+            ['status'=>'failed'],['status'=>'queued'],['status'=>'running'],['status'=>'cancelled'],['status'=>'unknown'],
+            ['started_at'=>null],['completed_at'=>null],['completed_at'=>'2026-12-07 12:20:59'],
+            ['started_at'=>'2026-12-07 11:59:59'],['started_at'=>'2026-02-30 12:21:00'],['completed_at'=>'PRIVATE RAW DIAGNOSTIC'],
+        ] as $bad) {
+            test_assert_same(null, BackupRecoveryScope::savedExecutionTime($bad+$row));
+        }
+    },
     'customer backup summary route enforces account, service and direct session scope' => static function (): void {
         $session = $_SESSION ?? [];
         try {
@@ -55,7 +88,9 @@ return [
                                         'last_error'=>'secret path /private/restore','target'=>'private-host.example'],
                                         ['id'=>9,'backup_id'=>41,'status'=>'cancelled','started_at'=>null,
                                             'created_at'=>'2026-12-07 12:15:00','completed_at'=>'2026-12-07 12:20:01',
-                                            'notes'=>'Private staff-only reason']]] : null;
+                                            'notes'=>'Private staff-only reason'],
+                                        ['id'=>10,'backup_id'=>41,'status'=>'completed','created_at'=>'2026-12-07 12:00:00',
+                                            'started_at'=>'2026-12-07 12:12:00','completed_at'=>'2026-12-07 12:14:05']]] : null;
                         }
                     };
                 }
@@ -90,6 +125,10 @@ return [
                 test_assert_true(str_contains($note,$expected));
             }
             test_assert_true(!str_contains($note,'Private staff-only reason'));
+            test_assert_true(!str_contains($note,'Recorded execution time') && !str_contains($body,'Recorded execution time'));
+            $completed = $request(10,'10','restore');
+            test_assert_same(200,$read($completed,'status'));
+            test_assert_true(str_contains($read($completed,'body'),'Recorded execution time: 2 minutes, 5 seconds (not website downtime).'));
             test_assert_same('This restore request was withdrawn.', \App\Services\BackupRecoveryScope::savedWithdrawalExplanation(['status'=>'cancelled']));
             test_assert_same(404,$read($request(11,'9','restore'),'status'));
             test_assert_same(404,$read($request(11,'7','restore'),'status'));
@@ -101,6 +140,25 @@ return [
             test_assert_same(403,$read($request(10,'41'),'status'));
         } finally {
             $_SESSION = $session;
+        }
+    },
+    'backup notes do not promise checked-release or Builder coverage on contradictory records' => static function (): void {
+        $checked = ['version'=>2,'has_website'=>true,
+            'coverage'=>['scope'=>\App\Services\CheckedBuilderReleaseBackup::SCOPE,'checked_release'=>true],
+            'release_id'=>str_repeat('a',64),'integrity'=>['sha256'=>str_repeat('b',64),'size_bytes'=>100]];
+        test_assert_same(BackupRecoveryScope::CHECKED_DESCRIPTION, BackupRecoveryScope::savedCoverageLabel($checked));
+        foreach ([
+            ['release_id'=>'unconfirmed'] + $checked,
+            ['integrity'=>null] + $checked,
+            ['version'=>1] + $checked,
+            ['version'=>null] + $checked,
+            ['has_website'=>false,'coverage'=>BackupRecoveryScope::coverage(true)],
+            ['has_website'=>true,'coverage'=>BackupRecoveryScope::coverage(false)],
+        ] as $summary) {
+            $note = (string) BackupRecoveryScope::savedRecordNote(['backups'=>[['id'=>41,'status'=>'completed','content_summary'=>$summary]]], 41);
+            test_assert_true(str_contains($note, 'Coverage for this backup is not recorded or cannot be confirmed.'));
+            test_assert_true(!str_contains($note, 'Selected Builder release'));
+            test_assert_true(!str_contains($note, str_repeat('b',64)));
         }
     },
 ];

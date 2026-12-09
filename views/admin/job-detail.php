@@ -132,7 +132,7 @@
 
             <div class="card table-card mt-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Provisioning step timeline</h2>
+                    <h2 class="h5 mb-3" id="provisioning-step-timeline">Provisioning step timeline</h2>
                     <div class="vstack gap-3">
                         <?php if (empty($job['provisioning_steps'])): ?>
                             <p class="text-muted mb-0">No provisioning step telemetry recorded for this job.</p>

@@ -1,0 +1,38 @@
+name: Stop stale work after a same-head CI failure
+
+on:
+  workflow_run:
+    workflows: [CI, Psalm Security Scan, CodeQL, Synthetic site and MariaDB recovery, Native tenant HTTP component smoke]
+    types: [completed]
+  check_suite:
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  stop-siblings:
+    if: >-
+      (github.event_name == 'workflow_run' && (contains(fromJSON('["failure","timed_out","startup_failure"]'), github.event.workflow_run.conclusion) ||
+      (github.event.workflow_run.conclusion == 'success' && contains(fromJSON('[".github/workflows/psalm.yml","dynamic/github-code-scanning/codeql"]'), github.event.workflow_run.path)))) ||
+      (github.event_name == 'check_suite' && github.event.check_suite.app.slug == 'github-advanced-security' &&
+      contains(fromJSON('["failure","timed_out","startup_failure"]'), github.event.check_suite.conclusion))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      # Privileged control never runs PR code or consumes PR artifacts/cache.
+      - name: Check out the trusted default-branch event revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the same-head cancellation rules
+        run: python3 tests/Integration/CiFailFastTest.py
+      - name: Cancel only eligible runs on the failed pull request head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 bin/ci-fail-fast.py

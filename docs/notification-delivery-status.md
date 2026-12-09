@@ -11,6 +11,7 @@ what its configured transport establishes:
 | `logged` | Stored in the local log, or an in-app-only notification. No email delivery is established. |
 | `submitted` | PHP `mail()` accepted the message for sending. Recipient delivery is unknown. |
 | `failed` | The configured attempts were exhausted after a transport refusal. |
+| `superseded` | The overdue billing notice no longer matched an exact past-due invoice before send. No transport was called. |
 | `unknown` | The transport could not confirm an outcome. |
 | `delivered` | Historical status retained without reinterpretation or replay. The old implementation also used this for log and PHP-mail acceptance. |
 
@@ -37,6 +38,14 @@ or send reference. Missing, mixed, unconfirmed or transport-failure history does
 not qualify. The row is locked and claimed in the same transaction; overlapping
 retries cannot acquire the same send. This does not reset the exhausted job's
 attempt budget or reopen `submitting`, `unknown` or completed notifications.
+
+Overdue billing emails recheck the current invoice and its exact owned order
+and service at the transport-claim boundary. A paid, waived, unbound or otherwise
+no-longer-overdue invoice leaves one terminal `superseded` attempt and no send
+reference; the outdated notice is omitted from the customer's recent list.
+A storage failure keeps the notice eligible for the normal queue retry but
+calls no transport. This does not recall an email already claimed or sent. The
+worker does not hold an invoice lock across an external mail call.
 
 This corrects the existing transactional email worker. It does not implement
 browser push, preferences, device enrollment, read/unread state, receipt tracking,

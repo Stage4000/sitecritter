@@ -24,6 +24,24 @@ $statusLabel = match ($invoiceStatus) {
         </dl>
         <?php if ($invoiceStatus === 'waived'): ?><p class="mb-0">No payment was collected for this invoice.</p><?php endif; ?>
     </section>
+    <?php if (isset($renewalService)): ?>
+    <?php
+    $renewalMessage = match ($renewalService['status']) {
+        'reactivating' => 'Restoration is in progress. Service access may still be unavailable.',
+        'suspended', 'suspending' => 'The invoice is paid, but the service still has a suspension recorded. If you need access now, contact support with this invoice number.',
+        'terminated' => 'The invoice is paid, but the service is recorded as closed. Contact support with this invoice number if that seems wrong.',
+        'active' => in_array($renewalService['billing'], ['paid', 'current'], true)
+            ? 'This service is recorded as active and up to date. This is not a live availability check.'
+            : 'The invoice is paid, but the service still shows a billing issue. Review the service before paying anything else.',
+        default => 'Payment is recorded. Open the service to see its latest saved status.',
+    };
+    ?>
+    <section class="card card-body mb-3" aria-labelledby="invoice-renewal-heading">
+        <h2 class="h5" id="invoice-renewal-heading">Service after renewal</h2>
+        <p><?= e($renewalMessage) ?></p>
+        <a href="/services/<?= (int) $renewalService['id'] ?>">Open service #<?= (int) $renewalService['id'] ?></a>
+    </section>
+    <?php endif; ?>
     <section class="card card-body" aria-labelledby="invoice-lines-heading">
         <h2 class="h5" id="invoice-lines-heading">Saved charges</h2>
         <?php if ($linesLimited): ?>

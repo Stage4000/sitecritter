@@ -147,7 +147,13 @@ try {
     ];
     test_assert_same([1,1,1],$counts());
     $renewal=$pdo->query("SELECT payload_json FROM jobs WHERE type='ssl.renew_certificate'")->fetchColumn();
-    test_assert_same((int)$pdo->query("SELECT id FROM certificates WHERE domain_id=1")->fetchColumn(),json_decode($renewal,true)['certificate_id']);
+    $renewalTarget = json_decode($renewal, true);
+    test_assert_same(['certificate_id' => (int) $pdo->query("SELECT id FROM certificates WHERE domain_id=1")->fetchColumn(),
+        'service_id' => 1, 'domain_id' => 1], $renewalTarget);
+    $pdo->exec("UPDATE services SET parent_hold_service_id=2 WHERE id=1");
+    test_assert_throws(static fn () => $app->ssl()->handleRenewCertificate(['payload' => $renewalTarget]), RuntimeException::class, 'no longer eligible');
+    test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='ssl_renewed'")->fetchColumn());
+    $pdo->exec("UPDATE services SET parent_hold_service_id=NULL WHERE id=1");
     $app->ssl()->handleRenewalSweep([]);
     test_assert_same([1,1,1],$counts());
     echo "[PASS] Concurrent sweeps queue exactly one renewal and matching records; foreign, held and DNS-unready targets are skipped.\n";

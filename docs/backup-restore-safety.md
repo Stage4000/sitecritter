@@ -17,3 +17,19 @@ Pause form submissions and Builder page replacement during migration 043, includ
 The migration copies the source page ID and title only for receipts with an exact same-website page match and two empty source fields. It keeps the receipt's website and delivery records and clears only the live page reference when a page is removed. Records with unverified legacy page bindings remain unavailable after page replacement.
 
 Builder metadata still commits before public files are synchronized. Full-site recovery and production rollback require separate verification.
+
+## Replayed backup captures
+
+Once a Builder backup is completed, repeated delivery of its capture job does
+not replace its snapshot, checksum, completion history, or offsite copy request.
+Concurrent workers on MariaDB recheck the row under a database lock before
+publishing. Request a new backup to capture newer edits or replace an unusable
+copy; redelivering the original job does not repair it.
+
+If offsite copying is enabled, the initial copy request and its queued job are
+recorded in the same SQL transaction as the completed local backup. No transfer
+runs inside that transaction. If recording the copy fails, the backup is marked
+failed, not available for restore or copy, and can be retried. An unpublished
+local file can remain after a database failure; the next attempt can replace it
+while the record is not completed. This is not an atomic filesystem/database
+backup or proof of a remote copy or restore.

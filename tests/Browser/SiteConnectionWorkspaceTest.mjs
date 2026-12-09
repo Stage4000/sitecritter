@@ -151,6 +151,55 @@ test('Connection summary downloads a saved observation without rerunning the che
 });
 
 
+test('Compare an older saved check with the latest result without running another observation', {timeout:60000}, async t=>{
+    const {page,call,origin,capture,requests}=await environment(t,320,'dark');
+    await page.goto(origin+path);
+    await activate(page,page.getByRole('button',{name:'Prepare verification file',exact:true}));
+    await waitNotice(page,'Verification file prepared.');
+    const latest=page.getByRole('region',{name:'Latest recorded check',exact:true});
+    const summary=latest.getByRole('link',{name:'Download connection summary',exact:true});
+    let previousPath=null;
+    for(const mode of ['redirect','passed','passed-renewed']){
+        await call({op:'observer',mode});
+        if(previousPath!==null){await call({op:'advance',seconds:61});await page.goto(origin+path);}
+        await activate(page,page.getByRole('button',{name:'Run check',exact:true}));
+        await waitNotice(page,'Connection check recorded.');
+        if(previousPath!==null)await page.waitForFunction(previous=>{
+            const href=document.querySelector('a[href*="summary_check="]')?.getAttribute('href');
+            return !!href&&href!==previous;
+        },previousPath);
+        const currentPath=await summary.getAttribute('href');
+        assert.ok(currentPath && currentPath!==previousPath);
+        previousPath=currentPath;
+    }
+    const regular=latest.getByRole('region',{name:'What changed since the previous check?',exact:true});
+    const expiry=regular.getByRole('listitem').filter({hasText:'Observed HTTPS certificate expiry'});
+    assert.deepEqual(await expiry.locator('time').evaluateAll(times=>times.map(time=>time.dateTime)),['2027-01-01T12:34:56Z','2027-02-01T12:34:56Z']);
+    assert.match(await expiry.innerText(),/dates alone do not confirm renewal/);
+    assert.doesNotMatch(await regular.innerText(),/No result changed[.]/);
+    const history=page.locator('#connection-history');
+    await activate(page,history.locator(':scope > summary'));
+    const earlier=history.locator('.connection-history-entry').filter({hasText:'Observation needs attention'});
+    await activate(page,earlier.locator('summary'));
+    const compare=earlier.getByRole('link',{name:/Compare saved check #[0-9]+ with the latest result/});
+    const target=await compare.getAttribute('href');
+    assert.match(target,/compare_check=[0-9]+#connection-comparison$/);
+    const prior=await call({op:'state'});
+    const posts=requests.filter(x=>x.method==='POST').length;
+    await Promise.all([page.waitForURL(origin+target),activate(page,compare)]);
+    const selected=latest.getByRole('region',{name:'Compare these saved checks',exact:true});
+    assert.equal(await selected.evaluate(el=>el===document.activeElement),true);
+    assert.match(await selected.getByRole('listitem').innerText(),/Verification file:\s+Needs attention to Passed/);
+    assert.match(await selected.innerText(),/saved observations, not a live status/);
+    assert.doesNotMatch(await selected.innerText(),/Observed HTTPS certificate expiry/);
+    assert.deepEqual(await call({op:'state'}),prior);
+    assert.equal(requests.filter(x=>x.method==='POST').length,posts);
+    const rejected=await page.request.get(origin+path+'?compare_check=1');
+    assert.equal(rejected.status(),404);
+    assert.doesNotMatch(await rejected.text(),/example[.]com|verification file bytes/);
+    await capture('selected-check-comparison');
+});
+
 test('Previous check keeps its own downloadable result after a newer check', {timeout:60000}, async t=>{
     const {page,call,origin,capture,requests}=await environment(t,390,'dark');
     await page.goto(origin+path);
