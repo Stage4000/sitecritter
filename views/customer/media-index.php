@@ -79,6 +79,9 @@ $newestMedia = $search === '' ? $freshMedia : $mediaBase . '?' . http_build_quer
                     </form>
                 <?php endif; ?>
                 <?php if ($asset['available'] && $asset['public_path'] !== null): ?>
+                    <?php if (!$picker && $nativeProduct === null): ?>
+                        <a class="site-link" href="<?= e($mediaBase . '/' . (int) $asset['id'] . '/image?download=1') ?>" aria-label="Download image: <?= e((string) $asset['original_name']) ?>">Download image</a>
+                    <?php endif; ?>
                     <details class="media-address"><summary>Image address</summary>
                         <p>For Builder’s image URL field, copy this address. Save any current draft before reopening an editor.</p>
                         <label class="visually-hidden" for="media-address-<?= e((string) $asset['id']) ?>">Image address for <?= e((string) $asset['original_name']) ?></label>

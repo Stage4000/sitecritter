@@ -70,20 +70,28 @@ final class WebsiteMedia
             'workspaceSection' => 'media', 'message' => null];
     }
 
-    /** @return array{bytes:string,mime:string} */
+    /** @return array{bytes:string,mime:string,downloadName:string} */
     public function image(int $customer, int $service, int $actor, int $asset): array
     {
         $pdo = $this->app->db()->pdo();
         PaidAccessActor::requireCurrent($pdo, $actor, $customer, '');
         $site = $this->owned($customer, $service);
-        $query = $pdo->prepare('SELECT public_path FROM website_assets WHERE id = :id AND website_id = :website');
+        $query = $pdo->prepare('SELECT public_path, original_name FROM website_assets WHERE id = :id AND website_id = :website');
         $query->execute(['id' => $asset, 'website' => (int) $site['id']]);
-        $path = $query->fetchColumn();
+        $row = $query->fetch(PDO::FETCH_ASSOC);
+        $path = is_array($row) ? ($row['public_path'] ?? null) : null;
         $disk = is_string($path) ? $this->diskPath($path, $service) : null;
         if ($disk === null) { throw new DomainException('Image preview unavailable.'); }
         $bytes = @file_get_contents($disk, false, null, 0, self::MAX_BYTES + 1);
         if (!is_string($bytes)) { throw new DomainException('Image preview unavailable.'); }
-        return ['bytes' => $bytes, 'mime' => self::imageMime($bytes)];
+        $mime = self::imageMime($bytes);
+        $name = is_array($row) ? ($row['original_name'] ?? null) : null;
+        $stem = is_string($name) ? pathinfo($name, PATHINFO_FILENAME) : '';
+        $safe = preg_replace('/[^\p{L}\p{M}\p{N} _-]+/u', '-', $stem);
+        $label = is_string($safe) ? trim(mb_strcut($safe, 0, 100, 'UTF-8'), ' -_') : '';
+        // Always append an extension determined by the decoded MIME, not the upload label.
+        $downloadName = ($label !== '' ? 'Site image - ' . $label : 'Site image') . '.' . self::MIME_EXTENSIONS[$mime];
+        return ['bytes' => $bytes, 'mime' => $mime, 'downloadName' => $downloadName];
     }
 
     /** A current same-website reference, with truthful missing-file state.

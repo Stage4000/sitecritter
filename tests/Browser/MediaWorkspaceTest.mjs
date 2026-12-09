@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {mkdirSync} from 'node:fs';
+import {mkdirSync, readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {environment, png, webp, browser, fits} from './media-workspace-environment.mjs';
 
@@ -609,4 +609,64 @@ for(const javascript of [false,true])test('Media keeps manual image addresses wi
     assert.equal(await input.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),await input.inputValue());
     assert.ok((await input.inputValue()).startsWith('/uploads/service-10/'));
     assert.deepEqual(await control({op:'state'}),before);
+});
+
+
+test('owners can download exact managed image bytes safely by keyboard without changing inline previews', {timeout: 35000}, async t => {
+    const {page, context, control, origin, upload, login} = await environment(t, {
+        javaScriptEnabled: false, acceptDownloads: true, viewport: {width: 320, height: 760},
+    });
+    const name = 'Cafés 2026.html';
+    assert.equal((await upload({name, mimeType: 'text/html'})).status(), 303);
+    const before = await control({op: 'state'});
+    const asset = before.assets[0];
+    const path = '/services/10/media/' + asset.id + '/image';
+    const downloadPath = path + '?download=1';
+    const preview = await context.request.get(origin + path);
+    assert.equal(preview.status(), 200);
+    assert.equal(preview.headers()['content-disposition'], undefined);
+    assert.deepEqual(await preview.body(), png);
+
+    const attachment = await context.request.get(origin + downloadPath);
+    assert.equal(attachment.status(), 200);
+    assert.equal(attachment.headers()['content-type'], 'image/png');
+    assert.match(attachment.headers()['cache-control'], /private, no-store/);
+    assert.equal(attachment.headers()['x-content-type-options'], 'nosniff');
+    assert.equal(attachment.headers()['cross-origin-resource-policy'], 'same-origin');
+    assert.equal(attachment.headers()['content-security-policy'], "default-src 'none'; sandbox");
+    assert.equal(attachment.headers()['content-disposition'],
+        "attachment; filename=\"site-image.png\"; filename*=UTF-8''Site%20image%20-%20Caf%C3%A9s%202026.png");
+    assert.deepEqual(await attachment.body(), png);
+
+    await page.goto(origin + '/services/10/media');
+    const link = page.getByRole('link', {name: 'Download image: ' + name, exact: true});
+    await link.focus();
+    assert.equal(await link.evaluate(element => document.activeElement === element), true);
+    assert.equal(await link.getAttribute('href'), downloadPath);
+    const [file] = await Promise.all([page.waitForEvent('download'), link.press('Enter')]);
+    assert.equal(file.suggestedFilename(), 'Site image - Cafés 2026.png');
+    assert.deepEqual(readFileSync(await file.path()), png);
+    await fits(page);
+    assert.deepEqual(await control({op: 'state'}), before);
+
+    await page.goto(origin + '/services/10/media?pick=1');
+    assert.equal(await page.getByRole('link', {name: /Download image/}).count(), 0);
+    await control({op: 'remove-image', id: asset.id});
+    await page.goto(origin + '/services/10/media');
+    assert.equal(await page.getByRole('link', {name: /Download image/}).count(), 0);
+    const unavailable = await context.request.get(origin + downloadPath);
+    assert.equal(unavailable.status(), 404);
+    assert.equal(unavailable.headers()['content-disposition'], undefined);
+
+    await login('other-media-owner@example.test');
+    for (const service of [10, 12]) {
+        const denied = await context.request.get(origin + '/services/' + service + '/media/' + asset.id + '/image?download=1');
+        assert.equal(denied.status(), 404);
+        assert.equal(denied.headers()['content-disposition'], undefined);
+    }
+    await context.clearCookies();
+    const unauthenticated = await context.request.get(origin + downloadPath, {maxRedirects: 0});
+    assert.equal(unauthenticated.status(), 302);
+    assert.match(unauthenticated.headers().location, /^\/login/);
+    assert.equal(unauthenticated.headers()['content-disposition'], undefined);
 });
