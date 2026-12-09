@@ -10,6 +10,7 @@ use RuntimeException;
 
 class EmailService
 {
+    /** @var string */
     private const RECONCILABLE_MAILBOXES =
         "SELECT m.*, d.domain_name
          FROM mailboxes m
@@ -956,10 +957,11 @@ class EmailService
             $query = $this->app->db()->pdo()->prepare(self::RECONCILABLE_MAILBOXES
                 . ' WHERE (s.parent_service_id IS NULL OR h.id IS NOT NULL) AND m.id=?');
             $query->execute([$mailboxId]);
-            $mailbox = $query->fetch(PDO::FETCH_ASSOC) ?: null;
+            $row = $query->fetch(PDO::FETCH_ASSOC);
+            $mailbox = $row === false ? null : $row;
         }
 
-        if (!$mailbox || empty($mailbox['mailbox_path'])
+        if ($mailbox === null || empty($mailbox['mailbox_path'])
             || ($recheckedPath !== null && ($mailbox['mailbox_path'] !== $recheckedPath
                 || !$this->reconcilableMailboxPath($mailbox, $recheckedPath)))) {
             return;
