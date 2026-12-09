@@ -506,6 +506,7 @@ class Application
             BuilderController::class => new BuilderController($this),
             \App\Controllers\BuilderSectionsController::class => new \App\Controllers\BuilderSectionsController($this),
             \App\Controllers\BuilderPublicationController::class => new \App\Controllers\BuilderPublicationController($this),
+            \App\Controllers\BuilderHomepageController::class => new \App\Controllers\BuilderHomepageController($this),
             \App\Controllers\BlogReleaseController::class => new \App\Controllers\BlogReleaseController($this),
             \App\Controllers\BlogTopicsController::class => new \App\Controllers\BlogTopicsController($this),
             \App\Controllers\BlogController::class => new \App\Controllers\BlogController($this),
