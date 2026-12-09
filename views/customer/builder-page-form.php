@@ -225,11 +225,11 @@
            <?= isset($draftErrors['hide_from_navigation']) ? 'aria-invalid="true"' : '' ?>
            <?= ($page['hide_from_navigation'] ?? '0') === '1' ? 'checked' : '' ?>>
     <label class="form-check-label" for="builder-page-hide-navigation">Hide this page from the site menu</label>
-    <div class="form-text" id="builder-page-navigation-help">After publishing, people can still open the page by its address. The homepage always stays in the menu.</div>
-    <?php if (isset($draftErrors['hide_from_navigation'])): ?>
-        <div class="invalid-feedback d-block" id="builder-page-navigation-error"><?= e((string) $draftErrors['hide_from_navigation']) ?></div>
-    <?php endif; ?>
 </div>
+<div class="form-text" id="builder-page-navigation-help">After publishing, people can still open the page by its address. The homepage always stays in the menu.</div>
+<?php if (isset($draftErrors['hide_from_navigation'])): ?>
+    <div class="invalid-feedback d-block" id="builder-page-navigation-error"><?= htmlspecialchars((string) $draftErrors['hide_from_navigation'], ENT_QUOTES, 'UTF-8') ?></div>
+<?php endif; ?>
 <details class="builder-secondary"><summary>Search listing and page appearance</summary>                        <div class="mb-3">
                             <label class="form-label" for="builder-page-seo-title">SEO title</label>
                             <input class="form-control" id="builder-page-seo-title" type="text" name="seo_title" value="<?= e((string) $page['seo_title']) ?>">
