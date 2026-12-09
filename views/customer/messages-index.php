@@ -23,6 +23,9 @@ $messageListUrl = static function (...$options) use ($reviewListUrl, $messageRev
     return $review === '' ? $url : $url . (str_contains($url, '?') ? '&' : '?') . 'review=' . rawurlencode($review);
 };
 $messageFolderStart = $messageListUrl($messageFolder, $messageAttention);
+$inboxFilterCount = (int) $messageAttention + (int) ($messageReview !== '') + (int) ($messageSearch !== '')
+    + (int) ($messageSourcePage !== null) + (int) $filterDatesActive;
+$messageResetUrl = $messageListUrl($messageFolder, false, clearSearch: true, clearPage: true, clearDates: true, review: '');
 $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before, 'alerts'=>$messageAttention ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch, 'source_page'=>$messageSourcePage, 'received_from'=>$messageDates?->from, 'received_through'=>$messageDates?->through, 'review'=>$messageReview ?: null]);
 ?>
 <div class="site-workspace site-messages">
@@ -115,6 +118,9 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             <?php if ($filterDatesActive): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, null, false, false, true)) ?>">Clear date filter</a><?php endif; ?>
         </details>
     </form>
+    <?php if ($inboxFilterCount > 1 && $messages !== []): ?>
+        <p class="mb-0"><a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($messageResetUrl) ?>">Clear all filters</a></p>
+    <?php endif; ?>
     </div>
     <details class="site-module-help">
         <summary>About this inbox</summary>
@@ -150,6 +156,9 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             <?php else: ?>
                 <p>When someone submits a form on this website, you’ll see their message here.</p>
                 <a class="site-link" href="/services/<?= e((string)$service['id']) ?>">Website overview</a>
+            <?php endif; ?>
+            <?php if ($inboxFilterCount > 1): ?>
+                <p class="mt-3 mb-0"><a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($messageResetUrl) ?>">Clear all filters</a></p>
             <?php endif; ?>
         </section>
     <?php else: ?>

@@ -1245,3 +1245,30 @@ test('the native owner Forms list keeps messages and filtered search URLs privat
     assert.deepEqual(csv.state,initial.state,'List/detail reads and existing export do not write or enqueue any email.');
     assert.deepEqual(unexpected,[]);
 });
+
+test('one keyboard action clears all inbox filters and the page cursor without leaving the archive', {timeout:30000}, async t => {
+    const { page, fixture, unexpected } = await environment(t, { width: 320, javascript: false });
+    const seeded = await fixture({ method:'GET', path:'/services/10/forms', customer:1,
+        seedInbox:true, seedInboxDates:true, seedAlertAttention:true });
+    await page.goto(inbox + '?view=archived&alerts=attention&review=reviewed&q=NoMatch&source_page=999&received_from=2026-12-05&received_through=2026-12-05&before=27&organize=1');
+    const empty = page.getByRole('region', {name:'No matching messages', exact:true});
+    const reset = empty.getByRole('link', {name:'Clear all filters', exact:true});
+    assert.ok((await reset.boundingBox()).height >= 44);
+    await reset.press('Enter');
+    await page.waitForURL(inbox + '?view=archived&organize=1');
+    const archive = page.getByRole('list', {name:'Archived messages', exact:true});
+    assert.equal(await archive.locator('.message-card').count(), 1);
+    assert.match(await archive.innerText(), /Archived sample visitor/);
+    assert.equal(await page.getByRole('link', {name:'Clear all filters', exact:true}).count(), 0);
+    assert.equal(await page.getByRole('form', {name:'Organize selected messages'}).count(), 1);
+
+    await page.goto(inbox + '?view=archived&review=needs&q=Archived');
+    const toolbarReset = page.getByRole('link', {name:'Clear all filters', exact:true});
+    assert.equal(await toolbarReset.count(), 1);
+    await toolbarReset.press('Enter');
+    await page.waitForURL(inbox + '?view=archived');
+    await checkWidth(page);
+    const final = await fixture({method:'GET', path:'/services/10/forms', customer:1});
+    assert.deepEqual(final.state, seeded.state);
+    assert.deepEqual(unexpected, []);
+});
