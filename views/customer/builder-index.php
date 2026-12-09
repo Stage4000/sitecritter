@@ -112,7 +112,7 @@
                 <details class="border rounded bg-body text-body px-3 mb-3" id="builder-homepage-switch">
                     <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Change the saved homepage</summary>
                     <?php if ($homepageMarkers === 1 && $savedHomepage !== null): ?>
-                    <p id="builder-homepage-switch-help">The new homepage moves to <code>/</code>. Give <strong><?= e($savedHomepage['title']) ?></strong> a different, unused address. This changes saved drafts only.</p>
+                    <p id="builder-homepage-switch-help">The new homepage moves to <strong>/</strong>. Give <strong><?= e($savedHomepage['title']) ?></strong> a different, unused address. This changes saved drafts only.</p>
                     <form method="post" action="/services/<?= (int) $service['id'] ?>/builder/homepage" class="mb-3" aria-describedby="builder-homepage-switch-help builder-homepage-switch-review">
                         <?= csrf_input() ?>
                         <input type="hidden" name="home" value="<?= (int) $savedHomepage['id'] ?>:<?= (int) $savedHomepage['current_revision_id'] ?>">
@@ -130,9 +130,9 @@
                             <input class="form-check-input" type="checkbox" id="builder-homepage-confirm" name="confirm" value="1" required>
                             <label class="form-check-label d-inline-flex align-items-center" for="builder-homepage-confirm" style="min-height:44px">Change both saved page addresses</label>
                         </div>
-                        <button class="btn btn-outline-primary" type="submit" style="min-height:44px">Save homepage switch</button>
+                        <button class="btn btn-primary" type="submit" style="min-height:44px">Save homepage switch</button>
                     </form>
-                    <?php else: ?><p>Builder needs exactly one saved homepage at <code>/</code> before switching. Review the page addresses below.</p><?php endif; ?>
+                    <?php else: ?><p>Builder needs exactly one saved homepage at <strong>/</strong> before switching. Review the page addresses below.</p><?php endif; ?>
                 </details>
             <?php endif; ?>
             <?php
