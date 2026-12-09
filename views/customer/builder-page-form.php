@@ -226,14 +226,16 @@
                             <label class="form-label" for="builder-page-seo-description">SEO description</label>
                             <textarea class="form-control" id="builder-page-seo-description" name="seo_description" rows="4"><?= e((string) $page['seo_description']) ?></textarea>
                         </div>
-                        <div class="form-check mb-3">
+                        <div class="mb-3">
                             <?php $searchExcluded = ($page['exclude_from_search'] ?? null) === '1'
                                 || (!isset($page['exclude_from_search']) && \App\Services\BuilderPageSearchVisibility::excluded($page['current_content'] ?? null)); ?>
-                            <input type="hidden" name="exclude_from_search" value="0">
-                            <input class="form-check-input" type="checkbox" id="builder-page-exclude-search" name="exclude_from_search" value="1"
-                                   aria-describedby="builder-page-search-help<?= isset($draftErrors['exclude_from_search']) ? ' builder-page-search-error' : '' ?>"
-                                   <?= isset($draftErrors['exclude_from_search']) ? 'aria-invalid="true"' : '' ?> <?= $searchExcluded ? 'checked' : '' ?>>
-                            <label class="form-check-label" for="builder-page-exclude-search">Ask search engines not to list this page</label>
+                            <div class="form-check">
+                                <input type="hidden" name="exclude_from_search" value="0">
+                                <input class="form-check-input" type="checkbox" id="builder-page-exclude-search" name="exclude_from_search" value="1"
+                                       aria-describedby="builder-page-search-help<?= isset($draftErrors['exclude_from_search']) ? ' builder-page-search-error' : '' ?>"
+                                       <?= isset($draftErrors['exclude_from_search']) ? 'aria-invalid="true"' : '' ?> <?= $searchExcluded ? 'checked' : '' ?>>
+                                <label class="form-check-label" for="builder-page-exclude-search">Ask search engines not to list this page</label>
+                            </div>
                             <div class="form-text" id="builder-page-search-help">Applies after publishing. Anyone with the address can still open the page; this does not make it private.</div>
                             <?php if (isset($draftErrors['exclude_from_search'])): ?>
                                 <div class="invalid-feedback d-block" id="builder-page-search-error"><?= e((string) $draftErrors['exclude_from_search']) ?></div>

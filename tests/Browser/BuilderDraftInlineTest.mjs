@@ -223,6 +223,14 @@ test('Builder search preference saves by keyboard at 320px without JavaScript', 
     const previous = await version(page).inputValue();
     assert.equal(await choice.isChecked(), false);
     assert.match(await page.locator('#builder-page-search-help').textContent(), /does not make it private/);
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    const searchHelp = page.locator('#builder-page-search-help');
+    assert.equal(await searchHelp.evaluate(node => node.parentElement.querySelector('.form-check')?.parentElement === node.parentElement), true);
+    assert.ok(await searchHelp.evaluate(node => {
+        const help = node.getBoundingClientRect(), group = node.parentElement.getBoundingClientRect();
+        return help.width >= group.width - 1 && node.scrollWidth <= node.clientWidth + 1 && help.right <= group.right + 1;
+    }), 'Search help must wrap across the available width without crowding the checkbox at 200%.');
+
     await choice.press('Space');
     assert.equal(await choice.isChecked(), true);
     await page.locator('#builder-save-button').press('Enter');
