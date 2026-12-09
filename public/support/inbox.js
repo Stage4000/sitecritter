@@ -6,6 +6,7 @@ const isTicketNumberSearch=value=>/^#[1-9][0-9]*$/.test(value);
 const panelSurface=document.querySelector('[data-support-surface=admin-panel]')!==null;
 let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch=0,notify=false,quiet=false,known=new Map(),booted=false,pending=null,activeUser=0,rendered=new Set();
 let transcriptMayDownload=false;
+let pollingInbox=false,queuedTicketFilter=null;
 let ticketDirty=false,ticketConflict=false,editVersion=0;
 let notificationProblem=false,deviceCursor='',deviceBusy=false,deviceReadVersion=0;
 let notificationGeneration=0,visibleNotification=null,visibleNotificationTicket=null;
@@ -251,14 +252,32 @@ async function loadHistory(){
 }
 async function poll(){
  refreshQuietHours();
- if(!workspace||busy)return;busy=true;
- try{await loadInbox();await loadHistory()}catch(e){state(e.message+(pending?' '+pendingGuidance:''),true)}finally{busy=false}
+ if(!workspace||busy)return;busy=true;pollingInbox=true;
+ try{await loadInbox();await loadHistory()}catch(e){state(e.message+(pending?' '+pendingGuidance:''),true)}
+ finally{
+  pollingInbox=false;busy=false;
+  const filter=queuedTicketFilter;queuedTicketFilter=null;
+  // Only replay the agent's explicit filter in the same authenticated inbox.
+  if(filter&&filter.generation===epoch&&filter.workspace===workspace&&filter.user===activeUser){
+   await ticketPage(0,...filter.values);
+  }
+ }
 }
 async function ticketPage(before,status=inboxStatus,assignment=inboxAssignment,reading=inboxReading,order=inboxOrder){
  if(busy)return;busy=true;const previous=inboxBefore,previousStatus=inboxStatus,previousAssignment=inboxAssignment,previousReading=inboxReading,previousOrder=inboxOrder,wasBooted=booted;inboxBefore=before;inboxStatus=status;inboxAssignment=assignment;inboxReading=reading;inboxOrder=order;booted=false;const generation=++epoch;
  try{await loadInbox();return generation===epoch}catch(error){if(generation===epoch){inboxBefore=previous;inboxStatus=previousStatus;inboxAssignment=previousAssignment;inboxReading=previousReading;inboxOrder=previousOrder;$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;$('ticket-filter-reading').value=inboxReading;$('ticket-order').value=inboxOrder;booted=wasBooted;state(error.message,true)}}finally{busy=false}
 }
-$('ticket-filter-form').onsubmit=e=>{e.preventDefault();if(busy){$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;$('ticket-filter-reading').value=inboxReading;$('ticket-order').value=inboxOrder;state('Inbox updates are loading. Try the filter again in a moment.');return}ticketPage(0,$('ticket-filter-status').value,$('ticket-filter-assignment').value,$('ticket-filter-reading').value,$('ticket-order').value)};
+$('ticket-filter-form').onsubmit=e=>{
+ e.preventDefault();
+ const values=[$('ticket-filter-status').value,$('ticket-filter-assignment').value,$('ticket-filter-reading').value,$('ticket-order').value];
+ if(pollingInbox&&workspace&&activeUser){
+  queuedTicketFilter={values,generation:epoch,workspace,user:activeUser};
+  state('Applying your ticket filters after the current inbox refresh.');
+  return;
+ }
+ if(busy){state('Inbox updates are loading. Your filter choices are kept; try again in a moment.');return}
+ ticketPage(0,...values);
+};
 $('older-tickets').onclick=()=>{if(nextInboxBefore)ticketPage(nextInboxBefore)};
 $('newest-tickets').onclick=()=>ticketPage(0);
 async function searchTickets(value,resetFilters=false){
