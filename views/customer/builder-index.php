@@ -360,6 +360,9 @@
             <div class="card table-card mt-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Site import</h2>
+                    <?php if (!empty($website['checked_release_binding'])): ?>
+                        <p class="mb-3">Imports are unavailable on this site because it uses reviewed releases. To bring in pages from another site, use a separate empty Builder site before it uses reviewed releases. Previous import reports remain below.</p>
+                    <?php else: ?>
                     <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/imports" enctype="multipart/form-data" class="mb-4">
                         <?= csrf_input() ?>
                         <div class="mb-3">
@@ -369,6 +372,7 @@
                         </div>
                         <button class="btn btn-outline-primary" type="submit">Queue import</button>
                     </form>
+                    <?php endif; ?>
                     <div class="vstack gap-3">
                         <?php if (!$website['import_jobs']): ?>
                             <p class="text-muted mb-0">No imports uploaded yet.</p>
