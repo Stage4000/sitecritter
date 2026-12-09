@@ -394,9 +394,9 @@ final class StoreProducts
     /** Private retained inventory history; no stock or audit rows are modified.
      * @return array<mixed>
      */
-    public function stockHistoryWorkspace(int $customerId, int $serviceId, int $productId, int $variantId, int $actorId, ?int $before = null): array
+    public function stockHistoryWorkspace(int $customerId, int $serviceId, int $productId, int $variantId, int $actorId, ?int $before = null, ?int $through = null): array
     {
-        if ($before !== null && $before < 1) throw new DomainException('Invalid history page.');
+        if (($before !== null && $before < 1) || ($through !== null && $through < 1)) throw new DomainException('Invalid history page.');
         $this->requireCurrentActor($actorId, $customerId, false);
         $context = $this->variantWorkspace($customerId, $serviceId, $productId, $variantId, null, false);
         $websiteId = (int) $context['website']['id'];
@@ -411,7 +411,9 @@ final class StoreProducts
         $parameters = ['actor_customer'=>$customerId, 'variant'=>$variantId,
             'website_context'=>(string) $websiteId, 'product_context'=>(string) $productId];
         if ($before !== null) { $sql .= ' AND a.id < :before'; $parameters['before'] = $before; }
+        if ($through !== null) { $sql .= ' AND a.id <= :through'; $parameters['through'] = $through; }
         $records = $this->rows($sql . ' ORDER BY a.id DESC LIMIT ' . (self::PAGE_SIZE + 1), $parameters);
+        $pinnedThrough = $through ?? CustomerSupportGrants::id($records[0]['id'] ?? null);
         $next = null;
         if (count($records) > self::PAGE_SIZE) {
             array_pop($records);
@@ -422,7 +424,7 @@ final class StoreProducts
             $entry = StoreStockHistoryEntry::fromRow($record, $websiteId, $productId);
             if ($entry !== null) $history[] = $entry;
         }
-        return array_replace($context, ['history'=>$history, 'historyBefore'=>$before, 'historyNextBefore'=>$next]);
+        return array_replace($context, ['history'=>$history, 'historyBefore'=>$before, 'historyThrough'=>$pinnedThrough, 'historyNextBefore'=>$next]);
     }
 
     /** @return array<mixed> */

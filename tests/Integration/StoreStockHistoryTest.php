@@ -60,6 +60,12 @@ try {
     test_assert_same([],array_intersect(array_column($first['history'],'id'),array_column($older['history'],'id')));
     $insert->execute(['store.variant_draft_saved','website_store_variant',$variant,json_encode(array_replace($context,['revision'=>34]),JSON_THROW_ON_ERROR)]);
     test_assert_same($older['history'],$store->stockHistoryWorkspace(1,10,$product,$variant,1,$first['historyNextBefore'])['history']);
+    test_assert_true(is_int($first['historyThrough']) && $first['historyThrough'] > 0);
+    $pinned=$store->stockHistoryWorkspace(1,10,$product,$variant,1,null,$first['historyThrough']);
+    test_assert_same($first['history'],$pinned['history']);
+    $latest=$store->stockHistoryWorkspace(1,10,$product,$variant,1);
+    test_assert_same('34',$latest['history'][0]['revision']);
+    test_assert_same('33',$pinned['history'][0]['revision']);
     echo "[PASS] MariaDB bounded history cursors remain stable after later records\n";++$passed;
 
     foreach(['UPDATE users SET is_active=0 WHERE id=1','DELETE FROM user_roles WHERE user_id=1','INSERT INTO user_roles(user_id,role_id,created_at) VALUES(1,2,NOW())'] as $change) {
