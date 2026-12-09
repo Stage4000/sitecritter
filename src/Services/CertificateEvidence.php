@@ -21,6 +21,12 @@ final class CertificateEvidence
         };
     }
 
+    /** A saved receipt for a previous hostname is not evidence for a renamed primary domain. */
+    public static function matchesHostname(mixed $saved, mixed $current): bool
+    {
+        return is_string($current) && $current !== '' && $saved === $current;
+    }
+
     /** Runtime issuance provider. A configured provider does not prove the worker is running. */
     public static function configuredIssuer(mixed $configured): string
     {

@@ -164,7 +164,7 @@ return [
             'certificates' => [['domain_id' => 23, 'status' => 'active'],
                 ['domain_id' => 23, 'status' => 'pending'], ['status' => 'active']]];
         test_assert_same('/services/44#ssl', $onboarding->serviceChecklist($service)['next_step']['action_url']);
-        $service['certificates'][] = ['domain_id' => 12, 'status' => 'pending'];
+        $service['certificates'][] = ['domain_id' => 12, 'status' => 'pending', 'common_name' => 'current.example.invalid'];
         test_assert_same('waiting', $onboarding->serviceChecklist($service)['steps'][2]['status']);
         $service['domains'][1]['status'] = 'pending_dns';
         test_assert_same('/services/44#domains', $onboarding->serviceChecklist($service)['next_step']['action_url']);
@@ -189,10 +189,10 @@ return [
     },
     'HTTPS setup remains incomplete for simulator and unsupported issuer records' => static function (): void {
         $service = ['id' => 44, 'service_type' => 'website_hosting', 'status' => 'active',
-            'domains' => [['id' => 12, 'is_primary' => 1, 'status' => 'ssl_active']]];
+            'domains' => [['id' => 12, 'is_primary' => 1, 'status' => 'ssl_active', 'domain_name' => 'current.example.invalid']]];
         foreach (['internal-simulated', 'unknown-provider', null] as $provider) {
             $service['certificates'] = [['domain_id' => 12, 'status' => 'active',
-                'provider' => $provider, 'expires_at' => '2099-12-31 00:00:00']];
+                'provider' => $provider, 'common_name' => 'current.example.invalid', 'expires_at' => '2099-12-31 00:00:00']];
             $step = (new OnboardingService())->serviceChecklist($service)['steps'][2];
             test_assert_same('action', $step['status']);
             test_assert_same('/services/44#ssl', $step['action_url']);
@@ -209,6 +209,8 @@ return [
             [['status'=>'active', 'last_error'=>'private renewal diagnostic'], 'action'],
             [['common_name'=>'former.example.invalid'], 'action'],
             [['common_name'=>null], 'action'],
+            [['status'=>'pending','common_name'=>'former.example.invalid'], 'action'],
+            [['status'=>'failed','common_name'=>'former.example.invalid','last_error'=>'private renewal diagnostic'], 'action'],
         ] as [$changes, $status]) {
             $service['certificates'] = [array_replace($valid, $changes), $valid];
             $step = (new OnboardingService())->serviceChecklist($service)['steps'][2];

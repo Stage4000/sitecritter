@@ -65,6 +65,8 @@ final class SiteHealthChecklist
         $certificates = array_values(array_filter((array) ($service['certificates'] ?? []), static fn (mixed $c): bool =>
             $domainId !== null && is_array($c) && CustomerSupportGrants::id($c['domain_id'] ?? null) === $domainId));
         $certificate = $certificates[0] ?? [];
+        $mismatchedHostname = $exactWebsiteRecord && $certificate !== []
+            && !CertificateEvidence::matchesHostname($certificate['common_name'] ?? null, $domain['domain_name'] ?? null);
         $issuer = CertificateEvidence::issuer($certificate['provider'] ?? null);
         $issued = $issuer === 'issued' ? $this->time($certificate['issued_at'] ?? null, $now) : null;
         $expires = $issuer === 'issued' ? SavedTimestamp::parse($certificate['expires_at'] ?? null) : null;
@@ -73,7 +75,10 @@ final class SiteHealthChecklist
         $sslText = $ambiguousPrimary
             ? 'HTTPS records are not shown here until there is a single primary domain. This does not mean HTTPS is down.'
             : 'No verified live HTTPS connection is available. Review the certificate for your primary domain.';
-        if (($certificate['status'] ?? '') === 'failed' || !empty($certificate['last_error']) || ($expires !== null && $expires <= $now)) {
+        if ($mismatchedHostname) {
+            $sslText = 'The saved certificate does not match the current primary domain. Review HTTPS details before sharing this website.';
+            $issued = null;
+        } elseif (($certificate['status'] ?? '') === 'failed' || !empty($certificate['last_error']) || ($expires !== null && $expires <= $now)) {
             $sslState = 'failed';
             $sslText = 'The certificate record reports a failure or an expired certificate. Review SSL details before relying on HTTPS.';
         } elseif (($certificate['status'] ?? '') === 'pending') {
@@ -84,14 +89,7 @@ final class SiteHealthChecklist
         } elseif (($certificate['status'] ?? '') === 'active' && $issuer === 'unknown') {
             $sslText = 'The saved record does not identify a supported certificate issuer. Live HTTPS has not been verified.';
         } elseif ($exactWebsiteRecord && ($certificate['status'] ?? null) === 'active'
-            && is_string($domain['domain_name'] ?? null) && $domain['domain_name'] !== ''
-            && ($certificate['common_name'] ?? null) !== $domain['domain_name']) {
-            $sslText = 'The saved certificate does not match the current primary domain. Review HTTPS details before sharing this website.';
-            $issued = null;
-        } elseif ($exactWebsiteRecord && ($certificate['status'] ?? null) === 'active'
             && $issued !== null && $expires !== null && $expires > $issued
-            && is_string($domain['domain_name'] ?? null) && $domain['domain_name'] !== ''
-            && ($certificate['common_name'] ?? null) === $domain['domain_name']
             && $expires <= $now->setTimezone(new DateTimeZone('UTC'))->modify('+' . CertificateExpiryQueue::REVIEW_WINDOW_DAYS . ' days')) {
             $sslText = 'The saved certificate for your primary domain expires on '
                 . $expires->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i') . ' UTC. ';
@@ -118,7 +116,7 @@ final class SiteHealthChecklist
             $sslText = 'Certificate issuance is recorded. A live HTTPS connection has not been verified.';
         }
         $certificateId = CustomerSupportGrants::id($certificate['id'] ?? null);
-        $certificateAnchor = $exactWebsiteRecord && $certificateId !== null ? '#saved-certificate-' . $certificateId : '#ssl';
+        $certificateAnchor = $exactWebsiteRecord && !$mismatchedHostname && $certificateId !== null ? '#saved-certificate-' . $certificateId : '#ssl';
         $checks[] = $this->check($now, 'HTTPS', $sslState, $sslText, null, $sslAction, $base . $certificateAnchor, $issued, 'Certificate issued');
 
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];

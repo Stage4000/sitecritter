@@ -307,7 +307,12 @@ for (const width of [390, 1280]) {
                     assert.ok(await panel.getByText(/No saved HTTPS address is available/).isVisible());
                 }
                 if (id === 37 || id === 38) {
-                    assert.ok(await panel.getByText(/The saved certificate does not match the current primary domain/).isVisible());
+                    const https = panel.locator('li').filter({has: page.getByRole('heading', {name:/^HTTPS/})});
+                    assert.match(await https.innerText(), /The saved certificate does not match the current primary domain/);
+                    assert.equal(await https.locator('.badge').innerText(), 'Unknown');
+                    assert.doesNotMatch(await https.innerText(), /Certificate issued:|former.example.test|PRIVATE_STALE_CERTIFICATE_DETAIL/);
+                    assert.equal(await panel.getByRole('region', {name:'Review first: HTTPS'}).count(), 0);
+                    assert.equal(await https.getByRole('link', {name:'Review SSL details'}).getAttribute('href'), '/services/' + id + '#ssl');
                     const review = panel.getByRole('link', { name: 'Review this site’s HTTPS details' });
                     assert.equal(await review.getAttribute('href'), '/services/' + id + '#ssl');
                     const navigation = page.waitForURL('**/' + id + '#ssl');
