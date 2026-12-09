@@ -188,6 +188,7 @@ $app->router()->post('/services/{id}/articles/planner/move', [App\Controllers\Bl
 $app->router()->get('/services/{id}/articles/time-preview', [App\Controllers\BlogController::class, 'timePreview']);
 $app->router()->get('/services/{id}/articles/new', [App\Controllers\BlogController::class, 'create']);
 $app->router()->post('/services/{id}/articles/new', [App\Controllers\BlogController::class, 'saveNew']);
+$app->router()->post('/services/{id}/articles/import-source', [App\Controllers\BlogDraftSourceImportController::class, 'preview']);
 $app->router()->get('/services/{id}/articles/{articleId}/versions/{version}', [App\Controllers\BlogController::class, 'version']);
 $app->router()->post('/services/{id}/articles/{articleId}/versions/{version}/restore', [App\Controllers\BlogController::class, 'restore']);
 $app->router()->get('/services/{id}/articles/{articleId}/preview', [App\Controllers\BlogController::class, 'preview']);

@@ -175,8 +175,12 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     assert.equal(await status.textContent(),'Showing restore request #6 on backup #38.');
     assert.equal(await page.locator('#backup-record-38').count(),1);
     assert.equal(await page.locator('#backup-record-41').count(),0);
-    await page.getByRole('link',{name:'Jump to matching request',exact:true}).press('Enter');
-    await page.waitForURL(url=>url.hash==='#restore-request-6');
+    const jumpToMatch=page.getByRole('link',{name:'Jump to matching request',exact:true});
+    assert.equal(await jumpToMatch.getAttribute('href'),'#restore-request-6');
+    await Promise.all([
+        page.waitForURL(url=>url.hash==='#restore-request-6',{waitUntil:'commit'}),
+        jumpToMatch.press('Enter'),
+    ]);
     await page.locator('#restore-request-6:focus').waitFor({state:'visible'});
     await recoveryInput.fill('8');
     await Promise.all([
@@ -206,6 +210,9 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
             page.waitForURL(origin+'/services/10?backup_reference='+encoded+'#backup-history',{waitUntil:'commit'}),
             page.keyboard.press('Enter'),
         ]);
+        // After document commit Chromium may still be focusing the native hash target.
+        // Wait before sending any subsequent keypress to another control.
+        await page.locator('#backup-history:focus').waitFor({state:'attached'});
     };
     await submitReference('#0042','%230042');
     assert.equal(await status.textContent(),'Showing backup #42 for this service.');

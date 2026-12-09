@@ -91,8 +91,10 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']]){
         assert.equal(await page.locator('topic').count(),0,'Free-entry topic text stays escaped.');
         await form.getByRole('link',{name:'Clear filters',exact:true}).press('Enter');
         await page.waitForURL(origin+list);
-        const filters=page.locator('.site-filter-disclosure');assert.equal(await filters.evaluate(el=>el.open),false);
-        await filters.locator('summary').press('Enter');
+        const filterSummary=page.locator('summary').getByText('Filter articles',{exact:true});
+        assert.equal(await filterSummary.count(),1,'Only one named disclosure controls the article filters.');
+        assert.equal(await filterSummary.locator('..').evaluate(el=>el.open),false);
+        await filterSummary.press('Enter');
         assert.equal(await topic.inputValue(),'');
         assert.equal(await form.getByRole('searchbox').inputValue(),'');
         await fits(page);
@@ -133,7 +135,9 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']]){
 
 for(const width of [390,768,1024,1440])test(`unfiltered Blog prioritizes articles and the responsive website menu at ${width}px`,async t=>{
     const page=await open(t,width,'light');await page.goto(origin+list);
-    const filters=page.locator('.site-filter-disclosure');assert.equal(await filters.evaluate(el=>el.open),false);
+    const filterSummary=page.locator('summary').getByText('Filter articles',{exact:true});
+    assert.equal(await filterSummary.count(),1,'Only one named disclosure controls the article filters.');
+    assert.equal(await filterSummary.locator('..').evaluate(el=>el.open),false);
     assert.equal(await page.getByRole('search',{name:'Filter article drafts',exact:true}).count(),0,'Unfiltered reading starts with a named native filter disclosure.');
     const first=await page.locator('article.message-card').first().boundingBox();assert.ok(first.y<1000,'A first article is visible before scrolling the task frame.');
     const navigation=page.getByRole('navigation',{name:'Website navigation',exact:true});
@@ -146,8 +150,11 @@ for(const width of [390,768,1024,1440])test(`unfiltered Blog prioritizes article
         assert.equal(await wide.evaluate(el=>getComputedStyle(el).display),'flex');
         const rail=await navigation.boundingBox();assert.ok(first.x>=rail.x+rail.width,'The desktop website rail remains beside the article task.');
     }
-    await filters.locator('summary').press('Enter');
-    assert.equal(await page.getByRole('search',{name:'Filter article drafts',exact:true}).isVisible(),true);await fits(page);
+    await filterSummary.press('Enter');
+    assert.equal(await page.getByRole('search',{name:'Filter article drafts',exact:true}).isVisible(),true);
+    const sourceSummary=page.locator('summary').getByText('Open a saved article source as a new draft',{exact:true});
+    assert.equal(await sourceSummary.locator('..').evaluate(el=>el.open),false,'Opening the filter does not open the separate article recovery tool.');
+    await fits(page);
 });
 
 test('Blog draft navigation preserves scope and offers a direct return to website tools at 320px', async t=>{

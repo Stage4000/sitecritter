@@ -16,7 +16,7 @@ final class BlogDraftSource
         }
         return json_encode(['schema'=>'sitecritter.article','version'=>1,'revision'=>$revision,'content'=>$saved,
             'image_files_included'=>false,'publication_state_included'=>false,
-            'notice'=>'Saved authored source only. Photo identifiers are references for the original website. Image files, unsaved edits and live publication are not included. This is not an import, restore or backup format.'],
+            'notice'=>'Saved authored source only. Photo identifiers are references for the original website. Image files, unsaved edits and live publication are not included. Open as a new private article draft. This is not a restore or backup format.'],
             JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n";
     }
 }

@@ -17,6 +17,8 @@ function screenshot_blog_body_screens():array
             if($response['status']!==$expected)throw new RuntimeException('Synthetic structured article screen returned an unexpected status.');
             return ['html'=>$response['body'],'view'=>'customer/'.$view,'role'=>'customer'];
         };
+        $states['source-import-recovery']=$screen($fixture->dispatch('POST','/services/10/articles/import-source',
+            ['_csrf'=>'structured-blog-token','destination_slug'=>'copied-planning-guide']),'article-source-import-error',422);
         $states['rich-editor']=$screen($fixture->dispatch('GET',$path),'article-editor');
         $states['rich-preview']=$screen($fixture->dispatch('GET',$path.'/preview'),'article-preview');
         $review=$fixture->dispatch('GET',$path.'/release');$states['rich-release-review']=$screen($review,'blog-release-review');

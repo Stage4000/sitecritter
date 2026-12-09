@@ -55,6 +55,12 @@ $releaseTogglePath = $articlesPath . ($releaseToggleQuery === '' ? '' : '?' . $r
         <?php endif; ?>
         <div><a class="site-link" href="<?= e($releaseTogglePath) ?>"><?= $selectedBlogState === '' ? 'Check selected release' : 'Hide release details' ?></a></div>
     </section>
+    <?php if (!isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?>
+    <details class="site-module-help site-filter-disclosure">
+        <summary>Open a saved article source as a new draft</summary>
+        <?php $serviceId = (int) $service['id']; require __DIR__ . '/partials/article-source-import-form.php'; ?>
+    </details>
+    <?php endif; ?>
     <?php if (!empty($notice)): ?><p class="article-notice" role="alert"><?= e($notice) ?></p><?php endif; ?>
     <details class="site-module-help site-filter-disclosure"<?= ($titleSearch !== '' || $topic !== null || !empty($notice)) ? ' open' : '' ?>>
         <summary>Filter articles</summary>

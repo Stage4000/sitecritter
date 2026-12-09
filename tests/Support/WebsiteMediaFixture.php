@@ -89,6 +89,9 @@ final class WebsiteMediaFixture
             INSERT INTO users(id,name,customer_id,email) VALUES(7,'Media owner',1,'media-owner@example.test'),
                 (8,'Other media owner',2,'other-media-owner@example.test'),(9,'Media admin',1,'media-admin@example.test'),(10,'Media colleague',1,'media-colleague@example.test');
             INSERT INTO user_roles VALUES(7,1,NOW()),(8,1,NOW()),(9,2,NOW()),(10,1,NOW());
+            CREATE TABLE IF NOT EXISTS website_blog_publication_plans (
+                article_id INTEGER PRIMARY KEY, article_revision INTEGER, plan_version INTEGER, local_time TEXT,
+                timezone TEXT, planned_at_utc TEXT, cancelled INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT);
             UPDATE websites SET publish_status='draft';
             UPDATE website_pages SET is_published=0,published_revision_id=NULL;
             ALTER TABLE orders ADD COLUMN customer_id INTEGER;");

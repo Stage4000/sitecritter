@@ -1,3 +1,4 @@
+import './blog-source-import-cases.mjs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {mkdirSync, readFileSync} from 'node:fs';
