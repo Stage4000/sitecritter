@@ -171,20 +171,32 @@ final class SiteHealthChecklist
         $completedBackupId = null;
         $metadataRecorded = false;
         $recordedCoverage = null;
+        $lastUsableId = null;
+        $lastUsableAt = null;
         foreach ($backups as $backup) {
-            if (is_array($backup) && ($backup['status'] ?? '') === 'completed') {
-                $at = $this->time($backup['completed_at'] ?? null, $now);
-                if ($at !== null && ($completed === null || $at > $completed)) {
-                    $completed = $at;
-                    $completedBackupId = CustomerSupportGrants::id($backup['id'] ?? null);
-                    $path = $backup['storage_path'] ?? null;
-                    $summary = $backup['content_summary'] ?? [];
-                    $recordedCoverage = BackupRecoveryScope::recordedCoverage($summary);
-                    $metadataRecorded = is_string($path) && trim($path) !== '' && is_array($summary)
-                        && ($recordedCoverage === 'checked' || ($recordedCoverage === 'builder'
-                            && ($summary['has_website'] ?? false) === true
-                            && BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)));
-                }
+            if (!is_array($backup) || ($backup['status'] ?? '') !== 'completed') { continue; }
+            $at = $this->time($backup['completed_at'] ?? null, $now);
+            if ($at === null) { continue; }
+            $id = CustomerSupportGrants::id($backup['id'] ?? null);
+            /** @var mixed $path */
+            $path = $backup['storage_path'] ?? null;
+            /** @var mixed $summary */
+            $summary = $backup['content_summary'] ?? [];
+            $coverageOnRecord = BackupRecoveryScope::recordedCoverage($summary);
+            $hasMetadata = is_string($path) && trim($path) !== '' && is_array($summary)
+                && ($coverageOnRecord === 'checked' || ($coverageOnRecord === 'builder'
+                    && ($summary['has_website'] ?? false) === true
+                    && BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)));
+            if ($completed === null || $at > $completed) {
+                $completed = $at;
+                $completedBackupId = $id;
+                $recordedCoverage = $coverageOnRecord;
+                $metadataRecorded = $hasMetadata;
+            }
+            if ($id !== null && $hasMetadata && empty($backup['last_error'])
+                && ($lastUsableAt === null || $at > $lastUsableAt)) {
+                $lastUsableId = $id;
+                $lastUsableAt = $at;
             }
         }
         $backupState = match (true) {
@@ -237,10 +249,10 @@ final class SiteHealthChecklist
             $base . '?backup_reference=' . $backupReference . '#backup-record-' . $backupReference,
         ] : ['Review backups', $base . '#backups'];
         $backupCheck = $this->check($now, 'Backup record and coverage', $backupState, $backupText . ' ' . $coverage, null, $backupAction[0], $backupAction[1], $completed, 'Latest completion');
-        if ($exactWebsiteRecord && !$customHosting && $metadataRecorded && $completedBackupId !== null
-            && $completedBackupId !== $backupReference && in_array($backupState, ['failed', 'pending', 'unknown'], true)) {
-            $backupCheck['earlier_copy_label'] = 'Review earlier completed backup #' . $completedBackupId;
-            $backupCheck['earlier_copy_url'] = $base . '?backup_reference=' . $completedBackupId . '#backup-record-' . $completedBackupId;
+        if ($exactWebsiteRecord && !$customHosting && $lastUsableId !== null && $lastUsableId !== $backupReference
+            && in_array($backupState, ['failed', 'pending', 'unknown'], true)) {
+            $backupCheck['earlier_copy_label'] = 'Review earlier completed backup #' . $lastUsableId;
+            $backupCheck['earlier_copy_url'] = $base . '?backup_reference=' . $lastUsableId . '#backup-record-' . $lastUsableId;
         }
         $checks[] = $backupCheck;
         return $checks;

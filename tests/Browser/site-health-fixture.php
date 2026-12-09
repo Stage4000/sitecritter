@@ -22,6 +22,7 @@ $id = match ($argv[1] ?? '') {
     '36' => 36,
     '37' => 37,
     '38' => 38,
+    '39' => 39,
     default => 10,
 };
 $service = ['id'=>$id,'product_name'=>'Hosting','name'=>'Synthetic website '.$id,'service_type'=>'website_hosting',
@@ -30,7 +31,7 @@ $service = ['id'=>$id,'product_name'=>'Hosting','name'=>'Synthetic website '.$id
     'events'=>[],'domains'=>[],'dns_records'=>[],'certificates'=>[],'child_services'=>[],'mailboxes'=>[],
     'mail_forwarders'=>[],'mail_settings'=>['hostname'=>'mail.example.test','imap_port'=>993,'pop_port'=>995,'smtp_port'=>465,'security'=>'SSL/TLS'],
     'dns_nameservers'=>['ns1.example.test','ns2.example.test']];
-if (in_array($id, [10, 32, 34], true)) {
+if (in_array($id, [10, 32, 34, 39], true)) {
     $service['domains'] = [['id'=>2,'is_primary'=>1,'domain_name'=>'synthetic.example.test','status'=>'pending_dns',
         'dns_target'=>'203.0.113.1','delegation_checked_at'=>gmdate('Y-m-d H:i:s',time()-172800),
         'delegation_error'=>null,'registrar_provider'=>null,'registrar_status'=>null,'expires_at'=>null]];
@@ -53,6 +54,12 @@ if ($id === 34) {
                 'created_at'=>gmdate('Y-m-d H:i:s',time()-120),'storage_path'=>null,'size_bytes'=>null,'last_error'=>null]);
         }
     }
+}
+if ($id === 39) {
+    $service['website']['publish_status'] = 'published';
+    array_unshift($service['backups'], ['id'=>2,'status'=>'completed','backup_type'=>'manual',
+        'completed_at'=>gmdate('Y-m-d H:i:s',time()-240),'created_at'=>gmdate('Y-m-d H:i:s',time()-240),
+        'storage_path'=>null,'size_bytes'=>null,'last_error'=>null,'content_summary'=>[]]);
 }
 $backupReferenceInput = $argv[2] ?? null;
 if ($id === 22) {
