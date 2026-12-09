@@ -276,17 +276,7 @@ class SslService
         if ($pdo->inTransaction()) {
             throw new RuntimeException('SSL renewal jobs require an independent database connection.');
         }
-        $statement = $pdo->prepare(
-            "SELECT cert.*, d.domain_name
-             FROM certificates cert
-             JOIN domains d ON d.id = cert.domain_id AND d.service_id = cert.service_id
-             JOIN services s ON s.id = d.service_id AND s.customer_id = d.customer_id
-             WHERE cert.id = ? AND cert.status = 'active'
-               AND s.service_type = 'website_hosting' AND s.status IN ('active', 'runtime_ready')
-               AND s.parent_hold_service_id IS NULL AND d.status IN ('dns_ready', 'ssl_active')"
-        );
-        $statement->execute([$certificateId]);
-        $certificate = $statement->fetch(PDO::FETCH_ASSOC);
+        $certificate = $this->renewalTarget($pdo, $certificateId);
         if (!is_array($certificate) || !is_string($certificate['domain_name'] ?? null) || $certificate['domain_name'] === ''
             || ($certificate['common_name'] ?? null) !== $certificate['domain_name']
             || ($certificate['provider'] ?? null) !== $this->certificateProvider()
@@ -295,6 +285,36 @@ class SslService
             throw new RuntimeException('The SSL renewal target is no longer eligible for issuance.');
         }
         $this->activateCertificate($certificate, true);
+    }
+
+    /** @return array<mixed>|null */
+    private function renewalTarget(PDO $pdo, int $certificateId, bool $lock = false): ?array
+    {
+        $statement = $pdo->prepare(
+            "SELECT cert.*, d.domain_name, d.customer_id AS target_customer_id
+             FROM certificates cert
+             JOIN domains d ON d.id = cert.domain_id AND d.service_id = cert.service_id
+             JOIN services s ON s.id = d.service_id AND s.customer_id = d.customer_id
+             WHERE cert.id = ? AND cert.status = 'active'
+               AND s.service_type = 'website_hosting' AND s.status IN ('active', 'runtime_ready')
+               AND s.parent_hold_service_id IS NULL AND d.status IN ('dns_ready', 'ssl_active')"
+            . ($lock && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '')
+        );
+        $statement->execute([$certificateId]);
+        $certificate = $statement->fetch(PDO::FETCH_ASSOC);
+        return is_array($certificate) ? $certificate : null;
+    }
+
+    /** @param array<mixed> $previous
+     * @param array<mixed> $current
+     */
+    private function sameRenewalTarget(array $previous, array $current): bool
+    {
+        foreach (['id', 'service_id', 'domain_id', 'target_customer_id', 'common_name',
+            'domain_name', 'provider', 'issued_at', 'expires_at', 'status'] as $key) {
+            if (($previous[$key] ?? null) !== ($current[$key] ?? null)) { return false; }
+        }
+        return true;
     }
 
     /**
@@ -326,14 +346,20 @@ class SslService
         if (!$pdo->beginTransaction()) {
             throw new RuntimeException('Certificate publication could not start.');
         }
-        $canRecordFailure = $renewal;
+        $canRecordFailure = false;
         try {
-            if (!$renewal) {
-                if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-                    // Reserve the writer before revalidating the target snapshot.
-                    $reserve = $pdo->prepare('UPDATE certificates SET id=id WHERE id=?');
-                    $reserve->execute([$certificateId]);
+            if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                // Reserve the writer before revalidating the target snapshot.
+                $reserve = $pdo->prepare('UPDATE certificates SET id=id WHERE id=?');
+                $reserve->execute([$certificateId]);
+            }
+            if ($renewal) {
+                $current = $this->renewalTarget($pdo, $certificateId, true);
+                if ($current === null || !$this->sameRenewalTarget($certificate, $current)) {
+                    throw new RuntimeException('The SSL target or saved certificate changed during renewal.');
                 }
+                $canRecordFailure = true;
+            } else {
                 $current = $this->initialTarget($pdo, $certificateId, (int) $certificate['domain_id'], (int) $certificate['service_id'], true);
                 if ($current['domain_name'] !== $domainName) {
                     throw new RuntimeException('The SSL request domain changed during issuance.');
@@ -397,15 +423,30 @@ class SslService
                 throw $throwable;
             }
 
-            $error = $pdo->prepare(
-                'UPDATE certificates SET status = :status, last_error = :last_error, updated_at = NOW() WHERE id = :id AND status = :previous_status'
-            );
-            $error->execute([
+            $where = ' WHERE id = :id AND status = :previous_status';
+            $parameters = [
                 'status' => $policy->failureStatusForAttempt($renewal, (string) ($certificate['status'] ?? 'failed')),
                 'last_error' => $throwable->getMessage(),
                 'previous_status' => $certificate['status'],
                 'id' => $certificateId,
-            ]);
+            ];
+            if ($renewal) {
+                // A competitor can publish a newer certificate after rollback.
+                // Never put the earlier failure on that newer result.
+                $where .= ' AND service_id=:service AND domain_id=:domain AND common_name=:name AND provider=:provider';
+                $parameters += ['service'=>$certificate['service_id'], 'domain'=>$certificate['domain_id'],
+                    'name'=>$certificate['common_name'], 'provider'=>$certificate['provider']];
+                foreach (['issued_at', 'expires_at'] as $timeKey) {
+                    if ($certificate[$timeKey] === null) {
+                        $where .= ' AND ' . $timeKey . ' IS NULL';
+                    } else {
+                        $where .= ' AND ' . $timeKey . ' = :' . $timeKey;
+                        $parameters[$timeKey] = $certificate[$timeKey];
+                    }
+                }
+            }
+            $error = $pdo->prepare('UPDATE certificates SET status=:status, last_error=:last_error, updated_at=NOW()' . $where);
+            $error->execute($parameters);
 
             throw $throwable;
         }

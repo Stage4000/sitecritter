@@ -16,7 +16,9 @@ function initial_ssl_worker_fixture(callable $provider, bool $material = true): 
         'ssl' => ['provider' => 'acme_dns01', 'wildcard_enabled' => false],
     ]);
     $pdo = $app->db()->pdo();
-    $pdo->sqliteCreateFunction('NOW', static fn (): string => '2026-12-07 02:00:00');
+    $now = static fn (): string => '2026-12-07 02:00:00';
+    if ($pdo instanceof \Pdo\Sqlite) { $pdo->createFunction('NOW', $now); }
+    else { $pdo->sqliteCreateFunction('NOW', $now); }
     $pdo->exec("CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,service_type TEXT,status TEXT,parent_hold_service_id INTEGER);
         CREATE TABLE domains(id INTEGER PRIMARY KEY,service_id INTEGER,customer_id INTEGER,domain_name TEXT,status TEXT,updated_at TEXT);
         CREATE TABLE certificates(id INTEGER PRIMARY KEY,service_id INTEGER,domain_id INTEGER,common_name TEXT,status TEXT,
@@ -100,6 +102,46 @@ return [
         test_assert_same('dns_ready', $pdo->query('SELECT status FROM domains WHERE id=3')->fetchColumn());
         test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
         test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+    },
+    'Renewal cannot publish stale certificate evidence after the domain moves or the site is held' => static function (): void {
+        foreach ([
+            "UPDATE domains SET service_id=2, customer_id=22, domain_name='moved.example.invalid' WHERE id=3",
+            "UPDATE services SET parent_hold_service_id=2 WHERE id=1",
+            "UPDATE domains SET status='pending_dns' WHERE id=3",
+        ] as $change) {
+            [$pdo, $ssl] = initial_ssl_worker_fixture(static function (PDO $pdo) use ($change): void { $pdo->exec($change); });
+            $pdo->exec("UPDATE certificates SET status='active',provider='acme-dns01-certbot',
+                issued_at='2026-12-01 00:00:00',expires_at='2026-12-14 00:00:00' WHERE id=5");
+            $saved = $pdo->query('SELECT * FROM certificates WHERE id=5')->fetch(PDO::FETCH_ASSOC);
+            test_assert_throws(static fn () => $ssl->handleRenewCertificate(initial_ssl_worker_job()), RuntimeException::class, 'changed during renewal');
+            test_assert_same($saved, $pdo->query('SELECT * FROM certificates WHERE id=5')->fetch(PDO::FETCH_ASSOC));
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+        }
+    },
+    'An earlier renewal cannot overwrite a newer expiry or attach a false failure to that result' => static function (): void {
+        [$pdo,$ssl] = initial_ssl_worker_fixture(static function (PDO $pdo): void {
+            $pdo->exec("UPDATE certificates SET issued_at='2026-12-08 12:00:00',expires_at='2027-02-10 12:00:00',last_error=NULL WHERE id=5");
+        });
+        $pdo->exec("UPDATE certificates SET status='active',provider='acme-dns01-certbot',
+            issued_at='2026-12-01 00:00:00',expires_at='2026-12-14 00:00:00' WHERE id=5");
+        test_assert_throws(static fn () => $ssl->handleRenewCertificate(initial_ssl_worker_job()), RuntimeException::class, 'changed during renewal');
+        test_assert_same('2027-02-10 12:00:00', $pdo->query('SELECT expires_at FROM certificates WHERE id=5')->fetchColumn());
+        test_assert_same(null, $pdo->query('SELECT last_error FROM certificates WHERE id=5')->fetchColumn());
+        test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
+    },
+    'A renewal publication error records failure without changing the original expiry' => static function (): void {
+        [$pdo, $ssl] = initial_ssl_worker_fixture(static function (PDO $pdo): void {
+            $pdo->exec("CREATE TRIGGER fail_renewal_domain BEFORE UPDATE ON domains WHEN NEW.id=3
+                       BEGIN SELECT RAISE(ABORT,'synthetic publication failure'); END");
+        });
+        $pdo->exec("UPDATE certificates SET status='active',provider='acme-dns01-certbot',
+            issued_at='2026-12-01 00:00:00',expires_at='2026-12-14 00:00:00' WHERE id=5");
+        test_assert_throws(static fn () => $ssl->handleRenewCertificate(initial_ssl_worker_job()), PDOException::class, 'synthetic publication failure');
+        test_assert_same('active', $pdo->query('SELECT status FROM certificates WHERE id=5')->fetchColumn());
+        test_assert_same('2026-12-14 00:00:00', $pdo->query('SELECT expires_at FROM certificates WHERE id=5')->fetchColumn());
+        test_assert_true(str_contains((string) $pdo->query('SELECT last_error FROM certificates WHERE id=5')->fetchColumn(), 'synthetic publication failure'));
+        test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
     },
     'Missing validity never activates an initial request or replaces the saved renewal expiry' => static function (): void {
         [$pdo, $ssl] = initial_ssl_worker_fixture(static function (): void {}, false);
