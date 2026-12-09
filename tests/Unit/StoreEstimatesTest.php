@@ -61,7 +61,7 @@ return [
         });
     },
     'Owners assemble products and options, save all quantities and freeze an immutable multi-item copy' => static function (): void {
-        with_store_estimates_fixture(static function (callable $send, PDO $db, object $fixture, App\Application $app): void {
+        with_store_estimates_fixture(static function (callable $send, PDO $db, object $fixture, App\Application $app, App\Services\AuthService $auth): void {
             $base='/services/10/store'; $path=$base.'/estimates/1'; $model=$app->storeEstimates();
             test_assert_same(302,$send('POST',$base.'/products/new',store_product_draft())['status']);
             test_assert_same(302,$send('POST',$base.'/products/new',store_product_draft(['name'=>'Pen','sku'=>'PEN','price'=>'0.10']))['status']);
@@ -80,10 +80,36 @@ return [
             $copy=$send('GET',$path.'/copies/1');test_assert_same(200,$copy['status']);
             test_assert_true(str_contains($copy['body'],'Office &lt;b&gt;kit&lt;/b&gt;') && str_contains($copy['body'],'60.10 USD'));
             $before=estimate_database_state($db);
+            $textPath=$path.'/copies/1?download=text';
+            $file=$send('GET',$textPath);
+            test_assert_same(200,$file['status']);
+            test_assert_same('attachment; filename="sitecritter-estimate-1.txt"',$file['headers']['Content-Disposition']);
+            test_assert_same('text/plain; charset=utf-8',$file['headers']['Content-Type']);
+            test_assert_same('private, no-store, max-age=0',$file['headers']['Cache-Control']);
+            test_assert_same('no-referrer',$file['headers']['Referrer-Policy']);
+            test_assert_true(str_contains($file['body'],"Pen\n  Quantity: 4\n  Unit price: 0.10 USD\n  Line subtotal: 0.40 USD"));
+            test_assert_true(str_contains($file['body'],'Fixed item total: 60.10 USD'));
+            foreach (['Office <b>kit</b>','Private','PEN'] as $private) {
+                test_assert_true(!str_contains($file['body'],$private));
+            }
+            // The fixture resets the session on dispatch; install the flag when auth loads.
+            $auth->onRead=static function (): void { $_SESSION['admin_customer_preview']=true; };
+            try {
+                $denied=$send('GET',$textPath);
+                test_assert_same(404,$denied['status']);
+                test_assert_true(!isset($denied['headers']['Content-Disposition']));
+            } finally { $auth->onRead=null; }
+            foreach ([[$textPath,2],[str_replace('/10/','/11/',$textPath),1],[str_replace('/copies/1','/copies/999',$textPath),1]] as [$foreign,$actor]) {
+                $denied=$send('GET',$foreign,[],$actor);
+                test_assert_same(404,$denied['status']);
+                test_assert_true(!isset($denied['headers']['Content-Disposition']) && !str_contains($denied['body'],'60.10'));
+            }
+            test_assert_same($before,estimate_database_state($db));
             test_assert_same(302,$send('POST',$path,$save)['status']);test_assert_same($before,estimate_database_state($db));
             $model->remove(1,10,1,1,4,2,hash('sha256','remove-pen'));
             test_assert_same(200,$send('GET',$path.'/copies/1')['status']);
             test_assert_true(str_contains($send('GET',$path.'/copies/1')['body'],'60.10 USD'));
+            test_assert_same($file['body'],$send('GET',$textPath)['body']);
             test_assert_same(8,(int)$db->query('SELECT stock_quantity FROM website_store_variants WHERE id=1')->fetchColumn());
             test_assert_same(0,(int)$db->query('SELECT COUNT(*) FROM website_store_checkout_drafts')->fetchColumn());
             test_assert_same(0,(int)$db->query('SELECT COUNT(*) FROM jobs')->fetchColumn());test_assert_same(['.','..'],scandir($fixture->root.'/published'));

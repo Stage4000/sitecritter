@@ -122,6 +122,14 @@ for(const [width,javascript,dark] of [[390,false,false],[1440,true,true]])test(`
     assert.equal(await page.locator('.store-estimate-copy script').count(),1,'Only existing navigation guard script');
     assert.equal(await page.evaluate(()=>document.querySelector('.store-estimate-copy script')?.hasAttribute('data-workspace-navigation')),true);
     const saved=responses.at(-1).state;noCommerce(saved);await fits(page);
+    const textLink=page.getByRole('link',{name:'Download fixed estimate (.txt)',exact:true});
+    const [receipt]=await Promise.all([page.waitForEvent('download'),keyboard(page,textLink)]);
+    assert.equal(receipt.suggestedFilename(),'sitecritter-estimate-1.txt');
+    const exactText=readFileSync(await receipt.path(),'utf8');
+    assert.match(exactText,/Office mug \/ Blue\n  Quantity: 3\n  Unit price: 19[.]90 USD/);
+    assert.match(exactText,/Fixed item total: 60[.]10 USD/);
+    assert.doesNotMatch(exactText,/Keep this note|Saved <script>|\bPEN\b/);
+    assert.deepEqual(responses.at(-1).state,saved);
     await page.emulateMedia({media:'print'});assert.equal(await page.getByRole('navigation',{name:'Main navigation',exact:true}).isVisible(),false);
     assert.match(await page.locator('.store-estimate-copy').innerText(),/not an order or a payment receipt/);
     const pdf=await page.pdf({format:'A4'});assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
@@ -141,6 +149,8 @@ for(const [width,javascript,dark] of [[390,false,false],[1440,true,true]])test(`
     await page.goto(origin+estimates+'/1/copies/1');
     await page.getByRole('region',{name:'Saved item total',exact:true}).getByText('60.10 USD',{exact:true}).waitFor();
     assert.deepEqual(responses.at(-1).state.website_store_estimate_copy_lines,saved.website_store_estimate_copy_lines);
+    const [laterFile]=await Promise.all([page.waitForEvent('download'),keyboard(page,page.getByRole('link',{name:'Download fixed estimate (.txt)',exact:true}))]);
+    assert.equal(readFileSync(await laterFile.path(),'utf8'),exactText);
     noCommerce(responses.at(-1).state);await fits(page);
 });
 
