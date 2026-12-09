@@ -339,6 +339,30 @@ try {
     catch(SupportError $error){test_assert_same(403,$error->status);}
     test_assert_same($batchBefore,$batchSnapshot());
     echo "[PASS] MariaDB no-op batches late event failure and revoked membership preserve all selected tickets atomically\n";
+
+    $pendingVisitor=Actor::visitor(str_repeat('d',64));
+    $pendingAgent=Actor::agent(52);
+    $pendingId=(int)$desk->start('native-batch-site','native-pending-visitor-01',str_repeat('d',64),
+        'Pending visitor update','First message')['id'];
+    $desk->update(51,$pendingId,$pendingAgent,1,'pending',52);
+    $beforeReply=$desk->history(51,$pendingId,$pendingAgent);
+    $db->exec("CREATE TRIGGER native_pending_reply_fault BEFORE INSERT ON support_events FOR EACH ROW
+        BEGIN IF NEW.workspace_id=51 AND NEW.conversation_id=$pendingId THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic pending reply rollback'; END IF; END");
+    $reply=fn () => $desk->send(51,$pendingId,$pendingVisitor,'native-pending-followup-01','A saved follow-up');
+    try { test_assert_throws($reply,PDOException::class); }
+    finally { $db->exec('DROP TRIGGER native_pending_reply_fault'); }
+    test_assert_same($beforeReply,$desk->history(51,$pendingId,$pendingAgent));
+    test_assert_same(false,$reply()['duplicate']);
+    $visible=$desk->inbox(51,$pendingAgent,PHP_INT_MAX,'open','#'.$pendingId,'mine');
+    test_assert_count(1,$visible);
+    test_assert_same(52,(int)$visible[0]['assigned_user_id']);
+    test_assert_same(3,(int)$visible[0]['version']);
+    $desk->update(51,$pendingId,$pendingAgent,3,'pending',52);
+    $afterPending=$desk->history(51,$pendingId,$pendingAgent);
+    test_assert_same(true,$reply()['duplicate']);
+    test_assert_same($afterPending,$desk->history(51,$pendingId,$pendingAgent));
+    echo "[PASS] A new pending visitor reply atomically reopens its exact ticket; rollback and delayed replay preserve state\n";
 } finally {
     foreach ($children as [$child, $pipes]) {
         if (is_resource($child)) {
