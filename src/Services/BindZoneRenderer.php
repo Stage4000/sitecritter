@@ -49,6 +49,9 @@ class BindZoneRenderer
         }
 
         foreach ($records as $record) {
+            if (!is_array($record)) {
+                throw new \RuntimeException('A saved DNS record has an invalid format.');
+            }
             $type = strtoupper(trim((string) ($record['type'] ?? '')));
             $host = $this->normalizeHost((string) ($record['host'] ?? '@'), $zoneName);
             $value = (string) ($record['value'] ?? '');
