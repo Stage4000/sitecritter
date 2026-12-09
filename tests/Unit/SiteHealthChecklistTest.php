@@ -346,6 +346,29 @@ return [
         $service['backups'] = [['id'=>3, 'status'=>'failed'], $older];
         test_assert_true(!isset($policy->checks($service, $now)[3]['earlier_copy_url']));
     },
+    'A completed backup with missing details cannot hide an earlier usable scoped copy' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $older = ['id'=>1, 'status'=>'completed', 'completed_at'=>'2026-11-16 09:00:00', 'storage_path'=>'/private/earlier',
+            'content_summary'=>['has_website'=>true, 'coverage'=>BackupRecoveryScope::coverage(true),
+                'integrity'=>['sha256'=>str_repeat('a', 64), 'size_bytes'=>123]]];
+        $corrupt = array_replace($older, ['id'=>2, 'completed_at'=>'2026-11-16 10:00:00', 'last_error'=>'PRIVATE_NEWER_FAILURE']);
+        $incomplete = array_replace($older, ['id'=>3, 'completed_at'=>'2026-11-16 11:00:00', 'content_summary'=>[]]);
+        $service = ['id'=>10,'service_type'=>'website_hosting','status'=>'active','website'=>['builder_enrolled'=>1],
+            'backups'=>[$incomplete,$corrupt,$older]];
+        $check = $policy->checks($service, $now)[3];
+        test_assert_same('unknown',$check['state']);
+        test_assert_same('2026-11-16 11:00:00 UTC',$check['recorded_at']);
+        test_assert_same('',$check['verified_at']);
+        test_assert_same('/services/10?backup_reference=3#backup-record-3',$check['action_url']);
+        test_assert_same('/services/10?backup_reference=1#backup-record-1',$check['earlier_copy_url']);
+        test_assert_true(!str_contains(json_encode($check),'PRIVATE_NEWER_FAILURE'));
+        $service['backups'] = [['id'=>4,'status'=>'queued'],$incomplete,$corrupt,$older];
+        test_assert_same('pending',$policy->checks($service,$now)[3]['state']);
+        test_assert_same('Review earlier completed backup #1',$policy->checks($service,$now)[3]['earlier_copy_label']);
+        $service['website']['builder_enrolled'] = 0;
+        test_assert_true(!isset($policy->checks($service,$now)[3]['earlier_copy_url']));
+    },
     'Site health requires usable restore metadata on the same completed backup record' => static function (): void {
         $policy = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');

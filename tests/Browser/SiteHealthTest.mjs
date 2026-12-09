@@ -25,7 +25,7 @@ for (const width of [390, 1280]) {
             if (/^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) {
                 return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
             }
-            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32', '/services/33', '/services/34', '/services/35', '/services/36', '/services/37', '/services/38'].includes(url.pathname));
+            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25', '/services/26', '/services/27', '/services/28', '/services/29', '/services/30', '/services/31', '/services/32', '/services/33', '/services/34', '/services/35', '/services/36', '/services/37', '/services/38', '/services/39'].includes(url.pathname));
             requests++;
             const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1), url.searchParams.get('backup_reference') || ''], { encoding: 'utf8' });
             assert.equal(result.status, 0, result.stderr);
@@ -175,6 +175,19 @@ for (const width of [390, 1280]) {
         assert.match(await page.locator('#backup-record-1').innerText(), /Completed/);
         assert.equal(await page.locator('[id^="backup-record-"]').count(), 1);
         assert.equal(requests, beforeOlder + 1, 'The earlier backup link makes only one GET to saved history.');
+
+        await page.goto('https://health.example.test/services/39');
+        await openLaunchChecklist();
+        assert.match(await failedBackup.innerText(), /incomplete storage, website coverage or checksum details/);
+        assert.equal(await failedBackup.getByRole('link',{name:'Review backup #2',exact:true}).count(),1);
+        const earlierVerifiedRecord=failedBackup.getByRole('link',{name:'Review earlier completed backup #1',exact:true});
+        await earlierVerifiedRecord.focus();
+        const beforeIncomplete = requests;
+        await Promise.all([page.waitForURL('**/39?backup_reference=1#backup-record-1'),page.keyboard.press('Enter')]);
+        await page.locator('#backup-record-1:focus').waitFor();
+        assert.match(await page.locator('#backup-record-1').innerText(),/Completed/);
+        assert.equal(await page.locator('[id^="backup-record-"]').count(),1);
+        assert.equal(requests,beforeIncomplete+1,'Only one GET opens the earlier backup; no check or restore starts.');
 
         for (const [id, stale] of [[28, false], [29, true]]) {
             await page.goto('https://health.example.test/services/'+id);
