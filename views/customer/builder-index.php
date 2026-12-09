@@ -331,6 +331,17 @@
                             <?php if (isset($settingsErrors['website_name'])): ?><div class="invalid-feedback d-block" id="settings-name-error"><?= e((string) $settingsErrors['website_name']) ?></div><?php endif; ?>
                         </div>
                         <div class="mb-3">
+                            <label class="form-label" for="settings-content_language">Website content language</label>
+                            <?php $languageInput = (string) ($settingsInput['content_language'] ?? $settingsSnapshot['values']['content_language']); ?>
+                            <select class="form-select" name="content_language" id="settings-content_language" style="min-height:44px" aria-describedby="settings-language-help<?= isset($settingsErrors['content_language']) ? ' settings-language-error' : '' ?>"<?= isset($settingsErrors['content_language']) ? ' aria-invalid="true"' : '' ?>>
+                                <?php foreach (\App\Services\BuilderSiteSettings::documentLanguages() as $languageCode => $languageLabel): ?>
+                                    <option value="<?= e($languageCode) ?>"<?= $languageCode === $languageInput ? ' selected' : '' ?>><?= e($languageLabel) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <div class="form-text" id="settings-language-help">Choose the main language of the text you write on Builder pages so screen readers pronounce it correctly. This does not translate your pages or change the control panel language. Publish separately to update the live site.</div>
+                            <?php if (isset($settingsErrors['content_language'])): ?><div class="invalid-feedback d-block" id="settings-language-error"><?= e((string) $settingsErrors['content_language']) ?></div><?php endif; ?>
+                        </div>
+                        <div class="mb-3">
                             <label class="form-label" for="settings-accent_color">Accent color</label>
                             <input class="form-control form-control-color" type="color" name="accent_color" id="settings-accent_color" value="<?= e((string) ($settingsInput['accent_color'] ?? $settingsSnapshot['values']['accent_color'])) ?>">
                         </div>
@@ -613,5 +624,5 @@
     })();
 </script>
 
-<script src="/assets/settings-save.js?v=4" defer></script>
+<script src="/assets/settings-save.js?v=5" defer></script>
 <script src="/assets/builder-font-catalog.js?v=2" defer></script>

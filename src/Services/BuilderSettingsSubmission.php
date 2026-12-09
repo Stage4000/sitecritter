@@ -8,7 +8,8 @@ namespace App\Services;
 class BuilderSettingsSubmission
 {
     public const MAX_BYTES = 65536;
-    private const FIELDS = ['website_name', 'accent_color', 'font_pair', 'footer_text', 'default_seo_title', 'default_seo_description',
+    /** @var list<string> */
+    private const FIELDS = ['website_name', 'accent_color', 'font_pair', 'content_language', 'footer_text', 'default_seo_title', 'default_seo_description',
         'business_name', 'business_phone', 'business_email', 'business_address', 'social_links'];
 
     /**
@@ -47,6 +48,10 @@ class BuilderSettingsSubmission
         if (isset($values['accent_color']) && BuilderSiteSettings::accentColor($values['accent_color']) === null) $errors['accent_color'] = 'Choose a valid accent color.';
         if (isset($values['font_pair']) && !BuilderTypography::valid($values['font_pair'])) {
             $errors['font_pair'] = 'Choose one of the available typography styles.';
+        }
+        if (isset($values['content_language']) && BuilderSiteSettings::documentLanguage($values['content_language']) === null) {
+            $errors['content_language'] = 'Choose one of the listed website content languages.';
+            unset($values['content_language']);
         }
         foreach ($styleChoices ?? BuilderTextTypography::settingChoices() as $key => $choices) {
             if (isset($values[$key]) && !isset($choices[$values[$key]])) {
