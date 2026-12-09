@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\HtmlImportArchive;
+use App\Services\HtmlImportLinkRoutes;
 
 require_once dirname(__DIR__) . '/bootstrap.php';
 
@@ -69,10 +70,36 @@ $tests['HTML ZIP applies decompressed page and archive caps and excludes link qu
     test_assert_throws(static fn (): array => inspectHtmlImportFixture(['index.html' => 'required root'] + array_fill_keys(
         array_map(static fn (int $n): string => 'p' . $n . '.html', range(1, 100)), 'x'
     )), RuntimeException::class);
-    test_assert_same(['../products.html', '/about', '/'], HtmlImportArchive::linkReviewSamples(
-        '<a href="../products.html?discard=secret#caption">Products</a><a href="/about#team">About</a><a href="/">Home</a>' .
-        '<a href="https://example.com">External</a><a href="//example.com">External</a><a href="javascript:ignored">Excluded</a>', 4
-    ));
+};
+
+$tests['HTML ZIP reconciliation only selects exact known pages and never falls through unsafe links'] = function (): void {
+    $paths = new HtmlImportLinkRoutes(
+        [0 => 'Folder/index.HTML', 2 => 'Folder/services/index.html', 3 => 'Folder/services/gallery.htm', 4 => 'Folder/about.html'],
+        [0 => '/', 2 => '/services', 3 => '/services/gallery', 4 => '/about']
+    );
+    test_assert_same('/services', $paths->target('Folder/index.HTML', 'services/'));
+    test_assert_same('/services/gallery', $paths->target('Folder/services/index.html', './gallery.htm'));
+    test_assert_same('/about', $paths->target('Folder/services/index.html', '../about.html'));
+    test_assert_same('/', $paths->target('Folder/services/index.html', '..'));
+    test_assert_same('/about', $paths->target('Folder/index.HTML', '/about'));
+    foreach (['//elsewhere.test/about', '../about.html', 'services//', '#heading', 'about.html?private=1',
+        'https://example.test/about.html', '%2e%2e/about.html', 'About.html', 'services/gallery.html',
+        'services/gallery.htm#missing-anchor', 'mailto:contact@example.test', 'javascript:focus'] as $href) {
+        test_assert_same(null, $paths->target('Folder/index.HTML', $href), 'Unexpected inferred match for ' . $href);
+    }
+
+    $review = HtmlImportArchive::reviewLinks(
+        '<a href="missing.html?discard=secret#caption">Missing</a><a href="services/">Read &amp; compare</a>' .
+        '<a href="/about#team">About</a><a href="//example.com">External</a><a href="javascript:ignored">Excluded</a>' .
+        '<a href="/about">Other local link</a>',
+        $paths, 'Folder/index.HTML', '/', 8
+    );
+    test_assert_same(['button' => ['label' => 'Read & compare', 'url' => '/services'], 'review' => ['missing.html', '/about']], $review);
+    $externalBase = '<html><head><base href="https://elsewhere.test/"></head><body><a href="services/">Do not resolve</a></body></html>';
+    test_assert_same(['button' => null, 'review' => ['services/']],
+        HtmlImportArchive::reviewLinks($externalBase, $paths, 'Folder/index.HTML', '/', 8));
+    test_assert_same(['button' => ['label' => 'Read more', 'url' => '/services'], 'review' => []],
+        HtmlImportArchive::reviewLinks('<a href="/">Self</a><a href="/services">Read more</a>', $paths, 'Folder/index.HTML', '/', 0));
 };
 
 return $tests;
