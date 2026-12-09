@@ -54,7 +54,7 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
   if(url.origin!=='https://platform.example.test'||!/^\/services\/10\/builder\/(?:releases|pages\/\d+(?:\/preview)?)$/.test(url.pathname)){unexpected.push(url.href);return route.abort();}
   const params=new URLSearchParams(req.postData()||'');const form=Object.fromEntries(params);if(params.has('omitted[]'))form.omitted=params.getAll('omitted[]');
-  const result=await call({method:req.method(),path:url.pathname,form});results.push(result);
+  const result=await call({method:req.method(),path:url.pathname,query:Object.fromEntries(url.searchParams),form});results.push(result);
   if(result.location)return route.fulfill({status:200,contentType:'text/html',headers:{refresh:`0;url=${new URL(result.location,url).href}`},body:''});
   return route.fulfill({status:result.status,contentType:'text/html',body:result.body,headers:{'cache-control':'no-store'}});
  });
@@ -77,6 +77,13 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  assert.equal(await contactSelection.getAttribute('data-release-page-state'),'matches');
  assert.match(await contactSelection.innerText(),/matches the selected release/);
  await liveRenameState('/contact','/reach',false);
+ const contactPreview=page.getByRole('link',{name:/^Preview saved Contact/});
+ const originalPreview=await contactPreview.getAttribute('href');
+ assert.match(originalPreview,/^\/services\/10\/builder\/pages\/2\/preview\?reviewed_revision=\d+$/);
+ const preview=await ctx.newPage();
+ const firstPreviewResponse=await preview.goto(new URL(originalPreview,base).href);
+ assert.equal(firstPreviewResponse.status(),200);
+ assert.equal(results.at(-1).selected.id,first.id);
  await page.goto(base+'/pages/2');await page.locator('[name=slug]').fill('/reach');
  // The fixture's redirect GET must commit before the next navigation.
  const previousRevision=await page.locator('[name=access_revision]').inputValue();
@@ -90,6 +97,24 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
   return field && field.value!==previous;
  },previousRevision);
  assert.equal(await page.locator('[name=slug]').inputValue(),'/reach');
+ const stalePreviewResponse=await preview.goto(new URL(originalPreview,base).href);
+ assert.equal(stalePreviewResponse.status(),409);
+ await preview.getByRole('heading',{name:'Saved preview changed'}).waitFor();
+ assert.equal(results.at(-1).selected.id,first.id);
+ const pinUrl=new URL(originalPreview,base);
+ const pinQuery=Object.fromEntries(pinUrl.searchParams);
+ const foreign=await call({method:'GET',path:pinUrl.pathname,query:pinQuery,customer:2});
+ assert.notEqual(foreign.status,200);assert.doesNotMatch(foreign.body,/Saved preview changed/);
+ const invalid=await call({method:'GET',path:pinUrl.pathname,query:{reviewed_revision:['1']}});
+ assert.equal(invalid.status,400);
+ const font=await call({method:'GET',path:pinUrl.pathname,query:{...pinQuery,preview_font:'a'.repeat(64)+'.woff2'}});
+ assert.equal(font.status,404);assert.equal(font.body,'');
+ await preview.getByRole('link',{name:'Reopen the release review'}).press('Enter');
+ await preview.waitForURL(url=>url.hash==='#release-saved-pages');
+ const currentPreview=await preview.getByRole('link',{name:/^Preview saved Contact/}).getAttribute('href');
+ assert.notEqual(currentPreview,originalPreview);
+ assert.equal((await preview.goto(new URL(currentPreview,base).href)).status(),200);
+ await preview.close();
  await page.goto(base+'/releases');await page.getByText('/contact -> /reach',{exact:true}).waitFor();
  assert.equal(await contactSelection.getAttribute('data-release-page-state'),'different');
  assert.match(await contactSelection.innerText(),/different saved version at \/contact/);

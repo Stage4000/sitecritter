@@ -772,11 +772,14 @@ class BuilderService
     }
 
     /** @return array<string,string> Authenticated preview and its scoped local assets. */
-    public function previewDocument(int $customerId, int $serviceId, int $pageId, string $accessPreview, bool $allowAccessSimulation): array
+    public function previewDocument(int $customerId, int $serviceId, int $pageId, string $accessPreview, bool $allowAccessSimulation, ?int $reviewedRevision = null): array
     {
         $context = $this->pageForCustomerService($customerId, $serviceId, $pageId);
         $context['website']['support_component'] = $this->supportWidgetSnapshot($customerId, $serviceId, (int) $context['website']['id']);
         $page = $context['page'];
+        if ($reviewedRevision !== null && $reviewedRevision !== (int) ($page['current_revision_id'] ?? 0)) {
+            throw new BuilderPreviewRevisionChanged('This saved page changed after you opened the release review.');
+        }
         $schema = $page['current_content'];
         $gate = $context['access_policy'];
         $state = '';
@@ -822,7 +825,8 @@ class BuilderService
                 'Payment pending' => 'pending',
                 default => 'visitor',
             };
-            return $selected->apply($files, '?access_preview=' . $mode . '&preview_font=');
+            $revisionQuery = $reviewedRevision === null ? '' : '&reviewed_revision=' . $reviewedRevision;
+            return $selected->apply($files, '?access_preview=' . $mode . $revisionQuery . '&preview_font=');
         } catch (RuntimeException) {
             // Preview can show a fallback but checked publication must fail closed.
             $notice = '<p role="status">A selected font is unavailable. Preview is using device fonts. Choose a different font before publishing.</p>';
