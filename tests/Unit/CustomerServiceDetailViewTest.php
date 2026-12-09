@@ -89,6 +89,17 @@ return [
             test_assert_true(!str_contains($restricted,'>Check public website access'));
             test_assert_true(str_contains($restricted,'Review backup coverage'));
         }
+        $service['website'] = ['builder_enrolled'=>0,'publish_status'=>'draft','site_path'=>'/fixture/existing','pages'=>[]];
+        $savedWebsite = $renderCustom($service);
+        test_assert_true(str_contains($savedWebsite, 'href="/services/10/connection">Check public website access'));
+        test_assert_true(strpos($savedWebsite, 'id="custom-website-operations-heading"') < strpos($savedWebsite, 'Optional: use Builder'));
+        test_assert_true(!str_contains($renderCustom(array_replace($service, ['parent_hold_service_id'=>9])), '/services/10/enroll-builder'));
+        foreach (['awaiting_payment'=>'Payment is needed', 'runtime_ready'=>'Your website is not public yet'] as $status => $message) {
+            $unfinished = $renderCustom(array_replace($service, ['status'=>$status]));
+            test_assert_true(str_contains($unfinished, $message));
+            test_assert_true(!str_contains($unfinished, 'id="custom-website-operations-heading"'));
+            test_assert_true(!str_contains($unfinished, '/services/10/enroll-builder'));
+        }
         $service['domains'] = [];
         unset($service['connection_workspace_available']);
         $service['website'] = ['publish_status'=>'published','site_path'=>'/fixture/public','pages'=>[]];
@@ -113,8 +124,8 @@ return [
                 );
             }
             test_assert_same($enabled === 1 && $enrolled === 1, str_contains($output, '/services/10/builder'));
-            test_assert_same($enabled === 0 && $enrolled !== 1, str_contains($output, 'id="custom-website-operations-heading"'));
-            if ($enabled === 0 && $enrolled !== 1) {
+            test_assert_same($enrolled !== 1, str_contains($output, 'id="custom-website-operations-heading"'));
+            if ($enrolled !== 1) {
                 test_assert_true(str_contains($output, 'Builder isn’t required for a custom website.'));
                 test_assert_true(str_contains($output, 'Review backup coverage'));
                 test_assert_true(str_contains($output, 'does not provide file uploads or a database editor.'));

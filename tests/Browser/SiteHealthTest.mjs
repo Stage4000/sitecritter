@@ -444,23 +444,33 @@ for (const width of [320, 1280]) {
             const url = new URL(request.url());
             assert.equal(url.origin, origin);
             assert.equal(request.method(), 'GET');
+            if (/^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) {
+                return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
+            }
             trail.push(url.pathname);
             if (url.pathname === '/services/51/connection') {
                 return route.fulfill({ contentType: 'text/html', body: '<main><h1>Website connection</h1></main>' });
             }
             assert.equal(url.pathname, '/services/51');
             const mode = url.searchParams.get('fixture') ?? 'owner';
-            const code = `$mode=$argv[1]; $primaryTlsDomain=$mode==="missing" ? null : ["id"=>2]; $service=["id"=>51,
-                "connection_workspace_available"=>$mode!=="restricted", "parent_hold_service_id"=>$mode==="held" ? 7 : null];
-                require $argv[2];`;
-            const php = spawnSync(process.env.PHP_BINARY || 'php', ['-r', code, mode,
-                fileURLToPath(new URL('../../views/customer/partials/custom-website-operations.php', import.meta.url))], { encoding: 'utf8' });
+            const fixture = fileURLToPath(new URL('./custom-website-operations-fixture.php', import.meta.url));
+            const php = spawnSync(process.env.PHP_BINARY || 'php', [fixture, mode], { encoding: 'utf8' });
             assert.equal(php.status, 0, php.stderr);
             assert.equal(php.stderr, '');
             return route.fulfill({ contentType:'text/html', body:`<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}${appCss}${panelCss}</style><main>${php.stdout}</main></html>` });
         });
         await page.goto(origin+'/services/51');
-        const link = page.getByRole('link', {name:'Check public website access',exact:true});
+        const website = page.locator('#website');
+        const link = website.getByRole('link', {name:'Check public website access',exact:true});
+        const enrollment = website.getByText('Optional: use Builder for an empty website', {exact:true});
+        const activateBuilder = website.getByRole('button', {name:'Enable website builder'});
+        assert.equal(await enrollment.isVisible(), true);
+        assert.equal(await activateBuilder.count(), 0, 'Builder enrollment is collapsed by default.');
+        await enrollment.press('Enter');
+        assert.equal(await activateBuilder.isVisible(), true);
+        assert.equal(await website.locator('form[action="/services/51/enroll-builder"] input[type="checkbox"][required]').count(), 1);
+        await enrollment.press('Enter');
+        assert.equal(await activateBuilder.count(), 0);
         assert.equal(await link.getAttribute('href'),'/services/51/connection');
         assert.ok((await link.boundingBox()).height >= 44);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -472,7 +482,19 @@ for (const width of [320, 1280]) {
         for (const mode of ['restricted','held','missing']) {
             await page.goto(origin + '/services/51?fixture=' + mode);
             assert.equal(await link.count(),0);
-            assert.equal(await page.getByRole('link',{name:'Review backup coverage'}).count(),1);
+            assert.equal(await website.getByRole('link',{name:'Review backup coverage'}).count(),1);
+            if (mode === 'held') assert.equal(await enrollment.count(),0);
         }
+        await page.goto(origin + '/services/51?fixture=hosting-only');
+        assert.equal(await link.isVisible(), true);
+        assert.equal(await enrollment.count(), 0);
+        await page.goto(origin + '/services/51?fixture=preparing');
+        assert.equal(await link.count(), 0);
+        assert.equal(await enrollment.count(), 0);
+        assert.equal(await website.getByRole('heading',{name:'Your website is not public yet'}).isVisible(), true);
+        await page.goto(origin + '/services/51?fixture=builder');
+        assert.equal(await link.count(), 0);
+        assert.equal(await enrollment.count(), 0);
+        assert.equal(await website.getByRole('link',{name:'Manage pages and publish settings'}).isVisible(), true);
     });
 }
