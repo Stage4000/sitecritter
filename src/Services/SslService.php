@@ -437,11 +437,16 @@ class SslService
                 $parameters += ['service'=>$certificate['service_id'], 'domain'=>$certificate['domain_id'],
                     'name'=>$certificate['common_name'], 'provider'=>$certificate['provider']];
                 foreach (['issued_at', 'expires_at'] as $timeKey) {
-                    if ($certificate[$timeKey] === null) {
+                    /** @var mixed $savedTime */
+                    $savedTime = $certificate[$timeKey] ?? null;
+                    if ($savedTime === null) {
                         $where .= ' AND ' . $timeKey . ' IS NULL';
-                    } else {
+                    } elseif (is_string($savedTime)) {
                         $where .= ' AND ' . $timeKey . ' = :' . $timeKey;
-                        $parameters[$timeKey] = $certificate[$timeKey];
+                        $parameters[$timeKey] = $savedTime;
+                    } else {
+                        // Unrecognized old data cannot authorize a failure write.
+                        throw $throwable;
                     }
                 }
             }
