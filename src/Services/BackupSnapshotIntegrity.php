@@ -11,31 +11,24 @@ class BackupSnapshotIntegrity
     /** @return array{sha256: string, size_bytes: int} */
     public static function write(string $path, string $payload): array
     {
-        $directory = realpath(dirname($path));
-        if ($directory === false || !is_dir($directory)) {
-            throw new RuntimeException('Failed to open backup snapshot directory.');
-        }
+        $path = self::localWritePath($path);
+        $directory = dirname($path);
         $directoryHandle = @fopen($directory, 'rb');
         if (!is_resource($directoryHandle)) {
             throw new RuntimeException('Failed to open backup snapshot directory.');
         }
 
-        $temporary = null;
+        $temporary = $directory . '/.backup-' . bin2hex(random_bytes(16));
+        $created = false;
         try {
-            $stagedPath = @tempnam($directory, '.backup-');
-            if (is_string($stagedPath)) {
-                $temporary = $stagedPath;
-            }
-            if ($temporary === null || realpath(dirname($temporary)) !== $directory) {
-                throw new RuntimeException('Failed to stage backup snapshot.');
-            }
             $metadata = ['sha256' => hash('sha256', $payload), 'size_bytes' => strlen($payload)];
-            $fileHandle = @fopen($temporary, 'r+b');
+            $fileHandle = @fopen($temporary, 'x+b');
             if (!is_resource($fileHandle)) {
                 throw new RuntimeException('Failed to open staged backup snapshot.');
             }
+            $created = true;
             try {
-                if (@fwrite($fileHandle, $payload) !== $metadata['size_bytes'] || !@fflush($fileHandle) || !@fsync($fileHandle)) {
+                if (!@chmod($temporary, 0600) || @fwrite($fileHandle, $payload) !== $metadata['size_bytes'] || !@fflush($fileHandle) || !@fsync($fileHandle)) {
                     throw new RuntimeException('Failed to synchronize complete backup snapshot.');
                 }
             } finally {
@@ -55,10 +48,31 @@ class BackupSnapshotIntegrity
             return $metadata;
         } finally {
             fclose($directoryHandle);
-            if ($temporary !== null && is_file($temporary)) {
+            if ($created && is_file($temporary)) {
                 @unlink($temporary);
             }
         }
+    }
+
+    /**
+     * Allow a fixed-form JSON leaf in a real local directory, not a stream path or relative traversal.
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     * @psalm-taint-escape url_component
+     */
+    private static function localWritePath(string $path): string
+    {
+        if (!str_starts_with($path, '/') || preg_match('/[\x00-\x1F\x7F]/', $path) !== 0
+            || preg_match('~(?:^|/)\.\.?(?:/|$)~D', $path) !== 0
+            || preg_match('/\A[A-Za-z0-9][A-Za-z0-9._-]*\.json\z/D', basename($path)) !== 1) {
+            throw new RuntimeException('Failed to resolve a local backup snapshot path.');
+        }
+        $directory = realpath(dirname($path));
+        if ($directory === false || $directory === '/' || !is_dir($directory)) {
+            throw new RuntimeException('Failed to open backup snapshot directory.');
+        }
+
+        return $directory . '/' . basename($path);
     }
 
     /**
