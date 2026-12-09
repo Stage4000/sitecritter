@@ -63,6 +63,41 @@ class BuilderController
             'Referrer-Policy' => 'no-referrer']);
     }
 
+    /** @psalm-api Direct customer route for downloading the selected checked static release. */
+    public function downloadPublishedZip(Request $request): Response
+    {
+        $headers = ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
+            'Referrer-Policy' => 'no-referrer'];
+        $plain = $headers + ['Content-Type' => 'text/plain; charset=utf-8'];
+        $auth = $this->app->auth();
+        if (array_key_exists(CustomerSupportGrants::SESSION_KEY, $_SESSION ?? []) || $auth->inCustomerSupport()) {
+            return new Response('Sign in directly as the customer to download the published website.', 403, $plain);
+        }
+        $user = $auth->refreshRealUser();
+        if ($user === null) {
+            return new Response('', 302, $headers + ['Location' => '/login']);
+        }
+        $customer = CustomerSupportGrants::id($user['customer_id'] ?? null);
+        $actor = CustomerSupportGrants::id($user['id'] ?? null);
+        $service = CustomerSupportGrants::id($request->route('id'));
+        if ($customer === null || $actor === null || $service === null) {
+            return new Response('The published website download is unavailable.', 404, $plain);
+        }
+
+        try {
+            $archive = (new \App\Services\BuilderPublishedExport($this->app))->download($customer, $service, $actor);
+        } catch (\DomainException) {
+            return new Response('The published website download is unavailable.', 404, $plain);
+        } catch (RuntimeException|\JsonException) {
+            return new Response('<p>No ZIP was downloaded. This export needs a currently published checked release containing static pages and bundled files only. Interactive forms and embeds, or unbundled resources, prevent a static download.</p>'
+                . '<p><a href="/services/' . $service . '/builder#builder-content-download">Back to Builder</a></p>', 409,
+                $headers + ['Content-Type' => 'text/html; charset=utf-8']);
+        }
+        return new Response($archive['bytes'], 200, $headers + ['Content-Type' => 'application/zip',
+            'Content-Length' => (string) strlen($archive['bytes']),
+            'Content-Disposition' => 'attachment; filename="' . $archive['filename'] . '"']);
+    }
+
     private function overview(Request $request, bool $reviewLinks): Response
     {
         $user = $this->requireCustomer();

@@ -97,11 +97,17 @@ final class MediaController
         try {
             $actor = $this->customer();
             if ($actor instanceof Response) { return $actor; }
-            $image = $this->media()->image((int) $actor['customer_id'], $this->number($request->route('id')),
-                (int) $actor['id'], $this->number($request->route('assetId')));
-            return new Response($image['bytes'], 200, self::PRIVATE_HEADERS + ['Content-Type' => $image['mime'],
+            $image = $this->media()->image($this->number($actor['customer_id'] ?? null), $this->number($request->route('id')),
+                $this->number($actor['id'] ?? null), $this->number($request->route('assetId')));
+            $headers = self::PRIVATE_HEADERS + ['Content-Type' => $image['mime'],
                 'X-Content-Type-Options' => 'nosniff', 'Cross-Origin-Resource-Policy' => 'same-origin',
-                'Content-Security-Policy' => "default-src 'none'; sandbox"]);
+                'Content-Security-Policy' => "default-src 'none'; sandbox"];
+            if ($request->input('download') === '1') {
+                $extension = pathinfo($image['downloadName'], PATHINFO_EXTENSION);
+                $headers['Content-Disposition'] = "attachment; filename=\"site-image.$extension\"; filename*=UTF-8''"
+                    . rawurlencode($image['downloadName']);
+            }
+            return new Response($image['bytes'], 200, $headers);
         } catch (DomainException) { return new Response('Image preview unavailable.', 404, self::PRIVATE_HEADERS); }
         catch (Throwable) { return new Response('Image preview unavailable.', 503, self::PRIVATE_HEADERS); }
     }

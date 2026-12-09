@@ -9,6 +9,12 @@
             <p class="mb-0">The customer must sign in directly to download saved content.</p>
         <?php else: ?>
             <a class="btn btn-outline-primary" style="min-height:44px;display:inline-flex;align-items:center;white-space:normal" href="/services/<?= (int) $service['id'] ?>/builder/content-export">Download saved content (JSON)</a>
+            <?php if (!empty($website['checked_release_binding']) && ($website['publish_status'] ?? null) === 'published'): ?>
+                <hr>
+                <h3 class="h6">Keep a copy of your published pages</h3>
+                <p>Download the selected release as HTML and bundled assets for a static web host. This is not an editable Builder backup or import file. This ZIP does not include drafts, databases, customer records, redirect settings, or interactive services. A release with forms, embeds or unbundled resources cannot be downloaded as a static website.</p>
+                <a class="btn btn-outline-primary" style="min-height:44px;display:inline-flex;align-items:center;white-space:normal" href="/services/<?= (int) $service['id'] ?>/builder/published-zip">Download published website (ZIP)</a>
+            <?php endif; ?>
         <?php endif; ?>
     </div>
 </section>

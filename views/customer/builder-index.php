@@ -365,7 +365,7 @@
                         <div class="mb-3">
                             <label class="form-label" for="builder-import-file">Upload site export</label>
                             <input class="form-control" id="builder-import-file" type="file" name="import_file" accept=".json,.html,.htm,.zip" required aria-describedby="builder-import-file-help">
-                            <div class="form-text" id="builder-import-file-help">Best-effort support for Site.pro-style JSON, HTML, or ZIP exports. Imported pages open directly in the builder for cleanup.</div>
+                            <div class="form-text" id="builder-import-file-help">Accepts JSON, HTML, or ZIP. Upload an HTML ZIP with index.html for an empty, unpublished Builder website. Page text and nested routes become editable drafts; re-create navigation and other site features before publishing. JSON and single HTML files are also supported and can replace existing Builder drafts.</div>
                         </div>
                         <button class="btn btn-outline-primary" type="submit">Queue import</button>
                     </form>
