@@ -446,7 +446,8 @@ final class SiteWorkspaceController
         if ($review === null) { $notices[] = 'Choose a valid review filter. Showing any review status.'; }
         $context['messageNotice'] = implode(' ', $notices);
         $response = $this->app->render($detail ? 'customer/message-detail' : 'customer/messages-index', $context, $notices !== [] ? 422 : 200);
-        return $detail ? $response->withHeaders(['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer']) : $response;
+        // The list also contains private submission excerpts and may include contact details in its search URL.
+        return $response->withHeaders(['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer']);
     }
 
     private function messagePath(Request $request, int $service, ?int $submission): string

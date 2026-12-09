@@ -34,7 +34,7 @@ final class BuilderPublicationController
                 $revision = filter_var($request->bodyInput('revision'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
                 if ($revision === false) { throw new RuntimeException('Reopen the release workspace before saving.'); }
                 $action = $request->bodyInput('action');
-                if ($action === 'save') {
+                if ($action === 'save' || $action === 'stage_suggestion') {
                     $rules = $request->bodyInput('redirects');
                     $omitted = $request->bodyInput('omitted') ?? [];
                     if (!is_string($rules) || !is_array($omitted) || count($omitted) > 100) { throw new RuntimeException('Enter plain-text rules and the listed page choices.'); }
@@ -44,8 +44,21 @@ final class BuilderPublicationController
                         if ($value === false) { throw new RuntimeException('Choose pages from this website.'); } $ids[] = $value;
                     }
                     if (strlen($rules) <= 8192 && mb_check_encoding($rules, 'UTF-8')) { $submitted = ['rules' => $rules, 'omitted' => $ids]; }
-                    $publication->save($customer, $service, (int) $user['id'], $revision, $rules, $ids);
-                    $notice = 'Redirect draft saved. The selected release has not changed.';
+                    if ($action === 'stage_suggestion') {
+                        $choice = $request->bodyInput('suggestion');
+                        if ($submitted === null) { throw new RuntimeException('Keep the redirect text within 8 KiB before adding a suggestion.'); }
+                        $submitted['stage']=true;
+                        // A stale staged response must not silently upgrade the owner's expected revision.
+                        $submitted['revision']=$revision;
+                        if (!is_string($choice)) { throw new RuntimeException('Choose a listed address change to add to the unsaved text.'); }
+                        $staged=$publication->stageSuggestion($customer,$service,$revision,$choice,$rules,$ids);
+                        $submitted['rules']=$staged['rules'];
+                        $notice=$staged['changed'] ? 'Suggestion added to the unsaved redirect text. Save the redirect draft to keep it. The selected release has not changed.'
+                            : 'That redirect is already in the supplied text. No duplicate was added and no change was saved.';
+                    } else {
+                        $publication->save($customer, $service, (int) $user['id'], $revision, $rules, $ids);
+                        $notice = 'Redirect draft saved. The selected release has not changed.';
+                    }
                 } elseif ($action === 'revert') {
                     $publication->revert($customer, $service, (int) $user['id'], $revision);
                     $notice = 'Redirect draft restored from the selected release. Published routes have not changed.';
@@ -59,7 +72,10 @@ final class BuilderPublicationController
                     $publication->withdraw($customer, $service, (int) $user['id'], $revision);
                     $notice = 'Selected release withdrawn. Editor drafts and immutable history are retained.';
                 } else { throw new RuntimeException('Choose an explicit action and confirm publication or rollback.'); }
-                $context = $publication->context($customer, $service); $submitted = null;
+                if ($action !== 'stage_suggestion') {
+                    $context = $publication->context($customer, $service);
+                    $submitted = null;
+                }
             } catch (\PDOException) { $error = 'The change could not be confirmed. Check the saved state before trying again.'; $status = 503; }
             catch (RuntimeException|DomainException $exception) { $error = $exception->getMessage(); $status = 409; }
         }

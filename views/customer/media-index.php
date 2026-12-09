@@ -7,6 +7,11 @@ if ($picker) { $pageQuery['pick'] = '1'; }
 if ($nativeProduct !== null) { $pageQuery['native_product'] = $nativeProduct['id']; }
 $freshMedia = $mediaBase . ($nativeProduct !== null ? '?native_product=' . (int) $nativeProduct['id'] : ($picker ? '?pick=1' : ''));
 $newestMedia = $search === '' ? $freshMedia : $mediaBase . '?' . http_build_query($pageQuery, '', '&', PHP_QUERY_RFC3986);
+$builderImageUsage = $builderImageUsage ?? null;
+$usageQuery = $pageQuery;
+if ($search === '') { unset($usageQuery['q']); }
+if (isset($beforeImages)) { $usageQuery['before'] = (int) $beforeImages; }
+$usageBack = $mediaBase . ($usageQuery === [] ? '' : '?' . http_build_query($usageQuery, '', '&', PHP_QUERY_RFC3986));
 ?>
 <section class="site-workspace media-workspace" aria-labelledby="media-heading" data-media-library data-service-id="<?= e((string) $service['id']) ?>">
     <header class="media-header">
@@ -24,6 +29,28 @@ $newestMedia = $search === '' ? $freshMedia : $mediaBase . '?' . http_build_quer
     <p class="media-draft-note">Choosing an image keeps you in control: save the content draft to keep it, then review before publishing.</p>
     <p class="media-public-note"><strong>Website images are public files.</strong> Upload images you have permission to share. Do not upload private documents or personal records.</p>
     <?php if ($notice !== ''): ?><div role="alert" class="alert alert-warning"><?= e($notice) ?></div><?php endif; ?>
+    <?php if ($builderImageUsage !== null): ?>
+    <section class="border rounded bg-body text-body p-3 mb-3" id="builder-image-placements" aria-labelledby="builder-image-placements-heading" tabindex="-1">
+        <h2 class="h5 text-break" id="builder-image-placements-heading">Saved Builder uses: <?= e($builderImageUsage['image_name']) ?></h2>
+        <p>Checks supported image fields in current saved Builder pages, including draft-only blocks. It does not check published releases, previous drafts, Articles, products or other content.</p>
+        <?php if ($builderImageUsage['pages'] === []): ?>
+            <?php if ($builderImageUsage['excluded'] === 0 && $builderImageUsage['unavailable'] === 0 && !$builderImageUsage['truncated']): ?>
+            <p>No uses found in current saved Builder pages.</p>
+            <?php else: ?><p>No uses could be verified in the pages checked. Other saved pages might still use this image.</p><?php endif; ?>
+        <?php else: ?>
+            <ul><?php foreach ($builderImageUsage['pages'] as $usedOn): ?>
+                <li class="text-break">
+                    <a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $usedOn['id'] ?>">Edit <?= e($usedOn['title']) ?></a>
+                    <span>(<?= e($usedOn['route']) ?>): <?= (int) $usedOn['uses'] ?> <?= $usedOn['uses'] === 1 ? 'use' : 'uses' ?></span>
+                </li>
+            <?php endforeach; ?></ul>
+        <?php endif; ?>
+        <?php if ($builderImageUsage['excluded'] + $builderImageUsage['unavailable'] > 0 || $builderImageUsage['truncated']): ?>
+            <p>Some saved pages could not be checked. The report does not identify protected pages.<?= $builderImageUsage['truncated'] ? ' Only the first 100 saved pages were checked.' : '' ?></p>
+        <?php endif; ?>
+        <a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="<?= e($usageBack) ?>">Close saved Builder uses</a>
+    </section>
+    <?php endif; ?>
     <?php if (!empty($checkLatest)): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($mediaBase) ?>">Check latest images (new tab)</a><?php endif; ?>
     <?php if ($picker): ?>
         <p data-media-picker-status role="status">Choose an image below to return it to your editor. Your other edits stay in the editor.</p>
@@ -81,6 +108,7 @@ $newestMedia = $search === '' ? $freshMedia : $mediaBase . '?' . http_build_quer
                 <?php if ($asset['available'] && $asset['public_path'] !== null): ?>
                     <?php if (!$picker && $nativeProduct === null): ?>
                         <a class="site-link" href="<?= e($mediaBase . '/' . (int) $asset['id'] . '/image?download=1') ?>" aria-label="Download image: <?= e((string) $asset['original_name']) ?>">Download image</a>
+                        <a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="<?= e($mediaBase . '?' . http_build_query($usageQuery + ['used_in_builder' => (int) $asset['id']], '', '&', PHP_QUERY_RFC3986) . '#builder-image-placements') ?>" aria-label="Saved Builder uses: <?= e((string) $asset['original_name']) ?>">Saved Builder uses</a>
                     <?php endif; ?>
                     <details class="media-address"><summary>Image address</summary>
                         <p>For Builder’s image URL field, copy this address. Save any current draft before reopening an editor.</p>

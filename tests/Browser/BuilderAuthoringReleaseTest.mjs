@@ -41,7 +41,7 @@ async function mount(t,call,options){
   let result;
   if(url.origin===publicOrigin)result=await call({public:true,path:url.pathname+url.search,method:request.method()});
   else if(url.origin===origin&&url.pathname==='/uploads/service-10/sample.png')result=await call({photo:true});
-  else if(url.origin===origin&&/^\/services\/10\/builder(?:\/releases|\/pages\/\d+(?:\/preview)?)?$/.test(url.pathname)){
+  else if(url.origin===origin&&/^\/services\/10\/builder(?:\/homepage|\/releases|\/pages\/\d+(?:\/preview)?)?$/.test(url.pathname)){
    const params=new URLSearchParams(request.postData()||''),form=Object.fromEntries(params);for(const name of ['omitted'])if(params.has(name+'[]'))form[name]=params.getAll(name+'[]');
    result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams),method:request.method(),form,headers:{HTTP_ACCEPT:request.headers().accept||''}});
   }else{unexpected.push(url.href);return route.abort();}
@@ -145,4 +145,40 @@ test('animation picked in the block editor survives save and reload and appears 
  const block=page.locator('[data-builder-block]').filter({has:page.getByRole('heading',{name:'Our services',exact:true})});
  assert.equal(await block.getAttribute('data-animation'),'rise');
  assert.equal(await block.evaluate(el=>getComputedStyle(el).animationName),'none');
+});
+
+test('owner switches the saved homepage with a native keyboard form while the checked release stays byte exact',async t=>{
+ const call=fixture(t);const initial=await call({path:base+'/releases'});
+ const candidate=initial.body.match(/name="candidate" value="([a-f0-9]+)"/)?.[1];
+ assert.ok(candidate);const save=await call({method:'POST',path:base+'/releases',form:{_csrf:'authoring-release-token',revision:String(initial.revision),candidate,confirm:'1',action:'publish'}});
+ assert.equal(save.selectedId,candidate);
+ const beforeHome=await call({public:true,path:'/'}),beforeContact=await call({public:true,path:'/contact/'});
+ assert.equal(beforeHome.status,200);assert.equal(beforeContact.status,200);
+ const {context,requests,unexpected}=await mount(t,call,{width:320,js:false,dark:false});
+ const page=await context.newPage();page.setDefaultTimeout(10000);
+ await page.goto(origin+base);
+ await page.getByText('Change the saved homepage',{exact:true}).press('Enter');
+ const target=page.getByLabel('New homepage',{exact:true});await target.press('ArrowDown');
+ assert.match(await target.inputValue(),/^\d+:\d+$/);
+ const old=page.getByLabel('New address for the current homepage',{exact:true});await old.fill('/our-old-home');
+ const button=page.getByRole('button',{name:'Save homepage switch',exact:true});await button.press('Enter');
+ assert.equal(requests.filter(x=>x.method==='POST'&&x.path===base+'/homepage').length,0,'confirm checkbox required');
+ const confirm=page.getByRole('checkbox',{name:'Change both saved page addresses',exact:true});await confirm.press('Space');
+ assert.equal(await confirm.isChecked(),true);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'open form fits the narrow layout');
+ const [result]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===base+'/homepage'),button.press('Enter')]);
+ assert.equal(result.status(),302);
+ assert.match(result.headers().location,new RegExp(base+'#link-review$'));
+ // Chromium's synthetic routed transport does not follow the fixture's relative redirect.
+ const receipt=await context.newPage();
+ await receipt.goto(new URL(result.headers().location,origin).href);
+ assert.equal(await receipt.getByRole('table',{name:'Pages'}).getByText('/our-old-home',{exact:true}).isVisible(),true);
+ const next=await call({path:base+'/releases'});
+ assert.equal(next.selectedId,candidate);
+ assert.equal(next.audits,save.audits+1);
+ assert.equal(next.pages.find(p=>p.title==='Home').slug,'/our-old-home');
+ assert.equal(next.pages.find(p=>p.title==='Contact').slug,'/');
+ assert.deepEqual((await call({public:true,path:'/'})).bytes,beforeHome.bytes);
+ assert.deepEqual((await call({public:true,path:'/contact/'})).bytes,beforeContact.bytes);
+ assert.deepEqual(unexpected,[]);
 });

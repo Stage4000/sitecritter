@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/WebsiteMediaFixture.php';
+require_once dirname(__DIR__) . '/Support/BuilderImportCancellationFixture.php';
 
 if (PHP_SAPI === 'cli-server') {
     $root = getenv('SITECRITTER_MEDIA_FIXTURE_ROOT');
@@ -69,6 +70,7 @@ function media_fixture_http(WebsiteMediaFixture $fixture): array
     throw new RuntimeException('Disposable HTTP fixture stopped.');
 }
 $servers = [];
+$importClaimWorker = null;
 try {
     $servers[] = media_fixture_http($fixture);
     if (getenv('SITECRITTER_MEDIA_MYSQL') === '1') { $servers[] = media_fixture_http($fixture); }
@@ -80,6 +82,27 @@ try {
         $result = null;
         switch ($command['op'] ?? '') {
             case 'state': $result = $fixture->state(); break;
+            case 'seed-builder-placements':
+                if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+                    && !in_array('status',array_column($pdo->query('PRAGMA table_info(customers)')->fetchAll(),'name'),true)) {
+                    $pdo->exec("ALTER TABLE customers ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
+                }
+                $q=$pdo->prepare('SELECT public_path FROM website_assets WHERE id=? AND website_id=20');
+                $q->execute([(int)$command['id']]);$image=$q->fetchColumn();
+                if (!is_string($image)) { throw new RuntimeException('Synthetic image missing.'); }
+                $protected=!empty($command['protect_contact']);
+                $definitions=[
+                    $fixture->builder->homePageId=>['version'=>2,'sections'=>[['type'=>'hero','image_url'=>$image],
+                        ['type'=>'gallery','items'=>[$image],'draft_only'=>true],['type'=>'cta','body'=>'Text mentions '.$image]]],
+                    $fixture->builder->contactPageId=>['version'=>2,'sections'=>[['type'=>'hero','image_url'=>$protected?$image:'']]],
+                ];
+                if ($protected) {
+                    $definitions[$fixture->builder->contactPageId]['page_access']=['mode'=>'members','offer_id'=>9,'offer_revision'=>1,'visitor_copy'=>'Synthetic members only'];
+                    $pdo->prepare("UPDATE website_pages SET title='Secret schedule fixture',slug='/secret-schedule-fixture' WHERE id=?")->execute([$fixture->builder->contactPageId]);
+                }
+                $update=$pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=(SELECT current_revision_id FROM website_pages WHERE id=?)');
+                foreach ($definitions as $pageId=>$data) { $update->execute([json_encode($data,JSON_THROW_ON_ERROR),$pageId]); }
+                $result = true; break;
             case 'seed':
                 $result = $fixture->seed((int) $command['service'], $command['name'] ?? 'Sample image.png', $command['description'] ?? 'A sample image.'); break;
             case 'actor':
@@ -164,12 +187,19 @@ try {
                 $result = true; break;
             case 'revoke-held': $pdo->exec('DELETE FROM user_roles WHERE user_id=7'); $pdo->commit(); break;
             case 'enrollment': $pdo->exec('UPDATE websites SET builder_enrolled=' . (!empty($command['enabled']) ? '1' : '0') . ' WHERE service_id=10'); break;
-            default: throw new RuntimeException('Unknown fixture operation.');
+            default:
+                if (!is_string($command['op'] ?? null) || !str_starts_with($command['op'], 'import-')) {
+                    throw new RuntimeException('Unknown fixture operation.');
+                }
+                $result = builderImportCancellationFixture($fixture, $fixture->source, $command, $importClaimWorker); break;
         }
         echo json_encode(['result' => $result], JSON_THROW_ON_ERROR) . "\n"; flush();
     }
 } finally {
     if ($fixture->source->db()->pdo()->inTransaction()) { $fixture->source->db()->pdo()->rollBack(); }
+    if (is_array($importClaimWorker)) {
+        [$worker, $pipes] = $importClaimWorker; proc_terminate($worker); fclose($pipes[1]); fclose($pipes[2]); proc_close($worker);
+    }
     foreach ($servers as [$process,$pipes]) { fclose($pipes[0]); proc_terminate($process); proc_close($process); }
     foreach (glob($fixture->root . '/uploads/service-*') ?: [] as $directory) { if (is_link($directory)) { unlink($directory); } }
     $fixture->cleanup();

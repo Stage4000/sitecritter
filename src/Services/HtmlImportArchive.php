@@ -115,22 +115,41 @@ final class HtmlImportArchive
         return $routes;
     }
 
-    /** @return list<string> */
-    public static function linkReviewSamples(string $html, int $limit): array
+    /**
+     * @return array{button:array{label:string,url:string}|null,review:list<string>}
+     */
+    public static function reviewLinks(string $html, HtmlImportLinkRoutes $routes, string $sourceFile, string $sourceRoute, int $limit): array
     {
-        if ($limit <= 0 || $html === '') {
-            return [];
+        $empty = ['button' => null, 'review' => []];
+        if ($html === '') {
+            return $empty;
         }
 
         $document = new DOMDocument();
         if (!$document->loadHTML($html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
-            return [];
+            return $empty;
         }
 
+        // Relative links in a document with a base URL are not trustworthy
+        // as archive-relative links. Preserve only reviewed paths in the report.
+        $localBase = $document->getElementsByTagName('base')->length === 0;
+        $button = null;
         $samples = [];
+        $count = 0;
         foreach ($document->getElementsByTagName('a') as $link) {
+            if (++$count > 256) {
+                break;
+            }
             $href = trim($link->getAttribute('href'));
-            if (str_starts_with($href, '//')) {
+            if ($button === null && $localBase) {
+                $target = $routes->target($sourceFile, $href);
+                $label = trim(preg_replace('/[\p{C}\s]+/u', ' ', $link->textContent) ?? '');
+                if ($target !== null && $target !== $sourceRoute && $label !== '' && mb_strlen($label) <= 80) {
+                    $button = ['label' => $label, 'url' => $target];
+                    continue;
+                }
+            }
+            if (count($samples) >= $limit || str_starts_with($href, '//')) {
                 continue;
             }
             $path = explode('#', explode('?', $href, 2)[0], 2)[0];
@@ -138,11 +157,8 @@ final class HtmlImportArchive
                 continue;
             }
             $samples[$path] = $path;
-            if (count($samples) >= $limit) {
-                break;
-            }
         }
 
-        return array_values($samples);
+        return ['button' => $button, 'review' => array_values($samples)];
     }
 }
