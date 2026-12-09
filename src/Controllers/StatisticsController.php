@@ -15,6 +15,10 @@ use PDO;
 
 final class StatisticsController
 {
+    /** @var array<string,string> */
+    private const PRIVATE_REPORT = ['Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
+        'X-Content-Type-Options'=>'nosniff', 'X-Robots-Tag'=>'noindex, nofollow'];
+
     public function __construct(private readonly Application $app) {}
 
     /** Owner Statistics entry point invoked by the router.
@@ -25,9 +29,9 @@ final class StatisticsController
         $download = $request->input('download_daily');
         try {
             $user = $this->app->auth()->refreshUser();
-            if (!$user) { return $this->app->redirect('/login'); }
+            if ($user === null || $user === []) { return $this->app->redirect('/login')->withHeaders(self::PRIVATE_REPORT); }
             $roles = (array) ($user['roles'] ?? []);
-            if (in_array('admin', $roles, true)) { return $this->app->redirect('/admin'); }
+            if (in_array('admin', $roles, true)) { return $this->app->redirect('/admin')->withHeaders(self::PRIVATE_REPORT); }
             if (!in_array('customer', $roles, true)
                 || ($download !== null && !SiteConnectionController::canOfferWorkspace($user))) { throw new DomainException(); }
             $canDownload = SiteConnectionController::canOfferWorkspace($user);
@@ -39,9 +43,9 @@ final class StatisticsController
             $site = $query->fetch(PDO::FETCH_ASSOC);
             if (!$site) { throw new DomainException(); }
         } catch (DomainException) {
-            return $this->app->render('customer/statistics-error', ['status'=>404], 404);
+            return $this->app->render('customer/statistics-error', ['status'=>404], 404)->withHeaders(self::PRIVATE_REPORT);
         } catch (\Throwable) {
-            return $this->app->render('customer/statistics-error', ['status'=>503], 503);
+            return $this->app->render('customer/statistics-error', ['status'=>503], 503)->withHeaders(self::PRIVATE_REPORT);
         }
         $notice = ''; $status = 200;
         $now = new DateTimeImmutable('now');
@@ -84,15 +88,13 @@ final class StatisticsController
         $comparison = $csv === null ? null
             : self::dailyCsv($report['daily'] ?? null, $period, $report['previousDaily'] ?? false);
         if ($download !== null) {
-            $headers = ['Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
-                'X-Content-Type-Options'=>'nosniff', 'X-Robots-Tag'=>'noindex, nofollow'];
             $requestedCsv = match ($download) { '1' => $csv, 'comparison' => $comparison, default => null };
             if ($requestedCsv === null) {
                 return new Response('A complete saved daily report is not available for download.', $status === 503 ? 503 : 422,
-                    $headers + ['Content-Type'=>'text/plain; charset=utf-8']);
+                    self::PRIVATE_REPORT + ['Content-Type'=>'text/plain; charset=utf-8']);
             }
             $filename = $download === 'comparison' ? 'sitecritter-daily-statistics-comparison.csv' : 'sitecritter-saved-daily-statistics.csv';
-            return new Response($requestedCsv, 200, $headers + ['Content-Type'=>'text/csv; charset=utf-8',
+            return new Response($requestedCsv, 200, self::PRIVATE_REPORT + ['Content-Type'=>'text/csv; charset=utf-8',
                 'Content-Disposition'=>'attachment; filename="' . $filename . '"']);
         }
         $exportPeriod = ['period'=>'custom', 'start'=>$period->start->format('Y-m-d'),
@@ -107,7 +109,7 @@ final class StatisticsController
             'report'=>$report, 'notice'=>$notice, 'statisticsSourceZone'=>$sourceZone, 'statisticsDailyExportQuery'=>$dailyExportQuery,
             'statisticsComparisonExportQuery'=>$comparisonExportQuery, 'statisticsCompleteSubrange'=>$completeSubrange,
             'statisticsPreviousSubrange'=>$previousSubrange], $status)
-            ->withHeaders(['Cache-Control'=>'private, no-store']);
+            ->withHeaders(self::PRIVATE_REPORT);
     }
     private static function dailyCsv(mixed $daily, StatisticsPeriod $period, mixed $previous = null): ?string
     {
