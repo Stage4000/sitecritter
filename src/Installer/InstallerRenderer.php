@@ -37,6 +37,7 @@ class InstallerRenderer
             'SSL_DNS_PROPAGATION_SECONDS=' . $values['ssl_dns_propagation_seconds'],
             'SSL_FORCE_RENEWAL=' . $values['ssl_force_renewal'],
             'DNS_RUNTIME_MODE=' . $this->quote($values['dns_runtime_mode']),
+            'DNS_WEB_IPV4=' . $this->quote($values['dns_web_ipv4']),
             'DNS_NAMESERVERS=' . $this->quote($values['dns_nameservers']),
             'DNS_BIND_ZONE_DIR=' . $this->quote($values['dns_bind_zone_dir']),
             'DNS_BIND_RELOAD_COMMAND=' . $this->quote($values['dns_bind_reload_command']),

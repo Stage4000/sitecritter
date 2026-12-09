@@ -29,6 +29,7 @@ class DomainService
 
         $pdo = $this->app->db()->pdo();
         $domainId = 0;
+        $target = $this->app->dns()->defaultWebTarget();
         $pdo->beginTransaction();
 
         try {
@@ -59,7 +60,7 @@ class DomainService
                 'service_id' => $serviceId,
                 'domain_name' => $domainName,
                 'status' => 'pending_dns',
-                'dns_target' => $this->defaultDnsTarget(),
+                'dns_target' => $target,
             ]);
 
             $domainId = (int) $pdo->lastInsertId();
@@ -69,7 +70,7 @@ class DomainService
                 $serviceId,
                 $domainId,
                 $domainName,
-                $this->defaultDnsTarget()
+                $target
             );
 
             if ($this->hasLinkedEmailAddOn($serviceId) || (int) $service['email_accounts'] > 0) {
@@ -682,13 +683,6 @@ class DomainService
     private function registrar(): RegistrarService
     {
         return $this->registrarService ?? $this->app->registrar();
-    }
-
-    private function defaultDnsTarget(): string
-    {
-        $host = (string) parse_url((string) $this->app->config('url'), PHP_URL_HOST);
-
-        return filter_var($host, FILTER_VALIDATE_IP) ? $host : '203.0.113.10';
     }
 
     private function hasLinkedEmailAddOn(int $serviceId): bool
