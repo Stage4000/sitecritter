@@ -22,6 +22,16 @@ generic 500 is returned without a reference. Operators should plan private
 rotation and retention before enabling capture; the journal will not create,
 rotate, send, or automatically delete files.
 
+## Isolated verification
+
+`php tests/Integration/PlatformFailureHttpWorkflowTest.php` runs the real
+platform request entry point over an OS-assigned loopback HTTP port.
+Its private synthetic journal verifies the generic 500 and opaque reference,
+the authorized lookup and ordinary staff denial, the HEAD response, and
+normal HTTP responses while the journal is locked. This is evidence for the
+platform-side request boundary only, not a deployed collector or a hosted
+client-site, native appliance, or retention acceptance test.
+
 ## Find a reference
 
 When capture is enabled, a direct Super Admin can open **Operator alerts → Look up an error reference** and enter the code from the 500 page. The lookup returns only the matching code, timestamp in UTC, and predefined error category. It neither opens raw exception details nor changes the alert queue or journal. A missing reference does not establish that the failure never happened. Requests made while the journal is locked, invalid, or unavailable return a retryable unavailable result rather than a partial record.

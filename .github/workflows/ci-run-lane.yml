@@ -391,6 +391,7 @@ jobs:
           node --test tests/Browser/ForumThreadTest.mjs
           node --test tests/Browser/ForumModerationTest.mjs
           node --test tests/Browser/ForumPublicationTest.mjs
+          php tests/Integration/PlatformFailureHttpWorkflowTest.php
           node --test tests/Browser/OperatorAlertTriageTest.mjs
           node --test tests/Browser/StoreCatalogPublicationTest.mjs
           node --test tests/Browser/WorkspaceNavigationTest.mjs
