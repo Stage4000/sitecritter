@@ -297,3 +297,47 @@ test('go to today keeps planner filters and puts the selected day on screen by k
     assert.equal(await page.getByLabel('Day to start the time check',{exact:true}).inputValue(),'2030-04-05');
     assert.deepEqual(posts,[]);
 });
+
+test('empty planner results recover by keyboard without changing the selected display or saved plans', async t => {
+    const {page,posts,state,initial}=await environment(t,{width:320,javascript:false});
+    const params='?month=2030-04&timezone=America%2FLos_Angeles&view=calendar&day=2030-04-15';
+    const path='/services/10/articles/planner'+params;
+    await page.goto(origin+path+'&q=DoesNotExist&topic=Garden&timing=past&cancelled=1&draft_before=1');
+    const all=page.getByRole('link',{name:'Clear plan filters',exact:true});
+    const draft=page.getByRole('link',{name:'Clear draft title and topic filters',exact:true});
+    const draftUrl=new URL(await draft.getAttribute('href'),origin);
+    for(const key of ['q','topic','after','draft_before']) assert.equal(draftUrl.searchParams.has(key),false);
+    assert.equal(draftUrl.searchParams.get('timing'),'past');
+    assert.equal(draftUrl.searchParams.get('cancelled'),'1');
+    await draft.press('Enter');
+    await page.waitForURL(url=>url.hash==='#planner-drafts');
+    await page.getByRole('heading',{name:'Unplanned & notes',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Past plan',exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Review planned moves',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Review this time plan',exact:true}).count()>0,true);
+
+    await page.goto(origin+path+'&q=DoesNotExist&topic=Garden&timing=past&cancelled=1&draft_before=1');
+    const url=new URL(await all.getAttribute('href'),origin);
+    for(const key of ['q','topic','timing','cancelled','after','draft_before']) assert.equal(url.searchParams.has(key),false);
+    for(const [key,value] of Object.entries({month:'2030-04',timezone:'America/Los_Angeles',view:'calendar',day:'2030-04-15'})) {
+        assert.equal(url.searchParams.get(key),value);
+    }
+    await all.press('Enter');
+    await page.waitForURL(target=>target.hash==='#planner-plans');
+    await page.getByRole('heading',{name:'Garden & Guide',exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Review planned moves',exact:true}).isEnabled(),true);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+
+    const lastPlan = Buffer.from('2030-04-29 12:00:00|999', 'utf8').toString('base64url');
+    await page.goto(origin+path+'&q=Garden&after='+lastPlan+'&draft_before=1');
+    const firstPage=page.getByRole('link',{name:'Show the first page of plans',exact:true});
+    await firstPage.press('Enter');
+    await page.waitForURL(target=>target.hash==='#planner-plans');
+    await page.getByRole('heading',{name:'Garden & Guide',exact:true}).waitFor();
+    const firstUrl=new URL(page.url());
+    assert.equal(firstUrl.searchParams.has('after'),false);
+    assert.equal(firstUrl.searchParams.get('q'),'Garden');
+    assert.equal(firstUrl.searchParams.get('draft_before'),'1');
+    assert.deepEqual(posts,[]);
+    assert.deepEqual(state(),initial.state);
+});
