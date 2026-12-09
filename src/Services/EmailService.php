@@ -936,7 +936,7 @@ class EmailService
             'provisioned_at' => $mailbox['provisioned_at'],
         ];
 
-        SavedMailboxMetadata::publish($mailboxPath, $metadata);
+        SavedMailboxMetadata::publish((string) $this->app->config('paths.mail'), $mailboxPath, $metadata);
     }
 
     private function markMailboxDrifted(int $mailboxId, int $serviceId, string $emailAddress, string $message): void

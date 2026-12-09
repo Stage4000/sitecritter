@@ -10,9 +10,10 @@ use RuntimeException;
 final class SavedMailboxMetadata
 {
     /** @param array<mixed> $fields */
-    public static function publish(string $directory, array $fields): void
+    public static function publish(string $root, string $directory, array $fields): void
     {
-        $dir = self::confirmedDirectory($directory);
+        $dir = self::confirmedDirectory($root, $directory);
+        $directory = $dir['path'];
         $destination = $directory . '/mailbox.json';
         $encoded = json_encode($fields, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
         $temporary = $directory . '/.mailbox-state-' . bin2hex(random_bytes(12));
@@ -27,7 +28,7 @@ final class SavedMailboxMetadata
                 || !@fflush($writer) || !@fsync($writer)) {
                 throw new RuntimeException('The complete mailbox metadata update could not be staged.');
             }
-            $namedDirectory = self::confirmedDirectory($directory);
+            $namedDirectory = self::confirmedDirectory($root, $directory);
             if ($namedDirectory !== $dir || self::replacementMode($destination) !== $mode
                 || !@chmod($temporary, $mode) || !@rename($temporary, $destination)) {
                 throw new RuntimeException('The mailbox metadata update could not be published safely.');
@@ -38,10 +39,17 @@ final class SavedMailboxMetadata
         }
     }
 
-    /** @return array{device:int,inode:int} */
-    private static function confirmedDirectory(string $directory): array
+    /**
+     * Return only an existing canonical local descendant of the configured mail root.
+     * @return array{path:string,device:int,inode:int}
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     */
+    private static function confirmedDirectory(string $root, string $directory): array
     {
-        if (!str_starts_with($directory, '/') || $directory === '/'
+        $root = rtrim($root, '/');
+        if ($root === '' || !str_starts_with($root, '/') || realpath($root) !== $root
+            || !str_starts_with($directory, $root . '/')
             || preg_match('~[\x00-\x1F\x7F\\\\]~', $directory) !== 0) {
             throw new RuntimeException('The saved mailbox directory is unavailable.');
         }
@@ -50,7 +58,7 @@ final class SavedMailboxMetadata
         if ($entry === false || ($entry['mode'] & 0170000) !== 0040000 || realpath($directory) !== $directory) {
             throw new RuntimeException('The saved mailbox directory is unavailable.');
         }
-        return ['device'=>$entry['dev'],'inode'=>$entry['ino']];
+        return ['path'=>$directory,'device'=>$entry['dev'],'inode'=>$entry['ino']];
     }
 
     private static function replacementMode(string $destination): int
