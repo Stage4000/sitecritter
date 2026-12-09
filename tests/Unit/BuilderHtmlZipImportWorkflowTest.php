@@ -3,39 +3,10 @@
 declare(strict_types=1);
 
 use App\Controllers\BuilderController;
-use App\Http\Request;
 use Tests\Support\BuilderSocialLinksFixture;
 
 require_once dirname(__DIR__) . '/bootstrap.php';
-require_once dirname(__DIR__) . '/Support/BuilderDraftControllerFixture.php';
-
-/** @param array<string,string> $files */
-function uploadBuilderHtmlZip(BuilderDraftControllerApplication $app, BuilderSocialLinksFixture $fixture, array $files): ?array
-{
-    $pdo = $app->db()->pdo();
-    $before = (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type = 'site_import.process'")->fetchColumn();
-    $path = tempnam($fixture->root, 'upload-');
-    test_assert_true(is_string($path));
-    $zip = new ZipArchive();
-    test_assert_same(true, $zip->open($path, ZipArchive::OVERWRITE));
-    foreach ($files as $name => $content) {
-        test_assert_same(true, $zip->addFromString($name, $content));
-    }
-    test_assert_true($zip->close());
-    $request = new Request('POST', '/services/10/builder/imports', [], ['_csrf' => 'synthetic-browser-token'], '', [], [
-        'import_file' => ['name' => 'export.zip', 'type' => 'application/zip', 'tmp_name' => $path, 'error' => UPLOAD_ERR_OK],
-    ]);
-    $response = builder_draft_response($app->router()->dispatch($request, $app));
-    test_assert_same(302, $response['status']);
-    test_assert_same('/services/10/builder', $response['headers']['Location']);
-    $after = (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type = 'site_import.process'")->fetchColumn();
-    if ($after === $before) {
-        return null;
-    }
-    test_assert_same($before + 1, $after);
-    $payload = $pdo->query("SELECT payload_json FROM jobs WHERE type = 'site_import.process' ORDER BY id DESC LIMIT 1")->fetchColumn();
-    return ['payload' => json_decode((string) $payload, true, 512, JSON_THROW_ON_ERROR)];
-}
+require_once dirname(__DIR__) . '/Support/BuilderHtmlZipControllerFixture.php';
 
 return ['Builder HTML ZIP upload creates route-correct drafts and keeps originals' => static function (): void {
     with_builder_draft_controller(static function (BuilderDraftControllerApplication $unused, BuilderSocialLinksFixture $fixture): void {

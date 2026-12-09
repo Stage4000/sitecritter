@@ -156,8 +156,9 @@ class ImportService
                 throw new RuntimeException('Stored import source file is missing.');
             }
             $this->markRunning($importJobId, 'parsing');
-            $parsed = $this->parseImport((string) $import['storage_path'], (string) $import['original_filename']);
-            $report = $this->applyImport((int) $import['website_id'], $parsed);
+            $htmlDescriptions = new HtmlImportSeoDescriptions();
+            $parsed = $this->parseImport((string) $import['storage_path'], (string) $import['original_filename'], $htmlDescriptions);
+            $report = $this->applyImport((int) $import['website_id'], $parsed, $htmlDescriptions);
 
             $update = $this->app->db()->pdo()->prepare(
                 'UPDATE import_jobs
@@ -320,14 +321,14 @@ class ImportService
     /**
      * @return array{pages:list<array{title:string,slug:string,text:string,button?:array{label:string,url:string}|null}>,summary:array{detected_format:string,page_count:int},unsupported:list<string>,requires_empty_draft?:bool}
      */
-    private function parseImport(string $storagePath, string $originalFilename): array
+    private function parseImport(string $storagePath, string $originalFilename, HtmlImportSeoDescriptions $htmlDescriptions): array
     {
         $extension = strtolower(pathinfo($originalFilename, PATHINFO_EXTENSION));
 
         return match ($extension) {
             'json' => $this->parseJsonImport($storagePath),
             'html', 'htm' => $this->parseHtmlImport($storagePath, $originalFilename),
-            'zip' => $this->parseZipImport($storagePath),
+            'zip' => $this->parseZipImport($storagePath, $htmlDescriptions),
             default => throw new RuntimeException('Unsupported import source format.'),
         };
     }
@@ -397,7 +398,7 @@ class ImportService
     /**
      * @return array{pages:list<array{title:string,slug:string,text:string,button?:array{label:string,url:string}|null}>,summary:array{detected_format:string,page_count:int},unsupported:list<string>,requires_empty_draft?:bool}
      */
-    private function parseZipImport(string $storagePath): array
+    private function parseZipImport(string $storagePath, HtmlImportSeoDescriptions $htmlDescriptions): array
     {
         if (!class_exists(\ZipArchive::class)) {
             throw new RuntimeException('ZIP import requires the PHP ZipArchive extension.');
@@ -445,6 +446,9 @@ class ImportService
                 }
 
                 $slug = $routes[$entry['index']];
+                if (!$htmlDescriptions->take($slug, $content)) {
+                    $unsupported[] = 'The original SEO description on ' . $slug . ' could not be verified. Add one in the draft if needed.';
+                }
                 $title = $this->matchPattern('/<title>(.*?)<\/title>/is', $content);
                 if ($title === null || $title === '') {
                     $title = pathinfo($entry['name'], PATHINFO_FILENAME);
@@ -586,7 +590,7 @@ class ImportService
      * @param array{pages?:list<array{title?:string,slug?:string,text?:string,button?:array{label:string,url:string}|null}>,summary?:array{detected_format:string,page_count:int},unsupported?:list<string>,requires_empty_draft?:bool} $parsed
      * @return array<mixed>
      */
-    private function applyImport(int $websiteId, array $parsed): array
+    private function applyImport(int $websiteId, array $parsed, ?HtmlImportSeoDescriptions $htmlDescriptions = null): array
     {
         $pages = $parsed['pages'] ?? [];
         $unsupported = $parsed['unsupported'] ?? [];
@@ -650,7 +654,7 @@ class ImportService
                     'title' => $title,
                     'slug' => $slug === '//' ? '/' : $slug,
                     'seo_title' => $title,
-                    'seo_description' => 'Imported from a previous site export.',
+                    'seo_description' => $requiresEmptyDraft ? $htmlDescriptions?->forRoute($slug === '//' ? '/' : $slug) : 'Imported from a previous site export.',
                     'is_homepage' => $slug === '/' ? 1 : 0,
                 ]);
 
