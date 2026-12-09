@@ -122,35 +122,71 @@ class EmailService
             throw new RuntimeException('Mailbox passwords must be at least 10 characters long.');
         }
 
-        $service = $this->serviceContext($customerId, $serviceId);
-        $mailbox = $this->mailboxForService($serviceId, $mailboxId);
+        // Password hashing is deliberately outside the lock. The native
+        // authentication authority reads the primary database, not mailbox.json.
+        $hash = password_hash($password, PASSWORD_DEFAULT);
+        $pdo = $this->app->db()->pdo();
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if (!in_array($driver, ['mysql', 'sqlite'], true) || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
+            throw new RuntimeException('Mailbox password changes require transactional storage.');
+        }
+        if ($driver === 'mysql') {
+            $engines = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+                AND ENGINE = 'InnoDB' AND TABLE_NAME IN ('services','domains','mailboxes','service_events','audit_logs')");
+            if ($engines === false || (int) $engines->fetchColumn() !== 5) {
+                throw new RuntimeException('Mailbox password changes require transactional storage.');
+            }
+        }
+        if ($pdo->inTransaction() || !$pdo->beginTransaction()) {
+            throw new RuntimeException('Could not start a mailbox password change.');
+        }
+        try {
+            $lock = $driver === 'mysql' ? ' FOR UPDATE' : '';
+            $owner = $pdo->prepare("SELECT id FROM services
+                WHERE id=:service AND customer_id=:customer AND service_type='email_service'" . $lock);
+            $owner->execute(['service'=>$serviceId, 'customer'=>$customerId]);
+            if ($owner->fetchColumn() === false) {
+                throw new RuntimeException('Service not found.');
+            }
+            $lookup = $pdo->prepare("SELECT m.email_address, m.local_part, d.domain_name
+                FROM mailboxes m JOIN services s ON s.id=m.service_id
+                JOIN domains d ON d.id=m.domain_id AND d.customer_id=s.customer_id
+                    AND d.service_id=COALESCE(s.parent_service_id, s.id)
+                LEFT JOIN services p ON p.id=s.parent_service_id
+                WHERE m.id=:mailbox AND s.id=:service AND s.customer_id=:customer AND s.service_type='email_service'
+                  AND (s.parent_service_id IS NULL OR (p.customer_id=s.customer_id AND p.service_type='website_hosting'))
+                LIMIT 1" . $lock);
+            $lookup->execute(['mailbox'=>$mailboxId, 'service'=>$serviceId, 'customer'=>$customerId]);
+            $mailbox = $lookup->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($mailbox) || !is_string($mailbox['email_address'] ?? null)
+                || !is_string($mailbox['local_part'] ?? null) || !is_string($mailbox['domain_name'] ?? null)
+                || $mailbox['email_address'] !== $mailbox['local_part'] . '@' . $mailbox['domain_name']) {
+                throw new RuntimeException('Mailbox not found for this service.');
+            }
 
-        $statement = $this->app->db()->pdo()->prepare(
-            'UPDATE mailboxes
-             SET password_hash = :password_hash, updated_at = NOW()
-             WHERE id = :id'
-        );
-        $statement->execute([
-            'password_hash' => password_hash($password, PASSWORD_DEFAULT),
-            'id' => $mailboxId,
-        ]);
-
-        $this->persistMailboxState($mailboxId);
-
-        $event = $this->app->db()->pdo()->prepare(
-            'INSERT INTO service_events (service_id, event_type, message, created_at)
-             VALUES (:service_id, :event_type, :message, NOW())'
-        );
-        $event->execute([
-            'service_id' => $serviceId,
-            'event_type' => 'mailbox_password_updated',
-            'message' => 'Mailbox password updated for ' . $mailbox['email_address'],
-        ]);
-
-        $this->app->audit()->log($actorUserId, 'email.mailbox_password_updated', 'mailbox', $mailboxId, [
-            'service_id' => $serviceId,
-            'customer_id' => $service['customer_id'],
-        ]);
+            $save = $pdo->prepare('UPDATE mailboxes SET password_hash=:hash, updated_at=NOW() WHERE id=:mailbox AND service_id=:service');
+            $save->execute(['hash'=>$hash, 'mailbox'=>$mailboxId, 'service'=>$serviceId]);
+            if ($save->rowCount() !== 1) {
+                throw new RuntimeException('Mailbox not found for this service.');
+            }
+            $event = $pdo->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $serviceId,
+                'event_type' => 'mailbox_password_updated',
+                'message' => 'Mailbox password updated for ' . $mailbox['email_address'],
+            ]);
+            $this->app->audit()->log($actorUserId, 'email.mailbox_password_updated', 'mailbox', $mailboxId, [
+                'service_id' => $serviceId,
+                'customer_id' => $customerId,
+            ]);
+            $pdo->commit();
+        } catch (\Throwable $error) {
+            self::rollbackEmailMutation($pdo);
+            throw $error;
+        }
     }
 
     public function updateMailboxStatus(int $customerId, int $serviceId, int $mailboxId, string $status, ?int $actorUserId): void
@@ -391,7 +427,7 @@ class EmailService
                 'mail_forwarder', $forwarderId, ['service_id'=>$serviceId]);
             $pdo->commit();
         } catch (\Throwable $error) {
-            self::rollbackForwarderStatus($pdo);
+            self::rollbackEmailMutation($pdo);
             throw $error;
         }
     }
@@ -464,12 +500,12 @@ class EmailService
             }
             $pdo->commit();
         } catch (\Throwable $error) {
-            self::rollbackForwarderStatus($pdo);
+            self::rollbackEmailMutation($pdo);
             throw $error;
         }
     }
 
-    private static function rollbackForwarderStatus(PDO $pdo): void
+    private static function rollbackEmailMutation(PDO $pdo): void
     {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
