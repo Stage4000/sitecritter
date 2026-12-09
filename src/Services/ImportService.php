@@ -139,6 +139,10 @@ class ImportService
             throw new RuntimeException('Import job not found.');
         }
 
+        // The queue claim and cancellation compete on the same job row. This
+        // guard also prevents a stale/manual callback from reviving a cancellation.
+        if (($import['status'] ?? null) === 'cancelled') { return; }
+
         try {
             $service = $this->app->services()->forAdmin((int) $import['service_id']);
             if (!$service || !BuilderEnrollmentPolicy::allows($service)) {
