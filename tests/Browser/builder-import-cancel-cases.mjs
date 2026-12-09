@@ -124,3 +124,58 @@ if (process.env.SITECRITTER_MEDIA_MYSQL === '1') for (const first of ['worker', 
         assert.deepEqual(await pullState(control, record), after);
     });
 }
+
+test('Builder import labels supported HTML exports and refuses backup archives without touching drafts', {timeout: 40000}, async t => {
+    const {page, control, origin} = await environment(t, {
+        javaScriptEnabled: false, viewport: {width: 320, height: 760}, colorScheme: 'dark',
+    });
+    const archive = Buffer.from(await control({op: 'import-prepare-format'}), 'base64');
+    const snapshot = () => control({op: 'import-format-state'});
+    const before = await snapshot();
+    assert.equal(before.imports.length, 0);
+    assert.ok(before.pages.length > 0 && before.revisions.length > 0);
+    const openTools = async () => {
+        const tools = page.getByText('Site tools: settings, media and starters', {exact: true});
+        await tools.focus();
+        await tools.press('Enter');
+    };
+    const file = page.getByLabel('Upload site export');
+    assert.equal((await page.goto(origin + builder)).status(), 200);
+    await openTools();
+    for (const needle of [/index\.html or index\.htm/, /empty, unpublished Builder site/, /Site\.pro Backup\/Restore archives are not HTML exports/, /\.sitecritter project files need a separate importer/]) {
+        assert.match(await page.locator('#builder-import-file-help').innerText(), needle);
+    }
+    assert.equal(await file.getAttribute('aria-describedby'), 'builder-import-file-help');
+    await fits(page);
+    const submit = async (name, mimeType) => {
+        await file.setInputFiles({name, mimeType, buffer: archive});
+        const button = page.getByRole('button', {name: 'Queue import', exact: true});
+        await button.focus();
+        assert.equal(await button.evaluate(x => document.activeElement === x), true);
+        const [response] = await Promise.all([
+            page.waitForResponse(r => new URL(r.url()).pathname === builder + '/imports' && r.request().method() === 'POST'),
+            button.press('Enter'),
+        ]);
+        assert.equal(response.status(), 302);
+        await page.waitForLoadState();
+    };
+    await submit('synthetic-project.sitecritter', 'application/zip');
+    await page.getByText('This form cannot import editable .sitecritter project files. They need a separate importer.', {exact: false}).waitFor();
+    assert.deepEqual(await snapshot(), before);
+    await openTools();
+    await submit('synthetic-vendor-backup.zip', 'application/zip');
+    const queued = await snapshot();
+    assert.equal(queued.imports.length, 1);
+    assert.equal(queued.imports[0].status, 'queued');
+    assert.match(await control({op: 'import-process-format'}), /No importable pages were found.*index\.html or index\.htm.*Site\.pro Backup\/Restore/);
+    await page.reload();
+    await openTools();
+    await page.getByText('No importable pages were found in this ZIP.', {exact: false}).waitFor();
+    const after = await snapshot();
+    assert.equal(after.imports[0].status, 'failed');
+    assert.equal(Number(after.imports[0].imported_pages), 0);
+    assert.deepEqual(after.pages, before.pages);
+    assert.deepEqual(after.revisions, before.revisions);
+    assert.deepEqual(after.sites, before.sites);
+    await fits(page);
+});

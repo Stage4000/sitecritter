@@ -32,8 +32,12 @@ class ImportService
         $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
         $allowed = ['json', 'html', 'htm', 'zip'];
 
+        if ($extension === 'sitecritter') {
+            throw new RuntimeException('This form cannot import editable .sitecritter project files. They need a separate importer.');
+        }
+
         if (!in_array($extension, $allowed, true)) {
-            throw new RuntimeException('Supported import formats are JSON, HTML, and ZIP.');
+            throw new RuntimeException('This uploader accepts compatible Builder JSON, single HTML files, and ZIP exports.');
         }
 
         if ($tmpName === '' || !is_file($tmpName)) {
@@ -476,7 +480,7 @@ class ImportService
         }
 
         if (!$pages) {
-            throw new RuntimeException('No importable pages were found inside the ZIP archive.');
+            throw new RuntimeException('No importable pages were found in this ZIP. Use an HTML export containing index.html or index.htm, or compatible Builder JSON. Site.pro Backup/Restore archives are not HTML exports.');
         }
 
         $pages = $routes === [] ? $this->deduplicatePages($pages) : $pages;

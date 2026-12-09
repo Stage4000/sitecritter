@@ -411,7 +411,11 @@
                         <div class="mb-3">
                             <label class="form-label" for="builder-import-file">Upload site export</label>
                             <input class="form-control" id="builder-import-file" type="file" name="import_file" accept=".json,.html,.htm,.zip" required aria-describedby="builder-import-file-help">
-                            <div class="form-text" id="builder-import-file-help">Accepts JSON, HTML, or ZIP. Upload an HTML ZIP with index.html for an empty, unpublished Builder website. Page text and nested routes become editable drafts; re-create navigation and other site features before publishing. JSON and single HTML files are also supported and can replace existing Builder drafts.</div>
+                            <div class="form-text" id="builder-import-file-help">
+                                <p class="mb-2"><strong>HTML ZIP:</strong> Export the site's HTML with <code class="text-body">index.html</code> or <code class="text-body">index.htm</code> at the top level or inside one shared export folder. Use an empty, unpublished Builder site. Page text and nested URLs become drafts; review links and re-create unsupported features before publishing.</p>
+                                <p class="mb-2"><strong>Other supported files:</strong> Compatible Builder JSON (alone or in a ZIP) and single HTML files can replace existing Builder drafts.</p>
+                                <p class="mb-0"><strong>Not accepted here:</strong> Site.pro Backup/Restore archives are not HTML exports. Use an HTML export, or ask support about migration if you only have a backup. Editable <code class="text-body">.sitecritter</code> project files need a separate importer.</p>
+                            </div>
                         </div>
                         <button class="btn btn-outline-primary" type="submit">Queue import</button>
                     </form>

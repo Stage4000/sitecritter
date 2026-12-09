@@ -115,7 +115,7 @@ final class WebsiteMediaFixture
             'name' => 'SiteCritter media fixture', 'url' => $origin,
             'db' => $db,
             'paths' => ['root' => dirname(__DIR__, 2), 'views' => dirname(__DIR__, 2) . '/views',
-                'uploads' => $root . '/uploads', 'storage' => $root . '/state'],
+                'uploads' => $root . '/uploads', 'imports' => $root . '/imports', 'storage' => $root . '/state'],
             'forms_delivery' => ['enabled' => false],
         ], $root);
     }
