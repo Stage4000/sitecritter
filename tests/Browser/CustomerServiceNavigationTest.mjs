@@ -1320,6 +1320,20 @@ test('review saved invoice charges and return to the exact invoice without JavaS
 });
 
 
+test('a saved invoice total stays unchanged when recorded charges differ by a cent',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
+    await page.goto(origin+'/billing/invoices/130?invoice_fixture=difference');
+    const amount=page.getByRole('region',{name:'Saved invoice',exact:true});
+    const charges=page.getByRole('region',{name:'Saved charges',exact:true});
+    assert.match(await amount.innerText(),/Invoice total\s+19.00 USD/);
+    assert.match(await charges.innerText(),/Saved charges add up to 18.99 USD/);
+    assert.match(await charges.innerText(),/0.01 USD less than the saved invoice total/);
+    assert.equal(await page.locator('main form').count(),0);
+    await fits(page);
+    await follow(page,page.getByRole('link',{name:'Back to this invoice on the dashboard'}),origin+'/dashboard?invoice_search=%23130#invoice-130');
+    assert.equal(await page.locator('#invoice-130').count(),1);
+});
+
 for(const [maintenance,heading] of [
     ['upcoming','Planned maintenance'], ['active','Scheduled maintenance window now'], ['expired',null],
 ])test('panel maintenance '+maintenance+' leaves the mobile workspace usable without JavaScript',async t=>{

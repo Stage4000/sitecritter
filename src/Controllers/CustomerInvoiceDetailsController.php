@@ -79,12 +79,49 @@ final class CustomerInvoiceDetailsController
                 'paidAt'=>$header['paid_at'] ?? '',
                 'lines'=>$lines,
                 'linesLimited'=>$limited,
+                'recordedDifference'=>self::recordedDifference((string) $header['total_amount'], $lines),
                 'renewalService'=>$header['status'] === 'paid' && $header['order_type'] === 'renewal'
                     ? $this->paidRenewalService($invoice, $customer) : null,
             ])->withHeaders(self::HEADERS);
         } catch (Throwable) {
             return new Response('Invoice details are temporarily unavailable. Return to the dashboard and try again.', 503, self::HEADERS);
         }
+    }
+
+    /**
+     * Compare only the exact saved decimal values. A difference is not a tax,
+     * discount or new amount due: the recorded invoice total remains authoritative.
+     *
+     * @param list<array{description:string,amount:string}> $lines
+     * @return array{state:'different',sum:string,difference:string,direction:'less'|'more'}|array{state:'unavailable'}|null
+     */
+    private static function recordedDifference(string $total, array $lines): ?array
+    {
+        if ($lines === []) { return null; }
+        $recorded = self::minorUnits($total);
+        if ($recorded === null) { return ['state'=>'unavailable']; }
+        $sum = 0;
+        foreach ($lines as $line) {
+            $amount = self::minorUnits($line['amount']);
+            if ($amount === null) { return ['state'=>'unavailable']; }
+            $sum += $amount;
+        }
+        if ($sum === $recorded) { return null; }
+        return ['state'=>'different','sum'=>self::decimal($sum),'difference'=>self::decimal(abs($sum - $recorded)),
+            'direction'=>$sum < $recorded ? 'less' : 'more'];
+    }
+
+    private static function minorUnits(string $value): ?int
+    {
+        if (preg_match('/\A(-?)([0-9]{1,8})(?:\.([0-9]{1,2}))?\z/D', $value, $parts) !== 1) { return null; }
+        $amount = (int)$parts[2] * 100 + (int)str_pad($parts[3] ?? '', 2, '0');
+        return $parts[1] === '-' ? -$amount : $amount;
+    }
+
+    private static function decimal(int $minor): string
+    {
+        $absolute = abs($minor);
+        return ($minor < 0 ? '-' : '') . sprintf('%d.%02d', intdiv($absolute, 100), $absolute % 100);
     }
 
     /** @return array{id:int,status:string,billing:string}|null */

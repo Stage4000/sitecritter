@@ -74,6 +74,24 @@ return [
             foreach (['Invoice #201','37.19 CAD','Website hosting &lt;North&gt;','Email hosting (2 inboxes)','12.19 CAD','Unpaid','invoice_search=%23201#invoice-201'] as $expected) {
                 test_assert_true(str_contains($body, $expected));
             }
+            test_assert_true(!str_contains($body, 'Saved charges add up to'));
+            foreach ([
+                ['12.18','37.18 CAD','0.01 CAD less'],
+                ['12.20','37.20 CAD','0.01 CAD more'],
+                ['-2.15','22.85 CAD','14.34 CAD less'],
+            ] as [$amount,$sum,$difference]) {
+                $pdo->prepare('UPDATE invoice_items SET amount=? WHERE id=2')->execute([$amount]);
+                [,,$changed]=$send('/billing/invoices/201');
+                test_assert_true(str_contains($changed,'Saved charges add up to '.$sum.'.'));
+                test_assert_true(str_contains($changed,$difference.' than the saved invoice total'));
+                test_assert_true(str_contains($changed,'Invoice total</dt><dd>37.19 CAD'));
+                test_assert_true(!str_contains($changed,'<form'));
+            }
+            $pdo->exec("UPDATE invoice_items SET amount='12.191' WHERE id=2");
+            [,,$unavailable]=$send('/billing/invoices/201');
+            test_assert_true(str_contains($unavailable,'Some saved amounts could not be compared.'));
+            test_assert_true(!str_contains($unavailable,'Saved charges add up to'));
+            $pdo->exec("UPDATE invoice_items SET amount='12.19' WHERE id=2");
             test_assert_true(!str_contains($body, 'Private invoice line'));
             test_assert_true(!str_contains($body, '<form'));
             foreach (['202','203','bad','9999'] as $id) {

@@ -57,6 +57,13 @@ $statusLabel = match ($invoiceStatus) {
                     </li>
                 <?php endforeach; ?>
             </ul>
+            <?php if (($recordedDifference['state'] ?? null) === 'different'): ?>
+                <p class="small mt-3 mb-0"><strong>Saved charges add up to <?= e($recordedDifference['sum'] . ' ' . $currency) ?>.</strong>
+                    That is <?= e($recordedDifference['difference'] . ' ' . $currency) ?> <?= e($recordedDifference['direction']) ?> than the saved invoice total.
+                    The saved invoice total above has not changed. Contact support with invoice #<?= (int) $invoiceNumber ?> if you need a breakdown.</p>
+            <?php elseif (($recordedDifference['state'] ?? null) === 'unavailable'): ?>
+                <p class="small mt-3 mb-0">Some saved amounts could not be compared. The saved invoice total above has not changed.</p>
+            <?php endif; ?>
         <?php endif; ?>
     </section>
 </div>
