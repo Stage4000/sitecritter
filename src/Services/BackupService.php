@@ -422,6 +422,7 @@ class BackupService
     }
 
     /**
+     * @psalm-api Called by the scheduled backup worker.
      * @param array<mixed> $job
      */
     public function handleDailySweep(array $job): void
@@ -430,40 +431,34 @@ class BackupService
             return;
         }
 
-        $services = $this->app->db()->pdo()->query(
-            "SELECT id
-             FROM services
-             WHERE status = 'active'
-             ORDER BY id ASC"
-        );
-
+        $pdo = $this->app->db()->pdo();
+        $services = $pdo->query("SELECT id FROM services WHERE status = 'active' ORDER BY id ASC");
         if (!$services) {
-            return;
+            throw new RuntimeException('Daily backup candidates are unavailable.');
         }
 
-        foreach ($services->fetchAll(PDO::FETCH_ASSOC) as $service) {
-            $serviceId = (int) ($service['id'] ?? 0);
-
-            if ($serviceId < 1 || $this->hasDailyBackupForToday($serviceId)) {
+        foreach ($services->fetchAll(PDO::FETCH_COLUMN) as $candidate) {
+            $serviceId = CustomerSupportGrants::id($candidate);
+            if ($serviceId === null) {
                 continue;
             }
-
-            $insert = $this->app->db()->pdo()->prepare(
-                'INSERT INTO backups (service_id, backup_type, status, created_at)
-                 VALUES (:service_id, :backup_type, :status, NOW())'
-            );
-            $insert->execute([
-                'service_id' => $serviceId,
-                'backup_type' => 'daily',
-                'status' => 'queued',
-            ]);
-
-            $backupId = (int) $this->app->db()->pdo()->lastInsertId();
-
-            $this->app->queue()->dispatch('backup.create', [
-                'service_id' => $serviceId,
-                'backup_id' => $backupId,
-            ], null);
+            ManualBackupTransaction::runDaily($pdo, function () use ($pdo, $serviceId): void {
+                ServiceLifecycleTransaction::run($pdo, $serviceId, function (array $service) use ($pdo, $serviceId): void {
+                    if (($service['status'] ?? null) !== 'active' || $this->hasDailyBackupForToday($pdo, $serviceId)) {
+                        return;
+                    }
+                    $insert = $pdo->prepare("INSERT INTO backups (service_id, backup_type, status, created_at)
+                        VALUES (?, 'daily', 'queued', NOW())");
+                    $insert->execute([$serviceId]);
+                    $backupId = (int) $pdo->lastInsertId();
+                    if ($backupId < 1 || $this->app->queue()->dispatch('backup.create', [
+                        'service_id' => $serviceId,
+                        'backup_id' => $backupId,
+                    ], null) < 1) {
+                        throw new RuntimeException('Daily backup could not be queued.');
+                    }
+                }, true);
+            });
         }
     }
 
@@ -1219,19 +1214,20 @@ class BackupService
         $statement->execute(['id' => $restoreId]);
         $restore = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return $restore ?: null;
+        return $restore !== false ? $restore : null;
     }
 
-    private function hasDailyBackupForToday(int $serviceId): bool
+    private function hasDailyBackupForToday(PDO $pdo, int $serviceId): bool
     {
-        $statement = $this->app->db()->pdo()->prepare(
+        $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        $today = $mysql ? 'CURDATE()' : "DATE('now')";
+        $statement = $pdo->prepare(
             "SELECT id
              FROM backups
              WHERE service_id = :service_id
                AND backup_type = 'daily'
                AND status IN ('queued', 'running', 'completed')
-               AND DATE(created_at) = CURDATE()
-             LIMIT 1"
+               AND DATE(created_at) = " . $today . ' LIMIT 1' . ($mysql ? ' FOR UPDATE' : '')
         );
         $statement->execute(['service_id' => $serviceId]);
 
