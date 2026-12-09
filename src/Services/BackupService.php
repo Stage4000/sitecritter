@@ -422,6 +422,7 @@ class BackupService
     }
 
     /**
+     * @psalm-api Called by the scheduled backup worker.
      * @param array<mixed> $job
      */
     public function handleDailySweep(array $job): void
