@@ -509,6 +509,7 @@ class Application
             \App\Controllers\BlogReleaseController::class => new \App\Controllers\BlogReleaseController($this),
             \App\Controllers\BlogTopicsController::class => new \App\Controllers\BlogTopicsController($this),
             \App\Controllers\BlogController::class => new \App\Controllers\BlogController($this),
+            \App\Controllers\BlogDraftSourceImportController::class => new \App\Controllers\BlogDraftSourceImportController($this),
             \App\Controllers\BlogPlannerController::class => new \App\Controllers\BlogPlannerController($this),
             \App\Controllers\ForumController::class => new \App\Controllers\ForumController($this),
             \App\Controllers\ForumPublicationController::class => new \App\Controllers\ForumPublicationController($this),

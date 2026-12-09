@@ -11,6 +11,15 @@ $savedTopic = $article['content']['category'] ?? '';
 <script src="/assets/article-text-limits.js?v=article-text-limits-1" defer></script>
 <p><a class="site-link" href="<?= e($articleListReturnPath ?? $base) ?>">Back to saved drafts</a></p>
 <p><strong>Private draft — not published.</strong><?php if(!$recoveryRequired): ?> Saving here does not change your live website.<?php endif; ?></p>
+<?php if (!empty($articleSourcePreview)): ?>
+<div class="article-notice">
+    <strong>Unsaved import from a SiteCritter article source.</strong>
+    Review the text, destination web address and search details. Choose Save draft to create a separate private article. No existing article or live page was changed.
+    <?php if (($articleSourcePhotosOmitted ?? 0) > 0): ?>
+    <p>Photos and their descriptions were omitted (<?= (int) $articleSourcePhotosOmitted ?>). Choose replacement photos from this website’s Media library if needed.</p>
+    <?php endif; ?>
+</div>
+<?php endif; ?>
 <?php if (isset($draftCopySource)): ?>
 <div class="article-notice"><strong>Unsaved copy of saved version <?= (int)$draftCopySource['revision'] ?>: <?= e($draftCopySource['title']) ?>.</strong>
 Review the copied text, title, web address and search details, then choose Save draft to create a separate article. Your original draft, time plans and published articles stay unchanged.

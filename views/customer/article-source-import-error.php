@@ -1,0 +1,6 @@
+<div class="site-workspace">
+    <h1>Open an article source</h1>
+    <p role="alert"><?= e($notice) ?> Nothing was saved or published.</p>
+    <p><a class="site-link" href="/services/<?= (int) $serviceId ?>/articles">Back to saved drafts</a></p>
+    <?php require __DIR__ . '/partials/article-source-import-form.php'; ?>
+</div>
