@@ -187,9 +187,15 @@ final class Desk
             // CAS serializes message/status writers. A conflict is retryable with the SAME client ID.
             // A fresh visitor reply needs attention now, even while the ticket
             // was pending. Earlier retries return above without reopening it.
-            $reopen = !$internal && ($c['status'] === 'resolved'
-                || ($c['status'] === 'pending' && $actor->kind === 'visitor'));
-            $status = $reopen ? 'open' : $c['status'];
+            $currentStatus = match ($c['status'] ?? null) {
+                'open' => 'open',
+                'pending' => 'pending',
+                'resolved' => 'resolved',
+                default => throw new SupportError('Ticket status unavailable.', 409),
+            };
+            $reopen = !$internal && ($currentStatus === 'resolved'
+                || ($currentStatus === 'pending' && $actor->kind === 'visitor'));
+            $status = $reopen ? 'open' : $currentStatus;
             $this->cas($c,['status'=>$status,'assigned_user_id'=>$c['assigned_user_id']]);
             $message = $this->insertMessage($workspace,$id,$actor,$clientId,$visibility,$body,(int)$c['version']+1);
             return ['message_id'=>$message,'duplicate'=>false];
