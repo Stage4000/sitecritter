@@ -234,6 +234,32 @@ test('Builder stale revision pauses without adopting the peer revision or replay
     assert.equal(lastSave(responses).state.page.title, 'Peer saved title'); assert.notEqual(String(peer.state.page.current_revision_id), old);
     await title(page).press('Control+s'); assert.equal(posts.length, 1); assert.equal(await title(page).inputValue(), 'Keep my stale draft');
 });
+test('Builder restores a historical design through the real no-JS keyboard form at 320px', async t => {
+    const { page, fixture, posts, responses } = await environment(t, { width: 320, javascript: false });
+    const opened = responses.find(r => r.requestMethod === 'GET' && r.state.page.title === 'Contact');
+    const baselineContent = JSON.parse(opened.state.page.content_json);
+    const originalRevision = String(opened.state.page.current_revision_id);
+    const changed = await fixture({ control: 'peer' });
+    const expectedRevision = String(changed.state.page.current_revision_id);
+    await page.reload();
+    assert.equal(await title(page).inputValue(), 'Peer saved title');
+    const restore = page.getByRole('button', { name: 'Restore revision 1 as draft', exact: true });
+    await restore.press('Enter');
+    await page.waitForFunction(old => {
+        const value = document.querySelector('[name=access_revision]')?.value;
+        return value && value !== old;
+    }, expectedRevision);
+    assert.match(page.url(), /#builder-revision-history$/);
+    assert.equal(posts.length, 1);
+    assert.equal(posts[0].source_revision, originalRevision);
+    assert.equal(posts[0].expected_revision, expectedRevision);
+    assert.equal(posts[0].title, undefined, 'Only the restore form is submitted');
+    const receipt = lastSave(responses);
+    assert.equal(receipt.state.page.title, 'Peer saved title');
+    assert.equal(receipt.state.revisions, changed.state.revisions + 1);
+    assert.deepEqual(JSON.parse(receipt.state.page.content_json).sections, baselineContent.sections);
+    assert.notEqual(String(receipt.state.page.current_revision_id), originalRevision);
+});
 test('Builder late failure keeps edits and permits comparison in a separate fresh tab', async t => {
     const { page, fixture, posts } = await environment(t); const old = await version(page).inputValue();
     await fixture({ control: 'fail-audit' }); await title(page).fill('Keep unconfirmed typing'); await save(page); await waitPaused(page);

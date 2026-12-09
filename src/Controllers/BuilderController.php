@@ -220,6 +220,49 @@ class BuilderController
         return $this->savePageSubmission($request, 'edit');
     }
 
+    /** @psalm-api POST route for restoring an earlier saved Builder design. */
+    public function restoreRevision(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+        $serviceId = (int) $request->route('id');
+        $pageId = (int) $request->route('pageId');
+        $destination = '/services/' . $serviceId . '/builder/pages/' . $pageId . '#builder-revision-history';
+        $csrf = $request->bodyInput('_csrf');
+        if (!is_string($csrf) || !\App\Support\CsrfToken::verify($csrf)) {
+            \App\Support\FlashMessages::add('danger', 'Your session expired. Reload the editor before restoring a saved design.');
+            return $this->app->redirect($destination);
+        }
+        $source = self::revisionId($request->bodyInput('source_revision'));
+        $current = self::revisionId($request->bodyInput('expected_revision'));
+        if ($source === null || $current === null) {
+            \App\Support\FlashMessages::add('danger', 'Choose an earlier saved page revision.');
+            return $this->app->redirect($destination);
+        }
+
+        try {
+            $this->app->builder()->restoreDraftDesign((int) $user['customer_id'], $serviceId, $pageId, $source, $current, $this->editorActor($user));
+            \App\Support\FlashMessages::add('success', 'Earlier design restored as a new draft. The published site did not change.');
+        } catch (BuilderPageValidationException $error) {
+            \App\Support\FlashMessages::add('danger', $error->errors['revision'] ?? 'That saved design could not be restored.');
+        } catch (RuntimeException) {
+            \App\Support\FlashMessages::add('danger', 'Restoring could not be confirmed. Reopen this page and check the saved history before trying again.');
+        }
+
+        return $this->app->redirect($destination);
+    }
+
+    private static function revisionId(mixed $value): ?int
+    {
+        if (!is_string($value) || preg_match('/\A[1-9][0-9]{0,18}\z/D', $value) !== 1) {
+            return null;
+        }
+        $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        return is_int($id) ? $id : null;
+    }
+
     private function savePageSubmission(Request $request, string $mode): Response
     {
         $accept = $request->header('Accept');
@@ -614,7 +657,7 @@ class BuilderController
     }
 
     /**
-     * @return array<mixed>
+     * @return array<mixed>|Response
      */
     private function requireCustomer(): array|Response
     {

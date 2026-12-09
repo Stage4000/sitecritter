@@ -34,6 +34,8 @@ if (($argv[1] ?? '') === '--draft-race-worker') {
     try {
         if ($action === 'create') {
             $app->builder()->createPage(1, 10, $input, null);
+        } elseif ($action === 'restore') {
+            $app->builder()->restoreDraftDesign(1, 10, (int) $page, (int) $slug, (int) $version, 1);
         } else {
             $receipt = $app->builder()->saveDraft(1, 10, (int) $page, $input, null);
             test_assert_same('10', $receipt['service_id']); test_assert_same($page, $receipt['page_id']);
@@ -217,6 +219,18 @@ try {
     ]));
     test_assert_same(array_map(static fn (int $count): int => $count + 1, $before), $draftWrites());
     echo "[PASS] Concurrent edits with the same revision record exactly one save\n"; $passed++;
+
+    $pdo->exec("INSERT INTO users (id, customer_id, name, email, password_hash, created_at, updated_at)
+        VALUES (1, 1, 'Synthetic draft author', 'author@example.invalid', 'fixture', NOW(), NOW())");
+    $older = (string) $pdo->query('SELECT MIN(id) FROM website_page_revisions WHERE page_id = ' . $page)->fetchColumn();
+    $version = (string) $pdo->query('SELECT current_revision_id FROM website_pages WHERE id = ' . $page)->fetchColumn();
+    $before = $draftWrites();
+    $request = ['restore', (string) $page, $version, $older];
+    test_assert_same(['conflict:revision', 'saved'], run_builder_draft_race($pdo, $server, $database, [$request, $request]));
+    test_assert_same(array_map(static fn (int $count): int => $count + 1, $before), $draftWrites());
+    test_assert_same($pdo->query('SELECT content_json FROM website_page_revisions WHERE id = ' . $older)->fetchColumn(),
+        $pdo->query('SELECT r.content_json FROM website_pages p JOIN website_page_revisions r ON r.id = p.current_revision_id WHERE p.id = ' . $page)->fetchColumn());
+    echo "[PASS] Two simultaneous draft restores append exactly one new design revision and one audit record\n"; $passed++;
 
     $pdo->exec("DELETE FROM service_events; DELETE FROM audit_logs");
 
