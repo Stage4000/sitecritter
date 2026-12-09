@@ -446,13 +446,36 @@ try {
     }
     echo "[PASS] Foreign service or subscription and duplicate order links cannot publish payment or reactivation\n";
 
+    $service = settlement_suspended_service($pdo);
+    $guardedInvoice = settlement_renewal($pdo, $service, 1);
+    $noSigning = new \App\Services\BillingService($app,
+        new \App\Services\StripeService('synthetic-key', '', static function (): never {
+            throw new LogicException('Checkout contacted a provider without a signing secret.');
+        }));
+    test_assert_same(false, $noSigning->stripeCheckoutEnabled());
+    test_assert_throws(static fn () => $noSigning->startStripeCheckoutForCustomer(1,$guardedInvoice,null),
+        RuntimeException::class, 'No new payment was started');
+    test_assert_same('overdue', $pdo->query("SELECT status FROM invoices WHERE id=$guardedInvoice")->fetchColumn());
+    test_assert_same(0,(int) $pdo->query("SELECT COUNT(*) FROM invoice_stripe_checkout_attempts WHERE invoice_id=$guardedInvoice")->fetchColumn());
+    test_assert_same(0,(int) $pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$guardedInvoice")->fetchColumn());
+    test_assert_same([],settlement_reactivation_jobs($pdo,$service));
+    // This application has a signing secret but no outbound key. An older valid paid session
+    // must still be able to settle, even though we cannot start another Checkout.
+    test_assert_same(false,$app->billing()->stripeCheckoutEnabled());
+    settlement_deliver($app,$guardedInvoice,1);
+    settlement_deliver($app,$guardedInvoice,1);
+    test_assert_same('paid',$pdo->query("SELECT status FROM invoices WHERE id=$guardedInvoice")->fetchColumn());
+    test_assert_same(1,(int) $pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$guardedInvoice")->fetchColumn());
+    test_assert_count(1,settlement_reactivation_jobs($pdo,$service));
+    echo "[PASS] Missing signing secret blocks Checkout; signed in-flight payment still settles once without an outbound key\n";
+
     foreach ([['0.01', 1], ['19.99', 1999], ['999999.99', 99_999_999]] as [$decimal, $cents]) {
         $service = settlement_suspended_service($pdo);
         $renewal = settlement_renewal($pdo, $service, 1);
         $pdo->exec("UPDATE invoices SET total_amount=$decimal WHERE id=$renewal;
             UPDATE orders SET total_amount=$decimal WHERE id=(SELECT order_id FROM invoices WHERE id=$renewal)");
         $requests = []; $keys = []; $fail = true;
-        $stripe = new App\Services\StripeService('synthetic-key', '', static function(string $method, string $url, array $headers, string $body) use (&$requests, &$keys, &$fail, $renewal): array {
+        $stripe = new App\Services\StripeService('synthetic-key', 'whsec_synthetic_billing_fixture', static function(string $method, string $url, array $headers, string $body) use (&$requests, &$keys, &$fail, $renewal): array {
             parse_str($body, $request); $requests[] = $request;
             $keys[] = array_values(array_filter($headers, static fn (string $header): bool=>str_starts_with($header,'Idempotency-Key: ')));
             return $fail ? ['status' => 503, 'body' => '{"error":{"message":"Synthetic checkout failure"}}']
@@ -485,7 +508,7 @@ try {
     $loseFirstResponse = true;
     $states = [];
     $wrongCustomer = false;
-    $provider = new App\Services\StripeService('synthetic-key','',static function (string $method,string $url,array $headers,string $body)
+    $provider = new App\Services\StripeService('synthetic-key','whsec_synthetic_billing_fixture',static function (string $method,string $url,array $headers,string $body)
         use ($checkoutInvoice,&$seen,&$post,&$states,&$loseFirstResponse,&$wrongCustomer): array {
         if ($method === 'GET') {
             $id = basename($url);
@@ -553,7 +576,7 @@ try {
     $parallel = null;
     $interleave = true;
     $parallelKeys = [];
-    $parallelStripe = new App\Services\StripeService('synthetic-key','',static function(string $method,string $url,array $headers)
+    $parallelStripe = new App\Services\StripeService('synthetic-key','whsec_synthetic_billing_fixture',static function(string $method,string $url,array $headers)
         use (&$parallel,&$interleave,&$parallelKeys,$parallelInvoice): array {
         test_assert_same('POST',$method);
         $parallelKeys[] = array_values(array_filter($headers,static fn(string $header):bool=>str_starts_with($header,'Idempotency-Key: ')))[0] ?? '';
@@ -586,7 +609,7 @@ try {
             $pdo->exec("UPDATE invoices SET total_amount=$decimal WHERE id=$renewal; UPDATE orders SET total_amount=$decimal WHERE id=$order");
         }
         $requests = 0;
-        $stripe = new App\Services\StripeService('synthetic-key', '', static function() use (&$requests): array { $requests++; throw new RuntimeException('Unexpected synthetic request'); });
+        $stripe = new App\Services\StripeService('synthetic-key', 'whsec_synthetic_billing_fixture', static function() use (&$requests): array { $requests++; throw new RuntimeException('Unexpected synthetic request'); });
         $billing = new App\Services\BillingService($app, $stripe);
         test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, $renewal, null), RuntimeException::class);
         test_assert_same(0, $requests);
@@ -608,7 +631,7 @@ try {
         }
         $pdo->exec("UPDATE subscriptions SET currency='EUR' WHERE service_id=$service");
         $requests = 0;
-        $stripe = new App\Services\StripeService('synthetic-key', '', static function() use (&$requests): array { $requests++; throw new RuntimeException('Unexpected synthetic request'); });
+        $stripe = new App\Services\StripeService('synthetic-key', 'whsec_synthetic_billing_fixture', static function() use (&$requests): array { $requests++; throw new RuntimeException('Unexpected synthetic request'); });
         $billing = new App\Services\BillingService($app, $stripe);
         test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, $renewal, null), RuntimeException::class, 'USD');
         test_assert_same(0, $requests);

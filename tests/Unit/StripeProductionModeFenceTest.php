@@ -64,7 +64,7 @@ return [
                 $contacts++;
                 throw new LogicException('Synthetic checkout gate must not contact Stripe.');
             };
-            $billing = new BillingService($app, new StripeService($prefix . 'SyntheticModeFixture', '', $transport));
+            $billing = new BillingService($app, new StripeService($prefix . 'SyntheticModeFixture', 'whsec_mode_fixture', $transport));
             test_assert_same($expected, $billing->stripeCheckoutEnabled());
             if (!$expected) {
                 test_assert_throws(static fn () => $billing->startStripeCheckoutForCustomer(1,1,null),
@@ -72,5 +72,20 @@ return [
             }
         }
         test_assert_same(0,$contacts);
+    },
+    'A mode-correct API key without a signing secret cannot enter billing Checkout' => static function (): void {
+        foreach ([
+            ['https://panel.fixture.invalid','production','sk_live_'],
+            ['https://test.sitecritter.com','production','rk_test_'],
+            ['https://panel.fixture.invalid','local','sk_test_'],
+        ] as [$url,$env,$prefix]) {
+            // No database is configured: reaching invoice lookup would fail for the wrong reason.
+            $app = new Application(['env'=>$env,'url'=>$url]);
+            $transport = static function (): never { throw new LogicException('No provider request permitted.'); };
+            $billing = new BillingService($app, new StripeService($prefix . 'SyntheticModeFixture', '', $transport));
+            test_assert_same(false, $billing->stripeCheckoutEnabled());
+            test_assert_throws(static fn () => $billing->startStripeCheckoutForCustomer(1,1,null),
+                RuntimeException::class, 'No new payment was started');
+        }
     },
 ];

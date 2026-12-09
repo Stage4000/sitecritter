@@ -310,7 +310,9 @@ class BillingService
 
     public function stripeCheckoutEnabled(): bool
     {
-        return $this->stripe()->isCheckoutConfigured($this->expectedStripeLiveMode());
+        $stripe = $this->stripe();
+
+        return $stripe->isWebhookConfigured() && $stripe->isCheckoutConfigured($this->expectedStripeLiveMode());
     }
 
     /** @psalm-api Called by the authorized customer Checkout route. */
@@ -320,6 +322,11 @@ class BillingService
 
         if (!$stripe->isCheckoutConfigured($this->expectedStripeLiveMode())) {
             throw new RuntimeException('Stripe checkout is not configured.');
+        }
+
+        // There is no trusted fallback to settle a payment from the browser return.
+        if (!$stripe->isWebhookConfigured()) {
+            throw new RuntimeException('Online payment is temporarily unavailable. No new payment was started.');
         }
 
         $invoiceStatement = $this->app->db()->pdo()->prepare(
