@@ -128,6 +128,17 @@ try {
     test_assert_throws(fn()=>$service()->createMember(1,10,1,'Changed duplicate name',$directory['siteToken'],$operation),DomainException::class);
     $pass('durable member creation returns the actual inserted ID before audit and preserves duplicate-name and exact retry identity');
 
+    $exactBefore=$fixture->state();
+    $otherId=$second['receipt']['memberId'];
+    test_assert_same([$id],array_column($service()->directory(1,10,1,['search'=>'#'.$id,'state'=>'active'])['members'],'id'));
+    test_assert_same([$otherId],array_column($service()->directory(1,10,1,['search'=>' #'.$otherId.' ','state'=>'all'])['members'],'id'));
+    test_assert_same([], $service()->directory(1,10,1,['search'=>'#'.$id,'state'=>'removed'])['members']);
+    test_assert_same([], $service()->directory(1,10,1,['search'=>'#'.$id],$id)['members']);
+    test_assert_same([], $service()->directory(1,10,1,['search'=>'#'.str_repeat('9',40)])['members']);
+    test_assert_throws(fn()=>$service()->directory(2,10,1,['search'=>'#'.$id]),DomainException::class);
+    test_assert_same($exactBefore,$fixture->state());
+    $pass('exact same-site member references disambiguate identical names and retain saved status, cursor and ownership boundaries');
+
     $db->exec("INSERT INTO services(id,customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at) VALUES(13,1,1,'Initially empty portal','website_hosting','active','paid',NOW(),NOW());INSERT INTO websites(id,service_id,name,theme_json,site_path,builder_enrolled,created_at,updated_at) VALUES(23,13,'Empty portal fixture','{}','fixture-only',1,NOW(),NOW())");
     $context=$service()->directory(1,13,1);test_assert_same(null,$context['portalKey']);$operation=paid_member_native_key();
     $input=['action'=>'create','now'=>$now,'service'=>13,'name'=>'Same portal creation','siteToken'=>$context['siteToken'],'operation'=>$operation];
