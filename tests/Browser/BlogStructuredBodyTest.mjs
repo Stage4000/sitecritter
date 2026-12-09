@@ -54,11 +54,14 @@ async function environment(t, width, js = true, theme = 'light') {
     const page = await context.newPage(); page.setDefaultTimeout(5000);
     return { page, context, fixture, requests };
 }
-async function keyboard(page, target, activate = 'Enter') {
+async function focusWithKeyboard(page, target, activate = 'Enter') {
     const budget = await page.locator('a[href],button,input,select,textarea,summary,[tabindex]').count() + 3;
     for (let i = 0; i < budget && !(await target.evaluate(el => document.activeElement === el)); ++i) await page.keyboard.press('Tab');
     assert.ok(await target.evaluate(el => document.activeElement === el), 'Control reachable with the keyboard');
     if (activate !== 'Space') assert.ok(await target.evaluate(el => el.getBoundingClientRect().height >= 44), 'Actions have a 44px target');
+}
+async function keyboard(page, target, activate = 'Enter') {
+    await focusWithKeyboard(page, target, activate);
     await page.keyboard.press(activate);
 }
 async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
@@ -105,9 +108,12 @@ for (const mode of [{ width: 390, js: false, theme: 'light' }, { width: 1280, js
         assert.equal(data.content.body.blocks[3].caption, 'Keep this exact caption.');
         // The preview opened in its own foreground tab. Switch back just as a keyboard user would.
         await page.bringToFront();
+        // On a busy runner the keyboard traversal can take longer than a download.
+        // Keep its real focus/target checks, then time only the attachment activation.
+        await focusWithKeyboard(page, page.getByRole('link', { name: 'Download saved article source (JSON)', exact: true }));
         const [download] = await Promise.all([
             page.waitForEvent('download'),
-            keyboard(page, page.getByRole('link', { name: 'Download saved article source (JSON)', exact: true })),
+            page.keyboard.press('Enter'),
         ]);
         assert.equal(download.suggestedFilename(), 'article-1-version-2.json');
         assert.deepEqual(JSON.parse(readFileSync(await download.path(),'utf8')).content.body,data.content.body);
