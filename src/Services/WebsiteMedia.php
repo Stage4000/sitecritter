@@ -92,6 +92,7 @@ final class WebsiteMedia
             $website = filter_var($site['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             if ($website === false) { throw new RuntimeException('Project image website could not be verified.'); }
             $result = $this->projectImageAt($pdo, $website, $service, $publicPath, $driver === 'mysql');
+            if ($result['status'] === 'available') { unset($result['alt']); }
             if (!$pdo->commit()) { throw new RuntimeException('Project image inspection could not be confirmed.'); }
             return $result;
         } catch (Throwable $exception) {
@@ -100,13 +101,37 @@ final class WebsiteMedia
         }
     }
 
-    /** @return array{status:'available',bytes:string,mime:string}|array{status:'unsupported'|'unavailable'} */
+    /**
+     * Capture a managed image and its alt fallback inside the project's owner
+     * snapshot transaction. Recheck the exact same scoped owner's authority
+     * and site; a caller-supplied PDO or website ID grants no access.
+     *
+     * @return array{status:'available',bytes:string,mime:string,alt:string}|array{status:'unsupported'|'unavailable'}
+     */
+    public function captureProjectImage(int $customer, int $service, int $actor, int $website, string $publicPath): array
+    {
+        $pdo = $this->app->db()->pdo();
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if (!in_array($driver, ['mysql','sqlite'], true) || !$pdo->inTransaction()
+            || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
+            throw new RuntimeException('A Builder project image requires its owner snapshot transaction.');
+        }
+        $this->verifyTables($pdo, $driver);
+        PaidAccessActor::requireCurrent($pdo, $actor, $customer, $driver === 'mysql' ? ' FOR UPDATE' : '');
+        $site = $this->owned($customer, $service, true);
+        if (filter_var($site['id'] ?? null, FILTER_VALIDATE_INT) !== $website || $website < 1) {
+            throw new DomainException('The Builder project website changed. Capture its saved draft again.');
+        }
+        return $this->projectImageAt($pdo, $website, $service, $publicPath, $driver === 'mysql');
+    }
+
+    /** @return array{status:'available',bytes:string,mime:string,alt:string}|array{status:'unsupported'|'unavailable'} */
     private function projectImageAt(PDO $pdo, int $website, int $service, string $publicPath, bool $mysql): array
     {
         if (preg_match('~\A/uploads/service-' . $service . '/([a-f0-9]{40}\.(?:png|jpg|gif|webp))\z~D', $publicPath, $matches) !== 1) {
             return ['status'=>'unsupported'];
         }
-        $query = $pdo->prepare('SELECT public_path, stored_name, size_bytes, mime_type FROM website_assets'
+        $query = $pdo->prepare('SELECT public_path, stored_name, size_bytes, mime_type, alt_text FROM website_assets'
             . ' WHERE website_id = :website AND public_path = :path ORDER BY id LIMIT 2'
             . ($mysql ? ' LOCK IN SHARE MODE' : ''));
         $query->execute(['website'=>$website,'path'=>$publicPath]);
@@ -126,7 +151,7 @@ final class WebsiteMedia
         if (($row['mime_type'] ?? null) !== $mime || !str_ends_with($matches[1], '.' . self::MIME_EXTENSIONS[$mime])) {
             return $unavailable;
         }
-        return ['status'=>'available','bytes'=>$bytes,'mime'=>$mime];
+        return ['status'=>'available','bytes'=>$bytes,'mime'=>$mime,'alt'=>is_string($row['alt_text'] ?? null) ? $row['alt_text'] : ''];
     }
 
     /** @return array{bytes:string,mime:string,downloadName:string} */

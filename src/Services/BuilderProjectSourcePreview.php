@@ -30,6 +30,34 @@ final class BuilderProjectSourcePreview
     /** @return array{pages:list<array{route:string,title:string}>,protected_pages:int,unavailable_pages:int,eligible_homepage:bool} */
     public function inspect(int $customer, int $service, int $actor): array
     {
+        return $this->withCurrent($customer, $service, $actor, static fn (array $snapshot): array => $snapshot['report']);
+    }
+
+    /**
+     * Build the first-party project from current saved drafts only. No route,
+     * download authorization, editable import, or publication is implied.
+     */
+    public function captureArchive(int $customer, int $service, int $actor): string
+    {
+        $media = new WebsiteMedia($this->app);
+        $package = $this->withCurrent($customer, $service, $actor, static function (array $snapshot) use ($media, $customer, $service, $actor): array {
+            return BuilderProjectDraftProjection::project(
+                $snapshot,
+                static fn (string $path): array => $media->captureProjectImage($customer, $service, $actor, $snapshot['website'], $path),
+            );
+        }, true);
+        // Only captured, verified bytes survive the owner snapshot; the ZIP
+        // stage never reopens site/media files or consults current metadata.
+        return BuilderProjectDraftPackageWriter::write($package['manifest'], $package['members']);
+    }
+
+    /**
+     * @template T
+     * @param callable(array{website:int,site:array<string,mixed>,pages:list<array{route:string,title:string,seo_title:mixed,seo_description:mixed,schema:string}>,report:array{pages:list<array{route:string,title:string}>,protected_pages:int,unavailable_pages:int,eligible_homepage:bool}}):T $project
+     * @return T
+     */
+    private function withCurrent(int $customer, int $service, int $actor, callable $project, bool $capture = false): mixed
+    {
         if ($customer < 1 || $service < 1 || $actor < 1) {
             throw new DomainException('Builder project source is unavailable.');
         }
@@ -42,21 +70,22 @@ final class BuilderProjectSourcePreview
         $lock = $driver === 'mysql' ? ' FOR UPDATE' : '';
         try {
             PaidAccessActor::requireCurrent($pdo, $actor, $customer, $lock);
-            $report = $this->readCurrent($pdo, $customer, $service, $driver === 'mysql');
+            $result = $project($this->readCurrent($pdo, $customer, $service, $driver === 'mysql', $capture));
             PaidAccessActor::requireCurrent($pdo, $actor, $customer, $lock);
             if (!$pdo->commit()) { throw new RuntimeException('Builder project source review could not be confirmed.'); }
-            return $report;
+            return $result;
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) { $pdo->rollBack(); }
             throw $error;
         }
     }
 
-    /** @return array{pages:list<array{route:string,title:string}>,protected_pages:int,unavailable_pages:int,eligible_homepage:bool} */
-    private function readCurrent(PDO $pdo, int $customer, int $service, bool $mysql): array
+    /** @return array{website:int,site:array<string,mixed>,pages:list<array{route:string,title:string,seo_title:mixed,seo_description:mixed,schema:string}>,report:array{pages:list<array{route:string,title:string}>,protected_pages:int,unavailable_pages:int,eligible_homepage:bool}} */
+    private function readCurrent(PDO $pdo, int $customer, int $service, bool $mysql, bool $capture): array
     {
         $length = $mysql ? 'OCTET_LENGTH(r.content_json)' : 'LENGTH(CAST(r.content_json AS BLOB))';
         $query = $pdo->prepare('SELECT s.service_type,p.builder_enabled,w.id AS website_id,w.builder_enrolled,'
+            . ($capture ? ' w.name AS site_name,w.theme_json,wp.seo_title,wp.seo_description,' : '')
             . ' wp.id AS page_id,wp.title,wp.slug,wp.is_homepage,'
             . ' CASE WHEN ' . $length . ' <= ' . self::MAX_SCHEMA_BYTES . ' THEN r.content_json ELSE NULL END AS current_schema'
             . ' FROM services s JOIN customers c ON c.id=s.customer_id JOIN plans p ON p.id=s.plan_id'
@@ -74,8 +103,25 @@ final class BuilderProjectSourcePreview
         $site = filter_var($row['website_id'] ?? null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
         if ($site === false) { throw new RuntimeException('Builder project source website could not be verified.'); }
 
+        $siteSettings = [];
+        if ($capture) {
+            $savedTheme = $row['theme_json'] ?? null;
+            if (!is_string($savedTheme) || strlen($savedTheme) > self::MAX_SCHEMA_BYTES || !str_starts_with(ltrim($savedTheme),'{')) {
+                throw new DomainException('The saved Builder site settings could not be confirmed.');
+            }
+            try { $decodedTheme = json_decode($savedTheme, true, 32, JSON_THROW_ON_ERROR); }
+            catch (JsonException) { throw new DomainException('The saved Builder site settings could not be confirmed.'); }
+            if (!is_array($decodedTheme)) { throw new DomainException('The saved Builder site settings could not be confirmed.'); }
+            $theme = (new BuilderSiteSettings())->hydrate($decodedTheme);
+            $siteSettings = ['name'=>$row['site_name'] ?? null,
+                'accent'=>BuilderSiteSettings::accentColor($theme['accent'] ?? null) ?? '#0d6efd',
+                'footer_text'=>$theme['footer_text'] ?? '',
+                'seo_title'=>$theme['default_seo_title'] ?? '',
+                'seo_description'=>$theme['default_seo_description'] ?? ''];
+        }
         $seen = 0;
         $pages = [];
+        $drafts = [];
         $routes = [];
         $protected = 0;
         $unavailable = 0;
@@ -93,10 +139,17 @@ final class BuilderProjectSourcePreview
             if (isset($routes[$descriptor['route']])) { throw new DomainException('Builder project source routes are ambiguous.'); }
             $routes[$descriptor['route']] = true;
             $pages[] = $descriptor;
+            if ($capture) {
+                $schema = $row['current_schema'] ?? null;
+                if (!is_string($schema)) { throw new DomainException('A saved Builder draft could not be captured.'); }
+                $drafts[] = $descriptor + ['seo_title'=>$row['seo_title'] ?? '', 'seo_description'=>$row['seo_description'] ?? '', 'schema'=>$schema];
+            }
         } while (is_array($row = $query->fetch(PDO::FETCH_ASSOC)));
         $query->closeCursor();
 
-        return ['pages'=>$pages,'protected_pages'=>$protected,'unavailable_pages'=>$unavailable,'eligible_homepage'=>isset($routes['/'])];
+        return ['website'=>$site,'site'=>$siteSettings,'pages'=>$drafts,'report'=>[
+            'pages'=>$pages,'protected_pages'=>$protected,'unavailable_pages'=>$unavailable,'eligible_homepage'=>isset($routes['/']),
+        ]];
     }
 
     /** @return 'eligible'|'protected'|'unavailable' */
