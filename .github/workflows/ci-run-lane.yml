@@ -857,6 +857,7 @@ jobs:
         run: |
           php tests/Integration/ManualBackupRequestWorkflowTest.php
           php tests/Integration/DailyBackupQueueWorkflowTest.php
+          php tests/Integration/ScheduledSweepAdmissionTest.php
 
       - name: Run checked Builder release recovery on MariaDB
         if: inputs.lane == 'Backend'
