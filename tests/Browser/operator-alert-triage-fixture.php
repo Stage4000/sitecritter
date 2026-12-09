@@ -12,6 +12,12 @@ try {
     while(($line=fgets(STDIN))!==false) {
         $input=json_decode($line,true,32,JSON_THROW_ON_ERROR);
         $fixture->actor=array_key_exists('actor',$input)?$input['actor']:1;
+        if (($input['futureOnly'] ?? false) === true && $journal !== null) {
+            file_put_contents($journal['file'], json_encode([
+                'version'=>1, 'reference'=>str_repeat('d',24), 'time'=>'2098-01-01T00:00:00Z',
+                'source'=>'platform_request', 'category'=>'application',
+            ], JSON_THROW_ON_ERROR)."\n");
+        }
         if(!empty($input['seedMany'])) {for($id=200;$id<230;$id++) {$fixture->insertAlert($id);}}
         if(isset($input['commitFault'])) {
             if(!$fixture->pdo instanceof \Tests\Support\OperatorAlertQueuePdo) {throw new RuntimeException('Outcome-capable fixture required.');}

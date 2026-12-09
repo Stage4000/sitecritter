@@ -19,7 +19,7 @@
             <h2 class="h5" id="request-capture-summary">Saved platform errors</h2>
             <?php if ($requestFailureSummary['status'] === 'unavailable'): ?>
                 <p class="mb-0">The saved error log is unavailable. Try again shortly. If this continues, have an operator check private log storage.</p>
-            <?php elseif ($requestFailureSummary['latest'] === null): ?>
+            <?php elseif ($requestFailureSummary['latest'] === null && $requestFailureSummary['futureCount'] === 0): ?>
                 <p class="mb-0">No errors are in the current saved log. This does not mean every request succeeded.</p>
             <?php else: ?>
                 <p>These counts cover only errors kept in the current SiteCritter request log, not worker jobs or customer websites. The last 24 hours show only retained records, not all requests in that period.</p>
@@ -34,9 +34,15 @@
                         </div>
                     <?php endforeach; ?>
                 </dl>
-                <p class="mb-2"><strong>Latest saved error:</strong>
-                    <time datetime="<?= e($requestFailureSummary['latest']) ?>"><?= e(str_replace(['T','Z'], [' ', ' UTC'], $requestFailureSummary['latest'])) ?></time>
-                </p>
+                <?php if ($requestFailureSummary['latest'] !== null): ?>
+                    <p class="mb-2"><strong>Latest saved error:</strong>
+                        <time datetime="<?= e($requestFailureSummary['latest']) ?>"><?= e(str_replace(['T','Z'], [' ', ' UTC'], $requestFailureSummary['latest'])) ?></time>
+                    </p>
+                <?php endif; ?>
+                <?php if ($requestFailureSummary['futureCount'] > 0): ?>
+                    <p class="mb-2"><strong><?= (int) $requestFailureSummary['futureCount'] ?> saved <?= $requestFailureSummary['futureCount'] === 1 ? 'record has' : 'records have' ?> a future timestamp.</strong>
+                        Ask an operator to check the server clock. These records count toward retained storage but are excluded from the latest error and recent counts.</p>
+                <?php endif; ?>
                 <?php if (!empty($requestFailureSummary['dailyCounts'])): ?>
                     <details class="mb-2">
                         <summary class="py-2" style="min-height:44px">See saved errors by UTC day</summary>
