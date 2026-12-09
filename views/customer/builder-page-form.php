@@ -1232,4 +1232,4 @@
 </script>
 
 <script src="/assets/media-picker.js?v=2" defer></script>
-<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-1" defer></script><?php endif; ?>
+<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-2" defer></script><?php endif; ?>

@@ -62,14 +62,44 @@
     const validErrors = value => value && typeof value === 'object' && !Array.isArray(value)
         && Object.keys(value).length > 0 && Object.keys(value).length <= 40
         && Object.entries(value).every(([field, text]) => /^[a-z_]+$/.test(field) && typeof text === 'string' && text.length > 0 && text.length <= 4096);
+    const correctionControl = field => {
+        const named = form.elements.namedItem(field);
+        const controls = named instanceof RadioNodeList ? Array.from(named) : [named];
+        return controls.find(control => control instanceof HTMLElement && form.contains(control)
+            && control.matches('input:not([type=hidden]), select, textarea')
+            && !control.matches(':disabled') && !control.closest('[hidden], [inert]'));
+    };
     const fieldErrors = value => {
         for (const [field, text] of Object.entries(value)) {
-            const item = document.createElement('li'); item.id = 'builder-inline-error-' + field; item.textContent = text; errors.append(item);
-            const control = form.elements.namedItem(field);
-            if (control instanceof HTMLElement) {
+            const item = document.createElement('li');
+            const detail = document.createElement('span');
+            detail.id = 'builder-inline-error-' + field;
+            detail.textContent = text;
+            item.append(detail);
+            const control = correctionControl(field);
+            if (control) {
                 control.setAttribute('aria-invalid', 'true');
-                control.setAttribute('aria-describedby', [...new Set((control.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean).concat(item.id))].join(' '));
+                control.setAttribute('aria-describedby', [...new Set((control.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean).concat(detail.id))].join(' '));
+                const label = Array.from(control.labels || []).map(entry => entry.textContent.trim()).filter(Boolean).join(' ')
+                    || control.getAttribute('aria-label');
+                if (label) {
+                    const action = document.createElement('button');
+                    action.type = 'button';
+                    action.className = 'btn btn-outline-secondary btn-sm d-block mt-1 mb-2';
+                    action.style.minHeight = '44px';
+                    action.textContent = 'Go to ' + label;
+                    action.addEventListener('click', () => {
+                        const target = correctionControl(field);
+                        if (!target) return;
+                        for (let disclosure = target.closest('details'); disclosure; disclosure = disclosure.parentElement?.closest('details')) {
+                            disclosure.open = true;
+                        }
+                        target.focus();
+                    });
+                    item.append(action);
+                }
             }
+            errors.append(item);
         }
         errors.hidden = false;
     };
@@ -110,8 +140,10 @@
                 retained = false; revision.value = receipt.revision; acknowledged = true;
                 notice(dirty() ? 'The submitted draft was saved. Your newer edits are still unsaved.'
                     : 'Draft saved. Refresh preview to see it. Your public site has not changed.', 'success');
-            } else if ([422, 413].includes(response.status) && result.ok === false && validErrors(result.errors)
-                && (response.status === 413 || !result.errors._form)) {
+            } else if (response.status === 413 && result.ok === false && validErrors(result.errors)) {
+                // Size rejection is about the whole draft, not a particular field.
+                notice(result.errors._form || 'This draft is too large to save. Shorten it and choose Save draft again.', 'danger');
+            } else if (response.status === 422 && result.ok === false && validErrors(result.errors) && !result.errors._form) {
                 fieldErrors(result.errors); notice('Your draft was not saved. Correct the listed fields and choose Save draft again.', 'danger');
             } else if (response.status === 409 && result.ok === false) {
                 pause('This draft changed in another save. Keep your edits here and compare a fresh saved copy before saving again.');
@@ -124,7 +156,7 @@
             if (operation.generation === generation) {
                 pending = null; update();
                 if (operation.focus && document.activeElement === document.body) {
-                    if (paused) recovery.focus(); else if (!errors.hidden) feedback.focus(); else buttons[0].focus();
+                    if (paused) recovery.focus(); else if (!errors.hidden || feedback.classList.contains('site-notice--danger')) feedback.focus(); else buttons[0].focus();
                 }
             }
         }
