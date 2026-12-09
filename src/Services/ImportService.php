@@ -457,17 +457,13 @@ class ImportService
                 if ($title === null || $title === '') {
                     $title = pathinfo($entry['name'], PATHINFO_FILENAME);
                 }
-                $body = $this->matchPattern('/<body[^>]*>(.*)<\/body>/is', $content);
-                if ($body === null || $body === '') {
-                    $body = $content;
-                }
-                $body = preg_replace('~<(script|style)\b[^>]*>.*?</\1\s*>~is', ' ', $body) ?? $body;
                 // Inspect the full document so a base href in its head cannot be missed.
-                ['button' => $button, 'review' => $links] = HtmlImportArchive::reviewLinks($content, $linkRoutes, $entry['name'], $slug, $remainingLinkSamples);
+                ['text' => $text, 'button' => $button, 'review' => $links] =
+                    HtmlImportArchive::editablePage($content, $linkRoutes, $entry['name'], $slug, $remainingLinkSamples);
                 $pages[] = [
                     'title' => $this->cleanText($title) ?: 'Imported page',
                     'slug' => $slug,
-                    'text' => trim(strip_tags(html_entity_decode($body, ENT_QUOTES | ENT_HTML5, 'UTF-8'))),
+                    'text' => $text,
                     'button' => $button,
                 ];
                 if ($links !== []) {
@@ -710,13 +706,20 @@ class ImportService
     private function buildImportedSchema(string $title, string $text, bool $htmlArchive, ?array $button): array
     {
         $paragraphs = preg_split('/\r\n|\r|\n{2,}/', $text) ?: [];
+        // ZIP copy already consists of decoded DOM text. Stripping or decoding it again
+        // would remove literal angle brackets or alter text that intentionally names an entity.
         $paragraphs = array_values(array_filter(array_map(
-            fn (string $paragraph): string => $this->cleanText($paragraph),
+            fn (string $paragraph): string => $htmlArchive ? trim($paragraph) : $this->cleanText($paragraph),
             $paragraphs
-        )));
+        ), static fn (string $paragraph): bool => $paragraph !== ''));
 
         $summary = $paragraphs[0] ?? 'Imported content from a previous site export.';
         $body = implode(PHP_EOL . PHP_EOL, array_slice($paragraphs, 1));
+        if ($htmlArchive && strlen($summary) > 220) {
+            // Keep long opening copy, but do not turn it into an invalid hero subheading.
+            $summary = 'Imported content from a previous site export.';
+            $body = implode(PHP_EOL . PHP_EOL, $paragraphs);
+        }
 
         return [
             'version' => 1,
