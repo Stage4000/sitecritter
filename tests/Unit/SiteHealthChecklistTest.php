@@ -37,6 +37,28 @@ return [
             test_assert_same($state, $policy->checks($service, $now)[1]['state']);
         }
     },
+    'HTTPS launch status does not borrow a failure or waiting state from an outdated hostname' => static function (): void {
+        $now = new DateTimeImmutable('2026-12-09T07:00:00Z');
+        $service = ['id'=>11,'service_type'=>'website_hosting','status'=>'active',
+            'domains'=>[['id'=>2,'is_primary'=>true,'domain_name'=>'current.example.test','status'=>'ssl_active']]];
+        $policy = new SiteHealthChecklist();
+        foreach ([
+            ['status'=>'active','expires_at'=>'2026-12-08 07:00:00'],
+            ['status'=>'failed','last_error'=>'SYNTHETIC_OLD_CERTIFICATE_DETAIL'],
+            ['status'=>'pending'],
+        ] as $state) {
+            $certificate = $state + ['id'=>51,'domain_id'=>2,'common_name'=>'former.example.test',
+                'provider'=>'acme-dns01-certbot','issued_at'=>'2026-12-01 01:00:00'];
+            $service['certificates'] = [$certificate];
+            $https = $policy->checks($service,$now)[1];
+            test_assert_same('unknown',$https['state']);
+            test_assert_same('',$https['recorded_at']);
+            test_assert_same('/services/11#ssl',$https['action_url']);
+            test_assert_true(str_contains($https['description'],'does not match the current primary domain'));
+            $service['certificates'][0]['common_name'] = 'current.example.test';
+            test_assert_same($state['status'] === 'active' ? 'failed' : $state['status'],$policy->checks($service,$now)[1]['state']);
+        }
+    },
     'Managed short certificate notice follows the configured policy without assigning a false launch blocker' => static function (): void {
         $policy = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
@@ -135,11 +157,11 @@ return [
     'Website launch actions open only the exact usable records from their current service' => static function (): void {
         $policy = new SiteHealthChecklist();
         $service = ['id'=>21, 'service_type'=>'website_hosting', 'domains'=>[
-            ['id'=>7, 'is_primary'=>0], ['id'=>'2', 'is_primary'=>1],
+            ['id'=>7, 'is_primary'=>0], ['id'=>'2', 'is_primary'=>1,'domain_name'=>'current.example.test'],
         ], 'certificates'=>[
             ['id'=>99, 'domain_id'=>7, 'status'=>'active'],
             ['id'=>70, 'domain_id'=>'02x', 'status'=>'pending'],
-            ['id'=>'32', 'domain_id'=>2, 'status'=>'failed'],
+            ['id'=>'32', 'domain_id'=>2, 'status'=>'failed','common_name'=>'current.example.test'],
         ]];
         [$dns, $cert] = $policy->checks($service);
         test_assert_same('/services/21#connected-domain-2', $dns['action_url']);

@@ -75,6 +75,14 @@ if (in_array($id, [24, 25, 26, 27, 28, 29, 30, 31, 33, 37, 38], true)) {
         'provider'=>match ($id) { 26 => 'internal-simulated', 27 => 'legacy-issuer', default => 'acme-dns01-certbot' },'issued_at'=>gmdate('Y-m-d H:i:s',time()-3600),
         'expires_at'=>gmdate('Y-m-d H:i:s',time()+86400*(in_array($id, [24, 30], true) ? 1 : 60)),'last_error'=>null]];
 }
+if ($id === 37) {
+    $service['certificates'][0]['issued_at'] = gmdate('Y-m-d H:i:s',time()-2*86400);
+    $service['certificates'][0]['expires_at'] = gmdate('Y-m-d H:i:s',time()-86400);
+    $service['certificates'][0]['last_error'] = 'PRIVATE_STALE_CERTIFICATE_DETAIL';
+}
+if ($id === 38) {
+    $service['certificates'][0]['status'] = 'pending';
+}
 if ($id === 33) {
     $managedRenewalWindow = 'auto';
     $service['domains'][0]['delegation_checked_at'] = gmdate('Y-m-d H:i:s',time()-2*86400);
