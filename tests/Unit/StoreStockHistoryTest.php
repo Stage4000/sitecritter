@@ -86,6 +86,37 @@ return [
             test_assert_true(!isset($foreign['headers']['Content-Disposition']));
         });
     },
+    'Stock history download keeps the viewed records after another save and refuses a pruned page' => static function():void {
+        with_store_products_fixture(static function(callable $send,PDO $db):void {
+            stock_history_seed($send);
+            $variant='/services/10/store/products/1/variants/1';
+            $history=$variant.'/stock-history';
+            for($revision=1;$revision<=26;$revision++) {
+                test_assert_same(302,$send('POST',$variant,store_variant_draft(['revision'=>(string)$revision,'stock_quantity'=>(string)$revision]))['status']);
+            }
+            $viewed=$send('GET',$history);
+            test_assert_same(200,$viewed['status']);
+            $matched=preg_match('/href="([^"]+)">Download these stock records/', $viewed['body'], $download);
+            test_assert_same(1,$matched);
+            $path=html_entity_decode($download[1],ENT_QUOTES,'UTF-8');
+            test_assert_same(302,$send('POST',$variant,store_variant_draft(['revision'=>'27','stock_quantity'=>'27']))['status']);
+            $state=stock_history_state($db);
+            $export=$send('GET',$path);
+            test_assert_same(200,$export['status']);
+            test_assert_true(str_contains($export['body'],'Saved variant version: 27'));
+            test_assert_true(str_contains($export['body'],'Saved variant version: 3'));
+            test_assert_true(!str_contains($export['body'],'Saved variant version: 28'));
+            test_assert_true(str_contains($export['body'],'Stock on hand when downloaded: 27'));
+            test_assert_same($state,stock_history_state($db));
+            test_assert_same(404,$send('GET',$path,[],2)['status']);
+            $db->exec("DELETE FROM audit_logs WHERE id IN (SELECT id FROM audit_logs WHERE action='store.variant_draft_saved' ORDER BY id DESC LIMIT 2)");
+            $afterPrune=$send('GET',$path);
+            test_assert_same(409,$afterPrune['status']);
+            test_assert_true(!isset($afterPrune['headers']['Content-Disposition']));
+            test_assert_true(str_contains($afterPrune['body'],'No file was downloaded.'));
+            test_assert_true(str_contains($afterPrune['body'],'href="'.$history.'"'));
+        });
+    },
     'Only audit records for the owned website product option and action can appear' => static function():void {
         with_store_products_fixture(static function(callable $send,PDO $db,object $fixture,App\Application $app):void {
             stock_history_seed($send);

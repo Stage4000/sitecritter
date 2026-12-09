@@ -44,6 +44,7 @@ function screenshot_workspace_context(string $view, string $route, array $base):
         $data['variantPath']=$prefix.'/store/products/1/variants/1';
         $data['historyPath']=$data['variantPath'].'/stock-history';$data['historyQuery']=[];$data['variantListSuffix']='';
         $data['historyBefore']=null;$data['historyNextBefore']=null;
+        $data['stockHistoryDownload']=['download'=>'1','through'=>1,'page'=>str_repeat('a',64)];
         $data['history']=[['id'=>1,'recordedAt'=>'2026-12-03 12:00:00','actor'=>'Synthetic owner',
           'hasDetails'=>true,'revision'=>'2','previous'=>'3','current'=>'8','change'=>'5','title'=>'Stock changed']];
     }

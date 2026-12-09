@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\CustomerSupportGrants;
 use App\Services\StoreProductConflict;
 use App\Services\StoreProducts;
 use App\Services\StoreWritePermissionChanged;
@@ -330,6 +331,7 @@ final class StoreProductsController
         catch (Throwable) { return null; }
     }
 
+    /** @psalm-api Private Store stock history route registered in the router. */
     public function stockHistory(Request $request): Response
     {
         $headers = ['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer', 'X-Content-Type-Options'=>'nosniff'];
@@ -347,8 +349,24 @@ final class StoreProductsController
             $variant = $this->number($request->route('variantId'), 1);
             $variantPath = '/services/' . $service . '/store/products/' . $product . '/variants/' . $variant;
             $before = $request->input('before') === null ? null : $this->number($request->input('before'), 1);
-            $context = $this->app->storeProducts()->stockHistoryWorkspace($customer, $service, $product, $variant, $actor, $before);
-            if ($request->input('download') === '1') {
+            $download = $request->input('download') === '1';
+            /** @var mixed $pageKey */
+            $pageKey = $request->input('page');
+            $through = $download && $request->input('through') !== null ? $this->number($request->input('through'), 1) : null;
+            if ($download && (($pageKey === null) !== ($through === null)
+                || ($pageKey !== null && (!is_string($pageKey) || preg_match('/\A[0-9a-f]{64}\z/D', $pageKey) !== 1)))) {
+                throw new DomainException('Invalid stock records selection.');
+            }
+            $context = $this->app->storeProducts()->stockHistoryWorkspace($customer, $service, $product, $variant, $actor, $before, $through);
+            if ($download) {
+                if ($through !== null && is_string($pageKey)) {
+                    $currentKey = self::stockHistoryPageKey($context['history'] ?? null, $service, $product, $variant, $before, $through);
+                    if ($currentKey === null || !hash_equals($currentKey, $pageKey)) {
+                        $refresh = $variantPath . '/stock-history' . ($before === null ? '' : '?before=' . $before);
+                        return $this->app->render('customer/store-stock-history-unavailable',
+                            ['variantPath'=>$variantPath, 'stockHistoryRefresh'=>$refresh], 409)->withHeaders($headers);
+                    }
+                }
                 return new Response(self::stockHistoryText($context), 200, $headers + [
                     'Content-Type'=>'text/plain; charset=UTF-8',
                     'Content-Disposition'=>'attachment; filename="store-stock-history-' . $variant . '.txt"',
@@ -368,6 +386,11 @@ final class StoreProductsController
             $historyQuery = $return;
             if (isset($historyQuery['before'])) { $historyQuery['list_before'] = $historyQuery['before']; unset($historyQuery['before']); }
             $context['historyQuery'] = $historyQuery;
+            $through = CustomerSupportGrants::id($context['historyThrough'] ?? null);
+            $pageKey = $through === null ? null
+                : self::stockHistoryPageKey($context['history'] ?? null, $service, $product, $variant, $before, $through);
+            $context['stockHistoryDownload'] = $pageKey === null ? null
+                : ['download'=>'1'] + ($before === null ? [] : ['before'=>$before]) + ['through'=>$through, 'page'=>$pageKey];
             $context['variantsPath'] = '/services/' . $service . '/store/products/' . $product . '/variants';
             $context['variantPath'] = $context['variantsPath'] . '/' . $variant;
             $context['historyPath'] = $context['variantPath'] . '/stock-history';
@@ -380,6 +403,18 @@ final class StoreProductsController
         } catch (Throwable) {
             return $this->app->render('customer/store-stock-history-unavailable', ['variantPath'=>$variantPath], 503)->withHeaders($headers);
         }
+    }
+
+    private static function stockHistoryPageKey(mixed $history, int $service, int $product, int $variant, ?int $before, int $through): ?string
+    {
+        if (!is_array($history) || $history === []) { return null; }
+        $records = [];
+        foreach ($history as $entry) {
+            if (!is_array($entry) || !is_int($entry['id'] ?? null)) { return null; }
+            // Match the downloadable record data, not editor names or current live quantity.
+            $records[] = [$entry['id'], self::stockHistoryRecordText($entry)];
+        }
+        return hash('sha256', json_encode([$service, $product, $variant, $before, $through, $records], JSON_THROW_ON_ERROR));
     }
 
     /** @param array<mixed> $context */
@@ -396,9 +431,9 @@ final class StoreProductsController
             'Product: ' . self::stockHistoryLine($context['product']['name'] ?? null),
             'Variant: ' . self::stockHistoryLine($variant['name'] ?? null),
             'SKU: ' . self::stockHistoryLine($variant['sku'] ?? null),
-            'Currently saved stock on hand: ' . $quantity,
+            'Stock on hand when downloaded: ' . $quantity,
             '',
-            'Only the saved records shown on this page are included. Older records may not exist.',
+            'Saved records for the requested history page. Older records may not exist.',
             'This report does not change or reserve stock. Editor identities are not included.',
             '',
             $context['history'] === []

@@ -1266,3 +1266,34 @@ for (const [width, javaScriptEnabled] of [[390,false],[1440,true]]) {
         await history.close();assert.equal(await page.getByLabel('Stock on hand',{exact:true}).inputValue(),'999');
     });
 }
+
+test('Stock history downloads the page viewed before another saved count',{timeout:45000}, async t=>{
+    const {page,fixture,responses}=await environment(t,320,false);
+    const historyPath=variant+'/stock-history';
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:productFields})).status,302);
+    assert.equal((await fixture({method:'POST',path:product+'/variants/new',form:variantFields})).status,302);
+    for(let revision=1;revision<=26;revision++){
+        assert.equal((await fixture({method:'POST',path:variant,form:{...variantFields,revision:String(revision),stock_quantity:String(revision)}})).status,302);
+    }
+    await page.goto(origin+historyPath);
+    const link=page.getByRole('link',{name:'Download these stock records',exact:true});
+    const pinned=new URL(await link.getAttribute('href'),origin);
+    assert.ok(Number(pinned.searchParams.get('through'))>0);
+    assert.match(pinned.searchParams.get('page'),/^[0-9a-f]{64}$/);
+    assert.equal((await fixture({method:'POST',path:variant,form:{...variantFields,revision:'27',stock_quantity:'27'}})).status,302);
+    const state=(await fixture({path:historyPath})).state;
+    await link.focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await link.evaluate(el=>el===document.activeElement&&el.getBoundingClientRect().height>=44));
+    const [download]=await Promise.all([page.waitForEvent('download'),page.keyboard.press('Enter')]);
+    assert.equal(download.suggestedFilename(),'store-stock-history-1.txt');
+    const file=readFileSync(await download.path(),'utf8');
+    assert.match(file,/Saved variant version: 27\b/);
+    assert.match(file,/Saved variant version: 3\b/);
+    assert.doesNotMatch(file,/Saved variant version: 28\b/);
+    assert.match(file,/Stock on hand when downloaded: 27/);
+    assert.deepEqual(responses.at(-1).state,state);
+    assert.equal(page.url(),origin+historyPath);
+    await fits(page);
+});
