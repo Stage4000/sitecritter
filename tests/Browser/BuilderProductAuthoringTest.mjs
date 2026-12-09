@@ -190,7 +190,9 @@ test('native mobile Site tools downloads current authored content after a metada
  assert.equal(saved.content.theme.accent,'#3a6b42');
  const unicodeExport=payload.pages.find(item=>item.slug==='/unicode-reference');assert.ok(unicodeExport);
  assert.equal(unicodeExport.title,unicodeTitle);assert.equal(unicodeExport.seo_title,unicodeSeo);assert.equal(unicodeExport.seo_description,unicodeDescription);
- assert.deepEqual(unicodeExport.content,unicodeContent,'actual attachment preserves the complete authoring-valid Unicode schema, not just its first256KiB');
+ assert.equal(unicodeContent.hide_from_navigation,false,'saved draft stores its default navigation preference');
+ assert.deepEqual(unicodeExport.content,{version:unicodeContent.version,theme:unicodeContent.theme,sections:unicodeContent.sections},
+  'actual attachment preserves all authored Unicode content while excluding operational page settings');
  assert.deepEqual(Object.keys(saved.content).sort(),['sections','theme','version']);
  assert.deepEqual(Object.keys(saved).sort(),['content','is_homepage','seo_description','seo_title','slug','title']);
  assert.doesNotMatch(bytes.toString(),/authoring-release-token|Private library metadata/);
