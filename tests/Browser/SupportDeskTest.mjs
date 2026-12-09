@@ -635,6 +635,59 @@ test('assigned-only browser alerts leave other saved support activity visible', 
     assert.equal(await unassigned.count(),1);
 });
 
+test('foreground alerts clear once the exact ticket is read or leaves the current view', {timeout:30000}, async t=>{
+    const {agent,origin,fixture}=await environment(t,320);
+    fixture('alert-audience-tickets');
+    await agent.addInitScript(()=>{
+        window.readbackAlerts=[];
+        const realSetInterval=window.setInterval.bind(window);
+        // Drive the real inbox poll explicitly; timers must not race the test's user actions.
+        window.setInterval=(handler,delay,...args)=>delay===5000 ? 0 : realSetInterval(handler,delay,...args);
+        class FixtureNotification {
+            static permission='granted';
+            constructor(title,options){this.closed=false;window.readbackAlerts.push(this)}
+            close(){this.closed=true}
+        }
+        Object.defineProperty(window,'Notification',{value:FixtureNotification,configurable:true});
+    });
+    await agent.goto(origin+'/support/?workspace=1');
+    const mine=agent.getByRole('button',{name:/Mine alert ticket/});
+    await mine.waitFor();
+    await agent.getByRole('button',{name:'Enable notifications',exact:true}).press('Enter');
+    const refresh=()=>agent.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    fixture('alert-audience-reply','mine','first');
+    await refresh();
+    await agent.waitForFunction(()=>window.readbackAlerts.length===1);
+    assert.equal(await agent.evaluate(()=>window.readbackAlerts[0].closed),false);
+
+    // Leave the alerting tab's queue untouched while the same agent reads the ticket in another tab.
+    const reader=await agent.context().newPage();
+    await reader.bringToFront();
+    await reader.goto(origin+'/support/?workspace=1');
+    const markedRead=reader.waitForResponse(result=>result.ok()&&result.request().method()==='POST'
+        && result.request().url().includes('/support-api.php')&&result.request().postDataJSON()?.action==='read');
+    await keyboard(reader,reader.getByRole('button',{name:/Mine alert ticket/}));
+    await markedRead;
+    await reader.close();
+    await agent.bringToFront();
+    await refresh();
+    await agent.getByRole('button',{name:/Mine alert ticket .*0 unread/}).waitFor();
+    assert.deepEqual(await agent.evaluate(()=>window.readbackAlerts.map(alert=>alert.closed)),[true]);
+
+    fixture('alert-audience-reply','other','first');
+    await refresh();
+    await agent.waitForFunction(()=>window.readbackAlerts.length===2);
+    const search=agent.locator('#ticket-search');
+    await search.fill('Mine alert ticket');
+    await keyboard(agent,agent.locator('#apply-search'));
+    await agent.locator('#ticket-search-summary').filter({hasText:'Subject contains: Mine alert ticket.'}).waitFor();
+    assert.deepEqual(await agent.evaluate(()=>window.readbackAlerts.map(alert=>alert.closed)),[true,true]);
+    await keyboard(agent,agent.locator('#clear-search'));
+    await agent.getByRole('button',{name:/Other alert ticket .*1 unread/}).waitFor();
+    assert.equal(await agent.evaluate(()=>window.readbackAlerts.length),2,'Changing queue views does not replay the old alert.');
+    assert.equal(JSON.parse(fixture('counts')).messages,2);
+});
+
 test('a browser notification failure leaves durable messages and the active inbox working', { timeout: 60000 }, async t => {
     const { visitor, agent, origin } = await environment(t, 1280);
     await create(visitor);

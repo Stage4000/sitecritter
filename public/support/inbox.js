@@ -55,6 +55,10 @@ function choices(id,rows,empty,force=false){
  select.replaceChildren(option('',empty),...rows.map(row=>option(row.id,row.name)));
  select.value=selected;
 }
+function unreadCount(ticket){
+ const unread=Number(ticket.unread);
+ return Number.isSafeInteger(unread)&&unread>0?unread:0;
+}
 async function loadInbox(){
  const generation=epoch,result=await api('inbox',{...(inboxBefore||{}),...(inboxOrder?{order:inboxOrder}:{}),status:inboxStatus,assignment:inboxAssignment,reading:inboxReading,...(inboxSearch?{search:inboxSearch}:{})},true);
  if(generation!==epoch)return;
@@ -66,7 +70,8 @@ async function loadInbox(){
  $('download-ticket-transcript').hidden=!transcriptMayDownload;
  $('ticket-transcript-help').hidden=!transcriptMayDownload;
  if(notify&&Notification.permission!=='granted')stopNotifications('Browser permission was removed. The inbox still receives updates.');
- if(visibleNotificationTicket!==null&&alertAudience!=='all'&&!result.tickets.some(ticket=>ticket.id===visibleNotificationTicket&&mayAlertFor(ticket)))closeNotification();
+ // A saved read or a queue change supersedes an alert, including in All tickets mode.
+ if(visibleNotificationTicket!==null&&!result.tickets.some(ticket=>ticket.id===visibleNotificationTicket&&mayAlertFor(ticket)&&unreadCount(ticket)>0))closeNotification();
  choices('workspace',result.workspaces,'Choose a support workspace',changedUser);if(changedUser)$('workspace').value=String(workspace);
  choices('assigned',result.agents,'Unassigned',changedUser);
  selfAssignmentControl();
@@ -87,8 +92,8 @@ async function loadInbox(){
   const label='Ticket #'+ticket.id+' · '+ticket.subject+' · '+ticket.status+' · '+ticket.unread+' unread';
   if(button.textContent!==label)button.textContent=label;
   button.dataset.ticketId=key;button.type='button';button.onclick=()=>openTicket(ticket.id);buttons.push(button);
-  const previous=known.get(ticket.id),unread=Number(ticket.unread);
-  const isUnread=Number.isSafeInteger(unread)&&unread>0;
+  const previous=known.get(ticket.id),unread=unreadCount(ticket);
+  const isUnread=unread>0;
   const arrived=booted&&isUnread&&unread>Number(previous??0);
   if(isUnread)unreadTickets++;
   if(arrived)newUnreadTickets++;
