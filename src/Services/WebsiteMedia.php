@@ -70,6 +70,65 @@ final class WebsiteMedia
             'workspaceSection' => 'media', 'message' => null];
     }
 
+    /**
+     * Resolve one current native upload for a future first-party project source.
+     * A managed upload proves storage scope, not copyright or redistribution rights.
+     *
+     * @psalm-api Internal native project source boundary, not a download route.
+     * @return array{status:'available',bytes:string,mime:string}|array{status:'unsupported'|'unavailable'}
+     */
+    public function originalProjectImage(int $customer, int $service, int $actor, string $publicPath): array
+    {
+        $pdo = $this->app->db()->pdo();
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if (!in_array($driver, ['mysql', 'sqlite'], true) || $pdo->inTransaction()
+            || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION || !$pdo->beginTransaction()) {
+            throw new RuntimeException('Project image inspection needs its own transactional read.');
+        }
+        try {
+            $this->verifyTables($pdo, $driver);
+            PaidAccessActor::requireCurrent($pdo, $actor, $customer, $driver === 'mysql' ? ' FOR UPDATE' : '');
+            $site = $this->owned($customer, $service, true);
+            $website = filter_var($site['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($website === false) { throw new RuntimeException('Project image website could not be verified.'); }
+            $result = $this->projectImageAt($pdo, $website, $service, $publicPath, $driver === 'mysql');
+            if (!$pdo->commit()) { throw new RuntimeException('Project image inspection could not be confirmed.'); }
+            return $result;
+        } catch (Throwable $exception) {
+            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            throw $exception;
+        }
+    }
+
+    /** @return array{status:'available',bytes:string,mime:string}|array{status:'unsupported'|'unavailable'} */
+    private function projectImageAt(PDO $pdo, int $website, int $service, string $publicPath, bool $mysql): array
+    {
+        if (preg_match('~\A/uploads/service-' . $service . '/([a-f0-9]{40}\.(?:png|jpg|gif|webp))\z~D', $publicPath, $matches) !== 1) {
+            return ['status'=>'unsupported'];
+        }
+        $query = $pdo->prepare('SELECT public_path, stored_name, size_bytes, mime_type FROM website_assets'
+            . ' WHERE website_id = :website AND public_path = :path ORDER BY id LIMIT 2'
+            . ($mysql ? ' LOCK IN SHARE MODE' : ''));
+        $query->execute(['website'=>$website,'path'=>$publicPath]);
+        $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+        $row = count($rows) === 1 ? $rows[0] : null;
+        $unavailable = ['status'=>'unavailable'];
+        if (!is_array($row) || ($row['public_path'] ?? null) !== $publicPath || ($row['stored_name'] ?? null) !== $matches[1]) {
+            return $unavailable;
+        }
+        $size = filter_var($row['size_bytes'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range'=>1,'max_range'=>self::MAX_BYTES]]);
+        $disk = $this->diskPath($publicPath, $service);
+        if ($size === false || $disk === null) { return $unavailable; }
+        $bytes = @file_get_contents($disk, false, null, 0, self::MAX_BYTES + 1);
+        if (!is_string($bytes) || strlen($bytes) !== $size) { return $unavailable; }
+        try { $mime = self::imageMime($bytes); }
+        catch (DomainException) { return $unavailable; }
+        if (($row['mime_type'] ?? null) !== $mime || !str_ends_with($matches[1], '.' . self::MIME_EXTENSIONS[$mime])) {
+            return $unavailable;
+        }
+        return ['status'=>'available','bytes'=>$bytes,'mime'=>$mime];
+    }
+
     /** @return array{bytes:string,mime:string,downloadName:string} */
     public function image(int $customer, int $service, int $actor, int $asset): array
     {
@@ -288,6 +347,15 @@ final class WebsiteMedia
         return preg_match('~\A/uploads/service-' . $service . '/[A-Za-z0-9_-]+\.(?:png|jpe?g|gif|webp)\z~Di', $path) === 1;
     }
 
+    /**
+     * Accept only an existing local file at its canonical service-owned path.
+     * A stored URL/path never reaches a filesystem reader unchanged.
+     *
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
+     * @psalm-taint-escape url_component
+     * @psalm-taint-escape url_path
+     */
     private function diskPath(string $path, int $service): ?string
     {
         if (!self::validPath($path, $service)) { return null; }
