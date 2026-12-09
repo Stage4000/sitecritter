@@ -42,6 +42,26 @@ return [
             test_assert_true(!str_contains(json_encode([$w,$f->rows('audit_logs'),$f->rows('site_connection_operations')],JSON_THROW_ON_ERROR),$proof));
         } finally {$f->close();}
     },
+    'A visit shortcut uses only the current fresh passing observation and never runs another probe' => static function() use($savedState):void {
+        $f=new SiteConnectionFixture();
+        try {
+            $before=$savedState($f);
+            test_assert_same(null,$f->workspace()['openAddress']);
+            $f->prepare(); $f->check();
+            test_assert_same('https://example.com/',$f->workspace()['openAddress']);
+            $f->advance(901);
+            test_assert_same(null,$f->workspace()['openAddress']);
+            $f->observer->result['tlsExpiresAt']=$f->now->modify('+60 seconds')->format('Y-m-d\TH:i:s\Z');
+            $f->check();
+            test_assert_same('https://example.com/',$f->workspace()['openAddress']);
+            $f->advance(60);
+            test_assert_same(null,$f->workspace()['openAddress']);
+            test_assert_same($before,$savedState($f));
+            $f->pdo->exec("UPDATE domains SET domain_name='other.example.com' WHERE id=30");
+            test_assert_same(null,$f->workspace()['openAddress']);
+            test_assert_same(2,$f->observer->calls);
+        } finally {$f->close();}
+    },
     'Durable connection receipts reject key drift and never replay network or retired proof' => static function() use($checkInput):void {
         $f=new SiteConnectionFixture();
         try {

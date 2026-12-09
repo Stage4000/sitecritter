@@ -30,8 +30,8 @@ final class SiteConnectionBrowserObserver implements SiteConnectionObserver
             'tls' => ['state' => 'passed', 'reason' => 'verified'], 'content' => $content,
             'addressCount' => 1, 'httpStatus' => match ($this->mode) { 'redirect' => 302, 'missing' => 404, 'denied' => 403, 'server_error' => 503, default => 200 },
         ] + match ($this->mode) {
-            'passed' => ['tlsExpiresAt'=>'2027-01-01T12:34:56Z'],
-            'passed-renewed' => ['tlsExpiresAt'=>'2027-02-01T12:34:56Z'],
+            'passed' => ['tlsExpiresAt'=>'2031-01-01T12:34:56Z'],
+            'passed-renewed' => ['tlsExpiresAt'=>'2031-02-01T12:34:56Z'],
             default => [],
         });
     }
