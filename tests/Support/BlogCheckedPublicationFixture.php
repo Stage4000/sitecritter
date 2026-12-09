@@ -72,6 +72,7 @@ final class BlogCheckedPublicationFixture
                         }
 
                         public function refreshUser(): ?array { return $this->user(); }
+                        public function refreshRealUser(): ?array { return $this->user(); }
                     };
                 }
             };
