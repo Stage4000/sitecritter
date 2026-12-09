@@ -55,6 +55,7 @@ final class StoreCatalogPublicationService
     }
 
     /** Explicit POST preparation can create private metadata, but never public content.
+     * @psalm-api Called by the Store Catalog publication controller.
      * @param array<mixed> $ids
      * @return array<mixed>
      */
