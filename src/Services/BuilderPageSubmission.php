@@ -9,8 +9,9 @@ class BuilderPageSubmission
 {
     public const MAX_BYTES = 262144;
 
+    /** @var list<string> */
     private const FIELDS = [
-        'title', 'slug', 'seo_title', 'seo_description', 'is_homepage',
+        'title', 'slug', 'seo_title', 'seo_description', 'is_homepage', 'hide_from_navigation',
         'accent_color', 'hero_heading', 'hero_subheading', 'hero_body', 'hero_image_url',
         'button_label', 'button_url', 'content_heading', 'content_body',
         'features_heading', 'features_items', 'gallery_heading', 'gallery_images',
@@ -59,6 +60,9 @@ class BuilderPageSubmission
         if (isset($values['form_layout']) && !in_array($values['form_layout'], ['split', 'stacked'], true)) {
             $errors['form_layout'] = 'Choose a contact form layout.';
         }
+        if (isset($values['hide_from_navigation']) && !in_array($values['hide_from_navigation'], ['0', '1'], true)) {
+            $errors['hide_from_navigation'] = 'Choose whether this page appears in the site menu.';
+        }
         if (isset($values['form_phone']) && !in_array($values['form_phone'], ['optional', 'hidden'], true)) {
             $errors['form_phone'] = 'Choose whether to show the phone field.';
         }
@@ -74,7 +78,7 @@ class BuilderPageSubmission
     public function restore(array $context, array $values, array $errors): array
     {
         $page = (array) $context['page'];
-        foreach (['title', 'slug', 'seo_title', 'seo_description'] as $field) {
+        foreach (['title', 'slug', 'seo_title', 'seo_description', 'hide_from_navigation'] as $field) {
             if (array_key_exists($field, $values)) {
                 $page[$field] = $values[$field];
             }

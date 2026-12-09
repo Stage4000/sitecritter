@@ -362,3 +362,26 @@ test('The wired saved preview exposes device switches and refresh without submit
     assert.notEqual(await previewFrame.evaluate(el => el.style.height), height);
     assert.equal(posts.length, 0);
 });
+
+test('Builder native menu visibility can be hidden and restored with the keyboard at 320px without JavaScript', async t => {
+    const { page, posts } = await environment(t, { width: 320, javascript: false });
+    const choice = page.getByRole('checkbox', { name: 'Hide this page from the site menu' });
+    const initial = await version(page).inputValue();
+    assert.equal(await choice.isChecked(), false);
+    assert.match(await page.locator('#' + await choice.getAttribute('aria-describedby')).textContent(), /still open the page by its address/);
+
+    await choice.press('Space');
+    assert.equal(await choice.isChecked(), true);
+    await page.locator('#builder-save-button').press('Enter');
+    await page.waitForFunction(old => document.querySelector('[name=access_revision]')?.value !== old, initial);
+    assert.equal(await choice.isChecked(), true);
+    assert.equal(posts.at(-1).hide_from_navigation, '1');
+
+    const hiddenRevision = await version(page).inputValue();
+    await choice.press('Space');
+    assert.equal(await choice.isChecked(), false);
+    await page.locator('#builder-save-button').press('Enter');
+    await page.waitForFunction(old => document.querySelector('[name=access_revision]')?.value !== old, hiddenRevision);
+    assert.equal(await choice.isChecked(), false);
+    assert.equal(posts.at(-1).hide_from_navigation, '0');
+});
