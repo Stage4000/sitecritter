@@ -122,9 +122,19 @@ final class SiteHealthChecklist
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         // Saved content ownership does not depend on the current plan's Builder access.
         $builderOwnsWebsite = $this->builderOwnsWebsite($website);
-        $customHosting = ($service['service_type'] ?? null) === 'website_hosting' && !$builderOwnsWebsite
-            && ($website !== [] || ($service['status'] ?? null) === 'active');
-        if ($customHosting) {
+        $preparedRawHosting = false;
+        if ($exactWebsiteRecord && !$builderOwnsWebsite && ($service['status'] ?? null) === 'runtime_ready') {
+            $rawMarkers = array_filter((array) ($service['events'] ?? []), static fn (mixed $event): bool =>
+                is_array($event) && ($event['event_type'] ?? null) === 'raw_hosting_prepaid');
+            $preparedRawHosting = count($rawMarkers) === 1;
+        }
+        $customHosting = $exactWebsiteRecord && !$builderOwnsWebsite
+            && ($website !== [] || ($service['status'] ?? null) === 'active' || $preparedRawHosting);
+        if ($preparedRawHosting) {
+            $checks[] = $this->check($now, 'Website delivery', 'pending',
+                'The saved hosting setup is prepared, but the website is not public yet. SiteCritter still needs to verify public access. You do not need to publish in Builder.',
+                null, 'Review hosting setup', $base . '#website');
+        } elseif ($customHosting) {
             $deliveryText = $website === []
                 ? 'No Builder publication is on record. A custom site does not need Builder. SiteCritter has not verified public delivery here.'
                 : 'This website is managed outside Builder. SiteCritter has not verified public delivery here. Review your hosting setup; you do not need to publish in Builder.';

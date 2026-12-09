@@ -525,3 +525,43 @@ for (const width of [320, 1280]) {
         assert.equal(await website.getByRole('link',{name:'Manage pages and publish settings'}).isVisible(), true);
     });
 }
+
+test('prepared custom hosting stays private without a Builder step at 390px', async t => {
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport:{width:390,height:900}, javaScriptEnabled:false });
+    let requests = 0;
+    await page.route('**/*', async route => {
+        const url = new URL(route.request().url());
+        assert.equal(url.origin,'https://health.example.test');
+        assert.equal(route.request().method(),'GET');
+        if (/^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) {
+            return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+        }
+        assert.equal(url.pathname,'/services/902');
+        requests++;
+        const result = spawnSync(process.env.PHP_BINARY || 'php', [
+            fileURLToPath(new URL('./site-health-fixture.php',import.meta.url)), '902',
+        ], {encoding:'utf8'});
+        assert.equal(result.status,0,result.stderr);
+        assert.equal(result.stderr,'');
+        const html = result.stdout.replace('</body>', `<style>${css}\n${appCss}\n${panelCss}</style></body>`);
+        await route.fulfill({contentType:'text/html',body:html});
+    });
+    await page.goto('https://health.example.test/services/902#site-health');
+    const panel = page.getByRole('region',{name:'Launch checklist',exact:true});
+    const prepared = panel.locator('li').filter({has:page.getByRole('heading',{name:/^Website delivery/})});
+    assert.equal(await prepared.locator('.badge').innerText(),'Pending');
+    assert.match(await prepared.innerText(),/not public yet.*do not need to publish in Builder/);
+    assert.equal(await panel.getByRole('heading',{name:/Publish state/}).count(),0);
+    assert.equal(await panel.getByRole('link',{name:'Open website',exact:true}).count(),0);
+    const noCoverage = panel.locator('li').filter({has:page.getByRole('heading',{name:/^Backup record and coverage/})});
+    assert.equal(await noCoverage.locator('.badge').innerText(),'Not covered');
+    const next = prepared.getByRole('link',{name:'Review hosting setup',exact:true});
+    await next.focus();
+    const before = requests;
+    await Promise.all([page.waitForURL('**/902#website'),page.keyboard.press('Enter')]);
+    assert.equal(await page.locator('#website').evaluate(el=>el===document.activeElement),true);
+    assert.equal(requests,before);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});

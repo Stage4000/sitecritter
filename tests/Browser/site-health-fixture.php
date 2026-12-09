@@ -4,6 +4,7 @@ if (PHP_SAPI !== 'cli') { exit(1); }
 require dirname(__DIR__) . '/bootstrap.php';
 $_SESSION = ['_csrf_token'=>'synthetic-health-token'];
 $id = match ($argv[1] ?? '') {
+    '902' => 902,
     '21' => 21,
     '22' => 22,
     '23' => 23,
@@ -66,6 +67,9 @@ if ($id === 22) {
     $service['builder_enabled'] = 0;
     $service['website'] = ['id'=>2,'builder_enrolled'=>1,'publish_status'=>'unpublished',
         'published_at'=>gmdate('Y-m-d H:i:s',time()-1800),'site_path'=>'/synthetic/unpublished','pages'=>[]];
+}
+if ($id === 902) {
+    $service['events'] = [['event_type'=>'raw_hosting_prepaid','message'=>'Synthetic prepared website.','created_at'=>'2026-12-08 12:00:00']];
 }
 if ($id === 23) {
     $service['status'] = 'active';
