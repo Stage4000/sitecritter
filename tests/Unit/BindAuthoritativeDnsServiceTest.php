@@ -149,6 +149,35 @@ return [
             rmdir($dir);
         }
     },
+    'BIND without a configured reload cannot change existing zone bytes or create a first zone directory' => static function (): void {
+        $parent = sys_get_temp_dir() . '/sc-bind-reload-required-' . bin2hex(random_bytes(8));
+        mkdir($parent,0700);
+        $existing = $parent . '/existing';
+        $first = $parent . '/first';
+        mkdir($existing,0700);
+        $zone = $existing . '/pilot.invalid.zone';
+        $prior = 'current saved zone';
+        file_put_contents($zone,$prior);
+        try {
+            foreach ([$existing,$first] as $directory) {
+                $service = new BindAuthoritativeDnsService([
+                    'runtime_mode'=>'bind','bind_zone_dir'=>$directory,'bind_reload_command'=>" \t ",
+                ],null,static function (): never {
+                    throw new LogicException('No reload call is permitted without configuration.');
+                });
+                test_assert_throws(static fn () => $service->syncZone('pilot.invalid',[
+                    ['type'=>'A','host'=>'@','value'=>'192.0.2.10'],
+                ]),RuntimeException::class,'Configure the BIND reload command');
+            }
+            test_assert_same($prior,file_get_contents($zone));
+            test_assert_same(false,file_exists($zone . '.lock'));
+            test_assert_same(false,is_dir($first));
+        } finally {
+            unlink($zone);
+            rmdir($existing);
+            rmdir($parent);
+        }
+    },
     'bind authoritative dns service noops when runtime mode is simulated' => static function (): void {
         test_assert_true(class_exists(BindAuthoritativeDnsService::class), 'BindAuthoritativeDnsService class is missing.');
 

@@ -50,6 +50,11 @@ class BindAuthoritativeDnsService
             ];
         }
 
+        $reloadCommand = trim((string) ($this->config['bind_reload_command'] ?? 'rndc reload ' . $zoneName));
+        if ($reloadCommand === '') {
+            throw new RuntimeException('Configure the BIND reload command before publishing authoritative DNS.');
+        }
+
         $zoneDirectory = rtrim(trim((string) ($this->config['bind_zone_dir'] ?? '')), '/');
         if (!str_starts_with($zoneDirectory, '/')
             || preg_match('~(?:^|/)\.\.?(/|$)|[\x00-\x1F\x7F\\\\]~', $zoneDirectory) !== 0) {
@@ -75,11 +80,7 @@ class BindAuthoritativeDnsService
             trim((string) ($this->config['soa_rname'] ?? ''))
         );
 
-        $reloadCommand = trim((string) ($this->config['bind_reload_command'] ?? 'rndc reload ' . $zoneName));
         $commandStdout = BindZoneFilePublication::publish($zoneFile, $zoneContent, function () use ($reloadCommand): string {
-            if ($reloadCommand === '') {
-                return '';
-            }
             $result = $this->executeCommand($reloadCommand);
             if ($result['exit_code'] !== 0) {
                 // Do not reissue a reload after an ambiguous failure.
