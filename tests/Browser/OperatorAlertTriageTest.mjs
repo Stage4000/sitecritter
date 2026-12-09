@@ -180,3 +180,22 @@ for(const [width,javascript,theme] of [[320,false,'light'],[1440,true,'dark']])t
     assert.equal(denied.status,403);
     assert.ok(!denied.body.includes('Database error'));
 });
+
+
+test('future-only platform error records warn about clock skew without showing a healthy empty log', {timeout:30000}, async t=>{
+    const {page,fixture,posts,responses}=await environment(t,320,false,'dark',true);
+    await fixture({futureOnly:true});
+    await page.goto(origin+queue+'?request_ref=');
+    const summary=page.getByRole('region',{name:'Saved platform errors'});
+    assert.match(await summary.innerText(),/1 saved record has a future timestamp/);
+    assert.match(await summary.innerText(),/check the server clock/);
+    assert.match(await summary.innerText(),/All retained: 1/);
+    assert.doesNotMatch(await summary.innerText(),/Latest saved error|No errors are in the current saved log|2098|dddddddd/);
+    assert.equal(await summary.getByRole('table').count(),0);
+    assert.equal(responses.at(-1).headers['Cache-Control'],'private, no-store, max-age=0');
+    assert.equal(posts.length,0);
+    const denied=await fixture({path:queue+'?request_ref=',actor:3});
+    assert.equal(denied.status,403);
+    assert.ok(!denied.body.includes('future timestamp'));
+    await fits(page);
+});

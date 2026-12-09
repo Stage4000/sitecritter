@@ -32,3 +32,8 @@ unavailable (including an unreadable, locked, or malformed file) and warns at
 90% of the file limit so an operator can rotate it before collection stops.
 It does not expose references or raw events in bulk. Counts are only for the
 current file and do not establish capture uptime or coverage.
+
+Future-timestamped records remain in retained totals so operators can account
+for the file, but never become the latest saved error or count toward
+recent history. An explicit warning asks the operator to check the clock.
+No record is changed, deleted, or exported in this review.
