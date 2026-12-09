@@ -120,6 +120,48 @@ return [
         });
     },
 
+    'Statistics keeps report, downloads, redirects and errors private without changing access or observation' => static function (): void {
+        statistics_custom_hosting_fixture(static function ($fixture, $send): void {
+            $db = $fixture->pdo;
+            $before = $db->query('SELECT total_changes()')->fetchColumn();
+            $db->exec('PRAGMA query_only=ON');
+            $private = static function (array $response, int $status): void {
+                test_assert_same($status, $response['status']);
+                foreach (['Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer',
+                    'X-Content-Type-Options'=>'nosniff', 'X-Robots-Tag'=>'noindex, nofollow'] as $name => $value) {
+                    test_assert_same($value, $response['headers'][$name] ?? null);
+                }
+                test_assert_true(!isset($response['headers']['Content-Disposition']));
+            };
+            $private($send(), 200);
+            $private($send(query: ['timezone'=>['invalid']]), 422);
+            $private($send(query: ['download_daily'=>'1']), 422);
+            $private($send('/services/999/statistics'), 404);
+            $fixture->actor = 2;
+            $foreign = $send(query: ['download_daily'=>'comparison']);
+            $private($foreign, 404);
+            test_assert_true(!str_contains($foreign['body'], 'Custom PHP site'));
+            $fixture->actor = 4;
+            $staff = $send(query: ['download_daily'=>'1']);
+            $private($staff, 302);
+            test_assert_same('/admin', $staff['headers']['Location']);
+            $fixture->actor = null;
+            $signedOut = $send(query: ['download_daily'=>'1']);
+            $private($signedOut, 302);
+            test_assert_same('/login', $signedOut['headers']['Location']);
+            test_assert_same($before, $db->query('SELECT total_changes()')->fetchColumn());
+            test_assert_same(0, $fixture->observer->calls);
+        });
+        statistics_custom_hosting_fixture(static function ($fixture, $send): void {
+            $fixture->pdo->exec('DROP TABLE websites');
+            $response = $send();
+            test_assert_same(503, $response['status']);
+            test_assert_same('private, no-store', $response['headers']['Cache-Control'] ?? null);
+            test_assert_same('no-referrer', $response['headers']['Referrer-Policy'] ?? null);
+            test_assert_true(!str_contains($response['body'], 'no such table'));
+        });
+    },
+
     'Optional Statistics website context preserves Builder and unenrolled site behavior' => static function (): void {
         statistics_custom_hosting_fixture(static function ($fixture, $send): void {
             $fixture->pdo->exec("INSERT INTO websites(id,service_id,name,builder_enrolled) VALUES(20,10,'Existing Builder site',1);

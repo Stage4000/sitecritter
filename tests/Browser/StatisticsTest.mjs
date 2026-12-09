@@ -60,6 +60,7 @@ for (const [width,colorScheme] of [[320,'dark'],[390,'light'],[1280,'dark']]) {
         t.after(()=>context.close());
         const requests=[]; const contrastEvidence=[];
         let fixture='custom-hosting';
+        let fromReport;
         await context.route('**/*',async route=>{
             const url=new URL(route.request().url());
             assert.equal(route.request().method(),'GET','The custom-site journey must never submit a hosting, connection or collection action.');
@@ -78,6 +79,13 @@ for (const [width,colorScheme] of [[320,'dark'],[390,'light'],[1280,'dark']]) {
             const value=JSON.parse(result.stdout);
             assert.equal(value.noWebsiteRecord,true); assert.equal(value.writes,0); assert.equal(value.observations,0);
             requests.push(url.pathname+url.search);
+            if (url.pathname.endsWith('/statistics')) {
+                assert.equal(value.headers?.['Cache-Control'],'private, no-store');
+                assert.equal(value.headers?.['Referrer-Policy'],'no-referrer');
+                assert.equal(value.headers?.['X-Robots-Tag'],'noindex, nofollow');
+                assert.equal(value.headers?.['X-Content-Type-Options'],'nosniff');
+            }
+            if (url.pathname.endsWith('/connection')) fromReport=await route.request().allHeaders();
             return route.fulfill({status:value.status,headers:value.headers??{},contentType:value.headers?.['Content-Type']??'text/html',body:value.html});
         });
         const page=await context.newPage();
@@ -127,6 +135,8 @@ for (const [width,colorScheme] of [[320,'dark'],[390,'light'],[1280,'dark']]) {
         await assertTextContrast(page,'#statistics','custom-connection-focus',contrastEvidence);
         if(process.env.STATISTICS_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.STATISTICS_SCREENSHOT_DIR,`statistics-custom-hosting-${width}-${colorScheme}.png`),fullPage:true});
         await activate(connection,'https://statistics.example.test/services/10/connection');
+        assert.ok(fromReport,'The actual connection navigation was observed');
+        assert.equal(fromReport.referer,undefined,'Do not send the exact report dates or timezone to another page');
         assert.equal(await page.getByRole('heading',{name:'Website connection',exact:true}).count(),1);
         nav=await openWebsiteMenu();
         await activate(nav.getByRole('link',{name:'Statistics',exact:true}).filter({visible:true}),'https://statistics.example.test/services/10/statistics');

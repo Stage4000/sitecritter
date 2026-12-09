@@ -148,7 +148,8 @@ fixtures only until source and operational acceptance are complete.
 The stored identity is the exact service, current customer and website row (or
 zero when a raw site has no website row). The read rechecks the ownership and
 website binding in the same statement, enforces the selected date window and
-exact reporting timezone, and sends private no-store headers. A raw site does
+exact reporting timezone. Reports, downloads, access redirects and failed reads
+request no caching, indexing or referrer forwarding. A raw site does
 not need to enroll in Builder. A future writer must invalidate old rows before a
 site is repurposed without changing its service or website ID; this is not a
 replacement for source identity, deletion or privacy approval.
