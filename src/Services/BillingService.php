@@ -12,6 +12,32 @@ use RuntimeException;
 
 class BillingService
 {
+    private const STANDARD_RENEWALS = <<<'SQL'
+        SELECT sub.*, s.name AS service_name, s.status AS service_status,
+               p.name AS product_name, pl.name AS plan_name
+        FROM subscriptions sub
+        INNER JOIN services s ON s.id = sub.service_id AND s.customer_id = sub.customer_id
+        INNER JOIN plans pl ON pl.id = s.plan_id
+        INNER JOIN products p ON p.id = pl.product_id
+        WHERE sub.status = 'active'
+          AND sub.next_invoice_at IS NOT NULL
+          AND sub.next_invoice_at <= NOW()
+          AND s.status <> 'terminated'
+          AND pl.raw_hosting_pilot = 0
+          AND NOT EXISTS (
+               SELECT 1 FROM service_events flag
+               WHERE flag.service_id = s.id AND flag.event_type = 'raw_hosting_prepaid'
+          )
+          AND NOT EXISTS (
+               SELECT 1
+               FROM order_items oi
+               INNER JOIN orders o ON o.id = oi.order_id
+               INNER JOIN invoices i ON i.order_id = o.id
+               WHERE oi.service_id = sub.service_id
+                 AND i.status IN ('unpaid', 'overdue')
+          )
+        SQL;
+
     public function __construct(private readonly Application $app, private readonly ?StripeService $stripeService = null)
     {
     }
@@ -558,6 +584,7 @@ class BillingService
 
     /**
      * @param array<mixed> $job
+     * @psalm-api Renewal sweep entry point invoked by bin/worker.php.
      */
     public function handleRenewalSweep(array $job): void
     {
@@ -581,31 +608,7 @@ class BillingService
                 }
             } catch (\Throwable $error) { $trialFailure = $error; $trialFailureCount++; }
         }
-        $statement = $this->app->db()->query(
-            "SELECT sub.*, s.name AS service_name, s.status AS service_status,
-                    p.name AS product_name, pl.name AS plan_name
-             FROM subscriptions sub
-             INNER JOIN services s ON s.id = sub.service_id
-             INNER JOIN plans pl ON pl.id = s.plan_id
-             INNER JOIN products p ON p.id = pl.product_id
-             WHERE sub.status = 'active'
-               AND sub.next_invoice_at IS NOT NULL
-               AND sub.next_invoice_at <= NOW()
-               AND s.status <> 'terminated'
-               AND pl.raw_hosting_pilot = 0
-               AND NOT EXISTS (
-                    SELECT 1 FROM service_events flag
-                    WHERE flag.service_id = s.id AND flag.event_type = 'raw_hosting_prepaid'
-               )
-               AND NOT EXISTS (
-                    SELECT 1
-                    FROM order_items oi
-                    INNER JOIN orders o ON o.id = oi.order_id
-                    INNER JOIN invoices i ON i.order_id = o.id
-                    WHERE oi.service_id = sub.service_id
-                      AND i.status IN ('unpaid', 'overdue')
-               )"
-        );
+        $statement = $this->app->db()->query(self::STANDARD_RENEWALS);
         $subscriptions = $statement->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($subscriptions as $subscription) {
@@ -1211,14 +1214,27 @@ class BillingService
     private function createRenewalInvoice(array $subscription): void
     {
         $pdo = $this->app->db()->pdo();
-        $pdo->beginTransaction();
-        try {
-            $this->writeRenewalInvoice($pdo, $subscription);
-            $pdo->commit();
-        } catch (\Throwable $throwable) {
-            $pdo->rollBack();
-            throw $throwable;
-        }
+        $serviceId = (int) $subscription['service_id'];
+        ServiceLifecycleTransaction::run($pdo, $serviceId, function (array $service) use ($pdo, $serviceId, $subscription): void {
+            if ((int) $service['customer_id'] !== (int) $subscription['customer_id']) {
+                return;
+            }
+            // Both sweeps may see the same due record. Once the service lock
+            // is held, recheck against a fresh database view before any writes.
+            $current = $pdo->prepare(self::STANDARD_RENEWALS . '
+                AND sub.id=:subscription AND sub.service_id=:service
+                AND sub.customer_id=:customer AND sub.next_invoice_at=:due');
+            $current->execute([
+                'subscription' => (int) $subscription['id'],
+                'service' => $serviceId,
+                'customer' => (int) $subscription['customer_id'],
+                'due' => $subscription['next_invoice_at'],
+            ]);
+            $due = $current->fetch(PDO::FETCH_ASSOC);
+            if (is_array($due)) {
+                $this->writeRenewalInvoice($pdo, $due);
+            }
+        });
     }
 
     /**

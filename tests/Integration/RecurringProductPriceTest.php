@@ -13,9 +13,39 @@ $dsn = getenv('MIGRATION_TEST_DSN');
 if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn) || $dsn === '' || preg_match('/(?:^|;)dbname\s*=/i', $dsn)) {
     fwrite(STDERR, "Explicit disposable MariaDB fixture configuration is required.\n"); exit(1);
 }
+if (($argv[1] ?? '') === '--sweep-worker') {
+    $target = $argv[2] ?? '';
+    if (!preg_match('/^sitecritter_catalog_test_[a-f0-9]{16}$/D', $target)) {
+        throw new RuntimeException('Invalid disposable renewal worker database.');
+    }
+    $worker = new class (['dsn'=>$dsn . ';dbname=' . $target,
+        'user'=>(string) getenv('MIGRATION_TEST_USER'), 'pass'=>(string) getenv('MIGRATION_TEST_PASSWORD'),
+        'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]]) extends Application {
+        private ?App\Database\Database $fixture = null;
+        public function __construct(private readonly array $fixtureConfig) { parent::__construct([]); }
+        public function db(): App\Database\Database
+        {
+            return $this->fixture ??= new class ($this->fixtureConfig) extends App\Database\Database {
+                public function query(string $sql): PDOStatement
+                {
+                    $selection = parent::query($sql);
+                    if (str_contains($sql, 'sub.next_invoice_at <= NOW()')) {
+                        echo "SELECTED\n"; fflush(STDOUT);
+                        if (fgets(STDIN) !== "CONTINUE\n") { throw new RuntimeException('Missing renewal fixture continuation.'); }
+                    }
+                    return $selection;
+                }
+            };
+        }
+    };
+    $worker->billing()->handleRenewalSweep([]);
+    echo "DONE\n";
+    exit;
+}
 $server = new PDO($dsn, (string) getenv('MIGRATION_TEST_USER'), (string) getenv('MIGRATION_TEST_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $database = 'sitecritter_catalog_test_' . bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE `' . $database . '`');
+$children = [];
 $previous = $_SESSION ?? [];
 $_SESSION = ['_csrf_token' => 'synthetic-catalog-csrf'];
 
@@ -41,11 +71,16 @@ function catalog_identity(Application $app, ?int $user): void
 }
 
 try {
-    $app = new Application(['url' => 'https://fixture.invalid', 'db' => ['dsn' => $dsn . ';dbname=' . $database,
+    $app = new class (['url' => 'https://fixture.invalid', 'paths' => ['views' => dirname(__DIR__,2).'/views'], 'db' => ['dsn' => $dsn . ';dbname=' . $database,
         'user' => (string) getenv('MIGRATION_TEST_USER'), 'pass' => (string) getenv('MIGRATION_TEST_PASSWORD'),
         'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
         'stripe' => ['webhook_secret' => 'whsec_fixture_recurring_price'],
-        'notifications' => ['email_transport' => 'log']]);
+        'notifications' => ['email_transport' => 'log']]) extends Application {
+        public function render(string $template, array $data = [], int $status = 200): Response
+        {
+            return new Response($this->view()->renderStandalone($template, $data), $status);
+        }
+    };
     $pdo = $app->db()->pdo();
     foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
         $sql = file_get_contents($migration); test_assert_true(is_string($sql)); $pdo->exec($sql);
@@ -156,8 +191,53 @@ try {
     test_assert_same(false, $app->hostingRuntime()->capabilities()->supports('provision'));
     echo "[PASS] Delayed paid confirmation reserves three purchased inboxes and queues fulfillment once; unpaid and reordered deliveries cannot activate mail.\n";
 
-    $pdo->exec("UPDATE subscriptions SET next_invoice_at='2000-01-01 00:00:00' WHERE service_id=$service");
+    $dueDate = static function (string $date) use ($pdo, $service): void {
+        $pdo->prepare('UPDATE subscriptions SET next_invoice_at=? WHERE service_id=?')->execute([$date, $service]);
+    };
+    $spawn = static function () use ($database, &$children): int {
+        $child = proc_open([PHP_BINARY,__FILE__,'--sweep-worker',$database],[['pipe','r'],['pipe','w'],['pipe','w']],$pipes);
+        test_assert_true(is_resource($child), 'Cannot start a disposable renewal worker.');
+        foreach ($pipes as $pipe) { stream_set_timeout($pipe,15); }
+        $children[] = [$child,$pipes];
+        test_assert_same("SELECTED\n",fgets($pipes[1]),'Both workers must observe the due subscription before either can write.');
+        return array_key_last($children);
+    };
+    $resume = static function (array $selected) use (&$children): void {
+        foreach ($selected as $i) { fwrite($children[$i][1][0],"CONTINUE\n"); }
+        foreach ($selected as $i) {
+            [$child,$pipes] = $children[$i];
+            $output = fgets($pipes[1]); $error = stream_get_contents($pipes[2]);
+            foreach ($pipes as $pipe) { fclose($pipe); }
+            $status = proc_close($child);
+            unset($children[$i]);
+            test_assert_same(0,$status,(string)$error);
+            test_assert_same("DONE\n",$output);
+        }
+    };
+    $dueDate('2000-01-01 00:00:00');
+    $beforeStale = catalog_counts($pdo);
+    $stale = $spawn();
+    $dueDate('2099-01-01 00:00:00');
+    $resume([$stale]);
+    test_assert_same($beforeStale, catalog_counts($pdo));
+
+    $dueDate('2000-01-01 00:00:00');
+    $pdo->exec("CREATE TRIGGER reject_late_renewal_notice BEFORE INSERT ON notifications FOR EACH ROW
+        BEGIN IF NEW.event_type='billing.renewal_invoice_created' THEN SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT='Synthetic renewal rollback'; END IF; END");
+    try {
+        test_assert_throws(fn () => $app->billing()->handleRenewalSweep([]), PDOException::class, 'Synthetic renewal rollback');
+    } finally { $pdo->exec('DROP TRIGGER reject_late_renewal_notice'); }
+    test_assert_same($beforeStale, catalog_counts($pdo));
+    test_assert_same('current', $pdo->query("SELECT billing_status FROM services WHERE id=$service")->fetchColumn());
+    echo "[PASS] A stale due selection and a late renewal notification error leave customer billing unchanged\n";
+
+    $first = $spawn();
+    $second = $spawn();
+    $resume([$first,$second]);
+    $once = catalog_counts($pdo);
     $app->billing()->handleRenewalSweep([]);
+    test_assert_same($once,catalog_counts($pdo));
     $renewals = $pdo->query("SELECT oi.quantity, oi.unit_amount, oi.total_amount, i.id AS invoice_id, i.total_amount AS invoice_total
         FROM order_items oi
         JOIN orders o ON o.id = oi.order_id
@@ -171,10 +251,28 @@ try {
     test_assert_same('4.17', $line['unit_amount']);
     test_assert_same('12.51', $line['total_amount']);
     test_assert_same(3, $app->services()->forCustomer(1, $service)['email_accounts']);
-    echo "[PASS] Initial and renewal invoices use 3 × 4.17 exactly even after the current catalog changes\n";
+    echo "[PASS] Two simultaneous sweeps produce one renewal at the frozen 3 × 4.17 terms and replay adds nothing\n";
+    $renewal = (int) $line['invoice_id'];
+    catalog_identity($app, 2);
+    $router = (static fn () => (require dirname(__DIR__,2).'/bootstrap/app.php')->router())();
+    $response = $router->dispatch(new Request('GET','/billing/invoices/'.$renewal,[],[],'',[]),$app);
+    $body = (new ReflectionProperty(Response::class,'body'))->getValue($response);
+    test_assert_same(200,(new ReflectionProperty(Response::class,'status'))->getValue($response));
+    test_assert_true(str_contains($body,'Invoice #'.$renewal));
+    test_assert_true(str_contains($body,'12.51 USD') && str_contains($body,'3 × $4.17 per inbox/month'));
+    test_assert_true(str_contains($body,'Unpaid'));
+    test_assert_true(!str_contains($body,'99.99'));
+    echo "[PASS] Real customer invoice route shows the exact saved unpaid renewal and original inbox price\n";
 } finally {
+    foreach ($children as [$child,$pipes]) {
+        if (is_resource($child)) {
+            proc_terminate($child);
+            foreach ($pipes as $pipe) { if (is_resource($pipe)) { fclose($pipe); } }
+            proc_close($child);
+        }
+    }
     $_SESSION = $previous;
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE ' . chr(96) . $database . chr(96));
 }
-echo "Passed: 3; Failed: 0\n";
+echo "Passed: 5; Failed: 0\n";
