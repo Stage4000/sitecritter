@@ -30,6 +30,7 @@ class InstallerConfig
     public function fromEnvironment(): array
     {
         $backupKnownHosts = getenv('INSTALLER_BACKUP_OFFSITE_SFTP_KNOWN_HOSTS');
+        $dnsWebIpv4 = getenv('INSTALLER_DNS_WEB_IPV4');
         return $this->normalize([
             'quickstart' => getenv('INSTALLER_QUICKSTART') === '1',
             'quickstart_php_backend' => getenv('INSTALLER_QUICKSTART_PHP_BACKEND') ?: 'modphp',
@@ -73,7 +74,7 @@ class InstallerConfig
             'ssl_dns_propagation_seconds' => (string) (getenv('INSTALLER_SSL_DNS_PROPAGATION_SECONDS') ?: ''),
             'ssl_force_renewal' => (string) (getenv('INSTALLER_SSL_FORCE_RENEWAL') ?: ''),
             'dns_runtime_mode' => (string) (getenv('INSTALLER_DNS_RUNTIME_MODE') ?: ''),
-            'dns_web_ipv4' => (string) (getenv('INSTALLER_DNS_WEB_IPV4') ?: ''),
+            'dns_web_ipv4' => $dnsWebIpv4 === false ? '' : $dnsWebIpv4,
             'dns_nameservers' => (string) (getenv('INSTALLER_DNS_NAMESERVERS') ?: ''),
             'dns_bind_zone_dir' => (string) (getenv('INSTALLER_DNS_BIND_ZONE_DIR') ?: ''),
             'dns_bind_reload_command' => (string) (getenv('INSTALLER_DNS_BIND_RELOAD_COMMAND') ?: ''),
