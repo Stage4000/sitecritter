@@ -19,7 +19,7 @@ final class ForumThreadService
     {
     }
 
-    /** @return array<mixed> */
+    /** @return array<string, mixed> */
     public function workspace(int $customerId, int $serviceId, ?int $categoryId = null, ?int $threadId = null, ?int $before = null, string $titleSearch = '', string $lockFilter = '', string $followupFilter = ''): array
     {
         if (!in_array($lockFilter, ['', 'locked', 'unlocked'], true)) throw new DomainException('Choose a thread lock status.');

@@ -19,16 +19,19 @@ final class ForumReportController
     {
     }
 
+    /** @psalm-api Private Forum report route registered in the application router. */
     public function queue(Request $request): Response
     {
         return $this->workspace($request, 'queue');
     }
 
+    /** @psalm-api Private Forum report route registered in the application router. */
     public function create(Request $request): Response
     {
         return $this->workspace($request, 'new');
     }
 
+    /** @psalm-api Private Forum report route registered in the application router. */
     public function report(Request $request): Response
     {
         return $this->workspace($request, 'report');
@@ -79,8 +82,11 @@ final class ForumReportController
             $context = $new
                 ? $this->app->forumThreads()->workspace($customerId, $serviceId, null, $id)
                 : $reports->report($customerId, $serviceId, $id, $before);
+            $queueQuery = $new ? [] : $this->queueQuery($request);
+            $queueNeighbors = $request->method() === 'GET' && $before === null && $this->matchesQueueLink($request, $queueQuery)
+                ? $this->queueNeighbors($customerId, $serviceId, $id, $queueQuery) : [];
             return $this->form($request, $customerId, $serviceId, $operator, $id, $new,
-                $context + $navigation + ['queueQuery' => $new ? [] : $this->queueQuery($request)]);
+                $context + $navigation + ['queueQuery' => $queueQuery, 'queueNeighbors' => $queueNeighbors]);
         } catch (DomainException) {
             return $this->unavailable(404);
         } catch (Throwable) {
@@ -180,6 +186,60 @@ final class ForumReportController
         flash('success', $resolved ? 'Report resolved.' : 'Report reopened.');
 
         return $id;
+    }
+
+    /** @param array<string,int|string> $query */
+    private function matchesQueueLink(Request $request, array $query): bool
+    {
+        if ($query === []) { return false; }
+        foreach (['queue_before', 'queue_after', 'queue_q', 'queue_category', 'queue_sort'] as $field) {
+            if ($request->input($field) !== null && !isset($query[$field])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Find neighbors in the same visible queue page. A moved or resolved report that no longer
+     * belongs to that page keeps its return link but does not suggest unrelated reports.
+     * @param array<string,int|string> $query
+     * @return array<string,int>
+     */
+    private function queueNeighbors(int $customerId, int $serviceId, int $reportId, array $query): array
+    {
+        $oldestFirst = ($query['queue_sort'] ?? null) === 'oldest';
+        $cursor = $query[$oldestFirst ? 'queue_after' : 'queue_before'] ?? null;
+        $category = $query['queue_category'] ?? null;
+        try {
+            $queue = $this->app->forumReports()->queue($customerId, $serviceId, $query['queue_state'] === 'resolved',
+                is_int($cursor) ? $cursor : null, ForumReportSearch::fromInput($query['queue_q'] ?? null),
+                is_int($category) ? $category : null, $oldestFirst);
+        } catch (Throwable) {
+            // Navigation is optional. A removed filter or unavailable queue must not prevent reading this report.
+            return [];
+        }
+        $rows = $queue['reports'] ?? null;
+        if (!is_array($rows) || !array_is_list($rows)) {
+            return [];
+        }
+        $ids = [];
+        foreach ($rows as $row) {
+            if (!is_array($row) || !isset($row['id'])) {
+                return [];
+            }
+            $id = $this->reportCursor($row['id']);
+            if ($id === null) { return []; }
+            $ids[] = $id;
+        }
+        $position = array_search($reportId, $ids, true);
+        if ($position === false) {
+            return [];
+        }
+        $neighbors = [];
+        if ($position > 0) { $neighbors['previous'] = $ids[max(0, $position - 1)]; }
+        if (isset($ids[$position + 1])) { $neighbors['next'] = $ids[$position + 1]; }
+        return $neighbors;
     }
 
     /** @return array<string, int|string> */
