@@ -359,3 +359,39 @@ test('catalog selection explains which products would change without publishing 
     assert.equal(posts.filter(v=>v==='publish').length,1);
     await capture(page,'owner-membership-change',width,theme);
 });
+
+
+test('replacement review shows exact changed prices without changing the published catalog', {timeout:45000}, async t=>{
+    const {page,context,fixture,responses,posts}=await environment(t,320,false,'dark');
+    await page.goto(origin+path);
+    for(const id of [100,102]) await page.locator('input[name="checked[]"][value="'+id+'"]').check();
+    await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
+    assert.equal(await page.getByRole('region',{name:'Price changes',exact:true}).count(),0);
+    const publicUrl=await page.getByRole('region',{name:'Visitor address',exact:true}).getByRole('link').getAttribute('href');
+    await confirmPublish(page);
+    const baseline=responses.at(-1).publications;
+    const published=JSON.parse(baseline[0].snapshot_json);
+    const oldPrice=published.products.find(product=>product.id===100).price;
+    const newPrice='46.57';
+    assert.notEqual(oldPrice,newPrice);
+    await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
+    assert.match(await page.getByRole('region',{name:'Price changes',exact:true}).innerText(),/No prices changed for products kept in both copies/);
+    await activate(page,page.getByRole('link',{name:'Back to selection',exact:true}));
+    await fixture({privatePrice:newPrice});
+    await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
+    const changes=page.getByRole('region',{name:'Price changes',exact:true});
+    assert.equal(await changes.getByRole('listitem').count(),1);
+    assert.match(await changes.innerText(),/Published price/);
+    assert.ok((await changes.innerText()).includes(oldPrice+' USD'));
+    assert.ok((await changes.innerText()).includes(newPrice+' USD'));
+    const product=changes.getByRole('link',{name:published.products.find(item=>item.id===100).name,exact:true});
+    assert.ok((await product.boundingBox()).height>=44);
+    await activate(page,product);
+    assert.equal(await page.locator('#catalog-review-product-100').evaluate(el=>el===document.activeElement),true);
+    assert.deepEqual(responses.at(-1).publications,baseline);
+    const visitor=await context.newPage();
+    await visitor.goto(publicUrl);
+    assert.ok(!(await visitor.locator('body').innerText()).includes(newPrice+' USD'));
+    assert.equal(posts.filter(v=>v==='publish').length,1);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});

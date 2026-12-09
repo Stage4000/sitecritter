@@ -32,6 +32,26 @@
             <div><a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#catalog-review-product-<?= $firstWithoutPhoto ?>">Review the first product without a photo</a></div>
         </section>
     <?php endif; ?>
+    <?php if ($publication['state'] === 'published'): ?>
+        <section class="card card-body mb-4" aria-labelledby="catalog-price-changes-heading">
+            <h2 class="h5" id="catalog-price-changes-heading">Price changes</h2>
+            <?php if (!isset($publishedPriceChanges)): ?>
+                <p class="mb-0">The prior published copy could not be verified for price comparison. Check the prices in this review before publishing.</p>
+            <?php elseif ($publishedPriceChanges === []): ?>
+                <p class="mb-0">No prices changed for products kept in both copies.</p>
+            <?php else: ?>
+                <p>These prices change for products kept in both copies. Nothing changes for visitors until you publish.</p>
+                <ul class="list-unstyled mb-0">
+                    <?php foreach ($publishedPriceChanges as $change): ?>
+                        <li class="border-top py-2">
+                            <a class="site-link d-inline-flex align-items-center text-break" style="min-height:44px" href="#catalog-review-product-<?= (int) $change['id'] ?>"><?= e($change['name']) ?></a>
+                            <p class="mb-0">Published price: <strong><?= e($change['published']) ?> USD</strong>. Reviewed price: <strong><?= e($change['proposed']) ?> USD</strong>.</p>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </section>
+    <?php endif; ?>
     <section aria-labelledby="catalog-review-content">
         <h2 class="h4" id="catalog-review-content">Content to publish (<?= count($ids) ?> <?= count($ids)===1?'product':'products' ?>)</h2>
         <p>Internal SKUs, stock counts, private quotes and media-library details are excluded. All option names and photos below are included.</p>

@@ -34,6 +34,31 @@ try{
     $key=$r['publication']['key'];test_assert_same(null,$other->publicCatalog($key));$receipt=$s->publish(1,10,1,[100,101,102],0,$r['fingerprint'],true);test_assert_same(1,$receipt['revision']);test_assert_count(1,$f->rows('store_catalog_publication_media'));$photo=$r['snapshot']['products'][0]['photo'];$media=$other->publicMedia($key,$photo['sha256'],$photo['extension']);test_assert_true($media['bytes']===file_get_contents($f->photoPath()));test_assert_same($r['snapshot'],$other->publicCatalog($key)['snapshot']);
     $before=$state();test_assert_same($receipt,$other->publish(1,10,1,[100,101,102],0,$r['fingerprint'],true));test_assert_true($before===$state());$pass('native exact USD zero and maximum prices complete options and deduplicated approved image bytes commit across connections');
 
+    $oldHash = (string) $pdo->query('SELECT snapshot_sha256 FROM store_catalog_publications WHERE website_id=20')->fetchColumn();
+    $beforeComparison = $state();
+    $replaceHash = $pdo->prepare('UPDATE store_catalog_publications SET snapshot_sha256=? WHERE website_id=20');
+    try {
+        $pdo->exec("UPDATE website_store_products SET price_usd='46.57',revision=2 WHERE id=100;
+            UPDATE website_store_products SET price_usd='7.00',revision=2 WHERE id=101");
+        $unchanged = $s->review(1, 10, 1, [102], 1);
+        test_assert_same([], $unchanged['publishedPriceChanges']);
+        $compared = $s->review(1, 10, 1, [100, 102], 1);
+        test_assert_same([['id'=>100, 'name'=>$r['snapshot']['products'][0]['name'], 'published'=>'12.34', 'proposed'=>'46.57']],
+            $compared['publishedPriceChanges']);
+        test_assert_same($beforeComparison, $state());
+        test_assert_same($r['snapshot'], $other->publicCatalog($key)['snapshot']);
+        $replaceHash->execute([str_repeat('0', 64)]);
+        $unverified = $state();
+        test_assert_same(null, $s->review(1, 10, 1, [100, 102], 1)['publishedPriceChanges']);
+        test_assert_same($unverified, $state());
+    } finally {
+        $replaceHash->execute([$oldHash]);
+        $pdo->exec("UPDATE website_store_products SET price_usd='12.34',revision=1 WHERE id=100;
+            UPDATE website_store_products SET price_usd='0.00',revision=1 WHERE id=101");
+    }
+    test_assert_same($beforeComparison, $state());
+    $pass('exact replacement price comparisons exclude removed products, verify the old checksum and leave published data untouched');
+
     // A second real website isolates concurrent metadata preparation and distinct reviewed publications.
     $f->insertProduct(106,'6.00',21);
     $childCode='require '.var_export(dirname(__DIR__).'/bootstrap.php',true).';require '.var_export(dirname(__DIR__).'/Support/StoreCatalogPublicationFixture.php',true).';'. <<<'CHILD'

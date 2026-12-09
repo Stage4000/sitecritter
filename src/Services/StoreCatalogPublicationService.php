@@ -78,7 +78,11 @@ final class StoreCatalogPublicationService
                 $row = $this->requiredRow((int) $site['id'], $customer, $service, $lock);
                 $this->app->audit()->log($actor, 'store.catalog_prepared', 'website', (int) $site['id'], ['revision' => 0]);
             }
-            return $this->reviewDto($site, $service, $row, $review, $ids, $expectedRevision);
+            $dto = $this->reviewDto($site, $service, $row, $review, $ids, $expectedRevision);
+            if (($row['state'] ?? null) === 'published') {
+                $dto['publishedPriceChanges'] = $this->comparePublishedPrices($row, $review['snapshot']);
+            }
+            return $dto;
         });
     }
 
@@ -514,6 +518,34 @@ final class StoreCatalogPublicationService
     {
         return $this->context($site, $service) + ['publication' => $row === null ? null : $this->metadata($row), 'ids' => $ids,
             'expectedRevision' => $revision, 'fingerprint' => $source['fingerprint'], 'snapshot' => $source['snapshot']];
+    }
+
+    /**
+     * Both sources are the exact saved/reviewed catalog contents, not the mutable
+     * product list. Null means the previous public snapshot could not be verified.
+     * @param array<mixed> $publication
+     * @param array<mixed> $proposed
+     * @return list<array{id:int,name:string,published:string,proposed:string}>|null
+     */
+    private function comparePublishedPrices(array $publication, array $proposed): ?array
+    {
+        $published = StoreCatalogPublicationSnapshot::decode($publication['snapshot_json'] ?? null, $publication['snapshot_sha256'] ?? null);
+        if ($published === null) {
+            return null;
+        }
+        /** @var list<array{id:int,price:string}> $oldProducts */
+        $oldProducts = $published['products'];
+        /** @var list<array{id:int,name:string,price:string}> $newProducts */
+        $newProducts = $proposed['products'];
+        $previousPrices = array_column($oldProducts, 'price', 'id');
+        $changes = [];
+        foreach ($newProducts as $product) {
+            $old = $previousPrices[$product['id']] ?? null;
+            if ($old !== null && $old !== $product['price']) {
+                $changes[] = ['id'=>$product['id'], 'name'=>$product['name'], 'published'=>$old, 'proposed'=>$product['price']];
+            }
+        }
+        return $changes;
     }
 
     private function changed(PDOStatement $statement): void
