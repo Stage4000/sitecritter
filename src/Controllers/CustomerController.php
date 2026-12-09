@@ -986,8 +986,14 @@ class CustomerController
             return $user;
         }
 
-        if (!verify_csrf((string) $request->input('_csrf'))) {
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !\App\Support\CsrfToken::verify($token)) {
             return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', 'Your session expired. Please try again.');
+        }
+
+        $password = $request->bodyInput('password');
+        if (!is_string($password)) {
+            return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', 'Enter a new mailbox password.');
         }
 
         try {
@@ -995,9 +1001,12 @@ class CustomerController
                 (int) $user['customer_id'],
                 (int) $request->route('id'),
                 (int) $request->route('mailboxId'),
-                (string) $request->input('password'),
+                $password,
                 (int) $user['id']
             );
+        } catch (\PDOException) {
+            return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger',
+                'The mailbox password change could not be confirmed. Try again shortly.');
         } catch (RuntimeException $exception) {
             return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', $exception->getMessage());
         }
