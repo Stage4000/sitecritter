@@ -13,6 +13,7 @@ return [
             CREATE TABLE orders(id INTEGER,customer_id INTEGER,order_type TEXT,status TEXT,paid_at TEXT);
             CREATE TABLE order_items(order_id INTEGER,service_id INTEGER);
             CREATE TABLE service_events(service_id INTEGER,event_type TEXT);
+            CREATE TABLE payments(invoice_id INTEGER,amount TEXT,gateway TEXT,paid_at TEXT);
             CREATE TABLE raw_hosting_invoice_coverage(id INTEGER,subscription_id INTEGER,invoice_id INTEGER,
               period_kind TEXT,starts_at_utc TEXT,ends_at_utc TEXT,amount_cents INTEGER,currency TEXT);
             INSERT INTO services VALUES(11,1,'website_hosting'),(12,2,'website_hosting'),(13,1,'website_hosting');
@@ -23,6 +24,8 @@ return [
             INSERT INTO order_items VALUES(31,11),(32,11),(33,12),(34,13);
             INSERT INTO invoices VALUES(41,1,31,'paid','2026-10-31','24.90','USD'),(42,1,32,'unpaid',NULL,'10.00','USD'),
               (43,2,33,'paid','2026-11-30','10.00','USD'),(44,1,34,'paid','2026-11-30','10.00','USD');
+            INSERT INTO payments VALUES(41,'24.90','stripe','2026-10-31'),
+              (42,'10.00','stripe','2026-11-30'),(43,'10.00','stripe','2026-11-30'),(44,'10.00','stripe','2026-11-30');
             INSERT INTO raw_hosting_invoice_coverage VALUES
               (1,21,41,'first','2026-10-31 12:00:00.123456','2026-11-30 12:00:00.123456',2490,'USD'),
               (2,21,42,'bridge','2026-11-30 12:00:00','2026-12-01 00:00:00',1000,'USD'),
@@ -38,6 +41,14 @@ return [
             UPDATE orders SET status='paid',paid_at='2026-11-30' WHERE id=32");
         test_assert_same(['invoiceId'=>42,'label'=>'Prorated period to the next billing month','startsAt'=>'2026-11-30 12:00:00 UTC',
             'endsAt'=>'2026-12-01 00:00:00 UTC'],$show(1,11));
+        $db->exec("UPDATE payments SET amount='9.99' WHERE invoice_id=42");
+        test_assert_same(null,$show(1,11)); // Do not substitute the earlier paid period.
+        $db->exec("UPDATE payments SET amount='10.00' WHERE invoice_id=42;
+            INSERT INTO payments VALUES(42,'10.00','stripe','2026-11-30')");
+        test_assert_same(null,$show(1,11));
+        $db->exec("DELETE FROM payments WHERE invoice_id=42");
+        test_assert_same(null,$show(1,11));
+        $db->exec("INSERT INTO payments VALUES(42,'10.00','stripe','2026-11-30')");
         $db->exec("UPDATE raw_hosting_invoice_coverage SET amount_cents=1001 WHERE id=2");
         test_assert_same(null,$show(1,11));
         $db->exec("DROP TABLE raw_hosting_invoice_coverage");

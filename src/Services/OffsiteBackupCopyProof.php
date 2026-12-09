@@ -24,27 +24,9 @@ final class OffsiteBackupCopyProof
             throw new DomainException('The dedicated staging directory is unavailable.');
         }
 
-        $query = $pdo->prepare("SELECT r.destination_path, r.size_bytes, r.checksum_sha256
-            FROM backup_offsite_replications r
-            INNER JOIN backups b ON b.id = r.backup_id AND b.service_id = r.service_id
-            WHERE r.id = :replication AND r.service_id = :service AND r.backup_id = :backup
-              AND r.provider = 'sftp' AND r.encrypted = 1 AND r.status IN ('completed', 'needs_review')");
-        $query->bindValue('replication', $replication, PDO::PARAM_INT);
-        $query->bindValue('service', $service, PDO::PARAM_INT);
-        $query->bindValue('backup', $backup, PDO::PARAM_INT);
-        $query->execute();
-        /** @var array{destination_path:?string,size_bytes:int|string|null,checksum_sha256:?string}|false $record */
-        $record = $query->fetch(PDO::FETCH_ASSOC);
-        $name = 'backup-' . $backup . '-replication-' . $replication . '.enc.json';
-        $destination = is_array($record) ? $record['destination_path'] : null;
-        $size = is_array($record) ? filter_var($record['size_bytes'], FILTER_VALIDATE_INT,
-            ['options'=>['min_range'=>1, 'max_range'=>self::MAX_BYTES]]) : false;
-        $checksum = is_array($record) ? $record['checksum_sha256'] : null;
-        if (!is_string($destination) || !str_starts_with($destination, '/') || $size === false
-            || !is_string($checksum) || preg_match('/\A[a-f0-9]{64}\z/D', $checksum) !== 1
-            || preg_match('~/service-' . $service . '/[0-9]{4}/[0-9]{2}/[0-9]{2}/' . preg_quote($name, '~') . '\z~D', $destination) !== 1) {
-            return 'receipt_unavailable';
-        }
+        $receipt = self::savedReceipt($pdo, $service, $backup, $replication);
+        if ($receipt === null) { return 'receipt_unavailable'; }
+        ['name'=>$name, 'size'=>$size, 'checksum'=>$checksum] = $receipt;
 
         // The database destination is evidence only, never used as an I/O path.
         $file = $root . '/' . $name;
@@ -89,4 +71,37 @@ final class OffsiteBackupCopyProof
             fclose($copy);
         }
     }
+
+    /**
+     * The exact saved identity of encrypted bytes; never proves storage or recovery by itself.
+     * @return array{name:string,destination:string,size:int,checksum:string}|null
+     */
+    public static function savedReceipt(PDO $pdo, int $service, int $backup, int $replication): ?array
+    {
+        if ($service < 1 || $backup < 1 || $replication < 1) { return null; }
+        $query = $pdo->prepare("SELECT r.destination_path, r.size_bytes, r.checksum_sha256
+            FROM backup_offsite_replications r
+            INNER JOIN backups b ON b.id = r.backup_id AND b.service_id = r.service_id
+            WHERE r.id = :replication AND r.service_id = :service AND r.backup_id = :backup
+              AND r.provider = 'sftp' AND r.encrypted = 1 AND r.status IN ('completed', 'needs_review')");
+        $query->bindValue('replication', $replication, PDO::PARAM_INT);
+        $query->bindValue('service', $service, PDO::PARAM_INT);
+        $query->bindValue('backup', $backup, PDO::PARAM_INT);
+        $query->execute();
+        /** @var array{destination_path:?string,size_bytes:int|string|null,checksum_sha256:?string}|false $record */
+        $record = $query->fetch(PDO::FETCH_ASSOC);
+        $name = 'backup-' . $backup . '-replication-' . $replication . '.enc.json';
+        $destination = is_array($record) ? $record['destination_path'] : null;
+        $size = is_array($record) ? filter_var($record['size_bytes'], FILTER_VALIDATE_INT,
+            ['options'=>['min_range'=>1, 'max_range'=>self::MAX_BYTES]]) : false;
+        $checksum = is_array($record) ? $record['checksum_sha256'] : null;
+        if (!is_string($destination) || !str_starts_with($destination, '/') || $size === false
+            || !is_string($checksum) || preg_match('/\A[a-f0-9]{64}\z/D', $checksum) !== 1
+            || preg_match('~/service-' . $service . '/[0-9]{4}/[0-9]{2}/[0-9]{2}/' . preg_quote($name, '~') . '\z~D', $destination) !== 1) {
+            return null;
+        }
+
+        return ['name'=>$name, 'destination'=>$destination, 'size'=>$size, 'checksum'=>$checksum];
+    }
+
 }

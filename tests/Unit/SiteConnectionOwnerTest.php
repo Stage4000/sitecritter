@@ -69,6 +69,43 @@ return [
             test_assert_true(!str_contains($formerTarget, 'example.com'));
         } finally { $fixture->close(); }
     },
+    'exact saved connection report and download keep the observed expiry bound to that older check' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            $path = '/services/10/connection';
+            $fixture->prepare();
+            $fixture->observer->mode('passed');
+            $fixture->observer->result['tlsExpiresAt'] = '2030-05-10T12:34:56Z';
+            $older = (string) $fixture->check()['id'];
+            $fixture->advance(61);
+            $fixture->observer->result['tlsExpiresAt'] = '2030-06-10T12:34:56Z';
+            $fixture->check();
+            $fixture->advance(901);
+            [$status, , $text] = $fixture->dispatch('GET', $path, [], ['summary_check'=>$older]);
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($text,'Certificate expiry at this check: 2030-05-10 12:34:56 UTC'));
+            test_assert_true(!str_contains($text,'2030-06-10'));
+            [$status, $headers, $html] = $fixture->dispatch('GET', $path, [], ['review_check'=>$older]);
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($headers['Cache-Control'],'no-store'));
+            test_assert_true(str_contains($html,'datetime="2030-05-10T12:34:56Z"'));
+            test_assert_true(str_contains($html,'does not verify which certificate the site serves now'));
+            test_assert_true(!str_contains($html,'2030-06-10'));
+            $fixture->actor = 2;
+            [$status, , $foreign] = $fixture->dispatch('GET', $path, [], ['review_check'=>$older]);
+            test_assert_same(404,$status);
+            test_assert_true(!str_contains($foreign,'2030-05-10'));
+            test_assert_same(2,$fixture->observer->calls);
+        } finally { $fixture->close(); }
+    },
+    'connection report omits inconsistent, missing or noncanonical certificate expiry' => static function (): void {
+        $source = ['completedAt'=>'2026-12-08T02:00:00Z','tls'=>['state'=>'passed']];
+        foreach ([null,'2026-12-08T02:00:00Z','2027-02-30T00:00:00Z','2027-01-10T12:34:56+00:00'] as $expiry) {
+            test_assert_same(null,App\Services\SiteConnectionSummary::details($source + ['tlsExpiresAt'=>$expiry])['certificateExpiry']);
+        }
+        $source['tls']['state'] = 'failed';
+        test_assert_same(null,App\Services\SiteConnectionSummary::details($source + ['tlsExpiresAt'=>'2027-01-10T12:34:56Z'])['certificateExpiry']);
+    },
     'history summary selects one completed check and never falls back to current or foreign results' => static function (): void {
         $fixture = new SiteConnectionFixture();
         try {

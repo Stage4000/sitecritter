@@ -62,6 +62,23 @@ try {
                 ['website_name' => $input['name'], 'accent_color' => $input['accent'], 'footer_text' => $input['footer']], 1),
             'publish-builder' => $fixture->publishBuilder(),
             'publish-due' => $fixture->blog->publishDueSchedules(new DateTimeImmutable($input['clock'])),
+            'set-synthetic-schedule-time' => (static function () use ($fixture, $input): bool {
+                $local = ($input['past'] ?? false) === true ? '2020-05-05T10:05' : '2099-05-05T10:05';
+                $due = str_replace('T', ' ', $local) . ':00';
+                $plan = $fixture->pdo->prepare('UPDATE website_blog_publication_plans SET planned_at_utc=?,local_time=? WHERE article_id=?');
+                $schedule = $fixture->pdo->prepare("UPDATE website_blog_scheduled_releases SET planned_at_utc=? WHERE article_id=? AND status='scheduled'");
+                $fixture->pdo->beginTransaction();
+                try {
+                    $plan->execute([$due,$local,$input['article']]); $schedule->execute([$due,$input['article']]);
+                    if ($plan->rowCount() !== 1 || $schedule->rowCount() !== 1) {
+                        throw new RuntimeException('Synthetic schedule must name one saved planned release.');
+                    }
+                    return $fixture->pdo->commit();
+                } catch (Throwable $error) {
+                    $fixture->pdo->rollBack();
+                    throw $error;
+                }
+            })(),
             'image' => $fixture->setImage(base64_decode(BlogCheckedPublicationFixture::PNG) . 'changed image in the synthetic upload store'),
             'reset-image' => $fixture->setImage(base64_decode(BlogCheckedPublicationFixture::PNG, true)),
             'remove-image' => unlink($fixture->image),

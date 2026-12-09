@@ -149,7 +149,17 @@ for(const [width,javascript,theme] of [[320,false,'light'],[1440,true,'dark']])t
     const database=counts.locator('dt').filter({hasText:'Database errors'}).locator('..');
     assert.match(await database.locator('dd').innerText(),/Last 24 hours: [01]/);
     assert.equal(await database.getByText('All retained: 1',{exact:true}).count(),1);
-    assert.equal(await summary.locator('time').getAttribute('datetime'),'2026-12-07T08:00:00Z');
+    assert.equal(await summary.locator('p time').getAttribute('datetime'),'2026-12-07T08:00:00Z');
+    const byDay=summary.getByText('See saved errors by UTC day',{exact:true});
+    assert.ok((await byDay.boundingBox()).height>=44);
+    await byDay.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await byDay.evaluate(el=>el===document.activeElement),true);
+    const daily=summary.getByRole('table');
+    assert.equal(await daily.locator('tbody tr').count(),7);
+    assert.match(await daily.locator('caption').innerText(),/Zero means none retained/);
+    assert.deepEqual(await daily.locator('thead th').allTextContents(),['UTC date','Application','Database','Type']);
+    assert.match(await daily.locator('tbody time').first().getAttribute('datetime'),/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/);
     assert.ok(!(await summary.innerText()).includes(ref));
     await fits(page);
     const entry=page.getByRole('textbox',{name:'Error reference',exact:true});

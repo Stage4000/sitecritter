@@ -62,7 +62,17 @@ $hiddenIntent=static function(array $value)use($countSearch,$countStock):void {
             <summary>Saved stock count receipts</summary>
             <p>Completed counts and their private notes for this product. Each receipt keeps what was recorded, even if stock changes later.</p>
             <?php if(($savedCounts??[])===[]): ?><p>No saved stock counts on this page.</p><?php else: ?><ul class="list-unstyled vstack gap-3">
-                <?php foreach($savedCounts as $savedCount): ?><li class="card"><div class="card-body"><h2 class="h5">Stock count #<?= (int)$savedCount['id'] ?></h2><p><?= e($savedCount['recordedAt']) ?> UTC · <?= (int)$savedCount['options'] ?> counted options · <?= (int)$savedCount['changes'] ?> changed</p><p class="text-break" style="white-space:pre-wrap"><?= e($savedCount['note']) ?></p><a class="site-link" href="<?= e($countBase.'?receipt='.$savedCount['id']) ?>">Open saved stock count #<?= (int)$savedCount['id'] ?></a></div></li><?php endforeach; ?>
+                <?php foreach($savedCounts as $savedCount): ?>
+                    <li class="card"><div class="card-body"><h2 class="h5">Stock count #<?= (int)$savedCount['id'] ?></h2>
+                    <?php if (($savedCount['unverified'] ?? false) === true): ?>
+                        <p class="mb-0">This receipt could not be verified. Compare the saved stock before repeating this count, or give this reference to support.</p>
+                    <?php else: ?>
+                        <p><?= e($savedCount['recordedAt']) ?> UTC · <?= (int)$savedCount['options'] ?> counted options · <?= (int)$savedCount['changes'] ?> changed</p>
+                        <p class="text-break" style="white-space:pre-wrap"><?= e($savedCount['note']) ?></p>
+                        <a class="site-link" href="<?= e($countBase.'?receipt='.$savedCount['id']) ?>">Open saved stock count #<?= (int)$savedCount['id'] ?></a>
+                    <?php endif; ?>
+                    </div></li>
+                <?php endforeach; ?>
             </ul><?php endif; ?>
             <?php if(($savedCountsBefore??null)!==null): ?><a class="site-link me-3" href="<?= e($countBase.'#saved-stock-counts') ?>">Newest stock counts</a><?php endif; ?>
             <?php if(($savedCountsNextBefore??null)!==null): ?><a class="site-link" href="<?= e($countBase.'?receipt_before='.$savedCountsNextBefore.'#saved-stock-counts') ?>">Older stock counts</a><?php endif; ?>

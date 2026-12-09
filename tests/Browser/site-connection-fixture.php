@@ -29,7 +29,11 @@ final class SiteConnectionBrowserObserver implements SiteConnectionObserver
             'dns' => ['state' => 'passed', 'reason' => 'public_addresses'],
             'tls' => ['state' => 'passed', 'reason' => 'verified'], 'content' => $content,
             'addressCount' => 1, 'httpStatus' => match ($this->mode) { 'redirect' => 302, 'missing' => 404, 'denied' => 403, 'server_error' => 503, default => 200 },
-        ] + ($this->mode === 'passed' ? ['tlsExpiresAt'=>'2027-01-01T12:34:56Z'] : []));
+        ] + match ($this->mode) {
+            'passed' => ['tlsExpiresAt'=>'2027-01-01T12:34:56Z'],
+            'passed-renewed' => ['tlsExpiresAt'=>'2027-02-01T12:34:56Z'],
+            default => [],
+        });
     }
 }
 
@@ -47,7 +51,7 @@ try {
             'state' => ['calls' => $observer->calls],
             'advance' => (static function () use ($fixture, $input): bool { $fixture->now = $fixture->now->modify('+' . (int) $input['seconds'] . ' seconds'); return true; })(),
             'observer' => (static function () use ($observer, $input): bool {
-                if (!in_array($input['mode'], ['passed', 'mismatch', 'unavailable', 'redirect', 'missing', 'denied', 'server_error'], true)) { throw new RuntimeException('Unknown synthetic observation.'); }
+                if (!in_array($input['mode'], ['passed', 'passed-renewed', 'mismatch', 'unavailable', 'redirect', 'missing', 'denied', 'server_error'], true)) { throw new RuntimeException('Unknown synthetic observation.'); }
                 $observer->mode = $input['mode']; return true;
             })(),
             'fault' => (static function () use ($fixture, $input): bool {

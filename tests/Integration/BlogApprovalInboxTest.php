@@ -41,6 +41,11 @@ try{
     $page=$model->overview(1,10,BlogApprovalQuery::fromInput([]),$now);
     test_assert_same(['pending'=>1,'needs_review'=>1,'cancelled'=>1,'selected'=>1],$page['counts']);
     test_assert_same(true,array_column($page['entries'],null,'id')[$pending]['due']);
+    $dueQuery = BlogApprovalQuery::fromInput(['state'=>'due']);
+    $edge = $model->overview(1,10,$dueQuery,new DateTimeImmutable('2030-04-20T04:00:00-05:00'));
+    test_assert_same(1,$edge['total']);test_assert_same(1,$edge['dueCount']);
+    test_assert_same([$pending],array_column($edge['entries'],'id'));
+    test_assert_same(0,$model->overview(1,10,$dueQuery,new DateTimeImmutable('2030-04-20T08:59:59Z'))['total']);
     test_assert_same([$pending],array_column($model->overview(1,10,BlogApprovalQuery::fromInput(['q'=>'%_!','topic'=>'Garden']),$now)['entries'],'id'));
     test_assert_same([$selected],array_column($model->overview(1,10,BlogApprovalQuery::fromInput(['topic'=>'garden']),$now)['entries'],'id'));
     test_assert_same($before,$state());echo "[PASS] MariaDB native JSON and state filters stay exact scoped and read-only with prepared statements\n";

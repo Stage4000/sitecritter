@@ -89,9 +89,9 @@ class FormService
     /** Standalone workspace, including sites not enrolled in the builder.
      * @return array<mixed>
      */
-    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null, ?FormInboxDateRange $dates = null, string $review = '', bool $includeOlder = false): array
+    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null, ?FormInboxDateRange $dates = null, string $review = '', bool $includeOlder = false, bool $includeSavedAlertRecipient = false): array
     {
-        return $this->readWorkspace($customerId, $serviceId, $before, $submissionId, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, $review, false, $includeOlder);
+        return $this->readWorkspace($customerId, $serviceId, $before, $submissionId, $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, $review, false, $includeOlder, includeSavedAlertRecipient: $includeSavedAlertRecipient);
     }
 
     /** One bounded, current snapshot of the selected folder and filters, without internal alert data.
@@ -103,7 +103,7 @@ class FormService
     }
 
     /** @return ($export is true ? array{export:list<array<string,mixed>>} : ($olderOnly is true ? array{olderMessageId:?int} : array<mixed>)) */
-    private function readWorkspace(int $customerId, int $serviceId, ?int $before, ?int $submissionId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, ?FormInboxDateRange $dates, string $review, bool $export, bool $includeOlder = false, bool $olderOnly = false): array
+    private function readWorkspace(int $customerId, int $serviceId, ?int $before, ?int $submissionId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, ?FormInboxDateRange $dates, string $review, bool $export, bool $includeOlder = false, bool $olderOnly = false, bool $includeSavedAlertRecipient = false): array
     {
         if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1) || ($submissionId !== null && $submissionId < 1) || ($sourcePage !== null && $sourcePage < 1)) {
             throw new RuntimeException('Website messages are unavailable.');
@@ -178,7 +178,7 @@ class FormService
                        m.page_id IS NULL AS page_removed, " . self::RECEIPT_TITLE . ",
                        d.id AS email_intent_id,d.state AS email_state,d.attempts AS email_attempts,d.updated_at AS email_updated_at,
                        d.config_revision,d.recipient, CASE WHEN " . self::ATTENTION_STATE . " THEN 1 ELSE 0 END AS email_needs_attention";
-        $sql = "SELECT " . $projection . "
+        $scopeSql = "
                 FROM website_form_submissions m" . self::RECEIPT_PAGE_JOIN . "
                 INNER JOIN websites w ON w.id=m.website_id
                 INNER JOIN services s ON s.id=w.service_id
@@ -186,59 +186,38 @@ class FormService
                 . ($includeAttentionWindow ? self::ATTENTION_WINDOW_JOIN : '') . "
                 WHERE s.id=:service AND s.customer_id=:customer AND w.id=:website
                   AND s.service_type='website_hosting' AND " . self::RECEIPT_SCOPE;
-        if ($submissionId !== null) { $sql .= ' AND m.id=:submission'; }
-        else {
-            $sql .= $archiveView ? ' AND m.inbox_archived_at IS NOT NULL' : ' AND m.inbox_archived_at IS NULL';
-            if ($review !== '') {
-                $sql .= $review === 'reviewed' ? ' AND m.inbox_reviewed_at IS NOT NULL' : ' AND m.inbox_reviewed_at IS NULL';
-            }
-            if ($alertAttention) { $sql .= ' AND ' . self::ATTENTION_STATE; }
-            if ($before !== null) { $sql .= ' AND m.id<:before'; }
-            if ($sourcePage !== null) { $sql .= ' AND COALESCE(m.source_page_id,m.page_id)=:source_page'; }
-            if ($dates?->from !== null) { $sql .= ' AND m.created_at>=:date_from'; }
-            if ($dates?->through !== null) { $sql .= ' AND m.created_at<:date_end'; }
-            if ($messageSearch !== '') {
-                $sql .= " AND (m.submitted_name LIKE :search_name ESCAPE '!' OR m.submitted_email LIKE :search_email ESCAPE '!' OR m.submitted_message LIKE :search_body ESCAPE '!')";
-            }
-        }
-        $sql .= ' ORDER BY m.id DESC LIMIT ' . ($export ? (string) (FormsInboxCsv::MAX_MESSAGES + 1) : (($submissionId !== null || $olderOnly) ? '1' : (string) (self::INBOX_PAGE_SIZE + 1)));
-        if ($olderOnly) { $sql = 'SELECT inbox_next.id FROM (' . $sql . ') inbox_next'; }
-        $query = $this->app->db()->pdo()->prepare($sql);
-        $parameters = ['service'=>$serviceId, 'customer'=>$customerId, 'website'=>$websiteId];
-        if ($submissionId !== null) { $parameters['submission']=$submissionId; }
-        elseif ($before !== null) { $parameters['before']=$before; }
-        if ($submissionId === null && $sourcePage !== null) { $parameters['source_page']=$sourcePage; }
-        foreach ($parameters as $key=>$value) { $query->bindValue($key, $value, PDO::PARAM_INT); }
-        if ($includeAttentionWindow) { $query->bindValue('email_stale_before', $staleBefore, PDO::PARAM_STR); }
-        if ($submissionId === null && $dates?->from !== null) {
-            $query->bindValue('date_from', $dates->from . ' 00:00:00', PDO::PARAM_STR);
-        }
-        if ($submissionId === null && ($end = $dates?->endExclusive()) !== null) {
-            $query->bindValue('date_end', $end, PDO::PARAM_STR);
-        }
-        if ($submissionId === null && $messageSearch !== '') {
-            $pattern = '%' . strtr($messageSearch, ['!'=>'!!', '%'=>'!%', '_'=>'!_']) . '%';
-            foreach (['search_name','search_email','search_body'] as $key) { $query->bindValue($key, $pattern, PDO::PARAM_STR); }
-        }
-        $query->execute();
+        [$inboxSql, $inboxBindings] = $this->inboxFilters($archiveView, $alertAttention, $review, $before, $sourcePage, $dates, $messageSearch);
+        $limit = $export ? FormsInboxCsv::MAX_MESSAGES + 1 : (($submissionId !== null || $olderOnly) ? 1 : self::INBOX_PAGE_SIZE + 1);
+        $sql = 'SELECT ' . ($olderOnly ? 'm.id' : $projection) . $scopeSql
+            . ($submissionId !== null ? ' AND m.id=:submission' : $inboxSql) . ' ORDER BY m.id DESC LIMIT ' . $limit;
+        $baseBindings = $includeAttentionWindow ? $scope + ['email_stale_before'=>$staleBefore] : $scope;
+        $query = $this->executeInboxQuery($pdo, $sql, $baseBindings + ($submissionId !== null ? ['submission'=>$submissionId] : $inboxBindings));
         if ($olderOnly) {
             return ['olderMessageId'=>CustomerSupportGrants::id($query->fetchColumn())];
         }
         $messages = $query->fetchAll(PDO::FETCH_ASSOC);
         if ($export) { return ['export'=>$messages]; }
         if ($submissionId !== null && $messages === []) { throw new RuntimeException('Website message is unavailable.'); }
-        $olderMessage = null;
+        $olderMessage = $newerMessage = null;
         if ($includeOlder && $submissionId !== null) {
-            // Reuse the inbox's scope and filters, but select only the first older ID.
-            // Do not read another visitor's message body just to build a navigation link.
-            $older = $this->readWorkspace($customerId, $serviceId, min($before ?? $submissionId, $submissionId), null,
-                $archiveView, $alertAttention, $messageSearch, $sourcePage, $dates, $review, false, false, true);
-            $olderMessage = $older['olderMessageId'];
+            // Both links use the same exact inbox scope and one saved alert cutoff.
+            // They read IDs only and preserve any upper bound from the original page.
+            $older = $this->executeInboxQuery($pdo, 'SELECT m.id' . $scopeSql . $inboxSql
+                . ' AND m.id<:current ORDER BY m.id DESC LIMIT 1', $baseBindings + $inboxBindings + ['current'=>$submissionId]);
+            $newer = $this->executeInboxQuery($pdo, 'SELECT m.id' . $scopeSql . $inboxSql
+                . ' AND m.id>:current ORDER BY m.id ASC LIMIT 1', $baseBindings + $inboxBindings + ['current'=>$submissionId]);
+            $olderMessage = CustomerSupportGrants::id($older->fetchColumn());
+            $newerMessage = CustomerSupportGrants::id($newer->fetchColumn());
         }
         $deliverySettings=$this->app->formDelivery()->settingsForCustomer($customerId,$serviceId);
         foreach ($messages as &$entry) {
             $entry['email_state']=$entry['email_state']??'not_recorded';
             $entry['email_can_retry']=$this->app->formDelivery()->retryAllowed(['service_id'=>$serviceId,'customer_id'=>$customerId,'state'=>$entry['email_state'],'attempts'=>$entry['email_attempts'],'recipient'=>$entry['recipient'],'config_revision'=>$entry['config_revision']],$deliverySettings);
+            // Existing exact intent binding is reused, but only a direct owner's detail exposes the saved address.
+            if ($submissionId !== null && $includeSavedAlertRecipient && is_string($entry['recipient'])
+                && filter_var($entry['recipient'], FILTER_VALIDATE_EMAIL) !== false) {
+                $entry['email_saved_recipient'] = $entry['recipient'];
+            }
             unset($entry['recipient'],$entry['config_revision']);
             if ($submissionId === null) {
                 $opening = (string) ($entry['message_opening'] ?? '');
@@ -252,11 +231,45 @@ class FormService
         return ['service'=>['id'=>$serviceId, 'name'=>(string)$service['name']],
             'website'=>['id'=>$websiteId, 'name'=>(string)$service['website']['name']],
             'canEdit'=>BuilderEnrollmentPolicy::allows($service), 'messages'=>$messages, 'delivery_settings'=>$deliverySettings,
-            'message'=>$submissionId !== null ? ($messages[0] ?? null) : null, 'olderMessageId'=>$olderMessage,
+            'message'=>$submissionId !== null ? ($messages[0] ?? null) : null, 'olderMessageId'=>$olderMessage, 'newerMessageId'=>$newerMessage,
             'alertAttentionCounts'=>$alertAttentionCounts,
             'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null,
             'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention, 'messageSearch'=>$messageSearch, 'messageSourcePage'=>$sourcePage,
             'folderCounts'=>$folderCounts, 'messageDates'=>$dates, 'messageReview'=>$review, 'reviewCounts'=>$reviewCounts];
+    }
+
+    /** @return array{string,array<string,int|string>} */
+    private function inboxFilters(bool $archive, bool $attention, string $review, ?int $before, ?int $sourcePage,
+        ?FormInboxDateRange $dates, string $search): array
+    {
+        $sql = $archive ? ' AND m.inbox_archived_at IS NOT NULL' : ' AND m.inbox_archived_at IS NULL';
+        $bindings = [];
+        if ($review !== '') {
+            $sql .= $review === 'reviewed' ? ' AND m.inbox_reviewed_at IS NOT NULL' : ' AND m.inbox_reviewed_at IS NULL';
+        }
+        if ($attention) { $sql .= ' AND ' . self::ATTENTION_STATE; }
+        if ($before !== null) { $sql .= ' AND m.id<:before'; $bindings['before'] = $before; }
+        if ($sourcePage !== null) { $sql .= ' AND COALESCE(m.source_page_id,m.page_id)=:source_page'; $bindings['source_page'] = $sourcePage; }
+        if ($dates?->from !== null) { $sql .= ' AND m.created_at>=:date_from'; $bindings['date_from'] = $dates->from . ' 00:00:00'; }
+        if (($end = $dates?->endExclusive()) !== null) { $sql .= ' AND m.created_at<:date_end'; $bindings['date_end'] = $end; }
+        if ($search !== '') {
+            $sql .= " AND (m.submitted_name LIKE :search_name ESCAPE '!' OR m.submitted_email LIKE :search_email ESCAPE '!' OR m.submitted_message LIKE :search_body ESCAPE '!')";
+            $pattern = '%' . strtr($search, ['!'=>'!!', '%'=>'!%', '_'=>'!_']) . '%';
+            foreach (['search_name','search_email','search_body'] as $key) { $bindings[$key] = $pattern; }
+        }
+        return [$sql, $bindings];
+    }
+
+    /** @param array<string,int|string> $bindings */
+    private function executeInboxQuery(PDO $pdo, string $sql, array $bindings): \PDOStatement
+    {
+        $query = $pdo->prepare($sql);
+        if ($query === false) { throw new RuntimeException('Website messages are unavailable.'); }
+        foreach ($bindings as $key => $value) {
+            $query->bindValue($key, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $query->execute();
+        return $query;
     }
 
     public static function reviewFilter(mixed $value): ?string

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Services\DomainExpiryQueue;
 
-function domain_expiry_fixture(): PDO
+function domain_expiry_fixture(bool $moreMissing = false): PDO
 {
     $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $pdo->exec("CREATE TABLE services (id INTEGER PRIMARY KEY, customer_id INTEGER);
@@ -23,6 +23,16 @@ function domain_expiry_fixture(): PDO
     $insert = $pdo->prepare("INSERT INTO domains VALUES (?,20,2,?,'namesilo','active','2026-12-07 21:00:00',NULL)");
     foreach (range(10,39) as $id) {
         $insert->execute([$id,'sample-'.$id.'.example.invalid']);
+    }
+    if ($moreMissing) {
+        $insert = $pdo->prepare("INSERT INTO domains VALUES (?,20,2,?,'namesilo','active',NULL,NULL)");
+        foreach (range(40,69) as $id) {
+            $insert->execute([$id, 'missing-' . $id . '.example.invalid']);
+        }
+        $pdo->exec("INSERT INTO domains VALUES
+            (70,10,2,'foreign-missing.example.invalid','namesilo','active',NULL,NULL),
+            (71,10,1,'external-missing.example.invalid','','active',NULL,NULL),
+            (72,10,1,'pending-missing.example.invalid','namesilo','pending',NULL,NULL)");
     }
     $pdo->exec('PRAGMA query_only=ON');
     return $pdo;
@@ -46,8 +56,23 @@ return [
         test_assert_true(!str_contains((string) json_encode($first),'PRIVATE REGISTRAR DIAGNOSTIC'));
         test_assert_same(38,(int)$pdo->query('SELECT COUNT(*) FROM domains')->fetchColumn());
     },
+    'Missing saved expiry includes legacy zero dates and nulls, not the due queue or foreign records' => static function (): void {
+        $pdo = domain_expiry_fixture(true);
+        $now = new DateTimeImmutable('2026-12-07T17:00:00-08:00');
+        $first = DomainExpiryQueue::listing($pdo, $now, 1, 'missing');
+        $last = DomainExpiryQueue::listing($pdo, $now, 99, 'missing');
+        test_assert_same(32, DomainExpiryQueue::count($pdo, $now, 'missing'));
+        test_assert_same(32, DomainExpiryQueue::count($pdo, $now));
+        test_assert_same([7,8,...range(40,67)], array_column($first['records'], 'id'));
+        test_assert_same([68,69], array_column($last['records'], 'id'));
+        test_assert_same([32,2,2], [$last['total'],$last['page'],$last['lastPage']]);
+        test_assert_same(['id'=>7,'serviceId'=>10,'name'=>'invalid-date.example.invalid','date'=>null,
+            'past'=>false,'refreshFailed'=>false], $first['records'][0]);
+        test_assert_same('due', DomainExpiryQueue::filter(['missing']));
+        test_assert_same('due', DomainExpiryQueue::filter('future'));
+    },
     'Domain expiry page keeps regular admins read-only and distinguishes unavailable from empty' => static function (): void {
-        $pdo = domain_expiry_fixture();
+        $pdo = domain_expiry_fixture(true);
         $db = new class($pdo) extends App\Database\Database {
             public function __construct(private PDO $fixture) {}
             public function pdo(): PDO { return $this->fixture; }
@@ -94,6 +119,14 @@ return [
             }
             test_assert_true(!str_contains($body,'PRIVATE') && !str_contains($body,'<form'));
             test_assert_same('private, no-store',(new ReflectionProperty($response,'headers'))->getValue($response)['Cache-Control']);
+            $missing = new App\Http\Request('GET','/admin/domains/expiring',['view'=>'missing','page'=>'2'],[],'',[],[],[]);
+            $response = $controller->expiringDomains($missing);
+            $body = (new ReflectionProperty($response,'body'))->getValue($response);
+            foreach (['?view=missing" aria-current="page"', 'No usable expiry date is saved',
+                '/admin/services/20#domain-68', 'Page 2 of 2', 'Previous page'] as $word) {
+                test_assert_true(str_contains($body, $word), $word);
+            }
+            test_assert_true(!str_contains($body, '<time') && !str_contains($body,'PRIVATE'));
             $app->unavailable = true;
             $response = $controller->expiringDomains($request);
             $body = (new ReflectionProperty($response,'body'))->getValue($response);

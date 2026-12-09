@@ -1649,7 +1649,7 @@ CSS;
         }
 
         foreach ($orderedSections as $section) {
-            if (!is_array($section)) {
+            if (!is_array($section) || ($v2 && ($section['draft_only'] ?? null) === true)) {
                 continue;
             }
 

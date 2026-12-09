@@ -25,7 +25,7 @@
                 <span>SiteCritter</span>
             </a>
             <a class="support-back" href="/dashboard">Back to dashboard</a>
-            <a id="support-signin" class="support-button support-primary" href="/login" hidden>Sign in to SiteCritter</a>
+            <a id="support-signin" class="support-button support-primary" href="/login?support_return=app" hidden>Sign in to SiteCritter</a>
         </div>
     </header>
     <main id="support-main" class="support-container" tabindex="-1">
@@ -60,6 +60,7 @@
                     <label for="alert-audience-choice">Browser alerts for</label>
                     <select id="alert-audience-choice" aria-describedby="alert-audience-help">
                         <option value="all">All new unread activity</option>
+                        <option value="unassigned">Unassigned tickets only</option>
                         <option value="mine">My assigned tickets only</option>
                     </select>
                     <p id="alert-audience-help" class="support-hint">Changes browser alerts in this window only. All matching tickets and unread counts stay visible in the inbox.</p>
@@ -251,6 +252,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=exact-page-cursor-1"></script>
+    <script type="module" src="inbox.js?v=alert-audience-exact-cursor-1"></script>
 </body>
 </html>

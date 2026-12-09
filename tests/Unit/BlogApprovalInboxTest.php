@@ -55,6 +55,32 @@ return [
             $lower=$model->overview(1,10,BlogApprovalQuery::fromInput(['topic'=>'garden']),$f->clock);test_assert_same(1,$lower['total']);
         }finally{$f->close();}
     },
+    'time reached isolates exact due pending records without counting stale approval states twice' => static function (): void {
+        $f = new BlogApprovalFixture();
+        try {
+            $reached = $f->record('Garden boundary', '2030-04-11T12:00');
+            $f->record('Garden future', '2030-04-11T12:01');
+            $f->record('Garden held', '2030-04-11T11:59', 'Garden', 'needs_review');
+            $cancelled = $f->record('Garden cancelled', '2030-04-11T11:59');
+            $f->app->blog()->cancelPublicationPlan(1, 10, $cancelled, 1, 1);
+            $f->record('Garden selected', '2030-04-11T11:59', 'Garden', 'selected');
+            $f->record('Other topic', '2030-04-11T11:59', 'Archive');
+            $before = $f->state();
+            $model = new BlogApprovalInbox($f->app);
+            $query = BlogApprovalQuery::fromInput(['state'=>'due','q'=>'Garden','topic'=>'Garden']);
+            $page = $model->overview(1, 10, $query, new DateTimeImmutable('2030-04-11T07:00:00-05:00'));
+            test_assert_same(1, $page['dueCount']);
+            test_assert_same(1, $page['total']);
+            test_assert_same(5, array_sum($page['counts']));
+            test_assert_same([$reached], array_column($page['entries'], 'id'));
+            test_assert_same(0, $model->overview(1, 10, $query, new DateTimeImmutable('2030-04-11T11:59:59Z'))['total']);
+            $response = $f->get('/services/10/articles?view=approvals&state=due&q=Garden&topic=Garden');
+            test_assert_same(200, $response['status']);
+            test_assert_true(str_contains($response['body'], 'Time reached (1)'));
+            test_assert_true(!str_contains($response['body'], 'Garden future'));
+            test_assert_same($before, $f->state());
+        } finally { $f->close(); }
+    },
     'approval inbox detects plan and Blog selection mismatches and excludes inconsistent owner records' => static function ():void {
         $f=new BlogApprovalFixture();
         try{

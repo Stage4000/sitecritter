@@ -485,7 +485,12 @@ test('dashboard status takes owners straight to matching websites and keeps invo
     await Promise.all([page.waitForURL(setupTarget,{waitUntil:'commit'}),setup.evaluate(link=>link.click())]);
     await websites.getByRole('article',{name:'New website',exact:true}).waitFor();
     assert.equal(await status.getByRole('link',{name:'In setup',exact:true}).getAttribute('aria-current'),'true');
-    await follow(page,status.getByRole('link',{name:'All websites',exact:true}),origin+'/dashboard?invoice_search=44#websites');
+    const all = status.getByRole('link',{name:'All websites',exact:true});
+    const allTarget=origin+'/dashboard?invoice_search=44#websites';
+    assert.equal(new URL(await all.getAttribute('href'),origin).href,allTarget);
+    await Promise.all([page.waitForURL(allTarget,{waitUntil:'commit'}),all.evaluate(link=>link.click())]);
+    await all.and(page.locator('[aria-current="true"]')).waitFor({state:'visible'});
+    await websites.getByRole('article',{name:'First website',exact:true}).waitFor();
     assert.equal(await websites.getByRole('article').count(),3);
     await fits(page);
 });
@@ -1216,6 +1221,24 @@ for (const width of [390, 1280]) test(`linked forwarding offers only the ready i
     assert.match(await forwards.innerText(),/Create and activate an inbox/);
 });
 
+test('saved mailbox storage distinguishes measured zero, stale samples and missing evidence at 320px',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/11?storage_fixture=fresh#saved-mailboxes');
+    const active=page.getByRole('region',{name:'info@first.example.invalid',exact:true});
+    const suspended=page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
+    assert.match(await active.innerText(),/Recorded storage use: 0 MiB/);
+    assert.match(await active.innerText(),/not a live reading/);
+    assert.equal(await active.locator('time').getAttribute('datetime'),'2026-12-08T07:00:00Z');
+    assert.match(await suspended.innerText(),/no verified measurement saved/);
+    assert.doesNotMatch(await suspended.innerText(),/Recorded storage use/);
+    await page.goto(origin+'/services/11?storage_fixture=stale#saved-mailboxes');
+    assert.match(await active.innerText(),/less than 0.1 MiB/);
+    assert.match(await active.innerText(),/more than 24 hours old/);
+    await fits(page);
+    await page.goto(origin+'/services/11#saved-mailboxes');
+    assert.doesNotMatch(await active.innerText(),/recorded storage use|verified measurement saved/i);
+});
+
 test('a saved order opens its exact invoice, including older paid history, without a payment banner',async t=>{
     const {page}=await environment(t,{width:320,javascript:false,invoiceHistory:true});
     await page.goto(origin+'/dashboard?invoice_search=%23101#invoice-101');
@@ -1252,4 +1275,19 @@ test('review saved invoice charges and return to the exact invoice without JavaS
     await follow(page,page.getByRole('link',{name:'Back to this invoice on the dashboard'}),origin+'/dashboard?invoice_search=%23130#invoice-130');
     assert.equal(await page.locator('#invoice-130').count(),1);
     assert.equal(await page.locator('#invoice-129').count(),0);
+});
+
+
+test('paid renewal keeps invoice and service restoration separate at 320px without JavaScript',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
+    await page.goto(origin+'/billing/invoices/131');
+    await page.getByRole('heading',{name:'Invoice #131',exact:true}).waitFor();
+    const service=page.getByRole('region',{name:'Service after renewal'});
+    assert.match(await service.innerText(),/Restoration is in progress.*may still be unavailable/);
+    const link=service.getByRole('link',{name:'Open service #11',exact:true});
+    assert.equal(await link.getAttribute('href'),'/services/11');
+    assert.equal(await page.locator('main form').count(),0);
+    await fits(page);
+    await follow(page,link,origin+'/services/11');
+    await page.getByRole('heading',{name:'First email service',exact:true}).first().waitFor();
 });

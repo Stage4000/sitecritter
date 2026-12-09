@@ -127,13 +127,22 @@ return [
             }
         });
     },
-    'Billing suspension includes runtime-ready held processes instead of leaving them running overdue' => static function(): void {
+    'Collections passes an owned runtime-ready held site to atomic suspension admission' => static function(): void {
         held_fixture(static function($app,$pdo,$transport,$root): void {
             $job=$app->queue()->claimNext('synthetic-held-worker');$app->provisioning()->handle($job);$app->queue()->complete((int)$job['id'],(int)$job['attempt_id']);
-            $pdo->exec("CREATE TABLE invoices(id INTEGER,order_id INTEGER,status TEXT,due_at TEXT); CREATE TABLE orders(id INTEGER); CREATE TABLE order_items(order_id INTEGER,service_id INTEGER); INSERT INTO orders VALUES(1); INSERT INTO order_items VALUES(1,1); INSERT INTO invoices VALUES(1,1,'overdue','2000-01-01 00:00:00')");
-            $method=new ReflectionMethod(App\Services\BillingService::class,'queueBillingSuspensions');$method->invoke(new App\Services\BillingService($app));
-            test_assert_same('suspending',$pdo->query('SELECT status FROM services WHERE id=1')->fetchColumn());
-            test_assert_same('service.suspend',$pdo->query("SELECT type FROM jobs ORDER BY id DESC LIMIT 1")->fetchColumn());
+            $pdo->exec("CREATE TABLE invoices(id INTEGER,order_id INTEGER,customer_id INTEGER,status TEXT,due_at TEXT);
+                CREATE TABLE orders(id INTEGER,customer_id INTEGER); CREATE TABLE order_items(order_id INTEGER,service_id INTEGER);
+                INSERT INTO orders VALUES(1,1); INSERT INTO order_items VALUES(1,1); INSERT INTO invoices VALUES(1,1,1,'overdue','2000-01-01 00:00:00')");
+            $candidates = [];
+            $admit = static function (int $service, int $invoice, int $customer, int $grace) use (&$candidates): bool {
+                $candidates[] = [$service, $invoice, $customer, $grace];
+                return true;
+            };
+            (new ReflectionMethod(App\Services\BillingService::class,'collectBillingSuspensions'))
+                ->invoke(new App\Services\BillingService($app), $admit);
+            test_assert_same([[1,1,1,7]],$candidates);
+            test_assert_same('runtime_ready',$pdo->query('SELECT status FROM services WHERE id=1')->fetchColumn());
+            test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.suspend'")->fetchColumn());
         });
     },
 ];

@@ -50,4 +50,30 @@ return [
             'Expected shell lint to pass when bash is available. ' . $shellResult['output']
         );
     },
+    'batched lint preserves every ordered target and detailed failures' => static function (): void {
+        $root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'sitecritter-lint-' . bin2hex(random_bytes(8));
+        test_assert_true(mkdir($root, 0700));
+        try {
+            for ($i = 0; $i < 51; ++$i) {
+                file_put_contents($root . DIRECTORY_SEPARATOR . sprintf('case %02d.php', $i), '<?php return 1;');
+            }
+            file_put_contents($root . DIRECTORY_SEPARATOR . 'separate.sh', '#!/bin/bash' . PHP_EOL . 'printf ok');
+            $linter = new CodebaseLinter($root);
+            $individual = static fn (): array => array_map($linter->lintTarget(...), $linter->discoverTargets());
+            $valid = $linter->run();
+            test_assert_count(52, $valid);
+            test_assert_same($individual(), $valid, 'Successful batches and shell lint match individual ordered results.');
+
+            file_put_contents($root . DIRECTORY_SEPARATOR . 'case 10.php', '<?php function {');
+            $failed = $linter->run();
+            test_assert_same($individual(), $failed, 'A failed batch emits the same per-file diagnostics.');
+            $bad = array_values(array_filter($failed, static fn (array $r): bool => !$r['success']));
+            test_assert_count(1, $bad);
+            test_assert_same('case 10.php', $bad[0]['relative_path']);
+            test_assert_true(str_contains($bad[0]['output'], 'Parse error'));
+        } finally {
+            foreach (glob($root . DIRECTORY_SEPARATOR . '*') ?: [] as $path) { unlink($path); }
+            rmdir($root);
+        }
+    },
 ];

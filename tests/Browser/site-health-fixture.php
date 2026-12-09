@@ -18,6 +18,8 @@ $id = match ($argv[1] ?? '') {
     '32' => 32,
     '33' => 33,
     '34' => 34,
+    '35' => 35,
+    '36' => 36,
     default => 10,
 };
 $service = ['id'=>$id,'product_name'=>'Hosting','name'=>'Synthetic website '.$id,'service_type'=>'website_hosting',
@@ -84,6 +86,12 @@ if ($id === 28 || $id === 29) {
 if (in_array($id, [30, 31, 32], true)) {
     $savedConnectionObservation = ['id'=>900 + $id, 'completedAt'=>'2026-12-06T21:30:00Z','stale'=>$id === 31,
         'dns'=>'failed','tls'=>'not_checked','content'=>'failed'];
+}
+if (in_array($id, [35, 36], true)) {
+    $service['status'] = 'active';
+    $savedConnectionObservation = ['id'=>900 + $id, 'completedAt'=>'2026-12-06T21:30:00Z',
+        'stale'=>$id === 36, 'dns'=>'passed', 'tls'=>'passed', 'content'=>'passed',
+        'tlsExpiresAt'=>'2026-12-07T12:00:00Z', 'tlsExpiryAttention'=>$id === 35];
 }
 $publicationView = $argv[3] ?? '';
 // The general health fixture exercises saved records whose plan no longer includes Builder.

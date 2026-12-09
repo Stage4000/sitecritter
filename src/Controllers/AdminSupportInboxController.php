@@ -26,7 +26,7 @@ final class AdminSupportInboxController
         // The router already refreshed the real session user before invoking this /admin route.
         $actor = $auth->user();
         if ($actor === null) {
-            return $this->app->redirect('/login')->withHeaders($headers);
+            return $this->app->redirect('/login?support_return=admin')->withHeaders($headers);
         }
         if (!AdminSupportPolicy::canOpenStaffInbox($this->app, $actor)) {
             return new Response('The staff inbox is not available to your account.', 403, $headers);

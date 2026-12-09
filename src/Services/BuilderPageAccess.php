@@ -48,6 +48,11 @@ final class BuilderPageAccess
         }
         self::assertPublic($schema);
 
+        $blocks = BuilderBlockStack::stored($schema);
+        if ($blocks !== null) {
+            $schema['sections'] = array_values(array_filter($blocks, static fn (array $block): bool => ($block['draft_only'] ?? null) !== true));
+        }
+
         return $schema;
     }
 

@@ -92,3 +92,10 @@ certificate record or claiming a new expiry. Initial requests remain pending.
 The worker must be able to read the public certificate chain and its path;
 this check does not read private keys. Treat the dates as saved evidence,
 not as a test of what the public website is currently serving.
+
+The launch checklist, backup history and private backup summary use the same
+recorded coverage rules. A checked-release record needs a consistent release
+identifier and integrity metadata. A contradictory or unrecognized record does
+not claim to contain Builder content or a selected release. The checklist still
+requires a usable path and checksum metadata to call a recent website backup
+record healthy; even then it does not check the file or verify a restore.

@@ -47,11 +47,16 @@ $describeLayout = static function (?array $layout): string {
             <section class="article-notice" aria-labelledby="blog-schedule-status">
                 <h2 class="h4" id="blog-schedule-status">Scheduled release</h2>
                 <?php if ($schedule['status'] === 'scheduled'): ?>
-                    <p>This release is scheduled for
+                    <p><?= ($schedule['dueWaiting'] ?? false) ? 'This release was scheduled for' : 'This release is scheduled for' ?>
                         <time datetime="<?= e($schedule['utc']) ?>"><?= e($schedule['localTime'] !== null
                             ? str_replace('T', ' ', $schedule['localTime']) : str_replace(['T', 'Z'], [' ', ' UTC'], $schedule['utc'])) ?></time>
                         <?php if ($schedule['timezone'] !== null): ?> in <?= e(str_replace('_', ' ', $schedule['timezone'])) ?><?php endif; ?>.
                     </p>
+                    <?php if ($schedule['dueWaiting'] ?? false): ?>
+                        <p>The planned time has passed, but this release has not been recorded as selected.
+                            Check the selected release above before sharing your Blog or changing the planned time.
+                            This does not check what visitors can see.</p>
+                    <?php endif; ?>
                     <a class="site-link" href="<?= e($planPath) ?>">Change or cancel the planned time</a>
                 <?php elseif ($schedule['status'] === 'selected'): ?>
                     <p>The scheduler selected this release<?php if ($schedule['resolved'] !== null): ?> at
