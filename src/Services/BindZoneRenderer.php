@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use DateTimeImmutable;
+use InvalidArgumentException;
 
 class BindZoneRenderer
 {
@@ -24,7 +24,11 @@ class BindZoneRenderer
         $zoneName = $this->normalizeZoneName($zoneName);
         $defaultTtl = max(60, $defaultTtl);
         $nameservers = $this->normalizeNameservers($nameservers, $zoneName);
-        $serial = $serial ?? (int) (new DateTimeImmutable('now'))->format('YmdHi');
+        // An SOA serial is an unsigned 32-bit field, not a 12-digit wall-clock string.
+        $serial ??= time() % 4294967296;
+        if ($serial < 0 || $serial > 4294967295) {
+            throw new InvalidArgumentException('DNS SOA serial must be an unsigned 32-bit integer.');
+        }
         $mname = $this->qualifyHostname($soaMname ?: $nameservers[0], $zoneName);
         $rname = $this->qualifyHostname($soaRname ?: 'hostmaster.' . $zoneName, $zoneName);
 
