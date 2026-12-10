@@ -1,0 +1,40 @@
+<?php
+declare(strict_types=1);
+require $argv[1] . '/tests/bootstrap.php';
+$root = getcwd();
+$service = new App\Services\AcmeDnsCertificateService([
+    'certbot_bin' => "$root/fixture-certbot",
+    'acme_email' => 'operator@pilot.example',
+    'dns_credentials_file' => "$root/credentials.ini",
+    'acme_server' => 'https://127.0.0.1:15443/dir',
+    'dns_propagation_seconds' => 1,
+], null, "$root/config/live");
+$mode = $argv[2];
+if ($mode === 'denied') {
+    $failed = false;
+    try {
+        $service->issue('other.pilot.example', false);
+    } catch (RuntimeException $error) {
+        $failed = preg_match('/(?:REFUSED|update.*failed|could not.*txt)/i', $error->getMessage()) === 1;
+    }
+    test_assert_true($failed, 'The scoped DNS key did not produce the intended update refusal.');
+    test_assert_true(!is_dir("$root/config/live/other.pilot.example"));
+    echo "SITECRITTER_DNS01_UNAUTHORIZED_LABEL_DENIED\n";
+    exit(0);
+}
+test_assert_true(in_array($mode, ['issue','renew'], true));
+$names = ['pilot.example','*.pilot.example'];
+$result = $mode === 'issue' ? $service->issue('pilot.example', true) : $service->renew('pilot.example', $names);
+test_assert_same('acme-dns01-certbot', $result['provider']);
+test_assert_same($names, $result['domains']);
+test_assert_true(is_string($result['issued_at']) && is_string($result['expires_at']));
+test_assert_true(strtotime($result['issued_at']) <= time() && strtotime($result['expires_at']) > time());
+$leaf = openssl_x509_parse((string)file_get_contents($result['certificate_path']));
+test_assert_true(is_array($leaf));
+$actual = explode(', ', $leaf['extensions']['subjectAltName']);
+sort($actual);
+test_assert_same(['DNS:*.pilot.example','DNS:pilot.example'], $actual);
+test_assert_true(openssl_x509_check_private_key((string)file_get_contents($result['certificate_path']),
+    (string)file_get_contents($result['private_key_path'])));
+echo 'SITECRITTER_DNS01_',strtoupper($mode),"_WILDCARD_KEY_AND_DATES_VERIFIED\n";
+echo 'CERTIFICATE_SERIAL=', $leaf['serialNumberHex'], "\n";
