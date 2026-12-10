@@ -8,6 +8,7 @@ use App\Application;
 use DateTimeImmutable;
 use DateTimeZone;
 use PDO;
+use PDOException;
 use RuntimeException;
 
 class BillingService
@@ -850,7 +851,9 @@ class BillingService
         }
         // Begin before reading status, so concurrent signed deliveries cannot both
         // observe an unpaid invoice and advance its subscription twice.
-        $pdo->beginTransaction();
+        if (!$pdo->beginTransaction()) {
+            throw new PDOException('The Stripe settlement transaction could not be started.');
+        }
         try {
             if ($driver === 'sqlite') {
                 $reserve = $pdo->prepare('UPDATE invoices SET id = id WHERE id = :id');
@@ -884,7 +887,7 @@ class BillingService
                 $this->flagAdditionalStripePayment(
                     $pdo, $driver, $invoiceId, $reference, $session['amount_total'], $session['currency']
                 );
-                $pdo->commit();
+                self::confirmStripeSettlementCommit($pdo);
                 return;
             }
             if (!in_array($invoice['status'], ['unpaid', 'overdue'], true)) {
@@ -997,10 +1000,19 @@ class BillingService
                 ]
             );
 
-            $pdo->commit();
+            self::confirmStripeSettlementCommit($pdo);
         } catch (\Throwable $throwable) {
             self::rollbackBillingWriteIfOpen($pdo);
             throw $throwable;
+        }
+    }
+
+    private static function confirmStripeSettlementCommit(PDO $pdo): void
+    {
+        if (!$pdo->commit()) {
+            // Acknowledging without a confirmed commit would discard a valid
+            // payment. A later signed delivery is safe even if it already committed.
+            throw new PDOException('The Stripe settlement transaction outcome could not be confirmed.');
         }
     }
 

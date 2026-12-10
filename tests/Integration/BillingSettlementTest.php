@@ -4,6 +4,10 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/bootstrap.php';
 
 use App\Application;
+use App\Controllers\WebhookController;
+use App\Database\Database;
+use App\Http\Request;
+use App\Http\Response;
 
 $dsn = getenv('MIGRATION_TEST_DSN');
 if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn) || $dsn === '' || preg_match('/(?:^|;)dbname\s*=/i', $dsn)) {
@@ -19,9 +23,9 @@ function settlement_app(string $dsn, string $user, string $password): Applicatio
         'stripe' => ['webhook_secret' => 'whsec_disposable_settlement'], 'notifications' => ['email_transport' => 'log']]);
 }
 
-function settlement_deliver(Application $app, int $invoiceId, int $customerId, int $amount = 9000, string $currency = 'usd',
+function settlement_request(int $invoiceId, int $customerId, int $amount = 9000, string $currency = 'usd',
     ?string $reference = null, string $type = 'checkout.session.completed', bool $validSignature = true
-): void
+): Request
 {
     $payload = json_encode(['type' => $type, 'data' => ['object' => [
         'id' => $reference ?? ('cs_disposable_invoice_' . $invoiceId), 'object' => 'checkout.session', 'mode' => 'payment',
@@ -31,7 +35,45 @@ function settlement_deliver(Application $app, int $invoiceId, int $customerId, i
     ]]], JSON_THROW_ON_ERROR);
     $time = time();
     $signature = 't=' . $time . ',v1=' . hash_hmac('sha256', $time . '.' . $payload, $validSignature ? 'whsec_disposable_settlement' : 'whsec_invalid');
-    $app->billing()->handleStripeWebhook($payload, $signature);
+    return new Request('POST','/webhooks/stripe',[],[],$payload,['HTTP_STRIPE_SIGNATURE'=>$signature]);
+}
+
+function settlement_deliver(Application $app, int $invoiceId, int $customerId, int $amount = 9000, string $currency = 'usd',
+    ?string $reference = null, string $type = 'checkout.session.completed', bool $validSignature = true
+): void
+{
+    $request=settlement_request($invoiceId,$customerId,$amount,$currency,$reference,$type,$validSignature);
+    $app->billing()->handleStripeWebhook($request->rawBody(), (string)$request->header('Stripe-Signature'));
+}
+
+final class SettlementCommitFault extends PDO
+{
+    public string $nextCommit = '';
+    public bool $rejectNextBegin = false;
+
+    public function beginTransaction(): bool
+    {
+        if ($this->rejectNextBegin) {
+            $this->rejectNextBegin = false;
+            return false;
+        }
+        return parent::beginTransaction();
+    }
+
+    public function commit(): bool
+    {
+        $fault = $this->nextCommit;
+        $this->nextCommit = '';
+        if ($fault === 'before') { return false; }
+        $committed = parent::commit();
+        return $fault === 'after' ? false : $committed;
+    }
+}
+
+function settlement_webhook_status(WebhookController $webhook, Request $request): int
+{
+    $response = $webhook->stripe($request);
+    return (new ReflectionProperty(Response::class, 'status'))->getValue($response);
 }
 
 if (($argv[1] ?? '') === '--order-email-addon') {
@@ -267,13 +309,40 @@ try {
     test_assert_same([], $evidence());
     echo "[PASS] Bad signature, tenant, amount or currency cannot record duplicate-payment evidence\n";
 
+    $fault = new SettlementCommitFault($fixtureDsn,$user,$password,[
+        PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,
+    ]);
+    $faultDb = new class($fault) extends Database {
+        public function __construct(private readonly PDO $connection) { parent::__construct([]); }
+        public function pdo(): PDO { return $this->connection; }
+    };
+    $faultApp = new class($faultDb) extends Application {
+        public function __construct(private readonly Database $connection) {
+            parent::__construct(['url'=>'https://fixture.invalid',
+                'stripe'=>['webhook_secret'=>'whsec_disposable_settlement'], 'notifications'=>['email_transport'=>'log']]);
+        }
+        public function db(): Database { return $this->connection; }
+    };
+    $webhook = new WebhookController($faultApp);
+    test_assert_same(400, settlement_webhook_status($webhook, settlement_request(1,1,validSignature:false)));
     $pdo->exec("CREATE TRIGGER reject_reconciliation_audit BEFORE INSERT ON audit_logs
         FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic audit storage failure'");
     test_assert_throws(static fn () => settlement_deliver($app, 1, 1, reference: $additional), PDOException::class);
+    test_assert_same(503, settlement_webhook_status($webhook, settlement_request(1,1,reference:$additional)));
     test_assert_same(0, $alertCount(), 'An alert without durable audit evidence must roll back.');
     $pdo->exec('DROP TRIGGER reject_reconciliation_audit');
 
-    settlement_deliver($app, 1, 1, reference: $additional);
+    $fault->nextCommit = 'before';
+    test_assert_same(503, settlement_webhook_status($webhook, settlement_request(1,1,reference:$additional)));
+    test_assert_same(false, $fault->inTransaction());
+    test_assert_same(0, $alertCount());
+    test_assert_same([], $evidence());
+
+    $fault->nextCommit = 'after';
+    test_assert_same(503, settlement_webhook_status($webhook, settlement_request(1,1,reference:$additional)));
+    test_assert_same(false, $fault->inTransaction());
+    test_assert_same(1, $alertCount());
+    test_assert_same(200, settlement_webhook_status($webhook, settlement_request(1,1,reference:$additional)));
     settlement_deliver($app, 1, 1, reference: $additional, type: 'checkout.session.async_payment_succeeded');
     test_assert_same(1, $alertCount());
     $entries = $evidence();
@@ -304,7 +373,21 @@ try {
     // Exercise the actual purchase -> signed settlement -> durable provisioning
     // queue path. Never run the provisioning or notification worker/provider.
     $invoice = $app->billing()->createOrderFromPlan(1, 1, null);
-    settlement_deliver($app, $invoice, 1);
+    $fault->rejectNextBegin = true;
+    test_assert_same(503, settlement_webhook_status($webhook, settlement_request($invoice,1)));
+    test_assert_same(false, $fault->inTransaction());
+    test_assert_same('unpaid', $pdo->query('SELECT status FROM invoices WHERE id=' . $invoice)->fetchColumn());
+    $fault->nextCommit = 'before';
+    test_assert_same(503, settlement_webhook_status($webhook, settlement_request($invoice,1)));
+    test_assert_same(false, $fault->inTransaction());
+    test_assert_same('unpaid', $pdo->query('SELECT status FROM invoices WHERE id=' . $invoice)->fetchColumn());
+    test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
+    $fault->nextCommit = 'after';
+    test_assert_same(503, settlement_webhook_status($webhook, settlement_request($invoice,1)));
+    test_assert_same(false, $fault->inTransaction());
+    test_assert_same('paid', $pdo->query('SELECT status FROM invoices WHERE id=' . $invoice)->fetchColumn());
+    test_assert_same(200, settlement_webhook_status($webhook, settlement_request($invoice,1)));
+    echo "[PASS] Unconfirmed commits return 503; redelivery settles or reconciles once without sending external effects\n";
     settlement_deliver($app, $invoice, 1);
     test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
     test_assert_same('queued', $pdo->query('SELECT status FROM services ORDER BY id DESC LIMIT 1')->fetchColumn());
