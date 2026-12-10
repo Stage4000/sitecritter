@@ -17,6 +17,13 @@ final class BuilderRedirectPublication
 
     public function __construct(private readonly Application $app) {}
 
+    /** Read the genuine checked origin gates without requiring any saved pages. */
+    public function assertDraftDestinationReady(int $customer, int $service): void
+    {
+        $this->origin($this->app->builder()->websiteForCustomerService($customer,$service));
+    }
+
+
     /** @return array<mixed> */
     public function context(int $customer, int $service): array
     {

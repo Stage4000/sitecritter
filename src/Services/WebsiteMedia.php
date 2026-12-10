@@ -242,22 +242,13 @@ final class WebsiteMedia
             $this->verifyTables($pdo, $driver);
             PaidAccessActor::requireCurrent($pdo, $actor, $customer, $driver === 'mysql' ? ' FOR UPDATE' : '');
             $site = $this->owned($customer, $service, true);
-            $gigabytes = filter_var($site['storage_gb'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0,
-                'max_range' => intdiv(PHP_INT_MAX, 1073741824)]]);
-            $usage = $pdo->prepare('SELECT COALESCE(SUM(size_bytes), 0) FROM website_assets WHERE website_id = :website'
-                . ($driver === 'mysql' ? ' LOCK IN SHARE MODE' : ''));
-            $usage->execute(['website' => (int) $site['id']]);
-            $used = filter_var($usage->fetchColumn(), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
-            if ($gigabytes === false || $used === false) { throw new RuntimeException('Image storage allowance could not be verified.'); }
             $existing = $this->reusableUpload($pdo, (int) $site['id'], $service, $name, $mime, $description, $bytes, $driver);
             if ($existing !== null) {
                 // The no-write path has no file or database mutation to recover.
                 if (!$pdo->commit()) { throw new RuntimeException('Image storage could not be confirmed.'); }
                 return $existing;
             }
-            if (strlen($bytes) > $gigabytes * 1073741824 - $used) {
-                throw new DomainException('This website’s image storage allowance is full. Check your plan before adding more images.');
-            }
+            WebsiteImageStorageAllowance::assertRoom($pdo, (int) $site['id'], $site['storage_gb'], strlen($bytes));
             $directory = $this->uploadDirectory($service);
             $stored = bin2hex(random_bytes(20)) . '.' . self::MIME_EXTENSIONS[$mime];
             $destination = $directory . '/' . $stored;

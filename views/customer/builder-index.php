@@ -79,6 +79,7 @@
                     <p class="fw-semibold mb-1">Start with a homepage</p>
                     <p class="text-muted mb-2">Create a page and save it as a draft. Saving does not change the live site. Preview the page before you publish.</p>
                     <a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create your first page</a>
+                    <p class="mb-0"><a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>/builder/project-preview">Preview a SiteCritter project</a></p>
                     <details class="border rounded bg-body text-body px-3 mt-2">
                         <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Help: plan your homepage</summary>
                         <div class="d-flex flex-column flex-sm-row align-items-start gap-2 mt-2">
