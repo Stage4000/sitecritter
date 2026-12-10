@@ -67,9 +67,6 @@ return [
     'A repeated receipt token saves one message and never overwrites it with different content' => static function (): void {
         [$fixture,$app,$pdo,$request]=atomic_form_fixture();
         try {
-            $pdo->exec('ALTER TABLE website_form_submissions ADD COLUMN attempt_token_sha256 TEXT;
-                ALTER TABLE website_form_submissions ADD COLUMN attempt_revision_id INTEGER;
-                CREATE UNIQUE INDEX form_attempt_fixture ON website_form_submissions(website_id,source_page_id,attempt_token_sha256)');
             $token=str_repeat('a',32);
             $input=['name'=>'Test','email'=>'test@example.test','message'=>'Synthetic','form_attempt'=>$token];
             $post=static fn(array $body,array $query=[]):App\Http\Request=>new App\Http\Request('POST','/forms/submit',$query,$body,'',[]);
