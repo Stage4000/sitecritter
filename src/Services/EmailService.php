@@ -191,42 +191,107 @@ class EmailService
 
     public function updateMailboxStatus(int $customerId, int $serviceId, int $mailboxId, string $status, ?int $actorUserId): void
     {
-        $service = $this->serviceContext($customerId, $serviceId);
-        $mailbox = $this->mailboxForService($serviceId, $mailboxId);
-        $mailboxPath = (string) ($mailbox['mailbox_path'] ?? '');
-        (new MailboxStatusPolicy())->assertCustomerTransition(
-            $service,
-            $mailbox,
-            $status,
-            $mailboxPath !== '' && is_dir($mailboxPath)
-        );
-
-        $statement = $this->app->db()->pdo()->prepare(
-            'UPDATE mailboxes
-             SET status = :status, restore_after_service_hold = 0, updated_at = NOW(), last_error = NULL
-             WHERE id = :id'
-        );
-        $statement->execute([
-            'status' => $status,
-            'id' => $mailboxId,
-        ]);
-
-        $this->persistMailboxState($mailboxId);
-
-        $event = $this->app->db()->pdo()->prepare(
-            'INSERT INTO service_events (service_id, event_type, message, created_at)
-             VALUES (:service_id, :event_type, :message, NOW())'
-        );
-        $event->execute([
-            'service_id' => $serviceId,
-            'event_type' => 'mailbox_' . $status,
-            'message' => 'Mailbox ' . $status . ': ' . $mailbox['email_address'],
-        ]);
-
-        $this->app->audit()->log($actorUserId, 'email.mailbox_status_updated', 'mailbox', $mailboxId, [
-            'service_id' => $serviceId,
-            'status' => $status,
-        ]);
+        $pdo = $this->app->db()->pdo();
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if (!in_array($driver, ['mysql', 'sqlite'], true) || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
+            throw new RuntimeException('Mailbox status changes require transactional storage.');
+        }
+        if ($driver === 'mysql') {
+            $engines = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+                AND ENGINE = 'InnoDB' AND TABLE_NAME IN ('services','mailboxes','domains','service_events','audit_logs')");
+            if ($engines === false || (int) $engines->fetchColumn() !== 5) {
+                throw new RuntimeException('Mailbox status changes require transactional storage.');
+            }
+        }
+        if ($pdo->inTransaction() || !$pdo->beginTransaction()) {
+            throw new RuntimeException('Could not start a mailbox status change.');
+        }
+        try {
+            // SQLite needs a reserved write lock before reading the authority.
+            if ($driver === 'sqlite') {
+                $pdo->prepare('UPDATE services SET id=id WHERE id=? AND customer_id=?')->execute([$serviceId,$customerId]);
+            }
+            $lock = $driver === 'mysql' ? ' FOR UPDATE' : '';
+            // Discover only the parent ID before locking. The lifecycle holds
+            // hosting before its email children, so use that same lock order and
+            // recheck the exact attachment on the current email row.
+            $ownerSql = "FROM services WHERE id=? AND customer_id=? AND service_type='email_service' LIMIT 1";
+            $query = $pdo->prepare('SELECT parent_service_id ' . $ownerSql);
+            $query->execute([$serviceId,$customerId]);
+            $discovery = $query->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($discovery)) {
+                throw new RuntimeException('Service not found.');
+            }
+            $parentId = CustomerSupportGrants::id($discovery['parent_service_id'] ?? null);
+            $parent = null;
+            if (($discovery['parent_service_id'] ?? null) !== null) {
+                if ($parentId === null) {
+                    throw new RuntimeException('Mailbox not found for this service.');
+                }
+                $query = $pdo->prepare("SELECT status,parent_hold_service_id FROM services
+                    WHERE id=? AND customer_id=? AND service_type='website_hosting' LIMIT 1" . $lock);
+                $query->execute([$parentId,$customerId]);
+                $parent = $query->fetch(PDO::FETCH_ASSOC);
+                if (!is_array($parent)) {
+                    throw new RuntimeException('Mailbox not found for this service.');
+                }
+            }
+            $query = $pdo->prepare('SELECT status,parent_hold_service_id,parent_service_id ' . $ownerSql . $lock);
+            $query->execute([$serviceId,$customerId]);
+            $service = $query->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($service) || ($service['parent_service_id'] ?? null) !== ($discovery['parent_service_id'] ?? null)) {
+                throw new RuntimeException('The mailbox hosting relationship changed. Refresh and try again.');
+            }
+            $query = $pdo->prepare("SELECT m.status,m.service_hold,m.restore_after_service_hold,m.provisioned_at,m.mailbox_path,
+                    m.local_part,m.email_address,m.last_error,d.domain_name
+                FROM mailboxes m JOIN services e ON e.id=m.service_id
+                JOIN domains d ON d.id=m.domain_id AND d.customer_id=e.customer_id
+                    AND d.service_id=COALESCE(e.parent_service_id,e.id)
+                WHERE m.id=? AND e.id=? AND e.customer_id=? LIMIT 1" . $lock);
+            $query->execute([$mailboxId,$serviceId,$customerId]);
+            $mailbox = $query->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($mailbox) || !is_string($mailbox['email_address'] ?? null)
+                || !is_string($mailbox['local_part'] ?? null) || !is_string($mailbox['domain_name'] ?? null)
+                || $mailbox['email_address'] !== $mailbox['local_part'] . '@' . $mailbox['domain_name']) {
+                throw new RuntimeException('Mailbox not found for this service.');
+            }
+            if (($service['parent_hold_service_id'] ?? null) !== null
+                || ($parent !== null && (($parent['status'] ?? null) !== 'active'
+                    || ($parent['parent_hold_service_id'] ?? null) !== null))) {
+                $service['status'] = 'suspended';
+            }
+            $mailboxPath = $mailbox['mailbox_path'] ?? '';
+            (new MailboxStatusPolicy())->assertCustomerTransition(
+                $service, $mailbox, $status, is_string($mailboxPath) && $mailboxPath !== '' && is_dir($mailboxPath)
+            );
+            $changed = $mailbox['status'] !== $status || (int)($mailbox['restore_after_service_hold'] ?? 0) !== 0
+                || ($mailbox['last_error'] ?? null) !== null;
+            if ($changed) {
+                $save = $pdo->prepare("UPDATE mailboxes SET status=?, restore_after_service_hold=0, updated_at=NOW(),last_error=NULL
+                    WHERE id=? AND service_id=?");
+                $save->execute([$status,$mailboxId,$serviceId]);
+                if ($save->rowCount() !== 1) {
+                    throw new RuntimeException('Mailbox status was not confirmed.');
+                }
+                $pdo->prepare('INSERT INTO service_events (service_id,event_type,message,created_at) VALUES (?,?,?,NOW())')
+                    ->execute([$serviceId,'mailbox_' . $status,'Mailbox ' . $status . ': ' . $mailbox['email_address']]);
+                $this->app->audit()->log($actorUserId, 'email.mailbox_status_updated', 'mailbox', $mailboxId, [
+                    'service_id' => $serviceId,
+                    'status' => $status,
+                ]);
+            }
+            if (!$pdo->commit()) {
+                throw new RuntimeException('Mailbox status was not confirmed.');
+            }
+        } catch (\Throwable $error) {
+            self::rollbackEmailMutation($pdo);
+            throw $error;
+        }
+        // The primary database is the authority. Do not write metadata in a
+        // transaction that could still roll back or expose a rejected status.
+        if ($changed) {
+            $this->persistMailboxState($mailboxId);
+        }
     }
 
     /**
