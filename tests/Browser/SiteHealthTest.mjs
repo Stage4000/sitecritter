@@ -505,6 +505,7 @@ for (const width of [320, 1280]) {
         const page = await browser.newPage({ viewport: { width, height: 840 }, javaScriptEnabled: false });
         const origin = 'https://health.example.test';
         const trail = [];
+        let activeFixture = 'owner';
         await page.route('**/*', async route => {
             const request = route.request();
             const url = new URL(request.url());
@@ -518,7 +519,7 @@ for (const width of [320, 1280]) {
                 return route.fulfill({ contentType: 'text/html', body: '<main><h1>Website connection</h1></main>' });
             }
             assert.equal(url.pathname, '/services/51');
-            const mode = url.searchParams.get('fixture') ?? 'owner';
+            const mode = url.searchParams.get('fixture') ?? activeFixture;
             const fixture = fileURLToPath(new URL('./custom-website-operations-fixture.php', import.meta.url));
             const php = spawnSync(process.env.PHP_BINARY || 'php', [fixture, mode], { encoding: 'utf8' });
             assert.equal(php.status, 0, php.stderr);
@@ -550,6 +551,24 @@ for (const width of [320, 1280]) {
             assert.equal(await link.count(),0);
             assert.equal(await website.getByRole('link',{name:'Review backup coverage'}).count(),1);
             if (mode === 'held') assert.equal(await enrollment.count(),0);
+        }
+        for (const mode of ['no-primary','ambiguous-primary']) {
+            activeFixture = mode;
+            await page.goto(origin + '/services/51?fixture=' + mode);
+            const review = website.getByRole('link',{name:'Review connected domains',exact:true});
+            assert.equal(await review.getAttribute('href'), '/services/51#domains');
+            assert.ok((await review.boundingBox()).height >= 44);
+            assert.equal(await website.getByRole('link',{name:'Connect your domain',exact:true}).count(), 0);
+            assert.equal(await link.count(),0);
+            await Promise.all([page.waitForURL(origin + '/services/51#domains'),review.press('Enter')]);
+            const domains=page.locator('#domains');
+            assert.equal(await domains.evaluate(el=>document.activeElement===el),true);
+            const warning=domains.getByRole('region',{name:'Review the primary domain'});
+            assert.equal(await warning.isVisible(),true);
+            assert.match(await warning.textContent(),mode === 'no-primary' ? /none is marked primary/ : /More than one connected domain/);
+            assert.match(await warning.textContent(), /service #51/);
+            assert.equal(await page.locator('#ssl form[action$="/ssl/request"]').count(),0);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
         }
         await page.goto(origin + '/services/51?fixture=hosting-only');
         assert.equal(await link.isVisible(), true);

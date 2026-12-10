@@ -120,12 +120,12 @@ class OnboardingService
     {
         $serviceId = (int) ($service['id'] ?? 0);
         $website = $service['website'] ?? null;
-        $domains = is_array($service['domains'] ?? null) ? $service['domains'] : [];
+        $domains = is_array($service['domains'] ?? null) ? array_filter($service['domains'], 'is_array') : [];
         $certificates = is_array($service['certificates'] ?? null) ? $service['certificates'] : [];
         $childServices = is_array($service['child_services'] ?? null) ? $service['child_services'] : [];
 
-        $primaries = array_values(array_filter($domains, static fn (mixed $domain): bool =>
-            is_array($domain) && in_array($domain['is_primary'] ?? null, [1, '1', true], true)));
+        $primaries = array_values(array_filter($domains, static fn (array $domain): bool =>
+            in_array($domain['is_primary'] ?? null, [1, '1', true], true)));
         $primaryDomain = count($primaries) === 1 ? $primaries[0] : null;
         $dnsReady = $this->dnsReady($primaryDomain);
         $primaryDomainId = (int) ($primaryDomain['id'] ?? 0);
@@ -142,7 +142,11 @@ class OnboardingService
         if (count($primaries) > 1) {
             $steps[] = $this->step('Choose one primary domain', 'action',
                 'More than one domain is marked primary. Resolve that before using any saved DNS or HTTPS status.',
-                'Review primary domain', '/services/' . $serviceId . '#primary-domain');
+                'Review connected domains', '/services/' . $serviceId . '#domains');
+        } elseif ($primaryDomain === null && $domains !== []) {
+            $steps[] = $this->step('Confirm your primary domain', 'action',
+                'Domains are connected, but none is marked primary. Review the saved domains without attaching one again.',
+                'Review connected domains', '/services/' . $serviceId . '#domains');
         } elseif ($primaryDomain === null) {
             $steps[] = $this->step('Connect your domain', 'action', 'Attach your primary domain so visitors can reach the site.', 'Attach domain', '/services/' . $serviceId . '#primary-domain');
         } elseif ($dnsReady) {
@@ -156,7 +160,8 @@ class OnboardingService
         }
 
         if ($primaryDomain === null) {
-            $steps[] = $this->step('Secure your site with SSL', 'blocked', 'Connect a domain first. SSL can be issued after DNS is ready.');
+            $steps[] = $this->step('Secure your site with SSL', 'blocked',
+                $domains !== [] ? 'Confirm the primary domain before requesting SSL.' : 'Connect a domain first. SSL can be issued after DNS is ready.');
         } elseif (!$dnsReady) {
             $steps[] = $this->step('Secure your site with SSL', 'blocked', 'Finish domain delegation first so SSL can be issued.');
         } elseif ($certificate !== null && !CertificateEvidence::matchesHostname($certificate['common_name'] ?? null, $primaryDomain['domain_name'] ?? null)) {
