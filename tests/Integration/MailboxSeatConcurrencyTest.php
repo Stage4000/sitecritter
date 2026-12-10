@@ -35,6 +35,10 @@ if (in_array($argv[1] ?? '', ['--mailbox-seat-child', '--mailbox-provision-child
     echo (int)$pdo->query('SELECT CONNECTION_ID()')->fetchColumn() . "\n";
     flush();
     if ($argv[1] === '--mailbox-status-child') {
+        // MariaDB 11.8 can enforce snapshot isolation before a locking read.
+        if ($pdo->query("SHOW VARIABLES LIKE 'innodb_snapshot_isolation'")->fetchColumn() === 'innodb_snapshot_isolation') {
+            $pdo->exec('SET SESSION innodb_snapshot_isolation=ON');
+        }
         try {
             $child->email()->updateMailboxStatus(1, 12, (int)$input['mailbox'], 'active', 101);
             echo "ACTIVE\n";

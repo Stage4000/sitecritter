@@ -203,7 +203,21 @@ class EmailService
                 throw new RuntimeException('Mailbox status changes require transactional storage.');
             }
         }
-        if ($pdo->inTransaction() || !$pdo->beginTransaction()) {
+        if ($pdo->inTransaction()) {
+            throw new RuntimeException('Could not start a mailbox status change.');
+        }
+        // This non-authoritative hint must be read outside the transaction.
+        // Otherwise it creates a snapshot before waiting on the current parent
+        // row (a stale snapshot can reject the lock on native MariaDB).
+        $ownerSql = "FROM services WHERE id=? AND customer_id=? AND service_type='email_service' LIMIT 1";
+        $query = $pdo->prepare('SELECT parent_service_id ' . $ownerSql);
+        $query->execute([$serviceId,$customerId]);
+        $discovery = $query->fetch(PDO::FETCH_ASSOC);
+        $query->closeCursor();
+        if (!is_array($discovery)) {
+            throw new RuntimeException('Service not found.');
+        }
+        if (!$pdo->beginTransaction()) {
             throw new RuntimeException('Could not start a mailbox status change.');
         }
         try {
@@ -212,16 +226,8 @@ class EmailService
                 $pdo->prepare('UPDATE services SET id=id WHERE id=? AND customer_id=?')->execute([$serviceId,$customerId]);
             }
             $lock = $driver === 'mysql' ? ' FOR UPDATE' : '';
-            // Discover only the parent ID before locking. The lifecycle holds
-            // hosting before its email children, so use that same lock order and
-            // recheck the exact attachment on the current email row.
-            $ownerSql = "FROM services WHERE id=? AND customer_id=? AND service_type='email_service' LIMIT 1";
-            $query = $pdo->prepare('SELECT parent_service_id ' . $ownerSql);
-            $query->execute([$serviceId,$customerId]);
-            $discovery = $query->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($discovery)) {
-                throw new RuntimeException('Service not found.');
-            }
+            // Use the lifecycle's lock order, hosting before its email child.
+            // Recheck the exact relationship against the locked email row.
             $parentId = CustomerSupportGrants::id($discovery['parent_service_id'] ?? null);
             $parent = null;
             if (($discovery['parent_service_id'] ?? null) !== null) {
