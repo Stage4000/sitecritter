@@ -103,17 +103,14 @@ final class RawCaptureReceiptLedger
             $query->execute(['customer'=>$customer,'service'=>$service,'job'=>$job,'attempt'=>$attempt]);
             $row = $query->fetch(PDO::FETCH_ASSOC);
             if ($row === false) { return null; }
-            if (is_array($row)) {
-                $size = $row['size_bytes'] ?? null;
-                if (is_string($size) && preg_match('/\A[1-9][0-9]{0,8}\z/D', $size) === 1) {
-                    $row['size_bytes'] = (int) $size;
-                }
-                return self::receipt($row);
+            $size = $row['size_bytes'] ?? null;
+            if (is_string($size) && preg_match('/\A[1-9][0-9]{0,8}\z/D', $size) === 1) {
+                $row['size_bytes'] = (int) $size;
             }
+            return self::receipt($row);
         } catch (Throwable) {
             self::refuse();
         }
-        self::refuse();
     }
 
     private function prepare(string $sql): PDOStatement
