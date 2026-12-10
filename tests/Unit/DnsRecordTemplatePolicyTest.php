@@ -53,11 +53,11 @@ return [
             ttl INTEGER, priority INTEGER, is_system_managed INTEGER, created_at TEXT, updated_at TEXT);
             CREATE TABLE domains(id INTEGER PRIMARY KEY, customer_id INTEGER, service_id INTEGER, domain_name TEXT,
             status TEXT, dns_target TEXT);
-            CREATE TABLE services(id INTEGER PRIMARY KEY, service_type TEXT, parent_service_id INTEGER);
+            CREATE TABLE services(id INTEGER PRIMARY KEY, customer_id INTEGER, service_type TEXT, parent_service_id INTEGER);
             CREATE TABLE service_events(service_id INTEGER, event_type TEXT, message TEXT, created_at TEXT);
             CREATE TABLE audit_logs(actor_user_id INTEGER, action TEXT, entity_type TEXT, entity_id INTEGER, context_json TEXT,
             created_at TEXT);
-            INSERT INTO services VALUES(2,'website_hosting',NULL);
+            INSERT INTO services VALUES(2,1,'website_hosting',NULL);
             INSERT INTO domains VALUES(3,1,2,'apex.invalid','pending_dns','2001:db8::42')");
         $dns = new App\Services\DnsService($app);
         test_assert_throws(fn () => $dns->provisionZoneForDomain(1, 2, 3, 'apex.invalid', 'not-an-address'),
