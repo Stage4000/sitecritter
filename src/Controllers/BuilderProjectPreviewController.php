@@ -8,6 +8,9 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\BuilderProjectArchive;
+use App\Services\BuilderProjectDraftSave;
+use App\Services\BuilderRedirectPublication;
+use App\Services\BuilderPrivateProjectMedia;
 use App\Services\BuilderProjectPreviewTarget;
 use App\Support\CsrfToken;
 use DomainException;
@@ -18,6 +21,8 @@ final class BuilderProjectPreviewController
 {
     /** @var int Complete upload, including native ZIP headers. */
     private const MAX_UPLOAD_BYTES = 16777216 + 65536;
+    /** @var string */
+    private const RECEIPT_SESSION_KEY = 'builder_project_preview_save';
 
     /** @var array<string,string> */
     private const HEADERS = ['Content-Type'=>'text/html; charset=utf-8','Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer','X-Content-Type-Options'=>'nosniff'];
@@ -28,6 +33,77 @@ final class BuilderProjectPreviewController
     public function show(Request $request): Response { return $this->handle($request, false); }
     /** @psalm-api Registered private Builder project preflight upload. */
     public function preview(Request $request): Response { return $this->handle($request, true); }
+
+    /** @psalm-api Direct-owner draft Save route registered in bootstrap. */
+    public function save(Request $request): Response
+    {
+        $identity = $this->identity($request);
+        if ($identity === null) { return new Response('Website unavailable.',404,self::HEADERS); }
+        [$customer,$service,$actor] = $identity;
+        $drafts = new BuilderProjectDraftSave($this->app);
+        if (!$drafts->enabledFor($service)) {
+            /** @var mixed $prior */
+            $prior = $_SESSION[self::RECEIPT_SESSION_KEY] ?? null;
+            if (is_array($prior) && ($prior['identity'] ?? null) === $identity) {
+                unset($_SESSION[self::RECEIPT_SESSION_KEY]);
+            }
+            return new Response('Draft Save is not enabled for this website.',404,self::HEADERS);
+        }
+        $csrf = $request->bodyInput('_csrf');
+        if (!is_string($csrf) || !CsrfToken::verify($csrf)) { return new Response('Reopen Builder before saving.',403,self::HEADERS); }
+        $receipt = $request->bodyInput('receipt');
+        $issued = $_SESSION[self::RECEIPT_SESSION_KEY] ?? null;
+        if (!is_array($issued) || !is_string($receipt) || !is_string($issued['token'] ?? null) || !hash_equals($issued['token'],$receipt)
+            || ($issued['identity'] ?? null) !== $identity || !is_int($issued['expires'] ?? null) || time() >= $issued['expires']
+            || !is_string($issued['target'] ?? null) || !is_string($issued['digest'] ?? null)) {
+            return new Response('This project preview expired or changed. Check the project again before saving.',409,self::HEADERS);
+        }
+        try {
+            [$zip,$digest] = $this->uploadedZip($request->file('project'));
+            try {
+                if (!hash_equals($issued['digest'],$digest)) { throw new DomainException('Choose the exact package that was checked. Nothing was saved.'); }
+                $page = $drafts->save($customer,$service,$actor,$issued['target'],$receipt,$digest,$zip);
+            } finally { $zip->close(); }
+        } catch (DomainException $error) {
+            return new Response(htmlspecialchars($error->getMessage(),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'),409,self::HEADERS);
+        } catch (RuntimeException) {
+            return new Response('The draft Save could not be confirmed. Reopen the same checked package to verify or retry.',503,self::HEADERS);
+        }
+        return new Response('',303,self::HEADERS + ['Location'=>'/services/' . $service . '/builder/pages/' . $page]);
+    }
+
+    /** @psalm-api Authenticated draft-media route registered in bootstrap. */
+    public function image(Request $request): Response
+    {
+        $headers = ['Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer','X-Content-Type-Options'=>'nosniff',
+            'Cross-Origin-Resource-Policy'=>'same-origin'];
+        $identity = $this->identity($request);
+        $id = $request->route('assetId');
+        if ($identity === null || !is_string($id)) { return new Response('',404,$headers); }
+        [$customer,$service,$actor] = $identity;
+        try {
+            $target = (new BuilderProjectPreviewTarget($this->app))->current($customer,$service,$actor);
+            if (!$target['checked']) { return new Response('',404,$headers); }
+            $media = (new BuilderPrivateProjectMedia($this->app))->read($target['website'],$id);
+        } catch (DomainException|RuntimeException) {
+            return new Response('',404,$headers);
+        }
+        return new Response($media['bytes'],200,$headers + ['Content-Type'=>$media['mime'],'Content-Length'=>(string)strlen($media['bytes'])]);
+    }
+
+    /** @return array{int,int,int}|null */
+    private function identity(Request $request): ?array
+    {
+        $auth = $this->app->auth();
+        if ($auth->inCustomerSupport() || isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])) { return null; }
+        $user = $auth->refreshRealUser();
+        if ($user === null || !is_array($user['roles'] ?? null) || !in_array('customer',$user['roles'],true)
+            || in_array('admin',$user['roles'],true)) { return null; }
+        $customer = filter_var($user['customer_id'] ?? null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+        $service = filter_var($request->route('id'),FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+        $actor = filter_var($user['id'] ?? null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+        return $customer === false || $service === false || $actor === false ? null : [$customer,$service,$actor];
+    }
 
     private function handle(Request $request, bool $upload): Response
     {
@@ -50,7 +126,11 @@ final class BuilderProjectPreviewController
         catch (RuntimeException) { return new Response('Project preview is temporarily unavailable.',503,self::HEADERS); }
         $error = null;
         $report = null;
+        $saveReceipt = null;
+        $saveBlocked = null;
         $status = 200;
+        $drafts = new BuilderProjectDraftSave($this->app);
+        $canOfferSave = $drafts->enabledFor($service);
         if ($upload) {
             /** @var mixed $csrf */
             $csrf = $request->bodyInput('_csrf');
@@ -63,36 +143,64 @@ final class BuilderProjectPreviewController
                 $status = 409;
                 $error = 'This target changed or is not a fresh Builder website. Nothing was imported.';
             } else {
+                $imageBytes = null;
+                $archiveDigest = null;
                 try {
-                    $summary = $this->uploadedProject($request->file('project'));
+                    [$zip,$archiveDigest] = $this->uploadedZip($request->file('project'));
+                    try {
+                        $inspection = BuilderProjectArchive::inspect($zip,true);
+                        $summary = BuilderProjectArchive::summarizeEditable($inspection);
+                        if (!$canOfferSave) {
+                            $saveBlocked = 'Draft Save is not enabled for this website.';
+                        } elseif ($target['checked']) {
+                            try {
+                                $imageBytes = $drafts->assertPrepared($inspection['manifest'],$inspection['editable_pages'] ?? [],$service);
+                                try { (new BuilderRedirectPublication($this->app))->assertDraftDestinationReady($customer,$service); }
+                                catch (RuntimeException | DomainException) {
+                                    throw new DomainException('This target is not ready for a checked release. Check the website connection and reopen the project preview.');
+                                }
+                            } catch (DomainException $blocked) { $saveBlocked = $blocked->getMessage(); }
+                        } else {
+                            $saveBlocked = 'This target does not have a verified checked-release binding.';
+                        }
+                    } finally { $zip->close(); }
                 } catch (DomainException $exception) {
                     $summary = null;
                     $status = 400;
                     $error = $exception->getMessage();
                 }
                 if ($summary !== null) {
-                    try { $fresh = $targetSource->current($customer,$service,$actor); }
+                    try { $fresh = $targetSource->current($customer,$service,$actor,$imageBytes); }
                     catch (DomainException) { return new Response('Website unavailable.',404,self::HEADERS); }
                     catch (RuntimeException) { return new Response('Project preview is temporarily unavailable.',503,self::HEADERS); }
                     $target = $fresh;
                     if (!$target['available'] || !hash_equals($target['fingerprint'],$expected)) {
                         $status = 409;
                         $error = 'This target changed while the project was checked. Nothing was imported.';
-                    } else { $report = $summary; }
+                    } else {
+                        $report = $summary;
+                        $saveBlocked ??= $target['storageNotice'];
+                        unset($_SESSION[self::RECEIPT_SESSION_KEY]);
+                        if ($canOfferSave && $target['checked'] && $saveBlocked === null && is_string($archiveDigest)) {
+                            $saveReceipt = bin2hex(random_bytes(32));
+                            $_SESSION[self::RECEIPT_SESSION_KEY] = ['token'=>$saveReceipt,'identity'=>[$customer,$service,$actor],
+                                'target'=>$target['fingerprint'],'digest'=>$archiveDigest,'expires'=>time()+300];
+                        }
+                    }
                 }
             }
         }
 
         return new Response($this->app->view()->render('customer/builder-project-preview',[
-            'serviceId'=>$service,'target'=>$target,'report'=>$report,'previewError'=>$error,
+            'serviceId'=>$service,'target'=>$target,'report'=>$report,'previewError'=>$error,'saveReceipt'=>$saveReceipt,'saveBlocked'=>$saveBlocked,
         ]),$status,self::HEADERS);
     }
 
     /**
      * @param array<mixed>|null $file
-     * @return array{pages:int,images:int,protected:int,unavailable:int,links:int}
+     * @return array{ZipArchive,string}
      */
-    private function uploadedProject(?array $file): array
+    private function uploadedZip(?array $file): array
     {
         $temporary = $file['tmp_name'] ?? null;
         $size = $file['size'] ?? null;
@@ -104,7 +212,8 @@ final class BuilderProjectPreviewController
         if ($zip->open($temporary,ZipArchive::RDONLY | ZipArchive::CHECKCONS) !== true) {
             throw new DomainException('This upload is not a readable SiteCritter project archive.');
         }
-        try { return BuilderProjectArchive::editableSummary($zip); }
-        finally { $zip->close(); }
+        $digest = hash_file('sha256',$temporary);
+        if (!is_string($digest)) { $zip->close(); throw new DomainException('The uploaded package bytes could not be verified.'); }
+        return [$zip,$digest];
     }
 }

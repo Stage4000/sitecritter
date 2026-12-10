@@ -4,6 +4,16 @@
     <h1 class="h3">Preview a SiteCritter project</h1>
     <p>Target: <strong><?= e($target['name']) ?></strong></p>
     <p>Check an editable .sitecritter package for a fresh Builder website. This step does not save drafts, change settings, or publish anything.</p>
+    <section aria-labelledby="builder-project-file-types" class="mb-3 text-break">
+        <h2 class="h6" id="builder-project-file-types">Choose the right import</h2>
+        <ul class="mb-0">
+            <li><strong>Editable .sitecritter package:</strong> check it on this page.</li>
+            <li><strong>HTML ZIP:</strong> if it contains index.html or index.htm at its root or inside one common export folder,
+                use Site import in the Builder's site tools instead.</li>
+            <li><strong>Site.pro Backup/Restore archive:</strong> this is not an HTML export.
+                Use an HTML export if you have one, or ask SiteCritter support about migration.</li>
+        </ul>
+    </section>
     <?php if ($previewError !== null): ?><p class="alert alert-danger" role="alert"><?= e($previewError) ?></p><?php endif; ?>
     <?php if ($report !== null): ?>
         <section class="card mb-3" aria-labelledby="project-check-title">
@@ -22,6 +32,20 @@
                 </dl>
             </div>
         </section>
+        <?php if ($saveBlocked !== null): ?>
+            <p class="alert alert-warning" role="status"><strong>Not eligible to save.</strong> <?= e($saveBlocked) ?></p>
+        <?php endif; ?>
+        <?php if ($saveReceipt !== null): ?>
+            <form method="post" action="/services/<?= (int)$serviceId ?>/builder/project-draft" enctype="multipart/form-data" class="border rounded p-3 mb-4">
+                <?= csrf_input() ?><input name="receipt" type="hidden" value="<?= e($saveReceipt) ?>">
+                <h2 class="h5">Save checked drafts</h2>
+                <p>Choose the same file again within five minutes. Draft Save supports a homepage and one additional page, up to two distinct images, and 4 MiB of page and image members. It does not copy site settings.</p>
+                <p>Save verifies the actual generated release against its separate 6 MiB limit before recording the draft. This check does not publish anything.</p>
+                <label class="form-label" for="builder-project-save-file">Confirm the same project file</label>
+                <input class="form-control mb-3" type="file" name="project" id="builder-project-save-file" accept=".sitecritter,application/zip" required>
+                <button type="submit" class="btn btn-primary" style="min-height:44px">Save project draft</button>
+            </form>
+        <?php endif; ?>
     <?php endif; ?>
     <?php if ($target['available']): ?>
     <form method="post" action="/services/<?= (int) $serviceId ?>/builder/project-preview" enctype="multipart/form-data">
@@ -29,7 +53,7 @@
         <div class="mb-3">
             <label class="form-label" for="builder-project-preview-file">SiteCritter project file</label>
             <input type="file" class="form-control" name="project" id="builder-project-preview-file" accept=".sitecritter,application/zip" required aria-describedby="builder-project-preview-help">
-            <div class="form-text" id="builder-project-preview-help">Use a .sitecritter package with up to 16 MiB of project content. A published HTML export is not a SiteCritter project.</div>
+            <div class="form-text" id="builder-project-preview-help">Physical archive validation checks up to 16 MiB of project contents, 32 pages and 64 images. Passing that check does not mean a package fits the separate draft or release limits.</div>
         </div>
         <button type="submit" class="btn btn-primary" style="min-height:44px">Check project</button>
     </form>

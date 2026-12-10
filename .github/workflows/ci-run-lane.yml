@@ -443,6 +443,7 @@ jobs:
           node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/StoreVariantBatchWorkflowTest.mjs
           node --test --test-concurrency=2 tests/Browser/MediaWorkspaceTest.mjs tests/Browser/BuilderProjectPreviewTest.mjs
+          node --test --test-concurrency=2 tests/Browser/BuilderProjectPrivateSaveTest.mjs tests/Browser/BuilderProjectTwoPageSaveTest.mjs tests/Browser/BuilderProjectCardsSaveTest.mjs
           node --test tests/Browser/MediaDescriptionWorkflowTest.mjs
           node --test tests/Browser/PlatformIllustrationLayoutTest.mjs
           node --test --test-concurrency=2 tests/Browser/StoreWorkflowTest.mjs tests/Browser/BlogReleaseReviewTest.mjs tests/Browser/ForumReplyTest.mjs

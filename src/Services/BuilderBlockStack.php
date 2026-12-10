@@ -27,9 +27,12 @@ final class BuilderBlockStack
         return $schema['sections'];
     }
 
-    /** @param array<mixed> $assets
-     * @return list<array<string, mixed>> */
-    public static function parse(mixed $raw, array $assets, string $platformUrl): array
+    /**
+     * @param array<mixed> $assets
+     * @param list<string> $privatePaths Exact already-authorized project paths for this saved draft.
+     * @return list<array<string, mixed>>
+     */
+    public static function parse(mixed $raw, array $assets, string $platformUrl, array $privatePaths = []): array
     {
         if (!is_string($raw) || strlen($raw) > BuilderPageSubmission::MAX_BYTES) {
             self::invalid('The block stack could not be read. Keep the editor open and try again.');
@@ -49,6 +52,13 @@ final class BuilderBlockStack
             if (is_string($path) && str_starts_with($path, '/uploads/')) {
                 $owned[$path] = true;
                 $owned[rtrim($platformUrl, '/') . $path] = true;
+            }
+        }
+
+        foreach ($privatePaths as $path) {
+            if (BuilderPrivateProjectMedia::privatePath($path)) {
+                $owned[$path] = true;
+                $owned[rtrim($platformUrl,'/') . $path] = true;
             }
         }
 

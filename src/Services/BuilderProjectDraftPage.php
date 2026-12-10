@@ -40,7 +40,9 @@ final class BuilderProjectDraftPage
         foreach ($page['blocks'] as $rawBlock) {
             if (!$rawBlock instanceof stdClass) { throw new DomainException('Each editable Builder block must be an object.'); }
             $source = get_object_vars($rawBlock);
-            if (array_diff_key($source,$known) !== [] || !in_array($source['type'] ?? null,['hero','content','image'],true)) {
+            $isCards = ($source['type'] ?? null) === 'cards';
+            $fields = $isCards ? ['type'=>true,'heading'=>true,'style'=>true,'items'=>true] : $known;
+            if (array_diff_key($source,$fields) !== [] || !in_array($source['type'] ?? null,['hero','content','image','cards'],true)) {
                 throw new DomainException('This editable Builder project contains unsupported fields or blocks.');
             }
             $block = ['type'=>$source['type']];
@@ -93,6 +95,42 @@ final class BuilderProjectDraftPage
                 $route = self::reference($button['route'] ?? null,$declaredRoutes);
                 $routes[$route] = true;
                 $block['button'] = ['label'=>self::text($button['label'] ?? null),'route'=>$route];
+            }
+            if ($isCards) {
+                $items = $source['items'] ?? null;
+                if (!is_array($items) || !array_is_list($items) || count($items) > 6) {
+                    throw new DomainException('An editable Cards block needs an ordered list of up to six cards.');
+                }
+                $block['items'] = [];
+                foreach ($items as $rawItem) {
+                    if (!$rawItem instanceof stdClass) { throw new DomainException('Each editable card must be an object.'); }
+                    $item = get_object_vars($rawItem);
+                    if (array_diff_key($item,['heading'=>true,'body'=>true,'image_asset'=>true,'image_alt'=>true,'button'=>true]) !== []) {
+                        throw new DomainException('An editable card has unsupported fields.');
+                    }
+                    $card = ['heading'=>self::text($item['heading'] ?? null),'body'=>self::text($item['body'] ?? null)];
+                    $hasImage = array_key_exists('image_asset',$item);
+                    if ($hasImage !== array_key_exists('image_alt',$item)) {
+                        throw new DomainException('An editable card image placement needs its explicit text alternative.');
+                    }
+                    if ($hasImage) {
+                        $asset = self::reference($item['image_asset'] ?? null,$declaredAssets);
+                        $assets[$asset] = true;
+                        $card['image_asset']=$asset;
+                        $card['image_alt']=self::text($item['image_alt'] ?? null);
+                    }
+                    if (array_key_exists('button',$item)) {
+                        if (!$item['button'] instanceof stdClass) { throw new DomainException('Invalid editable card action.'); }
+                        $action = get_object_vars($item['button']);
+                        if (array_diff_key($action,['label'=>true,'route'=>true]) !== []) { throw new DomainException('Invalid editable card action.'); }
+                        $route=self::reference($action['route'] ?? null,$declaredRoutes);
+                        $label=self::text($action['label'] ?? null);
+                        if (trim($label)==='') { throw new DomainException('An editable card action needs a label.'); }
+                        $routes[$route]=true;
+                        $card['button']=['label'=>$label,'route'=>$route];
+                    }
+                    $block['items'][]=$card;
+                }
             }
             $blocks[] = $block;
         }

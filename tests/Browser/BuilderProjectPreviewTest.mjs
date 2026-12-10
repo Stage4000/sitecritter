@@ -37,6 +37,17 @@ test('the owner checks native multipart package bytes without writing to a fresh
     assert.equal(deniedCsrf.headers()['cache-control'],'private, no-store');
     const invalid=await context.request.post(preview,{multipart:{...fields,project:{...fields.project,buffer:Buffer.from('Not a native archive')}}});
     assert.equal(invalid.status(),400);
+    const help=page.getByRole('region',{name:'Choose the right import'});
+    assert.match(await help.innerText(),/HTML ZIP:[\s\S]*index\.html or index\.htm[\s\S]*Site import/);
+    assert.match(await help.innerText(),/Site\.pro Backup\/Restore archive:[\s\S]*not an HTML export[\s\S]*SiteCritter support/);
+    for(const kind of ['html','vendor-placeholder']){
+        const buffer=Buffer.from(await control({op:'project-other-format',kind}),'base64');
+        const wrongFormat=await context.request.post(preview,{multipart:{...fields,project:{...fields.project,buffer}}});
+        assert.equal(wrongFormat.status(),400);
+        assert.match(await wrongFormat.text(),/Site\.pro Backup\/Restore archive/);
+        assert.doesNotMatch(await wrongFormat.text(),/id="project-check-title"/);
+    }
+    assert.deepEqual(await control({op:'project-target-state'}),pre);
     const existing=origin+'/services/10/builder/project-preview';
     const ordinary=await context.request.get(existing);
     assert.equal(ordinary.status(),200);

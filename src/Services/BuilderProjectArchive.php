@@ -25,9 +25,9 @@ final class BuilderProjectArchive
     /**
      * Inspect exact archive members; editable mode also checks the full draft
      * page schema before producing a nonmutating internal import preview.
-     * @return array{manifest:array<string,mixed>,manifest_sha256:string,verified_entries:int,editable_pages?:list<array{route:string,title:string,blocks:list<array<string,mixed>>}>}
+     * @return array{manifest:array<string,mixed>,manifest_sha256:string,verified_entries:int,editable_pages?:list<array{route:string,title:string,blocks:list<array<string,mixed>>}>,draft_media?:array<string,array{bytes:string,mime:string,sha256:string}>}
      */
-    public static function inspect(ZipArchive $zip, bool $editable = false): array
+    public static function inspect(ZipArchive $zip, bool $editable = false, bool $captureSmall = false): array
     {
         $inventory = self::inventory($zip);
         $root = $inventory['project.json'] ?? null;
@@ -36,6 +36,10 @@ final class BuilderProjectArchive
         }
         $json = self::memberBytes($zip, $root['index'], $root['size']);
         $manifest = BuilderProjectManifest::inspect($json);
+        if ($captureSmall && (!$editable || count($manifest['pages']) < 1 || count($manifest['pages']) > 2 || count($manifest['assets']) > 2)) {
+            throw new DomainException('The first draft import supports one or two pages and at most two distinct images.');
+        }
+
         $declared = ['project.json'=>true];
         foreach ($manifest['pages'] as $page) { $declared[$page['file']] = true; }
         foreach ($manifest['assets'] as $asset) { $declared[$asset['file']] = true; }
@@ -69,6 +73,7 @@ final class BuilderProjectArchive
                 throw new DomainException('A Builder project page member is not valid JSON.');
             }
         }
+        $media = [];
         foreach ($manifest['assets'] as $asset) {
             $bytes = self::verifyMember($zip, $inventory, $asset['file'], $asset['bytes'], $asset['sha256']);
             try { $mime = WebsiteMedia::imageMime($bytes); }
@@ -76,9 +81,11 @@ final class BuilderProjectArchive
             if ($mime !== $asset['mime']) {
                 throw new DomainException('A Builder project image does not match its declared type.');
             }
+            if ($captureSmall) { $media[$asset['id']] = ['bytes'=>$bytes,'mime'=>$asset['mime'],'sha256'=>$asset['sha256']]; }
         }
 
         $report = ['manifest'=>$manifest,'manifest_sha256'=>hash('sha256',$json),'verified_entries'=>count($inventory)];
+        if ($captureSmall) { $report['draft_media'] = $media; }
         return $editable ? $report + ['editable_pages'=>$editablePages] : $report;
     }
 
@@ -90,7 +97,15 @@ final class BuilderProjectArchive
      */
     public static function editableSummary(ZipArchive $zip): array
     {
-        $inspection = self::inspect($zip, true);
+        return self::summarizeEditable(self::inspect($zip, true));
+    }
+
+    /**
+     * @param array{manifest:array<string,mixed>,editable_pages?:list<array{route:string,title:string,blocks:list<array<string,mixed>>}>,...} $inspection
+     * @return array{pages:int,images:int,protected:int,unavailable:int,links:int}
+     */
+    public static function summarizeEditable(array $inspection): array
+    {
         $manifest = $inspection['manifest'];
         $omitted = $manifest['omitted'] ?? null;
         $assets = $manifest['assets'] ?? null;

@@ -32,20 +32,67 @@ final class BuilderProjectDraftProjection
                 throw new DomainException('A saved Builder page has unsupported or oversized structured content.');
             }
             $sections = $imageRefs = $routeRefs = [];
+            /**
+             * @param array<array-key,mixed> $source
+             * @param array<string,mixed> $result
+             * @return array<string,mixed>
+             */
+            $projectImage = static function (array $source,array $result) use ($readImage,&$seenPaths,&$seenDigests,&$assets,&$members,&$total,&$imageRefs): array {
+            $path = $source['image_url'] ?? '';
+            if ($path !== '') {
+                if (!is_string($path)) { throw new DomainException('A saved Builder image reference is invalid.'); }
+                if (!isset($seenPaths[$path])) {
+                    $image = $readImage($path);
+                    if ($image['status'] !== 'available') {
+                        throw new DomainException('A saved Builder picture is unavailable or is not an eligible native upload.');
+                    }
+                    $binary = $image['bytes'];
+                    $digest = hash('sha256', $binary);
+                    $extent = match ($image['mime']) {
+                        'image/png'=>'png', 'image/jpeg'=>'jpg', 'image/gif'=>'gif', 'image/webp'=>'webp',
+                        default=>throw new DomainException('A saved Builder picture type is unsupported.'),
+                    };
+                    if (!isset($seenDigests[$digest])) {
+                        if (count($assets) >= BuilderProjectManifest::MAX_ASSETS) {
+                            throw new DomainException('More than 64 distinct images are used; no partial Builder project was built.');
+                        }
+                        $asset = 'image-' . (count($assets) + 1);
+                        $file = 'media/' . $asset . '.' . $extent;
+                        $size = strlen($binary);
+                        if ($size < 1 || $size > BuilderProjectManifest::MAX_ASSET_BYTES) {
+                            throw new DomainException('A Builder project picture exceeds its per-image size limit.');
+                        }
+                        self::countBytes($total, $size);
+                        $seenDigests[$digest] = $asset;
+                        $assets[] = ['id'=>$asset,'file'=>$file,'mime'=>$image['mime'],'bytes'=>$size,'sha256'=>$digest];
+                        $members[$file] = $binary;
+                    }
+                    $seenPaths[$path] = ['asset'=>$seenDigests[$digest], 'alt'=>$image['alt']];
+                }
+                $placement = $seenPaths[$path];
+                $imageRefs[$placement['asset']] = true;
+                $result['image_asset'] = $placement['asset'];
+                $result['image_alt'] = BuilderProjectDraftPage::text(is_string($source['image_alt'] ?? null) ? $source['image_alt'] : $placement['alt']);
+            }
+                return $result;
+            };
             foreach ($saved['sections'] as $section) {
-                if (!is_array($section) || !in_array($section['type'] ?? null, ['hero','content','image'], true)) {
+                if (!is_array($section) || !in_array($section['type'] ?? null, ['hero','content','image','cards'], true)) {
                     throw new DomainException('A saved page contains a block that this editable project format does not support yet.');
                 }
                 $block = ['type'=>$section['type']];
                 $textFields = ['eyebrow','heading','subheading','body','caption'];
                 $linkLabels = ['cta_url'=>['cta_label'],'button_url'=>['button_label','button_text'],'link_url'=>[]];
-                foreach (array_keys($section) as $field) {
+                $recognized = array_fill_keys(array_merge($textFields,array_keys($linkLabels),['type','style','button','image_url','image_alt'],...array_values($linkLabels)),true);
+                if ($section['type'] === 'cards') {
+                    $recognized = ['type'=>true,'heading'=>true,'style'=>true,'items'=>true];
+                }
+                /** @var mixed $value */
+                foreach ($section as $field=>$value) {
                     if (!is_string($field) || preg_match('/\A[a-z][a-z0-9_]*\z/D',$field) !== 1) {
                         throw new DomainException('A saved project block has a malformed field name; no partial archive was built.');
                     }
-                    if (!in_array($field,$textFields,true) && !isset($linkLabels[$field])
-                        && !in_array($field,['type','style','button','image_url','image_alt','cta_label','button_label','button_text'],true)
-                        && !in_array($section[$field],[null,'',[]],true)) {
+                    if (!isset($recognized[$field]) && !in_array($value,[null,'',[]],true)) {
                         throw new DomainException('A saved project block contains unsupported content; no partial archive was built.');
                     }
                 }
@@ -83,41 +130,42 @@ final class BuilderProjectDraftProjection
                         if (array_key_exists($label,$section)) { $block[$label] = BuilderProjectDraftPage::text($section[$label]); }
                     }
                 }
-                $path = $section['image_url'] ?? '';
-                if ($path !== '') {
-                    if (!is_string($path)) { throw new DomainException('A saved Builder image reference is invalid.'); }
-                    if (!isset($seenPaths[$path])) {
-                        $image = $readImage($path);
-                        if ($image['status'] !== 'available') {
-                            throw new DomainException('A saved Builder picture is unavailable or is not an eligible native upload.');
-                        }
-                        $binary = $image['bytes'];
-                        $digest = hash('sha256', $binary);
-                        $extent = match ($image['mime']) {
-                            'image/png'=>'png', 'image/jpeg'=>'jpg', 'image/gif'=>'gif', 'image/webp'=>'webp',
-                            default=>throw new DomainException('A saved Builder picture type is unsupported.'),
-                        };
-                        if (!isset($seenDigests[$digest])) {
-                            if (count($assets) >= BuilderProjectManifest::MAX_ASSETS) {
-                                throw new DomainException('More than 64 distinct images are used; no partial Builder project was built.');
-                            }
-                            $asset = 'image-' . (count($assets) + 1);
-                            $file = 'media/' . $asset . '.' . $extent;
-                            $size = strlen($binary);
-                            if ($size < 1 || $size > BuilderProjectManifest::MAX_ASSET_BYTES) {
-                                throw new DomainException('A Builder project picture exceeds its per-image size limit.');
-                            }
-                            self::countBytes($total, $size);
-                            $seenDigests[$digest] = $asset;
-                            $assets[] = ['id'=>$asset,'file'=>$file,'mime'=>$image['mime'],'bytes'=>$size,'sha256'=>$digest];
-                            $members[$file] = $binary;
-                        }
-                        $seenPaths[$path] = ['asset'=>$seenDigests[$digest], 'alt'=>$image['alt']];
+                $block = $projectImage($section,$block);
+                if ($section['type'] === 'cards') {
+                    $items = $section['items'] ?? null;
+                    if (!is_array($items) || !array_is_list($items) || count($items) > 6) {
+                        throw new DomainException('A saved Cards block needs an ordered list of up to six cards.');
                     }
-                    $placement = $seenPaths[$path];
-                    $imageRefs[$placement['asset']] = true;
-                    $block['image_asset'] = $placement['asset'];
-                    $block['image_alt'] = BuilderProjectDraftPage::text(is_string($section['image_alt'] ?? null) ? $section['image_alt'] : $placement['alt']);
+                    $block['items'] = [];
+                    foreach ($items as $item) {
+                        if (!is_array($item) || array_diff_key($item,['heading'=>true,'body'=>true,'image_url'=>true,'image_alt'=>true,'button'=>true]) !== []) {
+                            throw new DomainException('A saved card contains fields that cannot be preserved.');
+                        }
+                        $card = ['heading'=>BuilderProjectDraftPage::text($item['heading'] ?? ''),'body'=>BuilderProjectDraftPage::text($item['body'] ?? '')];
+                        $card = $projectImage($item,$card);
+                        if (!isset($card['image_asset']) && ($item['image_alt'] ?? '') !== '') {
+                            throw new DomainException('A saved card has image text but no verified picture; no partial card was exported.');
+                        }
+
+                        $action = $item['button'] ?? null;
+                        if ($action !== null) {
+                            if (!is_array($action) || array_diff_key($action,['label'=>true,'url'=>true]) !== []) {
+                                throw new DomainException('A saved card action contains fields that cannot be preserved.');
+                            }
+                            $label = BuilderProjectDraftPage::text($action['label'] ?? '');
+                            /** @var mixed $url */
+                            $url = $action['url'] ?? '';
+                            if ($label !== '' || $url !== '') {
+                                $route = self::linkRoute($url,$routes,$unresolved);
+                                if ($route === null || $label === '') {
+                                    throw new DomainException('A saved card action must link to an included page with its full label; no partial card was exported.');
+                                }
+                                $routeRefs[$route] = true;
+                                $card['button'] = ['label'=>$label,'route'=>$route];
+                            }
+                        }
+                        $block['items'][] = $card;
+                    }
                 }
                 $sections[] = $block;
             }

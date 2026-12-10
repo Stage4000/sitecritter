@@ -57,8 +57,8 @@ function media_fixture_http(WebsiteMediaFixture $fixture): array
     $address = stream_socket_get_name($socket, false); fclose($socket);
     $origin = 'http://' . $address;
     $environment = array_merge(getenv(), ['SITECRITTER_MEDIA_FIXTURE_ROOT' => $fixture->root, 'SITECRITTER_MEDIA_FIXTURE_ORIGIN' => $origin]);
-    $process = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'log_errors=0', '-d', 'upload_max_filesize=3M',
-        '-d', 'post_max_size=4M', '-d', 'session.save_path=' . $fixture->root . '/sessions', '-S', $address, __FILE__],
+    $process = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'log_errors=0', '-d', 'upload_max_filesize=18M',
+        '-d', 'post_max_size=19M', '-d', 'session.save_path=' . $fixture->root . '/sessions', '-S', $address, __FILE__],
         [['pipe','r'], ['file',$fixture->root . '/http-output.log','a'], ['file',$fixture->root . '/http-error.log','a']], $pipes, null, $environment);
     if (!is_resource($process)) { throw new RuntimeException('Disposable HTTP fixture cannot start.'); }
     for ($attempt = 0; $attempt < 100; $attempt++) {
@@ -83,7 +83,10 @@ try {
         $result = null;
         switch ($command['op'] ?? '') {
             case 'project-setup':
-                prepareBuilderProjectPreviewFixture($pdo);
+            case 'project-fixture-archive':
+                if (($command['op'] ?? null)==='project-setup') {
+                    prepareBuilderProjectPreviewFixture($pdo);
+                }
                 $page = '{"version":1,"blocks":[{"type":"hero","heading":"Never reflected draft title","image_asset":"media-one","image_alt":""}]}';
                 $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1cAAAAASUVORK5CYII=',true);
                 $manifest = ['format'=>App\Services\BuilderProjectManifest::FORMAT,'version'=>1,
@@ -92,9 +95,263 @@ try {
                         'file'=>'pages/home.json','bytes'=>strlen($page),'sha256'=>hash('sha256',$page),'asset_refs'=>['media-one'],'route_refs'=>[]]],
                     'assets'=>[['id'=>'media-one','file'=>'media/media-one.png','mime'=>'image/png','bytes'=>strlen($png),'sha256'=>hash('sha256',$png)]],
                     'omitted'=>['protected_pages'=>1,'unavailable_media'=>0,'unresolved_links'=>2]];
-                $result = base64_encode(App\Services\BuilderProjectDraftPackageWriter::write(json_encode($manifest,JSON_THROW_ON_ERROR),[
-                    'pages/home.json'=>$page,'media/media-one.png'=>$png,
-                ])); break;
+                $members = ['pages/home.json'=>$page,'media/media-one.png'=>$png];
+                if (($command['pages'] ?? null) === 2) {
+                    $reach = '{"version":1,"blocks":[{"type":"hero","heading":"Reach our team","body":"Contact fixture content.","image_asset":"media-one","image_alt":"North entrance","button":{"label":"Back to the homepage","route":"/"}}]}';
+                    $home = '{"version":1,"blocks":[{"type":"hero","heading":"Homepage central","body":"Home fixture content.","image_asset":"media-one","image_alt":"","button":{"label":"Visit our contact page","route":"/reach"}}]}';
+                    $manifest['pages'][0]['route_refs'] = ['/reach'];
+                    $manifest['pages'][0]['bytes'] = strlen($home);
+                    $manifest['pages'][0]['sha256'] = hash('sha256',$home);
+                    $members['pages/home.json'] = $home;
+                    $members['pages/reach.json'] = $reach;
+                    array_unshift($manifest['pages'],['id'=>'reach','title'=>'Reach us','route'=>'/reach','seo_title'=>'Reach our team',
+                        'seo_description'=>'Synthetic contact information.','file'=>'pages/reach.json','bytes'=>strlen($reach),
+                        'sha256'=>hash('sha256',$reach),'asset_refs'=>['media-one'],'route_refs'=>['/']]);
+                }
+                if (($command['variant'] ?? null)==='unsupported') {
+                    $page=str_replace('"image_alt":""','"image_alt":"","caption":"Not included in the supported Save shape"',$page);
+                    $members['pages/home.json']=$page;
+                    $manifest['pages'][0]['bytes']=strlen($page);
+                    $manifest['pages'][0]['sha256']=hash('sha256',$page);
+                }
+                if (in_array($command['variant'] ?? null,['two-images','oversize'],true)) {
+                    if (($command['pages'] ?? null)!==2) { throw new RuntimeException('The two-image fixture requires two pages.'); }
+                    $chunk=static fn(string $type,string $data):string=>pack('N',strlen($data)).$type.$data.pack('N',crc32($type.$data));
+                    $second=chr(137).'PNG'.chr(13).chr(10).chr(26).chr(10)
+                        .$chunk('IHDR',pack('NNCCCCC',1,1,8,2,0,0,0))
+                        .$chunk('IDAT',gzcompress(chr(0).chr(45).chr(75).chr(225))).$chunk('IEND','');
+                    if (($command['variant'] ?? null)==='oversize') {
+                        $pad=static fn(string $bytes):string=>substr($bytes,0,-12)
+                            .$chunk('tEXt',str_repeat('a',2097152-strlen($bytes)-12)).substr($bytes,-12);
+                        $png=$pad($png);$second=$pad($second);
+                        $members['media/media-one.png']=$png;
+                        $manifest['assets'][0]['bytes']=strlen($png);
+                        $manifest['assets'][0]['sha256']=hash('sha256',$png);
+                    }
+                    $reach=json_decode($members['pages/reach.json'],true,16,JSON_THROW_ON_ERROR);
+                    $reach['blocks'][]=['type'=>'content','heading'=>'Secondary picture','image_asset'=>'media-two','image_alt'=>'Secondary landmark'];
+                    $reach=json_encode($reach,JSON_THROW_ON_ERROR);
+                    $members['pages/reach.json']=$reach;
+                    $manifest['pages'][0]['asset_refs'][]='media-two';
+                    $manifest['pages'][0]['bytes']=strlen($reach);
+                    $manifest['pages'][0]['sha256']=hash('sha256',$reach);
+                    $members['media/media-two.png']=$second;
+                    $manifest['assets'][]=['id'=>'media-two','file'=>'media/media-two.png','mime'=>'image/png','bytes'=>strlen($second),'sha256'=>hash('sha256',$second)];
+                }
+                $result = base64_encode(App\Services\BuilderProjectDraftPackageWriter::write(json_encode($manifest,JSON_THROW_ON_ERROR),$members)); break;
+            case 'project-other-format':
+                $path = tempnam($fixture->root,'source-format-');
+                $zip = new ZipArchive();
+                if (!is_string($path) || $zip->open($path,ZipArchive::OVERWRITE) !== true) { throw new RuntimeException('Fixture ZIP unavailable.'); }
+                try {
+                    if (($command['kind'] ?? null) === 'html') { $zip->addFromString('index.htm','<h1>Synthetic HTML export</h1>'); }
+                    else { $zip->addFromString('backup-placeholder.dat','Synthetic unrecognized vendor backup shape.'); }
+                    $zip->close();
+                    $raw = file_get_contents($path);
+                    if (!is_string($raw)) { throw new RuntimeException('Fixture ZIP unavailable.'); }
+                    $result = base64_encode($raw);
+                } finally { unlink($path); } break;
+            case 'project-native-cards-package':
+                $asset = $pdo->query("SELECT public_path FROM website_assets WHERE website_id=20 ORDER BY id DESC LIMIT 1")->fetchColumn();
+                if (!is_string($asset)) { throw new RuntimeException('Native owned Cards fixture image is missing.'); }
+                $builder=$fixture->source->builder();
+                $homepage = ['title'=>'Native source home','slug'=>'/','is_homepage'=>'1','content_mode'=>'blocks'];
+                $contact = ['title'=>'Native reach page','slug'=>'/reach','content_mode'=>'blocks'];
+                $cards = ['type'=>'cards','heading'=>'Walk highlights','style'=>['tone'=>'light','spacing'=>'normal'],'items'=>[
+                    ['heading'=>'West bridge','body'=>'Cross beside the water.','image_url'=>$asset,'image_alt'=>'',
+                        'button'=>['label'=>'Open overlook','url'=>'/reach']],
+                    ['heading'=>'East gate','body'=>'Continue past the cedar.','image_url'=>$asset,'image_alt'=>'Cedar gate close-up'],
+                ]];
+                $builder->saveDraft(1,10,$fixture->builder->homePageId,$homepage+['block_stack_json'=>json_encode([$cards],JSON_THROW_ON_ERROR)],7);
+                $builder->saveDraft(1,10,$fixture->builder->contactPageId,$contact+['block_stack_json'=>json_encode([
+                    ['type'=>'hero','heading'=>'Reach our team','body'=>'Native source contact draft.'],
+                ],JSON_THROW_ON_ERROR)],7);
+                $result = base64_encode((new App\Services\BuilderProjectSourcePreview($fixture->source))->captureArchive(1,10,7));
+                break;
+            case 'project-remove-current-placement':
+                $page = $pdo->query("SELECT id,title,slug,current_revision_id FROM website_pages WHERE website_id=23 AND slug='/'")->fetch(PDO::FETCH_ASSOC);
+                if (!is_array($page)) { throw new RuntimeException('Synthetic imported draft is missing.'); }
+                $old = (int) $page['current_revision_id'];
+                $revision = $pdo->prepare('SELECT revision_number FROM website_page_revisions WHERE id=?');
+                $revision->execute([$old]);
+                $number = (int) $revision->fetchColumn();
+                $revision->closeCursor();
+                $fixture->source->builder()->saveDraft(1,13,(int) $page['id'],
+                    ['title'=>$page['title'],'slug'=>$page['slug'],'is_homepage'=>'1','content_mode'=>'blocks',
+                    'block_stack_json'=>json_encode([['type'=>'content','heading'=>'Temporary text-only draft','body'=>'Replaced the current placement.']],JSON_THROW_ON_ERROR)],7);
+                $result = $number; break;
+            case 'project-reexport':
+                $mode = $command['mode'] ?? 'good';
+                $path = (string) ($command['path'] ?? '');
+                $id = basename($path);
+                $rows = $pdo->prepare('SELECT sha256 FROM website_builder_project_media WHERE website_id=23 AND id=?');
+                $rows->execute([$id]);
+                $digest = $rows->fetchColumn();
+                $rows->closeCursor();
+                if (!is_string($digest)) { throw new RuntimeException('Synthetic private image is missing.'); }
+                $primary = $pdo->query("SELECT current_revision_id FROM website_pages WHERE website_id=23 AND slug='/'")->fetchColumn();
+                $current = $pdo->prepare('SELECT content_json FROM website_page_revisions WHERE id=?');
+                $current->execute([$primary]);
+                $schema = $current->fetchColumn();
+                $current->closeCursor();
+                $literal = is_string($schema) ? json_encode(json_decode($schema,true,48,JSON_THROW_ON_ERROR),JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES) : '';
+                if (!is_string($schema) || ($mode !== 'no-current-reference' && !str_contains($literal,$path))) { throw new RuntimeException('Synthetic source path is absent.'); }
+                $text = $pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=?');
+                $hash = $pdo->prepare('UPDATE website_builder_project_media SET sha256=? WHERE website_id=23 AND id=?');
+                $site = $pdo->prepare('UPDATE website_builder_project_media SET website_id=? WHERE website_id=? AND id=?');
+                if ($mode === 'corrupt') { $hash->execute([str_repeat('0',64),$id]); }
+                if ($mode === 'foreign-path') { $text->execute([str_replace('/services/13/','/services/12/',$literal),$primary]); }
+                if ($mode === 'foreign-row') { $site->execute([22,23,$id]); }
+                try {
+                    $archive = (new App\Services\BuilderProjectSourcePreview($fixture->source))->captureArchive(
+                        $mode === 'foreign-owner' ? 2 : 1, 13, $mode === 'foreign-owner' ? 8 : 7);
+                } catch (DomainException $error) {
+                    $result = ['refused'=>$error->getMessage()];
+                    break;
+                } finally {
+                    if ($mode === 'corrupt') { $hash->execute([$digest,$id]); }
+                    if ($mode === 'foreign-path') { $text->execute([$schema,$primary]); }
+                    if ($mode === 'foreign-row') { $site->execute([23,22,$id]); }
+                }
+                $archivePath = tempnam($fixture->root,'project-reexport');
+                if ($archivePath === false) { throw new RuntimeException('Synthetic re-export cannot be inspected.'); }
+                $zip = new ZipArchive();
+                try {
+                    if (file_put_contents($archivePath,$archive) !== strlen($archive) || $zip->open($archivePath,ZipArchive::RDONLY) !== true) {
+                        throw new RuntimeException('Synthetic re-export is not a readable ZIP.');
+                    }
+                    try {
+                        $read = App\Services\BuilderProjectArchive::inspect($zip,true,true);
+                        $projectMedia = [];
+                        foreach ($read['draft_media'] ?? [] as $key=>$asset) {
+                            $projectMedia[$key] = base64_encode($asset['bytes']);
+                        }
+                        $result = ['manifest'=>$read['manifest'],'pages'=>$read['editable_pages'],'images'=>$projectMedia,
+                            'contains_source_reference'=>str_contains($archive,$path) || str_contains(json_encode($read['editable_pages'],JSON_THROW_ON_ERROR),$id)];
+                    } finally { $zip->close(); }
+                } finally { unlink($archivePath); }
+                break;
+            case 'project-checked':
+                $pdo->exec("UPDATE services SET billing_status='paid' WHERE id=13");
+                if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                    foreach (['customer_id'=>'INTEGER','is_primary'=>'INTEGER','status'=>'TEXT'] as $column=>$type) {
+                        if (!in_array($column,array_column($pdo->query('PRAGMA table_info(domains)')->fetchAll(),'name'),true)) {
+                            $pdo->exec("ALTER TABLE domains ADD COLUMN $column $type");
+                        }
+                    }
+                    $pdo->exec("INSERT INTO domains (service_id,customer_id,domain_name,is_primary,status)
+                        VALUES(13,1,'fresh-project.example.invalid',1,'dns_ready')");
+                    $pdo->exec("DROP TABLE website_builder_releases; DROP TABLE website_redirect_drafts;
+                        CREATE TABLE website_builder_releases(id TEXT,website_id INTEGER,payload_json TEXT,draft_json TEXT,actor_user_id INTEGER,created_at TEXT,PRIMARY KEY(website_id,id));
+                        CREATE TABLE website_redirect_drafts(website_id INTEGER PRIMARY KEY,revision INTEGER,rules_text TEXT,omitted_json TEXT,selected_release_id TEXT);
+                        CREATE TABLE website_builder_project_media(website_id INTEGER,id TEXT,mime TEXT,sha256 TEXT,body BLOB,PRIMARY KEY(website_id,id));
+                        CREATE TABLE website_builder_project_receipts(website_id INTEGER PRIMARY KEY,authorization_id TEXT,archive_sha256 TEXT,actor_user_id INTEGER,page_id INTEGER,created_at TEXT)");
+                } else {
+                    $pdo->exec("INSERT INTO domains (service_id,customer_id,domain_name,is_primary,status,created_at,updated_at)
+                        VALUES(13,1,'fresh-project.example.invalid',1,'dns_ready',NOW(),NOW())");
+                }
+                file_put_contents($fixture->root.'/checked-project-fixture','isolated-checked-project');
+                if (($command['allowSave'] ?? true) === true) {
+                    file_put_contents($fixture->root.'/project-draft-save-pin','13');
+                }
+                break;
+            case 'project-save-pin':
+                $pin = $command['service'] ?? 0;
+                if (!in_array($pin,[0,10,13],true)) throw new RuntimeException('Unknown project Save fixture pin.');
+                file_put_contents($fixture->root.'/project-draft-save-pin',(string)$pin); break;
+
+            case 'project-hold-target':
+                if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql' || !$pdo->beginTransaction()
+                    || $pdo->query('SELECT id FROM websites WHERE id=23 FOR UPDATE')->fetchColumn()===false) {
+                    throw new RuntimeException('Synthetic project lock unavailable.');
+                }
+                break;
+            case 'project-wait-two':
+                $end=microtime(true)+8;
+                do {
+                    $waiting=(int)$pdo->query("SELECT COUNT(*) FROM information_schema.PROCESSLIST
+                        WHERE ID<>CONNECTION_ID() AND DB=DATABASE() AND COMMAND IN ('Query','Execute')
+                        AND INFO LIKE '%FOR UPDATE%' AND TIME_MS>=70")->fetchColumn();
+                    if ($waiting<2) { usleep(30000); }
+                } while ($waiting<2 && microtime(true)<$end);
+                $result=$waiting>=2;
+                break;
+            case 'project-release-target':
+                if (!$pdo->commit()) { throw new RuntimeException('Synthetic project lock did not release.'); }
+                break;
+            case 'project-managed-conflict':
+                $flag=$fixture->root.'/checked-project-managed-conflict';
+                if (($command['on'] ?? false) === true) { file_put_contents($flag,'fixture managed path enabled'); }
+                else { unlink($flag); }
+                break;
+            case 'project-second-fault':
+                if (($command['on'] ?? false) === true) {
+                    $pdo->exec($pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'
+                        ? "CREATE TRIGGER project_second_page_fault BEFORE INSERT ON website_pages FOR EACH ROW BEGIN IF NEW.website_id=23 AND NEW.slug='/' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic-project-second-page'; END IF; END"
+                        : "CREATE TRIGGER project_second_page_fault BEFORE INSERT ON website_pages WHEN NEW.website_id=23 AND NEW.slug='/' BEGIN SELECT RAISE(ABORT,'synthetic-project-second-page'); END");
+                } else { $pdo->exec('DROP TRIGGER project_second_page_fault'); }
+                break;
+            case 'project-pages':
+                $result=$pdo->query('SELECT id,slug,is_homepage,is_published,current_revision_id FROM website_pages WHERE website_id=23 ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+                break;
+            case 'project-fault':
+                if (($command['on'] ?? false) === true) {
+                    $pdo->exec($pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'
+                        ? "CREATE TRIGGER checked_project_late_fault BEFORE INSERT ON website_builder_project_receipts FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic-project-receipt-failure'"
+                        : "CREATE TRIGGER checked_project_late_fault BEFORE INSERT ON website_builder_project_receipts BEGIN SELECT RAISE(ABORT,'synthetic-project-receipt-failure'); END");
+                } else { $pdo->exec('DROP TRIGGER checked_project_late_fault'); }
+                break;
+            case 'project-legacy-publish-attempt':
+                $bindingMarker = $fixture->root.'/checked-project-fixture';
+                if (!is_file($bindingMarker) || !unlink($bindingMarker)) throw new RuntimeException('Checked project fixture was not running.');
+                try {
+                    $noBinding = WebsiteMediaFixture::open($fixture->root,$servers[0][2]);
+                    try {
+                        $noBinding->builder()->publishWebsite(1,13,1);
+                        $result = ['published'=>true];
+                    } catch (RuntimeException $blocked) {
+                        $result = ['published'=>false,'notice'=>$blocked->getMessage()];
+                    }
+                } finally {
+                    file_put_contents($bindingMarker,'isolated-checked-project');
+                }
+                break;
+            case 'project-public':
+                $app=WebsiteMediaFixture::open($fixture->root,$servers[0][2]);
+                $http = new App\Hosting\CheckedBuilderReleaseHttp(new App\Services\BuilderRedirectPublication($app));
+                $response = $http->respond(1,13,'fresh-project.example.invalid','GET',(string)$command['path']);
+                $result = ['status'=>(new ReflectionProperty($response,'status'))->getValue($response),
+                    'headers'=>(new ReflectionProperty($response,'headers'))->getValue($response),
+                    'body'=>base64_encode((new ReflectionProperty($response,'body'))->getValue($response))]; break;
+            case 'project-plan-quota':
+                $gigabytes = (int) ($command['gib'] ?? 5);
+                $pdo->prepare('UPDATE plans SET storage_gb=? WHERE id=1')->execute([$gigabytes]); break;
+            case 'project-hide-private-storage':
+                $names = !empty($command['hidden'])
+                    ? ['website_builder_project_media','held_project_quota_media']
+                    : ['held_project_quota_media','website_builder_project_media'];
+                $pdo->exec("ALTER TABLE {$names[0]} RENAME TO {$names[1]}"); break;
+            case 'project-public-near-quota':
+                $used = 1073741824 - (int) $command['remaining'];
+                $update = $pdo->prepare("UPDATE website_assets SET size_bytes=? WHERE website_id=23 AND stored_name='quota-fixture.png'");
+                $update->execute([$used]);
+                if ($update->rowCount() === 0) {
+                    $pdo->prepare("INSERT INTO website_assets(website_id,original_name,stored_name,mime_type,size_bytes,public_path,created_at,updated_at)
+                        VALUES(23,'Synthetic size reservation.png','quota-fixture.png','image/png',?,'/uploads/service-13/quota-fixture.png',NOW(),NOW())")
+                        ->execute([$used]);
+                }
+                break;
+            case 'project-private-usage':
+                $result = (int) $pdo->query('SELECT COALESCE(SUM(length(body)),0) FROM website_builder_project_media WHERE website_id=23')->fetchColumn();
+                break;
+            case 'project-assets':
+                $result = ['pictures'=>(int)$pdo->query('SELECT COUNT(*) FROM website_builder_project_media WHERE website_id=23')->fetchColumn(),
+                    'receipts'=>(int)$pdo->query('SELECT COUNT(*) FROM website_builder_project_receipts WHERE website_id=23')->fetchColumn()];
+                break;
+            case 'project-dns-ready':
+                $pdo->prepare('UPDATE domains SET status=? WHERE service_id=13 AND is_primary=1')
+                    ->execute([($command['ready'] ?? false)===true ? 'dns_ready' : 'pending_dns']);
+                break;
             case 'project-history':
                 $tables = [
                     'receipt'=>['website_form_submissions','(website_id,page_id,submitted_name,submitted_email,submitted_message,created_at)',
