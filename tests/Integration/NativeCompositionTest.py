@@ -21,6 +21,7 @@ import native_templates as templates
 import preparation_broker as prep
 import request_admission as admission
 import fpm_lifecycle as fpm
+from ResoluteEndpointBracketTest import EndpointBracketTest
 
 
 def raw(value):return json.dumps(value,sort_keys=True,separators=(',',':')).encode()
