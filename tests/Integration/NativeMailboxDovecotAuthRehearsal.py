@@ -25,9 +25,9 @@ PATH = '/usr/sbin:/usr/bin'
 ENV = {'PATH':PATH,'LANG':'C','LC_ALL':'C'}
 
 
-def run(argv, data=None, **options):
+def run(argv, data=None, timeout=30, **options):
     return subprocess.run(argv, input=data, capture_output=True, check=True,
-                          timeout=30, env=ENV, **options).stdout
+                          timeout=timeout, env=ENV, **options).stdout
 
 
 def isolated():
@@ -46,11 +46,11 @@ def isolated():
         raise RuntimeError('A default network route is forbidden')
 
 
-def sql(statement, db=None):
+def sql(statement, db=None, timeout=30):
     args = ['/usr/bin/mariadb','--no-defaults','--protocol=socket','--socket='+SQL_SOCKET,'--user=root',
             '--batch','--skip-column-names']
     if db: args.append(db)
-    return run(args,statement.encode())
+    return run(args,statement.encode(),timeout=timeout)
 
 
 def hash_password(password):
@@ -64,8 +64,7 @@ def hash_password(password):
 def seed(cleanup, reader_password, original, foreign):
     sql('CREATE DATABASE '+DB)
     cleanup.callback(sql,'DROP DATABASE '+DB)
-    for migration in sorted((ROOT/'migrations').glob('*.sql')):
-        sql(migration.read_text(),DB)
+    sql('\n\n'.join(migration.read_text() for migration in sorted((ROOT/'migrations').glob('*.sql'))),DB,timeout=120)
     # Every record and filesystem marker is synthetic; no domain is queried externally.
     sql(f"""
 INSERT INTO customers(id,name,billing_email,created_at,updated_at) VALUES
@@ -219,6 +218,7 @@ def main():
     auth=pwd.getpwnam('dovecot')
     original,foreign,rotated,reader_password=[secrets.token_hex(20) for _ in range(4)]
     with ExitStack() as cleanup:
+        use_imaps=os.environ.get('SITECRITTER_NATIVE_DOVECOT_IMAPS_REHEARSAL')=='1'
         RUNDIR.mkdir(mode=0o750)
         cleanup.callback(shutil.rmtree,RUNDIR)
         os.chown(RUNDIR,0,auth.pw_gid)
@@ -230,6 +230,10 @@ def main():
         plugin=RUNDIR/'auth.lua'
         plugin.write_bytes(Path(__file__).with_name('NativeMailboxDovecotAuth.lua').read_bytes())
         plugin.chmod(0o644)
+        additional=''
+        if use_imaps:
+            from NativeMailboxPrivateImaps import imaps_options
+            additional,context=imaps_options(cleanup,RUNDIR)
         config=RUNDIR/'dovecot.conf'
         config.write_text(f"""dovecot_config_version = 2.4.0
 dovecot_storage_version = 2.4.0
@@ -237,7 +241,7 @@ base_dir = {state}
 state_dir = {state}
 protocols = imap
 listen = 127.0.0.1
-ssl = no
+ssl = {"required" if use_imaps else "no"}
 auth_mechanisms = plain
 auth_cache_size = 0
 auth_failure_delay = 0
@@ -247,7 +251,8 @@ service imap-login {{
     port = 0
   }}
   inet_listener imaps {{
-    port = 0
+    port = {19993 if use_imaps else 0}
+    ssl = yes
   }}
 }}
 service auth {{
@@ -265,7 +270,10 @@ passdb lua {{
   use_worker = yes
 }}
 """)
-        # This fixture tests only the daemon authentication socket, not IMAP or SMTP traffic.
+        if use_imaps:
+            with config.open('a') as stream:
+                stream.write(additional)
+        # The optional IMAPS listener is private loopback. SMTP is never enabled.
         run(['/usr/bin/doveconf','-c',str(config),'-n'])
         proc=subprocess.Popen(['/usr/sbin/dovecot','-F','-c',str(config)],env=ENV,
                               stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
@@ -277,7 +285,11 @@ passdb lua {{
             time.sleep(.1)
         else:
             raise RuntimeError('No local auth listener')
-        assert not run(['/usr/bin/ss','-H','-lnt'])
+        if use_imaps:
+            from NativeMailboxPrivateImaps import assert_mail_listeners, prove_private_imaps
+            assert_mail_listeners(True)
+        else:
+            assert not run(['/usr/bin/ss','-H','-lnt'])
 
         def expect(address,password,wanted):
             previous=len(authority.calls)
@@ -302,7 +314,13 @@ passdb lua {{
         expect(ADDRESS,rotated,b'T')
         grants()
         expect(ADDRESS,rotated,b'A')
-        assert not run(['/usr/bin/ss','-H','-lnt'])
+        if use_imaps:
+            prove_private_imaps(context,ADDRESS,rotated,FOREIGN,foreign,
+                lambda held: sql(f'UPDATE mailboxes SET service_hold={int(held)} WHERE id=11',DB))
+            assert_mail_listeners(True)
+        else:
+            assert not run(['/usr/bin/ss','-H','-lnt'])
+    assert not run(['/usr/bin/ss','-H','-lnt'])
     print('SC_REAL_DOVECOT_FRESH_OWNED_MAILBOX_AUTH_VERIFIED',flush=True)
 
 

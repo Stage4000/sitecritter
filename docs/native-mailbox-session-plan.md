@@ -64,3 +64,16 @@ after a saved change. Require the success marker
 `SC_REAL_DOVECOT_FRESH_OWNED_MAILBOX_AUTH_VERIFIED` **and** zero exit after
 cleanup. No existing session is revoked by this test. Public IMAP, SMTP,
 quota, mail delivery and production daemon wiring remain separate.
+
+The same disposable test can also enable
+`SITECRITTER_NATIVE_DOVECOT_IMAPS_REHEARSAL=1`. Only in this mode it opens
+one TLS-only loopback listener and uses a temporary dedicated non-login
+filesystem identity for one seeded synthetic inbox. The client verifies
+the temporary certificate against the exact hostname, reads the known
+message, and then tests that held and foreign mailboxes cannot establish
+new sessions. After releasing the synthetic hold the original mailbox can
+sign in again. Require both named success markers, including
+`SC_REAL_DOVECOT_PRIVATE_CERTIFICATE_CHECKED_INBOX_READ_VERIFIED`, and exit
+zero after the listener, fixture user and mail storage are cleaned up.
+This still does not send or receive mail via an MTA, verify a public
+certificate, enforce live quota, or evict an already-connected session.
