@@ -192,7 +192,9 @@ def proof(targets, _):
         sql.run('/usr/bin/openssl','verify','-x509_strict','-purpose','sslserver','-verify_hostname',HOST,
                 '-CAfile',str(ca),str(cert))
         ssl_context=ssl.create_default_context(cafile=str(ca))
+        ssl_context.minimum_version = ssl.TLSVersion.TLSv1_2
         assert ssl_context.check_hostname and ssl_context.verify_mode==ssl.CERT_REQUIRED
+        assert ssl_context.minimum_version == ssl.TLSVersion.TLSv1_2
         cfg=work/'apache.conf'
         prefix=(f'ServerRoot "/etc/apache2"\nDefaultRuntimeDir "{work}"\nPidFile "{work}/http.pid"\n'
                 f'ErrorLog "{work}/apache.log"\nServerName {PANEL}\nListen 127.0.0.1:{hp}\nListen 127.0.0.1:{sp}\n'
