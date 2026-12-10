@@ -71,15 +71,26 @@ final class StatisticsSavedDays
             'daily'=>$current,'previousDaily'=>$previous];
     }
 
+    /** @return array{query:string,label:string}|null */
+    public static function olderSavedDay(PDO $pdo, int $service, int $customer, int $website,
+        StatisticsPeriod $period, DateTimeImmutable $now): ?array
+    {
+        return self::neighboringSavedDay($pdo, $service, $customer, $website, $period, $now, false);
+    }
+
     /**
-     * At most one indexed saved day before both empty periods, re-bound to
-     * the current service and website. No inference across gaps.
+     * At most one indexed saved day in each direction, tied anew to the
+     * current owner and exact website binding. Never fills a missing date.
      * @return array{query:string,label:string}|null
      */
-    public static function olderSavedDay(PDO $pdo, int $service, int $customer, int $website, StatisticsPeriod $period, DateTimeImmutable $now): ?array
+    public static function neighboringSavedDay(PDO $pdo, int $service, int $customer, int $website,
+        StatisticsPeriod $period, DateTimeImmutable $now, bool $newer): ?array
     {
-        $before = $period->previousStart->format('Y-m-d');
-        if ($before <= '2000-01-01') { return null; }
+        $boundary = ($newer ? $period->end : $period->previousStart)->format('Y-m-d');
+        $today = $now->setTimezone($period->zone)->format('Y-m-d');
+        if ($newer ? $boundary >= $today : $boundary <= '2000-01-01') { return null; }
+        $dateBound = $newer ? 'a.local_date > :boundary' : 'a.local_date < :boundary';
+        $direction = $newer ? 'ASC' : 'DESC';
         $query = $pdo->prepare("SELECT a.local_date,a.views,a.visitor_days,a.finalized_at_utc
             FROM website_statistics_pilot_days a
             JOIN services s ON s.id=a.service_id AND s.customer_id=a.customer_id AND s.service_type='website_hosting'
@@ -87,10 +98,10 @@ final class StatisticsSavedDays
             WHERE a.service_id=:service AND a.customer_id=:customer AND a.website_binding=:website
               AND a.website_binding=COALESCE(w.id,0) AND a.reporting_zone=:zone
               AND (SELECT COUNT(*) FROM websites exact_website WHERE exact_website.service_id=s.id)<=1
-              AND a.local_date >= '2000-01-01' AND a.local_date < :before
-            ORDER BY a.local_date DESC LIMIT 1");
+              AND a.local_date >= '2000-01-01' AND a.local_date < :today AND $dateBound
+            ORDER BY a.local_date $direction LIMIT 1");
         $query->execute(['service'=>$service,'customer'=>$customer,'website'=>$website,
-            'zone'=>$period->timezone,'before'=>$before]);
+            'zone'=>$period->timezone,'boundary'=>$boundary,'today'=>$today]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
         if ($row === false) { return null; }
         try {
