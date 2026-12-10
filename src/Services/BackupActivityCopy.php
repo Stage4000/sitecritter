@@ -9,6 +9,7 @@ final class BackupActivityCopy
 {
     public const FAILED = 'SiteCritter could not complete this backup. Review the backup record or contact support with its reference.';
 
+    /** @psalm-api Called by the queued backup capture worker. */
     public static function completed(int $backupId): string
     {
         return 'Backup #' . $backupId . ' completed.';
