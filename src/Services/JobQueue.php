@@ -118,6 +118,7 @@ class JobQueue
         // A corrupt payload is still attached to a confirmed claim. Return it
         // as invalid so the worker can finish that exact attempt without
         // executing a handler or mistaking it for an uncertain database claim.
+        /** @var mixed $payload */
         $payload = json_decode((string) $job['payload_json'], true);
         $job['payload'] = is_array($payload) ? $payload : null;
 
