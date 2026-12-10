@@ -326,7 +326,7 @@ class JobQueue
 
     /**
      * @param list<string> $types
-     * @return array<mixed>
+     * @return list<string>
      */
     public function pendingTypes(array $types): array
     {
