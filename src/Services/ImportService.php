@@ -16,6 +16,7 @@ class ImportService
 
     /**
      * @param array<mixed> $file
+     * @psalm-api Entry point for the authenticated Builder upload route.
      */
     public function queueSiteImport(int $customerId, int $serviceId, array $file, ?int $actorUserId): int
     {
